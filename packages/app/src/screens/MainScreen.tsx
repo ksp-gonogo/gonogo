@@ -67,7 +67,7 @@ import { HeaderBadges } from "../components/HeaderBadges";
 import { HomeFallbackNotice } from "../components/HomeFallbackNotice";
 import { InviteFab } from "../components/InviteFab";
 import { MissionBanner } from "../components/MissionBanner";
-import { ActiveModePane } from "../components/ModePane/ActiveModePane";
+import { ModeFrame } from "../components/ModePane/ModeFrame";
 import { TileRegion } from "../components/ModePane/TileRegion";
 import { ModVersionBanner } from "../components/ModVersionBanner";
 import { QuickloadBanner } from "../components/QuickloadBanner";
@@ -568,7 +568,7 @@ function MainDashboard({
     undefined,
   )?.name;
   const titleFor = (mode: ModeDefinition) =>
-    mode.id === "default" || mode.id === "replay"
+    mode.id === "live" || mode.id === "replay"
       ? (vesselName ?? "Vessel")
       : mode.id === "design"
         ? "Editor"
@@ -613,27 +613,24 @@ function MainDashboard({
           {screen === "pilot" && !inFlight ? (
             <NoActiveVessel hasGameSignal={hasGameSignal} scene={scene} />
           ) : null}
-          <ModeRow>
-            <ActiveModePane titleFor={titleFor} />
-            <ModeRow__Dashboard>
-              <ProfileDashboardProvider value={controller}>
-                <Dashboard
-                  items={dashboard.items}
-                  layout={dashboard.layout}
-                  onLayoutChange={dashboard.handleLayoutChange}
-                  updateItemConfig={dashboard.updateItemConfig}
-                  updateItemMappings={dashboard.updateItemMappings}
-                  updateItemMobileWidth={dashboard.updateItemMobileWidth}
-                  updateItemMobileHeight={dashboard.updateItemMobileHeight}
-                  removeItem={dashboard.removeItem}
-                  moveItemUp={dashboard.moveItemUp}
-                  moveItemDown={dashboard.moveItemDown}
-                  lastAddedId={dashboard.lastAddedId}
-                  clearLastAdded={dashboard.clearLastAdded}
-                />
-              </ProfileDashboardProvider>
-            </ModeRow__Dashboard>
-          </ModeRow>
+          <ModeFrame titleFor={titleFor} ownPlace={!hosting}>
+            <ProfileDashboardProvider value={controller}>
+              <Dashboard
+                items={dashboard.items}
+                layout={dashboard.layout}
+                onLayoutChange={dashboard.handleLayoutChange}
+                updateItemConfig={dashboard.updateItemConfig}
+                updateItemMappings={dashboard.updateItemMappings}
+                updateItemMobileWidth={dashboard.updateItemMobileWidth}
+                updateItemMobileHeight={dashboard.updateItemMobileHeight}
+                removeItem={dashboard.removeItem}
+                moveItemUp={dashboard.moveItemUp}
+                moveItemDown={dashboard.moveItemDown}
+                lastAddedId={dashboard.lastAddedId}
+                clearLastAdded={dashboard.clearLastAdded}
+              />
+            </ProfileDashboardProvider>
+          </ModeFrame>
           <TileRegion>
             <FabClusterProvider>
               <ComponentOverlay />
@@ -847,17 +844,6 @@ function MainAlarmsFab() {
   );
 }
 
-const ModeRow = styled.div`
-  display: flex;
-  align-items: flex-start;
-  gap: var(--gutter-screen);
-`;
-
-const ModeRow__Dashboard = styled.div`
-  flex: 1;
-  min-width: 0;
-`;
-
 const Layout = styled.div`
   padding: var(--gutter-screen);
   padding-top: calc(var(--gutter-screen) + env(safe-area-inset-top, 0px));
@@ -865,7 +851,10 @@ const Layout = styled.div`
     var(--gutter-screen) + var(--fab-size) + var(--fab-edge) +
       var(--mode-foot-height, 0px) + env(safe-area-inset-bottom, 0px)
   );
-  padding-left: calc(var(--gutter-screen) + env(safe-area-inset-left, 0px));
+  padding-left: calc(
+    var(--gutter-screen) + var(--mode-side-width, 0px) +
+      env(safe-area-inset-left, 0px)
+  );
   padding-right: calc(var(--gutter-screen) + env(safe-area-inset-right, 0px));
   background: var(--color-surface-app);
   min-height: 100vh;

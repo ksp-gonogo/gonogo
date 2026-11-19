@@ -183,19 +183,31 @@ export function usePlannerTelemetry() {
       : undefined,
   );
 
-  // Radius by index off the wire; only the body colour comes from the static table, since nothing reports one.
+  /*
+   * The body the orbit's own elements are about comes first, and the craft's
+   * stated parent only where the orbit names none. The two differ whenever the
+   * orbit on screen is not the one the craft is on now, as in a burn preview
+   * past an encounter, and every altitude here is measured from the orbit's.
+   * Radius by index off the wire; only the body colour comes from the static
+   * table, since nothing reports one.
+   */
   const body = useMemo(
     () =>
       bodyFromStream({
-        name: bodyName ?? refBody,
-        radius: parentBodyRadius ?? referenceBodyRadius,
+        name: refBody ?? bodyName,
+        radius: referenceBodyRadius ?? parentBodyRadius,
       }),
     [bodyName, refBody, parentBodyRadius, referenceBodyRadius],
   );
 
+  // The orbit states its own body's gravitational parameter. Working it out from the craft's speed is the fallback, and is wrong wherever the orbit on screen is not the one the craft is flying, as in a burn preview.
+  const statedMu = magnitudeOf(orbit?.mu) ?? undefined;
   const mu = useMemo(
-    () => computeMu(orbitalSpeed, radius, sma, period),
-    [orbitalSpeed, radius, sma, period],
+    () =>
+      statedMu !== undefined && statedMu > 0
+        ? statedMu
+        : computeMu(orbitalSpeed, radius, sma, period),
+    [statedMu, orbitalSpeed, radius, sma, period],
   );
 
   // What a burn's flown-ness is judged against; null where any element of the craft's orbit is unknown.

@@ -41007,6 +41007,10 @@
   "pending": {
     "breaks": [
       {
+        "key": "sitrep-sdk . COMMAND_IDS",
+        "note": "Adds the command id vessel.setPartField, which sets one part-window field on a part in flight"
+      },
+      {
         "key": "sitrep-sdk . ComponentDefinition#requires?",
         "note": "Removed: the gate follows the Topics a widget reads, so a widget declares no game state"
       },
@@ -41019,12 +41023,12 @@
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
-        "key": "sitrep-sdk . SlotRegistry#\"mode-sections.default\"",
-        "note": "New augment slot: an Uplink adds a section to the default mode as an augment"
-      },
-      {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.design\"",
         "note": "New augment slot: an Uplink adds a section to design mode as an augment"
+      },
+      {
+        "key": "sitrep-sdk . SlotRegistry#\"mode-sections.live\"",
+        "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
       },
       {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.replay\"",
@@ -41032,7 +41036,11 @@
       },
       {
         "key": "sitrep-sdk . TOPIC_IDS",
-        "note": "Gains editor.craft, editor.parts, editor.physics and editor.launch, the craft open in the vehicle editor, its parts and flight-model figures, and the launch site it is bound for"
+        "note": "Adds the Topic ids mode.state and system.modes, the mode the dashboard is in and the modes declared"
+      },
+      {
+        "key": "sitrep-sdk . TopicCurrency",
+        "note": "A reading with a value gains an optional from, naming the mode that supplied it"
       },
       {
         "key": "sitrep-sdk ./registry ~ComponentDefinition#requires?",
@@ -41047,16 +41055,28 @@
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
-        "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.default\"",
-        "note": "New augment slot: an Uplink adds a section to the default mode as an augment"
-      },
-      {
         "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.design\"",
         "note": "New augment slot: an Uplink adds a section to design mode as an augment"
       },
       {
+        "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.live\"",
+        "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
+      },
+      {
         "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.replay\"",
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TopicCurrency",
+        "note": "A reading with a value gains an optional from, naming the mode that supplied it"
+      },
+      {
+        "key": "sitrep-sdk ./spine TopicCurrency",
+        "note": "A reading with a value gains an optional from, naming the mode that supplied it"
+      },
+      {
+        "key": "sitrep-sdk ./spine readingFrom",
+        "note": "Takes an optional from, the mode that supplied the reading"
       },
       {
         "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.steps\"",
@@ -41067,36 +41087,36 @@
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
-        "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.default\"",
-        "note": "New augment slot: an Uplink adds a section to the default mode as an augment"
-      },
-      {
         "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.design\"",
         "note": "New augment slot: an Uplink adds a section to design mode as an augment"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.live\"",
+        "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
       },
       {
         "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.replay\"",
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
       },
       {
-        "key": "ui-kit . ContributionRegistry#\"flight-plan.steps\"",
-        "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
+        "key": "sitrep-sdk ./testing ~TopicCurrency",
+        "note": "A reading with a value gains an optional from, naming the mode that supplied it"
       },
       {
-        "key": "ui-kit . SlotRegistry#\"mode-sections.default\"",
-        "note": "New augment slot: an Uplink adds a section to the default mode as an augment"
+        "key": "ui-kit . ContributionRegistry#\"flight-plan.steps\"",
+        "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
         "key": "ui-kit . SlotRegistry#\"mode-sections.design\"",
         "note": "New augment slot: an Uplink adds a section to design mode as an augment"
       },
       {
-        "key": "ui-kit . SlotRegistry#\"mode-sections.replay\"",
-        "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
+        "key": "ui-kit . SlotRegistry#\"mode-sections.live\"",
+        "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
       },
       {
-        "key": "sitrep-sdk . COMMAND_IDS",
-        "note": "Adds the command id vessel.setPartField, which sets one part-window field on a part in flight"
+        "key": "ui-kit . SlotRegistry#\"mode-sections.replay\"",
+        "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
       }
     ],
     "additions": [
@@ -41169,16 +41189,36 @@
         "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
-        "key": "sitrep-sdk . ModeRegistry#default",
-        "note": "The default mode, on whenever no other mode is"
-      },
-      {
         "key": "sitrep-sdk . ModeRegistry#design",
         "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
+        "key": "sitrep-sdk . ModeRegistry#live",
+        "note": "Renamed from default: the mode that shows the live game"
+      },
+      {
         "key": "sitrep-sdk . ModeRegistry#replay",
         "note": "The replay mode, a recorded flight played back"
+      },
+      {
+        "key": "sitrep-sdk . ModeSample",
+        "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
+      },
+      {
+        "key": "sitrep-sdk . ModeSample#payload",
+        "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
+      },
+      {
+        "key": "sitrep-sdk . ModeSample#quality?",
+        "note": "Whether the craft a sample describes is on rails or under physics, so a reckoner knows it may carry the sample forward"
+      },
+      {
+        "key": "sitrep-sdk . ModeSample#topic",
+        "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
+      },
+      {
+        "key": "sitrep-sdk . ModeSample#validAt",
+        "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
       },
       {
         "key": "sitrep-sdk . ModeSectionProps",
@@ -41187,6 +41227,58 @@
       {
         "key": "sitrep-sdk . ModeSectionProps#reportStatus",
         "note": "The props a mode's section is given, to report its state"
+      },
+      {
+        "key": "sitrep-sdk . ModeSource",
+        "note": "The code that answers a mode's Topics, run on the hosting screen while the mode is on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSource#start",
+        "note": "The code that answers a mode's Topics, run on the hosting screen while the mode is on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceContext",
+        "note": "What a mode's source is given: its inputs, the live Topics it watches and where it publishes"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceContext#inputs",
+        "note": "What a mode's source is given: its inputs, the live Topics it watches and where it publishes"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceContext#publish",
+        "note": "What a mode's source is given: its inputs, the live Topics it watches and where it publishes"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceContext#watch",
+        "note": "What a mode's source is given: its inputs, the live Topics it watches and where it publishes"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput",
+        "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#endUt",
+        "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#launchUt?",
+        "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#marks?",
+        "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#noTimeline?",
+        "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#samples",
+        "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#startUt",
+        "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
       },
       {
         "key": "sitrep-sdk . ModeTimeline",
@@ -41265,6 +41357,18 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk . ReadingFrom",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk . ReadingFrom#mode",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk . ReadingFrom#modelled",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
         "key": "sitrep-sdk . SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -41281,12 +41385,24 @@
         "note": "A mode section's state, shown beside its heading"
       },
       {
+        "key": "sitrep-sdk . getModeSource",
+        "note": "Reads the source registered for a mode"
+      },
+      {
         "key": "sitrep-sdk . getModes",
         "note": "Every registered mode, for a test"
       },
       {
+        "key": "sitrep-sdk . isLive",
+        "note": "Whether a reading is of the live game, not supplied by a mode"
+      },
+      {
         "key": "sitrep-sdk . registerMode",
         "note": "Declares a mode"
+      },
+      {
+        "key": "sitrep-sdk . registerModeSource",
+        "note": "Registers the source that answers a mode's Topics"
       },
       {
         "key": "sitrep-sdk . useModes",
@@ -41349,6 +41465,18 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk ./registry ~ReadingFrom",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ReadingFrom#mode",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ReadingFrom#modelled",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
         "key": "sitrep-sdk ./registry ~SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -41393,12 +41521,52 @@
         "note": "An overlay names the mode whose values it carries"
       },
       {
+        "key": "sitrep-sdk ./spine TelemetryOverlay#wholeCraft?",
+        "note": "Set when an overlay answers for the whole craft, so every Topic about the game is read from it"
+      },
+      {
         "key": "sitrep-sdk ./spine TelemetryOverlayProvider",
         "note": "An overlay names the mode whose values it carries"
       },
       {
+        "key": "sitrep-sdk ./spine TimelineStoreOptions#mode?",
+        "note": "Marks a store as holding a mode's values, so its readings carry from and follow the mode's reckoning switch"
+      },
+      {
+        "key": "sitrep-sdk ./spine isDashboardTopic",
+        "note": "Whether a Topic is the dashboard's own (mode, system, host, settings), which no mode answers"
+      },
+      {
+        "key": "sitrep-sdk ./spine modeCursorUt",
+        "note": "The moment this screen shows on the mode's timeline"
+      },
+      {
         "key": "sitrep-sdk ./spine overlayCovers",
         "note": "Whether an overlay answers a Topic, for the app's read routing"
+      },
+      {
+        "key": "sitrep-sdk ./spine resetModeViewForTests",
+        "note": "Test-only: forgets this screen's place on the mode's timeline"
+      },
+      {
+        "key": "sitrep-sdk ./spine sendModeCommand",
+        "note": "Sends a mode command, which is never signal-delayed"
+      },
+      {
+        "key": "sitrep-sdk ./spine useModeControls",
+        "note": "Enters and leaves modes and sets a mode's inputs"
+      },
+      {
+        "key": "sitrep-sdk ./spine useModeState",
+        "note": "Reads the mode the dashboard is in from mode.state"
+      },
+      {
+        "key": "sitrep-sdk ./spine useModeSync",
+        "note": "Whether this screen follows the shared timeline, and the setter"
+      },
+      {
+        "key": "sitrep-sdk ./spine useModeTimeline",
+        "note": "The dashboard mode's timeline with this screen's own position and controls"
       },
       {
         "key": "sitrep-sdk ./spine useScreenName",
@@ -41417,20 +41585,84 @@
         "note": "The id of a declared mode"
       },
       {
-        "key": "sitrep-sdk ./spine ~ModeRegistry",
-        "note": "The modes the dashboard can be in, declared by declaration merging"
+        "key": "sitrep-sdk ./spine ~ModePlayback",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
       },
       {
-        "key": "sitrep-sdk ./spine ~ModeRegistry#default",
-        "note": "The default mode, on whenever no other mode is"
+        "key": "sitrep-sdk ./spine ~ModePlayback#exit",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModePlayback#pause",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModePlayback#play",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModePlayback#playing",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModePlayback#rate",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModePlayback#rates",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModePlayback#setRate",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeRegistry",
+        "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
         "key": "sitrep-sdk ./spine ~ModeRegistry#design",
         "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
+        "key": "sitrep-sdk ./spine ~ModeRegistry#live",
+        "note": "Renamed from default: the mode that shows the live game"
+      },
+      {
         "key": "sitrep-sdk ./spine ~ModeRegistry#replay",
         "note": "The replay mode, a recorded flight played back"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline#at",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline#end",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline#launchUt?",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline#marks?",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline#playback?",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline#seek",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeTimeline#start",
+        "note": "Reached through the spine now that the mode timeline hook returns it"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepInput",
@@ -41475,6 +41707,18 @@
       {
         "key": "sitrep-sdk ./spine ~PlanStepKind#needsDv?",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ReadingFrom",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ReadingFrom#mode",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ReadingFrom#modelled",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
       {
         "key": "sitrep-sdk ./testing ~ModeSectionProps",
@@ -41529,6 +41773,18 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk ./testing ~ReadingFrom",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ReadingFrom#mode",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ReadingFrom#modelled",
+        "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
         "key": "sitrep-sdk ./testing ~SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -41543,6 +41799,10 @@
       {
         "key": "sitrep-sdk ./testing ~SectionStatus#tone",
         "note": "A mode section's state, shown beside its heading"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TimelineStoreOptions#mode?",
+        "note": "Marks a store as holding a mode's values, so its readings carry from and follow the mode's reckoning switch"
       },
       {
         "key": "sitrep-sdk ./uplink-load GonogoUplinkManifest#widgets?",

@@ -96,10 +96,10 @@ registerMode({
   useTimeline: useRecordingTimeline,
 });
 
-/* Default is on whenever no other mode is, so it is last in order and always active. */
+/* Live is on whenever no other mode is, so it is last in order and always active. */
 registerMode({
-  id: "default",
-  name: "Default",
+  id: "live",
+  name: "Live",
   order: 1000,
   useActive: () => true,
 });

@@ -23,8 +23,7 @@
     "render-uplink-load": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-uplink-load.ts",
     "minsize-gate": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/minsize-gate.ts",
     "bake-uplink-hash": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/bake-uplink-hash.ts",
-    "render-rail-waveform": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-rail-waveform.ts",
-    "render-mode-api": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-mode-api.ts"
+    "render-rail-waveform": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-rail-waveform.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.2.8",

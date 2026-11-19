@@ -305,6 +305,15 @@ export {
   mapTopic,
   resolveValueTopic,
 } from "./map-topic";
+export {
+  buildModeLayer,
+  getModeLayer,
+  type ModeLayer,
+  missingTopicField,
+  modeFrames,
+  onModeLayerChange,
+  setModeLayer,
+} from "./mode-layer";
 export type { NeverReckonable } from "./never-reckonable";
 export { isNeverReckonable, NEVER_RECKONABLE } from "./never-reckonable";
 export type {

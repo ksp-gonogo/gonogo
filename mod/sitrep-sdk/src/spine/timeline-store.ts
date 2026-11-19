@@ -229,6 +229,16 @@ export interface TimelineStoreOptions {
    * degradation for a test double that wires no subscriber.
    */
   subscribeDynamicTopic?: (topic: string) => () => void;
+  /**
+   * The mode whose values this store holds, for a store filled by a mode's
+   * source. Every reading it builds carries `from`: the mode's id, and
+   * whether its values are worked out by a model or were observed in a game
+   * at some time. Absent on the store of the live game.
+   */
+  mode?: {
+    id: string;
+    modelled: boolean;
+  };
 }
 
 /**
@@ -3830,6 +3840,9 @@ export class TimelineStore {
          * model declined would serve a second model for one topic and hand two
          * answers to one widget.
          */
+        const from = this.options.mode
+          ? { mode: this.options.mode.id, modelled: this.options.mode.modelled }
+          : undefined;
         const registered =
           // The arms `readingFrom` builds without ever consulting a model:
           // nothing to carry (resyncing), and a confirmed absence, which outranks
@@ -3909,6 +3922,7 @@ export class TimelineStore {
               unowned,
               declined,
               owner,
+              from,
             )
           : readingFrom(
               point,
@@ -3918,6 +3932,7 @@ export class TimelineStore {
               unowned,
               undefined,
               owner,
+              from,
             );
         /*
          * A model on offer that answered nothing, before or now, leaves the
