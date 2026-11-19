@@ -312,6 +312,7 @@ export {
   missingTopicField,
   modeFrames,
   onModeLayerChange,
+  recordedModeFrames,
   setModeLayer,
 } from "./mode-layer";
 export type { NeverReckonable } from "./never-reckonable";

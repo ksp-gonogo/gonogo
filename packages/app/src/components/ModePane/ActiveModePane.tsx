@@ -107,6 +107,8 @@ export function ActiveModePane({
     [declaredId, declaredName, noTimeline],
   );
   const mode = declared ?? modes.find((m) => active[m.id] === true);
+  // A mode's source may say what the pane is about, such as the craft of a recording. Every screen is told it alike.
+  const statedTitle = state?.inputs.find((i) => i.key === "title")?.value;
   return (
     <>
       {modes.map((m) => (
@@ -116,7 +118,7 @@ export function ActiveModePane({
         <ModePane
           key={mode.id}
           mode={mode}
-          title={titleFor(mode)}
+          title={(declared && statedTitle) || titleFor(mode)}
           subject={declared ? declared.name.toLowerCase() : undefined}
           notice={waiting ? WAITING : undefined}
           timelineTrailing={

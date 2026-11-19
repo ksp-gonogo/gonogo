@@ -87,6 +87,12 @@ export {
 } from "./hooks/vesselPartsAdapter";
 export * from "./replaySession/ReplaySessionController";
 export * from "./replaySession/ReplaySessionProvider";
+export {
+  REPLAY_FLIGHT_INPUT,
+  REPLAY_MODE,
+  REPLAY_TITLE_INPUT,
+  replayOutput,
+} from "./replaySession/replayMode";
 export { registerBuiltinDerivedKeys } from "./schema/builtinDerivedKeys";
 export {
   getCollectionTopics,

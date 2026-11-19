@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useSyncExternalStore } from "react";
 import { TelemetryProvider } from "./context";
+import { useModeState } from "./mode-view";
 import {
   getReplaySessionController,
   type ReplaySessionSnapshot,
@@ -45,8 +46,11 @@ export function ReplaySessionProvider({ children }: { children: ReactNode }) {
  */
 export function useReplaySessionActive(): boolean {
   const controller = getReplaySessionController();
-  return useSyncExternalStore(
+  const local = useSyncExternalStore(
     (cb) => controller.subscribe(cb),
     () => controller.getSnapshot().active,
   );
+  // The dashboard's replay is a mode the mod holds, so every screen is in it together; a session mounted by hand on one screen counts too.
+  const shared = useModeState()?.mode === "replay";
+  return local || shared;
 }

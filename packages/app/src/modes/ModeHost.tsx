@@ -2,6 +2,7 @@ import { logger } from "@ksp-gonogo/logger";
 import {
   type ModeLayer,
   modeFrames,
+  recordedModeFrames,
   setModeLayer,
   useTelemetryClientOptional,
 } from "@ksp-gonogo/sitrep-client";
@@ -33,7 +34,6 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
   const modelled = state?.modelled === true;
   const inputsKey = JSON.stringify(state?.inputs ?? []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the inputs are a new object each frame, so the effect follows the mode, its entry and the inputs' text
   useEffect(() => {
     if (!client || !mode || entry === undefined || mode === "live") return;
     const source = getModeSource(mode);
@@ -55,7 +55,10 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
         mode,
         entry,
         modelled,
-        frames: built.frames,
+        frames: [
+          ...recordedModeFrames(mode, output.frames ?? []),
+          ...built.frames,
+        ],
       };
       setModeLayer(layer);
       relay?.setModeLayer(layer);
@@ -65,7 +68,7 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
         endUt: output.endUt,
         launchUt: output.launchUt ?? null,
         marks: output.marks ?? [],
-        rates: [],
+        rates: [...(output.rates ?? [])],
         noTimeline: output.noTimeline ?? "",
       });
       return undefined;

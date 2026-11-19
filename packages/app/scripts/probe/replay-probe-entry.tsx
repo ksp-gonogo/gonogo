@@ -1,0 +1,519 @@
+import "@ksp-gonogo/components";
+import {
+  ContributionsProvider,
+  getComponent,
+  registerDataSource,
+  ScreenProvider,
+  WidgetMetaContext,
+} from "@ksp-gonogo/core";
+import {
+  FlightsManager,
+  MissionHistorySource,
+  MissionStore,
+} from "@ksp-gonogo/data";
+import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
+import {
+  DashboardItemContext,
+  resetModeViewForTests,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  harnessTheme,
+  type StreamFixture,
+  setupStreamFixture,
+} from "@ksp-gonogo/sitrep-sdk/testing";
+import { ModalProvider } from "@ksp-gonogo/ui";
+import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
+import { type ReactNode, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { ThemeProvider } from "styled-components";
+import lowpass from "../../../components/src/LandingStatus/__fixtures__/rig/landing-lowpass.replay.json";
+import { ModeFrame } from "../../src/components/ModePane/ModeFrame";
+import orbitFrame from "../../src/modes/__fixtures__/orbit-frame.json";
+import { ModeHost } from "../../src/modes/ModeHost";
+
+/*
+ * Probe: Replay as a mode. A hosting screen that keeps one recorded flight (a
+ * real low pass over the Mun's surface, recorded on the rig) and a station,
+ * each in a frame of its own as each is a browser of its own, with a stand-in
+ * for the mod's mode board between them. The live game on both is a different
+ * craft in a circular orbit about Kerbin, so a tile showing the recording
+ * cannot be mistaken for one showing the live game.
+ */
+
+setQuantityLocale("en-GB");
+
+registerDataSource({
+  id: "sitrep",
+  name: "Sitrep Stream",
+  status: "connected",
+  connect: async () => {},
+  disconnect: () => {},
+  schema: () => [],
+  subscribe: () => () => {},
+  onStatusChange: () => () => {},
+  configSchema: () => [],
+  configure: () => {},
+  getConfig: () => ({}),
+} as never);
+
+type Kind = "main" | "station";
+
+interface Scene {
+  /** `both` is the recording page: the main screen above a station, with a caption between. */
+  screen: Kind | "both";
+  size: { w: number; h: number };
+  /** Set on a screen inside the recording page: it shares the mod and the mode layer with the other frame by message. */
+  link?: boolean;
+  /** Enter Replay with the kept flight at once, for a still. */
+  replay?: boolean;
+  /** Seconds into the recording the shared Timeline stands at. */
+  at?: number;
+  /** Show the flights list on the screen, where a replay is started from. */
+  flights?: boolean;
+}
+
+const NOW = orbitFrame.meta.validAt;
+const FLIGHT_ID = "probe-lowpass";
+const RECORDED_AT = lowpass.frames
+  .map((raw) => (JSON.parse(raw) as { meta?: { validAt?: number } }).meta)
+  .map((meta) => meta?.validAt)
+  .filter((ut): ut is number => typeof ut === "number");
+const FIRST = Math.min(...RECORDED_AT);
+const LAST = Math.max(...RECORDED_AT);
+
+const LIVE = {
+  mode: "live",
+  name: "Live",
+  answers: "nothing",
+  modelled: false,
+  inputs: [] as { key: string; value: string }[],
+  timeline: null,
+  noTimeline: "",
+  entry: 0,
+};
+
+/**
+ * Stands in for the mod's mode board: answers the `mode.*` commands, keeps a
+ * playing Timeline's place as real time passes, and says `mode.state` to
+ * every screen, as the engine does.
+ */
+function fakeMod(
+  screens: StreamFixture[],
+  onSay?: (state: unknown, tick: number) => void,
+) {
+  let state: Record<string, unknown> = LIVE;
+  let inputs: { key: string; value: string }[] = [];
+  let entry = 0;
+  let tick = NOW;
+  const say = () => {
+    tick += 0.01;
+    for (const s of screens) s.emit("mode.state", state, { validAt: tick });
+    onSay?.(state, tick);
+  };
+  let anchorMs = performance.now();
+  const at = (timeline: Record<string, unknown>): number => {
+    const from = Number(timeline.atUt);
+    if (timeline.playing !== true) return from;
+    const moved =
+      from + (Number(timeline.rate) * (performance.now() - anchorMs)) / 1000;
+    return Math.min(Number(timeline.endUt), moved);
+  };
+  const move = (timeline: Record<string, unknown>, next: object) => {
+    const atUt = at(timeline);
+    anchorMs = performance.now();
+    const playing = atUt < Number(timeline.endUt) && timeline.playing;
+    state = { ...state, timeline: { ...timeline, atUt, playing, ...next } };
+  };
+  setInterval(() => {
+    const timeline = state.timeline as Record<string, unknown> | null;
+    if (timeline?.playing !== true) return;
+    move(timeline, {});
+    say();
+  }, 1000);
+  const answer = (command: string, raw: unknown) => {
+    const args = raw as Record<string, unknown>;
+    const timeline = state.timeline as Record<string, unknown> | null;
+    if (command === "mode.setInput") {
+      inputs = [
+        ...inputs.filter((i) => i.key !== args.key),
+        { key: String(args.key), value: String(args.value) },
+      ];
+      if (state.mode === "replay") state = { ...state, inputs };
+    } else if (command === "mode.enter") {
+      entry += 1;
+      state = {
+        mode: "replay",
+        name: "Replay",
+        answers: "craft",
+        modelled: false,
+        inputs,
+        timeline: null,
+        noTimeline: "",
+        entry,
+      };
+    } else if (command === "mode.exit") {
+      entry += 1;
+      state = { ...LIVE, entry };
+    } else if (command === "mode.timeline.setRange") {
+      const empty = !(Number(args.endUt) > Number(args.startUt));
+      const rates = args.rates as number[] | undefined;
+      state = {
+        ...state,
+        noTimeline: empty ? args.noTimeline : "",
+        timeline: empty
+          ? null
+          : {
+              startUt: args.startUt,
+              endUt: args.endUt,
+              atUt: timeline ? at(timeline) : args.startUt,
+              playing: timeline?.playing ?? false,
+              rate: timeline?.rate ?? 1,
+              rates: rates && rates.length > 0 ? rates : [1, 10, 100, 1000],
+              marks: args.marks,
+              launchUt: args.launchUt,
+            },
+      };
+      anchorMs = performance.now();
+    } else if (command === "mode.timeline.seek" && timeline) {
+      move(timeline, {});
+      state = {
+        ...state,
+        timeline: { ...(state.timeline as object), atUt: args.ut },
+      };
+    } else if (command === "mode.timeline.play" && timeline) {
+      move(timeline, {
+        playing: true,
+        rate: Number(args.rate) > 0 ? Number(args.rate) : timeline.rate,
+      });
+    } else if (command === "mode.timeline.pause" && timeline) {
+      move(timeline, { playing: false });
+    } else {
+      return { success: true };
+    }
+    say();
+    return { success: true };
+  };
+  for (const s of screens) s.transport.setCommandHandler(answer);
+  return { say, answer };
+}
+
+/** The live game both screens read: a craft in a circular orbit about Kerbin. */
+function emitLive(f: StreamFixture): void {
+  f.emit("spaceCenter.scene", { scene: "Flight" });
+  f.emit("trackingStation.bodies", {
+    bodies: [
+      {
+        name: "Kerbin",
+        index: 1,
+        parentIndex: 0,
+        radius: 600_000,
+        surfaceGravity: 1,
+        gravParameter: 3.5316e12,
+        sphereOfInfluence: 84_159_286,
+        rotationPeriod: 21_549.425,
+        orbit: null,
+      },
+      {
+        name: "Mun",
+        index: 2,
+        parentIndex: 1,
+        radius: 200_000,
+        surfaceGravity: 0.166,
+        gravParameter: 6.5138398e10,
+        sphereOfInfluence: 2_429_559,
+        rotationPeriod: 138_984.38,
+        orbit: null,
+      },
+    ],
+  });
+  f.emit("vessel.identity", {
+    vesselId: "live",
+    name: "Kerbin Station",
+    vesselType: 0,
+    situation: 6,
+    parentBodyIndex: 1,
+    launchUt: NOW - 600,
+  });
+  f.emit("vessel.orbit", orbitFrame.payload, { validAt: NOW });
+}
+
+function Tile({
+  w,
+  h,
+  children,
+}: {
+  w: number;
+  h: number;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        width: w,
+        height: h,
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
+        border: "1px solid var(--color-border-subtle)",
+        borderRadius: "var(--radius-regular)",
+        background: "var(--color-surface-panel)",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Widget({
+  id,
+  w,
+  h,
+  rows,
+}: {
+  id: string;
+  w: number;
+  h: number;
+  rows: number;
+}) {
+  const Component = getComponent(id)?.component;
+  if (!Component) throw new Error(`${id} is not registered`);
+  return (
+    <Tile w={w} h={h}>
+      <DashboardItemContext.Provider value={{ instanceId: id }}>
+        {/* Names the widget to its panel, as a dashboard tile does, so the sections other code adds to it are drawn. */}
+        <WidgetMetaContext.Provider
+          value={{ componentId: id, contributionSlots: [] }}
+        >
+          <ContributionsProvider>
+            <Component config={{}} id={id} w={8} h={rows} />
+          </ContributionsProvider>
+        </WidgetMetaContext.Provider>
+      </DashboardItemContext.Provider>
+    </Tile>
+  );
+}
+
+let root: Root | undefined;
+let mod: ReturnType<typeof fakeMod> | undefined;
+
+async function settle(ms = 250): Promise<void> {
+  await new Promise((r) => setTimeout(r, ms));
+  await new Promise((r) =>
+    requestAnimationFrame(() => requestAnimationFrame(r)),
+  );
+}
+
+/** Keeps the recorded flight where the hosting screen keeps its recordings. */
+async function keepFlight(): Promise<void> {
+  const store = new MissionStore({ dbName: `replay-probe-${Date.now()}` });
+  await store.saveMission({
+    meta: {
+      id: FLIGHT_ID,
+      vesselName: "Mun Lander 3",
+      launchedAt: Date.UTC(2026, 10, 18, 20, 30),
+      firstFrameUt: FIRST,
+      lastFrameUt: LAST,
+      frameCount: lowpass.frames.length,
+    },
+    fixture: lowpass as never,
+  });
+  registerDataSource(new MissionHistorySource(store));
+}
+
+async function render(scene: Scene): Promise<void> {
+  const host = document.getElementById("root");
+  if (!host) throw new Error("#root missing");
+  root?.unmount();
+  setModeLayer(undefined);
+  resetModeViewForTests();
+  if (scene.screen === "both") {
+    root = createRoot(host);
+    root.render(<Recording />);
+    await settle(400);
+    return;
+  }
+  // No margin round the screen: the picture's edge is the screen's edge.
+  host.style.padding = "0";
+  const kind: Kind = scene.screen;
+  const linked = scene.link === true;
+  const toOther = (message: unknown) => window.parent.postMessage(message, "*");
+  const fixture = setupStreamFixture({ pinnedUt: NOW + 1 });
+  // A linked station has no mod of its own: its commands go to the main frame's, and that mod's word comes back.
+  const remote = linked && kind === "station";
+  mod = remote
+    ? {
+        say: () => {},
+        answer: (command, args) => {
+          toOther({ probe: "command", command, args });
+          return { success: true };
+        },
+      }
+    : fakeMod(
+        [fixture],
+        linked
+          ? (state, tick) => toOther({ probe: "state", state, tick })
+          : undefined,
+      );
+  if (remote) fixture.transport.setCommandHandler(mod.answer);
+  if (linked) {
+    window.addEventListener("message", (event) => {
+      const m = event.data as Record<string, unknown>;
+      if (m?.probe === "command" && !remote) {
+        mod?.answer(String(m.command), m.args);
+      } else if (m?.probe === "state" && remote) {
+        fixture.emit("mode.state", m.state, { validAt: Number(m.tick) });
+      } else if (m?.probe === "layer" && remote) {
+        setModeLayer((m.layer as ModeLayer | null) ?? undefined);
+      }
+    });
+  }
+  // The hosting screen keeps the recordings and runs the mode's source. A lone station in a still is given both, since nothing else is there to feed it.
+  const hosts = kind === "main" || !linked;
+  if (hosts) await keepFlight();
+  const relay = linked
+    ? {
+        setModeLayer: (layer: ModeLayer | null) =>
+          toOther({ probe: "layer", layer }),
+      }
+    : undefined;
+
+  root = createRoot(host);
+  root.render(
+    <ThemeProvider theme={harnessTheme}>
+      <ModalProvider>
+        <fixture.Provider>
+          {hosts ? <ModeHost relay={relay} /> : null}
+          <Screen scene={scene} kind={kind} />
+        </fixture.Provider>
+      </ModalProvider>
+    </ThemeProvider>,
+  );
+  await settle(50);
+  emitLive(fixture);
+  mod.say();
+  await settle();
+  if (scene.replay) {
+    mod.answer("mode.setInput", {
+      mode: "replay",
+      key: "flight",
+      value: FLIGHT_ID,
+    });
+    mod.answer("mode.setInput", {
+      mode: "replay",
+      key: "title",
+      value: "Mun Lander 3",
+    });
+    mod.answer("mode.enter", { mode: "replay" });
+    await settle(600);
+    if (scene.at !== undefined) {
+      mod.answer("mode.timeline.seek", {
+        mode: "replay",
+        ut: FIRST + scene.at,
+      });
+      await settle();
+    }
+  }
+}
+
+/**
+ * A recording's page: the main screen above a station, each in a frame of its
+ * own as each is a browser of its own, with a line of words between that the
+ * driver sets as it goes. What one frame says to the other passes through here.
+ */
+function Recording() {
+  const here = window.location.href.split("#")[0];
+  useEffect(() => {
+    const pass = (event: MessageEvent) => {
+      for (const frame of Array.from(document.querySelectorAll("iframe"))) {
+        if (frame.contentWindow !== event.source) {
+          frame.contentWindow?.postMessage(event.data, "*");
+        }
+      }
+    };
+    window.addEventListener("message", pass);
+    return () => window.removeEventListener("message", pass);
+  }, []);
+  const frame = (kind: string) => (
+    <iframe
+      title={kind}
+      data-screen={kind}
+      src={`${here}#${kind}`}
+      style={{ width: 1280, height: 710, border: 0, display: "block" }}
+    />
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      {frame("main")}
+      <div
+        id="caption"
+        style={{
+          height: 60,
+          width: 1280,
+          boxSizing: "border-box",
+          padding: "0 16px",
+          display: "flex",
+          alignItems: "center",
+          fontSize: 20,
+          color: "var(--color-text-primary)",
+          background: "var(--color-surface-raised)",
+          borderTop: "1px solid var(--color-border-strong)",
+          borderBottom: "1px solid var(--color-border-strong)",
+        }}
+      />
+      {frame("station")}
+    </div>
+  );
+}
+
+function Screen({ scene, kind }: { scene: Scene; kind: Kind }) {
+  return (
+    <ScreenProvider value={kind}>
+      <div
+        data-screen={kind}
+        style={{
+          width: scene.size.w,
+          height: scene.size.h,
+          position: "relative",
+          // Anchors the pane and the Timeline, which are fixed to the screen, to this box.
+          transform: "translateZ(0)",
+          overflow: "hidden",
+          padding: "var(--gutter-screen)",
+          // The screen's own layout keeps clear of the docked pane, as the main screen's and a station's do.
+          paddingLeft:
+            "calc(var(--gutter-screen) + var(--mode-side-width, 0px))",
+          boxSizing: "border-box",
+        }}
+      >
+        <ModeFrame
+          // The main screen names the pane by the craft in live and by the mode otherwise, and a station by the mode. A replay states its own title.
+          titleFor={(m) =>
+            kind === "main" && m.id === "live" ? "Kerbin Station" : m.name
+          }
+          ownPlace={kind !== "main"}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 8,
+              alignContent: "flex-start",
+            }}
+          >
+            <Widget id="orbit-view" w={330} h={520} rows={22} />
+            <Widget id="landing-status" w={330} h={520} rows={22} />
+            {scene.flights ? (
+              <Tile w={470} h={520}>
+                <div style={{ overflow: "auto", padding: 8 }}>
+                  <FlightsManager screen={kind} />
+                </div>
+              </Tile>
+            ) : null}
+          </div>
+        </ModeFrame>
+      </div>
+    </ScreenProvider>
+  );
+}
+
+(window as unknown as { __renderReplay: typeof render }).__renderReplay =
+  render;

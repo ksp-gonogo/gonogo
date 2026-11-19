@@ -328,6 +328,15 @@ export interface ModeSourceOutput {
   endUt: number;
   /** The samples, in any order. Each Topic is read as its newest sample at or before the moment on screen. */
   samples: readonly ModeSample[];
+  /**
+   * Frames recorded off the stream, each the exact text the mod sent, in any
+   * order. Useful for a recording, which is played back as it was received,
+   * events included. They are shown beside `samples`. A frame of one of the
+   * dashboard's own Topics is left out.
+   */
+  frames?: readonly string[];
+  /** The speeds the Timeline can play at, as multiples of real time. Absent offers the mod's own. */
+  rates?: readonly number[];
   /** Moments the operator can jump to, such as each stage of a recorded flight. */
   marks?: readonly { ut: number; label: string }[];
   /** The moment that counts as T+0, so times read as mission time. */

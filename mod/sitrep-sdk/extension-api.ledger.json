@@ -41261,6 +41261,10 @@
         "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
       },
       {
+        "key": "sitrep-sdk . ModeSourceOutput#frames?",
+        "note": "Frames recorded off the stream, for a mode that plays a recording back as it was received"
+      },
+      {
         "key": "sitrep-sdk . ModeSourceOutput#launchUt?",
         "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
       },
@@ -41271,6 +41275,10 @@
       {
         "key": "sitrep-sdk . ModeSourceOutput#noTimeline?",
         "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#rates?",
+        "note": "The speeds a mode's Timeline can play at"
       },
       {
         "key": "sitrep-sdk . ModeSourceOutput#samples",

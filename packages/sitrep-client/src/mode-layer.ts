@@ -86,6 +86,30 @@ export function modeFrames(
 }
 
 /**
+ * Frames recorded off the stream as a layer's frames: each stamped with the
+ * mode's id, and the dashboard's own Topics left out, since a screen reads
+ * those from the live game whatever the mode. Anything that is not a reading
+ * or an event is left out too.
+ */
+export function recordedModeFrames(
+  mode: string,
+  frames: readonly string[],
+): string[] {
+  const kept: string[] = [];
+  for (const raw of frames) {
+    const message = JSON.parse(raw) as {
+      type?: string;
+      topic?: string;
+      meta?: Record<string, unknown>;
+    };
+    if (message.type !== "stream-data" && message.type !== "event") continue;
+    if (!message.topic || isDashboardTopic(message.topic)) continue;
+    kept.push(JSON.stringify({ ...message, meta: { ...message.meta, mode } }));
+  }
+  return kept;
+}
+
+/**
  * A layer as the second stream a screen reads the game from, or `undefined`
  * when the layer holds no sample at all. A mode answers for the whole craft
  * or for none of it: with any sample, every Topic about the game is read from

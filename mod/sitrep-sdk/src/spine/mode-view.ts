@@ -6,7 +6,10 @@ import type {
 import type { ModeTimeline } from "../api/modes";
 import { stillTrue } from "../reading";
 import type { TelemetryClient } from "./client";
-import { useTelemetryClientOptional } from "./context";
+import {
+  useActiveTelemetryClient,
+  useTelemetryClientOptional,
+} from "./context";
 import { useTelemetry } from "./use-telemetry";
 import { META_VANTAGE } from "./vantage";
 
@@ -168,7 +171,13 @@ export function sendModeCommand(
   command: string,
   args: unknown,
 ): void {
-  if (!client) return;
+  if (!client) {
+    // A control drawn outside the stream's provider, as a window's content is unless it is given the stream, would otherwise do nothing and say nothing.
+    console.warn(
+      `[modes] ${command} was not sent: the control is not inside the screen's telemetry provider`,
+    );
+    return;
+  }
   // The answer is not awaited by a control: a refusal changes nothing on screen, and `mode.state` says what the mode is.
   client
     .dispatch(command, args, undefined, undefined, META_VANTAGE)
@@ -182,7 +191,10 @@ export function useModeControls(): {
   setInput: (mode: string, key: string, value: string) => void;
 } {
   // gonogo:reads none
-  const client = useTelemetryClientOptional();
+  const own = useTelemetryClientOptional();
+  // A control in a window sits outside the provider; the screen's own client is still the one to send through.
+  const active = useActiveTelemetryClient();
+  const client = own ?? active;
   return useMemo(
     () => ({
       enter: (mode) => sendModeCommand(client, "mode.enter", { mode }),
