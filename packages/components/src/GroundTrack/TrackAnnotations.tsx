@@ -10,6 +10,10 @@ import { TrackEventTarget } from "./GroundTrack.styles";
 const FLIGHT = "vessel.flight";
 /** How strong one run's line is. Lines lie over each other where runs agree, so the colour builds there. */
 const RUN_OPACITY = 0.3;
+/** Up to this many runs, each is a line of its own. Past it lines cannot be told apart, and the runs are counted on a grid. */
+const LINES_UP_TO = 12;
+/** Cells along each side of the grid the runs are counted on. */
+const GRID = 128;
 /** How far either side of an event's moment a place on the path may be taken from, in seconds. */
 const NEAR_SECONDS = 5;
 const TICK_PX = 9;
@@ -44,10 +48,113 @@ function places(
 }
 
 /**
+ * The runs counted on a small grid, as a picture: a cell is as strong as the
+ * share of the runs that have passed through it by `atUt`, each run counted
+ * once however long it stays. Drawn small and stretched over the map, which
+ * also softens it. `null` where there is nothing to count or no canvas.
+ */
+function densityPicture(
+  runs: readonly (readonly Place[])[],
+  atUt: number,
+  colour: string,
+): {
+  url: string;
+  north: number;
+  south: number;
+  west: number;
+  east: number;
+} | null {
+  if (typeof document === "undefined") return null;
+  let south = Infinity;
+  let north = -Infinity;
+  let west = Infinity;
+  let east = -Infinity;
+  for (const run of runs) {
+    for (const p of run) {
+      south = Math.min(south, p.lat);
+      north = Math.max(north, p.lat);
+      west = Math.min(west, p.lon);
+      east = Math.max(east, p.lon);
+    }
+  }
+  if (!(north > south) && !(east > west)) return null;
+  // Room round the paths, and never a strip with no width.
+  const pad = Math.max(north - south, east - west) * 0.08 || 0.01;
+  south -= pad;
+  north += pad;
+  west -= pad;
+  east += pad;
+  const counts = new Uint16Array(GRID * GRID);
+  // The last run to have marked each cell, so a run marks a cell once.
+  const markedBy = new Uint16Array(GRID * GRID);
+  const mark = (run: number, lat: number, lon: number) => {
+    const cx = Math.floor(((lon - west) / (east - west)) * GRID);
+    const cy = Math.floor(((north - lat) / (north - south)) * GRID);
+    // The cell and the ones touching it, so a path one cell wide still reads once stretched.
+    for (let y = cy - 1; y <= cy + 1; y++) {
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+        const cell = y * GRID + x;
+        if (markedBy[cell] === run) continue;
+        markedBy[cell] = run;
+        counts[cell] = (counts[cell] ?? 0) + 1;
+      }
+    }
+  };
+  const step = Math.min(north - south, east - west) / GRID || 1;
+  runs.forEach((run, index) => {
+    let prev: Place | undefined;
+    for (const p of run) {
+      if (p.ut > atUt) break;
+      if (prev) {
+        const span = Math.max(
+          Math.abs(p.lat - prev.lat),
+          Math.abs(p.lon - prev.lon),
+        );
+        const pieces = Math.max(1, Math.ceil(span / step));
+        for (let k = 1; k <= pieces; k++) {
+          const f = k / pieces;
+          mark(
+            index + 1,
+            prev.lat + (p.lat - prev.lat) * f,
+            prev.lon + (p.lon - prev.lon) * f,
+          );
+        }
+      } else {
+        mark(index + 1, p.lat, p.lon);
+      }
+      prev = p;
+    }
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = GRID;
+  canvas.height = GRID;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const image = ctx.createImageData(GRID, GRID);
+  let any = false;
+  for (let cell = 0; cell < counts.length; cell++) {
+    const share = (counts[cell] ?? 0) / runs.length;
+    if (share === 0) continue;
+    any = true;
+    // A square root, so a cell a few runs cross is still seen beside one most of them cross.
+    image.data[cell * 4 + 3] = Math.round(255 * Math.sqrt(share));
+  }
+  if (!any) return null;
+  ctx.putImageData(image, 0, 0);
+  // The counts are the picture's strength; its colour is laid in over them.
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = colour;
+  ctx.fillRect(0, 0, GRID, GRID);
+  return { url: canvas.toDataURL(), north, south, west, east };
+}
+
+/**
  * What the map draws from the craft's history besides its path: the other
- * runs of a craft flown several ways, each a faint line up to the moment on
- * screen so the colour is stronger where more of them agree, and a tick
- * across the path at each event with what happened on the tick.
+ * runs of a craft flown several ways, as far as the moment on screen and
+ * stronger where more of them agree, and a tick across the path at each event
+ * with what happened on the tick. A few runs are each a faint line; many are
+ * counted on a grid and drawn as one picture.
  */
 export function TrackAnnotations({
   project,
@@ -78,14 +185,27 @@ export function TrackAnnotations({
     () => (overlay?.runs?.(FLIGHT) ?? []).map(places),
     [overlay],
   );
+  const counted = others.length > LINES_UP_TO;
   // Each run as far as the moment on screen, so the picture grows as the Timeline moves.
   const flown = useMemo(
     () =>
-      others
-        .map((run) => run.filter((p) => p.ut <= atUt + 1))
-        .filter((run) => run.length > 1),
-    [others, atUt],
+      counted
+        ? []
+        : others
+            .map((run) => run.filter((p) => p.ut <= atUt + 1))
+            .filter((run) => run.length > 1),
+    [counted, others, atUt],
   );
+  const picture = useMemo(() => {
+    if (!counted) return null;
+    const colour =
+      typeof document === "undefined"
+        ? RECKONING_MARK.modelled.fallback
+        : getComputedStyle(document.documentElement)
+            .getPropertyValue(RECKONING_MARK.modelled.cssVar)
+            .trim() || RECKONING_MARK.modelled.fallback;
+    return densityPicture([path, ...others], atUt + 1, colour);
+  }, [counted, path, others, atUt]);
 
   const ticks = events.flatMap((event) => {
     let i = -1;
@@ -107,7 +227,9 @@ export function TrackAnnotations({
     return [{ event, here, across }];
   });
 
-  if (flown.length === 0 && ticks.length === 0) return null;
+  if (flown.length === 0 && !picture && ticks.length === 0) return null;
+  const corner = picture ? project(picture.north, picture.west) : undefined;
+  const far = picture ? project(picture.south, picture.east) : undefined;
   return (
     <div
       data-track-annotations
@@ -118,6 +240,22 @@ export function TrackAnnotations({
         pointerEvents: "none",
       }}
     >
+      {picture && corner && far ? (
+        <img
+          alt=""
+          aria-hidden="true"
+          data-runs-counted={others.length + 1}
+          src={picture.url}
+          style={{
+            position: "absolute",
+            opacity: 0.85,
+            left: corner.x,
+            top: corner.y,
+            width: far.x - corner.x,
+            height: far.y - corner.y,
+          }}
+        />
+      ) : null}
       <svg
         aria-hidden="true"
         style={{
