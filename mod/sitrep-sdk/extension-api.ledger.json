@@ -42001,8 +42001,16 @@
         "note": "New: a rubbish bin icon, for a control that deletes an item"
       },
       {
+        "key": "ui-kit . RANGE_MARK",
+        "note": "The kit's standard for drawing a range of values against a value at one moment (trial)"
+      },
+      {
         "key": "ui-kit . SaveIcon",
         "note": "New: a floppy disk icon, for a control that saves what the operator wrote"
+      },
+      {
+        "key": "ui-kit . rangePart",
+        "note": "Which part of a range a value belongs to for the moment on screen (trial)"
       }
     ]
   }

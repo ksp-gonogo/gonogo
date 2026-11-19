@@ -120,6 +120,49 @@ const scrub = (target: Page | Frame, ut: number) =>
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }, ut);
 
+/** Turns on Ground Track's Follow, which keeps the craft centred and close, so a short pass fills the map. */
+const zoomOnCraft = async (p: Page | Frame) => {
+  await p.evaluate(() =>
+    (window as unknown as { __press: (w: string, a: string) => void }).__press(
+      "ground-track",
+      "toggle-follow",
+    ),
+  );
+  await p.waitForTimeout(600);
+};
+
+const TRACK_SHOTS: Record<string, Shot> = {
+  "t1-live": {
+    caption:
+      "Ground Track in Live, for comparison: the live craft about Kerbin, with its reckoned orbit ahead as a dashed line. The probe's live craft has only just been heard, so it has no trail behind it yet.",
+    scene: { screen: "main", size: desktop, track: true },
+  },
+  "t2-replay-early-in-pass": {
+    caption:
+      "Ground Track in a replay, early in the low pass over the Mun. The recording's whole path over the Mun comes from one range read: the part flown by this moment at full strength, the part still ahead as the same line, dimmer and thinner. The dashed line is the orbit reckoned from this moment, as in Live.",
+    scene: {
+      screen: "main",
+      size: desktop,
+      replay: true,
+      at: 105,
+      track: true,
+    },
+    operate: zoomOnCraft,
+  },
+  "t3-replay-late-in-pass": {
+    caption:
+      "The same replay 40 seconds on: more of the path is at full strength and less is ahead.",
+    scene: {
+      screen: "main",
+      size: desktop,
+      replay: true,
+      at: 145,
+      track: true,
+    },
+    operate: zoomOnCraft,
+  },
+};
+
 const start = (target: Page | Frame, scene: object) =>
   target.evaluate(async (s) => {
     await (
@@ -208,16 +251,83 @@ async function video(file: string): Promise<void> {
   console.log(`recorded to ${dir}`);
 }
 
+/** Records Ground Track through the Mun pass of a replay: the range it draws, and the split moving along it as the Timeline plays and is dragged. */
+async function trackVideo(file: string): Promise<void> {
+  const dir = join(OUT, "video");
+  mkdirSync(dir, { recursive: true });
+  const browser = await chromium.launch();
+  const size = { width: desktop.w, height: desktop.h };
+  const context = await browser.newContext({
+    viewport: size,
+    recordVideo: { dir, size },
+  });
+  const p = await context.newPage();
+  p.on("pageerror", (e) => console.error("page error:", e.message));
+  await p.goto(pathToFileURL(file).href);
+  await p.waitForFunction(() => "__renderReplay" in window);
+  const say = async (text: string, hold: number) => {
+    await p.evaluate((words) => {
+      let el = document.getElementById("probe-caption");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "probe-caption";
+        el.style.cssText =
+          "position:fixed;left:32px;bottom:110px;z-index:9999;max-width:900px;padding:12px 16px;font:20px/1.3 var(--font-family-mono);color:var(--color-text-primary);background:var(--color-surface-raised);border:1px solid var(--color-border-strong);border-radius:6px";
+        document.body.appendChild(el);
+      }
+      el.textContent = words;
+    }, text);
+    await p.waitForTimeout(hold);
+  };
+  await start(p, {
+    screen: "main",
+    size: desktop,
+    replay: true,
+    at: 98,
+    track: true,
+  });
+  await zoomOnCraft(p);
+  await say(
+    "A replay, at the start of the low pass over the Mun. Ground Track reads the whole recorded path in one range read",
+    5000,
+  );
+  await say(
+    "Flown by this moment: the line at full strength. Still ahead: the same line, thinner and dimmer. Dashed amber: the orbit reckoned from this moment",
+    6000,
+  );
+  await p.getByLabel("Playback rate").selectOption("5");
+  await p.getByRole("button", { name: /^Play / }).click();
+  await say(
+    "Playing at 5x: the split moves along the path with the craft",
+    9000,
+  );
+  await scrub(p, 3160);
+  await say(
+    "Dragged back: the part ahead grows again. Nothing is redrawn from samples as they pass",
+    5000,
+  );
+  await scrub(p, 3195);
+  await say("Dragged to the end: the whole pass is at full strength", 4500);
+  await context.close();
+  await browser.close();
+  console.log(`recorded to ${dir}`);
+}
+
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const file = await page();
+  if (process.env.RENDER_SET === "track-video") {
+    await trackVideo(file);
+    return;
+  }
   if (process.env.RENDER_SET === "video") {
     await video(file);
     return;
   }
   const browser = await chromium.launch();
   const report: Record<string, { caption: string; text: string }> = {};
-  for (const [name, shot] of Object.entries(SHOTS)) {
+  const shots = process.env.RENDER_SET === "track" ? TRACK_SHOTS : SHOTS;
+  for (const [name, shot] of Object.entries(shots)) {
     const size = shot.scene.size as { w: number; h: number };
     const p = await browser.newPage({
       viewport: { width: size.w, height: size.h },

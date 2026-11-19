@@ -12,6 +12,7 @@ import {
   MissionStore,
 } from "@ksp-gonogo/data";
 import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
+import { dispatchAction } from "@ksp-gonogo/sitrep-sdk";
 import {
   DashboardItemContext,
   resetModeViewForTests,
@@ -70,6 +71,8 @@ interface Scene {
   at?: number;
   /** Show the flights list on the screen, where a replay is started from. */
   flights?: boolean;
+  /** Show Ground Track large, for the range it draws. */
+  track?: boolean;
 }
 
 const NOW = orbitFrame.meta.validAt;
@@ -499,8 +502,13 @@ function Screen({ scene, kind }: { scene: Scene; kind: Kind }) {
               alignContent: "flex-start",
             }}
           >
+            {scene.track ? (
+              <Widget id="ground-track" w={820} h={560} rows={24} />
+            ) : null}
             <Widget id="orbit-view" w={330} h={520} rows={22} />
-            <Widget id="landing-status" w={330} h={520} rows={22} />
+            {scene.track ? null : (
+              <Widget id="landing-status" w={330} h={520} rows={22} />
+            )}
             {scene.flights ? (
               <Tile w={470} h={520}>
                 <div style={{ overflow: "auto", padding: 8 }}>
@@ -517,3 +525,8 @@ function Screen({ scene, kind }: { scene: Scene; kind: Kind }) {
 
 (window as unknown as { __renderReplay: typeof render }).__renderReplay =
   render;
+/* Presses one of a widget's actions, as a mapped button on a controller does: Ground Track's Follow is an action. */
+(
+  window as unknown as { __press: (widget: string, action: string) => void }
+).__press = (widget, action) =>
+  void dispatchAction(widget, action, { kind: "button", value: true });
