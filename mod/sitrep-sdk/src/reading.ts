@@ -419,6 +419,13 @@ export interface ReadingFrom {
   mode: string;
   /** True when the value was worked out by a model, false when it was observed in a game at some time, as a recording was. */
   modelled: boolean;
+  /**
+   * How well the mode's model knows each figure of the value, keyed by dotted
+   * path from the payload root, where the mode states it: the same bands a
+   * reckoning carries in `bands`. Absent where the mode states none, as for a
+   * recording.
+   */
+  bands?: ReckonedBands;
 }
 
 /**

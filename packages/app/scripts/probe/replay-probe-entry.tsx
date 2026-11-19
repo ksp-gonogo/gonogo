@@ -1,4 +1,5 @@
 import "@ksp-gonogo/components";
+import { runsShown } from "@ksp-gonogo/components";
 import {
   ContributionsProvider,
   getComponent,
@@ -80,6 +81,8 @@ interface Scene {
   recording?: keyof typeof RECORDINGS;
   /** Show Ground Track large, for the range it draws. */
   track?: boolean;
+  /** Draw the other runs of a prediction as faint lines beside the craft's own. */
+  otherRuns?: boolean;
   /** Where the body maps are served from. Absent draws the map with no surface. */
   bodies?: string;
   /** Show Ground Track alone, for comparing one tile across modes. */
@@ -96,7 +99,26 @@ interface Scene {
    * Design. The frames are made outside this repository's branch and handed in
    * by the render driver.
    */
-  predicted?: { frames: string[]; launchUt: number };
+  predicted?: {
+    frames: string[];
+    launchUt: number;
+    marks?: { ut: number; label: string }[];
+    /** The prediction's other runs, in the order they are worked out. */
+    runs?: {
+      weight: number;
+      landed?: boolean;
+      samples: { topic: string; validAt: number; payload: unknown }[];
+    }[];
+    /**
+     * The run every tile reads, by how many other runs have arrived: once
+     * `from` of them have, the frames of that entry replace the ones before.
+     * Stands for a host that picks the run nearest the middle of the spread
+     * after each batch and is given it in full.
+     */
+    mains?: { from: number; frames: string[] }[];
+    /** Hand the runs over so many at a time, as a prediction that is still working does. Absent hands them all over at once. */
+    batch?: { size: number; atMs: number[]; afterMs?: number };
+  };
   /** Draw Replay in its old purple in place of the mode's green, for comparing the two: the pane's rule, the Timeline and the Replay control. A probe-only override; the app is not changed. */
   purple?: boolean;
   /** Draw the screen's own header: `in` the mode's layer, as the screens now have it, or `out` of it, as a station had it before. */
@@ -138,18 +160,44 @@ const DESIGN_MODE = "probe.design";
 let predicted: Scene["predicted"];
 registerModeSource(DESIGN_MODE as never, {
   start: ({ publish }) => {
-    if (predicted) {
-      const { first, last } = spanOf(predicted.frames);
+    if (!predicted) return () => {};
+    const runs = predicted.runs ?? [];
+    const mains = predicted.mains ?? [];
+    // The same arrays each time, so that publishing again replaces the runs alone until the run every tile reads changes.
+    const samples: never[] = [];
+    const say = (count: number) => {
+      let frames = predicted?.frames ?? [];
+      for (const main of mains) if (count >= main.from) frames = main.frames;
+      const { first, last } = spanOf(frames);
       publish({
         startUt: first,
         endUt: last,
-        samples: [],
-        frames: predicted.frames,
+        samples,
+        frames,
+        runs: runs.slice(0, count),
         rates: [1, 5, 10],
-        launchUt: predicted.launchUt,
+        launchUt: predicted?.launchUt,
+        ...(predicted?.marks ? { marks: predicted.marks } : {}),
       });
+      (window as unknown as { __runsShown: number }).__runsShown = count;
+    };
+    const batch = predicted.batch;
+    if (!batch) {
+      say(runs.length);
+      return () => {};
     }
-    return () => {};
+    // The main run alone first, then a batch at a time.
+    say(0);
+    // Each batch at its own moment after a pause, which a recording sets its camera in.
+    const timers = batch.atMs.map((at, index) =>
+      setTimeout(
+        () => say(Math.min(runs.length, (index + 1) * batch.size)),
+        (batch.afterMs ?? 0) + at,
+      ),
+    );
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
   },
 });
 
@@ -455,6 +503,7 @@ async function render(scene: Scene): Promise<void> {
   root?.unmount();
   clearInterval(feeding);
   if (scene.bodies) registerStockBodies(scene.bodies);
+  runsShown.otherRuns = scene.otherRuns === true;
   predicted = scene.predicted;
   setModeLayer(undefined);
   resetModeViewForTests();

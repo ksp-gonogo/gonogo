@@ -9,6 +9,8 @@ import {
   useModeState,
   useModeTimeline,
   useSeat,
+  useTelemetryClientOptional,
+  useTelemetryStoreOptional,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   type ReactNode,
@@ -46,15 +48,24 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   const seat = useSeat();
   const mode = state?.mode;
   const entry = state ? Number(state.entry) : undefined;
+  // gonogo:reads none
+  const client = useTelemetryClientOptional();
+  // gonogo:reads none
+  const store = useTelemetryStoreOptional();
   const overlay = useMemo(
     () =>
       layer &&
       seat === "mission-control" &&
       layer.mode === mode &&
       layer.entry === entry
-        ? buildModeLayer(layer)
+        ? buildModeLayer(
+            layer,
+            client && store
+              ? { isWorld: store.isWorldTopic, held: client.heldFrames() }
+              : undefined,
+          )
         : undefined,
-    [layer, seat, mode, entry],
+    [layer, seat, mode, entry, client, store],
   );
   return (
     <TelemetryOverlayProvider overlay={overlay}>

@@ -23,6 +23,7 @@ import {
   paintVesselMarker,
   sizedContext,
 } from "./canvasPaint";
+import type { GroundPoint } from "./modelledSpread";
 import { groupBaseLayersByUplink } from "./orderBaseLayers";
 import type { BaseSurfaceLayer } from "./paintBaseSurface";
 import type { useBaseLayers } from "./useBaseLayers";
@@ -59,6 +60,8 @@ interface MapPaintingInputs {
   positionHeld: boolean;
   /** See `MapTelemetry.modelledPosition`. */
   modelledPosition: ModelledPosition | null;
+  /** See `MapTelemetry.statedSpread`. */
+  statedSpread: readonly GroundPoint[] | null;
 }
 
 /**
@@ -130,6 +133,7 @@ export function useMapPainting({
   lon,
   positionHeld,
   modelledPosition,
+  statedSpread,
 }: Readonly<MapPaintingInputs>) {
   const baseRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -302,6 +306,22 @@ export function useMapPainting({
     for (const shift of worldRepeats(wx, wx, camera, w, margin)) {
       const { x, y } = worldToScreen(wx + shift, wy, camera, w, h);
       if (modelled === undefined && !positionHeld) {
+        // The ground the reading's own bands allow, under the marker, in the repeat of the world the marker is in.
+        if (statedSpread) {
+          paintSpread(
+            ctx,
+            statedSpread.map((g) => {
+              const m = adjustedMap(WORLD_W, WORLD_H, g.lat, g.lon);
+              return worldToScreen(
+                nearestRepeatX(m.x, wx) + shift,
+                m.y,
+                camera,
+                w,
+                h,
+              );
+            }),
+          );
+        }
         paintVesselMarker(canvas, ctx, x, y);
         continue;
       }
@@ -352,6 +372,7 @@ export function useMapPainting({
     vesselMarked,
     positionHeld,
     modelledPosition,
+    statedSpread,
   ]);
 
   return {

@@ -319,6 +319,24 @@ export interface ModeSample {
    * for a Topic that describes no craft.
    */
   quality?: Quality;
+  /**
+   * How far each figure of the payload may be from what is given, for a
+   * source whose values are a model's: the low and high ends, in the unit the
+   * figure itself has, keyed by dotted path from the payload root (such as
+   * `latitude`). A prediction flown several times over gives the least and the
+   * greatest of its runs. Each end is a hard bound. A reading of the sample
+   * carries them in `from.bands`.
+   */
+  bands?: Readonly<Record<string, { lo: number; hi: number }>>;
+  /**
+   * Which alternative run of the craft the sample belongs to, for a source
+   * that holds several, as a prediction flown with the air's forces varied
+   * does. Leave it out for the run every tile reads. A tile that draws the
+   * runs themselves is given the others; a tile that reads a figure is given
+   * the least and greatest of them as that figure's band, unless `bands`
+   * states it.
+   */
+  run?: number;
 }
 
 /**

@@ -16,6 +16,7 @@ import type {
   VesselManeuver,
 } from "@ksp-gonogo/sitrep-sdk";
 import { unlessLocked } from "@ksp-gonogo/sitrep-sdk";
+import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useMemo } from "react";
 import { isGroundedSituation } from "../LandingStatus/grounded";
 import { type EncounterKind, encounterKindOf } from "../shared/encounterKind";
@@ -24,6 +25,7 @@ import { bodyNamed, bodyPlaces } from "../shared/streamBody";
 import { useBodyName, useParentBodyIndex } from "../shared/useBodyName";
 import { bodyDetail } from "./bodyDetail";
 import { flightNumbers } from "./flightNumbers";
+import type { GroundPoint } from "./modelledSpread";
 import { useThrottledBucket } from "./predictionThrottle";
 import {
   type ModelledPosition,
@@ -41,6 +43,8 @@ export interface MapTelemetry {
   positionHeld: boolean;
   /** Where the conic puts the craft at the instant it reckoned to, beside the observed marker; `null` where no model reaches past the received edge. */
   modelledPosition: ModelledPosition | null;
+  /** The ground the craft may be on by the bands its position's reading states, through the craft's own place; `null` where it states none. */
+  statedSpread: readonly GroundPoint[] | null;
   /** The readouts' own readings, which mark a held figure. */
   latitudeReading: Reading<Value<"°">>;
   longitudeReading: Reading<Value<"°">>;
@@ -209,6 +213,42 @@ export function useMapTelemetry(
       ? identityReading.value
       : undefined;
   const predictable = !isGroundedSituation(identity?.situation);
+  /*
+   * A reading whose source states how far its latitude and longitude may be
+   * from the figure given, as a prediction flown several times over does. The
+   * two bands are each a figure's own, so the ground they bound is drawn as
+   * the two lines through the craft's place: the latitudes it may be at, and
+   * the longitudes.
+   */
+  const stated =
+    "from" in flightReading ? flightReading.from?.bands : undefined;
+  const latBand = stated?.latitude;
+  const lonBand = stated?.longitude;
+  const latLo = latBand?.lo.magnitude;
+  const latHi = latBand?.hi.magnitude;
+  const lonLo = lonBand?.lo.magnitude;
+  const lonHi = lonBand?.hi.magnitude;
+  const latAt = lat?.magnitude;
+  const lonAt = lon?.magnitude;
+  // Where the runs themselves are held, the map draws them, and the two lines would only repeat their extremes.
+  const runsHeld =
+    (useTelemetryOverlay()?.runs?.("vessel.flight").length ?? 0) > 0;
+  const statedSpread = useMemo<readonly GroundPoint[] | null>(() => {
+    if (runsHeld) return null;
+    if (latAt === undefined || lonAt === undefined) return null;
+    const points: GroundPoint[] = [];
+    if (latLo !== undefined && latHi !== undefined) {
+      points.push({ lat: latLo, lon: lonAt }, { lat: latHi, lon: lonAt });
+    }
+    if (lonLo !== undefined && lonHi !== undefined) {
+      points.push(
+        { lat: latAt, lon: lonAt },
+        { lat: latAt, lon: lonLo },
+        { lat: latAt, lon: lonHi },
+      );
+    }
+    return points.length > 0 ? points : null;
+  }, [runsHeld, latAt, lonAt, latLo, latHi, lonLo, lonHi]);
   const modelledPosition = useModelledPosition({
     enabled: predictable,
     targetBodyId,
@@ -272,6 +312,7 @@ export function useMapTelemetry(
     markerWithheld,
     positionHeld,
     modelledPosition,
+    statedSpread,
     latitudeReading: flightReading.latitude,
     longitudeReading: flightReading.longitude,
     altitudeReading,

@@ -52,6 +52,7 @@ import type {
   MapBaseLayerContext,
   MapOverlayContext,
 } from "./slots";
+import { TrackAnnotations } from "./TrackAnnotations";
 import type { GroundTrackConfig } from "./types";
 import { useBaseLayers } from "./useBaseLayers";
 import { useCamera } from "./useCamera";
@@ -286,6 +287,7 @@ function GroundTrackComponent({
     lon,
     positionHeld: telemetry.positionHeld,
     modelledPosition: telemetry.modelledPosition,
+    statedSpread: telemetry.statedSpread,
   });
 
   const displayName = body?.name ?? targetBodyId;
@@ -467,6 +469,9 @@ function GroundTrackComponent({
                           period: WORLD_W * camera.zoom,
                         }}
                       />
+                    )}
+                    {overlayContext && (
+                      <TrackAnnotations project={overlayContext.project} />
                     )}
                     <PersistentDataCanvas
                       ref={persistentDataRef}

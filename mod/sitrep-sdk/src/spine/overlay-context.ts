@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ModeId } from "../api/modes";
+import { isWorldTopic } from "../delay-roles";
 import type { TelemetryClient } from "./client";
 import type { TimelineStore } from "./timeline-store";
 
@@ -16,11 +17,28 @@ export interface TelemetryOverlay {
   /** Topic ids, each covering its own field paths (`vessel.flight` covers `vessel.flight.altitudeAsl`). Not consulted when `wholeCraft` is set. */
   topics: readonly string[];
   /**
-   * Set when the overlay answers for the whole craft: every Topic about the
-   * game is read from it, and one it holds no value for is not known. Only the
-   * dashboard's own Topics (see {@link isDashboardTopic}) stay the live game's.
+   * Set when the overlay answers for the whole craft: every Topic about a
+   * craft is read from it, and one it holds no value for is not known. The
+   * dashboard's own Topics (see {@link isDashboardTopic}) stay the live
+   * game's, and so does a Topic about the world (see {@link isWorldTopic})
+   * unless the overlay holds a value of it, as a recording holds the scene
+   * the flight was in.
    */
   wholeCraft?: boolean;
+  /**
+   * Whether a Topic is about the world, by what the running mod states, which
+   * covers Uplink Topics. Absent, Gonogo's own Topics are judged from the
+   * contract and every Uplink Topic counts as a craft's.
+   */
+  isWorld?: (topic: string) => boolean;
+  /**
+   * The alternative runs of the craft the overlay holds for `topic`, each in
+   * time order: every run but the one read through the store. Empty where it
+   * holds one run only.
+   */
+  runs?: (
+    topic: string,
+  ) => readonly (readonly { validAt: number; payload: unknown }[])[];
   client: TelemetryClient;
   store: TimelineStore;
   /** What the overlay predicts, for a heading ("Orbit insertion, rev 3"). */
@@ -52,6 +70,11 @@ export function overlayCovers(
   topic: string,
 ): boolean {
   if (!overlay) return false;
-  if (overlay.wholeCraft) return !isDashboardTopic(topic);
-  return overlay.topics.some((t) => topic === t || topic.startsWith(`${t}.`));
+  const held = () =>
+    overlay.topics.some((t) => topic === t || topic.startsWith(`${t}.`));
+  if (!overlay.wholeCraft) return held();
+  if (isDashboardTopic(topic)) return false;
+  // The world stays the live game's, except where the mode states it.
+  const world = overlay.isWorld ? overlay.isWorld(topic) : isWorldTopic(topic);
+  return !world || held();
 }

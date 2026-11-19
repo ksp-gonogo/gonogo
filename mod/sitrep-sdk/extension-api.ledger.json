@@ -41147,6 +41147,10 @@
         "note": "A client hands over the newest frame it holds of each subscribed Topic, so a recording can begin with the state the stream was in. A new member of the class, so anything standing in for a whole client must have it"
       },
       {
+        "key": "sitrep-sdk ./spine TimelineStore#isWorldTopic",
+        "note": "The store answers whether a Topic is the world's or a craft's, by the roles the running mod states. A new member of the class"
+      },
+      {
         "key": "sitrep-sdk ./spine TopicCurrency",
         "note": "A reading with a value gains an optional from, naming the mode that supplied it"
       },
@@ -41257,6 +41261,10 @@
       {
         "key": "sitrep-sdk ./spine ~MissionMeta#vesselName",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./testing TimelineStore#isWorldTopic",
+        "note": "The store answers whether a Topic is the world's or a craft's, by the roles the running mod states. A new member of the class"
       },
       {
         "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.steps\"",
@@ -41389,12 +41397,20 @@
         "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
       },
       {
+        "key": "sitrep-sdk . ModeSample#bands?",
+        "note": "A mode's sample states how far each figure may be from what is given, as a prediction flown several times over does"
+      },
+      {
         "key": "sitrep-sdk . ModeSample#payload",
         "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
       },
       {
         "key": "sitrep-sdk . ModeSample#quality?",
         "note": "Whether the craft a sample describes is on rails or under physics, so a reckoner knows it may carry the sample forward"
+      },
+      {
+        "key": "sitrep-sdk . ModeSample#run?",
+        "note": "A mode's source may hold several alternative runs of the craft; a sample says which it belongs to"
       },
       {
         "key": "sitrep-sdk . ModeSample#topic",
@@ -41553,6 +41569,10 @@
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
       {
+        "key": "sitrep-sdk . ReadingFrom#bands?",
+        "note": "A reading a mode supplied carries the bands its source stated, in the same form a reckoning carries its own"
+      },
+      {
         "key": "sitrep-sdk . ReadingFrom#mode",
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
@@ -41587,6 +41607,10 @@
       {
         "key": "sitrep-sdk . isLive",
         "note": "Whether a reading is of the live game, not supplied by a mode"
+      },
+      {
+        "key": "sitrep-sdk . isWorldTopic",
+        "note": "Whether a Topic is about the world or the home command and not a craft, from the delay role the contract gives it"
       },
       {
         "key": "sitrep-sdk . registerMode",
@@ -41661,6 +41685,10 @@
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
       {
+        "key": "sitrep-sdk ./registry ~ReadingFrom#bands?",
+        "note": "A reading a mode supplied carries the bands its source stated, in the same form a reckoning carries its own"
+      },
+      {
         "key": "sitrep-sdk ./registry ~ReadingFrom#mode",
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
@@ -41689,6 +41717,18 @@
         "note": "New: the app's provider for the screen's name"
       },
       {
+        "key": "sitrep-sdk ./spine StreamEvent",
+        "note": "A moment worth marking in the craft's history, with a few words on what happened"
+      },
+      {
+        "key": "sitrep-sdk ./spine StreamEvent#label",
+        "note": "A moment worth marking in the craft's history, with a few words on what happened"
+      },
+      {
+        "key": "sitrep-sdk ./spine StreamEvent#ut",
+        "note": "A moment worth marking in the craft's history, with a few words on what happened"
+      },
+      {
         "key": "sitrep-sdk ./spine TelemetryOverlay",
         "note": "An overlay names the mode whose values it carries"
       },
@@ -41697,12 +41737,20 @@
         "note": "An overlay names the mode whose values it carries"
       },
       {
+        "key": "sitrep-sdk ./spine TelemetryOverlay#isWorld?",
+        "note": "A whole-craft overlay leaves world Topics to the live game, judged by this where the running mod's roles are known"
+      },
+      {
         "key": "sitrep-sdk ./spine TelemetryOverlay#label?",
         "note": "An overlay names the mode whose values it carries"
       },
       {
         "key": "sitrep-sdk ./spine TelemetryOverlay#mode",
         "note": "An overlay names the mode whose values it carries"
+      },
+      {
+        "key": "sitrep-sdk ./spine TelemetryOverlay#runs?",
+        "note": "The alternative runs an overlay holds for a Topic, for a widget that draws the runs themselves"
       },
       {
         "key": "sitrep-sdk ./spine TelemetryOverlay#store",
@@ -41743,6 +41791,10 @@
       {
         "key": "sitrep-sdk ./spine sendModeCommand",
         "note": "Sends a mode command, which is never signal-delayed"
+      },
+      {
+        "key": "sitrep-sdk ./spine useEvents",
+        "note": "The events in the history a screen holds: each stage the craft fired and the mode's own marks, for a widget that asks"
       },
       {
         "key": "sitrep-sdk ./spine useModeControls",
@@ -41905,6 +41957,10 @@
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
       {
+        "key": "sitrep-sdk ./spine ~ReadingFrom#bands?",
+        "note": "A reading a mode supplied carries the bands its source stated, in the same form a reckoning carries its own"
+      },
+      {
         "key": "sitrep-sdk ./spine ~ReadingFrom#mode",
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
@@ -41967,6 +42023,10 @@
       {
         "key": "sitrep-sdk ./testing ~ReadingFrom",
         "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ReadingFrom#bands?",
+        "note": "A reading a mode supplied carries the bands its source stated, in the same form a reckoning carries its own"
       },
       {
         "key": "sitrep-sdk ./testing ~ReadingFrom#mode",

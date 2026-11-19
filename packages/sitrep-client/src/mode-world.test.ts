@@ -1,0 +1,270 @@
+import { isWorldTopic, readDeclaredDelayRoles } from "@ksp-gonogo/sitrep-sdk";
+import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
+import { describe, expect, it } from "vitest";
+import splash from "../../components/src/FlightPlan/__fixtures__/rig/design-splash-flight.replay.json";
+import { buildModeLayer, type ModeLayer, modeFrames } from "./mode-layer";
+
+const frame = (topic: string, validAt: number, payload: unknown): string =>
+  JSON.stringify({
+    type: "stream-data",
+    topic,
+    payload,
+    meta: {
+      source: "system",
+      validAt,
+      deliveredAt: validAt,
+      seq: validAt,
+      vantage: "meta",
+      active: true,
+      staleness: 0,
+      timelineEpoch: 4,
+      mode: "test.flight",
+    },
+  });
+
+const orbit = { sma: 700_000, ecc: 0, referenceBodyIndex: 1 };
+
+describe("which Topics are the world's", () => {
+  it("takes it from the delay role the contract gives each Topic", () => {
+    // Read with no signal delay, or held at the home command: not a craft's.
+    expect(isWorldTopic("trackingStation.bodies")).toBe(true);
+    expect(isWorldTopic("time.calendar")).toBe(true);
+    expect(isWorldTopic("career.status")).toBe(true);
+    expect(isWorldTopic("time.warp.warpRate")).toBe(true);
+    // Delayed, the default: a craft's telemetry.
+    expect(isWorldTopic("vessel.orbit")).toBe(false);
+    expect(isWorldTopic("vessel.flight.altitudeAsl")).toBe(false);
+    // Addressed to a command centre: the craft's link as that centre had it.
+    expect(isWorldTopic("comms.delay")).toBe(false);
+    expect(isWorldTopic("commandCentre.roster")).toBe(false);
+    // Read with no delay, but it names the craft: never the world's.
+    expect(isWorldTopic("ksp.activeVessel")).toBe(false);
+  });
+
+  it("covers an Uplink's Topics once the mod has stated their roles", () => {
+    const roles = readDeclaredDelayRoles({
+      delayRoles: {
+        trueNow: ["weather.forecast"],
+        heldAtHome: [],
+        trueNowPrefixes: ["weather.site."],
+        addressed: [],
+      },
+    });
+    expect(isWorldTopic("weather.forecast")).toBe(false);
+    expect(isWorldTopic("weather.forecast", roles)).toBe(true);
+    expect(isWorldTopic("weather.site.ksc", roles)).toBe(true);
+    expect(isWorldTopic("weather.craft", roles)).toBe(false);
+  });
+});
+
+describe("a mode's layer and the world", () => {
+  const layer: ModeLayer = {
+    mode: "test.flight",
+    entry: 1,
+    modelled: true,
+    frames: [
+      frame("vessel.orbit", 1000, orbit),
+      frame("spaceCenter.scene", 1000, { scene: "Flight" }),
+    ],
+  };
+
+  it("leaves a world Topic to the live game unless the mode holds it, and answers every craft Topic", () => {
+    const overlay = buildModeLayer(layer);
+    if (!overlay) throw new Error("no layer");
+    // A craft's: the mode's, whether or not it holds a value.
+    expect(overlayCovers(overlay, "vessel.orbit")).toBe(true);
+    expect(overlayCovers(overlay, "vessel.flight")).toBe(true);
+    expect(overlayCovers(overlay, "comms.delay")).toBe(true);
+    // The world's: the live game's.
+    expect(overlayCovers(overlay, "trackingStation.bodies")).toBe(false);
+    expect(overlayCovers(overlay, "career.status")).toBe(false);
+    // The world's, and the mode states it: the scene the flight was in.
+    expect(overlayCovers(overlay, "spaceCenter.scene")).toBe(true);
+    // The dashboard's own, as before.
+    expect(overlayCovers(overlay, "mode.state")).toBe(false);
+  });
+
+  it("hands its own store the live world it lacks, in force from its first moment, and still leaves reads of it to the live game", () => {
+    const overlay = buildModeLayer(layer, {
+      isWorld: (topic) => isWorldTopic(topic),
+      held: [
+        {
+          topic: "trackingStation.bodies",
+          payload: { bodies: [] },
+          // The live game's own time and timeline, long after the layer's.
+          meta: {
+            validAt: 9_000_000,
+            deliveredAt: 9_000_000,
+            timelineEpoch: 9,
+          },
+        },
+        {
+          topic: "spaceCenter.scene",
+          payload: { scene: "SpaceCenter" },
+          meta: {
+            validAt: 9_000_000,
+            deliveredAt: 9_000_000,
+            timelineEpoch: 9,
+          },
+        },
+        {
+          topic: "ksp.activeVessel",
+          payload: { vesselId: "the-live-craft", name: "Live" },
+          meta: {
+            validAt: 9_000_000,
+            deliveredAt: 9_000_000,
+            timelineEpoch: 9,
+          },
+        },
+        {
+          topic: "vessel.flight",
+          payload: { altitudeAsl: 5 },
+          meta: {
+            validAt: 9_000_000,
+            deliveredAt: 9_000_000,
+            timelineEpoch: 9,
+          },
+        },
+      ],
+    });
+    if (!overlay) throw new Error("no layer");
+    overlay.store.clock.scrubTo(1000);
+    overlay.store.beginFrame();
+    expect(overlay.store.sampleReading("trackingStation.bodies").state).toBe(
+      "observed",
+    );
+    // The scene is the mode's own, and the live craft's telemetry is never taken.
+    const scene = overlay.store.sampleReading("spaceCenter.scene");
+    expect(scene.state === "observed" ? scene.value : undefined).toMatchObject({
+      scene: "Flight",
+    });
+    expect(overlay.store.sampleReading("vessel.flight").state).toBe("pending");
+    // Nor the live game's word on which craft is active, which the store would judge the mode's own craft against.
+    expect(overlay.store.sampleReading("ksp.activeVessel").state).toBe(
+      "pending",
+    );
+    expect(overlayCovers(overlay, "trackingStation.bodies")).toBe(false);
+  });
+});
+
+/** A whole `vessel.flight` payload as the game sent one, since a mode's sample must have every field. */
+const flight = splash.frames
+  .map(
+    (raw) =>
+      JSON.parse(raw) as { type: string; topic: string; payload: unknown },
+  )
+  .find(
+    (m) => m.type === "stream-data" && m.topic === "vessel.flight",
+  )?.payload;
+
+describe("the bands a mode's source states", () => {
+  it("reach a reading of the sample as the bands a reckoning carries, each end in the figure's own unit", () => {
+    const built = modeFrames("test.flight", [
+      {
+        topic: "vessel.flight",
+        validAt: 1000,
+        payload: flight,
+        bands: {
+          // Either side of where the craft is, on the pad at the KSC.
+          latitude: { lo: -0.5, hi: 0.3 },
+          longitude: { lo: -75.1, hi: -74.2 },
+        },
+      },
+      { topic: "vessel.flight", validAt: 1010, payload: flight },
+    ]);
+    if ("refused" in built) throw new Error(built.refused);
+    const overlay = buildModeLayer({
+      mode: "test.flight",
+      entry: 1,
+      modelled: true,
+      frames: built.frames,
+    });
+    if (!overlay) throw new Error("no layer");
+    const at = (ut: number) => {
+      overlay.store.clock.scrubTo(ut);
+      overlay.store.beginFrame();
+      const reading = overlay.store.sampleReading("vessel.flight");
+      return "from" in reading ? reading.from : undefined;
+    };
+    const stated = at(1005)?.bands;
+    expect(stated?.latitude?.kind).toBe("bound");
+    expect(stated?.latitude?.lo.unit).toBe("°");
+    expect([
+      stated?.latitude?.lo.magnitude,
+      stated?.latitude?.hi.magnitude,
+    ]).toEqual([-0.5, 0.3]);
+    expect([
+      stated?.longitude?.lo.magnitude,
+      stated?.longitude?.hi.magnitude,
+    ]).toEqual([-75.1, -74.2]);
+    // A sample that states none carries none.
+    expect(at(1015)?.modelled).toBe(true);
+    expect(at(1015)?.bands).toBeUndefined();
+  });
+});
+
+describe("a mode that holds several runs of the craft", () => {
+  const at = (validAt: number, latitude: number, run?: number): string =>
+    JSON.stringify({
+      type: "stream-data",
+      topic: "vessel.flight",
+      payload: { ...(flight as object), latitude },
+      meta: {
+        source: "system",
+        validAt,
+        deliveredAt: validAt,
+        seq: validAt,
+        vantage: "meta",
+        active: true,
+        staleness: 0,
+        timelineEpoch: 0,
+        mode: "test.flight",
+        ...(run === undefined ? {} : { run }),
+      },
+    });
+  const overlay = buildModeLayer({
+    mode: "test.flight",
+    entry: 1,
+    modelled: true,
+    frames: [
+      at(1000, -1.0),
+      at(1010, -1.2),
+      at(1000, -1.1, 1),
+      at(1010, -1.6, 1),
+      at(1000, -0.9, 2),
+      at(1010, -1.3, 2),
+    ],
+  });
+  if (!overlay) throw new Error("no layer");
+  const reading = (ut: number) => {
+    overlay.store.clock.scrubTo(ut);
+    overlay.store.beginFrame();
+    return overlay.store.sampleReading<{ latitude: { magnitude: number } }>(
+      "vessel.flight",
+    );
+  };
+
+  it("fills its store from the main run alone, and keeps the others for a tile that draws them", () => {
+    const now = reading(1012);
+    expect(
+      now.state === "observed" ? now.value.latitude.magnitude : undefined,
+    ).toBe(-1.2);
+    expect(overlay.runs?.("vessel.flight").map((run) => run.length)).toEqual([
+      2, 2,
+    ]);
+    expect(overlay.runs?.("vessel.orbit")).toEqual([]);
+  });
+
+  it("gives each figure of the main run the least and greatest of the runs as its band", () => {
+    const now = reading(1012);
+    const band = "from" in now ? now.from?.bands?.latitude : undefined;
+    expect([band?.lo.magnitude, band?.hi.magnitude]).toEqual([-1.6, -1.2]);
+    const earlier = reading(1002);
+    const first = "from" in earlier ? earlier.from?.bands?.latitude : undefined;
+    expect([first?.lo.magnitude, first?.hi.magnitude]).toEqual([-1.1, -0.9]);
+    // A figure every run agrees on has no band.
+    expect(
+      "from" in now ? now.from?.bands?.longitude : undefined,
+    ).toBeUndefined();
+  });
+});

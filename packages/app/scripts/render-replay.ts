@@ -37,6 +37,16 @@ const deepZoom: Plugin = {
       if (raised === source) throw new Error("zoom limit not found");
       return { contents: raised, loader: "ts" };
     });
+    // The trail's own width doubled, also in the built page only, so the thinner part ahead of the craft can be judged against a trail with some weight. Nothing else on the map is changed.
+    b.onLoad({ filter: /GroundTrack\/canvasPaint\.ts$/ }, async (args) => {
+      const source = await readFile(args.path, "utf8");
+      const heavier = source.replace(
+        "return MAP_MARK.trackWidth * lerp(",
+        "return 2 * MAP_MARK.trackWidth * lerp(",
+      );
+      if (heavier === source) throw new Error("trail width not found");
+      return { contents: heavier, loader: "ts" };
+    });
   },
 };
 
@@ -236,47 +246,121 @@ const COLOUR_SHOTS: Record<string, Shot> = Object.fromEntries(
  * outside this branch and read from PREDICTED, a file of recorded frames with
  * the launch time it was made for; without it the set has no prediction.
  */
-const PREDICTED = process.env.PREDICTED;
+const PREDICTED = process.env.REAL ?? process.env.PREDICTED;
 const predicted = PREDICTED
   ? (JSON.parse(readFileSync(PREDICTED, "utf8")) as {
       frames: string[];
       baseUt: number;
+      runs?: PredictedRun[];
+      centre?: number;
     })
   : undefined;
 const SPLASH = resolve(
   HERE,
   "../../components/src/FlightPlan/__fixtures__/rig/design-splash-flight.replay.json",
 );
+interface PredictedRun {
+  landed?: boolean;
+  track: { t: number; lat: number; lon: number }[];
+}
+
 /*
- * A predicted flight holds the craft's Topics only. A mode answers for the
- * whole dashboard, so the bodies the flight is over are added from the
- * recording, stamped at the prediction's first moment.
+ * The prediction's other runs, as its source would supply them: each a
+ * weight and the craft's place at each moment. They come from the file the
+ * predicted flight is in, or from RUNS, a file of more runs of the same
+ * flight whose first is the one flown at the model's own values. Every run
+ * counts alike, since they were drawn at random from how likely each error
+ * is. SHOWN keeps the first so many; a recording takes them in batches.
  */
-if (predicted) {
-  const world = (
-    JSON.parse(readFileSync(SPLASH, "utf8")) as { frames: string[] }
-  ).frames
-    .map(
-      (raw) =>
-        JSON.parse(raw) as {
-          type: string;
-          topic: string;
-          meta: { validAt: number; deliveredAt?: number };
-        },
-    )
-    .filter(
-      (m) => m.type === "stream-data" && m.topic === "trackingStation.bodies",
-    )
-    .pop();
-  if (world) {
-    world.meta = {
-      ...world.meta,
-      validAt: predicted.baseUt,
-      deliveredAt: predicted.baseUt,
-    };
-    predicted.frames = [JSON.stringify(world), ...predicted.frames];
+const RUNS = process.env.RUNS;
+/*
+ * REAL names a prediction as the prediction package made it: its main run as
+ * frames, its other runs in the order they were flown with the track of each,
+ * when each batch was ready, and what its pilot did. It stands in for
+ * PREDICTED and RUNS together.
+ */
+const real = process.env.REAL
+  ? (JSON.parse(readFileSync(process.env.REAL, "utf8")) as {
+      arrived: { ms: number; runs: number }[];
+      main: { events: { t: number; kind: string; text: string }[] };
+      runs: {
+        outcome: { kind: string };
+        track: { t: number; latitude: number; longitude: number }[];
+      }[];
+    })
+  : undefined;
+const allRuns: PredictedRun[] = real
+  ? real.runs.map((run) => ({
+      // Every way a run can end on the ground. One that reaches orbit, or is still flying when the model stops, does not come down.
+      landed: ["impact", "landed", "splashed"].includes(run.outcome.kind),
+      track: run.track.map((p) => ({
+        t: p.t,
+        lat: p.latitude,
+        lon: p.longitude,
+      })),
+    }))
+  : RUNS
+    ? (
+        JSON.parse(readFileSync(RUNS, "utf8")) as { runs: PredictedRun[] }
+      ).runs.slice(1)
+    : (predicted?.runs ?? []).filter((_, index) => index !== predicted?.centre);
+/*
+ * MAINS names the runs chosen as the one every tile reads, in full, by their
+ * place among the other runs, and PICKS which of them is chosen once each
+ * count of runs has arrived, under the key PICKS_FOR. Both are worked out
+ * beforehand with the map's own rule, as a hosting screen would after each
+ * batch.
+ */
+const mains: { from: number; frames: string[] }[] = [];
+if (process.env.MAINS && process.env.PICKS && process.env.PICKS_FOR) {
+  const full = JSON.parse(readFileSync(process.env.MAINS, "utf8")) as Record<
+    string,
+    { frames: string[] }
+  >;
+  const picks = (
+    JSON.parse(readFileSync(process.env.PICKS, "utf8")) as Record<
+      string,
+      { count: number; pick: number }[]
+    >
+  )[process.env.PICKS_FOR];
+  let last: number | undefined;
+  for (const { count, pick } of picks ?? []) {
+    if (pick === last) continue;
+    last = pick;
+    const frames = full[String(pick)]?.frames;
+    if (frames) mains.push({ from: count, frames });
   }
 }
+
+/** When each batch of runs is handed over in a recording, in milliseconds after the main run: as the prediction really took, or evenly where that is not known. */
+const BATCH_AT_MS = real
+  ? real.arrived.slice(1).map((batch) => batch.ms - (real.arrived[0]?.ms ?? 0))
+  : Array.from(
+      { length: Math.ceil(allRuns.length / 8) },
+      (_, index) => (index + 1) * 1800,
+    );
+const SHOWN = Number(process.env.SHOWN ?? allRuns.length);
+const runsFor = (count: number) =>
+  predicted
+    ? allRuns.slice(0, count).map((run) => ({
+        weight: 1,
+        landed: run.landed === true,
+        samples: run.track.map((p) => ({
+          topic: "vessel.flight",
+          validAt: predicted.baseUt + p.t,
+          payload: { latitude: p.lat, longitude: p.lon },
+        })),
+      }))
+    : [];
+
+/* What the predicted flight's own script did, as the moments its source marks on the Timeline: the stage it fired on the pad and the two turns it made. From the prediction's event list. */
+const PREDICTED_MARKS = real
+  ? real.main.events.map((event) => ({ t: event.t, label: event.text }))
+  : [
+      { t: 0, label: "Stage 1" },
+      { t: 10.28, label: "Pitch to 60°" },
+      { t: 22.12, label: "Pitch to 45°" },
+    ];
 
 /** Seconds from the recording's first frame to the launch. */
 function launchOffset(): number {
@@ -290,8 +374,14 @@ function launchOffset(): number {
 }
 const MODES_AT = Number(process.env.MODES_AT ?? 100);
 const tile = { w: 860, h: 700 };
-const modeScene = (mode: "live" | "replay" | "predicted", at: number) => {
+const modeScene = (
+  mode: "live" | "replay" | "predicted",
+  at: number,
+  batched = false,
+) => {
   const base = {
+    // LINES draws the other runs as faint lines beside the craft's own.
+    otherRuns: process.env.LINES === "1",
     bodies: pathToFileURL(resolve(HERE, "../public/bodies")).href,
     screen: "main",
     size: tile,
@@ -308,6 +398,15 @@ const modeScene = (mode: "live" | "replay" | "predicted", at: number) => {
     predicted: predicted && {
       frames: predicted.frames,
       launchUt: predicted.baseUt,
+      marks: PREDICTED_MARKS.map((m) => ({
+        ut: predicted.baseUt + m.t,
+        label: m.label,
+      })),
+      runs: runsFor(batched ? allRuns.length : SHOWN),
+      mains,
+      ...(batched
+        ? { batch: { size: 8, atMs: BATCH_AT_MS, afterMs: 7000 } }
+        : {}),
     },
   };
 };
@@ -342,6 +441,30 @@ const closeOnCraft = async (p: Page | Frame) => {
   }
   await p.waitForTimeout(500);
 };
+
+/** Seconds after launch the Timeline stands at for the pictures of the runs: near the end of the flight. */
+const HEAT_AT = Number(process.env.HEAT_AT ?? 132);
+
+/** The prediction near the end of its flight with the first so many runs held. */
+const heatScene = (count: number) => {
+  const scene = modeScene("predicted", HEAT_AT) as {
+    predicted?: Record<string, unknown>;
+  };
+  return {
+    ...scene,
+    predicted: scene.predicted && { ...scene.predicted, runs: runsFor(count) },
+  };
+};
+const HEAT_SHOTS: Record<string, Shot> = Object.fromEntries(
+  [8, 32, allRuns.length].map((count) => [
+    `h-${String(count).padStart(3, "0")}-runs`,
+    {
+      caption: `The prediction near the end of the flight with ${count} runs held beside the main one.`,
+      scene: heatScene(count),
+      operate: frameTheEnd,
+    },
+  ]),
+);
 
 const MODE_SHOTS: Record<string, Shot> = {
   "m1-live": {
@@ -532,6 +655,78 @@ async function video(file: string): Promise<void> {
  * label, and the moment its flight starts moving is written beside the
  * recordings so they can be lined up.
  */
+/** The camera the three-mode recordings use: close on the craft, then dragged so the pad is near the top and the flight south of it stays in view. */
+async function frameTheFlight(p: Page, by = -185, across = 0): Promise<void> {
+  await holdTagRow(p);
+  await closeOnCraft(p);
+  await p.mouse.move(430, 400);
+  await p.mouse.down();
+  await p.mouse.move(430 + across / 2, 400 + by / 2, { steps: 6 });
+  await p.mouse.move(430 + across, 400 + by, { steps: 6 });
+  await p.mouse.up();
+  await p.mouse.move(5, 5);
+}
+
+/** The same, for a craft near the end of its flight: the craft is put low, so the path it has flown is in view above it. */
+function frameTheEnd(p: Page): Promise<void> {
+  // HEAT_DRAG moves the craft by so many pixels across and down, for a flight that does not run south.
+  const [across, down] = (process.env.HEAT_DRAG ?? "0,150")
+    .split(",")
+    .map(Number);
+  return frameTheFlight(p, down ?? 150, across ?? 0);
+}
+
+/** How many runs the prediction's source has handed over, with the words the recording shows for it. */
+const HEAT_LABEL = `(() => {
+  let el = document.getElementById("probe-runs");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "probe-runs";
+    el.style.cssText = "position:fixed;left:24px;top:590px;z-index:9999;padding:8px 12px;font:17px/1.3 var(--font-family-mono);color:var(--color-text-primary);background:var(--color-surface-raised);border:1px solid var(--color-border-strong);border-radius:6px";
+    document.body.appendChild(el);
+  }
+  const n = window.__runsShown ?? 0;
+  el.textContent = n === 0 ? "The main run, before any other has arrived" : n + " runs arrived";
+})()`;
+
+/**
+ * Records the prediction's picture developing: the Timeline stands near the
+ * end of the flight while the runs arrive eight at a time, then the flight is
+ * played through again with every run held.
+ */
+async function heatVideo(file: string): Promise<void> {
+  const dir = join(OUT, "video");
+  mkdirSync(dir, { recursive: true });
+  const size = { width: tile.w, height: tile.h };
+  const browser = await chromium.launch();
+  const context = await browser.newContext({
+    viewport: size,
+    recordVideo: { dir, size },
+  });
+  const opened = Date.now();
+  const p = await context.newPage();
+  p.on("pageerror", (e) => console.error("page error:", e.message));
+  await p.goto(pathToFileURL(file).href);
+  await p.waitForFunction(() => "__renderReplay" in window);
+  await start(p, modeScene("predicted", HEAT_AT, true));
+  await frameTheEnd(p);
+  const began = (Date.now() - opened) / 1000;
+  const label = setInterval(
+    () => void p.evaluate(HEAT_LABEL).catch(() => {}),
+    200,
+  );
+  await p.waitForTimeout(9000 + (BATCH_AT_MS[BATCH_AT_MS.length - 1] ?? 0));
+  await scrub(p, (predicted?.baseUt ?? 0) + 5);
+  await p.getByLabel("Playback rate").selectOption("10");
+  await p.getByRole("button", { name: /^Play / }).click();
+  await p.waitForTimeout(15000);
+  clearInterval(label);
+  await context.close();
+  await browser.close();
+  writeFileSync(join(dir, "began.json"), JSON.stringify({ began }));
+  console.log(`recorded to ${dir}`);
+}
+
 async function modesVideo(file: string): Promise<void> {
   const dir = join(OUT, "video");
   mkdirSync(dir, { recursive: true });
@@ -654,6 +849,10 @@ async function trackVideo(file: string): Promise<void> {
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const file = await page();
+  if (process.env.RENDER_SET === "modes-heat-video") {
+    await heatVideo(file);
+    return;
+  }
   if (process.env.RENDER_SET === "modes-video") {
     await modesVideo(file);
     return;
@@ -671,17 +870,19 @@ async function main(): Promise<void> {
   const shots =
     process.env.RENDER_SET === "track"
       ? TRACK_SHOTS
-      : process.env.RENDER_SET === "modes"
-        ? MODE_SHOTS
-        : process.env.RENDER_SET === "tone"
-          ? TONE_SHOTS
-          : process.env.RENDER_SET === "colour"
-            ? COLOUR_SHOTS
-            : process.env.RENDER_SET === "button"
-              ? BUTTON_SHOTS
-              : process.env.RENDER_SET === "header"
-                ? HEADER_SHOTS
-                : SHOTS;
+      : process.env.RENDER_SET === "modes-heat"
+        ? HEAT_SHOTS
+        : process.env.RENDER_SET === "modes"
+          ? MODE_SHOTS
+          : process.env.RENDER_SET === "tone"
+            ? TONE_SHOTS
+            : process.env.RENDER_SET === "colour"
+              ? COLOUR_SHOTS
+              : process.env.RENDER_SET === "button"
+                ? BUTTON_SHOTS
+                : process.env.RENDER_SET === "header"
+                  ? HEADER_SHOTS
+                  : SHOTS;
   for (const [name, shot] of Object.entries(shots)) {
     const size = shot.scene.size as { w: number; h: number };
     const p = await browser.newPage({

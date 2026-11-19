@@ -27,6 +27,7 @@ import {
   type DeclaredDelayRoles,
   type DelayLane,
   delayLaneOf,
+  isWorldTopic,
   readDeclaredDelayRoles,
 } from "../delay-roles";
 import { magnitudeOr, type Quantityish } from "../magnitude";
@@ -37,6 +38,7 @@ import type {
   BandKind,
   DepWindow,
   HeldGrade,
+  ReckonedBands,
   ReckonerWindow,
   ReckoningBasis,
   ReckoningDecline,
@@ -894,6 +896,40 @@ function interpolatedRead<Payload>(
     meta: before.meta,
     epoch: before.epoch,
   };
+}
+
+/**
+ * The bands a mode's source stated for a sample, as a reading carries them:
+ * each end in the unit of the figure it bounds. A path whose figure is not a
+ * quantity, or whose ends are not numbers, is left out.
+ */
+function modeBands(payload: unknown, meta: unknown): ReckonedBands | undefined {
+  const stated =
+    meta !== null && typeof meta === "object"
+      ? (meta as { bands?: unknown }).bands
+      : undefined;
+  if (stated === null || typeof stated !== "object") return undefined;
+  const bands: Record<string, UncertaintyBand> = {};
+  for (const [path, ends] of Object.entries(stated)) {
+    let figure: unknown = payload;
+    for (const key of path.split(".")) {
+      figure =
+        figure !== null && typeof figure === "object"
+          ? (figure as Record<string, unknown>)[key]
+          : undefined;
+    }
+    const { lo, hi } = (ends ?? {}) as { lo?: unknown; hi?: unknown };
+    if (!isValue(figure) || typeof lo !== "number" || typeof hi !== "number") {
+      continue;
+    }
+    bands[path] = {
+      value: figure,
+      lo: dynamicValue(figure.unit, Math.min(lo, figure.magnitude)),
+      hi: dynamicValue(figure.unit, Math.max(hi, figure.magnitude)),
+      kind: "bound",
+    };
+  }
+  return Object.keys(bands).length > 0 ? bands : undefined;
 }
 
 /**
@@ -2896,6 +2932,14 @@ export class TimelineStore {
     };
   }
 
+  /**
+   * Whether `topic` is about the game's world or the home command and not
+   * about a craft, by the roles the mod stated when it has stated any. See
+   * {@link isWorldTopic}.
+   */
+  readonly isWorldTopic = (topic: string): boolean =>
+    isWorldTopic(topic, this.declaredRoles);
+
   /** A whole declared topic's lane, by the roles the mod stated when it has stated any. */
   private readonly declaredLane = (topic: string): DelayLane =>
     delayLaneOf(topic, this.declaredRoles);
@@ -3847,8 +3891,15 @@ export class TimelineStore {
          * model declined would serve a second model for one topic and hand two
          * answers to one widget.
          */
+        const statedBands = this.options.mode
+          ? modeBands(point?.payload, point?.meta)
+          : undefined;
         const from = this.options.mode
-          ? { mode: this.options.mode.id, modelled: this.options.mode.modelled }
+          ? {
+              mode: this.options.mode.id,
+              modelled: this.options.mode.modelled,
+              ...(statedBands ? { bands: statedBands } : {}),
+            }
           : undefined;
         const registered =
           // The arms `readingFrom` builds without ever consulting a model:

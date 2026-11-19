@@ -9,6 +9,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   resetModeViewForTests,
+  useEvents,
   useModeSync,
   useModeTimeline,
   useTelemetry,
@@ -310,6 +311,127 @@ describe("a mode that answers for the craft, from the hosting screen to a statio
     });
     expect(screen.getByLabelText("orbit").textContent).toBe(`${SMALL} live`);
     expect(screen.getByLabelText("craft").textContent).toBe("Hopper");
+  });
+});
+
+describe("the world under a mode", () => {
+  function World() {
+    const bodies = useTelemetry("trackingStation.bodies");
+    const craft = useTelemetry("vessel.identity");
+    return (
+      <>
+        <output aria-label="bodies">{bodies.state}</output>
+        <output aria-label="identity">{craft.state}</output>
+      </>
+    );
+  }
+
+  it("is read from the live game, while a craft Topic the mode does not hold is not known", async () => {
+    const station = setupStreamFixture({ pinnedUt: now + 60 });
+    render(
+      <station.Provider>
+        <ModeLayerProvider>
+          <Tiles />
+          <World />
+        </ModeLayerProvider>
+      </station.Provider>,
+    );
+    // The live game has the bodies and a craft of its own.
+    act(() => {
+      station.emit("trackingStation.bodies", { bodies: [] }, { validAt: now });
+      station.emit("vessel.identity", identity, { validAt: now });
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("identity").textContent).toBe("observed"),
+    );
+    // A mode that holds the orbit and nothing else.
+    act(() => {
+      say(station, flight(now + 10));
+      setModeLayer({
+        mode: MODE,
+        entry: 1,
+        modelled: true,
+        frames: [
+          JSON.stringify({
+            ...orbitFrame,
+            meta: { ...orbitFrame.meta, mode: MODE },
+          }),
+        ],
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("orbit").textContent).toBe(
+        `${SMALL} ${MODE}`,
+      ),
+    );
+    expect(screen.getByLabelText("bodies").textContent).toBe("observed");
+    expect(screen.getByLabelText("identity").textContent).toBe("pending");
+    await act(async () => {});
+  });
+});
+
+describe("the events a widget may ask for", () => {
+  function Events() {
+    const events = useEvents();
+    return (
+      <output aria-label="events">
+        {events.map((e) => `${Math.round(e.ut - now)}:${e.label}`).join(" | ")}
+      </output>
+    );
+  }
+
+  it("are each stage the craft fired, from the history the screen holds, and the mode's marks while a mode is on", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    render(
+      <fixture.Provider>
+        <ModeLayerProvider>
+          <Events />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    // The live craft says which stage it is on, and that changes twice.
+    act(() => {
+      fixture.emit("vessel.structure", { currentStage: 3 }, { validAt: now });
+      fixture.emit(
+        "vessel.structure",
+        { currentStage: 2 },
+        { validAt: now + 5 },
+      );
+      fixture.emit(
+        "vessel.structure",
+        { currentStage: 2 },
+        { validAt: now + 8 },
+      );
+      fixture.emit(
+        "vessel.structure",
+        { currentStage: 1 },
+        { validAt: now + 20 },
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("events").textContent).toBe(
+        "5:Stage 2 | 20:Stage 1",
+      ),
+    );
+    // Under a mode, the events are the mode's: its own marks, and nothing of the live craft's.
+    act(() => {
+      say(fixture, flight(now + 10));
+      setModeLayer({
+        mode: MODE,
+        entry: 1,
+        modelled: true,
+        frames: [
+          JSON.stringify({
+            ...orbitFrame,
+            meta: { ...orbitFrame.meta, mode: MODE },
+          }),
+        ],
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("events").textContent).toBe("1000:Step"),
+    );
+    await act(async () => {});
   });
 });
 
