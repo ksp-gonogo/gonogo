@@ -8,8 +8,8 @@ import { css } from "styled-components";
  */
 export const titleText = css`
   font-size: var(--font-size-value);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: calc(0.15em * var(--tracking-scale));
+  font-weight: 600;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--color-text-dim);
 `;

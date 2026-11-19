@@ -157,20 +157,6 @@ public static class RtConfig
                 typeof(HostApproveStationArgs),
                 typeof(HostRevokeStationArgs),
                 typeof(HostCheckStationArgs),
-                // system.modes and mode.state, the mode the dashboard is in, and the commands that change it
-                typeof(ModeDeclaration),
-                typeof(ModeListing),
-                typeof(ModesModel),
-                typeof(ModeMark),
-                typeof(ModeInput),
-                typeof(ModeTimelineState),
-                typeof(ModeStateModel),
-                typeof(ModeRefArgs),
-                typeof(ModeSeekArgs),
-                typeof(ModePlayArgs),
-                typeof(ModePauseArgs),
-                typeof(ModeInputArgs),
-                typeof(ModeRangeArgs),
                 // comms.* channels
                 typeof(CommsConnectivity),
                 typeof(CommsSignal),
@@ -282,8 +268,6 @@ public static class RtConfig
                 typeof(ConverterSwitchArgs),
                 // vessel.invokePartAction args (fire one PAW button)
                 typeof(InvokePartActionArgs),
-                // vessel.setPartField args (set one PAW field)
-                typeof(SetPartFieldArgs),
                 // vessel.gameWindows channel payload and vessel.gameWindow.press args
                 typeof(GameWindows),
                 typeof(GameWindow),
@@ -449,7 +433,6 @@ public static class RtConfig
                 // wire payload has.
                 typeof(PartActions),
                 typeof(PartActionEntry),
-                typeof(PartWindowItem),
                 // spaceCenter.launchSites / spaceCenter.scene
                 typeof(LaunchSiteEntry),
                 typeof(SpaceCenterScene),

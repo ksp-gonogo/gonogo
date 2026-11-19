@@ -193,7 +193,7 @@ const Choices = styled.fieldset`
   legend {
     padding: 0;
     margin-bottom: var(--gap-related);
-    font-weight: var(--font-weight-bold);
+    font-weight: 700;
   }
 
   label {

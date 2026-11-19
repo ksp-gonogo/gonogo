@@ -175,10 +175,7 @@ export function ActionGroupView({
                 >
                   <Stack as="span" style={{ minWidth: 0 }}>
                     <Truncate
-                      style={{
-                        fontWeight: "var(--font-weight-semibold)",
-                        letterSpacing: "calc(0.05em * var(--tracking-scale))",
-                      }}
+                      style={{ fontWeight: 600, letterSpacing: "0.05em" }}
                     >
                       {currentLabel}
                     </Truncate>

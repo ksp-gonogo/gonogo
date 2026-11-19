@@ -1029,19 +1029,6 @@ namespace Sitrep.Host
         private bool _activeVesselSwitched;
         private string? _lastActiveVesselId;
 
-        /*
-         * Set on the tick the game, settled and loaded, first reports no active
-         * vessel after one was active (the Space Center, an editor, the tracking
-         * station with nothing flying, after a revert, a destroy or a recovery).
-         * The active vessel's topics are then withdrawn once, as on a switch, so
-         * no screen keeps showing a craft that is no longer flying. A craft out
-         * of contact is still active and never sets it. _craftLeftFor holds the
-         * craft already withdrawn, so the withdrawal is made once per departure.
-         * Courier-thread-only.
-         */
-        private bool _activeVesselLeft;
-        private string? _craftLeftFor;
-
         // Per-subject last-connected delay, keyed by NodeForTopic: what
         // RefreshLedgerDelays holds a dark subject's node default at.
         private readonly Dictionary<string, double> _subjectLastConnectedDelay =
@@ -2055,8 +2042,6 @@ namespace Sitrep.Host
 
             DeclareHostRecord();
 
-            DeclareModes();
-
             // Built-in system.uplink.pending declaration + source: see
             // UplinkPendingTopic's doc comment. Declared (and its source
             // wired) BEFORE Start(), same single-writer-before-start rule as
@@ -2581,12 +2566,6 @@ namespace Sitrep.Host
                 MarkUplinkUnavailable(id,
                     "channel \"" + contradiction + "\" declares HeldAtHome and DelayRole.TrueNow, which contradict:"
                     + " a fact held at home reaches each vantage after its delay to home, and TrueNow says it reaches every vantage at once");
-                return;
-            }
-            var modeRefusal = DeclareUplinkModes(id, uplink.Manifest);
-            if (modeRefusal != null)
-            {
-                MarkUplinkUnavailable(id, modeRefusal);
                 return;
             }
             foreach (var command in uplink.Manifest.Commands)
@@ -6593,18 +6572,10 @@ namespace Sitrep.Host
         /// </summary>
         private void RecomputeChannelBirthFromArchive()
         {
-            /*
-             * A topic born on the abandoned timeline stays born even when the rewind
-             * pruned every sample it had: a subscriber still holds its reading until
-             * the topic's first frame of the new timeline, so a null mapper result
-             * must reach it as a tombstone. A revert to before a craft launched from
-             * the editor first spoke is that case for every active-vessel topic.
-             */
-            var bornBefore = new HashSet<string>(_born, StringComparer.Ordinal);
             _born.Clear();
             foreach (var topic in _channelDeclarations.Keys)
             {
-                if (bornBefore.Contains(topic) || _courier.HasAnyArchiveTail(NodeFor(topic), topic))
+                if (_courier.HasAnyArchiveTail(NodeFor(topic), topic))
                 {
                     _born.Add(topic);
                 }
@@ -9115,8 +9086,6 @@ namespace Sitrep.Host
                 _jobSignal.Wait(JobPollInterval);
                 _hostRecord?.Expire();
                 WatchHeldForLoad();
-                SayPlayingModeTimeline();
-                EndEnteredModeWithLastScreen();
 
                 while (_jobs.TryDequeue(out var job))
                 {
@@ -9186,9 +9155,6 @@ namespace Sitrep.Host
                                 break;
                             case FreshConnectionVantageMovedJob:
                                 ProcessFreshConnectionVantageMoved((FreshConnectionVantageMovedJob)job);
-                                break;
-                            case KeepJob keep:
-                                keep.Kept.Keep(keep.SubTopic, keep.Payload);
                                 break;
                         }
                     }
@@ -10489,7 +10455,7 @@ namespace Sitrep.Host
         /// subscriber reads no reading instead of another craft's. The new craft's own
         /// samples reach the ground after its delay, or when its link comes up.
         /// </summary>
-        private void WithdrawTheCraftSwitchedAwayFrom(double ut, bool leftFlight = false)
+        private void WithdrawTheCraftSwitchedAwayFrom(double ut)
         {
             foreach (var entry in _channelDeclarations.ToList())
             {
@@ -10500,26 +10466,11 @@ namespace Sitrep.Host
                 {
                     continue;
                 }
-                var presentState = entry.Value.Delivery == Delivery.LossyLatest;
-                /*
-                 * With no craft left, only the craft's present state goes. A
-                 * reliable-ordered channel is a record of what happened, such as the
-                 * crash a flight ended in, and it outlives the craft.
-                 */
-                if (leftFlight && !presentState)
-                {
-                    continue;
-                }
-                /*
-                 * A state topic whose last recording was cleared by a timeline reset can
-                 * still have the old craft's reading in the archive. An event stream has no
-                 * standing reading to withdraw. Leaving flight withdraws the present state
-                 * whatever the archive holds: a revert rewinds to before a craft launched
-                 * from the editor had its first reading, which empties the archive while
-                 * every screen still shows the craft.
-                 */
+                // A state topic whose last recording was cleared by a timeline reset can
+                // still have the old craft's reading in the archive. An event stream has no
+                // standing reading to withdraw.
                 if (_lastRecordedUt.ContainsKey(topic)
-                    || (presentState && (leftFlight || _courier.HasAnyArchiveTail(NodeId, topic))))
+                    || (entry.Value.Delivery == Delivery.LossyLatest && _courier.HasAnyArchiveTail(NodeId, topic)))
                 {
                     /*
                      * The withdrawal goes in at the instant before the switch, not
@@ -11305,22 +11256,10 @@ namespace Sitrep.Host
             AdvanceWorldWait(tick.GameLoading);
 
             var activeVesselId = VesselViewProvider.TryGetActiveVesselId(tick.Snapshot);
-            var noActiveVessel = activeVesselId == null
-                && tick.Snapshot != null
-                && !tick.GameLoading
-                && _worldWait != WorldWait.Loading
-                && !VesselViewProvider.IsVesselPresentButUnidentified(tick.Snapshot);
             _laneCraftThisTick = activeVesselId;
-            NoteLaneViewCraft(tick.Snapshot, activeVesselId, noActiveVessel);
-            if (noActiveVessel && _lastActiveVesselId != null && _craftLeftFor != _lastActiveVesselId)
-            {
-                _craftLeftFor = _lastActiveVesselId;
-                _activeVesselLeft = true;
-                ModeBoard.SetActiveCraft(null);
-            }
+            NoteLaneViewCraft(tick.Snapshot, activeVesselId);
             if (activeVesselId != null)
             {
-                _craftLeftFor = null;
                 if (_lastActiveVesselId != null && _lastActiveVesselId != activeVesselId)
                 {
                     _activeVesselSwitched = true;
@@ -11332,7 +11271,6 @@ namespace Sitrep.Host
                     ForgetTheDarkCraftSwitchedAwayFrom(tick.Ut);
                 }
                 _lastActiveVesselId = activeVesselId;
-                ModeBoard.SetActiveCraft(activeVesselId);
             }
 
             if (tick.Snapshot != null)
@@ -11474,12 +11412,11 @@ namespace Sitrep.Host
                 SayCraftReach();
             }
             NoteActivePathMeasurement(tick);
-            if (_activeVesselSwitched || _activeVesselLeft)
+            if (_activeVesselSwitched)
             {
-                WithdrawTheCraftSwitchedAwayFrom(tick.Ut, leftFlight: _activeVesselLeft && !_activeVesselSwitched);
+                WithdrawTheCraftSwitchedAwayFrom(tick.Ut);
             }
             _activeVesselSwitched = false;
-            _activeVesselLeft = false;
 
             // The DROP EVENT, written after the ledger's delays and well before
             // this tick's _clock.AdvanceTo: a break has to be on the books
@@ -11965,8 +11902,7 @@ namespace Sitrep.Host
         {
             NoteRecoveryAnnounced(publish);
             KeepPublishedReadingInLane(publish, nowUt);
-            // The mode is the dashboard's own state and is said through a load, where a reading of the game is held back.
-            if (!_subscriptions.IsSubscribed(publish.Topic) || (!IsModeTopic(publish.Topic) && HoldUntilWorldStands(publish)))
+            if (!_subscriptions.IsSubscribed(publish.Topic) || HoldUntilWorldStands(publish))
             {
                 return;
             }
@@ -12195,7 +12131,7 @@ namespace Sitrep.Host
 
             // A cancel or a send again acts on the store-and-forward network, which
             // lives on this thread; it never runs on the game's main thread.
-            if (TryHandleUplinkAction(job) || TryHandleHostCommand(job) || TryHandleModeCommand(job))
+            if (TryHandleUplinkAction(job) || TryHandleHostCommand(job))
             {
                 return;
             }
@@ -13134,11 +13070,6 @@ namespace Sitrep.Host
                 NoteTopicSubscribed(topic);
                 _emitter.NotifySubscribed(topic);
                 ForgetEngineStateOnFirstSubscriber(topic);
-                if (IsModeTopic(topic))
-                {
-                    // Said once this subscription stands, so a screen that opens at the main menu learns the mode with no tick to carry it.
-                    SayModesSoon();
-                }
             }
 
             var vantage = ObservationVantageFor(topic, VantageOf(session));
@@ -13508,8 +13439,6 @@ namespace Sitrep.Host
             state.BootId = BootId;
             state.TimelineEpoch = _courier.CurrentEpoch;
             _toldGameState = state;
-            ModeBoard.SetScene(state.State == GameState.NoGame ? "" : state.Scene);
-            SayModesSoon();
             var bytes = Encoding.UTF8.GetBytes(EnvelopeCodec.WriteGameState(state));
             foreach (var session in _sessions.Values)
             {
@@ -14762,8 +14691,6 @@ namespace Sitrep.Host
         private readonly ITransportConnection _connection;
         private readonly ConcurrentDictionary<string, QueuedFrame> _latestByTopic = new ConcurrentDictionary<string, QueuedFrame>();
         private readonly ConcurrentQueue<byte[]> _reliable = new ConcurrentQueue<byte[]>();
-        private readonly object _bulkLock = new object();
-        private readonly LinkedList<KeyValuePair<string, byte[]>> _bulk = new LinkedList<KeyValuePair<string, byte[]>>();
         private readonly SemaphoreSlim _signal = new SemaphoreSlim(0, int.MaxValue);
         private readonly Thread _pumpThread;
         private volatile bool _stopping;
@@ -14794,22 +14721,6 @@ namespace Sitrep.Host
         }
 
         /// <summary>
-        /// Courier-thread-only: enqueue a large frame that must arrive but may
-        /// wait, such as a body's surface map. Never dropped or coalesced, sent in
-        /// order, and each handed to the socket only once it has written
-        /// everything before it, so a burst of them never piles up in the
-        /// socket's own queue past one frame.
-        /// </summary>
-        public void PublishBulk(string topic, byte[] payload)
-        {
-            lock (_bulkLock)
-            {
-                _bulk.AddLast(new KeyValuePair<string, byte[]>(topic, payload));
-            }
-            _signal.Release();
-        }
-
-        /// <summary>
         /// Courier-thread-only: drop any currently-queued (not yet pumped)
         /// lossy-latest frame for <paramref name="topic"/>: the LOW-4
         /// timeline-reset fix. Called from <c>ChannelEngine.BroadcastTimelineReset</c>
@@ -14818,23 +14729,7 @@ namespace Sitrep.Host
         /// never drain to the wire after that event. A genuine no-op if
         /// nothing was queued for the topic (the common case).
         /// </summary>
-        public void ClearTopic(string topic)
-        {
-            _latestByTopic.TryRemove(topic, out _);
-            lock (_bulkLock)
-            {
-                var node = _bulk.First;
-                while (node != null)
-                {
-                    var next = node.Next;
-                    if (node.Value.Key == topic)
-                    {
-                        _bulk.Remove(node);
-                    }
-                    node = next;
-                }
-            }
-        }
+        public void ClearTopic(string topic) => _latestByTopic.TryRemove(topic, out _);
 
         /// <summary>
         /// Courier-thread-only: moves a queued, not yet pumped lossy-latest frame for
@@ -14864,32 +14759,7 @@ namespace Sitrep.Host
         }
 
         /// <summary>Test-only: whether any frame, lossy-latest or reliable, is still waiting for the pump to hand it to the socket.</summary>
-        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || HasBulk;
-
-        private bool HasBulk
-        {
-            get
-            {
-                lock (_bulkLock)
-                {
-                    return _bulk.Count > 0;
-                }
-            }
-        }
-
-        private byte[]? TakeBulk()
-        {
-            lock (_bulkLock)
-            {
-                var first = _bulk.First;
-                if (first == null)
-                {
-                    return null;
-                }
-                _bulk.RemoveFirst();
-                return first.Value.Value;
-            }
-        }
+        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty;
 
         private void PumpLoop()
         {
@@ -14897,7 +14767,7 @@ namespace Sitrep.Host
             {
                 _signal.Wait(PollInterval);
 
-                if (_stopping && _reliable.IsEmpty && _latestByTopic.IsEmpty && !HasBulk)
+                if (_stopping && _reliable.IsEmpty && _latestByTopic.IsEmpty)
                 {
                     return;
                 }
@@ -14924,14 +14794,6 @@ namespace Sitrep.Host
                     {
                         frame.OnSent?.Invoke();
                     }
-                }
-
-                /* One large frame per pass, and only to a socket that had written everything it was given. */
-                var bulk = TakeBulk();
-                if (bulk != null)
-                {
-                    _connection.TrySend(new ArraySegment<byte>(bulk), SendClass.Response);
-                    _signal.Release();
                 }
             }
         }

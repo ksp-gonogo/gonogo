@@ -22,36 +22,36 @@ interface PoiKindStyle {
 }
 
 const KSC_STYLE: PoiKindStyle = {
-  background: "var(--color-imagery-ksc)",
-  border: "var(--color-imagery-ksc)",
+  background: "var(--color-text-primary)",
+  border: "var(--color-text-primary)",
   borderStyle: "solid",
   glyph: "dish",
 };
 const LAUNCH_SITE_STYLE: PoiKindStyle = {
-  background: "var(--color-imagery-launch-site)",
-  border: "var(--color-imagery-launch-site)",
+  background: "var(--color-text-muted)",
+  border: "var(--color-text-muted)",
   borderStyle: "solid",
   glyph: "dish",
 };
 const CONTRACT_ACTIVE_STYLE: PoiKindStyle = {
   background: "transparent",
-  border: "var(--color-imagery-contract)",
+  border: "var(--color-tag-yellow-fg)",
   borderStyle: "solid",
 };
 const CONTRACT_AVAILABLE_STYLE: PoiKindStyle = {
   background: "transparent",
-  border: "var(--color-imagery-contract)",
+  border: "var(--color-tag-yellow-fg)",
   borderStyle: "dashed",
 };
 const ANOMALY_STYLE: PoiKindStyle = {
-  background: "var(--color-imagery-anomaly)",
-  border: "var(--color-imagery-anomaly)",
+  background: "var(--color-tag-cyan-fg)",
+  border: "var(--color-tag-cyan-fg)",
   borderStyle: "solid",
 };
 // Neutral fallback so a third-party provider's novel `kind` still renders.
 const DEFAULT_STYLE: PoiKindStyle = {
-  background: "var(--color-imagery-other)",
-  border: "var(--color-imagery-other)",
+  background: "var(--color-text-faint)",
+  border: "var(--color-text-faint)",
   borderStyle: "solid",
 };
 
@@ -127,7 +127,7 @@ export const PoiMarkerButton = forwardRef<
           : raised
             ? "scale(1.25)"
             : undefined,
-        transition: "transform var(--duration-fast) var(--ease-standard)",
+        transition: "transform var(--duration-fast)",
         ...style,
       }}
       onPointerEnter={(event) => {
@@ -244,7 +244,7 @@ const POI_MAP_LABEL_STYLE: CSSProperties = {
   whiteSpace: "nowrap",
   pointerEvents: "none",
   fontSize: "var(--font-size-caption)",
-  color: "var(--color-imagery-contract)",
+  color: "var(--color-tag-yellow-fg)",
 };
 
 export const PoiHoverCard = forwardRef<
@@ -263,7 +263,7 @@ const POI_HOVER_CARD_STYLE: CSSProperties = {
   maxWidth: 240,
   padding: "var(--inset-surface)",
   borderRadius: "var(--radius-regular)",
-  border: "var(--border-width-hairline) solid var(--color-border-strong)",
+  border: "1px solid var(--color-border-strong)",
   background: "var(--color-surface-raised)",
   color: "var(--color-text-primary)",
   fontSize: "var(--font-size-compact)",
@@ -276,7 +276,7 @@ export function PoiHoverLabel({
 }
 
 const POI_HOVER_LABEL_STYLE: CSSProperties = {
-  fontWeight: "var(--font-weight-semibold)",
+  fontWeight: 600,
   marginBottom: "var(--gap-caption)",
 };
 

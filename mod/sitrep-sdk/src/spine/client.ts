@@ -1706,15 +1706,13 @@ export class TelemetryClient {
    */
   private restoreUnchanged(message: StreamData<unknown>): void {
     const { unchanged } = message;
-    /* A frame relayed over PeerJS carries `unchanged: null` when none was named, because the wire packs an absent field as null. */
-    if (unchanged != null && unchanged.length > 0) {
+    if (unchanged !== undefined && unchanged.length > 0) {
       fillUnchangedFields(
         message.payload,
         unchanged,
         this.lastDeliveredWithHeldFields.get(message.topic),
       );
-      /* Deleted, not set to undefined: the frame is relayed on, and the wire would turn an undefined field into null. */
-      delete message.unchanged;
+      message.unchanged = undefined;
     }
     if (fieldsSentOnChange(message.topic).length > 0) {
       this.lastDeliveredWithHeldFields.set(message.topic, message.payload);
@@ -2640,21 +2638,4 @@ export class TelemetryClient {
       console.error("TelemetryClient: subscriber callback threw", error);
     }
   }
-}
-
-/**
- * The newest frame `client` holds of every Topic something is subscribed to,
- * each with the `Meta` it arrived with. Useful for starting a recording from
- * the state the stream is in, since a Topic the mod sends only on change may
- * not be sent again while the recording runs. Used by {@link StreamRecorder}.
- */
-export function heldFrames(client: TelemetryClient): StreamData<unknown>[] {
-  /* A function beside the class and not a member of it: a member added to a published class is one more thing every stand-in for it must carry. */
-  // biome-ignore lint/complexity/useLiteralKeys: reads the class's own private state from its own module
-  return [...client["lastPoints"]].map(([topic, point]) => ({
-    type: "stream-data",
-    topic,
-    payload: point.payload,
-    meta: point.meta,
-  }));
 }

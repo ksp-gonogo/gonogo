@@ -181,7 +181,7 @@ const SelectableRow__Word = styled.span`
     display: none;
   }
   font-size: var(--font-size-caption);
-  letter-spacing: calc(0.08em * var(--tracking-scale));
+  letter-spacing: 0.08em;
 `;
 
 const SelectableRow__Root = styled.button<{
@@ -209,7 +209,7 @@ const SelectableRow__Root = styled.button<{
   text-align: left;
   padding: var(--inset-selectable-row);
   border-radius: ${RADIUS_VAR.regular};
-  border: var(--border-width-hairline) solid
+  border: 1px solid
     ${({ $selected, $look }) =>
       !$selected
         ? "var(--color-border-subtle)"

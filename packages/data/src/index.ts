@@ -57,15 +57,12 @@ export {
   useBodyCoverageMask,
   useCoverageMaskCache,
 } from "@ksp-gonogo/sitrep-sdk";
-// Re-exported so this package's importers keep their import site.
-export { useReplaySessionActive } from "@ksp-gonogo/sitrep-sdk/spine";
 export * from "./FlightsFab";
 export * from "./FlightsManager";
 export type { AutoRecordControllerProps } from "./FlightsManager/AutoRecordController";
 export { AutoRecordController } from "./FlightsManager/AutoRecordController";
 export * from "./FlightsManager/autoRecordStatus";
 export { MissionHistorySource } from "./FlightsManager/MissionHistorySource";
-export * from "./hooks/useBodyTexture";
 export * from "./hooks/useCraftFileTopology";
 export * from "./hooks/useDataSeries";
 export * from "./hooks/useFlight";
@@ -88,12 +85,8 @@ export {
   buildResourcesByFlightId,
   deriveTopologyFromVesselParts,
 } from "./hooks/vesselPartsAdapter";
-export {
-  REPLAY_FLIGHT_INPUT,
-  REPLAY_MODE,
-  REPLAY_TITLE_INPUT,
-  replayOutput,
-} from "./replaySession/replayMode";
+export * from "./replaySession/ReplaySessionController";
+export * from "./replaySession/ReplaySessionProvider";
 export { registerBuiltinDerivedKeys } from "./schema/builtinDerivedKeys";
 export {
   getCollectionTopics,

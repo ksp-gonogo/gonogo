@@ -246,16 +246,16 @@ const READOUT_PAIR: CSSProperties = {
 
 const READOUT_LABEL: CSSProperties = {
   fontSize: "var(--font-size-caption)",
-  letterSpacing: "calc(0.12em * var(--tracking-scale))",
+  letterSpacing: "0.12em",
   color: "var(--color-text-faint)",
 };
 
 const READOUT_VALUE: CSSProperties = {
   fontSize: "var(--font-size-figure)",
-  fontWeight: "var(--font-weight-bold)",
+  fontWeight: 700,
   color: "var(--color-text-primary)",
   fontVariantNumeric: "tabular-nums",
-  letterSpacing: "calc(0.04em * var(--tracking-scale))",
+  letterSpacing: "0.04em",
 };
 
 const LINES: CSSProperties = {

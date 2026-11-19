@@ -24,7 +24,7 @@ function TotalFigure({
       <ReadoutCaption
         style={{
           color: "var(--color-text-faint)",
-          letterSpacing: "calc(0.1em * var(--tracking-scale))",
+          letterSpacing: "0.1em",
         }}
       >
         {label}
@@ -36,7 +36,7 @@ function TotalFigure({
           alignItems: "baseline",
           gap: "var(--gap-related)",
           flexWrap: "wrap",
-          fontWeight: "var(--font-weight-bold)",
+          fontWeight: 700,
           color: "var(--color-text-primary)",
         }}
       >
@@ -47,7 +47,7 @@ function TotalFigure({
 }
 
 const COMPACT_VALUE = {
-  fontWeight: "var(--font-weight-bold)",
+  fontWeight: 700,
   color: "var(--color-text-primary)",
   whiteSpace: "nowrap",
 } as const;
@@ -118,7 +118,7 @@ export function TotalsSection({
           style={{
             color: "var(--color-text-dim)",
             fontSize: "var(--font-size-caption)",
-            letterSpacing: "calc(0.08em * var(--tracking-scale))",
+            letterSpacing: "0.08em",
           }}
         >
           {DELTA_V_MODE_SHORT[mode]}

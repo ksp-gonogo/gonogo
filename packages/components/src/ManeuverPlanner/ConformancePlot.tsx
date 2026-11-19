@@ -28,13 +28,13 @@ import { widestSeparation } from "./widestSeparation";
 const CAPTION: CSSProperties = {
   fontSize: "var(--font-size-caption)",
   color: "var(--color-text-muted)",
-  letterSpacing: "calc(0.04em * var(--tracking-scale))",
+  letterSpacing: "0.04em",
 };
 
 const REGIME_CHIP: CSSProperties = {
   fontSize: "var(--font-size-caption)",
-  fontWeight: "var(--font-weight-semibold)",
-  letterSpacing: "calc(0.08em * var(--tracking-scale))",
+  fontWeight: 600,
+  letterSpacing: "0.08em",
   textTransform: "uppercase",
 };
 

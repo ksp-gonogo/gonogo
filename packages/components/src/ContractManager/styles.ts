@@ -1,6 +1,6 @@
 export const SUMMARY_STYLE = {
   fontSize: "var(--font-size-caption)",
-  letterSpacing: "calc(0.06em * var(--tracking-scale))",
+  letterSpacing: "0.06em",
   color: "var(--color-text-muted)",
   fontVariantNumeric: "tabular-nums",
 } as const;
@@ -30,7 +30,7 @@ export function cardListStyle(multiColumn: boolean) {
 
 export const SECTION_LABEL_STYLE = {
   fontSize: "var(--font-size-caption)",
-  letterSpacing: "calc(0.12em * var(--tracking-scale))",
+  letterSpacing: "0.12em",
   textTransform: "uppercase",
   color: "var(--color-text-faint)",
   marginTop: "var(--gap-list-heading)",
@@ -65,7 +65,7 @@ export const DEADLINE_STYLE = {
 export const AGENCY_STYLE = {
   color: "var(--color-text-muted)",
   fontSize: "var(--font-size-caption)",
-  letterSpacing: "calc(0.06em * var(--tracking-scale))",
+  letterSpacing: "0.06em",
 } as const;
 
 /* A tight row gap keeps a wrapped third reward close under the first line. */
@@ -83,13 +83,13 @@ export const REWARD_STYLE = {
 
 export const REWARD_LABEL_STYLE = {
   fontSize: "var(--font-size-caption)",
-  letterSpacing: "calc(0.1em * var(--tracking-scale))",
+  letterSpacing: "0.1em",
   color: "var(--color-text-faint)",
 } as const;
 
 export const REWARD_VALUE_STYLE = {
   fontSize: "var(--font-size-value)",
-  fontWeight: "var(--font-weight-semibold)",
+  fontWeight: 600,
   color: "var(--color-accent-fg)",
   fontVariantNumeric: "tabular-nums",
 } as const;

@@ -13,24 +13,7 @@ export type { AlertTone, Tone } from "@ksp-gonogo/sitrep-sdk";
 export {
   DefaultThemeProvider,
   defaultDarkTheme,
-  type ThemeAlarmColors,
-  type ThemeBorderWidth,
   type ThemeColors,
-  type ThemeDensity,
-  type ThemeDiagramColors,
-  type ThemeElevation,
-  type ThemeFloating,
-  type ThemeImageryColors,
-  type ThemeMarkerColors,
-  type ThemeMotion,
-  type ThemePalette,
-  type ThemePollColors,
-  type ThemeRadius,
-  type ThemeShadow,
-  type ThemeSizes,
-  type ThemeSpace,
-  type ThemeStatusColors,
-  type ThemeTagColors,
   type ThemeTypography,
   type UiKitTheme,
   UiKitThemeProvider,
@@ -613,7 +596,6 @@ export {
   type ResourceTransferPickerProps,
 } from "./ResourceTransferPicker";
 export { Row, RowName, type RowProps } from "./Row";
-export { RANGE_MARK, rangePart } from "./rangeMarkSpec";
 export {
   type CurrencyOptions,
   derivedMarking,

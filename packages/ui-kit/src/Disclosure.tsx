@@ -265,6 +265,6 @@ const Disclosure__Panel = styled.div<{
       : ""}
   padding: var(--inset-surface);
   background: var(--color-surface-panel);
-  border: var(--border-width-hairline) solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-regular);
 `;

@@ -1,9 +1,6 @@
 import { ScreenProvider } from "@ksp-gonogo/core";
 import { TelemetryClient, TelemetryProvider } from "@ksp-gonogo/sitrep-client";
-import {
-  harnessThemeFull,
-  StubTransport,
-} from "@ksp-gonogo/sitrep-sdk/testing";
+import { harnessTheme, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
@@ -91,7 +88,7 @@ async function renderScene(scene: Scene): Promise<void> {
   );
   root = createRoot(host);
   root.render(
-    <ThemeProvider theme={harnessThemeFull}>
+    <ThemeProvider theme={harnessTheme}>
       {scene.screen === "pilot" && !scene.hosting ? (
         <PeerClientProvider client={peerClientAt(scene.hostCentre)}>
           {banner}

@@ -52,11 +52,11 @@ const Toggle = styled.button`
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--color-diagram-power) 30%, transparent);
+  box-shadow: 0 4px 16px rgba(0, 204, 102, 0.3);
   z-index: var(--z-fab);
   transition:
-    background var(--duration-base) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+    background var(--duration-base),
+    transform var(--duration-fast);
 
   &:hover {
     background: var(--color-accent-bg);

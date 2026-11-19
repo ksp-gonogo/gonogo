@@ -1,0 +1,150 @@
+import { stockAero } from "../aero/stock";
+import { predict } from "../predict";
+import { simulate } from "../simulate";
+import { recordedCraft } from "../test/fixtures";
+import type { PredictionInput, PredictionPlan } from "../types";
+import { planPilot } from "./planPilot";
+
+const toOrbit: PredictionPlan = {
+  steps: [
+    {
+      id: "up",
+      kind: "launch",
+      inputs: { heading: 90, clearAltitude: 10_000 },
+    },
+    {
+      id: "orbit",
+      kind: "reach-orbit",
+      inputs: { body: "Kerbin", periapsis: 80_000 },
+    },
+    { id: "mun", kind: "transfer", inputs: { to: "Mun" } },
+  ],
+};
+
+/** The fixture craft at half thrust and with a far better engine than the game has, which holds its path and has the Δv for orbit. */
+function capable(): Omit<PredictionInput, "plan"> {
+  const base = recordedCraft();
+  return {
+    ...base,
+    craft: {
+      ...base.craft,
+      parts: base.craft.parts.map((p) =>
+        p.engine
+          ? {
+              ...p,
+              engine: {
+                ...p.engine,
+                thrustLimiter: 0.5,
+                isp: [
+                  { x: 0, y: 480 },
+                  { x: 1, y: 375 },
+                  { x: 6, y: 0.001 },
+                ],
+              },
+            }
+          : p,
+      ),
+    },
+  };
+}
+
+describe("the plan pilot", () => {
+  it("scores each step it can fly by how many runs met it, and leaves out a step it cannot", async () => {
+    const prediction = await predict({ ...recordedCraft(), plan: toOrbit });
+    expect(prediction?.pilot).toBe("plan");
+    /* 3,103 m/s of vacuum Δv clears 10 km and falls short of an orbit. */
+    expect(prediction?.feasibility).toEqual([
+      { stepId: "up", met: 9, of: 9 },
+      { stepId: "orbit", met: 0, of: 9 },
+    ]);
+    for (const run of prediction?.runs ?? []) {
+      expect(run.outcome.kind).toBe("impact");
+      expect(run.steps.find((s) => s.stepId === "mun")).toEqual({
+        stepId: "mun",
+        covered: false,
+        reachedAt: undefined,
+      });
+    }
+  });
+
+  it("flies a craft with the Δv for it into the orbit the plan asks for", async () => {
+    const input = { ...capable(), plan: toOrbit };
+    const run = await simulate(input, {
+      aero: stockAero,
+      pilot: planPilot(input.body),
+    });
+    expect(run.outcome.kind).toBe("orbit");
+    if (run.outcome.kind !== "orbit") return;
+    expect(run.outcome.periapsis).toBeGreaterThanOrEqual(76_000);
+    expect(run.outcome.apoapsis).toBeLessThan(100_000);
+    expect(run.outcome.inclination).toBeLessThan(2);
+    expect(run.steps[0].reachedAt).toBeLessThan(run.steps[1].reachedAt ?? 0);
+    expect(run.events.map((e) => e.text)).toEqual([
+      "Launch",
+      "Engines cut at the target apoapsis",
+      "Circularising",
+      "Engines cut in orbit",
+    ]);
+    const last = run.samples[run.samples.length - 1];
+    expect(last.flight.altitudeAsl).toBeGreaterThan(70_000);
+    expect(last.dv.summary.totalDvVac).toBeGreaterThan(0);
+  });
+
+  it("stops asking anything of the craft once a plan that ends at its launch is flown", async () => {
+    const input = {
+      ...recordedCraft(),
+      plan: { steps: [toOrbit.steps[0]] },
+    };
+    const run = await simulate(input, {
+      aero: stockAero,
+      pilot: planPilot(input.body),
+    });
+    const cut = run.events.find((e) => e.kind === "throttle");
+    expect(cut?.text).toBe("Engines cut at the end of the plan");
+    const after = run.samples.find((s) => s.t > (cut?.t ?? 0) + 1);
+    expect(after?.propulsion.currentThrust).toBe(0);
+    expect(after?.propulsion.totalMass).toBeGreaterThan(2.5);
+    expect(run.outcome.kind).toBe("impact");
+  });
+
+  it("leaves a craft with no plan on the pad", async () => {
+    const input = { ...recordedCraft(), plan: { steps: [] } };
+    const run = await simulate(input, {
+      aero: stockAero,
+      pilot: planPilot(input.body),
+    });
+    expect(run.outcome.kind).toBe("flying");
+    expect(run.stages).toHaveLength(0);
+    expect(run.apex.altitude).toBeCloseTo(input.launch.altitude, 3);
+  });
+
+  it("times a step's action groups and says they change nothing on the craft", async () => {
+    const plan: PredictionPlan = {
+      steps: [
+        {
+          ...toOrbit.steps[0],
+          intents: [
+            {
+              group: 1,
+              label: "Fairing",
+              trigger: {
+                kind: "value",
+                quantity: "altitude",
+                op: ">=",
+                value: 5_000,
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const prediction = await predict({ ...recordedCraft(), plan });
+    expect(prediction?.gaps).toContain("action-groups");
+    const fired = prediction?.runs[4].events.find((e) => e.kind === "action");
+    expect(fired?.text).toBe("Fairing");
+    const sample = prediction?.runs[4].samples.find(
+      (s) => s.t >= (fired?.t ?? 0),
+    );
+    expect(sample?.flight.altitudeAsl).toBeGreaterThanOrEqual(5_000);
+  });
+});

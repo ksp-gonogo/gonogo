@@ -47,13 +47,9 @@ describe("Value", () => {
         x
       </Text>,
     );
-    expect(screen.getByTestId("v")).toHaveStyle({
-      fontWeight: "var(--font-weight-semibold)",
-    });
+    expect(screen.getByTestId("v")).toHaveStyle({ fontWeight: "600" });
     rerender(<Text data-testid="v">x</Text>);
-    expect(screen.getByTestId("v")).not.toHaveStyle({
-      fontWeight: "var(--font-weight-semibold)",
-    });
+    expect(screen.getByTestId("v")).not.toHaveStyle({ fontWeight: "600" });
   });
 
   it("draws in the neutral text colour unless a caller chooses a tone", () => {

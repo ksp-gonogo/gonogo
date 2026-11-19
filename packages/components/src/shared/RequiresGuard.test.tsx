@@ -3,13 +3,8 @@ import {
   type DataSource,
   type DataSourceStatus,
   registerDataSource,
-  useHeldOpen,
 } from "@ksp-gonogo/core";
-import {
-  TelemetryClient,
-  TelemetryProvider,
-  useCommand,
-} from "@ksp-gonogo/sitrep-client";
+import { TelemetryClient, TelemetryProvider } from "@ksp-gonogo/sitrep-client";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -66,9 +61,9 @@ function rosterPoint(
 function renderGuard(
   children: React.ReactNode,
   props: {
+    requires?: readonly ("flight" | "career")[];
     heldOpenBy?: readonly "crash-ending"[];
     channels?: readonly string[];
-    commands?: readonly string[];
     title?: string;
     awaitsFirstSignal?: boolean | { heading: string };
     compact?: { title: string };
@@ -79,9 +74,9 @@ function renderGuard(
   const view = render(
     <TelemetryProvider client={client}>
       <RequiresGuard
+        requires={props.requires}
         heldOpenBy={props.heldOpenBy}
         channels={props.channels}
-        commands={props.commands}
         title={props.title}
         awaitsFirstSignal={props.awaitsFirstSignal}
         compact={props.compact}
@@ -169,187 +164,40 @@ describe("RequiresGuard: uplink-health render-gate on REQUIRED channels", () => 
   });
 });
 
-function CommandButton({ command }: { command: string }) {
-  useCommand(command as never);
-  return <div>widget content</div>;
-}
-
-describe("RequiresGuard: gated by the commands a widget sends", () => {
-  async function leaveFlightWithDelays(
-    transport: StubTransport,
-    activeVessel: string[],
-  ) {
-    await waitFor(() => {
-      expect(transport.isSubscribed("system.uplink.delays")).toBe(true);
-    });
-    act(() => {
-      transport.emit("system.uplink.delays", {
-        activeVessel,
-        elsewhere: [],
-      } as never);
-    });
-    await leaveFlight(transport, ["ksp.activeVessel"]);
-  }
-
-  it("shows 'No active vessel' for a widget that reads no craft Topic and sends a craft command", async () => {
-    const { transport } = renderGuard(
-      <CommandButton command="demo.craft.land" />,
-      { channels: ["comms.delay"] },
-    );
-    await leaveFlightWithDelays(transport, ["demo.craft.land"]);
-    await waitFor(() =>
-      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("widget content")).not.toBeInTheDocument();
-  });
-
-  it("gates on a craft command its definition lists even before its control mounts", async () => {
+describe("RequiresGuard: merged with the existing game-context requires gate", () => {
+  it("still dims with the flight-required message when requires=['flight'] and scene isn't Flight", async () => {
     const { transport } = renderGuard(<div>widget content</div>, {
-      commands: ["vessel.control.setSas"],
+      requires: ["flight"],
     });
-    await leaveFlightWithDelays(transport, ["vessel.control.setSas"]);
+    act(() => transport.emit("spaceCenter.scene", { scene: "SpaceCenter" }));
     await waitFor(() =>
-      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
-    );
-  });
-
-  it("stays open in flight with the same craft command", async () => {
-    const { transport } = renderGuard(
-      <CommandButton command="demo.craft.land" />,
-      { channels: ["comms.delay"] },
-    );
-    await waitFor(() => {
-      expect(transport.isSubscribed("system.uplink.delays")).toBe(true);
-    });
-    act(() => {
-      transport.emit("system.uplink.delays", {
-        activeVessel: ["demo.craft.land"],
-        elsewhere: [],
-      } as never);
-      transport.emit("spaceCenter.scene", { scene: "Flight" });
-      transport.emit("ksp.activeVessel", { vesselId: "probe" } as never);
-    });
-    expect(screen.getByText("widget content")).toBeInTheDocument();
-    expect(screen.queryByText("No active vessel")).not.toBeInTheDocument();
-  });
-
-  it("leaves a widget whose command is aimed at the ground alone with no vessel", async () => {
-    const { transport } = renderGuard(
-      <CommandButton command="demo.ground.upgrade" />,
-      { channels: ["comms.delay"] },
-    );
-    await leaveFlightWithDelays(transport, ["demo.craft.land"]);
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(screen.getByText("widget content")).toBeInTheDocument();
-  });
-
-  it("does not gate before the mod has said which commands address the craft", async () => {
-    const { transport } = renderGuard(
-      <CommandButton command="demo.craft.land" />,
-    );
-    await leaveFlight(transport, ["ksp.activeVessel"]);
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(screen.getByText("widget content")).toBeInTheDocument();
-  });
-});
-
-/** The game at the Space Center with no active vessel: the mod sends every vessel Topic with no value. */
-async function leaveFlight(
-  transport: StubTransport,
-  read: readonly string[] = ["ksp.activeVessel", "vessel.flight"],
-) {
-  // The stub delivers only to subscribed Topics, so the gate's reads must be in place first.
-  await waitFor(() => {
-    for (const topic of read) expect(transport.isSubscribed(topic)).toBe(true);
-  });
-  act(() => {
-    transport.emit("spaceCenter.scene", { scene: "SpaceCenter" });
-    transport.emit("ksp.activeVessel", null as never);
-    transport.emit("vessel.flight", null as never);
-  });
-}
-
-describe("RequiresGuard: gated by the Topics a widget reads", () => {
-  it("shows 'No active vessel' when its vessel Topic says there is none", async () => {
-    const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["vessel.flight"],
-    });
-    await leaveFlight(transport);
-    await waitFor(() =>
-      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
+      expect(screen.getByText("Vessel in flight required")).toBeInTheDocument(),
     );
     expect(screen.queryByText("widget content")).not.toBeInTheDocument();
   });
 
   it("keeps the widget's name as the panel heading while the body is refused", async () => {
     const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["vessel.flight"],
-      title: "Orbit View",
+      requires: ["flight"],
+      title: "Contract Manager",
     });
-    await leaveFlight(transport);
+    act(() => transport.emit("spaceCenter.scene", { scene: "SpaceCenter" }));
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "Orbit View" }),
+        screen.getByRole("heading", { name: "Contract Manager" }),
       ).toBeInTheDocument(),
     );
-    expect(screen.getByRole("status")).toHaveTextContent("No active vessel");
-  });
-
-  it("stays open while a vessel is active, even with a vessel Topic that has no value", async () => {
-    const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["vessel.target"],
-    });
-    act(() => {
-      transport.emit("spaceCenter.scene", { scene: "Flight" });
-      transport.emit("ksp.activeVessel", { vesselId: "probe" } as never);
-      transport.emit("vessel.target", null as never);
-    });
-    await waitFor(() =>
-      expect(screen.getByText("widget content")).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("No active vessel")).not.toBeInTheDocument();
-  });
-
-  it("does not gate on a vessel Topic that has not arrived yet", () => {
-    renderGuard(<div>widget content</div>, { channels: ["vessel.flight"] });
-    expect(screen.getByText("widget content")).toBeInTheDocument();
-  });
-
-  it("leaves a widget that reads no vessel Topic alone with no vessel", async () => {
-    const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["trackingStation.bodies"],
-    });
-    await leaveFlight(transport, []);
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(screen.getByText("widget content")).toBeInTheDocument();
-  });
-
-  it("shows the career notice when a career Topic it reads has no value", async () => {
-    const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["career.status"],
-    });
-    act(() => {
-      transport.emit("spaceCenter.scene", { scene: "SpaceCenter" });
-      transport.emit("career.status", null as never);
-    });
-    await waitFor(() =>
-      expect(
-        screen.getByText("Career or science save required"),
-      ).toBeInTheDocument(),
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Vessel in flight required",
     );
   });
 
-  it("prioritises an unhealthy REQUIRED channel's message over the vessel gate", async () => {
+  it("prioritises an unhealthy REQUIRED channel's message over an otherwise-satisfied requires gate", async () => {
     const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["demo.gauge.1", "vessel.flight"],
+      requires: ["flight"],
+      channels: ["demo.gauge.1"],
     });
-    await leaveFlight(transport);
+    act(() => transport.emit("spaceCenter.scene", { scene: "Flight" }));
     act(() =>
       transport.emit(
         "system.uplinks",
@@ -366,7 +214,10 @@ describe("RequiresGuard: gated by the Topics a widget reads", () => {
     await waitFor(() =>
       expect(screen.getByText("backend not selected")).toBeInTheDocument(),
     );
-    expect(screen.queryByText("No active vessel")).not.toBeInTheDocument();
+    expect(screen.queryByText("widget content")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Vessel in flight required"),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -393,65 +244,64 @@ describe("RequiresGuard: 'No telemetry host' takes priority when channels are de
 });
 
 describe("RequiresGuard: held open by the crash a flight ended in", () => {
-  /** The craft flies and crashes, then the game leaves flight: the gate is engaged and the crash is on record. */
-  const crashThenLeave = async (transport: StubTransport, held = true) => {
-    if (held) {
-      await waitFor(() =>
-        expect(transport.isSubscribed("crash.lastCrash")).toBe(true),
-      );
-    }
+  /** The game at the space centre first, the gate engaged and showing its notice, then the crash arrives. */
+  const crashOnRecord = async (transport: StubTransport) => {
+    act(() => transport.emit("spaceCenter.scene", { scene: "SpaceCenter" }));
+    await screen.findByText("Vessel in flight required");
     act(() => {
-      transport.emit("spaceCenter.scene", { scene: "Flight" });
-      transport.emit("vessel.identity", { vesselId: "doomed" } as never);
       transport.emit("crash.hasRecent", { recent: true });
       transport.emit("crash.lastCrash", { vesselId: "doomed", ut: 1000 });
     });
-    // The craft must be rendered flying before it leaves: the gate remembers the craft it last saw, and two emits with no render between them leave it none.
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    await leaveFlight(transport);
-    act(() => transport.emit("vessel.identity", null as never));
   };
 
-  it("keeps a widget that declares it on screen once the game has left flight", async () => {
-    // The widget is also drawn before the game's first signal, so wait for the gate's own word that it is held open.
-    const Held = () => <div>held by {useHeldOpen() ?? "nothing"}</div>;
-    const { transport } = renderGuard(<Held />, {
-      channels: ["vessel.flight"],
+  it("keeps a widget that declares it on screen once the game has left the flight scene", async () => {
+    const { transport } = renderGuard(<div>widget content</div>, {
+      requires: ["flight"],
       heldOpenBy: ["crash-ending"],
     });
-    await crashThenLeave(transport);
+    await crashOnRecord(transport);
     await waitFor(() =>
-      expect(screen.getByText("held by crash-ending")).toBeInTheDocument(),
+      expect(screen.getByText("widget content")).toBeInTheDocument(),
     );
-    expect(screen.queryByText("No active vessel")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Vessel in flight required"),
+    ).not.toBeInTheDocument();
   });
 
-  it("leaves every other vessel widget behind the gate, crash on record or not", async () => {
+  it("leaves every other flight widget behind the gate, crash on record or not", async () => {
     const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["vessel.flight"],
+      requires: ["flight"],
     });
-    await crashThenLeave(transport, false);
+    await crashOnRecord(transport);
     await waitFor(() =>
-      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
+      expect(screen.getByText("Vessel in flight required")).toBeInTheDocument(),
     );
     expect(screen.queryByText("widget content")).not.toBeInTheDocument();
   });
 
-  it("holds nothing open for a crash on record when no craft has been seen", async () => {
+  it("holds nothing open without a crash on record", async () => {
     const { transport } = renderGuard(<div>widget content</div>, {
-      channels: ["vessel.flight"],
+      requires: ["flight"],
       heldOpenBy: ["crash-ending"],
     });
-    act(() => {
-      transport.emit("crash.hasRecent", { recent: true });
-      transport.emit("crash.lastCrash", { vesselId: "long-ago", ut: 10 });
-      transport.emit("vessel.identity", null as never);
-    });
-    await leaveFlight(transport);
+    act(() => transport.emit("spaceCenter.scene", { scene: "SpaceCenter" }));
     await waitFor(() =>
-      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
+      expect(screen.getByText("Vessel in flight required")).toBeInTheDocument(),
+    );
+  });
+
+  it("lets go once another vessel is the one reporting, so a new flight is not under the old crash", async () => {
+    const { transport } = renderGuard(<div>widget content</div>, {
+      requires: ["flight"],
+      heldOpenBy: ["crash-ending"],
+    });
+    await crashOnRecord(transport);
+    await waitFor(() =>
+      expect(screen.getByText("widget content")).toBeInTheDocument(),
+    );
+    act(() => transport.emit("vessel.identity", { vesselId: "next-craft" }));
+    await waitFor(() =>
+      expect(screen.getByText("Vessel in flight required")).toBeInTheDocument(),
     );
   });
 });

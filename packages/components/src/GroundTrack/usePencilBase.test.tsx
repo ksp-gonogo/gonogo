@@ -1,10 +1,6 @@
 import { renderHook } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
-import {
-  baseIsSketch,
-  useDetailPencilBase,
-  usePencilBase,
-} from "./usePencilBase";
+import { baseIsSketch, usePencilBase } from "./usePencilBase";
 
 describe("usePencilBase", () => {
   it("has no sketch without a texture", () => {
@@ -16,7 +12,7 @@ describe("usePencilBase", () => {
     // jsdom has no 2D canvas, which is the same failure a tainted cross-origin texture raises.
     const texture = document.createElement("img");
     const { result } = renderHook(() =>
-      usePencilBase(texture, "Duna", 0.3, 800),
+      usePencilBase(texture, "bodies/Duna_Color.png", 0.3, 800),
     );
     expect(result.current).toBeNull();
   });

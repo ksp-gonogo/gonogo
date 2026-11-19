@@ -31,7 +31,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import type { StreamFixture } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
-  harnessThemeFull,
+  harnessTheme,
   installRealTestHost,
   MockDataSource,
   setupStreamFixture,
@@ -88,7 +88,7 @@ import {
  *
  * It lives here rather than in `@ksp-gonogo/sitrep-sdk` because a scene's mount
  * is this package's providers (`WidgetHost`, `Panel`, `AugmentSlot`,
- * `DomainAvailabilityProvider`, `harnessThemeFull`), ui-kit imports the sdk, and
+ * `DomainAvailabilityProvider`, `harnessTheme`), ui-kit imports the sdk, and
  * the sdk cannot import them back.
  *
  * It reaches the kit through its own package name rather than relative paths.
@@ -107,8 +107,7 @@ export {
   sceneFromFixture,
 } from "./render/sceneModel";
 
-import type { WidgetRecord } from "./render/widgetRecord";
-import { widgetRecordOf } from "./render/widgetRecordOf";
+import { type WidgetRecord, widgetRecordOf } from "./render/widgetRecord";
 
 export type { MinFitFinding, WidgetRecord };
 export { auditMinFit };
@@ -1188,7 +1187,7 @@ async function renderScene(
   mounted.root.render(
     createElement(
       ThemeProvider,
-      { theme: harnessThemeFull },
+      { theme: harnessTheme },
       createElement(
         fixture.Provider,
         null,

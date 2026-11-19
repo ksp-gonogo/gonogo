@@ -51,6 +51,11 @@ export const UNSCANNED_PACKAGE_ROOTS: { path: string; reason: string }[] = [
       "No UI: ring buffer, Axiom transport and error types only. No styled-components, no CSS, no colour.",
   },
   {
+    path: "packages/prediction/src",
+    reason:
+      "No UI: a flight model that runs in a web worker. No styled-components, no CSS, no colour.",
+  },
+  {
     path: "packages/relay/src",
     reason:
       "Fastify server plus station endpoint supervision. Runs in Node, renders nothing.",

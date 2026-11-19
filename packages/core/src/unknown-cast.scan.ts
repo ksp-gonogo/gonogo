@@ -68,6 +68,7 @@ export const SCANNED_PACKAGE_ROOTS = [
   "packages/core",
   "packages/data",
   "packages/logger",
+  "packages/prediction",
   "packages/relay",
   "packages/serial",
   "packages/sitrep-client",

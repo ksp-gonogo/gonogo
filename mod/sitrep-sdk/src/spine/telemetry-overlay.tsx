@@ -5,7 +5,6 @@ import {
   useTelemetryStoreOptional,
 } from "./context";
 import {
-  isDashboardTopic,
   overlayCovers,
   type TelemetryOverlay,
   TelemetryOverlayContext,
@@ -43,9 +42,4 @@ export function useTelemetrySourceFor(topic: string): {
   return { client, store };
 }
 
-export {
-  isDashboardTopic,
-  overlayCovers,
-  type TelemetryOverlay,
-  useTelemetryOverlay,
-};
+export { overlayCovers, type TelemetryOverlay, useTelemetryOverlay };

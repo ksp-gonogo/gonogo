@@ -212,11 +212,7 @@ export {
   deriveCurrentStageResourceCurrent,
   deriveCurrentStageResourceMax,
 } from "./dv-stage-resources";
-export {
-  buildFullHistory,
-  buildFullHistoryStore,
-  InstantClock,
-} from "./full-history-replay";
+export { buildFullHistoryStore, InstantClock } from "./full-history-replay";
 export type { HeartbeatTrackerOptions } from "./heartbeat-tracker";
 export {
   DEFAULT_KEYFRAME_INTERVAL_UT,
@@ -305,16 +301,6 @@ export {
   mapTopic,
   resolveValueTopic,
 } from "./map-topic";
-export {
-  buildModeLayer,
-  getModeLayer,
-  type ModeLayer,
-  missingTopicField,
-  modeFrames,
-  onModeLayerChange,
-  recordedModeFrames,
-  setModeLayer,
-} from "./mode-layer";
 export type { NeverReckonable } from "./never-reckonable";
 export { isNeverReckonable, NEVER_RECKONABLE } from "./never-reckonable";
 export type {
@@ -535,7 +521,6 @@ export type {
 } from "./view-clock";
 export { VISIBLE_GAP_SECONDS, ViewClock } from "./view-clock";
 export type {
-  BinaryFrameInfo,
   StreamFrameInfo,
   WebSocketCtor,
   WebSocketLike,

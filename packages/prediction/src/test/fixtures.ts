@@ -1,0 +1,63 @@
+import { readFileSync } from "node:fs";
+import type { PredictionInput } from "../types";
+
+const load = (name: string) =>
+  JSON.parse(
+    readFileSync(new URL(`../__fixtures__/${name}`, import.meta.url), "utf8"),
+  );
+
+/** One second of the recorded flight, on a clock that starts at ignition. */
+export interface RecordedSample {
+  t: number;
+  latitude: number;
+  longitude: number;
+  altitude: number;
+  verticalSpeed: number;
+  surfaceSpeed: number;
+  mach: number;
+  mass?: number;
+  thrust?: number;
+}
+
+export interface RecordedFlight {
+  samples: RecordedSample[];
+  impact: { latitude: number; longitude: number; t: number };
+  /** What a point-mass model predicted for this flight before it flew, where one was made. */
+  earlier?: { lat: number; lon: number; flightTime: number };
+}
+
+/**
+ * The craft a recorded flight flew, as the game streamed its parts at
+ * lift-off, with each part's figures from the game's own part files, and the
+ * air over the pad as that flight measured it. It carries no plan.
+ */
+export const recordedCraft = (): Omit<PredictionInput, "plan"> =>
+  load("scripted-launch.input.json");
+
+/** What that flight did, a sample a second, and where it came down. */
+export const recordedFlight = (): RecordedFlight =>
+  load("scripted-launch.flight.json");
+
+/** Great-circle distance in km between two points on a body of 600 km radius. */
+export function kmBetween(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLon = (b.longitude - a.longitude) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.latitude * rad) *
+      Math.cos(b.latitude * rad) *
+      Math.sin(dLon / 2) ** 2;
+  return 1200 * Math.asin(Math.sqrt(h));
+}
+
+/** A second recorded flight's craft: two stages with a decoupler, which held its path through Mach 1. Built the same way, and never used to shape the model. */
+export const twoStageCraft = (): Omit<PredictionInput, "plan"> =>
+  load("two-stage.input.json");
+
+/** What the second flight did, and where it came down. `staged` is the second stage press, in seconds from ignition. */
+export const twoStageFlight = (): RecordedFlight & { staged: number } =>
+  load("two-stage.flight.json");

@@ -1,0 +1,764 @@
+{
+  "craft": {
+    "name": "PF2",
+    "rootPartId": "236635546",
+    "aerodynamics": "stock",
+    "parts": [
+      {
+        "id": "236635546",
+        "parentId": null,
+        "name": "probeCoreOcto.v2",
+        "title": "Probodobodyne OKTO",
+        "position": [0, 0, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.11464180052280426,
+        "stage": -1,
+        "resources": [
+          {
+            "name": "ElectricCharge",
+            "amount": 9.999088372113436,
+            "maxAmount": 10,
+            "density": 0
+          }
+        ],
+        "angularDrag": 1.5,
+        "dragCube": {
+          "area": [0.2648, 0.2648, 0.3947, 0.3947, 0.2648, 0.2648],
+          "drag": [0.8023, 0.802, 0.9774, 0.9774, 0.8039, 0.8037],
+          "depth": [0.3164, 0.3164, 0.1582, 0.1582, 0.3164, 0.3164]
+        },
+        "size": [0.6866, 0.3848, 0.6866],
+        "stackAttachments": [
+          {
+            "partId": "475170589",
+            "direction": [0, -1, 0]
+          }
+        ],
+        "reactionWheel": {
+          "pitch": 0.3,
+          "yaw": 0.3,
+          "roll": 0.3
+        }
+      },
+      {
+        "id": "475170589",
+        "parentId": "236635546",
+        "name": "kOSMachine1m",
+        "title": "CX-4181 Scriptable Control System",
+        "position": [0, -0.360083, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.11999999731779099,
+        "stage": -1,
+        "resources": [
+          {
+            "name": "ElectricCharge",
+            "amount": 4.999544186056718,
+            "maxAmount": 5,
+            "density": 0
+          }
+        ],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [0.4213, 0.4213, 1.139, 1.139, 0.4213, 0.4213],
+          "drag": [0.7838, 0.7838, 1.0, 1.0, 0.7826, 0.7826],
+          "depth": [0.6788, 0.6788, 0.151, 0.151, 0.6788, 0.6788]
+        },
+        "size": [1.207, 0.35, 1.207],
+        "stackAttachments": [
+          {
+            "partId": "236635546",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "3865580525",
+            "direction": [0, -1, 0]
+          }
+        ]
+      },
+      {
+        "id": "3865580525",
+        "parentId": "475170589",
+        "name": "fuelTankSmallFlat",
+        "title": "FL-T100 Fuel Tank",
+        "position": [0, -0.845581, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.0625,
+        "stage": -1,
+        "resources": [
+          {
+            "name": "LiquidFuel",
+            "amount": 45,
+            "maxAmount": 45,
+            "density": 0.005
+          },
+          {
+            "name": "Oxidizer",
+            "amount": 55,
+            "maxAmount": 55,
+            "density": 0.005
+          }
+        ],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [0.8516, 0.8516, 1.213, 1.213, 0.8516, 0.8516],
+          "drag": [0.748, 0.748, 0.9101, 0.9101, 0.748, 0.748],
+          "depth": [0.7165, 0.7165, 0.176, 0.176, 0.7165, 0.7165]
+        },
+        "size": [1.25, 0.68, 1.25],
+        "stackAttachments": [
+          {
+            "partId": "475170589",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "2886162814",
+            "direction": [0, -1, 0]
+          }
+        ]
+      },
+      {
+        "id": "2886162814",
+        "parentId": "3865580525",
+        "name": "liquidEngine3.v2",
+        "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+        "position": [0, -1.158081, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.5,
+        "stage": 1,
+        "resources": [],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [1.04, 1.04, 1.25, 1.25, 1.04, 1.04],
+          "drag": [0.7695, 0.7695, 0.873, 0.851, 0.7695, 0.7694],
+          "depth": [0.7316, 0.7316, 0.8563, 0.7109, 0.7316, 0.7316]
+        },
+        "size": [1.269, 0.83, 1.269],
+        "stackAttachments": [
+          {
+            "partId": "3865580525",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "3575096243",
+            "direction": [0, -1, 0]
+          }
+        ],
+        "engine": {
+          "maxThrust": 60,
+          "thrustLimiter": 1,
+          "throttleLocked": false,
+          "isp": [
+            {
+              "x": 0,
+              "y": 345
+            },
+            {
+              "x": 1,
+              "y": 85
+            },
+            {
+              "x": 3,
+              "y": 0.001
+            }
+          ],
+          "propellants": [
+            {
+              "name": "LiquidFuel",
+              "ratio": 0.9
+            },
+            {
+              "name": "Oxidizer",
+              "ratio": 1.1
+            }
+          ],
+          "gimbalRange": 4,
+          "thrustPosition": [0, -0.7382, 0],
+          "thrustDirection": [0, 1, 0]
+        }
+      },
+      {
+        "id": "3575096243",
+        "parentId": "2886162814",
+        "name": "Decoupler.1",
+        "title": "TD-12 Decoupler",
+        "position": [0, -2.025892, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.03999999910593033,
+        "stage": 1,
+        "resources": [],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [0.1988, 0.1988, 1.217, 1.217, 0.1988, 0.1988],
+          "drag": [0.7448, 0.7448, 0.9952, 0.9952, 0.7442, 0.7442],
+          "depth": [0.8757, 0.8757, 0.1299, 0.1299, 0.8871, 0.8871]
+        },
+        "size": [1.25, 0.16, 1.25],
+        "crossfeed": false,
+        "decoupler": true,
+        "stackAttachments": [
+          {
+            "partId": "2886162814",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "219641985",
+            "direction": [0, -1, 0]
+          }
+        ]
+      },
+      {
+        "id": "219641985",
+        "parentId": "3575096243",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": [0, -3.950891, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.5,
+        "stage": -1,
+        "resources": [
+          {
+            "name": "LiquidFuel",
+            "amount": 180,
+            "maxAmount": 360,
+            "density": 0.005
+          },
+          {
+            "name": "Oxidizer",
+            "amount": 220,
+            "maxAmount": 440,
+            "density": 0.005
+          }
+        ],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [4.779, 4.779, 1.213, 1.213, 4.779, 4.779],
+          "drag": [0.7737, 0.7737, 0.9101, 0.9101, 0.7737, 0.7737],
+          "depth": [0.7165, 0.7165, 0.1733, 0.1733, 0.7165, 0.7165]
+        },
+        "size": [1.25, 3.818, 1.25],
+        "stackAttachments": [
+          {
+            "partId": "3575096243",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "3599036080",
+            "direction": [0, -1, 0]
+          }
+        ]
+      },
+      {
+        "id": "3599036080",
+        "parentId": "219641985",
+        "name": "liquidEngine2.v2",
+        "title": "LV-T45 \"Swivel\" Liquid Fuel Engine",
+        "position": [0, -5.838392, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 1.5,
+        "stage": 2,
+        "resources": [],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [0.9307, 0.9307, 1.213, 1.213, 1.142, 1.142],
+          "drag": [0.7168, 0.7145, 0.9359, 0.8416, 0.7373, 0.7378],
+          "depth": [1.029, 0.7278, 0.1939, 1.609, 0.7222, 0.7278]
+        },
+        "size": [1.25, 1.631, 1.25],
+        "stackAttachments": [
+          {
+            "partId": "219641985",
+            "direction": [0, 1, 0]
+          }
+        ],
+        "engine": {
+          "maxThrust": 215,
+          "thrustLimiter": 0.6,
+          "throttleLocked": false,
+          "isp": [
+            {
+              "x": 0,
+              "y": 320
+            },
+            {
+              "x": 1,
+              "y": 250
+            },
+            {
+              "x": 6,
+              "y": 0.001
+            }
+          ],
+          "propellants": [
+            {
+              "name": "LiquidFuel",
+              "ratio": 0.9
+            },
+            {
+              "name": "Oxidizer",
+              "ratio": 1.1
+            }
+          ],
+          "gimbalRange": 3,
+          "thrustPosition": [0, -1.3769, 0],
+          "thrustDirection": [0, 1, 0]
+        }
+      },
+      {
+        "id": "2494468626",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [-0.62, -5.850892, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "1812562749",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0.62, -5.850892, 0],
+        "rotation": [0.0, 1.0, 0.0, 0.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "403326280",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -5.850892, 0.62],
+        "rotation": [0.0, 0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "3348425778",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -5.850892, -0.62],
+        "rotation": [0.0, -0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "1965066591",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [-0.62, -5.400892, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "917538299",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0.62, -5.400892, 0],
+        "rotation": [0.0, 1.0, 0.0, 0.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "3656385733",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -5.400892, 0.62],
+        "rotation": [0.0, 0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "1771479317",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -5.400892, -0.62],
+        "rotation": [0.0, -0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "1827160457",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [-0.62, -4.650892, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "3905795952",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0.62, -4.650892, 0],
+        "rotation": [0.0, 1.0, 0.0, 0.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "3456177160",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -4.650892, 0.62],
+        "rotation": [0.0, 0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "2021570910",
+        "parentId": "219641985",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -4.650892, -0.62],
+        "rotation": [0.0, -0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "3889447110",
+        "parentId": "2886162814",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [-0.62, -1.808083, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "2824308008",
+        "parentId": "2886162814",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0.62, -1.808083, 0],
+        "rotation": [0.0, 1.0, 0.0, 0.0],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "3497610921",
+        "parentId": "2886162814",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -1.808083, 0.62],
+        "rotation": [0.0, 0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "3511045564",
+        "parentId": "2886162814",
+        "name": "basicFin",
+        "title": "Basic Fin",
+        "position": [0, -1.808083, -0.62],
+        "rotation": [0.0, -0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.009999999776482582,
+        "stage": -1,
+        "resources": [],
+        "angularDrag": 2,
+        "size": [0.7607, 1.25, 0.05625],
+        "centreOfMassOffset": [-0.1696656, -0.05, 0],
+        "centreOfPressureOffset": [-0.1696656, -0.05, 0],
+        "centreOfLiftOffset": [-0.1696656, -0.05, 0],
+        "stackAttachments": [],
+        "liftingSurface": {
+          "liftCoefficient": 0.12,
+          "normal": [0, 0, 1],
+          "internalDrag": true
+        }
+      },
+      {
+        "id": "134407428",
+        "parentId": "3865580525",
+        "name": "batteryPack",
+        "title": "Z-100 Rechargeable Battery Pack",
+        "position": [-0.66, -0.845581, 0],
+        "rotation": [0.0, -0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.004999999888241291,
+        "stage": -1,
+        "resources": [
+          {
+            "name": "ElectricCharge",
+            "amount": 99.99088372113418,
+            "maxAmount": 100,
+            "density": 0
+          }
+        ],
+        "angularDrag": 1,
+        "dragCube": {
+          "area": [0.08914, 0.08914, 0.06211, 0.06211, 0.08951, 0.08951],
+          "drag": [0.9024, 0.9023, 0.8698, 0.9857, 0.9882, 0.8254],
+          "depth": [0.1938, 0.2795, 0.4924, 0.1633, 0.2183, 0.27]
+        },
+        "size": [0.2752, 0.4126, 0.2883],
+        "stackAttachments": []
+      },
+      {
+        "id": "542294091",
+        "parentId": "3865580525",
+        "name": "batteryPack",
+        "title": "Z-100 Rechargeable Battery Pack",
+        "position": [0.66, -0.845581, 0],
+        "rotation": [0.0, 0.7071069, 0.0, 0.7071067],
+        "dryMass": 0.004999999888241291,
+        "stage": -1,
+        "resources": [
+          {
+            "name": "ElectricCharge",
+            "amount": 99.99088372113418,
+            "maxAmount": 100,
+            "density": 0
+          }
+        ],
+        "angularDrag": 1,
+        "dragCube": {
+          "area": [0.08914, 0.08914, 0.06211, 0.06211, 0.08951, 0.08951],
+          "drag": [0.9024, 0.9023, 0.8698, 0.9857, 0.9882, 0.8254],
+          "depth": [0.1938, 0.2795, 0.4924, 0.1633, 0.2183, 0.27]
+        },
+        "size": [0.2752, 0.4126, 0.2883],
+        "stackAttachments": []
+      }
+    ]
+  },
+  "body": {
+    "name": "Kerbin",
+    "radius": 600000,
+    "mu": 3531600000000.0,
+    "rotationPeriod": 21549.425,
+    "atmosphere": {
+      "depth": 70000,
+      "molarMass": 0.0289644,
+      "adiabaticIndex": 1.4,
+      "table": {
+        "altitude": [
+          0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000,
+          12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000,
+          22000, 23000, 24000, 25000, 26000, 27000, 28000, 29000, 30000, 31000,
+          32000, 33000, 34000, 35000, 36000, 37000, 38000, 39000, 40000, 41000,
+          42000, 43000, 44000, 45000, 46000, 47000, 48000, 49000, 50000, 51000,
+          52000, 53000, 54000, 55000, 56000, 57000, 58000, 59000, 60000, 61000,
+          62000, 63000, 64000, 65000, 66000, 67000, 68000, 69000, 70000
+        ],
+        "pressure": [
+          101.324997, 87.185051, 74.691719, 63.693306, 54.048206, 45.624512,
+          38.299587, 31.959736, 26.49976, 21.82523, 17.932945, 14.737439,
+          12.111675, 9.954399, 8.180894, 6.722163, 5.527554, 4.547659, 3.741572,
+          3.082768, 2.546128, 2.106533, 1.741326, 1.439049, 1.191137, 0.989014,
+          0.824104, 0.687833, 0.573702, 0.479074, 0.4013, 0.337733, 0.285726,
+          0.24263, 0.205905, 0.174533, 0.14803, 0.125811, 0.107288, 0.091875,
+          0.078985, 0.068032, 0.058429, 0.049873, 0.042456, 0.036066, 0.030588,
+          0.025911, 0.021921, 0.018505, 0.015559, 0.013034, 0.010887, 0.009076,
+          0.007555, 0.006283, 0.005215, 0.004309, 0.003544, 0.002908, 0.002382,
+          0.001949, 0.001592, 0.001284, 0.000993, 0.000724, 0.000485, 0.000285,
+          0.000132, 3.4e-5, 0.0
+        ],
+        "temperature": [
+          313.092, 305.166, 295.736, 285.657, 275.136, 264.362, 253.526, 242.83,
+          232.47, 224.062, 222.536, 221.05, 219.675, 218.477, 217.529, 216.897,
+          216.653, 217.819, 219.06, 220.3, 221.542, 222.784, 224.025, 225.266,
+          226.506, 227.744, 229.585, 233.049, 236.512, 239.973, 243.433,
+          246.891, 250.348, 253.804, 257.258, 260.712, 264.163, 267.614,
+          270.647, 270.647, 270.647, 270.647, 267.648, 264.206, 260.765,
+          257.325, 253.887, 250.45, 247.014, 243.58, 240.147, 236.715, 233.285,
+          229.856, 226.428, 223.002, 219.577, 216.153, 213.278, 210.835,
+          208.392, 205.951, 203.51, 201.07, 198.631, 196.193, 193.756, 191.32,
+          188.885, 186.943, 186.943
+        ]
+      }
+    }
+  },
+  "launch": {
+    "latitude": -0.09720767670771417,
+    "longitude": -74.55767239688561,
+    "altitude": 79.88755448895972
+  }
+}

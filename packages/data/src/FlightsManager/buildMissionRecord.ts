@@ -25,8 +25,6 @@ export function buildMissionRecord(params: {
   fixture: ReplayFixture;
   /** The mission this fixture is a later part of. Omitted, a new id is made. */
   id?: string;
-  /** The flight the fixture records. */
-  flightId?: string;
   /** Why the flight ended, when the end is known. */
   endReason?: FlightEndReason;
   /** The kerbals who went on EVA from the vessel so far, in the order they went. */
@@ -38,7 +36,6 @@ export function buildMissionRecord(params: {
   const { fixture } = params;
   if (fixture.frames.length === 0) return null;
 
-  let arrived = 0;
   let firstFrameUt = Number.POSITIVE_INFINITY;
   let lastFrameUt = 0;
   let firstValidUt = Number.POSITIVE_INFINITY;
@@ -49,15 +46,6 @@ export function buildMissionRecord(params: {
       typeof parsed === "object" && parsed !== null
         ? Reflect.get(parsed, "meta")
         : undefined;
-    // A frame the recorder carried in from before the recording began is not part of the flight's span.
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      Reflect.get(parsed, "carried") === true
-    ) {
-      continue;
-    }
-    arrived += 1;
     if (typeof frameMeta !== "object" || frameMeta === null) continue;
     const deliveredAt: unknown = Reflect.get(frameMeta, "deliveredAt");
     if (typeof deliveredAt !== "number") continue;
@@ -68,13 +56,10 @@ export function buildMissionRecord(params: {
     if (validAt < firstValidUt) firstValidUt = validAt;
     if (validAt > lastValidUt) lastValidUt = validAt;
   }
-  // A recording that holds only the state it began from recorded nothing.
-  if (arrived === 0) return null;
   if (!Number.isFinite(firstFrameUt)) firstFrameUt = 0;
 
   const meta: MissionMeta = {
     id: params.id ?? makeMissionId(),
-    ...(params.flightId === undefined ? {} : { flightId: params.flightId }),
     vesselName: params.vesselName || "Unnamed vessel",
     ...(params.launchName && params.launchName !== params.vesselName
       ? { launchName: params.launchName }

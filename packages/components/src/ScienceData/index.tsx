@@ -37,8 +37,16 @@ import { useKerbalHeld } from "./useKerbalHeld";
 export type { ScienceDataAboardRowContext } from "@ksp-gonogo/sitrep-sdk";
 
 const topics = defineTopicManifest({
-  channels: ["trackingStation.bodies", "science.archive"],
-  // The archive works with no vessel and in a sandbox save, so the vessel and career Topics it reads are optional.
+  channels: [
+    "vessel.identity",
+    "trackingStation.bodies",
+    "vessel.surface",
+    "science.experiments",
+    "science.experimentBreakdown",
+    "science.archive",
+    "career.status",
+    "eva.crew",
+  ],
   optionalChannels: read.optionalChannels,
   fields: [
     "vessel.identity.parentBodyIndex",

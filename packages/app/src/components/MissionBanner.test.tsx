@@ -504,23 +504,15 @@ function setupDelayedStream() {
   };
 }
 
-/** Holds the act scope open across the frames the view clock takes to deliver the last emit. */
-const settleFrames = () =>
-  act(async () => {
-    for (let i = 0; i < 3; i++)
-      await new Promise((r) => requestAnimationFrame(r));
-  });
-
 /** The value beside the header's delay caption, or null when there is none. */
 function delayValue(): HTMLElement | null {
   return (screen.queryByText("Delay")?.nextElementSibling ??
     null) as HTMLElement | null;
 }
 
-/** What `<Unit>` itself draws for `seconds` to the nearest whole second, which is how the header reads a delay of a second or more. */
+/** What `<Unit>` itself draws for `seconds`, to compare the header against. */
 function unitMarkup(seconds: number): string {
-  const whole = seconds < 1 ? seconds : Math.round(seconds);
-  const { container, unmount } = render(<Unit value={value("s", whole)} />);
+  const { container, unmount } = render(<Unit value={value("s", seconds)} />);
   const html = container.innerHTML;
   unmount();
   return html;
@@ -543,19 +535,6 @@ function LinkReport() {
 }
 
 describe("MissionBanner signal delay", () => {
-  it("rounds a delay to the nearest second and does not truncate it", async () => {
-    const fixture = setupDelayedStream();
-    render(
-      <fixture.Provider>
-        <MissionBanner />
-      </fixture.Provider>,
-    );
-    await fixture.flyAt(3.9997);
-
-    await waitFor(() => expect(delayValue()?.textContent).toMatch(/\b4\s*s$/));
-    await settleFrames();
-  });
-
   it("shows nothing when there is no active vessel", async () => {
     const fixture = setupDelayedStream();
     render(

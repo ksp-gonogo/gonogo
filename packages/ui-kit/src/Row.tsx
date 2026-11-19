@@ -120,7 +120,7 @@ const RowWord = styled.span`
   }
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
-  letter-spacing: calc(0.08em * var(--tracking-scale));
+  letter-spacing: 0.08em;
 `;
 
 function PlainRow({

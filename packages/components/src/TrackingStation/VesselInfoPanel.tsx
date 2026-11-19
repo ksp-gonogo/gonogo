@@ -108,9 +108,9 @@ const WRAP: CSSProperties = {
 
 const TITLE: CSSProperties = {
   fontSize: "var(--font-size-value)",
-  fontWeight: "var(--font-weight-semibold)",
+  fontWeight: 600,
   color: "var(--color-text-primary)",
-  letterSpacing: "calc(0.04em * var(--tracking-scale))",
+  letterSpacing: "0.04em",
 };
 
 const ROWS: CSSProperties = {

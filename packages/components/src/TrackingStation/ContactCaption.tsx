@@ -4,7 +4,7 @@ import type { TrackingStationVesselStatusEntry } from "./vesselStatusContributio
 export const FRAME_CAPTION: CSSProperties = {
   fontSize: "var(--font-size-caption)",
   color: "var(--color-text-muted)",
-  letterSpacing: "calc(0.05em * var(--tracking-scale))",
+  letterSpacing: "0.05em",
   flex: "0 0 auto",
 };
 

@@ -140,7 +140,7 @@ const OPTIONAL: CSSProperties = {
 const SOURCED: CSSProperties = {
   fontSize: "var(--font-size-caption)",
   color: "var(--color-text-muted)",
-  letterSpacing: "calc(0.03em * var(--tracking-scale))",
+  letterSpacing: "0.03em",
 };
 
 const DESC: CSSProperties = {

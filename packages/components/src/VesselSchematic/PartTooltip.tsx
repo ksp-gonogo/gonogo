@@ -91,9 +91,6 @@ export function PartTooltip({
           contributed={contributedActions}
         />
       ) : null}
-      {showActionCount ? (
-        <div style={TOOLTIP_ROW}>Open to see this part's window</div>
-      ) : null}
       {meters.map((m) => (
         <TooltipMeter key={`meter-${m.resource}`} entry={m} />
       ))}
@@ -175,14 +172,14 @@ const TOOLTIP: CSSProperties = {
   color: "var(--color-text-primary)",
   fontSize: "var(--font-size-compact)",
   padding: "var(--inset-surface)",
-  border: "var(--border-width-hairline) solid var(--color-border-strong)",
+  border: "1px solid var(--color-border-strong)",
   borderRadius: "var(--radius-regular)",
   pointerEvents: "none",
   minWidth: "140px",
 };
 
 const TOOLTIP_TITLE: CSSProperties = {
-  fontWeight: "var(--font-weight-semibold)",
+  fontWeight: 600,
   color: "var(--color-go-text)",
   marginBottom: "var(--gap-under-title)",
   wordBreak: "break-word",

@@ -1,6 +1,6 @@
 import { ScreenProvider } from "@ksp-gonogo/core";
 import {
-  harnessThemeFull,
+  harnessTheme,
   type StreamFixture,
   setupStreamFixture,
 } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -58,7 +58,7 @@ async function renderScene(scene: Scene): Promise<void> {
 
   root = createRoot(host);
   root.render(
-    <ThemeProvider theme={harnessThemeFull}>
+    <ThemeProvider theme={harnessTheme}>
       <ScreenProvider value="main">
         <ModalProvider>
           <fixture.Provider>

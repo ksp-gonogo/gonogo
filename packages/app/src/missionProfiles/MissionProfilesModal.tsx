@@ -436,7 +436,7 @@ const List = styled.div`
 
 const ProfileRow = styled.div`
   background: var(--color-surface-raised);
-  border: var(--border-width-hairline) solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-regular);
   padding: var(--inset-surface);
   display: flex;
@@ -454,7 +454,7 @@ const ProfileHeader = styled.div`
 const ProfileName = styled.span`
   font-size: var(--font-size-value);
   color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
+  font-weight: 600;
 `;
 
 const ProfileMeta = styled.span`

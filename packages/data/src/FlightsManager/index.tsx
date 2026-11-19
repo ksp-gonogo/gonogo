@@ -5,10 +5,8 @@ import {
   FlightEndReason,
   getKeepCount,
   setKeepCount,
-  useModes,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useModeControls } from "@ksp-gonogo/sitrep-sdk/spine";
 import { HeartIcon } from "@ksp-gonogo/ui";
 import {
   Badge,
@@ -17,7 +15,6 @@ import {
   MissionDate,
   Notice,
   NULL_DISPLAY,
-  TONE_MARK,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import {
@@ -29,12 +26,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import styled from "styled-components";
-import {
-  REPLAY_FLIGHT_INPUT,
-  REPLAY_MODE,
-  REPLAY_TITLE_INPUT,
-} from "../replaySession/replayMode";
-import type { ContractFinish } from "../storage/MissionStore";
+import { getReplaySessionController } from "../replaySession/ReplaySessionController";
+import type { ContractFinish, MissionMeta } from "../storage/MissionStore";
 import type { FlightRecord } from "../types";
 import {
   getAutoRecordStatus,
@@ -172,10 +165,14 @@ export interface FlightsManagerProps {
  * readout rather than a control, because with recording automatic there is
  * nothing left for the operator to press.
  *
- * Every action works on a station as on the main screen, replay included:
- * browsing, starring, chapters, graphs, export and deletion go to the host
- * over the peer link, and a replay is entered through the mod, which every
- * screen can reach. Recording is not rendered here at all:
+ * Station visibility: browsing/star/chapters/graph/export/delete/bulk
+ * actions/keep-latest-N are not gated by `isMain`, Task 4's peer RPCs
+ * (`flight-rpc-request`/`query-range-request` against `"missionHistory"`)
+ * make them work identically on a station via `PeerClientDataSource`. Only
+ * the replay action stays `isMain`-only: `ReplaySessionProvider`/
+ * `ReplaySessionController` are only mounted on `MainScreen`, not a
+ * data-availability gap peer RPCs could close, a screen the station
+ * genuinely doesn't run. Recording is not rendered here at all:
  * `AutoRecordController` mounts once, on the main screen only, regardless of
  * whether this modal is even open.
  *
@@ -191,7 +188,6 @@ export function FlightsManager({
   recordAllTopics = false,
 }: FlightsManagerProps = {}) {
   const isMain = screen === "main";
-  const modes = useModeControls();
   const [flights, setFlights] = useState<FlightRecord[]>([]);
   const [contractFinishes, setContractFinishes] = useState<ContractFinish[]>(
     [],
@@ -283,18 +279,19 @@ export function FlightsManager({
     downloadJson(fixture, fixtureFilename(flight));
   };
 
-  // The control that starts a replay is drawn in the colour the replay mode declares.
-  const replayColour =
-    TONE_MARK[useModes().find((m) => m.id === REPLAY_MODE)?.tone ?? "info"];
-
-  /*
-   * Any screen starts a replay: it names the flight to the mod and enters the
-   * mode, and the screen that keeps the recordings supplies it to every other.
-   */
-  const handleReplay = (flight: FlightRecord) => {
-    modes.setInput(REPLAY_MODE, REPLAY_FLIGHT_INPUT, flight.id);
-    modes.setInput(REPLAY_MODE, REPLAY_TITLE_INPUT, flight.vesselName || "");
-    modes.enter(REPLAY_MODE);
+  const handleReplay = async (flight: FlightRecord) => {
+    const src = getSource();
+    if (!src) return;
+    const fixture = await src.exportFlight(flight.id);
+    const meta: MissionMeta = {
+      id: flight.id,
+      vesselName: flight.vesselName,
+      launchedAt: flight.launchedAt,
+      firstFrameUt: flight.firstFrameUt ?? 0,
+      lastFrameUt: flight.lastFrameUt ?? 0,
+      frameCount: flight.sampleCount,
+    };
+    getReplaySessionController().start(meta, fixture);
   };
 
   const handleClearAll = async () => {
@@ -543,15 +540,16 @@ export function FlightsManager({
                           >
                             {isExpanded ? "− graph" : "＋ graph"}
                           </GraphButton>
-                          <ReplayButton
-                            type="button"
-                            $colour={replayColour}
-                            onClick={() => handleReplay(f)}
-                            aria-label={`Replay ${f.vesselName || "flight"}`}
-                            title="Replay this mission in the dashboard"
-                          >
-                            ▶ replay
-                          </ReplayButton>
+                          {isMain && (
+                            <ReplayButton
+                              type="button"
+                              onClick={() => void handleReplay(f)}
+                              aria-label={`Replay ${f.vesselName || "flight"}`}
+                              title="Replay this mission in the dashboard"
+                            >
+                              ▶ replay
+                            </ReplayButton>
+                          )}
                           <ExportButton
                             type="button"
                             onClick={() => void handleExport(f)}
@@ -795,13 +793,13 @@ const RowActions = styled.div`
 
 const GraphButton = styled.button<{ $open: boolean }>`
   background: ${({ $open }) => ($open ? "var(--color-go-status)" : "none")};
-  border: var(--border-width-hairline) solid ${({ $open }) => ($open ? "var(--color-go-status)" : "var(--color-border-strong)")};
+  border: 1px solid ${({ $open }) => ($open ? "var(--color-go-status)" : "var(--color-border-strong)")};
   color: ${({ $open }) => ($open ? "var(--color-go-text)" : "var(--color-text-muted)")};
   cursor: pointer;
   font-size: var(--font-size-compact);
   padding: var(--inset-control);
   border-radius: var(--radius-regular);
-  letter-spacing: calc(0.06em * var(--tracking-scale));
+  letter-spacing: 0.06em;
 
   @media (hover: hover) {
     &:hover {
@@ -813,13 +811,13 @@ const GraphButton = styled.button<{ $open: boolean }>`
 
 const ExportButton = styled.button`
   background: none;
-  border: var(--border-width-hairline) solid var(--color-border-strong);
+  border: 1px solid var(--color-border-strong);
   color: var(--color-text-muted);
   cursor: pointer;
   font-size: var(--font-size-compact);
   padding: var(--inset-control);
   border-radius: var(--radius-regular);
-  letter-spacing: calc(0.06em * var(--tracking-scale));
+  letter-spacing: 0.06em;
 
   @media (hover: hover) {
     &:hover {
@@ -829,20 +827,20 @@ const ExportButton = styled.button`
   }
 `;
 
-const ReplayButton = styled.button<{ $colour: string }>`
+const ReplayButton = styled.button`
   background: none;
-  border: var(--border-width-hairline) solid var(--color-border-strong);
+  border: 1px solid var(--color-border-strong);
   color: var(--color-text-muted);
   cursor: pointer;
   font-size: var(--font-size-compact);
   padding: var(--inset-control);
   border-radius: var(--radius-regular);
-  letter-spacing: calc(0.06em * var(--tracking-scale));
+  letter-spacing: 0.06em;
 
   @media (hover: hover) {
     &:hover {
-      border-color: ${({ $colour }) => $colour};
-      color: ${({ $colour }) => $colour};
+      border-color: var(--color-tag-purple-fg);
+      color: var(--color-tag-purple-fg);
     }
   }
 `;
@@ -854,7 +852,7 @@ const RecordingToolbar = styled.div`
   gap: var(--gap-section);
   padding-bottom: var(--inset-toolbar-bottom);
   margin-bottom: var(--gap-toolbar);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
 `;
 
 const MissionHint = styled.span`
@@ -867,12 +865,12 @@ const RecordingBadge = styled.span`
   align-items: center;
   gap: var(--gap-related);
   background: var(--color-nogo-status);
-  border: var(--border-width-hairline) solid var(--color-nogo-mark);
+  border: 1px solid var(--color-nogo-mark);
   color: var(--color-nogo-on-status);
   font-size: var(--font-size-compact);
   padding: var(--inset-chip);
   border-radius: var(--radius-regular);
-  letter-spacing: calc(0.06em * var(--tracking-scale));
+  letter-spacing: 0.06em;
 `;
 
 const Table = styled.table`
@@ -886,11 +884,11 @@ const Th = styled.th`
   text-align: left;
   padding: var(--inset-surface);
   font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: calc(0.1em * var(--tracking-scale));
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--color-text-faint);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
 `;
 
 const Tr = styled.tr<{ $current: boolean }>`
@@ -904,7 +902,7 @@ const Td = styled.td`
      header row. It tracks Th, not the spacing grid. */
   padding: 7px var(--gutter-table-cell);
   color: var(--color-text-primary);
-  border-bottom: var(--border-width-hairline) solid var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-surface-raised);
   white-space: nowrap;
 `;
 
@@ -945,11 +943,11 @@ const OutcomeBadge = styled.span<{ $tone: "go" | "nogo" }>`
      maps to by value would visibly square these GO/NO-GO pills. */
   border-radius: var(--radius-pill);
   text-transform: uppercase;
-  letter-spacing: calc(0.05em * var(--tracking-scale));
+  letter-spacing: 0.05em;
   cursor: help;
   background: ${(p) =>
     p.$tone === "go" ? "var(--color-go-status)" : "var(--color-nogo-mark)"};
-  border: var(--border-width-hairline) solid
+  border: 1px solid
     ${(p) =>
       p.$tone === "go" ? "var(--color-go-status)" : "var(--color-nogo-mark)"};
   color: ${(p) =>
@@ -964,7 +962,7 @@ const ConfirmRow = styled.div`
 
 const DangerButton = styled.button`
   background: var(--color-tag-dark-brown-bg);
-  border: var(--border-width-hairline) solid var(--color-nogo-muted);
+  border: 1px solid var(--color-nogo-muted);
   color: var(--color-tag-red-fg);
   cursor: pointer;
   font-size: var(--font-size-compact);
@@ -975,7 +973,7 @@ const DangerButton = styled.button`
 
 const CancelButton = styled.button`
   background: none;
-  border: var(--border-width-hairline) solid var(--color-border-strong);
+  border: 1px solid var(--color-border-strong);
   color: var(--color-text-muted);
   cursor: pointer;
   font-size: var(--font-size-compact);
@@ -990,7 +988,7 @@ const Footer = styled.div`
   align-items: center;
   gap: var(--gap-section);
   padding: var(--inset-table-footer);
-  border-top: var(--border-width-hairline) solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-border-subtle);
 `;
 
 const BulkActions = styled.div`
@@ -1003,14 +1001,14 @@ const BulkActions = styled.div`
 const SelectionCount = styled.span`
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
-  letter-spacing: calc(0.06em * var(--tracking-scale));
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 `;
 
 const ThCheckbox = styled.th`
   width: 28px;
   padding: var(--inset-surface);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
 `;
 
 const SelectCheckbox = styled.input.attrs({ type: "checkbox" })`
@@ -1026,7 +1024,7 @@ const ThStar = styled.th`
   padding: var(--inset-table-narrow-header);
   font-size: var(--font-size-compact);
   color: var(--color-text-faint);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
   text-align: center;
 `;
 
@@ -1052,7 +1050,7 @@ const AutoDeleteHint = styled.span`
 
 const ClearAllButton = styled.button`
   background: none;
-  border: var(--border-width-hairline) solid var(--color-border-strong);
+  border: 1px solid var(--color-border-strong);
   color: var(--color-text-dim);
   cursor: pointer;
   font-size: var(--font-size-compact);

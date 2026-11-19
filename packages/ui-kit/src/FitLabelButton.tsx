@@ -224,7 +224,7 @@ const FitLabelButton__Word = styled.span`
   white-space: nowrap;
   pointer-events: none;
   font-size: var(--font-size-caption);
-  letter-spacing: calc(0.08em * var(--tracking-scale));
+  letter-spacing: 0.08em;
 `;
 
 const FitLabelButton__Icon = styled.span`

@@ -4804,8 +4804,8 @@ export enum FlightEndReason {
 * of this reading, the craft they stepped out of stays it for as long as that
 * craft is in the world.
 *
-* The payload is `null` while there is no active vessel, and a vessel out of
-* contact keeps its last value.
+* Nothing is published while there is no active vessel; the last value is
+* held.
 *
 * @category Flights
 * @categoryDescription Flights
@@ -6221,18 +6221,6 @@ export interface Meta
 	* Unrelated to `Meta.seq`, which numbers frames rather than samples.
 	*/
 	sampleId?: number;
-	/**
-	* The id of the mode that supplied the payload, such as `replay`. Absent on a
-	* sample of the live game, which is every frame the mod sends for a Topic it
-	* publishes.
-	*
-	* A frame carrying one did not come from the game as it is now: it was
-	* supplied by the named mode's source, and `system.modes` says whether that
-	* mode's values for the Topic are modelled or were observed. A client keeps
-	* such a frame apart from the live samples of the same Topic. Omitted from the
-	* wire when absent.
-	*/
-	mode?: string;
 }
 /**
 * The provenance stamp carried inside a payload that describes one subject,
@@ -6371,322 +6359,6 @@ export interface MissionStatus
 	* none.
 	*/
 	objectives: MissionObjectiveEntry[];
-}
-/**
-* One mode: its name, when it is on, whether it answers for the craft and the
-* kind of timeline it has. An Uplink lists its modes in UplinkManifest.Modes,
-* and a client with no mod half sends one as the arguments to `mode.declare`.
-*
-* `ModeDeclaration.activation` is one of `"always"` (on in every scene),
-* `"scene"` (on while the game is in one of `ModeDeclaration.scenes`) and
-* `"entered"` (on from `mode.enter` until `mode.exit`, and only while the game
-* is in one of `ModeDeclaration.scenes` when any are named). When several
-* modes are on, the one with the lowest `ModeDeclaration.order` is the mode
-* the dashboard is in.
-*
-* `ModeDeclaration.timeline` is one of `"none"`, `"scrub"` (moved by
-* `mode.timeline.seek` only) and `"playback"` (also played and paused).
-*
-* `ModeDeclaration.answers` is one of `"nothing"` and `"craft"`. A mode
-* answers for the whole craft or for none of it: while a mode that answers
-* `"craft"` is on and has supplied anything, a screen reads every Topic about
-* the game from the mode, and a Topic the mode has no value for is not known.
-* Only the dashboard's own Topics (`mode.`, `system.`, `host.` and
-* `settings.`) stay the live game's.
-*
-* A mode that answers nothing and has no timeline leaves the dashboard showing
-* the live game. The mode `live` is that mode, always on at order 1000.
-*
-* @category Modes
-* @categoryDescription Modes
-* What the dashboard shows other than the live game: the modes an Uplink
-* declares, the mode that is on, its timeline, and the commands that enter a
-* mode and move its timeline.
-*/
-export interface ModeDeclaration
-{
-	/**
-	* The mode's id, such as `replay`. An Uplink's own mode starts with the
-	* Uplink's id and a dot.
-	*/
-	id: string;
-	/** The mode's name as the operator reads it, such as "Replay". */
-	name: string;
-	/** Lower wins when several modes are on. Zero takes 50. */
-	order: Value<"count">;
-	/** `"always"`, `"scene"` or `"entered"`. */
-	activation: string;
-	/**
-	* KSP scene names, such as `"FLIGHT"` or `"EDITOR"`. Required for `"scene"`;
-	* for `"entered"` it limits where the mode can be entered and stays on.
-	*/
-	scenes: string[];
-	/**
-	* What the mode answers for: `"craft"` or `"nothing"`. Empty reads as
-	* `"nothing"`.
-	*/
-	answers: string;
-	/**
-	* True when the mode's values are worked out by a model, such as a predicted
-	* flight. False when they were observed in a game at some time, such as a
-	* recording.
-	*/
-	modelled: boolean;
-	/** `"none"`, `"scrub"` or `"playback"`. */
-	timeline: string;
-}
-/**
-* One declared mode as `system.modes` lists it.
-*
-* @category Modes
-*/
-export interface ModeListing
-{
-	/** The mode as it was declared. */
-	declaration: ModeDeclaration;
-	/**
-	* The id of the Uplink that declared the mode, `"gonogo"` for one of Gonogo's
-	* own, or `"client"` for one declared with `mode.declare`.
-	*/
-	owner: string;
-	/**
-	* Whether the mode's activation holds now. The mode the dashboard is in is the
-	* eligible one with the lowest order, named by `mode.state`.
-	*/
-	eligible: boolean;
-}
-/**
-* Every declared mode, lowest order first. Useful for listing the modes an
-* operator can enter. Never delayed by signal delay.
-*
-* @category Modes
-*/
-export interface ModesModel
-{
-	/** The declared modes, lowest order first. */
-	modes: ModeListing[];
-}
-/**
-* A moment on a mode's timeline the operator can jump to, such as a stage of a
-* recorded flight.
-*
-* @category Modes
-*/
-export interface ModeMark
-{
-	/** The moment. */
-	ut: Value<"ut">;
-	/** What happens at the moment, such as "Node 1". */
-	label: string;
-}
-/**
-* One value a mode's sections set for the mode's source to read, such as the
-* steps of a plan.
-*
-* @category Modes
-*/
-export interface ModeInput
-{
-	/** The input's name within its mode. */
-	key: string;
-	/** The value, as text the mode's own code reads. JSON for anything structured. */
-	value: string;
-}
-/**
-* The stretch of time a mode covers and where every synced screen is in it.
-*
-* While `ModeTimelineState.playing` is true the position moves at
-* `ModeTimelineState.rate` seconds of the timeline per real second, and
-* `ModeTimelineState.atUt` is where it was when this value was sent: a screen
-* carries it forward from the moment it received the value. The value is sent
-* again about once a second while playing and at every control, and playing
-* stops at `ModeTimelineState.endUt`.
-*
-* @category Modes
-*/
-export interface ModeTimelineState
-{
-	/** The first moment the timeline covers. */
-	startUt: Value<"ut">;
-	/** The last moment the timeline covers. */
-	endUt: Value<"ut">;
-	/** The moment every synced screen shows, as of when this value was sent. */
-	atUt: Value<"ut">;
-	/** True while the timeline plays. */
-	playing: boolean;
-	/** Seconds of the timeline played per real second. */
-	rate: Value<"ratio">;
-	/**
-	* The rates the operator can pick from. Empty for a timeline that does not
-	* play.
-	*/
-	rates: Value<"ratio">[];
-	/** Moments the operator can jump to, earliest first. */
-	marks: ModeMark[];
-	/**
-	* The moment that counts as T+0, so times read as mission time. Null reads
-	* times from `ModeTimelineState.startUt`.
-	*/
-	launchUt?: Value<"ut"> | null;
-}
-/**
-* The mode the dashboard is in, the Topics it answers, its inputs and its
-* timeline. Every screen of a game reads the same value, so they show the same
-* mode at the same moment. Never delayed by signal delay.
-*
-* The mod decides the mode: the eligible mode with the lowest order. The
-* values a mode answers with do not come from the mod. They are supplied by
-* the mode's source on the hosting screen, each frame carrying the mode's id
-* in `Meta.mode`.
-*
-* @category Modes
-*/
-export interface ModeStateModel
-{
-	/** The id of the mode the dashboard is in. `"live"` when no other mode is on. */
-	mode: string;
-	/** The mode's name as the operator reads it. */
-	name: string;
-	/** What the mode answers for: `"craft"` or `"nothing"`. `"nothing"` in `live`. */
-	answers: string;
-	/**
-	* True when the mode's values are worked out by a model. False when they were
-	* observed in a game at some time.
-	*/
-	modelled: boolean;
-	/** The mode's inputs, in the order they were first set. */
-	inputs: ModeInput[];
-	/**
-	* The mode's timeline, or null while it has none: the mode declares none, or
-	* its source has not yet said what stretch of time it covers.
-	*/
-	timeline?: ModeTimelineState | null;
-	/**
-	* Why the mode has no timeline, in the source's words, such as "No recording
-	* chosen". Empty when there is a timeline or nothing has been said.
-	*/
-	noTimeline: string;
-	/**
-	* A number that rises each time the mode that is on changes, so a source can
-	* tell a mode entered again from one that stayed on.
-	*/
-	entry: Value<"count">;
-}
-/**
-* Names a mode. Arguments to `mode.enter` and `mode.exit`.
-*
-* `mode.enter` turns on a mode whose activation is `"entered"`, replacing any
-* other entered mode, and is refused outside the mode's scenes. `mode.exit`
-* turns it off. Never delayed by signal delay.
-*
-* @category Command arguments
-*/
-export interface ModeRefArgs
-{
-	/** The mode's id. */
-	mode: string;
-}
-/**
-* Move a mode's timeline to a moment. Arguments to `mode.timeline.seek`. The
-* moment is held within the timeline's range. Refused unless the named mode is
-* the mode the dashboard is in and it has a timeline. Never delayed by signal
-* delay.
-*
-* @category Command arguments
-*/
-export interface ModeSeekArgs
-{
-	/** The mode's id. */
-	mode: string;
-	/** The moment to move to. */
-	ut: number;
-}
-/**
-* Play a mode's timeline from where it is. Arguments to `mode.timeline.play`.
-* Refused unless the named mode is the mode the dashboard is in and its
-* timeline plays back. Playing from the end starts again from the start. Never
-* delayed by signal delay.
-*
-* @category Command arguments
-*/
-export interface ModePlayArgs
-{
-	/** The mode's id. */
-	mode: string;
-	/** Seconds of the timeline to play per real second. Zero keeps the rate it has. */
-	rate: number;
-}
-/**
-* Hold a mode's timeline where it is. Arguments to `mode.timeline.pause`.
-* Refused unless the named mode is the mode the dashboard is in and it has a
-* timeline. With a rate, the timeline is also set to play at that rate when it
-* is next played, so a rate is chosen on a held timeline without moving it.
-* Never delayed by signal delay.
-*
-* @category Command arguments
-*/
-export interface ModePauseArgs
-{
-	/** The mode's id. */
-	mode: string;
-	/**
-	* Seconds of the timeline to play per real second once it is played again.
-	* Zero keeps the rate it has.
-	*/
-	rate: number;
-}
-/**
-* Set one of a mode's inputs. Arguments to `mode.setInput`. An empty value
-* removes the input. A mode keeps its inputs while it is off, so it comes back
-* on with them. Never delayed by signal delay.
-*
-* @category Command arguments
-*/
-export interface ModeInputArgs
-{
-	/** The mode's id. */
-	mode: string;
-	/** The input's name within the mode. */
-	key: string;
-	/** The value, or empty to remove the input. */
-	value: string;
-}
-/**
-* Say what stretch of time a mode covers. Arguments to
-* `mode.timeline.setRange`, sent by the mode's source once it knows. Refused
-* unless the named mode is the mode the dashboard is in and it declares a
-* timeline.
-*
-* An `ModeRangeArgs.endUt` at or before `ModeRangeArgs.startUt` says the mode
-* has no timeline for now, and `ModeRangeArgs.noTimeline` says why. A new
-* range keeps the position the timeline was at when it lies inside the range,
-* and otherwise starts at `ModeRangeArgs.startUt`. Never delayed by signal
-* delay.
-*
-* @category Command arguments
-*/
-export interface ModeRangeArgs
-{
-	/** The mode's id. */
-	mode: string;
-	/** The first moment the timeline covers. */
-	startUt: number;
-	/** The last moment the timeline covers. */
-	endUt: number;
-	/**
-	* The moment that counts as T+0, or null to read times from
-	* `ModeRangeArgs.startUt`.
-	*/
-	launchUt?: number;
-	/** Moments the operator can jump to. */
-	marks: ModeMark[];
-	/**
-	* The rates the operator can pick from. Empty takes 1, 10, 100 and 1000 for a
-	* timeline that plays back.
-	*/
-	rates: number[];
-	/** Why there is no timeline, when the range is empty. */
-	noTimeline: string;
 }
 /**
 * The `settings.<uplink>` Topic payload: one Uplink's host mod's own settings,
@@ -6995,56 +6667,6 @@ export interface InvokePartActionArgs
 	* `CommandErrorCode.NotFound`.
 	*/
 	eventName: string;
-	/**
-	* The `PartActionEntry.moduleIndex` of the button, which names the module when
-	* a part carries several of one class. Left out, the first module with an
-	* event of that name is pressed, as before.
-	*/
-	moduleIndex?: number;
-}
-/**
-* Set one field of one part's right-click Part Action Window on the craft, the
-* remote-control equivalent of the player moving a slider or flipping a toggle
-* in-game: a thrust limiter, a parachute's deploy altitude and pressure, an
-* engine's gimbal switch.
-*
-* It acts on a part aboard the craft, so it waits on the signal delay, like
-* `vessel.invokePartAction`. The value is written through the game's own field
-* path, and on the part's symmetry counterparts when the field's control says
-* the game does the same.
-*
-* The value rides the command queue as `commandedValue`, so a slider can draw
-* the value the operator sent beside the value the craft last reported.
-*
-* @category Command arguments
-*/
-export interface SetPartFieldArgs
-{
-	/**
-	* The part's flight id, as a string: the same id `InvokePartActionArgs.partId`
-	* and `VesselPart.id` carry. An id that no longer resolves fails with
-	* `CommandErrorCode.NotFound`.
-	*/
-	partId: string;
-	/**
-	* The module class name that owns the field (`ModuleEnginesFX`), or empty for
-	* a field on the part itself. A module the part does not carry fails with
-	* `CommandErrorCode.CapabilityMismatch`.
-	*/
-	module: string;
-	/**
-	* The field's code name (`thrustPercentage`), never its localized label. A
-	* field the module does not have, or one the game's window does not offer for
-	* flight, fails with `CommandErrorCode.CapabilityMismatch`.
-	*/
-	field: string;
-	/**
-	* The value to set. A switch takes 1 for on and 0 for off, a list of options
-	* takes the option's position from 0, and a slider takes its own figure in the
-	* field's own unit. A figure outside the field's range, or a switch or list
-	* position it does not have, fails with `CommandErrorCode.Range`.
-	*/
-	value: number;
 }
 /**
 * One button in a part's right-click Part Action Window (PAW): a single KSP
@@ -7092,14 +6714,6 @@ export interface PartActionEntry
 	*/
 	moduleName?: string | null;
 	/**
-	* The position of the owning module among the part's modules, or `null` for an
-	* event on the part itself. A part can carry several modules of one class
-	* (three process controllers), each with a button of the same name, and
-	* `PartActionEntry.name` with `PartActionEntry.moduleName` alone cannot tell
-	* them apart. `InvokePartActionArgs.moduleIndex` carries it back.
-	*/
-	moduleIndex?: number | null;
-	/**
 	* `BaseEvent.active`: the button is currently enabled. A `false` entry is
 	* present but inert, so render it disabled rather than hiding it (hiding would
 	* make the list jump around as state changes).
@@ -7125,74 +6739,6 @@ export interface PartActionEntry
 	* own screen, without locking the craft.
 	*/
 	opensGameWindow: boolean;
-}
-/**
-* One row of a part's right-click Part Action Window that is not a button: a
-* label, a switch, a slider, a list of options, a cycle or a resource bar, in
-* the order the game draws them.
-*
-* `PartWindowItem.module` and `PartWindowItem.name` are the key
-* `SetPartFieldArgs` takes back, and `PartWindowItem.label` is the localized
-* text the player sees. Only rows the game offers in flight are listed. A row
-* with `PartWindowItem.editable` false is shown but cannot be changed from a
-* console.
-*
-* @category Parts
-*/
-export interface PartWindowItem
-{
-	/**
-	* What the row is: `"label"`, `"toggle"`, `"slider"`, `"option"`, `"cycle"` or
-	* `"resource"`.
-	*/
-	kind: string;
-	/**
-	* The module class that owns the field, or empty for a field on the part
-	* itself. For a resource, empty.
-	*/
-	module: string;
-	/** The field's code name, or the resource's name for a resource. */
-	name: string;
-	/** The localized text the player sees on the row. */
-	label: string;
-	/** The PAW group the row sits under, or `null` when it is ungrouped. */
-	group?: string | null;
-	/**
-	* The value as the game prints it, with its unit and without the row's label.
-	* Empty for a label whose owning mod has not given it a value: some mods fill
-	* their labels only while the game's own window for the part is open, so an
-	* empty label is not a reading of nothing. For an option or a cycle, the name
-	* of the chosen entry with its localisation resolved.
-	*/
-	text: string;
-	/**
-	* The value as a number: the figure of a slider, 1 or 0 for a switch, the
-	* position of the chosen entry for an option or a cycle, the amount of a
-	* resource. `null` for a label.
-	*/
-	number?: number | null;
-	/** A slider's lowest figure. `null` for any other row. */
-	min?: number | null;
-	/** A slider's highest figure, or a resource's capacity. */
-	max?: number | null;
-	/** A slider's step. */
-	step?: number | null;
-	/**
-	* The entries of an option or a cycle, as the game prints them, localisation
-	* resolved. For a switch, its two state words in order off then on (the game's
-	* own, such as "Free" and "Locked"), and `PartWindowItem.text` is the one the
-	* switch is at. `null` for any other row.
-	*/
-	options?: string[] | null;
-	/** A resource's flow switch: true when it flows. `null` for any other row. */
-	flows?: boolean | null;
-	/**
-	* The game hides the row behind its advanced-tweakables setting, as it does
-	* `PartActionEntry.advancedTweakable` for a button.
-	*/
-	advanced: boolean;
-	/** The row can be changed from a console with `vessel.setPartField`. */
-	editable: boolean;
 }
 /**
 * The payload of one `vessel.partActions.<flightId>` channel: the PAW buttons
@@ -7235,12 +6781,6 @@ export interface PartActions
 	* them, so draw them disabled. Always present, possibly empty.
 	*/
 	gameWindows: PartActionEntry[];
-	/**
-	* The part's window rows that are not buttons, in the order the game draws
-	* them. Always present, possibly empty. A new list beside
-	* `PartActions.actions`, which keeps carrying buttons only.
-	*/
-	window: PartWindowItem[];
 	/**
 	* Payload provenance. `Source` is `"vessel:<guid>"` for the active vessel, or
 	* `""` when no vessel id was known.
@@ -12516,10 +12056,9 @@ export interface ActionGroupState
 /**
 * The active vessel's control state (the stock toggles, SAS mode, throttle,
 * the commanded fly-by-wire axes and the custom action groups). The payload is
-* present whenever there is an active vessel and `null` while there is none;
-* each field is individually nullable, and `null` means that input could not
-* be read this tick (for example no flight input state, or no action-group
-* data), never a default.
+* present whenever there is an active vessel; each field is individually
+* nullable, and `null` means that input could not be read this tick (for
+* example no flight input state, or no action-group data), never a default.
 *
 * Each control field that can be changed is paired with its command through
 * its control channel, so the confirmed state and the command that changes it
@@ -13062,11 +12601,6 @@ export interface VesselFlight
 * There is no mission time field. `VesselIdentity.launchUt` is fixed after
 * liftoff, so mission elapsed time is the current UT (the `meta.validAt` of
 * the newest frame) minus `launchUt`, computed by the client.
-*
-* The payload is `null` while there is no active vessel: at the Space Center,
-* in an editor, in the tracking station with nothing flying, and after a
-* revert, a destroy or a recovery. A vessel out of contact is still the active
-* vessel and keeps its last value.
 *
 * @category Vessel
 */
@@ -13632,11 +13166,6 @@ export interface VesselManeuver
 * firing stage's propellant in `dv.stages` and `trackingStation.bodies`. A
 * reckoning's `modelled` list says which paths its model moved, and a consumer
 * wanting a whole modelled orbit overlays those on the observed payload.
-*
-* The payload is `null` while there is no active vessel: at the Space Center,
-* in an editor, in the tracking station with nothing flying, and after a
-* revert, a destroy or a recovery. A vessel out of contact is still the active
-* vessel and keeps its last value.
 *
 * @category Orbits and trajectories
 * @categoryDescription Orbits and trajectories
@@ -14369,11 +13898,6 @@ export interface VesselPhysicsMode
 *
 * TWR, maximum TWR and a vessel-level burn-time estimate are derived by the
 * client from these fields, and are not streamed here.
-*
-* The payload is `null` while there is no active vessel: at the Space Center,
-* in an editor, in the tracking station with nothing flying, and after a
-* revert, a destroy or a recovery. A vessel out of contact is still the active
-* vessel and keeps its last value.
 *
 * @category Vessel
 */

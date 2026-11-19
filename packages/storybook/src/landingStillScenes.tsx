@@ -97,10 +97,7 @@ export function LandingOutsideFlight({
       w={w}
       h={h}
       wrap={(tree) => (
-        <RequiresGuard
-          optionalChannels={["vessel.flight", "vessel.landing"]}
-          title="LANDING"
-        >
+        <RequiresGuard requires={["flight"]} title="LANDING">
           {tree}
         </RequiresGuard>
       )}

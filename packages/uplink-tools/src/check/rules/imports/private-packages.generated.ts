@@ -7,6 +7,7 @@ export const PRIVATE_PACKAGES: readonly string[] = [
   "gonogo-breaking-ground-uplink",
   "gonogo-making-history-uplink",
   "logger",
+  "prediction",
   "relay",
   "serial",
   "sitrep-client",

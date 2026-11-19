@@ -25,14 +25,6 @@ import { MissionHistorySource } from "./MissionHistorySource";
  */
 
 /** Same fake-rAF double `context.test.tsx` uses to make `scheduleFrame` deterministic under jsdom (no real rAF). */
-function parsed<T extends object>(raw: string): T {
-  const value: unknown = JSON.parse(raw);
-  if (typeof value !== "object" || value === null) {
-    throw new Error(`not a JSON object: ${raw.slice(0, 64)}`);
-  }
-  return value as T;
-}
-
 function installFakeRaf() {
   let nextHandle = 1;
   const pending = new Map<number, () => void>();
@@ -65,8 +57,7 @@ interface Rig {
 
 let dbCounter = 0;
 
-/** `sharedDb` opens a store a page before it already used, as a reload does. */
-function buildRig(sharedDb?: string): Rig {
+function buildRig(): Rig {
   const raf = installFakeRaf();
   const transport = new StubTransport();
   const client = new TelemetryClient(transport);
@@ -75,7 +66,7 @@ function buildRig(sharedDb?: string): Rig {
 
   dbCounter += 1;
   const missionStore = new MissionStore({
-    dbName: sharedDb ?? `auto-record-test-${dbCounter}`,
+    dbName: `auto-record-test-${dbCounter}`,
   });
   const source = new MissionHistorySource(missionStore);
   registerDataSource(source);
@@ -152,10 +143,8 @@ function tickFrame(
   });
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   clearRegistry();
-  // The recording a test unmounted is still being stored, and its outcome would land in the next test's status.
-  await new Promise((resolve) => setTimeout(resolve, 50));
   resetAutoRecordStatusForTests();
 });
 
@@ -623,93 +612,6 @@ describe("AutoRecordController", () => {
     expect(flights).toHaveLength(1);
   });
 
-  describe("a page reloaded during a flight", () => {
-    const flight = { flightId: "vA", vesselId: "vA", vesselName: "Alpha" };
-    const page = (rig: Rig) => (
-      <TelemetryProvider client={rig.client} store={rig.store}>
-        <AutoRecordController missionHistoryEnabled scene="Flight" />
-      </TelemetryProvider>
-    );
-    const settle = () =>
-      act(async () => await new Promise((r) => setTimeout(r, 50)));
-
-    it("carries on the mission the page before it stored, so the crash lands on the same row", async () => {
-      const db = "reload-same-flight";
-      const first = buildRig(db);
-      const firstPage = render(page(first));
-      start(first, 0, flight);
-      tickFrame(first, 10, "vA", "Alpha");
-      firstPage.unmount();
-      await settle();
-      expect(await first.source.listFlights()).toHaveLength(1);
-
-      const second = buildRig(db);
-      render(page(second));
-      start(second, 0, flight);
-      tickFrame(second, 20, "vA", "Alpha");
-      end(second, 30, "vA", 1 /* Crashed */);
-      await settle();
-
-      const flights = await second.source.listFlights();
-      expect(flights).toHaveLength(1);
-      expect(flights[0]?.endReason).toBe(1);
-      const { frames } = await second.source.exportFlight(flights[0]?.id ?? "");
-      expect(frames.length).toBeGreaterThanOrEqual(3);
-      expect((await second.missionStore.listMissions())[0]?.flightId).toBe(
-        "vA",
-      );
-    });
-
-    it("makes one row for a flight whose first page stored no part", async () => {
-      const db = "reload-nothing-stored";
-      const first = buildRig(db);
-      render(page(first));
-      start(first, 0, flight);
-      tickFrame(first, 10, "vA", "Alpha");
-      // A reload runs no cleanup, so the page's recording in hand is never stored.
-      expect(await first.source.listFlights()).toEqual([]);
-
-      const second = buildRig(db);
-      render(page(second));
-      start(second, 0, flight);
-      tickFrame(second, 20, "vA", "Alpha");
-      end(second, 30, "vA", 1);
-      await settle();
-
-      const flights = await second.source.listFlights();
-      expect(flights).toHaveLength(1);
-      expect(flights[0]?.endReason).toBe(1);
-    });
-
-    it("lists a mission stored without a flight id and keeps the flight's recording a row of its own", async () => {
-      const db = "reload-legacy-mission";
-      const first = buildRig(db);
-      await first.source.saveMissionPart(
-        {
-          id: "legacy",
-          vesselName: "Alpha",
-          launchedAt: 1,
-          firstFrameUt: 0,
-          lastFrameUt: 5,
-          frameCount: 1,
-        },
-        0,
-        { frames: [] },
-      );
-
-      const second = buildRig(db);
-      render(page(second));
-      start(second, 0, flight);
-      tickFrame(second, 20, "vA", "Alpha");
-      end(second, 30, "vA", 1);
-      await settle();
-
-      const flights = await second.source.listFlights();
-      expect(flights.map((f) => f.id).sort()).toHaveLength(2);
-      expect(flights.find((f) => f.id === "legacy")?.endReason).toBeUndefined();
-    });
-  });
-
   it("records nothing while the master switch is off", async () => {
     const rig = buildRig();
     render(
@@ -835,13 +737,7 @@ describe("AutoRecordController", () => {
       // Every frame of every part, once each, in the order it arrived.
       expect(frames).toHaveLength(flight?.sampleCount ?? -1);
       expect(new Set(frames).size).toBe(frames.length);
-      // Any state the recording began from comes first, and is from before it began; what arrived follows.
-      const carriedIn = (frame: string): boolean =>
-        parsed<{ carried?: boolean }>(frame).carried === true;
-      const opening = frames.findIndex((frame) => !carriedIn(frame));
-      expect(opening).toBeGreaterThanOrEqual(0);
-      expect(frames.slice(opening).some(carriedIn)).toBe(false);
-      const arrived = frames.slice(opening).map(utOf);
+      const arrived = frames.map(utOf);
       expect(arrived).toEqual([...arrived].sort((a, b) => a - b));
       // Recording starts on the frame that announces the flight, so the first one kept is the tick after it.
       expect(arrived[0]).toBe(1);
@@ -877,8 +773,6 @@ describe("AutoRecordController", () => {
     });
 
     it("reports a part the store refused and still stores the parts after it", async () => {
-      // The test before this one leaves a recorder with frames in hand, which stores them as it unmounts. That write reports success to the same status this test reads, so it is let finish first.
-      await new Promise((resolve) => setTimeout(resolve, 50));
       const rig = buildRig();
       const save = vi
         .spyOn(rig.missionStore, "saveMissionPart")
@@ -888,7 +782,6 @@ describe("AutoRecordController", () => {
       start(rig, 0, { flightId: "vA", vesselId: "vA", vesselName: "Alpha" });
       for (let ut = 1; ut <= 12; ut += 1) tickFrame(rig, ut, "vA", "Alpha");
       end(rig, 12, "vA");
-      await vi.waitFor(() => expect(save).toHaveBeenCalled());
       await settled(save);
 
       expect(save.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -899,12 +792,10 @@ describe("AutoRecordController", () => {
       expect(utOf(frames[0] ?? "")).toBeGreaterThan(1);
       expect(utOf(frames[frames.length - 1] ?? "")).toBe(12);
       // The loss is still on show: storing the later parts of the same flight does not clear it.
-      await vi.waitFor(() =>
-        expect(getAutoRecordStatus().saveFailure).toEqual({
-          vesselName: "Alpha",
-          cause: "QuotaExceededError",
-        }),
-      );
+      expect(getAutoRecordStatus().saveFailure).toEqual({
+        vesselName: "Alpha",
+        cause: "QuotaExceededError",
+      });
     });
   });
 
@@ -928,8 +819,7 @@ describe("AutoRecordController", () => {
 
       pageMs = 60_000;
       tickFrame(rig, 6, "vA", "Alpha");
-      // The first part is stored once the history has looked for an earlier page's mission of the flight.
-      await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      expect(save).toHaveBeenCalledTimes(1);
       expect(getAutoRecordStatus().recording).toBe(true);
 
       // The next part is timed from the one just stored.

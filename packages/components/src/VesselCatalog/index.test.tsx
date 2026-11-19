@@ -231,10 +231,9 @@ afterEach(() => {
 
 describe("VesselCatalogComponent", () => {
   it("does not need a vessel in flight, since the roster lists every craft from the Space Center too", () => {
-    const vesselTopics = (
-      getComponent("vessel-catalog")?.channels ?? []
-    ).filter((topic) => /^(vessel|dv|eva)\./.test(topic));
-    expect(vesselTopics).toEqual([]);
+    expect(getComponent("vessel-catalog")?.requires ?? []).not.toContain(
+      "flight",
+    );
   });
 
   it("renders a row per vessel with identity, body, crew and link", async () => {

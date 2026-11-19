@@ -79,13 +79,6 @@ import type {
   LastKnownPathRequest,
   LaunchArgs,
   LoadScheduled,
-  ModeDeclaration,
-  ModeInputArgs,
-  ModePauseArgs,
-  ModePlayArgs,
-  ModeRangeArgs,
-  ModeRefArgs,
-  ModeSeekArgs,
   NoCommandArgs,
   PressGameWindowControlArgs,
   QuickloadArgs,
@@ -116,7 +109,6 @@ import type {
   SetEnabledArgs,
   SetEvaLampArgs,
   SetFlyByWireArgs,
-  SetPartFieldArgs,
   SetPausedArgs,
   SetSasModeArgs,
   SetTargetArgs,
@@ -204,22 +196,6 @@ export interface GeneratedCommandArgsMap {
   "ksp.toSpaceCenter": NoCommandArgs;
   /** Leave the flight for the Tracking Station. */
   "ksp.toTrackingStation": NoCommandArgs;
-  /** Declare a mode from a client that has no mod half. */
-  "mode.declare": ModeDeclaration;
-  /** Turn on a mode the operator enters. */
-  "mode.enter": ModeRefArgs;
-  /** Turn off a mode the operator entered. */
-  "mode.exit": ModeRefArgs;
-  /** Set one of a mode's inputs. */
-  "mode.setInput": ModeInputArgs;
-  /** Hold the mode's timeline where it is. */
-  "mode.timeline.pause": ModePauseArgs;
-  /** Play the mode's timeline. */
-  "mode.timeline.play": ModePlayArgs;
-  /** Move the mode's timeline to a moment. */
-  "mode.timeline.seek": ModeSeekArgs;
-  /** Say what stretch of time the mode covers. */
-  "mode.timeline.setRange": ModeRangeArgs;
   /** Flips the rotor's spin direction. */
   "robotics.rotor.reverse": RotorReverseArgs;
   /** Set a rotor's brake strength. */
@@ -322,8 +298,6 @@ export interface GeneratedCommandArgsMap {
   "vessel.resource.transfer.start": ResourceTransferStartArgs;
   /** Stop a resource transfer, or every one. */
   "vessel.resource.transfer.stop": ResourceTransferStopArgs;
-  /** Set one field of one part's right-click Part Action Window on the craft, the remote-control equivalent of the player moving a slider or flipping a toggle in-game: a thrust limiter, a parachute's deploy altitude and pressure, an engine's gimbal switch. */
-  "vessel.setPartField": SetPartFieldArgs;
   /** Clear the active vessel's target. */
   "vessel.target.clear": NoCommandArgs;
   /** Set the active vessel's target. */
@@ -403,22 +377,6 @@ export interface GeneratedCommandReplyMap {
   "ksp.toSpaceCenter": CommandResult;
   /** Leave the flight for the Tracking Station. */
   "ksp.toTrackingStation": CommandResult;
-  /** Declare a mode from a client that has no mod half. */
-  "mode.declare": CommandResult;
-  /** Turn on a mode the operator enters. */
-  "mode.enter": CommandResult;
-  /** Turn off a mode the operator entered. */
-  "mode.exit": CommandResult;
-  /** Set one of a mode's inputs. */
-  "mode.setInput": CommandResult;
-  /** Hold the mode's timeline where it is. */
-  "mode.timeline.pause": CommandResult;
-  /** Play the mode's timeline. */
-  "mode.timeline.play": CommandResult;
-  /** Move the mode's timeline to a moment. */
-  "mode.timeline.seek": CommandResult;
-  /** Say what stretch of time the mode covers. */
-  "mode.timeline.setRange": CommandResult;
   /** Flips the rotor's spin direction. */
   "robotics.rotor.reverse": CommandResult;
   /** Set a rotor's brake strength. */
@@ -521,8 +479,6 @@ export interface GeneratedCommandReplyMap {
   "vessel.resource.transfer.start": CommandResultOf<ResourceTransferStarted>;
   /** Stop a resource transfer, or every one. */
   "vessel.resource.transfer.stop": CommandResult;
-  /** Set one field of one part's right-click Part Action Window on the craft, the remote-control equivalent of the player moving a slider or flipping a toggle in-game: a thrust limiter, a parachute's deploy altitude and pressure, an engine's gimbal switch. */
-  "vessel.setPartField": CommandResult;
   /** Clear the active vessel's target. */
   "vessel.target.clear": CommandResult;
   /** Set the active vessel's target. */
@@ -577,14 +533,6 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "ksp.switchVessel": "CommandResult",
   "ksp.toSpaceCenter": "CommandResult",
   "ksp.toTrackingStation": "CommandResult",
-  "mode.declare": "CommandResult",
-  "mode.enter": "CommandResult",
-  "mode.exit": "CommandResult",
-  "mode.setInput": "CommandResult",
-  "mode.timeline.pause": "CommandResult",
-  "mode.timeline.play": "CommandResult",
-  "mode.timeline.seek": "CommandResult",
-  "mode.timeline.setRange": "CommandResult",
   "robotics.rotor.reverse": "CommandResult",
   "robotics.rotor.setBrake": "CommandResult",
   "robotics.rotor.setLock": "CommandResult",
@@ -636,7 +584,6 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "vessel.maneuver.update": "CommandResult",
   "vessel.resource.transfer.start": "CommandResultOf<ResourceTransferStarted>",
   "vessel.resource.transfer.stop": "CommandResult",
-  "vessel.setPartField": "CommandResult",
   "vessel.target.clear": "CommandResult",
   "vessel.target.set": "CommandResult",
   "vessel.trajectory.fromLastKnown": "LastKnownPathReply",
@@ -723,14 +670,6 @@ export const GENERATED_COMMAND_RAIL = {
   "ksp.switchVessel": { replies: true, delayed: false, meta: true },
   "ksp.toSpaceCenter": { replies: true, delayed: false, meta: true },
   "ksp.toTrackingStation": { replies: true, delayed: false, meta: true },
-  "mode.declare": { replies: true, delayed: false, meta: true },
-  "mode.enter": { replies: true, delayed: false, meta: true },
-  "mode.exit": { replies: true, delayed: false, meta: true },
-  "mode.setInput": { replies: true, delayed: false, meta: true },
-  "mode.timeline.pause": { replies: true, delayed: false, meta: true },
-  "mode.timeline.play": { replies: true, delayed: false, meta: true },
-  "mode.timeline.seek": { replies: true, delayed: false, meta: true },
-  "mode.timeline.setRange": { replies: true, delayed: false, meta: true },
   "robotics.rotor.reverse": { replies: true, delayed: true },
   "robotics.rotor.setBrake": { replies: true, delayed: true },
   "robotics.rotor.setLock": { replies: true, delayed: true },
@@ -782,7 +721,6 @@ export const GENERATED_COMMAND_RAIL = {
   "vessel.maneuver.update": { replies: true, delayed: true, arriveBefore: "ut" },
   "vessel.resource.transfer.start": { replies: true, delayed: true },
   "vessel.resource.transfer.stop": { replies: true, delayed: true },
-  "vessel.setPartField": { replies: true, delayed: true },
   "vessel.target.clear": { replies: true, delayed: true },
   "vessel.target.set": { replies: true, delayed: true },
   "vessel.trajectory.fromLastKnown": { replies: true, delayed: false },
@@ -824,14 +762,6 @@ export const GENERATED_COMMAND_IDS = [
   "ksp.switchVessel",
   "ksp.toSpaceCenter",
   "ksp.toTrackingStation",
-  "mode.declare",
-  "mode.enter",
-  "mode.exit",
-  "mode.setInput",
-  "mode.timeline.pause",
-  "mode.timeline.play",
-  "mode.timeline.seek",
-  "mode.timeline.setRange",
   "robotics.rotor.reverse",
   "robotics.rotor.setBrake",
   "robotics.rotor.setLock",
@@ -883,7 +813,6 @@ export const GENERATED_COMMAND_IDS = [
   "vessel.maneuver.update",
   "vessel.resource.transfer.start",
   "vessel.resource.transfer.stop",
-  "vessel.setPartField",
   "vessel.target.clear",
   "vessel.target.set",
   "vessel.trajectory.fromLastKnown",

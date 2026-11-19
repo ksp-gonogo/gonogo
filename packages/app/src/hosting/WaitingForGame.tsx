@@ -131,7 +131,7 @@ const WaitingForGame__Root = styled.div`
 const WaitingForGame__Heading = styled.h1`
   margin: 0;
   font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
+  font-weight: 600;
   color: var(--color-text-primary);
 `;
 

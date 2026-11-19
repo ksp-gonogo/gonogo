@@ -79,7 +79,7 @@ export function StageStackSection({
           <ReadoutCaption
             style={{
               color: "var(--color-text-faint)",
-              letterSpacing: "calc(0.1em * var(--tracking-scale))",
+              letterSpacing: "0.1em",
               marginBottom: "var(--gap-under-title)",
             }}
           >

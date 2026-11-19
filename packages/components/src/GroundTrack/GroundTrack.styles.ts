@@ -13,15 +13,7 @@ export const Header = styled.div`
 export const BodyLabel = styled.span`
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
-  letter-spacing: calc(0.05em * var(--tracking-scale));
-`;
-
-/* A fixed height, so a tag appearing or going never moves the map below by a fraction of a pixel. */
-export const ToolbarRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: var(--gap-related);
-  height: 24px;
+  letter-spacing: 0.05em;
 `;
 
 /* The stack of readout rows; `Panel fitToSize` supplies the fill and the centring. */
@@ -43,7 +35,7 @@ export const CompactRow = styled.div`
 
 export const CompactLabel = styled.span`
   font-size: var(--font-size-caption);
-  letter-spacing: calc(0.12em * var(--tracking-scale));
+  letter-spacing: 0.12em;
   color: var(--color-text-faint);
   /* The three-letter labels are as wide as each other, so no floor is needed to align them; a floor takes room the figure and its mark need on the narrowest tile. */
   flex-shrink: 0;
@@ -53,7 +45,7 @@ export const CompactLabel = styled.span`
 export const CompactValue = styled.span`
   /* Off the type scale: --font-size-base grows on a coarse pointer, and the figure never breaks. */
   font-size: 14px;
-  font-weight: var(--font-weight-bold);
+  font-weight: 700;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
   min-width: 0;
@@ -133,26 +125,7 @@ export const NoSignal = styled.div`
   justify-content: center;
   font-size: var(--font-size-caption);
   color: var(--color-text-faint);
-  letter-spacing: calc(0.08em * var(--tracking-scale));
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   pointer-events: none;
-`;
-
-/** A tick's own target on the map: large enough to find with a pointer, and a stop for the keyboard. Placed by `left` and `top` at the tick's centre. */
-export const TrackEventTarget = styled.button`
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  transform: translate(-50%, -50%);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-circle);
-  background: none;
-  cursor: help;
-  pointer-events: auto;
-
-  &:focus-visible {
-    outline: 2px solid var(--color-focus);
-    outline-offset: 2px;
-  }
 `;

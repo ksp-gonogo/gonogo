@@ -12,19 +12,17 @@ import type {
   ModeTimeline,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  getReplaySessionController,
+  ReplaySessionProvider,
   registerContribution,
   type TelemetryOverlay,
   TelemetryOverlayProvider,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
-  harnessThemeFull,
+  harnessTheme,
   type StreamFixture,
   setupStreamFixture,
 } from "@ksp-gonogo/sitrep-sdk/testing";
-import {
-  getReplaySessionController,
-  ReplaySessionProvider,
-} from "@ksp-gonogo/test-utils";
 import {
   BannerPill,
   BannerStack,
@@ -524,7 +522,7 @@ async function render(scene: Scene): Promise<void> {
   }
   root = createRoot(host);
   root.render(
-    <ThemeProvider theme={harnessThemeFull}>
+    <ThemeProvider theme={harnessTheme}>
       <ScreenProvider value="main">
         <ModalProvider>
           <live.Provider>

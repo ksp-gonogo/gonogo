@@ -1089,15 +1089,15 @@ const COMPACT_BODY: CSSProperties = {
 const COMPACT_VALUE: CSSProperties = {
   // Off the type scale: the scale stops at --font-size-lg (16px) and this is a display-tier readout.
   fontSize: "22px",
-  fontWeight: "var(--font-weight-bold)",
+  fontWeight: 700,
   color: "var(--color-text-primary)",
-  letterSpacing: "calc(0.04em * var(--tracking-scale))",
+  letterSpacing: "0.04em",
 };
 
 const COMPACT_SUB: CSSProperties = {
   fontSize: "var(--font-size-caption)",
   color: "var(--color-text-muted)",
-  letterSpacing: "calc(0.05em * var(--tracking-scale))",
+  letterSpacing: "0.05em",
 };
 
 // Flush: SystemDiagram reserves its own padding inside the viewBox, and the frame's edge separates it from the sidebar.

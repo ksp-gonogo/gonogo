@@ -35,7 +35,7 @@ export function VersionMismatchBanner({
   return (
     <BannerPill
       accent={KIND_COLOR[kind]}
-      glow="0 0 12px color-mix(in srgb, var(--color-shadow) 50%, transparent)"
+      glow="0 0 12px rgba(0, 0, 0, 0.5)"
       role={role}
     >
       <Label>{label}</Label>
@@ -51,11 +51,11 @@ const KIND_COLOR: Record<VersionMismatchKind, string> = {
 };
 
 const Label = styled.span`
-  font-weight: var(--font-weight-semibold);
+  font-weight: 600;
 `;
 
 const Detail = styled.span`
   color: var(--color-text-primary);
-  letter-spacing: calc(0.06em * var(--tracking-scale));
+  letter-spacing: 0.06em;
   text-transform: none;
 `;

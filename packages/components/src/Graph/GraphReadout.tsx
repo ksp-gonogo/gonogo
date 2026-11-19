@@ -51,9 +51,8 @@ export function GraphReadout({
    * The series only records samples that arrived, so a topic that goes quiet adds none and the newest one still reads as measured. The topic's own reading knows it has stopped vouching for that figure, so the headline takes its currency from it.
    */
   const topicReading = useStream<unknown>(cfg.source.topic);
-  // A Topic the game says has no value has no current figure, whatever the series last plotted.
   const headline =
-    latest === undefined || !unit || topicReading.state === "absent"
+    latest === undefined || !unit
       ? undefined
       : topicReading.state === "held"
         ? deriveReading(
@@ -130,6 +129,6 @@ const READOUT_BODY: CSSProperties = {
 const READOUT_LABEL: CSSProperties = {
   fontSize: "var(--font-size-caption)",
   color: "var(--color-text-muted)",
-  letterSpacing: "calc(0.04em * var(--tracking-scale))",
+  letterSpacing: "0.04em",
   flex: "0 0 auto",
 };

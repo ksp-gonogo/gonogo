@@ -209,7 +209,7 @@ export function TransferLayer({
                   style={{
                     textAlign: "center",
                     fontSize: 11 / zoom,
-                    fontWeight: "var(--font-weight-bold)",
+                    fontWeight: 700,
                     color: "var(--color-text-primary)",
                   }}
                 >

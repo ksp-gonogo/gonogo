@@ -117,15 +117,15 @@ function Wrap({ children }: { children: ReactNode }) {
 
 const TITLE: CSSProperties = {
   fontSize: "var(--font-size-value)",
-  fontWeight: "var(--font-weight-semibold)",
+  fontWeight: 600,
   color: "var(--color-text-primary)",
-  letterSpacing: "calc(0.04em * var(--tracking-scale))",
+  letterSpacing: "0.04em",
 };
 
 const SUB: CSSProperties = {
   color: "var(--color-text-faint)",
   fontSize: "var(--font-size-caption)",
-  letterSpacing: "calc(0.05em * var(--tracking-scale))",
+  letterSpacing: "0.05em",
 };
 
 const ROWS: CSSProperties = {

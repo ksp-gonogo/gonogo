@@ -252,7 +252,7 @@ const MissionDateField__Word = styled.span`
     display: none;
   }
   font-size: var(--font-size-caption);
-  letter-spacing: calc(0.08em * var(--tracking-scale));
+  letter-spacing: 0.08em;
 `;
 
 const MissionDateField__Frame = styled.div`

@@ -2,7 +2,6 @@ import { latLonToMap } from "@ksp-gonogo/core";
 import type { TrackSample } from "@ksp-gonogo/sitrep-client";
 import {
   paintVesselMark,
-  RANGE_MARK,
   RECKONING_MARK,
   splitAtPoleCrossings,
   wrapPath,
@@ -18,7 +17,6 @@ import {
   visibleWorldX,
   WORLD_H,
   WORLD_W,
-  widestZoom,
   worldRepeats,
 } from "./camera";
 import {
@@ -26,9 +24,7 @@ import {
   baseSurfacePainted,
   paintBaseSurface,
 } from "./paintBaseSurface";
-import { detailSketchAlpha } from "./pencilSketch";
 import { clamp01, getTrajectoryStyle, lerp } from "./trajectoryStyle";
-import type { InkSketch } from "./usePencilBase";
 import type { TrajectoryPoint } from "./useTrajectoryBuffer";
 
 /**
@@ -70,21 +66,6 @@ export function canvasColor(
   return v || fallback;
 }
 
-/**
- * A theme colour at a given strength, for a `<canvas>` 2D context: the custom
- * property is resolved on the canvas, then mixed with transparent. A property
- * the page does not define draws nothing.
- */
-export function canvasTint(
-  el: HTMLElement,
-  varName: string,
-  percent: number,
-): string {
-  const resolved = canvasColor(el, varName, "transparent");
-  const strength = `${percent}`.concat("%");
-  return `color-mix(in srgb, ${resolved} ${strength}, transparent)`;
-}
-
 /** Sizes a canvas to the container and returns its 2D context, or `null` where the platform has none. */
 export function sizedContext(
   canvas: HTMLCanvasElement,
@@ -109,7 +90,6 @@ export function paintMapBase(
     camera,
     textureImage,
     sketch,
-    inkSketch,
     bodyColor,
     suppressVanilla,
     layers,
@@ -119,8 +99,6 @@ export function paintMapBase(
     camera: Camera;
     textureImage: CanvasImageSource | null;
     sketch?: CanvasImageSource | null;
-    /** The close-zoom sketch, drawn in place of `sketch` once it is ready. */
-    inkSketch?: InkSketch | null;
     bodyColor: string | undefined;
     suppressVanilla: boolean;
     layers: readonly BaseSurfaceLayer[];
@@ -142,17 +120,7 @@ export function paintMapBase(
     ctx.setTransform(...cameraTransform(camera, w, h, shift));
     paintBaseSurface(ctx, {
       textureImage,
-      wash: canvasTint(canvas, "--color-shadow", 25),
       sketch,
-      inkSketch:
-        inkSketch?.coarse != null
-          ? {
-              coarse: inkSketch.coarse,
-              fine: inkSketch.canvas,
-              paper: inkSketch.paper,
-              alpha: detailSketchAlpha(camera.zoom / widestZoom(w)),
-            }
-          : null,
       bodyColor,
       suppressVanilla,
       layers,
@@ -162,7 +130,7 @@ export function paintMapBase(
 
     // lineWidth compensates for zoom so grid lines stay 1 screen pixel.
     ctx.strokeStyle = surfacePainted
-      ? canvasTint(canvas, "--color-highlight", 5)
+      ? "rgba(255,255,255,0.05)"
       : canvasColor(canvas, "--color-surface-raised", "#1a1a1a");
     ctx.lineWidth = 1 / camera.zoom;
     for (let lat30 = -60; lat30 <= 60; lat30 += 30) {
@@ -181,7 +149,7 @@ export function paintMapBase(
     }
 
     ctx.strokeStyle = surfacePainted
-      ? canvasTint(canvas, "--color-highlight", 15)
+      ? "rgba(255,255,255,0.15)"
       : canvasColor(canvas, "--color-border-subtle", "#2a2a2a");
     ctx.lineWidth = 1.5 / camera.zoom;
     const { y: eqY } = latLonToMap(0, 0, WORLD_W, WORLD_H);
@@ -248,7 +216,6 @@ function lastSample(segments: readonly TrackSample[][]): TrackSample | null {
  * the SOI ring and the impact cross.
  */
 export function paintPrediction(
-  canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   {
     w,
@@ -304,8 +271,8 @@ export function paintPrediction(
     const r = MAP_MARK.endMarker / camera.zoom;
     ctx.strokeStyle =
       encounterKind === "encounter"
-        ? canvasTint(canvas, "--color-diagram-encounter", 90)
-        : canvasTint(canvas, "--color-diagram-flyby", 90);
+        ? "rgba(64, 200, 255, 0.9)"
+        : "rgba(255, 180, 64, 0.9)";
     ctx.fillStyle = ctx.strokeStyle;
     ctx.lineWidth = MAP_MARK.trackWidth / camera.zoom;
     for (const shift of worldRepeats(x, x, camera, w, MAP_MARK.endMarker)) {
@@ -323,7 +290,7 @@ export function paintPrediction(
   if (impactLat !== undefined && impactLon !== undefined) {
     const { x, y: iy } = adjustedMap(WORLD_W, WORLD_H, impactLat, impactLon);
     const crossSize = MAP_MARK.endMarker / camera.zoom;
-    ctx.strokeStyle = canvasTint(canvas, "--color-diagram-impact", 90);
+    ctx.strokeStyle = "rgba(255, 64, 64, 0.9)";
     ctx.lineWidth = MAP_MARK.trackWidth / camera.zoom;
     for (const shift of worldRepeats(x, x, camera, w, MAP_MARK.endMarker)) {
       const ix = x + shift;
@@ -399,11 +366,8 @@ export function paintTrail(
           vSpeed: to.vSpeed,
         });
         const [r, g, b] = style.color;
-        // The kit's standard for a range: the part after the moment on screen is the same line, dimmer and thinner.
-        const part = RANGE_MARK[to.ahead ? "ahead" : "reached"];
-        ctx.strokeStyle = `rgba(${r},${g},${b},${style.alpha * part.alpha})`;
-        ctx.lineWidth =
-          (trailScreenWidth(style.width) * part.width) / camera.zoom;
+        ctx.strokeStyle = `rgba(${r},${g},${b},${style.alpha})`;
+        ctx.lineWidth = trailScreenWidth(style.width) / camera.zoom;
         ctx.beginPath();
         ctx.moveTo(copy[i - 1].x, copy[i - 1].y);
         ctx.lineTo(copy[i].x, copy[i].y);
@@ -425,7 +389,7 @@ export function paintVesselMarker(
   x: number,
   y: number,
 ): void {
-  paintCrosshair(canvas, ctx, x, y, false);
+  paintCrosshair(ctx, x, y, false);
   // A map is ocean, land, desert and ice, so the mark takes its keyline here.
   paintVesselMark(canvas, ctx, "current", x, y, MAP_MARK.radius, {
     keyline: true,
@@ -461,13 +425,12 @@ export function paintSpread(
 
 /** The crosshair through a position: solid for a current one, dashed where it is held. */
 export function paintCrosshair(
-  canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   held: boolean,
 ): void {
-  ctx.strokeStyle = canvasTint(canvas, "--color-accent-fg", 60);
+  ctx.strokeStyle = "rgba(0,255,136,0.6)";
   ctx.lineWidth = MAP_MARK.crosshairWidth;
   ctx.setLineDash(held ? [3, 3] : []);
   const cross = MAP_MARK.crosshair;

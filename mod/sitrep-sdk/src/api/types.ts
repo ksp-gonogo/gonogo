@@ -41,6 +41,7 @@ import type {
   WidgetFieldPath,
 } from "../topics";
 import type { Value } from "../value";
+import type { ModeId } from "./modes";
 import type { UiKitTheme } from "./theme";
 import type { Tone } from "./tone";
 
@@ -56,19 +57,19 @@ import type { Tone } from "./tone";
 export type DataRequirement = string;
 
 /**
- * A game state a widget once declared it needs. `"flight"` is a vessel in
- * flight; `"career"` is a career save or a science-mode save. Kept so a widget
- * built against an earlier release still type-checks; the dashboard no longer
- * reads it and gates a widget on the Topics it reads. Listed in the `requires`
- * of a {@link ComponentDefinition}.
+ * A game state a widget needs before it can show anything useful.
+ * `"flight"` needs a vessel in flight; `"career"` needs a career save or a
+ * science-mode save (KSP's mode with science but no funds). While one a widget
+ * lists is not met, the dashboard draws a notice naming it in place of the
+ * widget's body. Useful for telling the operator why a widget shows nothing.
+ * Listed in the `requires` of a {@link ComponentDefinition}.
  *
- * The app ignores it. It is accepted so that an Uplink built for 1.0 still compiles.
  * @category Registering
  */
 export type ComponentRequirement = "flight" | "career";
 
 /**
- * A reason a widget stays on screen although the Topics it reads say there is no active vessel.
+ * A reason a widget stays on screen although a game state it requires is not met.
  * `"crash-ending"` keeps it open while the crash that ended the last flight is
  * on record. Useful for letting the operator still read how a flight ended
  * after the game leaves the flight scene.
@@ -544,22 +545,9 @@ export interface ComponentDefinition<Config = Record<string, unknown>> {
   actions?: readonly ActionDefinition[];
   /** Lets a station send this widget to the main screen. */
   pushable?: boolean;
-  /**
-   * Adds an Expand button to the widget's tile on the desktop grid, which opens the widget in a dialog that fills the window. The widget is the same instance in the tile and in the dialog, so its typed text, scroll position and selection carry over, and it is given the dialog's size as its `w` and `h`. Useful for a widget that needs more room than a tile gives it. Not shown on the phone and touch list dashboard.
-   */
-  expandable?: boolean;
-  /**
-   * Game states a widget declared it needs. The dashboard ignores it and gates
-   * the widget on the Topics it reads.
-   *
-   * The app ignores it. It is accepted so that an Uplink built for 1.0 still compiles.
-   */
+  /** Game states the widget needs. While one is not met, the dashboard draws a notice in its place. */
   requires?: readonly ComponentRequirement[];
-  /**
-   * Reasons the widget stays open while the Topics it reads say there is no
-   * active vessel. Absent, the dashboard then draws "No active vessel" in its
-   * place.
-   */
+  /** Reasons the widget stays open while a `requires` is not met. Absent, an unmet `requires` always draws the notice. */
   heldOpenBy?: readonly ComponentHeldOpen[];
   /**
    * Set when the widget has nothing to draw until the vessel's link report
@@ -586,6 +574,15 @@ export interface ComponentDefinition<Config = Record<string, unknown>> {
    * or both.
    */
   seats?: readonly Seat[];
+  /**
+   * The modes whose telemetry this widget is ready to read. Omit for
+   * `["default", "replay"]`. A mode never hides a widget, and every widget
+   * reads a recording in replay mode whatever it lists. Listing `"design"` is
+   * the one entry that changes anything: in design mode the widget is given
+   * the predicted run's values on the same Topics it reads in flight, and its
+   * `requires: ["flight"]` is met by the predicted run.
+   */
+  modes?: readonly ModeId[];
   /**
    * The augment slots this widget draws, by full slot id, each declared in
    * {@link SlotRegistry}. A slot id nothing declares does not compile.
@@ -1560,9 +1557,9 @@ export interface BodyDefinition {
   radius: number;
   /** Standard gravitational parameter (GM) in m³/s². */
   gm?: number;
-  /** Ignored: the mod supplies each body's surface map. Accepted so that an Uplink built for 1.0 still compiles. */
+  /** Path or URL to a surface texture image (equirectangular projection). */
   texture?: string;
-  /** Display colour (CSS colour string) a body is drawn in where the mod supplies no surface map for it. */
+  /** Fallback display colour (CSS colour string) used when no texture is available. */
   color?: string;
   /** Longitude correction in degrees added to a reported longitude before mapping. */
   longitudeOffset?: number;

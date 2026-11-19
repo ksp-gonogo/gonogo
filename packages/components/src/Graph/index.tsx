@@ -36,6 +36,7 @@ function GraphComponent({
 
 registerComponent<GraphConfig>({
   id: "graph",
+  modes: ["default", "replay", "design"],
   name: "Graph",
   description: "Live telemetry plotted over time.",
   tags: ["telemetry", "graph"],
@@ -46,7 +47,6 @@ registerComponent<GraphConfig>({
   component: GraphComponent,
   configComponent: GraphConfigComponent,
   openConfigOnAdd: true,
-  expandable: true,
   channelsFromConfig: graphTopicsOf,
   dataRatesFromConfig: (config) => ({ fast: graphTopicsOf(config) }),
   defaultConfig: { series: [], windowSec: 300 },

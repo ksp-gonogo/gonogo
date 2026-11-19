@@ -407,51 +407,6 @@ export type TopicReading<Payload> = TopicCurrency<
   TopicFields<Payload>;
 
 /**
- * The mode a reading was supplied by, and whether its value was worked out by
- * a model. Returned by {@link readingSource} for a reading the dashboard's
- * mode supplied, such as a recorded altitude in a replay. Useful for marking a
- * figure the operator should not take for the craft's own.
- *
- * @category Reading telemetry
- */
-export interface ReadingFrom {
-  /** The id of the mode that supplied the value, such as `"replay"`. */
-  mode: string;
-  /** True when the value was worked out by a model, false when it was observed in a game at some time, as a recording was. */
-  modelled: boolean;
-}
-
-/**
- * The mode that supplied a reading, or `undefined` for a reading of the live
- * game. Useful for saying beside a figure that it is a recording's or a
- * prediction's. Takes any reading a read hook returns.
- *
- * @category Reading telemetry
- */
-export function readingSource(reading: object): ReadingFrom | undefined {
-  /*
-   * Carried on the reading and read here, and not a member of the reading's
-   * type: a member added to that type would be a change for every reader of
-   * it. Asked for by `in` first, since a Topic reading answers any other name
-   * as one of its payload's fields.
-   */
-  return "from" in reading
-    ? (reading as { from?: ReadingFrom }).from
-    : undefined;
-}
-
-/**
- * Whether a reading is of the live game: true unless the dashboard's mode
- * supplied it. Useful for holding back a control that acts on the craft while
- * the figures beside it are a prediction or a recording.
- *
- * @category Reading telemetry
- */
-export function isLive(reading: object): boolean {
-  return readingSource(reading) === undefined;
-}
-
-/**
  * The part of a Topic reading that says how current it is: `state`, the value
  * where there is one, and when it was observed, without the per-field
  * readings.
