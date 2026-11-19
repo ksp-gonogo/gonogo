@@ -70,11 +70,18 @@ interface Shot {
   operate?: (p: Page) => Promise<void>;
 }
 
+/** Opens the Flight history window with the launcher's own button, as an operator does. */
+const openFlights = async (p: Page | Frame) => {
+  await p.getByRole("button", { name: "Flight history" }).click();
+  await p.getByRole("button", { name: /^Replay / }).waitFor();
+};
+
 const SHOTS: Record<string, Shot> = {
   "01-main-live-flights": {
     caption:
-      "Before a replay: the hosting screen in Live, showing the live craft about Kerbin, with the flights list open on the one recording it keeps.",
+      "Before a replay: the hosting screen in Live, showing the live craft about Kerbin, with the Flight history window open over the dashboard on the one recording it keeps. Replay is pressed there.",
     scene: { screen: "main", size: desktop, flights: true },
+    operate: openFlights,
   },
   "02-main-replay-start": {
     caption:
@@ -102,8 +109,20 @@ const SHOTS: Record<string, Shot> = {
   },
   "06-station-flights": {
     caption:
-      "A station's flights list in Live: Replay is offered there as on the hosting screen.",
+      "A station's Flight history window in Live: Replay is offered there as on the hosting screen.",
     scene: { screen: "station", size: desktop, flights: true },
+    operate: openFlights,
+  },
+  "07-main-replay-descent": {
+    caption:
+      "A replay of a different recording, a fall to a crash on the Mun, late in the descent: this recording holds a landing prediction, and Landing draws its plots from it.",
+    scene: {
+      screen: "main",
+      size: desktop,
+      replay: true,
+      recording: "crashfall",
+      at: 250,
+    },
   },
 };
 
@@ -129,6 +148,43 @@ const zoomOnCraft = async (p: Page | Frame) => {
     ),
   );
   await p.waitForTimeout(600);
+};
+
+const HEADER_SHOTS: Record<string, Shot> = {
+  "h1-station-header-before": {
+    caption:
+      "Before: a station in a replay with its header outside the mode's values, as the station screen had it at 3476efb96d. The tiles show the recorded craft over the Mun; the header still names the live craft about Kerbin.",
+    scene: {
+      screen: "station",
+      size: desktop,
+      replay: true,
+      at: 120,
+      header: "out",
+    },
+  },
+  "h2-station-header-after": {
+    caption:
+      "After: the same moment with the header inside the mode's values, as the station screen now has it. The header names the recorded craft.",
+    scene: {
+      screen: "station",
+      size: desktop,
+      replay: true,
+      at: 120,
+      header: "in",
+    },
+  },
+};
+
+const BUTTON_SHOTS: Record<string, Shot> = {
+  "b1-replay-button": {
+    caption:
+      "The Replay control in the Flight history window with the pointer on it: it takes replay's green, the colour of the mode's rule and Timeline.",
+    scene: { screen: "main", size: desktop, flights: true },
+    operate: async (p) => {
+      await openFlights(p);
+      await (p as Page).getByRole("button", { name: /^Replay / }).hover();
+    },
+  },
 };
 
 const TRACK_SHOTS: Record<string, Shot> = {
@@ -216,9 +272,14 @@ async function video(file: string): Promise<void> {
     "Live on both screens: a craft about Kerbin. The main screen keeps one recorded flight",
     4500,
   );
+  await openFlights(host);
   await host.getByRole("button", { name: /^Replay / }).hover();
-  await say("Main screen: Replay, in the flights list", 2000);
+  await say(
+    "Main screen: the Flight history window, and Replay on the flight",
+    3000,
+  );
   await host.getByRole("button", { name: /^Replay / }).click();
+  await p.keyboard.press("Escape");
   await say(
     "Replay is a mode the mod holds: both screens show the recording from its start",
     4500,
@@ -326,7 +387,14 @@ async function main(): Promise<void> {
   }
   const browser = await chromium.launch();
   const report: Record<string, { caption: string; text: string }> = {};
-  const shots = process.env.RENDER_SET === "track" ? TRACK_SHOTS : SHOTS;
+  const shots =
+    process.env.RENDER_SET === "track"
+      ? TRACK_SHOTS
+      : process.env.RENDER_SET === "button"
+        ? BUTTON_SHOTS
+        : process.env.RENDER_SET === "header"
+          ? HEADER_SHOTS
+          : SHOTS;
   for (const [name, shot] of Object.entries(shots)) {
     const size = shot.scene.size as { w: number; h: number };
     const p = await browser.newPage({
@@ -342,7 +410,7 @@ async function main(): Promise<void> {
     await start(p, shot.scene);
     if (shot.operate) {
       await shot.operate(p);
-      await p.mouse.move(0, 0);
+      if (process.env.RENDER_SET !== "button") await p.mouse.move(0, 0);
       await p.waitForTimeout(400);
     }
     await p.screenshot({ path: join(OUT, `${name}.png`), fullPage: false });

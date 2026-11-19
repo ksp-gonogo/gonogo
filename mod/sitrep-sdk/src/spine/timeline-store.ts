@@ -2812,6 +2812,13 @@ export class TimelineStore {
 
   /** The active craft as a payload's `meta.source` names it, lower-cased: from the game's own statement, else from the newest delay report. */
   private activeCraftSourceAt(token: FrameToken): string | undefined {
+    // A store moved about on a whole flight names the craft active at the moment on screen, never the last one the flight had.
+    if (this.options.mode !== undefined) {
+      return this.activeCraftAt(
+        token,
+        ACTIVE_VESSEL_TOPIC_PREFIX,
+      ).source?.toLowerCase();
+    }
     const id = this.activeVesselId(token);
     const source =
       id !== undefined ? `${CRAFT_SOURCE_PREFIX}${id}` : this.activeCraftSource;
@@ -4075,6 +4082,47 @@ export class TimelineStore {
    * anything confirmed on wall time alone. The horizon only advances when a
    * delivered sample, on any topic, confirms elapsed UT.
    */
+  /**
+   * The craft that is the active one for a read, and when it became so.
+   *
+   * On the live game that is what ingest last heard: time only runs forward,
+   * so the newest statement is the one in force. A store that holds a whole
+   * flight and is moved about on it, as a mode's store is, has heard every
+   * change of craft the flight made, and the newest is the one in force only
+   * at the flight's end. Read anywhere earlier, it would call every sample of
+   * the craft actually flying then "another craft's" and show nothing. So
+   * there the active craft is the one named at the moment on screen: by the
+   * game's own statement where the flight holds one, else by whose delay was
+   * being reported.
+   */
+  private activeCraftAt(
+    token: FrameToken,
+    topic: string,
+  ): {
+    source: string | undefined;
+    sinceUt: number;
+  } {
+    if (this.options.mode === undefined) {
+      return {
+        source: this.activeCraftSource,
+        sinceUt: this.activeCraftSinceUt,
+      };
+    }
+    // The moment the Topic being read is shown at, so the craft is the one in force for that reading.
+    const viewUt = this.viewUtFor(token, this.laneForTopic(topic));
+    const stated = statedVesselId(
+      this.timelineFor(ACTIVE_VESSEL_TOPIC).at(viewUt)?.payload,
+    );
+    const source =
+      stated !== undefined
+        ? `${CRAFT_SOURCE_PREFIX}${stated}`
+        : craftSourceOf(
+            this.timelineFor(ACTIVE_CRAFT_TOPIC).at(viewUt)?.payload,
+          );
+    // When this craft took over within the flight is not worked out here: a figure that names no craft is shown from the sample in force.
+    return { source, sinceUt: Number.NEGATIVE_INFINITY };
+  }
+
   private sampleRawStatus(topic: string, token: FrameToken): StreamStatusValue {
     const point = this.sample(topic, token);
     if (!point) return "resyncing";
@@ -4087,10 +4135,11 @@ export class TimelineStore {
      * the active craft is known, and only for a payload that names a craft.
      */
     const subject = craftSourceOf(point.payload);
+    const active = this.activeCraftAt(token, topic);
     if (
       subject !== undefined &&
-      this.activeCraftSource !== undefined &&
-      subject !== this.activeCraftSource
+      active.source !== undefined &&
+      subject !== active.source
     ) {
       return "resyncing";
     }
@@ -4098,7 +4147,7 @@ export class TimelineStore {
     if (
       subject === undefined &&
       UNNAMED_ACTIVE_CRAFT_FIGURES.has(topic) &&
-      point.validAt <= this.activeCraftSinceUt
+      point.validAt <= active.sinceUt
     ) {
       return "resyncing";
     }

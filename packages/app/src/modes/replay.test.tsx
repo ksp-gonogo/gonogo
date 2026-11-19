@@ -25,6 +25,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MissionBanner } from "../components/MissionBanner";
 import orbitFrame from "./__fixtures__/orbit-frame.json";
 import { ModeHost } from "./ModeHost";
 import { ModeLayerProvider } from "./ModeLayerProvider";
@@ -302,6 +303,56 @@ describe("a recorded flight played back as a mode", () => {
   });
 });
 
+describe("a screen's header in a replay", () => {
+  it("names the recorded craft once it is inside the mode's values, and the live one outside them", async () => {
+    const active = (name: string) =>
+      recorded("ksp.activeVessel", { vesselId: "rec", name }, T0);
+    const station = setupStreamFixture({ pinnedUt: said + 600 });
+    render(
+      <station.Provider>
+        <ScreenProvider value="station">
+          <section aria-label="outside">
+            <MissionBanner />
+          </section>
+          <ModeLayerProvider>
+            <section aria-label="inside">
+              <MissionBanner />
+            </section>
+          </ModeLayerProvider>
+        </ScreenProvider>
+      </station.Provider>,
+    );
+    act(() => {
+      station.emit("spaceCenter.scene", { scene: "Flight" });
+      station.emit("ksp.activeVessel", { vesselId: "live", name: "Live One" });
+      say(station, replay("any", T0 + 10));
+      setModeLayer({
+        mode: "replay",
+        entry: 1,
+        modelled: false,
+        frames: [
+          JSON.parse(JSON.stringify(active("Recorder"))),
+          recorded("spaceCenter.scene", { scene: "Flight" }, T0),
+        ].map((raw) => {
+          const frame = JSON.parse(raw);
+          return JSON.stringify({
+            ...frame,
+            meta: { ...frame.meta, timelineEpoch: 0, mode: "replay" },
+          });
+        }),
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("inside").textContent).toContain("Recorder"),
+    );
+    expect(screen.getByLabelText("inside").textContent).not.toContain(
+      "Live One",
+    );
+    expect(screen.getByLabelText("outside").textContent).toContain("Live One");
+    await act(async () => {});
+  });
+});
+
 describe("starting a replay from the flights window as the app opens it", () => {
   it("reaches the mod, though the window is drawn outside the screen's own stream", async () => {
     const flight = await keptFlight();
@@ -311,15 +362,29 @@ describe("starting a replay from the flights window as the app opens it", () => 
       <ModalProvider>
         <station.Provider>
           <ScreenProvider value="station">
+            <Tiles />
             <FlightsFab />
           </ScreenProvider>
         </station.Provider>
       </ModalProvider>,
     );
+    act(() => {
+      station.emit("vessel.orbit", orbitFrame.payload, {
+        validAt: orbitFrame.meta.validAt,
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("orbit").textContent).toMatch(/ live$/),
+    );
     act(() => screen.getByRole("button", { name: "Flight history" }).click());
     const button = await screen.findByRole("button", {
       name: /replay recorder/i,
     });
+    // Opening the window gives its content the stream and takes nothing from the tiles behind it.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(screen.getByLabelText("orbit").textContent).toMatch(/ live$/);
     act(() => button.click());
     await waitFor(() =>
       expect(commands(station)).toEqual([

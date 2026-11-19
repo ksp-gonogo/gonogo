@@ -832,10 +832,11 @@ const ReplayButton = styled.button`
   border-radius: var(--radius-regular);
   letter-spacing: 0.06em;
 
+  /* Replay's own colour, the one its mode's rule and Timeline carry. Purple is kept for what is predicted. */
   @media (hover: hover) {
     &:hover {
-      border-color: var(--color-tag-purple-fg);
-      color: var(--color-tag-purple-fg);
+      border-color: var(--color-go-mark);
+      color: var(--color-go-mark);
     }
   }
 `;

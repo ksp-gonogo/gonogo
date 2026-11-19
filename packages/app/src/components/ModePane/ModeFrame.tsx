@@ -12,17 +12,21 @@ import { ActiveModePane } from "./ActiveModePane";
 export function ModeFrame({
   titleFor,
   ownPlace = false,
+  layered = true,
   children,
 }: {
   titleFor: (mode: ModeDefinition) => string;
   /** Whether this screen may leave the shared timeline for a place of its own: every screen but the one that hosts. */
   ownPlace?: boolean;
+  /** False where the screen has already laid the mode's values over more than the tiles, with {@link ModeLayerProvider} round its header as well. */
+  layered?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <ModeLayerProvider>
+  const framed = (
+    <>
       <ActiveModePane titleFor={titleFor} ownPlace={ownPlace} />
       {children}
-    </ModeLayerProvider>
+    </>
   );
+  return layered ? <ModeLayerProvider>{framed}</ModeLayerProvider> : framed;
 }

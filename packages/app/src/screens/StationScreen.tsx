@@ -67,6 +67,7 @@ import {
   SceneSwitchPrompt,
   useProfileDashboard,
 } from "../missionProfiles";
+import { ModeLayerProvider } from "../modes/ModeLayerProvider";
 import { HostDisconnectBanner } from "../peer/HostDisconnectBanner";
 import { HostVersionBanner } from "../peer/HostVersionBanner";
 import { PeerClientProvider } from "../peer/PeerClientContext";
@@ -418,53 +419,62 @@ export function StationScreen({ code }: { code: string }) {
                             >
                               <Layout as="main" aria-label="Station dashboard">
                                 <UplinkIntegrityBanner />
-                                <MissionBanner
-                                  centre={<StationPollControl />}
-                                  actions={
-                                    <>
-                                      <LayoutHistoryControl
-                                        dashboard={controller}
-                                      />
-                                      <HelpButton />
-                                    </>
-                                  }
-                                />
-                                <StationUplinkLoader>
-                                  <RootProviders screen="station">
-                                    <ModeFrame titleFor={modeTitle} ownPlace>
-                                      <ProfileDashboardProvider
-                                        value={controller}
-                                      >
-                                        <Dashboard
-                                          items={dashboard.items}
-                                          layout={dashboard.layout}
-                                          onLayoutChange={
-                                            dashboard.handleLayoutChange
-                                          }
-                                          updateItemConfig={
-                                            dashboard.updateItemConfig
-                                          }
-                                          updateItemMappings={
-                                            dashboard.updateItemMappings
-                                          }
-                                          updateItemMobileWidth={
-                                            dashboard.updateItemMobileWidth
-                                          }
-                                          updateItemMobileHeight={
-                                            dashboard.updateItemMobileHeight
-                                          }
-                                          removeItem={dashboard.removeItem}
-                                          moveItemUp={dashboard.moveItemUp}
-                                          moveItemDown={dashboard.moveItemDown}
-                                          lastAddedId={dashboard.lastAddedId}
-                                          clearLastAdded={
-                                            dashboard.clearLastAdded
-                                          }
+                                {/* Round the header as well as the tiles, so in a replay the header names the recorded craft and its delay, as the tiles show them. */}
+                                <ModeLayerProvider>
+                                  <MissionBanner
+                                    centre={<StationPollControl />}
+                                    actions={
+                                      <>
+                                        <LayoutHistoryControl
+                                          dashboard={controller}
                                         />
-                                      </ProfileDashboardProvider>
-                                    </ModeFrame>
-                                  </RootProviders>
-                                </StationUplinkLoader>
+                                        <HelpButton />
+                                      </>
+                                    }
+                                  />
+                                  <StationUplinkLoader>
+                                    <RootProviders screen="station">
+                                      <ModeFrame
+                                        titleFor={modeTitle}
+                                        ownPlace
+                                        layered={false}
+                                      >
+                                        <ProfileDashboardProvider
+                                          value={controller}
+                                        >
+                                          <Dashboard
+                                            items={dashboard.items}
+                                            layout={dashboard.layout}
+                                            onLayoutChange={
+                                              dashboard.handleLayoutChange
+                                            }
+                                            updateItemConfig={
+                                              dashboard.updateItemConfig
+                                            }
+                                            updateItemMappings={
+                                              dashboard.updateItemMappings
+                                            }
+                                            updateItemMobileWidth={
+                                              dashboard.updateItemMobileWidth
+                                            }
+                                            updateItemMobileHeight={
+                                              dashboard.updateItemMobileHeight
+                                            }
+                                            removeItem={dashboard.removeItem}
+                                            moveItemUp={dashboard.moveItemUp}
+                                            moveItemDown={
+                                              dashboard.moveItemDown
+                                            }
+                                            lastAddedId={dashboard.lastAddedId}
+                                            clearLastAdded={
+                                              dashboard.clearLastAdded
+                                            }
+                                          />
+                                        </ProfileDashboardProvider>
+                                      </ModeFrame>
+                                    </RootProviders>
+                                  </StationUplinkLoader>
+                                </ModeLayerProvider>
                                 <TileRegion>
                                   <FabClusterProvider>
                                     <ComponentOverlay />

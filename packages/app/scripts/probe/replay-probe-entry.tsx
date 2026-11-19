@@ -7,7 +7,7 @@ import {
   WidgetMetaContext,
 } from "@ksp-gonogo/core";
 import {
-  FlightsManager,
+  FlightsFab,
   MissionHistorySource,
   MissionStore,
 } from "@ksp-gonogo/data";
@@ -27,10 +27,13 @@ import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
+import crashfall from "../../../components/src/LandingStatus/__fixtures__/rig/landing-crashfall.replay.json";
 import lowpass from "../../../components/src/LandingStatus/__fixtures__/rig/landing-lowpass.replay.json";
+import { MissionBanner } from "../../src/components/MissionBanner";
 import { ModeFrame } from "../../src/components/ModePane/ModeFrame";
 import orbitFrame from "../../src/modes/__fixtures__/orbit-frame.json";
 import { ModeHost } from "../../src/modes/ModeHost";
+import { ModeLayerProvider } from "../../src/modes/ModeLayerProvider";
 
 /*
  * Probe: Replay as a mode. A hosting screen that keeps one recorded flight (a
@@ -69,20 +72,32 @@ interface Scene {
   replay?: boolean;
   /** Seconds into the recording the shared Timeline stands at. */
   at?: number;
-  /** Show the flights list on the screen, where a replay is started from. */
+  /** Put the Flight history button on the screen, which opens the flights list as the window it is in the app. */
   flights?: boolean;
+  /** Which recording the hosting screen keeps. Absent is the low pass. */
+  recording?: keyof typeof RECORDINGS;
   /** Show Ground Track large, for the range it draws. */
   track?: boolean;
+  /** Draw the screen's own header: `in` the mode's layer, as the screens now have it, or `out` of it, as a station had it before. */
+  header?: "in" | "out";
 }
 
 const NOW = orbitFrame.meta.validAt;
-const FLIGHT_ID = "probe-lowpass";
-const RECORDED_AT = lowpass.frames
-  .map((raw) => (JSON.parse(raw) as { meta?: { validAt?: number } }).meta)
-  .map((meta) => meta?.validAt)
-  .filter((ut): ut is number => typeof ut === "number");
-const FIRST = Math.min(...RECORDED_AT);
-const LAST = Math.max(...RECORDED_AT);
+const FLIGHT_ID = "probe-flight";
+
+/* Two real recordings from the rig: a low pass over the Mun with no landing in it, and a fall to a crash on the Mun, which has a landing prediction to plot. */
+const RECORDINGS = {
+  lowpass: { fixture: lowpass, craft: "Mun Lander 3" },
+  crashfall: { fixture: crashfall, craft: "Mun Lander 2" },
+} as const;
+
+function spanOf(frames: readonly string[]): { first: number; last: number } {
+  const at = frames
+    .map((raw) => (JSON.parse(raw) as { meta?: { validAt?: number } }).meta)
+    .map((meta) => meta?.validAt)
+    .filter((ut): ut is number => typeof ut === "number");
+  return { first: Math.min(...at), last: Math.max(...at) };
+}
 
 const LIVE = {
   mode: "live",
@@ -238,6 +253,11 @@ function emitLive(f: StreamFixture): void {
     launchUt: NOW - 600,
   });
   f.emit("vessel.orbit", orbitFrame.payload, { validAt: NOW });
+  // The id the recorded orbit frame names, since a reading about another craft than the active one is not shown.
+  f.emit("ksp.activeVessel", {
+    vesselId: String(orbitFrame.payload.meta.source).replace("vessel:", ""),
+    name: "Kerbin Station",
+  });
 }
 
 function Tile({
@@ -307,18 +327,20 @@ async function settle(ms = 250): Promise<void> {
 }
 
 /** Keeps the recorded flight where the hosting screen keeps its recordings. */
-async function keepFlight(): Promise<void> {
+async function keepFlight(recording: keyof typeof RECORDINGS): Promise<void> {
+  const { fixture, craft } = RECORDINGS[recording];
+  const { first, last } = spanOf(fixture.frames);
   const store = new MissionStore({ dbName: `replay-probe-${Date.now()}` });
   await store.saveMission({
     meta: {
       id: FLIGHT_ID,
-      vesselName: "Mun Lander 3",
+      vesselName: craft,
       launchedAt: Date.UTC(2026, 10, 18, 20, 30),
-      firstFrameUt: FIRST,
-      lastFrameUt: LAST,
-      frameCount: lowpass.frames.length,
+      firstFrameUt: first,
+      lastFrameUt: last,
+      frameCount: fixture.frames.length,
     },
-    fixture: lowpass as never,
+    fixture: fixture as never,
   });
   registerDataSource(new MissionHistorySource(store));
 }
@@ -372,7 +394,8 @@ async function render(scene: Scene): Promise<void> {
   }
   // The hosting screen keeps the recordings and runs the mode's source. A lone station in a still is given both, since nothing else is there to feed it.
   const hosts = kind === "main" || !linked;
-  if (hosts) await keepFlight();
+  const recording = scene.recording ?? "lowpass";
+  if (hosts) await keepFlight(recording);
   const relay = linked
     ? {
         setModeLayer: (layer: ModeLayer | null) =>
@@ -404,14 +427,14 @@ async function render(scene: Scene): Promise<void> {
     mod.answer("mode.setInput", {
       mode: "replay",
       key: "title",
-      value: "Mun Lander 3",
+      value: RECORDINGS[recording].craft,
     });
     mod.answer("mode.enter", { mode: "replay" });
     await settle(600);
     if (scene.at !== undefined) {
       mod.answer("mode.timeline.seek", {
         mode: "replay",
-        ut: FIRST + scene.at,
+        ut: spanOf(RECORDINGS[recording].fixture.frames).first + scene.at,
       });
       await settle();
     }
@@ -468,6 +491,11 @@ function Recording() {
   );
 }
 
+/** The mode's values laid over the header as well as the tiles, as a screen does it. */
+function Layered({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <ModeLayerProvider>{children}</ModeLayerProvider> : children;
+}
+
 function Screen({ scene, kind }: { scene: Scene; kind: Kind }) {
   return (
     <ScreenProvider value={kind}>
@@ -487,37 +515,37 @@ function Screen({ scene, kind }: { scene: Scene; kind: Kind }) {
           boxSizing: "border-box",
         }}
       >
-        <ModeFrame
-          // The main screen names the pane by the craft in live and by the mode otherwise, and a station by the mode. A replay states its own title.
-          titleFor={(m) =>
-            kind === "main" && m.id === "live" ? "Kerbin Station" : m.name
-          }
-          ownPlace={kind !== "main"}
-        >
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 8,
-              alignContent: "flex-start",
-            }}
+        {scene.header === "out" ? <MissionBanner /> : null}
+        <Layered on={scene.header === "in"}>
+          {scene.header === "in" ? <MissionBanner /> : null}
+          <ModeFrame
+            // The main screen names the pane by the craft in live and by the mode otherwise, and a station by the mode. A replay states its own title.
+            titleFor={(m) =>
+              kind === "main" && m.id === "live" ? "Kerbin Station" : m.name
+            }
+            ownPlace={kind !== "main"}
+            layered={scene.header !== "in"}
           >
-            {scene.track ? (
-              <Widget id="ground-track" w={820} h={560} rows={24} />
-            ) : null}
-            <Widget id="orbit-view" w={330} h={520} rows={22} />
-            {scene.track ? null : (
-              <Widget id="landing-status" w={330} h={520} rows={22} />
-            )}
-            {scene.flights ? (
-              <Tile w={470} h={520}>
-                <div style={{ overflow: "auto", padding: 8 }}>
-                  <FlightsManager screen={kind} />
-                </div>
-              </Tile>
-            ) : null}
-          </div>
-        </ModeFrame>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 8,
+                alignContent: "flex-start",
+              }}
+            >
+              {scene.track ? (
+                <Widget id="ground-track" w={820} h={560} rows={24} />
+              ) : null}
+              <Widget id="orbit-view" w={330} h={520} rows={22} />
+              {scene.track ? null : (
+                <Widget id="landing-status" w={330} h={520} rows={22} />
+              )}
+            </div>
+          </ModeFrame>
+        </Layered>
+        {/* The app's own launcher: its button opens the flights list as a window, in the window layer above the stream. */}
+        {scene.flights ? <FlightsFab /> : null}
       </div>
     </ScreenProvider>
   );
