@@ -48,15 +48,15 @@ export function burnEffect(
 }
 
 /**
- * Whether the engines are lit: a reading of now with thrust above zero. A held reading is the last thing seen and an absent one nothing, and neither is a burn.
+ * Whether the engines are lit: a reading of now with thrust above zero. A held reading is the last thing seen and an absent one nothing, and neither is a burn. Nor is a reading that gives no thrust figure.
  */
 export function isBurning(propulsion: {
   readonly state: string;
-  readonly value?: { readonly currentThrust: Value<"kN"> };
+  readonly value?: { readonly currentThrust?: Value<"kN"> | null };
 }): boolean {
   return (
     propulsion.state === "observed" &&
     propulsion.value != null &&
-    propulsion.value.currentThrust.isPositive()
+    propulsion.value.currentThrust?.isPositive() === true
   );
 }

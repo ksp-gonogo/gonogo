@@ -42,6 +42,17 @@ import { widenTrendDomain } from "./trendDomain";
 
 const DESCENT_HISTORY_MAX = 60;
 
+/*
+ * A mode's craft, such as a design in the vehicle editor before anything is
+ * predicted, can report its mass with no thrust figure at all. That is not a
+ * craft with no thrust to give, so it is answered as not known.
+ */
+function thrustToGive(propulsion: {
+  readonly availableThrust?: { isPositive(): boolean } | null;
+}): boolean | undefined {
+  return propulsion.availableThrust?.isPositive();
+}
+
 /** The descent as the widget reads it: every topic, the burn solve on them, the delay clocks, and the predicted site. */
 export interface LandingModel {
   flight: TopicPayload<"vessel.flight"> | undefined;
@@ -93,8 +104,8 @@ export interface LandingModel {
   crash: TopicPayload<"crash.lastCrash"> | undefined;
   /** True while the engines are lit, from a reading of now. */
   burning: boolean;
-  /** Whether the craft has an engine to burn: it reports thrust available. */
-  engine: boolean;
+  /** Whether the craft has an engine to burn: it reports thrust available. `undefined` when its propulsion says nothing of the thrust it has to give. */
+  engine: boolean | undefined;
   descentHistory: number[];
   /** The scale the trend is drawn on: the widest the vertical speed has been, with zero in it. */
   descentDomain: [number, number] | null;
@@ -394,7 +405,7 @@ export function useLandingModel(): LandingModel {
     engine:
       propulsion === undefined
         ? flight === undefined
-        : propulsion.availableThrust.isPositive(),
+        : thrustToGive(propulsion),
     descentHistory,
     descentDomain,
     touchdownSpeed: heldSpeed,
