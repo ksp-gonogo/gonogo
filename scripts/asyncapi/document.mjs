@@ -928,6 +928,7 @@ const NAMESPACE_SUMMARIES = {
     "Antenna links, contacts and what the active vessel can be commanded to do",
   crash: "The most recent vessel crash",
   dv: "Delta-v per stage and in total for the active vessel",
+  editor: "The craft open in the vehicle editor and its parts",
   eva: "Kerbals outside a craft",
   flight: "Flight start, end and vessel changes",
   game: "Which expansions are installed",

@@ -41023,6 +41023,10 @@
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
       },
       {
+        "key": "sitrep-sdk . TOPIC_IDS",
+        "note": "Gains editor.craft, editor.parts, editor.physics and editor.launch, the craft open in the vehicle editor, its parts and flight-model figures, and the launch site it is bound for"
+      },
+      {
         "key": "sitrep-sdk ./registry ~ContributionRegistry#\"flight-plan.steps\"",
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },

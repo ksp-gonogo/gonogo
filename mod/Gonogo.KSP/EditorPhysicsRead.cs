@@ -1,0 +1,484 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+namespace Gonogo.KSP
+{
+    /// <summary>
+    /// Reads what a flight model needs of the craft on the editor floor and of the
+    /// launch site it is bound for, into the raw dictionaries
+    /// <c>EditorPhysicsViewProvider</c> maps. Main thread only.
+    /// </summary>
+    internal static class EditorPhysicsRead
+    {
+        /// <summary>The height steps the atmosphere table is read at, up to the body's air depth.</summary>
+        private const double AtmosphereStepMetres = 1000.0;
+
+        public static Dictionary<string, object?> Physics(ShipConstruct ship, Part root, int revision, string aerodynamics)
+        {
+            var inverseRoot = Quaternion.Inverse(root.transform.rotation);
+            var rows = new List<object?>();
+            foreach (var part in ship.parts)
+            {
+                if (part == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    rows.Add(PartRow(part, inverseRoot));
+                }
+                catch (Exception ex)
+                {
+                    GonogoLog.WarnLimited("editor.physics read failed on \"" + part.name + "\", skipping", ex);
+                    rows.Add(new Dictionary<string, object?> { ["id"] = Id(part) });
+                }
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["revision"] = revision,
+                ["rootPartId"] = Id(root),
+                ["aerodynamics"] = aerodynamics,
+                ["parts"] = rows,
+            };
+        }
+
+        public static Dictionary<string, object?>? Launch(string site)
+        {
+            var setup = PSystemSetup.Instance;
+            if (setup == null || string.IsNullOrEmpty(site))
+            {
+                return null;
+            }
+
+            CelestialBody? body;
+            double latitude, longitude, altitude;
+            var facility = setup.GetSpaceCenterFacility(site);
+            if (facility != null)
+            {
+                body = facility.hostBody;
+                if (!SpawnPoint(facility.spawnPoints, out latitude, out longitude, out altitude))
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                var launchSite = setup.GetLaunchSite(site);
+                if (launchSite == null)
+                {
+                    return null;
+                }
+
+                body = launchSite.Body;
+                if (!SpawnPoint(launchSite.spawnPoints, out latitude, out longitude, out altitude))
+                {
+                    return null;
+                }
+            }
+
+            if (body == null)
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["siteName"] = site,
+                ["latitude"] = latitude,
+                ["longitude"] = longitude,
+                ["altitude"] = altitude,
+                ["bodyName"] = body.bodyName,
+                ["atmosphere"] = body.atmosphere ? Atmosphere(body, latitude, longitude) : null,
+            };
+        }
+
+        private static bool SpawnPoint(Array? points, out double latitude, out double longitude, out double altitude)
+        {
+            latitude = longitude = altitude = 0.0;
+            if (points == null)
+            {
+                return false;
+            }
+
+            foreach (var item in points)
+            {
+                if (item is PSystemSetup.SpaceCenterFacility.SpawnPoint facilityPoint && Resolved(facilityPoint))
+                {
+                    latitude = facilityPoint.latitude;
+                    longitude = facilityPoint.longitude;
+                    altitude = facilityPoint.altitude;
+                    return true;
+                }
+
+                if (item is LaunchSite.SpawnPoint sitePoint && Resolved(sitePoint))
+                {
+                    latitude = sitePoint.latitude;
+                    longitude = sitePoint.longitude;
+                    altitude = sitePoint.altitude;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool Resolved(PSystemSetup.SpaceCenterFacility.SpawnPoint point)
+        {
+            if (!point.latlonaltSet)
+            {
+                point.SetSpawnPointLatLonAlt();
+            }
+
+            return point.latlonaltSet;
+        }
+
+        private static bool Resolved(LaunchSite.SpawnPoint point)
+        {
+            if (!point.latlonaltSet)
+            {
+                point.SetSpawnPointLatLonAlt();
+            }
+
+            return point.latlonaltSet;
+        }
+
+        /* The temperature is the base curve plus the offset the flight integrator adds for the site's latitude, the sun's place and the season, which the game computes from live scene transforms the editors do not keep. */
+        private static Dictionary<string, object?> Atmosphere(CelestialBody body, double latitude, double longitude)
+        {
+            var offset = TemperatureOffset(body, latitude, longitude);
+            var altitudes = new List<double>();
+            var pressures = new List<double>();
+            var temperatures = new List<double>();
+            for (var altitude = 0.0; ; altitude += AtmosphereStepMetres)
+            {
+                var at = Math.Min(altitude, body.atmosphereDepth);
+                altitudes.Add(at);
+                pressures.Add(body.GetPressure(at));
+                temperatures.Add(body.GetFullTemperature(at, offset));
+                if (at >= body.atmosphereDepth)
+                {
+                    break;
+                }
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["depth"] = body.atmosphereDepth,
+                ["molarMass"] = body.atmosphereMolarMass,
+                ["adiabaticIndex"] = body.atmosphereAdiabaticIndex,
+                ["altitude"] = altitudes.ToArray(),
+                ["pressure"] = pressures.ToArray(),
+                ["temperature"] = temperatures.ToArray(),
+            };
+        }
+
+        private static double TemperatureOffset(CelestialBody body, double latitude, double longitude)
+        {
+            try
+            {
+                var sun = Planetarium.fetch.Sun;
+                if (sun == null || sun == body)
+                {
+                    return 0.0;
+                }
+
+                var ut = Planetarium.GetUniversalTime();
+                /* The orbit's own relative positions are expressed in the scene's rotating frame, which the editors leave turning with the body; the inertial form is the one the body's rotation angle is measured against. */
+                var toBody = Vector3d.zero;
+                for (var walk = body; walk != null && walk.orbit != null; walk = walk.referenceBody)
+                {
+                    toBody += walk.orbit.getPositionFromTrueAnomaly(walk.orbit.TrueAnomalyAtUT(ut), false);
+                }
+
+                if (toBody.magnitude == 0.0)
+                {
+                    return 0.0;
+                }
+
+                var toSun = -toBody.normalized;
+                var rotation = (body.initialRotation + (360.0 * ut / body.rotationPeriod)) % 360.0;
+                var referencing = CelestialBody.GetBodyReferencing(body, sun);
+                var orbit = referencing.orbit;
+                double? fraction = null;
+                if (orbit.eccentricity != 0.0)
+                {
+                    fraction = (orbit.getRelativePositionAtUT(ut).magnitude - orbit.PeR) / (orbit.ApR - orbit.PeR);
+                }
+
+                var curves = new HeatingCurves
+                {
+                    LatitudeBias = x => body.latitudeTemperatureBiasCurve.Evaluate((float)x),
+                    LatitudeSunMultiplier = x => body.latitudeTemperatureSunMultCurve.Evaluate((float)x),
+                    AxialSunBias = x => body.axialTemperatureSunBiasCurve.Evaluate((float)x),
+                    AxialSunMultiplier = x => body.axialTemperatureSunMultCurve.Evaluate((float)x),
+                    EccentricityBias = x => body.eccentricityTemperatureBiasCurve.Evaluate((float)x),
+                };
+                var site = new SiteSun(latitude, longitude, rotation, body.rotationPeriod, toSun.x, toSun.y, toSun.z);
+                return AtmosphereHeating.Offset(site, orbit.TrueAnomalyAtUT(ut), fraction, curves);
+            }
+            catch (Exception)
+            {
+                return 0.0;
+            }
+        }
+
+        private static string Id(Part part) => part.persistentId.ToString(CultureInfo.InvariantCulture);
+
+        private static double[] Vec(Vector3 v) => new double[] { v.x, v.y, v.z };
+
+        private static Dictionary<string, object?> PartRow(Part part, Quaternion inverseRoot)
+        {
+            var turn = inverseRoot * part.transform.rotation;
+            var resources = new List<object?>();
+            foreach (PartResource resource in part.Resources)
+            {
+                if (resource != null && resource.info != null)
+                {
+                    resources.Add(new Dictionary<string, object?> { ["name"] = resource.resourceName, ["density"] = (double)resource.info.density });
+                }
+            }
+
+            var attachments = new List<object?>();
+            if (part.attachNodes != null)
+            {
+                foreach (var node in part.attachNodes)
+                {
+                    if (node != null && node.nodeType == AttachNode.NodeType.Stack && node.attachedPart != null)
+                    {
+                        attachments.Add(new Dictionary<string, object?>
+                        {
+                            ["partId"] = Id(node.attachedPart),
+                            ["direction"] = Vec(node.orientation.normalized),
+                        });
+                    }
+                }
+            }
+
+            var engines = new List<object?>();
+            foreach (var engine in part.Modules.GetModules<ModuleEngines>())
+            {
+                engines.Add(Engine(part, engine));
+            }
+
+            var drag = DragFigureOf(part);
+            return new Dictionary<string, object?>
+            {
+                ["id"] = Id(part),
+                ["rotation"] = new double[] { turn.x, turn.y, turn.z, turn.w },
+                ["crossfeed"] = part.fuelCrossFeed,
+                ["angularDrag"] = (double)part.angularDrag,
+                ["bodyLiftMultiplier"] = (double)part.bodyLiftMultiplier,
+                ["centreOfMassOffset"] = Vec(part.CoMOffset),
+                ["centreOfPressureOffset"] = Vec(part.CoPOffset),
+                ["centreOfLiftOffset"] = Vec(part.CoLOffset),
+                ["dragCube"] = drag.Cube is { } blend ? Cube(blend.Area, blend.Drag, blend.Depth) : null,
+                ["dragModel"] = drag.Model,
+                ["resources"] = resources,
+                ["stackAttachments"] = attachments,
+                ["engines"] = engines,
+                ["liftingSurface"] = LiftingSurface(part),
+                ["reactionWheel"] = ReactionWheel(part),
+                ["parachute"] = Parachute(part),
+                ["decoupler"] = part.Modules.GetModules<ModuleDecouplerBase>().Count > 0,
+                ["launchClamp"] = part.isLaunchClamp(),
+            };
+        }
+
+        /* The game fills DragCubes.Weighted* once a part is in flight, so in the editor the blend is made from the cube list the way the game makes it. A procedural part has no list: the game renders its cube, which is asked for here and left out if the editor cannot give it. */
+        private static DragFigure DragFigureOf(Part part)
+        {
+            var cubes = part.DragCubes;
+            if (cubes == null)
+            {
+                return new DragFigure("none", null);
+            }
+
+            var list = new List<WeightedCube>();
+            foreach (var cube in cubes.Cubes)
+            {
+                list.Add(new WeightedCube(cube.Weight, cube.Area, cube.Drag, cube.Depth));
+            }
+
+            return DragCubeBlend.Resolve(part.dragModel.ToString().ToLowerInvariant(), cubes.None, cubes.Procedural, list, () => RenderedCube(cubes));
+        }
+
+        private static BlendedCube? RenderedCube(DragCubeList cubes)
+        {
+            try
+            {
+                cubes.SetDragWeights();
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            var area = cubes.WeightedArea;
+            if (area == null || area.Length != 6 || cubes.WeightedDrag == null || cubes.WeightedDepth == null)
+            {
+                return null;
+            }
+
+            var any = false;
+            foreach (var value in area)
+            {
+                any |= value != 0f;
+            }
+
+            return any ? new BlendedCube(area, cubes.WeightedDrag, cubes.WeightedDepth) : (BlendedCube?)null;
+        }
+
+        private static Dictionary<string, object?>? Cube(float[]? area, float[]? drag, float[]? depth)
+        {
+            if (area == null || drag == null || depth == null || area.Length != 6 || drag.Length != 6 || depth.Length != 6)
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?> { ["area"] = Doubles(area), ["drag"] = Doubles(drag), ["depth"] = Doubles(depth) };
+        }
+
+        private static double[] Doubles(float[] values)
+        {
+            var result = new double[values.Length];
+            for (var i = 0; i < values.Length; i++)
+            {
+                result[i] = values[i];
+            }
+
+            return result;
+        }
+
+        /* The thrust acts at the mean of the engine's thrust transforms and pushes along the mean of their backward axes, both in the part's frame. */
+        private static Dictionary<string, object?> Engine(Part part, ModuleEngines engine)
+        {
+            var position = Vector3.zero;
+            var direction = Vector3.zero;
+            var count = 0;
+            foreach (var thrust in engine.thrustTransforms)
+            {
+                if (thrust == null)
+                {
+                    continue;
+                }
+
+                position += part.transform.InverseTransformPoint(thrust.position);
+                direction += part.transform.InverseTransformDirection(-thrust.forward);
+                count++;
+            }
+
+            if (count > 0)
+            {
+                position /= count;
+                direction = direction.normalized;
+            }
+
+            var curve = new List<object?>();
+            foreach (var key in engine.atmosphereCurve.Curve.keys)
+            {
+                curve.Add(new Dictionary<string, object?>
+                {
+                    ["time"] = (double)key.time,
+                    ["value"] = (double)key.value,
+                    ["inTangent"] = (double)key.inTangent,
+                    ["outTangent"] = (double)key.outTangent,
+                });
+            }
+
+            var propellants = new List<object?>();
+            foreach (var propellant in engine.propellants)
+            {
+                propellants.Add(new Dictionary<string, object?> { ["name"] = propellant.name, ["ratio"] = (double)propellant.ratio });
+            }
+
+            var gimbal = part.FindModuleImplementing<ModuleGimbal>();
+            return new Dictionary<string, object?>
+            {
+                ["maxThrust"] = (double)engine.maxThrust,
+                ["thrustPercentage"] = (double)engine.thrustPercentage,
+                ["throttleLocked"] = engine.throttleLocked,
+                ["propellants"] = propellants,
+                ["ispCurve"] = curve,
+                ["gimbalRange"] = gimbal != null ? (double)gimbal.gimbalRange : 0.0,
+                ["thrustPosition"] = Vec(position),
+                ["thrustDirection"] = Vec(direction),
+            };
+        }
+
+        /* The normal is the module's axis and sign applied to its base transform, which is the part's own unless the module names another, then turned into the part's frame. */
+        private static Dictionary<string, object?>? LiftingSurface(Part part)
+        {
+            var surface = part.FindModuleImplementing<ModuleLiftingSurface>();
+            if (surface == null)
+            {
+                return null;
+            }
+
+            var baseTransform = string.IsNullOrEmpty(surface.transformName)
+                ? part.partTransform
+                : part.FindModelTransform(surface.transformName) ?? part.partTransform;
+            Vector3 axis;
+            switch (surface.transformDir)
+            {
+                case ModuleLiftingSurface.TransformDir.Z:
+                    axis = baseTransform.forward;
+                    break;
+                case ModuleLiftingSurface.TransformDir.Y:
+                    axis = baseTransform.up;
+                    break;
+                default:
+                    axis = baseTransform.right;
+                    break;
+            }
+
+            var normal = part.transform.InverseTransformDirection(axis * surface.transformSign).normalized;
+            return new Dictionary<string, object?>
+            {
+                ["deflectionLiftCoeff"] = (double)surface.deflectionLiftCoeff,
+                ["normal"] = Vec(normal),
+                ["useInternalDragModel"] = surface.useInternalDragModel,
+                ["ctrlSurfaceRange"] = surface is ModuleControlSurface control ? (double)control.ctrlSurfaceRange : (double?)null,
+            };
+        }
+
+        private static Dictionary<string, object?>? ReactionWheel(Part part)
+        {
+            var wheel = part.FindModuleImplementing<ModuleReactionWheel>();
+            return wheel == null
+                ? null
+                : new Dictionary<string, object?>
+                {
+                    ["pitchTorque"] = (double)wheel.PitchTorque,
+                    ["yawTorque"] = (double)wheel.YawTorque,
+                    ["rollTorque"] = (double)wheel.RollTorque,
+                };
+        }
+
+        private static Dictionary<string, object?>? Parachute(Part part)
+        {
+            var chute = part.FindModuleImplementing<ModuleParachute>();
+            if (chute == null)
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["minAirPressureToOpen"] = (double)chute.minAirPressureToOpen,
+                ["deployAltitude"] = (double)chute.deployAltitude,
+                ["semiDeployed"] = NamedCube(part, "SEMIDEPLOYED"),
+                ["deployed"] = NamedCube(part, "DEPLOYED"),
+            };
+        }
+
+        private static Dictionary<string, object?>? NamedCube(Part part, string name)
+        {
+            var cube = part.DragCubes?.GetCube(name);
+            return cube == null ? null : Cube(cube.Area, cube.Drag, cube.Depth);
+        }
+    }
+}

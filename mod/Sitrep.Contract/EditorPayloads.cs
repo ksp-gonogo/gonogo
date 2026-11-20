@@ -1,0 +1,627 @@
+#if SITREP_CODEGEN
+using Reinforced.Typings.Attributes;
+#endif
+using System.Collections.Generic;
+
+namespace Sitrep.Contract;
+
+/// <summary>
+/// The craft open in the vehicle editor (the Vehicle Assembly Building or the
+/// Spaceplane Hangar): its name, masses, centre of mass, the game's own
+/// per-stage ΔV and the action groups its parts declare. A single object, or
+/// <c>null</c> when no editor is open. Useful for any widget that judges a craft
+/// before it is launched.
+///
+/// <para>This is the craft as the player has built it so far and not a vessel:
+/// it has no orbit, no position and no flight state, and nothing here is read
+/// from the active vessel. Its parts are on <c>editor.parts</c>.</para>
+///
+/// <para><b>Revision.</b> <see cref="Revision"/> moves once for each edit the
+/// player makes, however many events the game raises for it. Anything derived
+/// from the craft, such as a prediction, belongs with the revision it was
+/// derived from and is stale once the revision moves. The sample is not sent on every frame: it follows an edit, and the game's ΔV
+/// simulation finishing for that edit is a second sample with the same
+/// revision.</para>
+///
+/// <para>Held at the home command, like <c>spaceCenter.savedShips</c>: the editor
+/// is a screen of the game at the home command, so each command centre reads the
+/// craft after its own delay home, and a blackout of the active vessel never
+/// withholds it.</para>
+/// <internal>
+/// Produced by Gonogo.KSP.EditorUplink from the editor's ShipConstruct, sampled
+/// on the main thread behind the editor's own modified events and published
+/// through Sitrep.Host.EditorViewProvider. The ΔV columns are the stock
+/// simulation's, the same ones the in-game ΔV app shows, so nothing here
+/// re-derives the rocket equation.
+/// </internal>
+/// </summary>
+/// <category>Editor</category>
+/// <categoryDescription>
+/// The craft open in the vehicle editor, before it is a vessel: its masses, ΔV
+/// and action groups, and its parts one at a time. Read here for anything that
+/// judges or draws a craft that is still being built.
+/// </categoryDescription>
+[SitrepContract]
+[SitrepTopic("editor.craft", DisplayName = "Editor craft")]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorCraft
+{
+    /// <summary>
+    /// Counts the edits the editor has reported since the game started, so it
+    /// never repeats and never goes down, including across leaving and
+    /// re-entering the editor. A sample whose revision equals the last one's
+    /// describes the same edit.
+    /// </summary>
+    [SitrepUnit(Units.Count)]
+    public int Revision { get; set; }
+
+    /// <summary>The editor the craft is open in.</summary>
+    [SitrepUnit(Units.Enumeration)]
+    public KspEditorFacility Facility { get; set; }
+
+    /// <summary>The craft's name as the editor shows it. Empty for a craft that has not been named.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Name { get; set; } = "";
+
+    /// <summary>The craft's total mass with every resource as stocked (tonnes).</summary>
+    [SitrepUnit(Units.Tonnes)]
+    public double Mass { get; set; }
+
+    /// <summary>The craft's mass with every resource empty (tonnes).</summary>
+    [SitrepUnit(Units.Tonnes)]
+    public double DryMass { get; set; }
+
+    /// <summary>
+    /// The centre of mass with every resource as stocked (metres), in the same
+    /// frame as the position of each part on <c>editor.parts</c>. <c>null</c>
+    /// when the craft has no mass.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.VesselLocal)]
+    public Vec3? CentreOfMass { get; set; }
+
+    /// <summary>
+    /// Whether the game's ΔV simulation has finished for this edit. <c>false</c>
+    /// means <see cref="Stages"/> and <see cref="DeltaV"/> are not known yet, and
+    /// does not mean the craft has no ΔV.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool DvReady { get; set; }
+
+    /// <summary>
+    /// The body the sea-level and current columns of <see cref="Stages"/> were
+    /// computed for: the one chosen in the game's ΔV app, which is not always
+    /// the home body. <c>null</c> when the game names none.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? DvBody { get; set; }
+
+    /// <summary>The altitude above <see cref="DvBody"/> the current column was computed for (metres). <c>null</c> when the game gives none.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? DvAltitude { get; set; }
+
+    /// <summary>
+    /// The game's ΔV for each stage that produces any, in the row shape of
+    /// <c>dv.stages</c>. Empty while <see cref="DvReady"/> is <c>false</c>.
+    /// </summary>
+    public List<StageDeltaVEntry> Stages { get; set; } = new();
+
+    /// <summary>
+    /// The whole-craft ΔV rollup, in the shape of <c>dv.summary</c>.
+    /// <c>null</c> while <see cref="DvReady"/> is <c>false</c>.
+    /// </summary>
+    public StageDeltaVSummary? DeltaV { get; set; }
+
+    /// <summary>
+    /// The action groups the parts declare, one entry per group with at least
+    /// one action bound to it, ordered by <see cref="EditorActionGroup.Mask"/>.
+    /// The same bindings ride each part's <c>actionBindings</c> on
+    /// <c>editor.parts</c>; this is the view from the group. Empty when no
+    /// action is bound.
+    /// </summary>
+    public List<EditorActionGroup> ActionGroups { get; set; } = new();
+}
+
+/// <summary>
+/// One action group on the editor craft and the part actions that fire with
+/// it, in <see cref="EditorCraft.ActionGroups"/>. Useful for showing the
+/// operator what a group does before the craft flies.
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorActionGroup
+{
+    /// <summary>The <c>KSPActionGroup</c> member name (<c>"Custom01"</c>, <c>"Gear"</c>, <c>"Stage"</c> and so on).</summary>
+    [SitrepUnit(Units.Text)]
+    public string Group { get; set; } = "";
+
+    /// <summary>The group's bit in <c>BaseAction.actionGroup</c>'s mask; <see cref="KspActionGroup"/> names the bits.</summary>
+    [SitrepUnit(Units.Enumeration)]
+    public int Mask { get; set; }
+
+    /// <summary>Every part action bound to this group, in part order. Never empty.</summary>
+    public List<EditorGroupAction> Actions { get; set; } = new();
+}
+
+/// <summary>One part action bound to an <see cref="EditorActionGroup"/>.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorGroupAction
+{
+    /// <summary>The part's <c>Id</c> on <c>editor.parts</c> at the same revision.</summary>
+    [SitrepUnit(Units.Id)]
+    public string PartId { get; set; } = "";
+
+    /// <summary>The action's label in the part's menu (<c>BaseAction.guiName</c>).</summary>
+    [SitrepUnit(Units.Text)]
+    public string Action { get; set; } = "";
+}
+
+/// <summary>
+/// The parts of the craft open in the vehicle editor, one row per part, in the
+/// row shape of <c>vessel.parts</c> so that anything which draws or counts the
+/// parts of a flying vessel reads these the same way. A single object, or
+/// <c>null</c> when no editor is open.
+///
+/// <para>Where a row field means something different on the editor floor it is
+/// stated here: a part's <see cref="VesselPart.Id"/> is its persistent id
+/// (an editor part has no flight id until it is launched), and it is valid
+/// within one <see cref="Revision"/> only, since the game gives every part a new
+/// id when an edit is undone or redone. Temperatures are <c>null</c> and no
+/// resource carries a flow, because nothing runs in the editor. Resource
+/// amounts are what the part is stocked with.</para>
+///
+/// <para>Held at the home command, for the reason given on <c>editor.craft</c>.</para>
+/// <internal>
+/// Rows are Gonogo.KSP.KspHost.BuildTopologyPart's, with the identity and frame
+/// keys replaced (see Gonogo.KSP.EditorFloor), then mapped by
+/// Sitrep.Host.VesselPartsViewProvider like every other part tree.
+/// </internal>
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+[SitrepTopic("editor.parts", DisplayName = "Editor parts")]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorParts
+{
+    /// <summary>The <see cref="EditorCraft.Revision"/> these parts belong to, so the two topics can be joined without relying on which arrived first.</summary>
+    [SitrepUnit(Units.Count)]
+    public int Revision { get; set; }
+
+    /// <summary>Every part on the craft, root first, in the editor's part-list order. Never <c>null</c>.</summary>
+    public List<VesselPart> Parts { get; set; } = new();
+}
+
+/// <summary>
+/// What a flight model needs of each part of the craft open in the vehicle
+/// editor and is not already on <c>editor.parts</c>: how each part is turned,
+/// its drag cube and centres, its attach nodes, and the figures of its engines,
+/// lifting surfaces, reaction wheels, decouplers, launch clamps and parachutes.
+/// A single object, or <c>null</c> when no editor is open. Useful for simulating
+/// the craft's flight before it is launched.
+///
+/// <para>Keyed by <see cref="Revision"/>, the revision of <c>editor.craft</c>
+/// and <c>editor.parts</c> it was read at, and each row's <see cref="EditorPartPhysics.Id"/>
+/// is the part's <c>Id</c> on <c>editor.parts</c> at that revision.</para>
+///
+/// <para>Held at the home command, for the reason given on <c>editor.craft</c>.</para>
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+[SitrepTopic("editor.physics", DisplayName = "Editor physics")]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorPhysics
+{
+    /// <summary>The <see cref="EditorCraft.Revision"/> these figures belong to.</summary>
+    [SitrepUnit(Units.Count)]
+    public int Revision { get; set; }
+
+    /// <summary>The <c>Id</c> of the craft's root part, the part every other is positioned against.</summary>
+    [SitrepUnit(Units.Id)]
+    public string RootPartId { get; set; } = "";
+
+    /// <summary>
+    /// The aerodynamics the game flies the craft with: <c>"stock"</c>, or
+    /// the id of the mod's model when a mod replaces the game's own.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string Aerodynamics { get; set; } = "stock";
+
+    /// <summary>One row per part of <c>editor.parts</c>, in the same order.</summary>
+    public List<EditorPartPhysics> Parts { get; set; } = new();
+}
+
+/// <summary>
+/// One part's figures for a flight model, in <see cref="EditorPhysics.Parts"/>.
+/// Vectors marked as in the part's frame are in the part's own axes; the part's
+/// place in the craft is its <c>position</c> on <c>editor.parts</c> and its
+/// <see cref="Rotation"/>.
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorPartPhysics
+{
+    /// <summary>The part's <c>Id</c> on <c>editor.parts</c>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Id { get; set; } = "";
+
+    /// <summary>The turn of the part's own axes against the craft's frame, as a unit quaternion <c>x, y, z, w</c>.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public List<double> Rotation { get; set; } = new();
+
+    /// <summary>Whether fuel flows across the part. <c>false</c> for a part such as a decoupler that blocks it.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool Crossfeed { get; set; }
+
+    /// <summary>The part's <c>angularDrag</c>.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double AngularDrag { get; set; }
+
+    /// <summary>The part's <c>bodyLiftMultiplier</c>.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double BodyLiftMultiplier { get; set; }
+
+    /// <summary>The part's centre of mass, as an offset from its origin (metres, in the part's frame).</summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 CentreOfMassOffset { get; set; } = new();
+
+    /// <summary>The part's centre of pressure, as an offset from its origin (metres, in the part's frame).</summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 CentreOfPressureOffset { get; set; } = new();
+
+    /// <summary>The part's centre of lift, as an offset from its origin (metres, in the part's frame).</summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 CentreOfLiftOffset { get; set; } = new();
+
+    /// <summary>
+    /// The part's drag cube as the game weights it for the part as it stands.
+    /// <c>null</c> unless <see cref="DragModel"/> is <c>"cube"</c>.
+    /// </summary>
+    public EditorDragCube? DragCube { get; set; }
+
+    /// <summary>
+    /// Where the part's drag comes from, and why <see cref="DragCube"/> is absent
+    /// when it is. <c>"cube"</c>: the weighted cube is on <see cref="DragCube"/>.
+    /// <c>"none"</c>: the game gives the part no drag of its own (a strut, a fin
+    /// whose drag is its lifting surface). <c>"procedural"</c>: the game renders
+    /// the part's cube while it flies, and has none to give in the editor.
+    /// <c>"unweighted"</c>: the part has cubes but none carries weight.
+    /// <c>"conic"</c>, <c>"cylindrical"</c> or <c>"spherical"</c>: the game
+    /// computes the drag from that shape and the part has no cube.
+    /// </summary>
+    public string DragModel { get; set; } = "none";
+
+    /// <summary>
+    /// Each resource the part carries, with its density. The amounts are on
+    /// <c>editor.parts</c>.
+    /// </summary>
+    public List<EditorResourceDensity> Resources { get; set; } = new();
+
+    /// <summary>The parts attached at this part's stack nodes. Empty when none is.</summary>
+    public List<EditorStackAttachment> StackAttachments { get; set; } = new();
+
+    /// <summary>The part's engines, one per engine module. Empty for a part with none.</summary>
+    public List<EditorEngine> Engines { get; set; } = new();
+
+    /// <summary>The part's lifting surface, or <c>null</c> when it has none.</summary>
+    public EditorLiftingSurface? LiftingSurface { get; set; }
+
+    /// <summary>The part's reaction wheel, or <c>null</c> when it has none.</summary>
+    public EditorReactionWheel? ReactionWheel { get; set; }
+
+    /// <summary>The part's parachute, or <c>null</c> when it has none.</summary>
+    public EditorParachute? Parachute { get; set; }
+
+    /// <summary>Whether the part separates the craft when its stage fires.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool Decoupler { get; set; }
+
+    /// <summary>Whether the part holds the craft on the pad until its stage fires.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool LaunchClamp { get; set; }
+}
+
+/// <summary>A drag cube: the figures of its six faces in the game's order, +X, -X, +Y, -Y, +Z, -Z.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorDragCube
+{
+    /// <summary>The area of each face (m²). Always six.</summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public List<double> Area { get; set; } = new();
+
+    /// <summary>The drag coefficient of each face. Always six.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public List<double> Drag { get; set; } = new();
+
+    /// <summary>The depth of each face (metres). Always six.</summary>
+    [SitrepUnit(Units.Metres)]
+    public List<double> Depth { get; set; } = new();
+}
+
+/// <summary>One resource a part carries and how heavy a unit of it is.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorResourceDensity
+{
+    /// <summary>The resource name, as on the part's <c>resources</c> on <c>editor.parts</c>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Name { get; set; } = "";
+
+    /// <summary>The mass of one unit of the resource (tonnes).</summary>
+    [SitrepUnit(Units.Tonnes)]
+    public double Density { get; set; }
+}
+
+/// <summary>A part attached at one of another part's stack nodes.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorStackAttachment
+{
+    /// <summary>The attached part's <c>Id</c>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string PartId { get; set; } = "";
+
+    /// <summary>The node's outward direction, as a unit vector in the part's frame.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 Direction { get; set; } = new();
+}
+
+/// <summary>One engine module of a part.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorEngine
+{
+    /// <summary>Thrust in vacuum at full throttle and a full limiter (kN).</summary>
+    [SitrepUnit(Units.Kilonewtons)]
+    public double MaxThrust { get; set; }
+
+    /// <summary>The thrust limiter, 0 to 100.</summary>
+    [SitrepUnit(Units.Percent)]
+    public double ThrustPercentage { get; set; }
+
+    /// <summary>Whether the throttle cannot move it, as for a solid booster.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool ThrottleLocked { get; set; }
+
+    /// <summary>The propellants it burns and their ratios.</summary>
+    public List<EditorPropellant> Propellants { get; set; } = new();
+
+    /// <summary>Specific impulse against air pressure: the keys of the game's curve, with the tangents it interpolates by.</summary>
+    public List<EditorCurveKey> IspCurve { get; set; } = new();
+
+    /// <summary>How far the gimbal turns the thrust each way (degrees). Zero for a fixed engine.</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double GimbalRange { get; set; }
+
+    /// <summary>Where the thrust acts, the mean of the engine's thrust transforms (metres, in the part's frame).</summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 ThrustPosition { get; set; } = new();
+
+    /// <summary>The way the thrust pushes the craft, as a unit vector in the part's frame.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 ThrustDirection { get; set; } = new();
+}
+
+/// <summary>One propellant an engine burns.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorPropellant
+{
+    /// <summary>The resource name.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Name { get; set; } = "";
+
+    /// <summary>The share of the mixture this propellant makes.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double Ratio { get; set; }
+}
+
+/// <summary>One key of a game curve: the value at a point and the tangents to either side.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorCurveKey
+{
+    /// <summary>The point on the curve's axis. For specific impulse, air pressure in atmospheres.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double Time { get; set; }
+
+    /// <summary>The curve's value at the point. For specific impulse, seconds.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double Value { get; set; }
+
+    /// <summary>The slope arriving at the point.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double InTangent { get; set; }
+
+    /// <summary>The slope leaving the point.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double OutTangent { get; set; }
+}
+
+/// <summary>A part's lifting surface, a wing or a control surface.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorLiftingSurface
+{
+    /// <summary>The lift coefficient the game gives the surface (<c>deflectionLiftCoeff</c>).</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double DeflectionLiftCoeff { get; set; }
+
+    /// <summary>The surface's normal, as a unit vector in the part's frame, with the module's axis and sign applied.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 Normal { get; set; } = new();
+
+    /// <summary>Whether the surface makes its own drag in place of a drag cube.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool UseInternalDragModel { get; set; }
+
+    /// <summary>How far a control surface deflects under control (degrees). <c>null</c> for a fixed surface.</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? CtrlSurfaceRange { get; set; }
+}
+
+/// <summary>A part's reaction wheel and the torque it gives about each axis.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorReactionWheel
+{
+    /// <summary>Pitch torque, the game's <c>PitchTorque</c>. The contract has no torque unit, so the figure is in the kN·m the game states it in.</summary>
+    [SitrepUnit(Units.Kilonewtons)]
+    public double PitchTorque { get; set; }
+
+    /// <summary>Yaw torque, in the same unit as <see cref="PitchTorque"/>.</summary>
+    [SitrepUnit(Units.Kilonewtons)]
+    public double YawTorque { get; set; }
+
+    /// <summary>Roll torque, in the same unit as <see cref="PitchTorque"/>.</summary>
+    [SitrepUnit(Units.Kilonewtons)]
+    public double RollTorque { get; set; }
+}
+
+/// <summary>A part's parachute.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorParachute
+{
+    /// <summary>The lowest air pressure the canopy opens in (atmospheres).</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double MinAirPressureToOpen { get; set; }
+
+    /// <summary>The height above the ground the canopy opens fully at (metres).</summary>
+    [SitrepUnit(Units.Metres)]
+    public double DeployAltitude { get; set; }
+
+    /// <summary>The part's drag cube with the canopy semi-deployed. <c>null</c> when the part has none.</summary>
+    public EditorDragCube? SemiDeployed { get; set; }
+
+    /// <summary>The part's drag cube with the canopy fully deployed. <c>null</c> when the part has none.</summary>
+    public EditorDragCube? Deployed { get; set; }
+}
+
+/// <summary>
+/// The body the craft in the vehicle editor launches from and the site it
+/// launches at: the body's size, gravity and spin, the air above the site, and
+/// where the craft stands on the pad. A single object, or <c>null</c> when no
+/// editor is open.
+///
+/// <para>Separate from <c>editor.physics</c> because it does not follow edits:
+/// it changes when the launch site is changed, and the temperatures are as the
+/// game gives them at the time they were read, so the table is read again each
+/// time the site changes.</para>
+///
+/// <para>Held at the home command, for the reason given on <c>editor.craft</c>.</para>
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+[SitrepTopic("editor.launch", DisplayName = "Editor launch site")]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorLaunch
+{
+    /// <summary>The launch site's name as the game keys it.</summary>
+    [SitrepUnit(Units.Text)]
+    public string SiteName { get; set; } = "";
+
+    /// <summary>The site's latitude on <see cref="BodyName"/> (degrees).</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double Latitude { get; set; }
+
+    /// <summary>The site's longitude on <see cref="BodyName"/> (degrees).</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double Longitude { get; set; }
+
+    /// <summary>The height of the site's pad above the body's datum (metres).</summary>
+    [SitrepUnit(Units.Metres)]
+    public double Altitude { get; set; }
+
+    /// <summary>The body the site is on.</summary>
+    [SitrepUnit(Units.Text)]
+    public string BodyName { get; set; } = "";
+
+    /// <summary>The body's air, or <c>null</c> for a body with none.</summary>
+    public EditorAtmosphere? Atmosphere { get; set; }
+}
+
+/// <summary>The air over a launch site, in <see cref="EditorLaunch.Atmosphere"/>.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorAtmosphere
+{
+    /// <summary>The height the air ends at (metres).</summary>
+    [SitrepUnit(Units.Metres)]
+    public double Depth { get; set; }
+
+    /// <summary>The air's molar mass (kg/mol).</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double MolarMass { get; set; }
+
+    /// <summary>The air's adiabatic index.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double AdiabaticIndex { get; set; }
+
+    /// <summary>The altitudes the pressure and temperature rows are read at, lowest first (metres above the body's datum).</summary>
+    [SitrepUnit(Units.Metres)]
+    public List<double> Altitude { get; set; } = new();
+
+    /// <summary>The air pressure at each altitude (kPa).</summary>
+    [SitrepUnit(Units.Kilopascals)]
+    public List<double> Pressure { get; set; } = new();
+
+    /// <summary>The air temperature at each altitude over the site as it is now (kelvin).</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public List<double> Temperature { get; set; } = new();
+}

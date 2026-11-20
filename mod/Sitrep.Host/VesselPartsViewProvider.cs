@@ -121,7 +121,7 @@ namespace Sitrep.Host
                 ? ToWire(new CraftFileParts { Parts = tracked.Parts })
                 : ToWire(new CraftFileParts { Failure = string.IsNullOrEmpty(failure) ? "the file has no parts" : failure });
 
-        private static VesselPart MapPart(IDictionary<string, object?> raw)
+        internal static VesselPart MapPart(IDictionary<string, object?> raw)
         {
             return new VesselPart
             {
@@ -351,7 +351,7 @@ namespace Sitrep.Host
             ["failure"] = parts.Failure,
         };
 
-        private static Dictionary<string, object?> ToWire(VesselPart part) => new Dictionary<string, object?>
+        internal static Dictionary<string, object?> ToWire(VesselPart part) => new Dictionary<string, object?>
         {
             ["id"] = part.Id,
             ["parentId"] = part.ParentId,
@@ -436,7 +436,7 @@ namespace Sitrep.Host
             ["rings"] = new List<double>(fairing.Rings),
         };
 
-        private static Dictionary<string, object?> ToWire(Vec3 v) => new Dictionary<string, object?>
+        internal static Dictionary<string, object?> ToWire(Vec3 v) => new Dictionary<string, object?>
         {
             ["x"] = v.X,
             ["y"] = v.Y,

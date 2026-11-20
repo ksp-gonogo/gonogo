@@ -40,6 +40,11 @@ echo "::endgroup::"
 if [ "$status" -ne 0 ]; then
   echo "::error::Gonogo.KSP failed to compile against $KSP_MANAGED"
   echo "This is the mod that ships in GameData. Nothing else in CI compiles it."
+  # The compiler binds method bodies only once every type in the project resolves, so a reference set missing an assembly stops at the unresolved types and never reports the body errors behind them.
+  if grep -qE "CS1069|MSB3245" "$log"; then
+    echo "::error::The reference set is missing assemblies, so this error list is not the whole list: errors inside method bodies are not reported until it is complete."
+    echo "Point KSP_MANAGED at a full KSP_Data/Managed folder to see them."
+  fi
   exit 1
 fi
 

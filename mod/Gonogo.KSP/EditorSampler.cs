@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using Sitrep.Host;
+
+namespace Gonogo.KSP
+{
+    /// <summary>
+    /// What the craft open in the editor looks like to the sampler: the game
+    /// behind it is <c>EditorFloor</c>, and a test supplies a fake.
+    /// </summary>
+    internal interface IEditorFloor
+    {
+        /// <summary>Whether an editor is open with a craft on its floor.</summary>
+        bool IsOpen { get; }
+
+        /// <summary>Changes when the editor is another scene than it was, which a craft read in the earlier one does not survive.</summary>
+        int Session { get; }
+
+        /// <summary>Real time in seconds, which does not stop with the game's clock.</summary>
+        double Clock { get; }
+
+        /// <summary>Whether the operator is holding a part, picked from the list or lifted off the craft.</summary>
+        bool PartHeld { get; }
+
+        /// <summary>Whether the game's ΔV simulation has finished for the craft as it stands.</summary>
+        bool DvReady { get; }
+
+        /// <summary>True once after the craft object or its root part was replaced.</summary>
+        bool TakeCraftReplaced();
+
+        /// <summary>The name of the launch site the editor has selected.</summary>
+        string LaunchSite { get; }
+
+        /// <summary>Reads the craft, its parts and its physics into the raw dictionaries the editor providers map.</summary>
+        EditorRead Read(int revision, bool dvReady);
+
+        /// <summary>Reads the selected launch site and the body it is on, or null when the game gives none.</summary>
+        IDictionary<string, object?>? ReadLaunch();
+    }
+
+    /// <summary>One read of the editor floor.</summary>
+    internal sealed class EditorRead
+    {
+        public IDictionary<string, object?> Craft = new Dictionary<string, object?>();
+        public IDictionary<string, object?> Parts = new Dictionary<string, object?>();
+        public IDictionary<string, object?> Physics = new Dictionary<string, object?>();
+    }
+
+    /// <summary>
+    /// What the main thread hands to the publishing thread. With
+    /// <see cref="Open"/> false the editor was left and every topic is withdrawn.
+    /// Otherwise the craft, parts and physics are present when the craft was read
+    /// and the launch is present when the site was read.
+    /// </summary>
+    internal sealed class EditorSample
+    {
+        public double Ut;
+        public bool Open;
+        public IDictionary<string, object?>? Craft;
+        public IDictionary<string, object?>? Parts;
+        public IDictionary<string, object?>? Physics;
+        public IDictionary<string, object?>? Launch;
+
+        /// <summary>When set, only these topics are published from this sample, because the rest have no one new to tell.</summary>
+        public ISet<string>? Only;
+
+        public bool Wants(string topic) => Only == null || Only.Contains(topic);
+    }
+
+    /// <summary>
+    /// Decides on each main-thread tick whether the craft on the editor floor is
+    /// read, so the craft is read after an edit and not every frame, and says when
+    /// it has gone. Edit events are reported through <see cref="EditEvent"/>.
+    /// </summary>
+    internal sealed class EditorSampler
+    {
+        private readonly IEditorFloor _floor;
+        private readonly EditorRevision _revision = new EditorRevision();
+        private readonly Action<string> _log;
+        private readonly HashSet<string> _told = new HashSet<string>();
+        private bool _wasOpen;
+        private bool _everOpen;
+        private int _session;
+        private bool _builtDvReady;
+        private string? _builtSite;
+        private EditorSample? _held;
+        private IDictionary<string, object?>? _heldLaunch;
+
+        public EditorSampler(IEditorFloor floor, Action<string>? log = null)
+        {
+            _floor = floor;
+            _log = log ?? (_ => { });
+        }
+
+        /// <summary>The revision last published.</summary>
+        public int Revision => _revision.Revision;
+
+        /// <summary>The game reported an edit.</summary>
+        public void EditEvent() => _revision.EditEvent(_floor.Clock);
+
+        /// <summary>
+        /// MAIN-THREAD: a sample to publish, or null when nothing is due. The
+        /// sample with no craft is returned once, on the tick the editor is left.
+        /// </summary>
+        public EditorSample? Capture(double ut, Func<string, bool>? isSubscribed = null)
+        {
+            var now = _floor.Clock;
+            ForgetUnsubscribed(isSubscribed);
+            if (!_floor.IsOpen)
+            {
+                if (!_wasOpen)
+                {
+                    return _everOpen ? Withdrawal(ut, isSubscribed) : null;
+                }
+
+                return Leave(ut, isSubscribed);
+            }
+
+            /* A craft read in another editor scene is withdrawn before anything is read in this one, since a subscriber is given the last craft told until a new one replaces it. */
+            if (_wasOpen && _floor.Session != _session)
+            {
+                return Leave(ut, isSubscribed);
+            }
+
+            _session = _floor.Session;
+            _everOpen = true;
+            if (!_wasOpen)
+            {
+                _wasOpen = true;
+                _revision.Entered(now);
+            }
+
+            if (_floor.TakeCraftReplaced())
+            {
+                _revision.CraftReplaced(now);
+            }
+
+            var dvReady = _floor.DvReady;
+            var site = _floor.LaunchSite;
+            var siteChanged = site != _builtSite;
+            if (!_revision.ShouldBuild(now, dvReady != _builtDvReady, _floor.PartHeld))
+            {
+                return Told(siteChanged ? LaunchOnly(ut, site) : null, isSubscribed) ?? Retell(ut, isSubscribed) ?? (_held == null ? Withdrawal(ut, isSubscribed) : null);
+            }
+
+            EditorRead read;
+            try
+            {
+                read = _floor.Read(_revision.Pending, dvReady);
+            }
+            catch (Exception ex)
+            {
+                _log("reading the craft in the editor failed: " + ex);
+                _revision.Failed(now);
+                return null;
+            }
+
+            _revision.Built();
+            _builtDvReady = dvReady;
+            var sample = new EditorSample { Ut = ut, Open = true, Craft = read.Craft, Parts = read.Parts, Physics = read.Physics };
+            if (siteChanged)
+            {
+                sample.Launch = ReadLaunch(site);
+                _heldLaunch = sample.Launch ?? _heldLaunch;
+            }
+
+            _held = sample;
+            return Told(sample, isSubscribed);
+        }
+
+        private EditorSample? Leave(double ut, Func<string, bool>? isSubscribed)
+        {
+            _wasOpen = false;
+            _builtSite = null;
+            _held = null;
+            _heldLaunch = null;
+            _told.Clear();
+            return Told(new EditorSample { Ut = ut }, isSubscribed);
+        }
+
+        private static readonly string[] AllTopics =
+        {
+            EditorViewProvider.CraftTopic,
+            EditorViewProvider.PartsTopic,
+            EditorPhysicsViewProvider.PhysicsTopic,
+            EditorPhysicsViewProvider.LaunchTopic,
+        };
+
+        /* The host drops a publish to a topic nobody subscribes to, so a client that subscribes after the craft was read is told what is held on the first tick it is seen subscribed. */
+        private void ForgetUnsubscribed(Func<string, bool>? isSubscribed)
+        {
+            if (isSubscribed == null)
+            {
+                return;
+            }
+
+            foreach (var topic in AllTopics)
+            {
+                if (!isSubscribed(topic))
+                {
+                    _told.Remove(topic);
+                }
+            }
+        }
+
+        private List<string> Untold(Func<string, bool>? isSubscribed)
+        {
+            var untold = new List<string>();
+            if (isSubscribed == null)
+            {
+                return untold;
+            }
+
+            foreach (var topic in AllTopics)
+            {
+                if (isSubscribed(topic) && !_told.Contains(topic))
+                {
+                    untold.Add(topic);
+                }
+            }
+
+            return untold;
+        }
+
+        private EditorSample? Told(EditorSample? sample, Func<string, bool>? isSubscribed)
+        {
+            if (sample == null || isSubscribed == null)
+            {
+                return sample;
+            }
+
+            foreach (var topic in AllTopics)
+            {
+                if (isSubscribed(topic) && sample.Wants(topic) && Carries(sample, topic))
+                {
+                    _told.Add(topic);
+                }
+            }
+
+            return sample;
+        }
+
+        /* A withdrawal carries neither craft nor launch, and tells the topic it holds nothing. */
+        private static bool Carries(EditorSample sample, string topic) =>
+            !sample.Open
+            || (topic == EditorPhysicsViewProvider.LaunchTopic ? sample.Launch != null : sample.Craft != null);
+
+        /// <summary>The held craft and launch site for the subscribed topics that have not been given them, or null when every subscriber is up to date.</summary>
+        private EditorSample? Retell(double ut, Func<string, bool>? isSubscribed)
+        {
+            var only = new HashSet<string>();
+            foreach (var topic in Untold(isSubscribed))
+            {
+                var held = topic == EditorPhysicsViewProvider.LaunchTopic ? _heldLaunch != null : _held != null;
+                if (held)
+                {
+                    only.Add(topic);
+                }
+            }
+
+            if (only.Count == 0)
+            {
+                return null;
+            }
+
+            return Told(
+                new EditorSample
+                {
+                    Ut = ut,
+                    Open = true,
+                    Craft = _held?.Craft,
+                    Parts = _held?.Parts,
+                    Physics = _held?.Physics,
+                    Launch = _heldLaunch,
+                    Only = only,
+                },
+                isSubscribed);
+        }
+
+        private EditorSample? Withdrawal(double ut, Func<string, bool>? isSubscribed)
+        {
+            var untold = Untold(isSubscribed);
+            if (untold.Count == 0)
+            {
+                return null;
+            }
+
+            return Told(new EditorSample { Ut = ut, Only = new HashSet<string>(untold) }, isSubscribed);
+        }
+
+        /* The site is read again when it changes and not with every edit: the table does not depend on the craft. */
+        private EditorSample? LaunchOnly(double ut, string site)
+        {
+            var launch = ReadLaunch(site);
+            _heldLaunch = launch ?? _heldLaunch;
+            return launch == null ? null : new EditorSample { Ut = ut, Open = true, Launch = launch };
+        }
+
+        private IDictionary<string, object?>? ReadLaunch(string site)
+        {
+            try
+            {
+                var launch = _floor.ReadLaunch();
+                _builtSite = site;
+                return launch;
+            }
+            catch (Exception ex)
+            {
+                _log("reading the launch site in the editor failed: " + ex);
+                _builtSite = site;
+                return null;
+            }
+        }
+    }
+}

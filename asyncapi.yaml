@@ -1,9 +1,9 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.2.0
+  version: 52.3.0
   description: |-
-    The WebSocket API of the Gonogo mod: 99 telemetry channels a client
+    The WebSocket API of the Gonogo mod: 103 telemetry channels a client
     subscribes to and 89 commands it sends, each with its payload and what it
     means, all over one socket.
 
@@ -167,6 +167,8 @@ info:
       description: The most recent vessel crash
     - name: dv
       description: Delta-v per stage and in total for the active vessel
+    - name: editor
+      description: The craft open in the vehicle editor and its parts
     - name: eva
       description: Kerbals outside a craft
     - name: flight
@@ -1428,6 +1430,128 @@ channels:
     messages:
       streamData:
         $ref: "#/components/messages/streamData.dv.summary"
+      event:
+        $ref: "#/components/messages/event"
+  editor.craft:
+    address: editor.craft
+    title: Editor craft
+    description: |-
+      The craft open in the vehicle editor (the Vehicle Assembly Building or the
+      Spaceplane Hangar): its name, masses, centre of mass, the game's own
+      per-stage ΔV and the action groups its parts declare. A single object, or
+      `null` when no editor is open. Useful for any widget that judges a craft
+      before it is launched.
+
+      This is the craft as the player has built it so far and not a vessel: it has
+      no orbit, no position and no flight state, and nothing here is read from the
+      active vessel. Its parts are on `editor.parts`.
+
+      **Revision.** `EditorCraft.revision` moves once for each edit the player
+      makes, however many events the game raises for it. Anything derived from the
+      craft, such as a prediction, belongs with the revision it was derived from
+      and is stale once the revision moves. The sample is not sent on every frame:
+      it follows an edit, and the game's ΔV simulation finishing for that edit is
+      a second sample with the same revision.
+
+      Held at the home command, like `spaceCenter.savedShips`: the editor is a
+      screen of the game at the home command, so each command centre reads the
+      craft after its own delay home, and a blackout of the active vessel never
+      withholds it.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delivery: lossy-latest
+    x-sitrep-delay-role: delayed
+    x-sitrep-sample-kind: discrete
+    x-sitrep-keyframe-interval-ut: 30
+    x-sitrep-held-at-home: true
+    messages:
+      streamData:
+        $ref: "#/components/messages/streamData.editor.craft"
+      event:
+        $ref: "#/components/messages/event"
+  editor.launch:
+    address: editor.launch
+    title: Editor launch site
+    description: |-
+      The body the craft in the vehicle editor launches from and the site it
+      launches at: the body's size, gravity and spin, the air above the site, and
+      where the craft stands on the pad. A single object, or `null` when no editor
+      is open.
+
+      Separate from `editor.physics` because it does not follow edits: it changes
+      when the launch site is changed, and the temperatures are as the game gives
+      them at the time they were read, so the table is read again each time the
+      site changes.
+
+      Held at the home command, for the reason given on `editor.craft`.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delivery: lossy-latest
+    x-sitrep-delay-role: delayed
+    x-sitrep-sample-kind: discrete
+    x-sitrep-keyframe-interval-ut: 30
+    x-sitrep-held-at-home: true
+    messages:
+      streamData:
+        $ref: "#/components/messages/streamData.editor.launch"
+      event:
+        $ref: "#/components/messages/event"
+  editor.parts:
+    address: editor.parts
+    title: Editor parts
+    description: |-
+      The parts of the craft open in the vehicle editor, one row per part, in the
+      row shape of `vessel.parts` so that anything which draws or counts the parts
+      of a flying vessel reads these the same way. A single object, or `null` when
+      no editor is open.
+
+      Where a row field means something different on the editor floor it is stated
+      here: a part's `VesselPart.id` is its persistent id (an editor part has no
+      flight id until it is launched), and it is valid within one
+      `EditorParts.revision` only, since the game gives every part a new id when
+      an edit is undone or redone. Temperatures are `null` and no resource carries
+      a flow, because nothing runs in the editor. Resource amounts are what the
+      part is stocked with.
+
+      Held at the home command, for the reason given on `editor.craft`.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delivery: lossy-latest
+    x-sitrep-delay-role: delayed
+    x-sitrep-sample-kind: discrete
+    x-sitrep-keyframe-interval-ut: 30
+    x-sitrep-held-at-home: true
+    messages:
+      streamData:
+        $ref: "#/components/messages/streamData.editor.parts"
+      event:
+        $ref: "#/components/messages/event"
+  editor.physics:
+    address: editor.physics
+    title: Editor physics
+    description: |-
+      What a flight model needs of each part of the craft open in the vehicle
+      editor and is not already on `editor.parts`: how each part is turned, its
+      drag cube and centres, its attach nodes, and the figures of its engines,
+      lifting surfaces, reaction wheels, decouplers, launch clamps and parachutes.
+      A single object, or `null` when no editor is open. Useful for simulating the
+      craft's flight before it is launched.
+
+      Keyed by `EditorPhysics.revision`, the revision of `editor.craft` and
+      `editor.parts` it was read at, and each row's `EditorPartPhysics.id` is the
+      part's `Id` on `editor.parts` at that revision.
+
+      Held at the home command, for the reason given on `editor.craft`.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delivery: lossy-latest
+    x-sitrep-delay-role: delayed
+    x-sitrep-sample-kind: discrete
+    x-sitrep-keyframe-interval-ut: 30
+    x-sitrep-held-at-home: true
+    messages:
+      streamData:
+        $ref: "#/components/messages/streamData.editor.physics"
       event:
         $ref: "#/components/messages/event"
   eva.crew:
@@ -6033,6 +6157,50 @@ operations:
     messages:
       - $ref: "#/channels/dv.summary/messages/streamData"
       - $ref: "#/channels/dv.summary/messages/event"
+  read:editor.craft:
+    action: receive
+    channel:
+      $ref: "#/channels/editor.craft"
+    title: Read editor.craft
+    description: Delivered only after `subscribe` names `editor.craft` on the session channel, which the mod answers here with an `event` named `subscribed`.
+    tags:
+      - name: editor
+    messages:
+      - $ref: "#/channels/editor.craft/messages/streamData"
+      - $ref: "#/channels/editor.craft/messages/event"
+  read:editor.launch:
+    action: receive
+    channel:
+      $ref: "#/channels/editor.launch"
+    title: Read editor.launch
+    description: Delivered only after `subscribe` names `editor.launch` on the session channel, which the mod answers here with an `event` named `subscribed`.
+    tags:
+      - name: editor
+    messages:
+      - $ref: "#/channels/editor.launch/messages/streamData"
+      - $ref: "#/channels/editor.launch/messages/event"
+  read:editor.parts:
+    action: receive
+    channel:
+      $ref: "#/channels/editor.parts"
+    title: Read editor.parts
+    description: Delivered only after `subscribe` names `editor.parts` on the session channel, which the mod answers here with an `event` named `subscribed`.
+    tags:
+      - name: editor
+    messages:
+      - $ref: "#/channels/editor.parts/messages/streamData"
+      - $ref: "#/channels/editor.parts/messages/event"
+  read:editor.physics:
+    action: receive
+    channel:
+      $ref: "#/channels/editor.physics"
+    title: Read editor.physics
+    description: Delivered only after `subscribe` names `editor.physics` on the session channel, which the mod answers here with an `event` named `subscribed`.
+    tags:
+      - name: editor
+    messages:
+      - $ref: "#/channels/editor.physics/messages/streamData"
+      - $ref: "#/channels/editor.physics/messages/event"
   read:eva.crew:
     action: receive
     channel:
@@ -9965,6 +10133,58 @@ components:
                 const: dv.summary
               payload:
                 $ref: "#/components/schemas/StageDeltaVSummary"
+    streamData.editor.craft:
+      name: stream-data
+      title: A frame on editor.craft
+      contentType: application/json
+      payload:
+        description: The `stream-data` envelope carrying `editor.craft`.
+        allOf:
+          - $ref: "#/components/schemas/StreamData"
+          - properties:
+              topic:
+                const: editor.craft
+              payload:
+                $ref: "#/components/schemas/EditorCraft"
+    streamData.editor.launch:
+      name: stream-data
+      title: A frame on editor.launch
+      contentType: application/json
+      payload:
+        description: The `stream-data` envelope carrying `editor.launch`.
+        allOf:
+          - $ref: "#/components/schemas/StreamData"
+          - properties:
+              topic:
+                const: editor.launch
+              payload:
+                $ref: "#/components/schemas/EditorLaunch"
+    streamData.editor.parts:
+      name: stream-data
+      title: A frame on editor.parts
+      contentType: application/json
+      payload:
+        description: The `stream-data` envelope carrying `editor.parts`.
+        allOf:
+          - $ref: "#/components/schemas/StreamData"
+          - properties:
+              topic:
+                const: editor.parts
+              payload:
+                $ref: "#/components/schemas/EditorParts"
+    streamData.editor.physics:
+      name: stream-data
+      title: A frame on editor.physics
+      contentType: application/json
+      payload:
+        description: The `stream-data` envelope carrying `editor.physics`.
+        allOf:
+          - $ref: "#/components/schemas/StreamData"
+          - properties:
+              topic:
+                const: editor.physics
+              payload:
+                $ref: "#/components/schemas/EditorPhysics"
     streamData.eva.crew:
       name: stream-data
       title: A frame on eva.crew
@@ -16913,6 +17133,767 @@ components:
         - const: 5
           title: Disabled
           description: The port is shut off and will not dock.
+    EditorActionGroup:
+      type: object
+      description: |-
+        One action group on the editor craft and the part actions that fire with it,
+        in `EditorCraft.actionGroups`. Useful for showing the operator what a group
+        does before the craft flies.
+      required:
+        - group
+        - mask
+        - actions
+      properties:
+        group:
+          type: string
+          x-sitrep-unit: text
+          description: |-
+            The `KSPActionGroup` member name (`"Custom01"`, `"Gear"`, `"Stage"` and so
+            on).
+        mask:
+          type: number
+          x-sitrep-unit: enum
+          description: |-
+            The group's bit in `BaseAction.actionGroup`'s mask; `KspActionGroup` names
+            the bits.
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorGroupAction"
+          description: Every part action bound to this group, in part order. Never empty.
+    EditorAtmosphere:
+      type: object
+      description: The air over a launch site, in `EditorLaunch.atmosphere`.
+      required:
+        - depth
+        - molarMass
+        - adiabaticIndex
+        - altitude
+        - pressure
+        - temperature
+      properties:
+        depth:
+          type: number
+          x-sitrep-unit: m
+          description: The height the air ends at (metres).
+        molarMass:
+          type: number
+          x-sitrep-unit: "1"
+          description: The air's molar mass (kg/mol).
+        adiabaticIndex:
+          type: number
+          x-sitrep-unit: "1"
+          description: The air's adiabatic index.
+        altitude:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: |-
+            The altitudes the pressure and temperature rows are read at, lowest first
+            (metres above the body's datum).
+        pressure:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: kPa
+          description: The air pressure at each altitude (kPa).
+        temperature:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: K
+          description: The air temperature at each altitude over the site as it is now (kelvin).
+    EditorCraft:
+      type: object
+      description: |-
+        The craft open in the vehicle editor (the Vehicle Assembly Building or the
+        Spaceplane Hangar): its name, masses, centre of mass, the game's own
+        per-stage ΔV and the action groups its parts declare. A single object, or
+        `null` when no editor is open. Useful for any widget that judges a craft
+        before it is launched.
+
+        This is the craft as the player has built it so far and not a vessel: it has
+        no orbit, no position and no flight state, and nothing here is read from the
+        active vessel. Its parts are on `editor.parts`.
+
+        **Revision.** `EditorCraft.revision` moves once for each edit the player
+        makes, however many events the game raises for it. Anything derived from the
+        craft, such as a prediction, belongs with the revision it was derived from
+        and is stale once the revision moves. The sample is not sent on every frame:
+        it follows an edit, and the game's ΔV simulation finishing for that edit is
+        a second sample with the same revision.
+
+        Held at the home command, like `spaceCenter.savedShips`: the editor is a
+        screen of the game at the home command, so each command centre reads the
+        craft after its own delay home, and a blackout of the active vessel never
+        withholds it.
+      required:
+        - revision
+        - facility
+        - name
+        - mass
+        - dryMass
+        - dvReady
+        - stages
+        - actionGroups
+      properties:
+        revision:
+          type: number
+          x-sitrep-unit: count
+          description: |-
+            Counts the edits the editor has reported since the game started, so it never
+            repeats and never goes down, including across leaving and re-entering the
+            editor. A sample whose revision equals the last one's describes the same
+            edit.
+        facility:
+          description: The editor the craft is open in.
+          allOf:
+            - $ref: "#/components/schemas/KspEditorFacility"
+              x-sitrep-unit: enum
+        name:
+          type: string
+          x-sitrep-unit: text
+          description: |-
+            The craft's name as the editor shows it. Empty for a craft that has not been
+            named.
+        mass:
+          type: number
+          x-sitrep-unit: t
+          description: The craft's total mass with every resource as stocked (tonnes).
+        dryMass:
+          type: number
+          x-sitrep-unit: t
+          description: The craft's mass with every resource empty (tonnes).
+        centreOfMass:
+          type:
+            - object
+            - "null"
+          description: |-
+            The centre of mass with every resource as stocked (metres), in the same
+            frame as the position of each part on `editor.parts`. `null` when the craft
+            has no mass.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a3
+              type: number
+              x-sitrep-unit: m
+            y: *a3
+            z: *a3
+        dvReady:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the game's ΔV simulation has finished for this edit. `false` means
+            `EditorCraft.stages` and `EditorCraft.deltaV` are not known yet, and does
+            not mean the craft has no ΔV.
+        dvBody:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The body the sea-level and current columns of `EditorCraft.stages` were
+            computed for: the one chosen in the game's ΔV app, which is not always the
+            home body. `null` when the game names none.
+        dvAltitude:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The altitude above `EditorCraft.dvBody` the current column was computed for
+            (metres). `null` when the game gives none.
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/StageDeltaVEntry"
+          description: |-
+            The game's ΔV for each stage that produces any, in the row shape of
+            `dv.stages`. Empty while `EditorCraft.dvReady` is `false`.
+        deltaV:
+          description: |-
+            The whole-craft ΔV rollup, in the shape of `dv.summary`. `null` while
+            `EditorCraft.dvReady` is `false`.
+          anyOf:
+            - $ref: "#/components/schemas/StageDeltaVSummary"
+            - type: "null"
+        actionGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorActionGroup"
+          description: |-
+            The action groups the parts declare, one entry per group with at least one
+            action bound to it, ordered by `EditorActionGroup.mask`. The same bindings
+            ride each part's `actionBindings` on `editor.parts`; this is the view from
+            the group. Empty when no action is bound.
+    EditorCurveKey:
+      type: object
+      description: |-
+        One key of a game curve: the value at a point and the tangents to either
+        side.
+      required:
+        - time
+        - value
+        - inTangent
+        - outTangent
+      properties:
+        time:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The point on the curve's axis. For specific impulse, air pressure in
+            atmospheres.
+        value:
+          type: number
+          x-sitrep-unit: "1"
+          description: The curve's value at the point. For specific impulse, seconds.
+        inTangent:
+          type: number
+          x-sitrep-unit: "1"
+          description: The slope arriving at the point.
+        outTangent:
+          type: number
+          x-sitrep-unit: "1"
+          description: The slope leaving the point.
+    EditorDragCube:
+      type: object
+      description: |-
+        A drag cube: the figures of its six faces in the game's order, +X, -X, +Y,
+        -Y, +Z, -Z.
+      required:
+        - area
+        - drag
+        - depth
+      properties:
+        area:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: m²
+          description: The area of each face (m²). Always six.
+        drag:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: "1"
+          description: The drag coefficient of each face. Always six.
+        depth:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: The depth of each face (metres). Always six.
+    EditorEngine:
+      type: object
+      description: One engine module of a part.
+      required:
+        - maxThrust
+        - thrustPercentage
+        - throttleLocked
+        - propellants
+        - ispCurve
+        - gimbalRange
+        - thrustPosition
+        - thrustDirection
+      properties:
+        maxThrust:
+          type: number
+          x-sitrep-unit: kN
+          description: Thrust in vacuum at full throttle and a full limiter (kN).
+        thrustPercentage:
+          type: number
+          x-sitrep-unit: "%"
+          description: The thrust limiter, 0 to 100.
+        throttleLocked:
+          type: boolean
+          x-sitrep-unit: flag
+          description: Whether the throttle cannot move it, as for a solid booster.
+        propellants:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorPropellant"
+          description: The propellants it burns and their ratios.
+        ispCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorCurveKey"
+          description: |-
+            Specific impulse against air pressure: the keys of the game's curve, with
+            the tangents it interpolates by.
+        gimbalRange:
+          type: number
+          x-sitrep-unit: °
+          description: |-
+            How far the gimbal turns the thrust each way (degrees). Zero for a fixed
+            engine.
+        thrustPosition:
+          type: object
+          description: |-
+            Where the thrust acts, the mean of the engine's thrust transforms (metres,
+            in the part's frame).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a4
+              type: number
+              x-sitrep-unit: m
+            y: *a4
+            z: *a4
+        thrustDirection:
+          type: object
+          description: The way the thrust pushes the craft, as a unit vector in the part's frame.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a5
+              type: number
+              x-sitrep-unit: "1"
+            y: *a5
+            z: *a5
+    EditorGroupAction:
+      type: object
+      description: One part action bound to an `EditorActionGroup`.
+      required:
+        - partId
+        - action
+      properties:
+        partId:
+          type: string
+          x-sitrep-unit: id
+          description: The part's `Id` on `editor.parts` at the same revision.
+        action:
+          type: string
+          x-sitrep-unit: text
+          description: The action's label in the part's menu (`BaseAction.guiName`).
+    EditorLaunch:
+      type: object
+      description: |-
+        The body the craft in the vehicle editor launches from and the site it
+        launches at: the body's size, gravity and spin, the air above the site, and
+        where the craft stands on the pad. A single object, or `null` when no editor
+        is open.
+
+        Separate from `editor.physics` because it does not follow edits: it changes
+        when the launch site is changed, and the temperatures are as the game gives
+        them at the time they were read, so the table is read again each time the
+        site changes.
+
+        Held at the home command, for the reason given on `editor.craft`.
+      required:
+        - siteName
+        - latitude
+        - longitude
+        - altitude
+        - bodyName
+        - radius
+        - mu
+        - rotationPeriod
+      properties:
+        siteName:
+          type: string
+          x-sitrep-unit: text
+          description: The launch site's name as the game keys it.
+        latitude:
+          type: number
+          x-sitrep-unit: °
+          description: The site's latitude on `EditorLaunch.bodyName` (degrees).
+        longitude:
+          type: number
+          x-sitrep-unit: °
+          description: The site's longitude on `EditorLaunch.bodyName` (degrees).
+        altitude:
+          type: number
+          x-sitrep-unit: m
+          description: The height of the site's pad above the body's datum (metres).
+        bodyName:
+          type: string
+          x-sitrep-unit: text
+          description: The body the site is on.
+        radius:
+          type: number
+          x-sitrep-unit: m
+          description: The body's radius (metres).
+        mu:
+          type: number
+          x-sitrep-unit: m³/s²
+          description: The body's gravitational parameter (m³/s²).
+        rotationPeriod:
+          type: number
+          x-sitrep-unit: s
+          description: The time the body takes to turn once (seconds).
+        atmosphere:
+          description: The body's air, or `null` for a body with none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorAtmosphere"
+            - type: "null"
+    EditorLiftingSurface:
+      type: object
+      description: A part's lifting surface, a wing or a control surface.
+      required:
+        - deflectionLiftCoeff
+        - normal
+        - useInternalDragModel
+      properties:
+        deflectionLiftCoeff:
+          type: number
+          x-sitrep-unit: "1"
+          description: The lift coefficient the game gives the surface (`deflectionLiftCoeff`).
+        normal:
+          type: object
+          description: |-
+            The surface's normal, as a unit vector in the part's frame, with the
+            module's axis and sign applied.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a6
+              type: number
+              x-sitrep-unit: "1"
+            y: *a6
+            z: *a6
+        useInternalDragModel:
+          type: boolean
+          x-sitrep-unit: flag
+          description: Whether the surface makes its own drag in place of a drag cube.
+        ctrlSurfaceRange:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: °
+          description: |-
+            How far a control surface deflects under control (degrees). `null` for a
+            fixed surface.
+    EditorParachute:
+      type: object
+      description: A part's parachute.
+      required:
+        - minAirPressureToOpen
+        - deployAltitude
+      properties:
+        minAirPressureToOpen:
+          type: number
+          x-sitrep-unit: ratio
+          description: The lowest air pressure the canopy opens in (atmospheres).
+        deployAltitude:
+          type: number
+          x-sitrep-unit: m
+          description: The height above the ground the canopy opens fully at (metres).
+        semiDeployed:
+          description: |-
+            The part's drag cube with the canopy semi-deployed. `null` when the part has
+            none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorDragCube"
+            - type: "null"
+        deployed:
+          description: |-
+            The part's drag cube with the canopy fully deployed. `null` when the part
+            has none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorDragCube"
+            - type: "null"
+    EditorPartPhysics:
+      type: object
+      description: |-
+        One part's figures for a flight model, in `EditorPhysics.parts`. Vectors
+        marked as in the part's frame are in the part's own axes; the part's place
+        in the craft is its `position` on `editor.parts` and its
+        `EditorPartPhysics.rotation`.
+      required:
+        - id
+        - rotation
+        - crossfeed
+        - angularDrag
+        - bodyLiftMultiplier
+        - centreOfMassOffset
+        - centreOfPressureOffset
+        - centreOfLiftOffset
+        - resources
+        - stackAttachments
+        - engines
+        - decoupler
+        - launchClamp
+      properties:
+        id:
+          type: string
+          x-sitrep-unit: id
+          description: The part's `Id` on `editor.parts`.
+        rotation:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: "1"
+          description: |-
+            The turn of the part's own axes against the craft's frame, as a unit
+            quaternion `x, y, z, w`.
+        crossfeed:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether fuel flows across the part. `false` for a part such as a decoupler
+            that blocks it.
+        angularDrag:
+          type: number
+          x-sitrep-unit: "1"
+          description: The part's `angularDrag`.
+        bodyLiftMultiplier:
+          type: number
+          x-sitrep-unit: "1"
+          description: The part's `bodyLiftMultiplier`.
+        centreOfMassOffset:
+          type: object
+          description: |-
+            The part's centre of mass, as an offset from its origin (metres, in the
+            part's frame).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a7
+              type: number
+              x-sitrep-unit: m
+            y: *a7
+            z: *a7
+        centreOfPressureOffset:
+          type: object
+          description: |-
+            The part's centre of pressure, as an offset from its origin (metres, in the
+            part's frame).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a8
+              type: number
+              x-sitrep-unit: m
+            y: *a8
+            z: *a8
+        centreOfLiftOffset:
+          type: object
+          description: |-
+            The part's centre of lift, as an offset from its origin (metres, in the
+            part's frame).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a9
+              type: number
+              x-sitrep-unit: m
+            y: *a9
+            z: *a9
+        dragCube:
+          description: |-
+            The part's drag cube as the game weights it for the part as it stands.
+            `null` when the part's drag does not come from a cube.
+          anyOf:
+            - $ref: "#/components/schemas/EditorDragCube"
+            - type: "null"
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorResourceDensity"
+          description: |-
+            Each resource the part carries, with its density. The amounts are on
+            `editor.parts`.
+        stackAttachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorStackAttachment"
+          description: The parts attached at this part's stack nodes. Empty when none is.
+        engines:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorEngine"
+          description: The part's engines, one per engine module. Empty for a part with none.
+        liftingSurface:
+          description: The part's lifting surface, or `null` when it has none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorLiftingSurface"
+            - type: "null"
+        reactionWheel:
+          description: The part's reaction wheel, or `null` when it has none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorReactionWheel"
+            - type: "null"
+        parachute:
+          description: The part's parachute, or `null` when it has none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorParachute"
+            - type: "null"
+        decoupler:
+          type: boolean
+          x-sitrep-unit: flag
+          description: Whether the part separates the craft when its stage fires.
+        launchClamp:
+          type: boolean
+          x-sitrep-unit: flag
+          description: Whether the part holds the craft on the pad until its stage fires.
+    EditorParts:
+      type: object
+      description: |-
+        The parts of the craft open in the vehicle editor, one row per part, in the
+        row shape of `vessel.parts` so that anything which draws or counts the parts
+        of a flying vessel reads these the same way. A single object, or `null` when
+        no editor is open.
+
+        Where a row field means something different on the editor floor it is stated
+        here: a part's `VesselPart.id` is its persistent id (an editor part has no
+        flight id until it is launched), and it is valid within one
+        `EditorParts.revision` only, since the game gives every part a new id when
+        an edit is undone or redone. Temperatures are `null` and no resource carries
+        a flow, because nothing runs in the editor. Resource amounts are what the
+        part is stocked with.
+
+        Held at the home command, for the reason given on `editor.craft`.
+      required:
+        - revision
+        - parts
+      properties:
+        revision:
+          type: number
+          x-sitrep-unit: count
+          description: |-
+            The `EditorCraft.revision` these parts belong to, so the two topics can be
+            joined without relying on which arrived first.
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/VesselPart"
+          description: |-
+            Every part on the craft, root first, in the editor's part-list order. Never
+            `null`.
+    EditorPhysics:
+      type: object
+      description: |-
+        What a flight model needs of each part of the craft open in the vehicle
+        editor and is not already on `editor.parts`: how each part is turned, its
+        drag cube and centres, its attach nodes, and the figures of its engines,
+        lifting surfaces, reaction wheels, decouplers, launch clamps and parachutes.
+        A single object, or `null` when no editor is open. Useful for simulating the
+        craft's flight before it is launched.
+
+        Keyed by `EditorPhysics.revision`, the revision of `editor.craft` and
+        `editor.parts` it was read at, and each row's `EditorPartPhysics.id` is the
+        part's `Id` on `editor.parts` at that revision.
+
+        Held at the home command, for the reason given on `editor.craft`.
+      required:
+        - revision
+        - rootPartId
+        - aerodynamics
+        - parts
+      properties:
+        revision:
+          type: number
+          x-sitrep-unit: count
+          description: The `EditorCraft.revision` these figures belong to.
+        rootPartId:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            The `Id` of the craft's root part, the part every other is positioned
+            against.
+        aerodynamics:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            The aerodynamics the game flies the craft with: `"stock"`, or the id of the
+            mod's model when a mod replaces the game's own.
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorPartPhysics"
+          description: One row per part of `editor.parts`, in the same order.
+    EditorPropellant:
+      type: object
+      description: One propellant an engine burns.
+      required:
+        - name
+        - ratio
+      properties:
+        name:
+          type: string
+          x-sitrep-unit: text
+          description: The resource name.
+        ratio:
+          type: number
+          x-sitrep-unit: ratio
+          description: The share of the mixture this propellant makes.
+    EditorReactionWheel:
+      type: object
+      description: A part's reaction wheel and the torque it gives about each axis.
+      required:
+        - pitchTorque
+        - yawTorque
+        - rollTorque
+      properties:
+        pitchTorque:
+          type: number
+          x-sitrep-unit: kN
+          description: |-
+            Pitch torque, the game's `PitchTorque`. The contract has no torque unit, so
+            the figure is in the kN·m the game states it in.
+        yawTorque:
+          type: number
+          x-sitrep-unit: kN
+          description: Yaw torque, in the same unit as `EditorReactionWheel.pitchTorque`.
+        rollTorque:
+          type: number
+          x-sitrep-unit: kN
+          description: Roll torque, in the same unit as `EditorReactionWheel.pitchTorque`.
+    EditorResourceDensity:
+      type: object
+      description: One resource a part carries and how heavy a unit of it is.
+      required:
+        - name
+        - density
+      properties:
+        name:
+          type: string
+          x-sitrep-unit: text
+          description: The resource name, as on the part's `resources` on `editor.parts`.
+        density:
+          type: number
+          x-sitrep-unit: t
+          description: The mass of one unit of the resource (tonnes).
+    EditorStackAttachment:
+      type: object
+      description: A part attached at one of another part's stack nodes.
+      required:
+        - partId
+        - direction
+      properties:
+        partId:
+          type: string
+          x-sitrep-unit: id
+          description: The attached part's `Id`.
+        direction:
+          type: object
+          description: The node's outward direction, as a unit vector in the part's frame.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a10
+              type: number
+              x-sitrep-unit: "1"
+            y: *a10
+            z: *a10
     ErrorMsg:
       type: object
       description: |-
@@ -17396,11 +18377,11 @@ components:
             - y
             - z
           properties:
-            x: &a3
+            x: &a11
               type: number
               x-sitrep-unit: m
-            y: *a3
-            z: *a3
+            y: *a11
+            z: *a11
         axis:
           type: object
           description: |-
@@ -17411,11 +18392,11 @@ components:
             - y
             - z
           properties:
-            x: &a4
+            x: &a12
               type: number
               x-sitrep-unit: "1"
-            y: *a4
-            z: *a4
+            y: *a12
+            z: *a12
         rings:
           type: array
           items:
@@ -20919,11 +21900,11 @@ components:
             - y
             - z
           properties:
-            x: &a5
+            x: &a13
               type: number
               x-sitrep-unit: m
-            y: *a5
-            z: *a5
+            y: *a13
+            z: *a13
         center:
           type:
             - object
@@ -20937,11 +21918,11 @@ components:
             - y
             - z
           properties:
-            x: &a6
+            x: &a14
               type: number
               x-sitrep-unit: m
-            y: *a6
-            z: *a6
+            y: *a14
+            z: *a14
     PartModuleState:
       type: object
       description: |-
@@ -27104,11 +28085,11 @@ components:
             - y
             - z
           properties:
-            x: &a7
+            x: &a15
               type: number
               x-sitrep-unit: m
-            y: *a7
-            z: *a7
+            y: *a15
+            z: *a15
         velocity:
           type: object
           description: |-
@@ -27119,11 +28100,11 @@ components:
             - y
             - z
           properties:
-            x: &a8
+            x: &a16
               type: number
               x-sitrep-unit: m/s
-            y: *a8
-            z: *a8
+            y: *a16
+            z: *a16
         frameRotating:
           type: boolean
           x-sitrep-unit: flag
@@ -27197,11 +28178,11 @@ components:
             - y
             - z
           properties:
-            x: &a9
+            x: &a17
               type: number
               x-sitrep-unit: m
-            y: *a9
-            z: *a9
+            y: *a17
+            z: *a17
         up:
           type:
             - object
@@ -27214,11 +28195,11 @@ components:
             - y
             - z
           properties:
-            x: &a10
+            x: &a18
               type: number
               x-sitrep-unit: "1"
-            y: *a10
-            z: *a10
+            y: *a18
+            z: *a18
         forward:
           type:
             - object
@@ -27233,11 +28214,11 @@ components:
             - y
             - z
           properties:
-            x: &a11
+            x: &a19
               type: number
               x-sitrep-unit: "1"
-            y: *a11
-            z: *a11
+            y: *a19
+            z: *a19
         bounds:
           description: The part's bounding box, in the part's own frame. Always present.
           allOf:
@@ -27758,11 +28739,11 @@ components:
             - y
             - z
           properties:
-            x: &a12
+            x: &a20
               type: number
               x-sitrep-unit: m
-            y: *a12
-            z: *a12
+            y: *a20
+            z: *a20
         relativeVelocity:
           type:
             - object
@@ -27776,11 +28757,11 @@ components:
             - y
             - z
           properties:
-            x: &a13
+            x: &a21
               type: number
               x-sitrep-unit: m/s
-            y: *a13
-            z: *a13
+            y: *a21
+            z: *a21
         orbitRelativePosition:
           type:
             - object
@@ -27797,11 +28778,11 @@ components:
             - y
             - z
           properties:
-            x: &a14
+            x: &a22
               type: number
               x-sitrep-unit: m
-            y: *a14
-            z: *a14
+            y: *a22
+            z: *a22
         orbitRelativeVelocity:
           type:
             - object
@@ -27817,11 +28798,11 @@ components:
             - y
             - z
           properties:
-            x: &a15
+            x: &a23
               type: number
               x-sitrep-unit: m/s
-            y: *a15
-            z: *a15
+            y: *a23
+            z: *a23
         orbit:
           description: |-
             The target's orbit. Null when the target has no orbit (it is landed, say, or

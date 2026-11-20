@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using Sitrep.Contract;
+using Sitrep.Host;
+
+namespace Gonogo.KSP
+{
+    /// <summary>
+    /// The <c>editor.*</c> uplink: publishes the craft open in the Vehicle Assembly
+    /// Building or the Spaceplane Hangar as <c>editor.craft</c>,
+    /// <c>editor.parts</c> and <c>editor.physics</c>, with the launch site it is
+    /// bound for as <c>editor.launch</c>, and withdraws all four when the editor is left.
+    ///
+    /// <para>The craft is read on the main thread after an edit and not every
+    /// frame (<see cref="EditorSampler"/>), then mapped and published on the
+    /// Courier thread. Every channel is <see cref="ChannelDeclaration.HeldAtHome"/>:
+    /// the editor is a screen of the game at the home command and the craft on its
+    /// floor is that command's own record, like the saved craft it is built from, so
+    /// each command centre reads it after its own delay home.</para>
+    /// </summary>
+    [SitrepUplink("editor")]
+    public sealed class EditorUplink : ISitrepUplink, IUplinkCapabilityDeclarer
+    {
+        private IChannelPublisher? _craft;
+        private IChannelPublisher? _parts;
+        private IChannelPublisher? _physics;
+        private IChannelPublisher? _launch;
+        private bool _hooked;
+        private EditorSampler? _sampler;
+        private IUplinkHost? _host;
+
+        private static ChannelDeclaration Channel(string topic) => new ChannelDeclaration
+        {
+            Kind = SampleKind.Discrete,
+            Requires = Requirement.None,
+            Topic = topic,
+            Delivery = Delivery.LossyLatest,
+            Delay = DelayRole.Delayed,
+            HeldAtHome = true,
+            Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+        };
+
+        public UplinkManifest Manifest { get; } = new UplinkManifest
+        {
+            Id = "editor",
+            Bundled = true,
+            Version = "1.0.0",
+            Channels = new List<ChannelDeclaration>
+            {
+                Channel(EditorViewProvider.CraftTopic),
+                Channel(EditorViewProvider.PartsTopic),
+                Channel(EditorPhysicsViewProvider.PhysicsTopic),
+                Channel(EditorPhysicsViewProvider.LaunchTopic),
+            },
+        };
+
+        public UplinkHealth Health() => UplinkHealth.Healthy;
+
+        /// <summary>The game's own aerodynamics.</summary>
+        private sealed class StockAerodynamics : IAerodynamicsModel
+        {
+            public string ProviderId => "stock";
+        }
+
+        /// <summary>
+        /// Declares the exclusive <c>aerodynamics</c> capability with the game's own
+        /// model as its vanilla provider, so a mod that replaces the aerodynamics
+        /// can take it from its own Uplink. Not spine-critical: with no provider
+        /// resolved the editor publishes the stock id.
+        /// </summary>
+        public void DeclareCapabilities(Kernel kernel)
+        {
+            kernel.RegisterCapability(new CapabilityDescriptor
+            {
+                Id = AerodynamicsCapability.Id,
+                Exclusive = true,
+                SpineCritical = false,
+                Vanilla = _ => new StockAerodynamics(),
+            });
+        }
+
+        public void Register(IUplinkHost host)
+        {
+            _craft = host.Publisher(EditorViewProvider.CraftTopic);
+            _parts = host.Publisher(EditorViewProvider.PartsTopic);
+            _physics = host.Publisher(EditorPhysicsViewProvider.PhysicsTopic);
+            _launch = host.Publisher(EditorPhysicsViewProvider.LaunchTopic);
+            _host = host;
+            _sampler = new EditorSampler(new EditorFloor(() => AerodynamicsId(host)), message => GonogoLog.Warn("editor", message));
+            host.AddSampledSource(CaptureOnMain, HandleOnCourier);
+            HookGameEvents();
+        }
+
+        private static string AerodynamicsId(IUplinkHost host)
+        {
+            try
+            {
+                return host.Kernel.Query<IAerodynamicsModel>(AerodynamicsCapability.Id).ProviderId;
+            }
+            catch (InvalidOperationException)
+            {
+                return "stock";
+            }
+        }
+
+        /// <summary>MAIN-THREAD: the craft on the editor floor when an edit is due, or the withdrawal when the editor was left.</summary>
+        internal object? CaptureOnMain(KspSnapshot? snapshot) =>
+            _sampler?.Capture(snapshot?.Ut ?? Planetarium.GetUniversalTime(), topic => _host?.IsAnyTopicSubscribed(topic) ?? false);
+
+        /// <summary>COURIER-THREAD: map and publish a captured craft, or publish nothing for the withdrawal.</summary>
+        internal void HandleOnCourier(object? captured)
+        {
+            if (captured is not EditorSample sample)
+            {
+                return;
+            }
+
+            if (sample.Wants(EditorViewProvider.PartsTopic) && (!sample.Open || sample.Craft != null))
+            {
+                _parts?.Publish(EditorViewProvider.BuildPartsWire(sample.Parts), sample.Ut);
+            }
+
+            if (sample.Wants(EditorViewProvider.CraftTopic) && (!sample.Open || sample.Craft != null))
+            {
+                _craft?.Publish(EditorViewProvider.BuildCraftWire(sample.Craft, sample.Parts), sample.Ut);
+            }
+
+            if (sample.Wants(EditorPhysicsViewProvider.PhysicsTopic) && (!sample.Open || sample.Craft != null))
+            {
+                _physics?.Publish(EditorPhysicsViewProvider.BuildPhysicsWire(sample.Physics), sample.Ut);
+            }
+
+            if (sample.Wants(EditorPhysicsViewProvider.LaunchTopic) && (!sample.Open || sample.Launch != null))
+            {
+                _launch?.Publish(EditorPhysicsViewProvider.BuildLaunchWire(sample.Launch), sample.Ut);
+            }
+        }
+
+        /* Instance methods on purpose: EventData.Add reads the handler's Target, which is null for a static method and throws. */
+        private void HookGameEvents()
+        {
+            if (_hooked)
+            {
+                return;
+            }
+
+            _hooked = true;
+            GameEvents.onEditorShipModified.Add(OnShipModified);
+            GameEvents.onEditorRestart.Add(OnRestart);
+            /* The game's modified event comes with its backup, which a part dropped by some routes reaches before the craft has the part, so the part's own event says the craft changed once it has. */
+            GameEvents.onEditorPartEvent.Add(OnPartEvent);
+            /* An undo or a redo rebuilds the craft and gives every part a new persistent id. */
+            GameEvents.onEditorUndo.Add(OnShipModified);
+            GameEvents.onEditorRedo.Add(OnShipModified);
+            GameEvents.StageManager.OnGUIStageSequenceModified.Add(OnRestart);
+        }
+
+        private void OnShipModified(ShipConstruct ship) => _sampler?.EditEvent();
+
+        private void OnRestart() => _sampler?.EditEvent();
+
+        private void OnPartEvent(ConstructionEventType type, Part part)
+        {
+            if (type == ConstructionEventType.PartAttached || type == ConstructionEventType.PartDetached || type == ConstructionEventType.PartDeleted)
+            {
+                _sampler?.EditEvent();
+            }
+        }
+    }
+}

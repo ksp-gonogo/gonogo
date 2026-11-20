@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+
+namespace Gonogo.KSP
+{
+    /// <summary>One drag cube of a part as the game stores it: six values per figure, in face order +X, -X, +Y, -Y, +Z, -Z.</summary>
+    internal readonly struct WeightedCube
+    {
+        public WeightedCube(float weight, float[] area, float[] drag, float[] depth)
+        {
+            Weight = weight;
+            Area = area;
+            Drag = drag;
+            Depth = depth;
+        }
+
+        public float Weight { get; }
+        public float[] Area { get; }
+        public float[] Drag { get; }
+        public float[] Depth { get; }
+    }
+
+    /// <summary>The blend of a part's drag cubes the game holds as its weighted cube.</summary>
+    internal readonly struct BlendedCube
+    {
+        public BlendedCube(float[] area, float[] drag, float[] depth)
+        {
+            Area = area;
+            Drag = drag;
+            Depth = depth;
+        }
+
+        public float[] Area { get; }
+        public float[] Drag { get; }
+        public float[] Depth { get; }
+    }
+
+    /// <summary>The part's drag as the editor reports it: a cube, or the reason there is none.</summary>
+    internal readonly struct DragFigure
+    {
+        public DragFigure(string model, BlendedCube? cube)
+        {
+            Model = model;
+            Cube = cube;
+        }
+
+        public string Model { get; }
+        public BlendedCube? Cube { get; }
+    }
+
+    /// <summary>
+    /// The part's cube list averaged by each cube's weight, which is what the game
+    /// does in flight when it sets a part's drag weights. A cube of weight zero
+    /// (the parachute's named cubes, for one) takes no share, and a part whose
+    /// weights sum to zero has no blended cube. The game fills its own weighted
+    /// fields only once a part is in flight, so the editor reads the list.
+    /// </summary>
+    internal static class DragCubeBlend
+    {
+        /// <summary>
+        /// What the game would fly the part with. <paramref name="model"/> is the
+        /// part's drag model by name in lower case, <paramref name="none"/> and
+        /// <paramref name="procedural"/> are the cube list's own flags, and
+        /// <paramref name="rendered"/> asks the game for a procedural part's cube.
+        /// </summary>
+        public static DragFigure Resolve(string model, bool none, bool procedural, IReadOnlyList<WeightedCube> cubes, System.Func<BlendedCube?>? rendered)
+        {
+            if (none || model == "none")
+            {
+                return new DragFigure("none", null);
+            }
+
+            if (procedural)
+            {
+                var drawn = rendered?.Invoke();
+                return drawn == null ? new DragFigure("procedural", null) : new DragFigure("cube", drawn);
+            }
+
+            if (model == "conic" || model == "cylindrical" || model == "spherical")
+            {
+                return new DragFigure(model, null);
+            }
+
+            var blend = Blend(cubes);
+            return blend == null ? new DragFigure("unweighted", null) : new DragFigure("cube", blend);
+        }
+
+        public static BlendedCube? Blend(IReadOnlyList<WeightedCube> cubes)
+        {
+            var area = new float[6];
+            var drag = new float[6];
+            var depth = new float[6];
+            var total = 0f;
+            for (var index = cubes.Count - 1; index >= 0; index--)
+            {
+                var cube = cubes[index];
+                if (cube.Weight == 0f || !HasFaces(cube))
+                {
+                    continue;
+                }
+
+                total += cube.Weight;
+                for (var face = 0; face < 6; face++)
+                {
+                    area[face] += cube.Area[face] * cube.Weight;
+                    drag[face] += cube.Drag[face] * cube.Weight;
+                    depth[face] += cube.Depth[face] * cube.Weight;
+                }
+            }
+
+            if (total == 0f)
+            {
+                return null;
+            }
+
+            var scale = 1f / total;
+            for (var face = 0; face < 6; face++)
+            {
+                area[face] *= scale;
+                drag[face] *= scale;
+                depth[face] *= scale;
+            }
+
+            return new BlendedCube(area, drag, depth);
+        }
+
+        private static bool HasFaces(WeightedCube cube) =>
+            cube.Area != null && cube.Drag != null && cube.Depth != null
+            && cube.Area.Length == 6 && cube.Drag.Length == 6 && cube.Depth.Length == 6;
+    }
+}

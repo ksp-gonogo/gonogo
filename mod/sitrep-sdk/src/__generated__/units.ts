@@ -787,6 +787,122 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     targetPortState: "enum",
     targetVesselPersistentId: "id",
   },
+  "EditorActionGroup": {
+    group: "text",
+    mask: "enum",
+  },
+  "EditorAtmosphere": {
+    adiabaticIndex: "1",
+    altitude: "m",
+    depth: "m",
+    molarMass: "1",
+    pressure: "kPa",
+    temperature: "K",
+  },
+  "EditorCraft": {
+    "centreOfMass.x": "m",
+    "centreOfMass.y": "m",
+    "centreOfMass.z": "m",
+    dryMass: "t",
+    dvAltitude: "m",
+    dvBody: "text",
+    dvReady: "flag",
+    facility: "enum",
+    mass: "t",
+    name: "text",
+    revision: "count",
+  },
+  "EditorCurveKey": {
+    inTangent: "1",
+    outTangent: "1",
+    time: "1",
+    value: "1",
+  },
+  "EditorDragCube": {
+    area: "m²",
+    depth: "m",
+    drag: "1",
+  },
+  "EditorEngine": {
+    gimbalRange: "°",
+    maxThrust: "kN",
+    throttleLocked: "flag",
+    "thrustDirection.x": "1",
+    "thrustDirection.y": "1",
+    "thrustDirection.z": "1",
+    thrustPercentage: "%",
+    "thrustPosition.x": "m",
+    "thrustPosition.y": "m",
+    "thrustPosition.z": "m",
+  },
+  "EditorGroupAction": {
+    action: "text",
+    partId: "id",
+  },
+  "EditorLaunch": {
+    altitude: "m",
+    bodyName: "text",
+    latitude: "°",
+    longitude: "°",
+    siteName: "text",
+  },
+  "EditorLiftingSurface": {
+    ctrlSurfaceRange: "°",
+    deflectionLiftCoeff: "1",
+    "normal.x": "1",
+    "normal.y": "1",
+    "normal.z": "1",
+    useInternalDragModel: "flag",
+  },
+  "EditorParachute": {
+    deployAltitude: "m",
+    minAirPressureToOpen: "ratio",
+  },
+  "EditorPartPhysics": {
+    angularDrag: "1",
+    bodyLiftMultiplier: "1",
+    "centreOfLiftOffset.x": "m",
+    "centreOfLiftOffset.y": "m",
+    "centreOfLiftOffset.z": "m",
+    "centreOfMassOffset.x": "m",
+    "centreOfMassOffset.y": "m",
+    "centreOfMassOffset.z": "m",
+    "centreOfPressureOffset.x": "m",
+    "centreOfPressureOffset.y": "m",
+    "centreOfPressureOffset.z": "m",
+    crossfeed: "flag",
+    decoupler: "flag",
+    id: "id",
+    launchClamp: "flag",
+    rotation: "1",
+  },
+  "EditorParts": {
+    revision: "count",
+  },
+  "EditorPhysics": {
+    aerodynamics: "id",
+    revision: "count",
+    rootPartId: "id",
+  },
+  "EditorPropellant": {
+    name: "text",
+    ratio: "ratio",
+  },
+  "EditorReactionWheel": {
+    pitchTorque: "kN",
+    rollTorque: "kN",
+    yawTorque: "kN",
+  },
+  "EditorResourceDensity": {
+    density: "t",
+    name: "text",
+  },
+  "EditorStackAttachment": {
+    "direction.x": "1",
+    "direction.y": "1",
+    "direction.z": "1",
+    partId: "id",
+  },
   "ErrorMsg": {
     code: "id",
     message: "text",
@@ -2327,6 +2443,34 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     totalDvAsl: "m/s",
     totalDvVac: "m/s",
   },
+  "editor.craft": {
+    "centreOfMass.x": "m",
+    "centreOfMass.y": "m",
+    "centreOfMass.z": "m",
+    dryMass: "t",
+    dvAltitude: "m",
+    dvBody: "text",
+    dvReady: "flag",
+    facility: "enum",
+    mass: "t",
+    name: "text",
+    revision: "count",
+  },
+  "editor.launch": {
+    altitude: "m",
+    bodyName: "text",
+    latitude: "°",
+    longitude: "°",
+    siteName: "text",
+  },
+  "editor.parts": {
+    revision: "count",
+  },
+  "editor.physics": {
+    aerodynamics: "id",
+    revision: "count",
+    rootPartId: "id",
+  },
   "eva.crew": {
     count: "count",
   },
@@ -3100,6 +3244,40 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "DockAlignment": {
     meta: "PayloadMeta",
   },
+  "EditorActionGroup": {
+    actions: "EditorGroupAction[]",
+  },
+  "EditorCraft": {
+    actionGroups: "EditorActionGroup[]",
+    deltaV: "StageDeltaVSummary",
+    stages: "StageDeltaVEntry[]",
+  },
+  "EditorEngine": {
+    ispCurve: "EditorCurveKey[]",
+    propellants: "EditorPropellant[]",
+  },
+  "EditorLaunch": {
+    atmosphere: "EditorAtmosphere",
+  },
+  "EditorParachute": {
+    deployed: "EditorDragCube",
+    semiDeployed: "EditorDragCube",
+  },
+  "EditorPartPhysics": {
+    dragCube: "EditorDragCube",
+    engines: "EditorEngine[]",
+    liftingSurface: "EditorLiftingSurface",
+    parachute: "EditorParachute",
+    reactionWheel: "EditorReactionWheel",
+    resources: "EditorResourceDensity[]",
+    stackAttachments: "EditorStackAttachment[]",
+  },
+  "EditorParts": {
+    parts: "VesselPart[]",
+  },
+  "EditorPhysics": {
+    parts: "EditorPartPhysics[]",
+  },
   "EmissionPolicy": {
     quantum: "EmissionQuantum",
   },
@@ -3446,6 +3624,20 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "dv.stages": {
     resources: "*ResourceAmount",
   },
+  "editor.craft": {
+    actionGroups: "EditorActionGroup[]",
+    deltaV: "StageDeltaVSummary",
+    stages: "StageDeltaVEntry[]",
+  },
+  "editor.launch": {
+    atmosphere: "EditorAtmosphere",
+  },
+  "editor.parts": {
+    parts: "VesselPart[]",
+  },
+  "editor.physics": {
+    parts: "EditorPartPhysics[]",
+  },
   "eva.crew": {
     kerbals: "EvaCrewMember[]",
   },
@@ -3674,6 +3866,9 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
     ownPortState: "DockingPortState",
     targetPortState: "DockingPortState",
   },
+  "EditorCraft": {
+    facility: "KspEditorFacility",
+  },
   "FlightCurrent": {
     phase: "Situation",
   },
@@ -3839,6 +4034,9 @@ export const GENERATED_TOPIC_ENUMS: Readonly<Record<string, EnumsByField>> = {
   },
   "comms.signal": {
     quantity: "SignalQuantity",
+  },
+  "editor.craft": {
+    facility: "KspEditorFacility",
   },
   "flight.current": {
     phase: "Situation",
@@ -4327,6 +4525,11 @@ export const GENERATED_CONTRACT_TAGS = {
     "crash.lastCrash": {
       "altitude": { displayName: "Altitude at impact" },
     },
+    "editor.parts": {
+      "parts.*.currentTemp": { kind: "continuous" },
+      "parts.*.resources": { kind: "continuous" },
+      "parts.*.skinTemp": { kind: "continuous" },
+    },
     "science.lab": {
       "*.dataStorage": { kind: "discrete" },
       "*.partId": { entryKey: true },
@@ -4388,6 +4591,10 @@ export const GENERATED_CONTRACT_TAGS = {
     "crash.lastCrash": "Last crash",
     "dv.stages": "Delta-v by stage",
     "dv.summary": "Delta-v",
+    "editor.craft": "Editor craft",
+    "editor.launch": "Editor launch site",
+    "editor.parts": "Editor parts",
+    "editor.physics": "Editor physics",
     "eva.crew": "Crew on EVA",
     "flight.current": "Current flight",
     "flight.ended": "Ended flight",

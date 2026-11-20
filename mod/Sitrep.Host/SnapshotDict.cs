@@ -157,6 +157,7 @@ namespace Sitrep.Host
             {
                 double[] d => d,
                 IList<object?> list => TryConvertAll(list),
+                IEnumerable<double> numbers => numbers.ToArray(),
                 _ => null,
             };
 

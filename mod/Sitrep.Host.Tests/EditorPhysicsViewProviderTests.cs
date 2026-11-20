@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using Sitrep.Contract;
+using Sitrep.Host;
+using Xunit;
+
+namespace Sitrep.Host.Tests
+{
+    /// <summary>The payloads of the flight-model figures and the launch site: exact keys, and the rules for a cube or a table that is not whole.</summary>
+    public class EditorPhysicsViewProviderTests
+    {
+        private static double[] Six(double v) => Enumerable.Repeat(v, 6).ToArray();
+
+        private static Dictionary<string, object?> Cube() => new Dictionary<string, object?> { ["area"] = Six(1), ["drag"] = Six(0.5), ["depth"] = Six(2) };
+
+        private static Dictionary<string, object?> FullPart() => new Dictionary<string, object?>
+        {
+            ["id"] = "11",
+            ["rotation"] = new double[] { 0, 0, 0, 1 },
+            ["crossfeed"] = false,
+            ["angularDrag"] = 2.0,
+            ["bodyLiftMultiplier"] = 1.0,
+            ["centreOfMassOffset"] = new double[] { 0, 0.1, 0 },
+            ["centreOfPressureOffset"] = new double[] { 0, 0, 0 },
+            ["centreOfLiftOffset"] = new double[] { 0, 0, 0 },
+            ["dragCube"] = Cube(),
+            ["resources"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "LiquidFuel", ["density"] = 0.005 } },
+            ["stackAttachments"] = new List<object?> { new Dictionary<string, object?> { ["partId"] = "12", ["direction"] = new double[] { 0, -1, 0 } } },
+            ["engines"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["maxThrust"] = 215.0,
+                    ["thrustPercentage"] = 100.0,
+                    ["throttleLocked"] = false,
+                    ["propellants"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "LiquidFuel", ["ratio"] = 0.9 } },
+                    ["ispCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 320.0, ["inTangent"] = -1.0, ["outTangent"] = -2.0 } },
+                    ["gimbalRange"] = 3.0,
+                    ["thrustPosition"] = new double[] { 0, -1, 0 },
+                    ["thrustDirection"] = new double[] { 0, 1, 0 },
+                },
+            },
+            ["liftingSurface"] = new Dictionary<string, object?>
+            {
+                ["deflectionLiftCoeff"] = 1.5,
+                ["normal"] = new double[] { 0, 0, 1 },
+                ["useInternalDragModel"] = true,
+                ["ctrlSurfaceRange"] = 15.0,
+            },
+            ["reactionWheel"] = new Dictionary<string, object?> { ["pitchTorque"] = 5.0, ["yawTorque"] = 5.0, ["rollTorque"] = 5.0 },
+            ["parachute"] = new Dictionary<string, object?>
+            {
+                ["minAirPressureToOpen"] = 0.01,
+                ["deployAltitude"] = 500.0,
+                ["semiDeployed"] = Cube(),
+                ["deployed"] = Cube(),
+            },
+            ["decoupler"] = true,
+            ["launchClamp"] = false,
+        };
+
+        private static Dictionary<string, object?> Launch(bool air = true) => new Dictionary<string, object?>
+        {
+            ["siteName"] = "LaunchPad",
+            ["latitude"] = -0.0972,
+            ["longitude"] = -74.5575,
+            ["altitude"] = 70.0,
+            ["bodyName"] = "Kerbin",
+            ["atmosphere"] = air
+                ? new Dictionary<string, object?>
+                {
+                    ["depth"] = 70000.0,
+                    ["molarMass"] = 0.0289644,
+                    ["adiabaticIndex"] = 1.4,
+                    ["altitude"] = new double[] { 0, 1000, 70000 },
+                    ["pressure"] = new double[] { 101.3, 89.9, 0 },
+                    ["temperature"] = new double[] { 300, 290, 0 },
+                }
+                : null,
+        };
+
+        [Fact]
+        public void PhysicsWireCarriesExactlyTheContractKeysAtEveryLevel()
+        {
+            var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+            {
+                ["revision"] = 4,
+                ["rootPartId"] = "11",
+                ["aerodynamics"] = "far",
+                ["parts"] = new List<object?> { FullPart() },
+            })!;
+
+            AssertKeys(typeof(EditorPhysics), wire);
+            var part = Dict(Assert.Single((List<object?>)wire["parts"]!));
+            AssertKeys(typeof(EditorPartPhysics), part);
+            AssertKeys(typeof(EditorDragCube), Dict(part["dragCube"]));
+            AssertKeys(typeof(EditorResourceDensity), Dict(Assert.Single((List<object?>)part["resources"]!)));
+            AssertKeys(typeof(EditorStackAttachment), Dict(Assert.Single((List<object?>)part["stackAttachments"]!)));
+            var engine = Dict(Assert.Single((List<object?>)part["engines"]!));
+            AssertKeys(typeof(EditorEngine), engine);
+            AssertKeys(typeof(EditorPropellant), Dict(Assert.Single((List<object?>)engine["propellants"]!)));
+            AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["ispCurve"]!)));
+            AssertKeys(typeof(EditorLiftingSurface), Dict(part["liftingSurface"]));
+            AssertKeys(typeof(EditorReactionWheel), Dict(part["reactionWheel"]));
+            var chute = Dict(part["parachute"]);
+            AssertKeys(typeof(EditorParachute), chute);
+            AssertKeys(typeof(EditorDragCube), Dict(chute["deployed"]));
+        }
+
+        [Fact]
+        public void LaunchWireCarriesExactlyTheContractKeys()
+        {
+            var wire = EditorPhysicsViewProvider.BuildLaunchWire(Launch())!;
+
+            AssertKeys(typeof(EditorLaunch), wire);
+            AssertKeys(typeof(EditorAtmosphere), Dict(wire["atmosphere"]));
+        }
+
+        [Fact]
+        public void NothingOpenIsNoPayload()
+        {
+            Assert.Null(EditorPhysicsViewProvider.BuildPhysicsWire(null));
+            Assert.Null(EditorPhysicsViewProvider.BuildLaunchWire(null));
+        }
+
+        [Fact]
+        public void ThePhysicsRevisionAndStageOrderSurviveTheRoundTrip()
+        {
+            var built = EditorPhysicsViewProvider.BuildPhysics(new Dictionary<string, object?>
+            {
+                ["revision"] = 9,
+                ["rootPartId"] = "11",
+                ["parts"] = new List<object?> { FullPart(), new Dictionary<string, object?> { ["id"] = "12" } },
+            })!;
+
+            Assert.Equal(9, built.Revision);
+            Assert.Equal("stock", built.Aerodynamics);
+            Assert.Equal(new[] { "11", "12" }, built.Parts.Select(p => p.Id).ToArray());
+            Assert.Equal(new[] { -1.0, -2.0 }, new[] { built.Parts[0].Engines[0].IspCurve[0].InTangent, built.Parts[0].Engines[0].IspCurve[0].OutTangent });
+        }
+
+        [Fact]
+        public void APartWithNoCubeAndNoModulesHasNoneOfThem()
+        {
+            var built = EditorPhysicsViewProvider.BuildPhysics(new Dictionary<string, object?>
+            {
+                ["revision"] = 1,
+                ["parts"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "12" } },
+            })!;
+            var part = Assert.Single(built.Parts);
+
+            Assert.Null(part.DragCube);
+            Assert.Null(part.LiftingSurface);
+            Assert.Null(part.ReactionWheel);
+            Assert.Null(part.Parachute);
+            Assert.Empty(part.Engines);
+            Assert.False(part.Decoupler);
+        }
+
+        [Fact]
+        public void ThePartsDragModelReachesTheWireAndDefaultsToNone()
+        {
+            var raw = FullPart();
+            raw["dragModel"] = "procedural";
+            raw["dragCube"] = null;
+            var bare = new Dictionary<string, object?> { ["id"] = "13" };
+
+            var parts = (List<object?>)EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+            {
+                ["revision"] = 1,
+                ["parts"] = new List<object?> { raw, bare },
+            })!["parts"]!;
+
+            Assert.Equal("procedural", Dict(parts[0])["dragModel"]);
+            Assert.Equal("none", Dict(parts[1])["dragModel"]);
+        }
+
+        [Fact]
+        public void ACubeWithoutSixValuesOnEveryFaceIsNoCube()
+        {
+            var raw = FullPart();
+            var cube = Cube();
+            cube["drag"] = new double[] { 0.5, 0.5, 0.5 };
+            raw["dragCube"] = cube;
+
+            var part = Assert.Single(EditorPhysicsViewProvider.BuildPhysics(new Dictionary<string, object?>
+            {
+                ["revision"] = 1,
+                ["parts"] = new List<object?> { raw },
+            })!.Parts);
+
+            Assert.Null(part.DragCube);
+        }
+
+        [Fact]
+        public void ABodyWithNoAirHasNoAtmosphere()
+        {
+            Assert.Null(EditorPhysicsViewProvider.BuildLaunch(Launch(air: false))!.Atmosphere);
+        }
+
+        [Fact]
+        public void TheAtmosphereTableKeepsOnlyWholeRows()
+        {
+            var raw = Launch();
+            var air = (Dictionary<string, object?>)raw["atmosphere"]!;
+            air["temperature"] = new double[] { 300, 290 };
+
+            var table = EditorPhysicsViewProvider.BuildLaunch(raw)!.Atmosphere!;
+
+            Assert.Equal(2, table.Altitude.Count);
+            Assert.Equal(2, table.Pressure.Count);
+            Assert.Equal(2, table.Temperature.Count);
+        }
+
+        /* The producer builds each column as a list or an array depending on how it was read, and every shape must reach the wire. */
+        [Fact]
+        public void TheAtmosphereTableSurvivesBeingBuiltAsListsOrArrays()
+        {
+            var asLists = Launch();
+            var air = (Dictionary<string, object?>)asLists["atmosphere"]!;
+            air["altitude"] = new List<double> { 0, 1000, 2000 };
+            air["pressure"] = new List<double> { 101.3, 89.9, 79.5 };
+            air["temperature"] = new List<double> { 288, 281, 275 };
+            var asArrays = Launch();
+            var other = (Dictionary<string, object?>)asArrays["atmosphere"]!;
+            other["altitude"] = new double[] { 0, 1000, 2000 };
+            other["pressure"] = new double[] { 101.3, 89.9, 79.5 };
+            other["temperature"] = new double[] { 288, 281, 275 };
+
+            foreach (var raw in new[] { asLists, asArrays })
+            {
+                var table = EditorPhysicsViewProvider.BuildLaunch(raw)!.Atmosphere!;
+
+                Assert.Equal(new double[] { 0, 1000, 2000 }, table.Altitude);
+                Assert.Equal(new double[] { 288, 281, 275 }, table.Temperature);
+            }
+        }
+
+        private static Dictionary<string, object?> Dict(object? value) => Assert.IsType<Dictionary<string, object?>>(value);
+
+        private static void AssertKeys(Type type, Dictionary<string, object?> emitted)
+        {
+            var expected = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Select(p => char.ToLower(p.Name[0], CultureInfo.InvariantCulture) + p.Name.Substring(1))
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToArray();
+            Assert.Equal(expected, emitted.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        }
+    }
+}

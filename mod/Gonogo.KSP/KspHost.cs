@@ -8726,6 +8726,50 @@ namespace Gonogo.KSP
             return list;
         }
 
+        /// <summary>
+        /// The part rows of the craft on the editor floor, in the row shape
+        /// <see cref="BuildTopology"/> writes for a flying vessel. An editor part has
+        /// no flight id, so a row's id is the part's persistent id; its position and
+        /// axes are read against the root part's transform because the saved original
+        /// position is only brought up to date when the craft is saved. Nothing runs
+        /// in the editor, so the temperatures are absent.
+        /// </summary>
+        internal static List<object?> BuildEditorTopology(ShipConstruct ship, Part root)
+        {
+            var list = new List<object?>();
+            var boundsPaths = new BoundsPathReport();
+            var rootTransform = root.transform;
+            var inverseRoot = Quaternion.Inverse(rootTransform.rotation);
+            foreach (var part in ship.parts)
+            {
+                if (part == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var row = BuildTopologyPart(part, boundsPaths);
+                    row["id"] = part.persistentId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    row["parentId"] = part.parent != null ? part.parent.persistentId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+                    row["position"] = Vec3Array(rootTransform.InverseTransformPoint(part.transform.position));
+                    row["up"] = Vec3Array(inverseRoot * part.transform.rotation * Vector3.up);
+                    row["forward"] = Vec3Array(inverseRoot * part.transform.rotation * Vector3.forward);
+                    row["currentTemp"] = null;
+                    row["skinTemp"] = null;
+                    row["fuelLineTargetId"] = FuelLineTargetId(part, editor: true);
+                    list.Add(row);
+                }
+                catch (Exception ex)
+                {
+                    var name = part.partInfo != null ? part.partInfo.name : part.name;
+                    GonogoLog.WarnLimited("editor.parts read failed on \"" + name + "\", skipping", ex);
+                }
+            }
+
+            return list;
+        }
+
         // One bounds-path line per craft: the scan runs every few seconds
         private static readonly BoundsPathLogGate boundsPathLogGate = new BoundsPathLogGate();
 
@@ -9843,6 +9887,16 @@ namespace Gonogo.KSP
             }
             _deltaVAskedFor = Guid.Empty;
 
+            return DeltaVGroup(dv);
+        }
+
+        /// <summary>
+        /// The raw <c>deltaV</c> group for a finished stock simulation: its stages that
+        /// produce ΔV and the whole-craft totals. Shared by the active vessel and the
+        /// craft on the editor floor.
+        /// </summary>
+        internal static Dictionary<string, object?> DeltaVGroup(VesselDeltaV dv)
+        {
             var stages = dv.OperatingStageInfo;
             var stageList = new List<object?>();
             if (stages != null)
@@ -10017,7 +10071,7 @@ namespace Gonogo.KSP
         /// <c>CModuleFuelLine</c> module: gate on the module so struts (also
         /// CompoundParts) don't report a fuel-flow target.
         /// </summary>
-        private static string? FuelLineTargetId(Part part)
+        private static string? FuelLineTargetId(Part part, bool editor = false)
         {
             if (!(part is CompoundPart compound) || compound.target == null)
             {
@@ -10033,6 +10087,11 @@ namespace Gonogo.KSP
             if (fuelLines == null || fuelLines.Count == 0)
             {
                 return null;
+            }
+
+            if (editor)
+            {
+                return compound.target.persistentId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
 
             return compound.target.flightID != 0 ? compound.target.flightID.ToString() : null;

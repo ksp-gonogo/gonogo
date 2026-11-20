@@ -1,0 +1,304 @@
+using System.Collections.Generic;
+using System.Linq;
+using Sitrep.Contract;
+
+namespace Sitrep.Host
+{
+    /// <summary>
+    /// KSP-free mapping for the <c>editor.physics</c> and <c>editor.launch</c>
+    /// channels. Gonogo.KSP.EditorFloor reads the editor into raw dictionaries
+    /// keyed as the contract's camelCase fields, vectors as <c>[x,y,z]</c> arrays
+    /// and lists as lists, and this class types them and flattens them to the
+    /// wire dictionaries with the null-on-absence rules every provider follows.
+    /// </summary>
+    public static class EditorPhysicsViewProvider
+    {
+        public const string PhysicsTopic = "editor.physics";
+        public const string LaunchTopic = "editor.launch";
+
+        public static EditorPhysics? BuildPhysics(IDictionary<string, object?>? raw)
+        {
+            if (raw == null)
+            {
+                return null;
+            }
+
+            return new EditorPhysics
+            {
+                Revision = SnapshotDict.GetInt(raw, "revision") ?? 0,
+                RootPartId = SnapshotDict.GetString(raw, "rootPartId") ?? "",
+                Aerodynamics = SnapshotDict.GetString(raw, "aerodynamics") ?? "stock",
+                Parts = Rows(raw, "parts").Select(ReadPart).ToList(),
+            };
+        }
+
+        public static EditorLaunch? BuildLaunch(IDictionary<string, object?>? raw)
+        {
+            if (raw == null)
+            {
+                return null;
+            }
+
+            return new EditorLaunch
+            {
+                SiteName = SnapshotDict.GetString(raw, "siteName") ?? "",
+                Latitude = SnapshotDict.GetDouble(raw, "latitude") ?? 0.0,
+                Longitude = SnapshotDict.GetDouble(raw, "longitude") ?? 0.0,
+                Altitude = SnapshotDict.GetDouble(raw, "altitude") ?? 0.0,
+                BodyName = SnapshotDict.GetString(raw, "bodyName") ?? "",
+                Atmosphere = Row(raw, "atmosphere") is { } air ? ReadAtmosphere(air) : null,
+            };
+        }
+
+        public static Dictionary<string, object?>? BuildPhysicsWire(IDictionary<string, object?>? raw) =>
+            BuildPhysics(raw) is { } built ? ToWire(built) : null;
+
+        public static Dictionary<string, object?>? BuildLaunchWire(IDictionary<string, object?>? raw) =>
+            BuildLaunch(raw) is { } built ? ToWire(built) : null;
+
+        private static EditorPartPhysics ReadPart(IDictionary<string, object?> raw) => new EditorPartPhysics
+        {
+            Id = SnapshotDict.GetString(raw, "id") ?? "",
+            Rotation = SnapshotDict.GetDoubleArray(raw, "rotation")?.ToList() ?? new List<double>(),
+            Crossfeed = SnapshotDict.GetBool(raw, "crossfeed") ?? true,
+            AngularDrag = SnapshotDict.GetDouble(raw, "angularDrag") ?? 0.0,
+            BodyLiftMultiplier = SnapshotDict.GetDouble(raw, "bodyLiftMultiplier") ?? 0.0,
+            CentreOfMassOffset = SnapshotDict.GetVec3(raw, "centreOfMassOffset") ?? new Vec3(),
+            CentreOfPressureOffset = SnapshotDict.GetVec3(raw, "centreOfPressureOffset") ?? new Vec3(),
+            CentreOfLiftOffset = SnapshotDict.GetVec3(raw, "centreOfLiftOffset") ?? new Vec3(),
+            DragCube = Row(raw, "dragCube") is { } cube ? ReadCube(cube) : null,
+            DragModel = SnapshotDict.GetString(raw, "dragModel") ?? "none",
+            Resources = Rows(raw, "resources").Select(r => new EditorResourceDensity
+            {
+                Name = SnapshotDict.GetString(r, "name") ?? "",
+                Density = SnapshotDict.GetDouble(r, "density") ?? 0.0,
+            }).ToList(),
+            StackAttachments = Rows(raw, "stackAttachments").Select(r => new EditorStackAttachment
+            {
+                PartId = SnapshotDict.GetString(r, "partId") ?? "",
+                Direction = SnapshotDict.GetVec3(r, "direction") ?? new Vec3(),
+            }).ToList(),
+            Engines = Rows(raw, "engines").Select(ReadEngine).ToList(),
+            LiftingSurface = Row(raw, "liftingSurface") is { } lift ? ReadLift(lift) : null,
+            ReactionWheel = Row(raw, "reactionWheel") is { } wheel ? ReadWheel(wheel) : null,
+            Parachute = Row(raw, "parachute") is { } chute ? ReadParachute(chute) : null,
+            Decoupler = SnapshotDict.GetBool(raw, "decoupler") ?? false,
+            LaunchClamp = SnapshotDict.GetBool(raw, "launchClamp") ?? false,
+        };
+
+        /// <summary>A cube with other than six values for any face is no cube: a half-read one would shift every face after it.</summary>
+        private static EditorDragCube? ReadCube(IDictionary<string, object?> raw)
+        {
+            var area = SnapshotDict.GetDoubleArray(raw, "area");
+            var drag = SnapshotDict.GetDoubleArray(raw, "drag");
+            var depth = SnapshotDict.GetDoubleArray(raw, "depth");
+            if (area == null || drag == null || depth == null || area.Length != 6 || drag.Length != 6 || depth.Length != 6)
+            {
+                return null;
+            }
+
+            return new EditorDragCube { Area = area.ToList(), Drag = drag.ToList(), Depth = depth.ToList() };
+        }
+
+        private static EditorEngine ReadEngine(IDictionary<string, object?> raw) => new EditorEngine
+        {
+            MaxThrust = SnapshotDict.GetDouble(raw, "maxThrust") ?? 0.0,
+            ThrustPercentage = SnapshotDict.GetDouble(raw, "thrustPercentage") ?? 0.0,
+            ThrottleLocked = SnapshotDict.GetBool(raw, "throttleLocked") ?? false,
+            Propellants = Rows(raw, "propellants").Select(r => new EditorPropellant
+            {
+                Name = SnapshotDict.GetString(r, "name") ?? "",
+                Ratio = SnapshotDict.GetDouble(r, "ratio") ?? 0.0,
+            }).ToList(),
+            IspCurve = Rows(raw, "ispCurve").Select(r => new EditorCurveKey
+            {
+                Time = SnapshotDict.GetDouble(r, "time") ?? 0.0,
+                Value = SnapshotDict.GetDouble(r, "value") ?? 0.0,
+                InTangent = SnapshotDict.GetDouble(r, "inTangent") ?? 0.0,
+                OutTangent = SnapshotDict.GetDouble(r, "outTangent") ?? 0.0,
+            }).ToList(),
+            GimbalRange = SnapshotDict.GetDouble(raw, "gimbalRange") ?? 0.0,
+            ThrustPosition = SnapshotDict.GetVec3(raw, "thrustPosition") ?? new Vec3(),
+            ThrustDirection = SnapshotDict.GetVec3(raw, "thrustDirection") ?? new Vec3(),
+        };
+
+        private static EditorLiftingSurface ReadLift(IDictionary<string, object?> raw) => new EditorLiftingSurface
+        {
+            DeflectionLiftCoeff = SnapshotDict.GetDouble(raw, "deflectionLiftCoeff") ?? 0.0,
+            Normal = SnapshotDict.GetVec3(raw, "normal") ?? new Vec3(),
+            UseInternalDragModel = SnapshotDict.GetBool(raw, "useInternalDragModel") ?? false,
+            CtrlSurfaceRange = SnapshotDict.GetDouble(raw, "ctrlSurfaceRange"),
+        };
+
+        private static EditorReactionWheel ReadWheel(IDictionary<string, object?> raw) => new EditorReactionWheel
+        {
+            PitchTorque = SnapshotDict.GetDouble(raw, "pitchTorque") ?? 0.0,
+            YawTorque = SnapshotDict.GetDouble(raw, "yawTorque") ?? 0.0,
+            RollTorque = SnapshotDict.GetDouble(raw, "rollTorque") ?? 0.0,
+        };
+
+        private static EditorParachute ReadParachute(IDictionary<string, object?> raw) => new EditorParachute
+        {
+            MinAirPressureToOpen = SnapshotDict.GetDouble(raw, "minAirPressureToOpen") ?? 0.0,
+            DeployAltitude = SnapshotDict.GetDouble(raw, "deployAltitude") ?? 0.0,
+            SemiDeployed = Row(raw, "semiDeployed") is { } semi ? ReadCube(semi) : null,
+            Deployed = Row(raw, "deployed") is { } full ? ReadCube(full) : null,
+        };
+
+        /// <summary>
+        /// The altitude, pressure and temperature rows travel as three lists of one
+        /// length. Rows past the shortest list are dropped so the three always line up.
+        /// </summary>
+        private static EditorAtmosphere ReadAtmosphere(IDictionary<string, object?> raw)
+        {
+            var altitude = SnapshotDict.GetDoubleArray(raw, "altitude") ?? new double[0];
+            var pressure = SnapshotDict.GetDoubleArray(raw, "pressure") ?? new double[0];
+            var temperature = SnapshotDict.GetDoubleArray(raw, "temperature") ?? new double[0];
+            var rows = new[] { altitude.Length, pressure.Length, temperature.Length }.Min();
+            return new EditorAtmosphere
+            {
+                Depth = SnapshotDict.GetDouble(raw, "depth") ?? 0.0,
+                MolarMass = SnapshotDict.GetDouble(raw, "molarMass") ?? 0.0,
+                AdiabaticIndex = SnapshotDict.GetDouble(raw, "adiabaticIndex") ?? 0.0,
+                Altitude = altitude.Take(rows).ToList(),
+                Pressure = pressure.Take(rows).ToList(),
+                Temperature = temperature.Take(rows).ToList(),
+            };
+        }
+
+        private static IDictionary<string, object?>? Row(IDictionary<string, object?> raw, string key) =>
+            raw.TryGetValue(key, out var value) ? value as IDictionary<string, object?> : null;
+
+        private static IEnumerable<IDictionary<string, object?>> Rows(IDictionary<string, object?> raw, string key)
+        {
+            if (raw.TryGetValue(key, out var value) && value is IEnumerable<object?> list)
+            {
+                foreach (var entry in list)
+                {
+                    if (entry is IDictionary<string, object?> row)
+                    {
+                        yield return row;
+                    }
+                }
+            }
+        }
+
+        private static Dictionary<string, object?> ToWire(EditorPhysics physics) => new Dictionary<string, object?>
+        {
+            ["revision"] = physics.Revision,
+            ["rootPartId"] = physics.RootPartId,
+            ["aerodynamics"] = physics.Aerodynamics,
+            ["parts"] = physics.Parts.Select(p => (object?)ToWire(p)).ToList(),
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorPartPhysics part) => new Dictionary<string, object?>
+        {
+            ["id"] = part.Id,
+            ["rotation"] = new List<double>(part.Rotation),
+            ["crossfeed"] = part.Crossfeed,
+            ["angularDrag"] = part.AngularDrag,
+            ["bodyLiftMultiplier"] = part.BodyLiftMultiplier,
+            ["centreOfMassOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfMassOffset),
+            ["centreOfPressureOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfPressureOffset),
+            ["centreOfLiftOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfLiftOffset),
+            ["dragCube"] = part.DragCube != null ? ToWire(part.DragCube) : null,
+            ["dragModel"] = part.DragModel,
+            ["resources"] = part.Resources.Select(r => (object?)ToWire(r)).ToList(),
+            ["stackAttachments"] = part.StackAttachments.Select(a => (object?)ToWire(a)).ToList(),
+            ["engines"] = part.Engines.Select(e => (object?)ToWire(e)).ToList(),
+            ["liftingSurface"] = part.LiftingSurface != null ? ToWire(part.LiftingSurface) : null,
+            ["reactionWheel"] = part.ReactionWheel != null ? ToWire(part.ReactionWheel) : null,
+            ["parachute"] = part.Parachute != null ? ToWire(part.Parachute) : null,
+            ["decoupler"] = part.Decoupler,
+            ["launchClamp"] = part.LaunchClamp,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorDragCube cube) => new Dictionary<string, object?>
+        {
+            ["area"] = new List<double>(cube.Area),
+            ["drag"] = new List<double>(cube.Drag),
+            ["depth"] = new List<double>(cube.Depth),
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorResourceDensity resource) => new Dictionary<string, object?>
+        {
+            ["name"] = resource.Name,
+            ["density"] = resource.Density,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorStackAttachment attachment) => new Dictionary<string, object?>
+        {
+            ["partId"] = attachment.PartId,
+            ["direction"] = VesselPartsViewProvider.ToWire(attachment.Direction),
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorEngine engine) => new Dictionary<string, object?>
+        {
+            ["maxThrust"] = engine.MaxThrust,
+            ["thrustPercentage"] = engine.ThrustPercentage,
+            ["throttleLocked"] = engine.ThrottleLocked,
+            ["propellants"] = engine.Propellants.Select(p => (object?)ToWire(p)).ToList(),
+            ["ispCurve"] = engine.IspCurve.Select(k => (object?)ToWire(k)).ToList(),
+            ["gimbalRange"] = engine.GimbalRange,
+            ["thrustPosition"] = VesselPartsViewProvider.ToWire(engine.ThrustPosition),
+            ["thrustDirection"] = VesselPartsViewProvider.ToWire(engine.ThrustDirection),
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorPropellant propellant) => new Dictionary<string, object?>
+        {
+            ["name"] = propellant.Name,
+            ["ratio"] = propellant.Ratio,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorCurveKey key) => new Dictionary<string, object?>
+        {
+            ["time"] = key.Time,
+            ["value"] = key.Value,
+            ["inTangent"] = key.InTangent,
+            ["outTangent"] = key.OutTangent,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorLiftingSurface surface) => new Dictionary<string, object?>
+        {
+            ["deflectionLiftCoeff"] = surface.DeflectionLiftCoeff,
+            ["normal"] = VesselPartsViewProvider.ToWire(surface.Normal),
+            ["useInternalDragModel"] = surface.UseInternalDragModel,
+            ["ctrlSurfaceRange"] = surface.CtrlSurfaceRange,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorReactionWheel wheel) => new Dictionary<string, object?>
+        {
+            ["pitchTorque"] = wheel.PitchTorque,
+            ["yawTorque"] = wheel.YawTorque,
+            ["rollTorque"] = wheel.RollTorque,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorParachute chute) => new Dictionary<string, object?>
+        {
+            ["minAirPressureToOpen"] = chute.MinAirPressureToOpen,
+            ["deployAltitude"] = chute.DeployAltitude,
+            ["semiDeployed"] = chute.SemiDeployed != null ? ToWire(chute.SemiDeployed) : null,
+            ["deployed"] = chute.Deployed != null ? ToWire(chute.Deployed) : null,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorLaunch launch) => new Dictionary<string, object?>
+        {
+            ["siteName"] = launch.SiteName,
+            ["latitude"] = launch.Latitude,
+            ["longitude"] = launch.Longitude,
+            ["altitude"] = launch.Altitude,
+            ["bodyName"] = launch.BodyName,
+            ["atmosphere"] = launch.Atmosphere != null ? ToWire(launch.Atmosphere) : null,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorAtmosphere air) => new Dictionary<string, object?>
+        {
+            ["depth"] = air.Depth,
+            ["molarMass"] = air.MolarMass,
+            ["adiabaticIndex"] = air.AdiabaticIndex,
+            ["altitude"] = new List<double>(air.Altitude),
+            ["pressure"] = new List<double>(air.Pressure),
+            ["temperature"] = new List<double>(air.Temperature),
+        };
+    }
+}

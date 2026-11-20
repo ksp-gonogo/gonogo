@@ -13339,7 +13339,7 @@ namespace Sitrep.Host
         /// </summary>
         private void ForgetEngineStateOnFirstSubscriber(string topic)
         {
-            if (!_engineStateTopics.Contains(topic))
+            if (!_engineStateTopics.Contains(topic) && !IsEditorTopic(topic))
             {
                 return;
             }
@@ -13349,6 +13349,17 @@ namespace Sitrep.Host
             }
             _courier.ForgetTopic(NodeFor(topic), topic);
         }
+
+        /*
+         * What the editor said is one visit's craft and launch site. The archive keeps it after the last subscriber leaves, because
+         * nothing is told to a topic nobody reads, so a screen opening on the next visit would be handed the last visit's craft while the
+         * scene loads. The uplink tells a subscriber of the editor that is open what it holds on its next tick.
+         */
+        private static bool IsEditorTopic(string topic) =>
+            topic == EditorViewProvider.CraftTopic
+            || topic == EditorViewProvider.PartsTopic
+            || topic == EditorPhysicsViewProvider.PhysicsTopic
+            || topic == EditorPhysicsViewProvider.LaunchTopic;
 
         /// <summary>
         /// Courier-thread-only: notify every currently connected session,

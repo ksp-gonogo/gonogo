@@ -38,6 +38,14 @@
          unreadable part reaches the operator as "no robotic parts" and a
          powered base as unpowered, which is not a thing to check only where
          KSP is installed. -->
+    <!-- EditorSampler.cs decides when the craft on the editor floor is read and carries no KSP or Unity type; the floor it reads is an interface a fake stands in for. -->
+    <Compile Include="..\Gonogo.KSP\EditorSampler.cs" />
+
+    <!-- DragCubeBlend.cs averages a part's drag cubes by weight and carries no KSP or Unity type. -->
+    <Compile Include="..\Gonogo.KSP\DragCubeBlend.cs" />
+
+    <!-- AtmosphereHeating.cs does the sun and latitude geometry of the air temperature offset and carries no KSP or Unity type. -->
+    <Compile Include="..\Gonogo.KSP\AtmosphereHeating.cs" />
     <Compile Include="..\Gonogo.KSP\LoadedApproach.cs" />
     <Compile Include="..\Gonogo.KSP\PrunedCache.cs" />
     <Compile Include="..\Gonogo.KSP\CommsLinkLaneScope.cs" />

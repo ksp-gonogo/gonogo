@@ -14,6 +14,9 @@ export interface GeneratedFrameDeclaration {
 }
 
 export const GENERATED_TOPIC_FRAMES = {
+  "editor.craft": {
+    centreOfMass: { frame: "vessel-local" },
+  },
   "vessel.dock": {
     relativePosition: { frame: "port-relative" },
     relativeVelocity: { frame: "port-relative" },
@@ -34,6 +37,24 @@ export const GENERATED_TYPE_FRAMES = {
   "DockAlignment": {
     relativePosition: { frame: "port-relative" },
     relativeVelocity: { frame: "port-relative" },
+  },
+  "EditorCraft": {
+    centreOfMass: { frame: "vessel-local" },
+  },
+  "EditorEngine": {
+    thrustDirection: { frame: "part-local" },
+    thrustPosition: { frame: "part-local" },
+  },
+  "EditorLiftingSurface": {
+    normal: { frame: "part-local" },
+  },
+  "EditorPartPhysics": {
+    centreOfLiftOffset: { frame: "part-local" },
+    centreOfMassOffset: { frame: "part-local" },
+    centreOfPressureOffset: { frame: "part-local" },
+  },
+  "EditorStackAttachment": {
+    direction: { frame: "part-local" },
   },
   "FairingShell": {
     axis: { frame: "part-local" },

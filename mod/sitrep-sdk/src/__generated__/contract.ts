@@ -3990,6 +3990,489 @@ export interface DataRateReport
 	topics: TopicDataRate[];
 }
 /**
+* The craft open in the vehicle editor (the Vehicle Assembly Building or the
+* Spaceplane Hangar): its name, masses, centre of mass, the game's own
+* per-stage ΔV and the action groups its parts declare. A single object, or
+* `null` when no editor is open. Useful for any widget that judges a craft
+* before it is launched.
+*
+* This is the craft as the player has built it so far and not a vessel: it has
+* no orbit, no position and no flight state, and nothing here is read from the
+* active vessel. Its parts are on `editor.parts`.
+*
+* **Revision.** `EditorCraft.revision` moves once for each edit the player
+* makes, however many events the game raises for it. Anything derived from the
+* craft, such as a prediction, belongs with the revision it was derived from
+* and is stale once the revision moves. The sample is not sent on every frame:
+* it follows an edit, and the game's ΔV simulation finishing for that edit is
+* a second sample with the same revision.
+*
+* Held at the home command, like `spaceCenter.savedShips`: the editor is a
+* screen of the game at the home command, so each command centre reads the
+* craft after its own delay home, and a blackout of the active vessel never
+* withholds it.
+*
+* @category Editor
+* @categoryDescription Editor
+* The craft open in the vehicle editor, before it is a vessel: its masses, ΔV
+* and action groups, and its parts one at a time. Read here for anything that
+* judges or draws a craft that is still being built.
+*/
+export interface EditorCraft
+{
+	/**
+	* Counts the edits the editor has reported since the game started, so it never
+	* repeats and never goes down, including across leaving and re-entering the
+	* editor. A sample whose revision equals the last one's describes the same
+	* edit.
+	*/
+	revision: Value<"count">;
+	/** The editor the craft is open in. */
+	facility: KspEditorFacility;
+	/**
+	* The craft's name as the editor shows it. Empty for a craft that has not been
+	* named.
+	*/
+	name: string;
+	/** The craft's total mass with every resource as stocked (tonnes). */
+	mass: Value<"t">;
+	/** The craft's mass with every resource empty (tonnes). */
+	dryMass: Value<"t">;
+	/**
+	* The centre of mass with every resource as stocked (metres), in the same
+	* frame as the position of each part on `editor.parts`. `null` when the craft
+	* has no mass.
+	*/
+	centreOfMass?: Vec3Of<"m"> | null;
+	/**
+	* Whether the game's ΔV simulation has finished for this edit. `false` means
+	* `EditorCraft.stages` and `EditorCraft.deltaV` are not known yet, and does
+	* not mean the craft has no ΔV.
+	*/
+	dvReady: boolean;
+	/**
+	* The body the sea-level and current columns of `EditorCraft.stages` were
+	* computed for: the one chosen in the game's ΔV app, which is not always the
+	* home body. `null` when the game names none.
+	*/
+	dvBody?: string | null;
+	/**
+	* The altitude above `EditorCraft.dvBody` the current column was computed for
+	* (metres). `null` when the game gives none.
+	*/
+	dvAltitude?: Value<"m"> | null;
+	/**
+	* The game's ΔV for each stage that produces any, in the row shape of
+	* `dv.stages`. Empty while `EditorCraft.dvReady` is `false`.
+	*/
+	stages: StageDeltaVEntry[];
+	/**
+	* The whole-craft ΔV rollup, in the shape of `dv.summary`. `null` while
+	* `EditorCraft.dvReady` is `false`.
+	*/
+	deltaV?: StageDeltaVSummary | null;
+	/**
+	* The action groups the parts declare, one entry per group with at least one
+	* action bound to it, ordered by `EditorActionGroup.mask`. The same bindings
+	* ride each part's `actionBindings` on `editor.parts`; this is the view from
+	* the group. Empty when no action is bound.
+	*/
+	actionGroups: EditorActionGroup[];
+}
+/**
+* One action group on the editor craft and the part actions that fire with it,
+* in `EditorCraft.actionGroups`. Useful for showing the operator what a group
+* does before the craft flies.
+*
+* @category Editor
+*/
+export interface EditorActionGroup
+{
+	/**
+	* The `KSPActionGroup` member name (`"Custom01"`, `"Gear"`, `"Stage"` and so
+	* on).
+	*/
+	group: string;
+	/**
+	* The group's bit in `BaseAction.actionGroup`'s mask; `KspActionGroup` names
+	* the bits.
+	*/
+	mask: number;
+	/** Every part action bound to this group, in part order. Never empty. */
+	actions: EditorGroupAction[];
+}
+/**
+* One part action bound to an `EditorActionGroup`.
+*
+* @category Editor
+*/
+export interface EditorGroupAction
+{
+	/** The part's `Id` on `editor.parts` at the same revision. */
+	partId: string;
+	/** The action's label in the part's menu (`BaseAction.guiName`). */
+	action: string;
+}
+/**
+* The parts of the craft open in the vehicle editor, one row per part, in the
+* row shape of `vessel.parts` so that anything which draws or counts the parts
+* of a flying vessel reads these the same way. A single object, or `null` when
+* no editor is open.
+*
+* Where a row field means something different on the editor floor it is stated
+* here: a part's `VesselPart.id` is its persistent id (an editor part has no
+* flight id until it is launched), and it is valid within one
+* `EditorParts.revision` only, since the game gives every part a new id when
+* an edit is undone or redone. Temperatures are `null` and no resource carries
+* a flow, because nothing runs in the editor. Resource amounts are what the
+* part is stocked with.
+*
+* Held at the home command, for the reason given on `editor.craft`.
+*
+* @category Editor
+*/
+export interface EditorParts
+{
+	/**
+	* The `EditorCraft.revision` these parts belong to, so the two topics can be
+	* joined without relying on which arrived first.
+	*/
+	revision: Value<"count">;
+	/**
+	* Every part on the craft, root first, in the editor's part-list order. Never
+	* `null`.
+	*/
+	parts: VesselPart[];
+}
+/**
+* What a flight model needs of each part of the craft open in the vehicle
+* editor and is not already on `editor.parts`: how each part is turned, its
+* drag cube and centres, its attach nodes, and the figures of its engines,
+* lifting surfaces, reaction wheels, decouplers, launch clamps and parachutes.
+* A single object, or `null` when no editor is open. Useful for simulating the
+* craft's flight before it is launched.
+*
+* Keyed by `EditorPhysics.revision`, the revision of `editor.craft` and
+* `editor.parts` it was read at, and each row's `EditorPartPhysics.id` is the
+* part's `Id` on `editor.parts` at that revision.
+*
+* Held at the home command, for the reason given on `editor.craft`.
+*
+* @category Editor
+*/
+export interface EditorPhysics
+{
+	/** The `EditorCraft.revision` these figures belong to. */
+	revision: Value<"count">;
+	/**
+	* The `Id` of the craft's root part, the part every other is positioned
+	* against.
+	*/
+	rootPartId: string;
+	/**
+	* The aerodynamics the game flies the craft with: `"stock"`, or the id of the
+	* mod's model when a mod replaces the game's own.
+	*/
+	aerodynamics: string;
+	/** One row per part of `editor.parts`, in the same order. */
+	parts: EditorPartPhysics[];
+}
+/**
+* One part's figures for a flight model, in `EditorPhysics.parts`. Vectors
+* marked as in the part's frame are in the part's own axes; the part's place
+* in the craft is its `position` on `editor.parts` and its
+* `EditorPartPhysics.rotation`.
+*
+* @category Editor
+*/
+export interface EditorPartPhysics
+{
+	/** The part's `Id` on `editor.parts`. */
+	id: string;
+	/**
+	* The turn of the part's own axes against the craft's frame, as a unit
+	* quaternion `x, y, z, w`.
+	*/
+	rotation: Value<"1">[];
+	/**
+	* Whether fuel flows across the part. `false` for a part such as a decoupler
+	* that blocks it.
+	*/
+	crossfeed: boolean;
+	/** The part's `angularDrag`. */
+	angularDrag: Value<"1">;
+	/** The part's `bodyLiftMultiplier`. */
+	bodyLiftMultiplier: Value<"1">;
+	/**
+	* The part's centre of mass, as an offset from its origin (metres, in the
+	* part's frame).
+	*/
+	centreOfMassOffset: Vec3Of<"m">;
+	/**
+	* The part's centre of pressure, as an offset from its origin (metres, in the
+	* part's frame).
+	*/
+	centreOfPressureOffset: Vec3Of<"m">;
+	/**
+	* The part's centre of lift, as an offset from its origin (metres, in the
+	* part's frame).
+	*/
+	centreOfLiftOffset: Vec3Of<"m">;
+	/**
+	* The part's drag cube as the game weights it for the part as it stands.
+	* `null` unless `EditorPartPhysics.dragModel` is `"cube"`.
+	*/
+	dragCube?: EditorDragCube | null;
+	/**
+	* Where the part's drag comes from, and why `EditorPartPhysics.dragCube` is
+	* absent when it is. `"cube"`: the weighted cube is on
+	* `EditorPartPhysics.dragCube`. `"none"`: the game gives the part no drag of
+	* its own (a strut, a fin whose drag is its lifting surface). `"procedural"`:
+	* the game renders the part's cube while it flies, and has none to give in the
+	* editor. `"unweighted"`: the part has cubes but none carries weight.
+	* `"conic"`, `"cylindrical"` or `"spherical"`: the game computes the drag from
+	* that shape and the part has no cube.
+	*/
+	dragModel: string;
+	/**
+	* Each resource the part carries, with its density. The amounts are on
+	* `editor.parts`.
+	*/
+	resources: EditorResourceDensity[];
+	/** The parts attached at this part's stack nodes. Empty when none is. */
+	stackAttachments: EditorStackAttachment[];
+	/** The part's engines, one per engine module. Empty for a part with none. */
+	engines: EditorEngine[];
+	/** The part's lifting surface, or `null` when it has none. */
+	liftingSurface?: EditorLiftingSurface | null;
+	/** The part's reaction wheel, or `null` when it has none. */
+	reactionWheel?: EditorReactionWheel | null;
+	/** The part's parachute, or `null` when it has none. */
+	parachute?: EditorParachute | null;
+	/** Whether the part separates the craft when its stage fires. */
+	decoupler: boolean;
+	/** Whether the part holds the craft on the pad until its stage fires. */
+	launchClamp: boolean;
+}
+/**
+* A drag cube: the figures of its six faces in the game's order, +X, -X, +Y,
+* -Y, +Z, -Z.
+*
+* @category Editor
+*/
+export interface EditorDragCube
+{
+	/** The area of each face (m²). Always six. */
+	area: Value<"m²">[];
+	/** The drag coefficient of each face. Always six. */
+	drag: Value<"1">[];
+	/** The depth of each face (metres). Always six. */
+	depth: Value<"m">[];
+}
+/**
+* One resource a part carries and how heavy a unit of it is.
+*
+* @category Editor
+*/
+export interface EditorResourceDensity
+{
+	/** The resource name, as on the part's `resources` on `editor.parts`. */
+	name: string;
+	/** The mass of one unit of the resource (tonnes). */
+	density: Value<"t">;
+}
+/**
+* A part attached at one of another part's stack nodes.
+*
+* @category Editor
+*/
+export interface EditorStackAttachment
+{
+	/** The attached part's `Id`. */
+	partId: string;
+	/** The node's outward direction, as a unit vector in the part's frame. */
+	direction: Vec3Of<"1">;
+}
+/**
+* One engine module of a part.
+*
+* @category Editor
+*/
+export interface EditorEngine
+{
+	/** Thrust in vacuum at full throttle and a full limiter (kN). */
+	maxThrust: Value<"kN">;
+	/** The thrust limiter, 0 to 100. */
+	thrustPercentage: Value<"%">;
+	/** Whether the throttle cannot move it, as for a solid booster. */
+	throttleLocked: boolean;
+	/** The propellants it burns and their ratios. */
+	propellants: EditorPropellant[];
+	/**
+	* Specific impulse against air pressure: the keys of the game's curve, with
+	* the tangents it interpolates by.
+	*/
+	ispCurve: EditorCurveKey[];
+	/**
+	* How far the gimbal turns the thrust each way (degrees). Zero for a fixed
+	* engine.
+	*/
+	gimbalRange: Value<"°">;
+	/**
+	* Where the thrust acts, the mean of the engine's thrust transforms (metres,
+	* in the part's frame).
+	*/
+	thrustPosition: Vec3Of<"m">;
+	/** The way the thrust pushes the craft, as a unit vector in the part's frame. */
+	thrustDirection: Vec3Of<"1">;
+}
+/**
+* One propellant an engine burns.
+*
+* @category Editor
+*/
+export interface EditorPropellant
+{
+	/** The resource name. */
+	name: string;
+	/** The share of the mixture this propellant makes. */
+	ratio: Value<"ratio">;
+}
+/**
+* One key of a game curve: the value at a point and the tangents to either
+* side.
+*
+* @category Editor
+*/
+export interface EditorCurveKey
+{
+	/**
+	* The point on the curve's axis. For specific impulse, air pressure in
+	* atmospheres.
+	*/
+	time: Value<"1">;
+	/** The curve's value at the point. For specific impulse, seconds. */
+	value: Value<"1">;
+	/** The slope arriving at the point. */
+	inTangent: Value<"1">;
+	/** The slope leaving the point. */
+	outTangent: Value<"1">;
+}
+/**
+* A part's lifting surface, a wing or a control surface.
+*
+* @category Editor
+*/
+export interface EditorLiftingSurface
+{
+	/** The lift coefficient the game gives the surface (`deflectionLiftCoeff`). */
+	deflectionLiftCoeff: Value<"1">;
+	/**
+	* The surface's normal, as a unit vector in the part's frame, with the
+	* module's axis and sign applied.
+	*/
+	normal: Vec3Of<"1">;
+	/** Whether the surface makes its own drag in place of a drag cube. */
+	useInternalDragModel: boolean;
+	/**
+	* How far a control surface deflects under control (degrees). `null` for a
+	* fixed surface.
+	*/
+	ctrlSurfaceRange?: Value<"°"> | null;
+}
+/**
+* A part's reaction wheel and the torque it gives about each axis.
+*
+* @category Editor
+*/
+export interface EditorReactionWheel
+{
+	/**
+	* Pitch torque, the game's `PitchTorque`. The contract has no torque unit, so
+	* the figure is in the kN·m the game states it in.
+	*/
+	pitchTorque: Value<"kN">;
+	/** Yaw torque, in the same unit as `EditorReactionWheel.pitchTorque`. */
+	yawTorque: Value<"kN">;
+	/** Roll torque, in the same unit as `EditorReactionWheel.pitchTorque`. */
+	rollTorque: Value<"kN">;
+}
+/**
+* A part's parachute.
+*
+* @category Editor
+*/
+export interface EditorParachute
+{
+	/** The lowest air pressure the canopy opens in (atmospheres). */
+	minAirPressureToOpen: Value<"ratio">;
+	/** The height above the ground the canopy opens fully at (metres). */
+	deployAltitude: Value<"m">;
+	/**
+	* The part's drag cube with the canopy semi-deployed. `null` when the part has
+	* none.
+	*/
+	semiDeployed?: EditorDragCube | null;
+	/**
+	* The part's drag cube with the canopy fully deployed. `null` when the part
+	* has none.
+	*/
+	deployed?: EditorDragCube | null;
+}
+/**
+* The body the craft in the vehicle editor launches from and the site it
+* launches at: the body's size, gravity and spin, the air above the site, and
+* where the craft stands on the pad. A single object, or `null` when no editor
+* is open.
+*
+* Separate from `editor.physics` because it does not follow edits: it changes
+* when the launch site is changed, and the temperatures are as the game gives
+* them at the time they were read, so the table is read again each time the
+* site changes.
+*
+* Held at the home command, for the reason given on `editor.craft`.
+*
+* @category Editor
+*/
+export interface EditorLaunch
+{
+	/** The launch site's name as the game keys it. */
+	siteName: string;
+	/** The site's latitude on `EditorLaunch.bodyName` (degrees). */
+	latitude: Value<"°">;
+	/** The site's longitude on `EditorLaunch.bodyName` (degrees). */
+	longitude: Value<"°">;
+	/** The height of the site's pad above the body's datum (metres). */
+	altitude: Value<"m">;
+	/** The body the site is on. */
+	bodyName: string;
+	/** The body's air, or `null` for a body with none. */
+	atmosphere?: EditorAtmosphere | null;
+}
+/**
+* The air over a launch site, in `EditorLaunch.atmosphere`.
+*
+* @category Editor
+*/
+export interface EditorAtmosphere
+{
+	/** The height the air ends at (metres). */
+	depth: Value<"m">;
+	/** The air's molar mass (kg/mol). */
+	molarMass: Value<"1">;
+	/** The air's adiabatic index. */
+	adiabaticIndex: Value<"1">;
+	/**
+	* The altitudes the pressure and temperature rows are read at, lowest first
+	* (metres above the body's datum).
+	*/
+	altitude: Value<"m">[];
+	/** The air pressure at each altitude (kPa). */
+	pressure: Value<"kPa">[];
+	/** The air temperature at each altitude over the site as it is now (kelvin). */
+	temperature: Value<"K">[];
+}
+/**
 * One Topic sample as the mod sends it: the Topic id, its payload, and the
 * envelope `StreamData.meta` saying when the payload was true and when it
 * arrived.

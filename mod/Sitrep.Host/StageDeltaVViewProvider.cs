@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Sitrep.Contract;
 
 namespace Sitrep.Host
@@ -104,50 +105,92 @@ namespace Sitrep.Host
                 return null;
             }
 
-            return new Dictionary<string, object?>
-            {
-                ["stageCount"] = GetInt(raw, "stageCount"),
-                ["totalDvVac"] = GetDouble(raw, "totalDvVac"),
-                ["totalDvAsl"] = GetDouble(raw, "totalDvAsl"),
-                ["totalDvActual"] = GetDouble(raw, "totalDvActual"),
-                ["totalBurnTime"] = GetDouble(raw, "totalBurnTime"),
-            };
+            return MapSummary(raw);
         }
 
-        private static Dictionary<string, object?> MapStage(IDictionary<string, object?> raw) => new Dictionary<string, object?>
+        internal static Dictionary<string, object?> MapSummary(IDictionary<string, object?> raw) => ToWire(ReadSummary(raw));
+
+        internal static Dictionary<string, object?> MapStage(IDictionary<string, object?> raw) => ToWire(ReadStage(raw));
+
+        internal static StageDeltaVSummary ReadSummary(IDictionary<string, object?> raw) => new StageDeltaVSummary
         {
-            ["stage"] = GetInt(raw, "stage"),
-            ["dvVac"] = GetDouble(raw, "dvVac"),
-            ["dvAsl"] = GetDouble(raw, "dvAsl"),
-            ["dvActual"] = GetDouble(raw, "dvActual"),
-            ["burnTime"] = GetDouble(raw, "burnTime"),
-            ["twrVac"] = GetDouble(raw, "twrVac"),
-            ["twrAsl"] = GetDouble(raw, "twrAsl"),
-            ["twrActual"] = GetDouble(raw, "twrActual"),
-            ["thrustVac"] = GetDouble(raw, "thrustVac"),
-            ["thrustAsl"] = GetDouble(raw, "thrustAsl"),
-            ["thrustActual"] = GetDouble(raw, "thrustActual"),
-            ["startMass"] = GetDouble(raw, "startMass"),
-            ["endMass"] = GetDouble(raw, "endMass"),
-            ["dryMass"] = GetDouble(raw, "dryMass"),
-            ["fuelMass"] = GetDouble(raw, "fuelMass"),
-            ["resources"] = MapStageResources(raw),
+            StageCount = GetInt(raw, "stageCount"),
+            TotalDvVac = GetDouble(raw, "totalDvVac"),
+            TotalDvAsl = GetDouble(raw, "totalDvAsl"),
+            TotalDvActual = GetDouble(raw, "totalDvActual"),
+            TotalBurnTime = GetDouble(raw, "totalBurnTime"),
+        };
+
+        internal static StageDeltaVEntry ReadStage(IDictionary<string, object?> raw) => new StageDeltaVEntry
+        {
+            Stage = GetInt(raw, "stage"),
+            DvVac = GetDouble(raw, "dvVac"),
+            DvAsl = GetDouble(raw, "dvAsl"),
+            DvActual = GetDouble(raw, "dvActual"),
+            BurnTime = GetDouble(raw, "burnTime"),
+            TwrVac = GetDouble(raw, "twrVac"),
+            TwrAsl = GetDouble(raw, "twrAsl"),
+            TwrActual = GetDouble(raw, "twrActual"),
+            ThrustVac = GetDouble(raw, "thrustVac"),
+            ThrustAsl = GetDouble(raw, "thrustAsl"),
+            ThrustActual = GetDouble(raw, "thrustActual"),
+            StartMass = GetDouble(raw, "startMass"),
+            EndMass = GetDouble(raw, "endMass"),
+            DryMass = GetDouble(raw, "dryMass"),
+            FuelMass = GetDouble(raw, "fuelMass"),
+            Resources = ReadStageResources(raw),
+        };
+
+        internal static Dictionary<string, object?> ToWire(StageDeltaVSummary summary) => new Dictionary<string, object?>
+        {
+            ["stageCount"] = summary.StageCount,
+            ["totalDvVac"] = summary.TotalDvVac,
+            ["totalDvAsl"] = summary.TotalDvAsl,
+            ["totalDvActual"] = summary.TotalDvActual,
+            ["totalBurnTime"] = summary.TotalBurnTime,
+        };
+
+        internal static Dictionary<string, object?> ToWire(StageDeltaVEntry entry) => new Dictionary<string, object?>
+        {
+            ["stage"] = entry.Stage,
+            ["dvVac"] = entry.DvVac,
+            ["dvAsl"] = entry.DvAsl,
+            ["dvActual"] = entry.DvActual,
+            ["burnTime"] = entry.BurnTime,
+            ["twrVac"] = entry.TwrVac,
+            ["twrAsl"] = entry.TwrAsl,
+            ["twrActual"] = entry.TwrActual,
+            ["thrustVac"] = entry.ThrustVac,
+            ["thrustAsl"] = entry.ThrustAsl,
+            ["thrustActual"] = entry.ThrustActual,
+            ["startMass"] = entry.StartMass,
+            ["endMass"] = entry.EndMass,
+            ["dryMass"] = entry.DryMass,
+            ["fuelMass"] = entry.FuelMass,
+            ["resources"] = (entry.Resources ?? new Dictionary<string, ResourceAmount>())
+                .ToDictionary(kvp => kvp.Key, kvp => (object?)ToWire(kvp.Value)),
+        };
+
+        private static Dictionary<string, object?> ToWire(ResourceAmount amount) => new Dictionary<string, object?>
+        {
+            ["current"] = amount.Current,
+            ["max"] = amount.Max,
+            ["active"] = true,
         };
 
         /// <summary>
-        /// Maps the raw <c>stages[i].resources</c> dict (KspHost's
+        /// Reads the raw <c>stages[i].resources</c> dict (KspHost's
         /// <c>BuildStageResources</c>: a resource-name-keyed map of
-        /// <c>{current, max}</c>) to the wire shape mirroring
-        /// <c>Sitrep.Contract.ResourceAmount</c>. An entry missing either
-        /// scalar is skipped (R1(c), same "absent, not fabricated"
+        /// <c>{current, max}</c>) into <see cref="ResourceAmount"/> rows. An entry
+        /// missing either scalar is skipped (R1(c), same "absent, not fabricated"
         /// discipline every other raw-dict reader in this class follows), and
         /// a stage carrying no <c>resources</c> key at all (an entry built
         /// before this field existed, or the sim's per-part resource lookup
-        /// came up empty) maps to an empty dict, never null.
+        /// came up empty) reads as an empty dict, never null.
         /// </summary>
-        private static Dictionary<string, object?> MapStageResources(IDictionary<string, object?> raw)
+        private static Dictionary<string, ResourceAmount> ReadStageResources(IDictionary<string, object?> raw)
         {
-            var result = new Dictionary<string, object?>();
+            var result = new Dictionary<string, ResourceAmount>();
             if (!raw.TryGetValue("resources", out var rawResources) || rawResources is not IDictionary<string, object?> resources)
             {
                 return result;
@@ -167,12 +210,7 @@ namespace Sitrep.Host
                     continue;
                 }
 
-                result[kvp.Key] = new Dictionary<string, object?>
-                {
-                    ["current"] = current.Value,
-                    ["max"] = max.Value,
-                    ["active"] = true,
-                };
+                result[kvp.Key] = new ResourceAmount { Current = current.Value, Max = max.Value };
             }
 
             return result;

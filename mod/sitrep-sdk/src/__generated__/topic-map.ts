@@ -52,6 +52,10 @@ import type {
   CrashReport,
   CrewRosterEntry,
   DockAlignment,
+  EditorCraft,
+  EditorLaunch,
+  EditorParts,
+  EditorPhysics,
   EvaCrew,
   ExperimentBreakdownEntry,
   ExperimentEntry,
@@ -188,6 +192,14 @@ export interface GeneratedTopicPayloadMap {
   "dv.stages": StageDeltaVEntry[];
   /** The whole-vessel ΔV rollup the game's own ΔV simulation exposes alongside the per-stage `StageDeltaVEntry` list: the ΔV-producing stage count plus the vacuum, sea-level and current totals and total burn time. */
   "dv.summary": StageDeltaVSummary;
+  /** The craft open in the vehicle editor (the Vehicle Assembly Building or the Spaceplane Hangar): its name, masses, centre of mass, the game's own per-stage ΔV and the action groups its parts declare. */
+  "editor.craft": EditorCraft;
+  /** The body the craft in the vehicle editor launches from and the site it launches at: the body's size, gravity and spin, the air above the site, and where the craft stands on the pad. */
+  "editor.launch": EditorLaunch;
+  /** The parts of the craft open in the vehicle editor, one row per part, in the row shape of `vessel.parts` so that anything which draws or counts the parts of a flying vessel reads these the same way. */
+  "editor.parts": EditorParts;
+  /** What a flight model needs of each part of the craft open in the vehicle editor and is not already on `editor.parts`: how each part is turned, its drag cube and centres, its attach nodes, and the figures of its engines, lifting surfaces, reaction wheels, decouplers, launch clamps and parachutes. */
+  "editor.physics": EditorPhysics;
   /** The roster of kerbals currently outside a craft, loaded or not, so a client can find each one's own `eva.kerbal.<vessel id>.state` Topic. */
   "eva.crew": EvaCrew;
   /** Which flight is active and what phase it is in, for the vessel gonogo is reporting as active. */
@@ -356,6 +368,10 @@ export const GENERATED_TOPIC_IDS = [
   "crash.lastCrash",
   "dv.stages",
   "dv.summary",
+  "editor.craft",
+  "editor.launch",
+  "editor.parts",
+  "editor.physics",
   "eva.crew",
   "flight.current",
   "flight.ended",
