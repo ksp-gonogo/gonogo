@@ -1,4 +1,5 @@
 import { stockAero } from "./aero/stock";
+import { drawRuns, ERROR_SOURCES, seedOf } from "./errorSources";
 import { planPilot } from "./pilot/planPilot";
 import type { AeroModel, Pilot } from "./providers";
 import { simulate } from "./simulate";
@@ -10,28 +11,86 @@ import type {
   StepFeasibility,
 } from "./types";
 
-/**
- * The multiples of the aero model's forces the runs of a prediction fly at,
- * centred on the model's own. The middle run is the centre.
- */
-export const AERO_SPREAD = [
-  0.86, 0.895, 0.93, 0.965, 1, 1.035, 1.07, 1.105, 1.14,
-] as const;
+/** How many drawn runs a prediction flies between two publishes. */
+export const RUNS_PER_BATCH = 8;
+/** How many batches of drawn runs a prediction flies after its main run. */
+export const BATCHES = 12;
 
 export interface PredictOptions {
   /** Aero models beyond the stock one, each for the `aerodynamics` id it registers under. */
   aeroModels?: readonly AeroModel[];
   /** Who flies the craft. Absent flies the plan's steps with core's own pilot. */
   pilot?: Pilot;
+  /** How many batches of drawn runs to fly after the main run. Absent flies {@link BATCHES}. */
+  batches?: number;
   /** Called as each run finishes, with how many are done of how many. */
   onProgress?: (done: number, of: number) => void;
+  /** Called with the prediction so far: after the main run, then after each batch. The last call carries the finished prediction. */
+  onPartial?: (prediction: Prediction) => void;
   /** Checked between runs: a prediction that is no longer wanted stops and answers `undefined`. */
   cancelled?: () => boolean;
 }
 
+/* Lets a waiting message in between two runs, which is how a cancel reaches a prediction that is flying. */
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const draw = (draws: Readonly<Record<string, number>>, id: string) =>
+  draws[id] ?? 0;
+
+/** The aero model, the pilot and the draws of a prediction, with the way to fly any one of its runs. */
+function flights(input: PredictionInput, options: PredictOptions) {
+  const models = [stockAero, ...(options.aeroModels ?? [])];
+  const aero =
+    models.find((m) => m.id === input.craft.aerodynamics) ?? stockAero;
+  const pilot = options.pilot ?? planPilot(input.body);
+  const sources = ERROR_SOURCES.filter(
+    (s) => s.applies === "every-run" || pilot.flownByHand,
+  );
+  const drawn = drawRuns(
+    sources,
+    seedOf(JSON.stringify(input)),
+    options.batches ?? BATCHES,
+    RUNS_PER_BATCH,
+  );
+  /* Run 0 is the main run, with nothing drawn. Run n after it flies the draws at n - 1. */
+  const fly = async (
+    run: number,
+    record: "full" | "track",
+  ): Promise<PredictionRun> => {
+    if (run === 0) return simulate(input, { aero, pilot, record });
+    const draws = drawn[run - 1];
+    const flown = await simulate(input, {
+      aero,
+      pilot,
+      record,
+      conditions: { aero: draws.aero },
+      hand: pilot.flownByHand
+        ? {
+            pitchError: draw(draws, "pitch"),
+            headingError: draw(draws, "heading"),
+            throttleDelay: draw(draws, "throttle-timing"),
+            stageDelay: 0,
+          }
+        : undefined,
+    });
+    return { ...flown, run, weight: 1, draws };
+  };
+  return { aero, pilot, planned: 1 + drawn.length, fly };
+}
+
 /**
- * Predicts the craft's flight through the plan: one run per entry of
- * {@link AERO_SPREAD}, each from the pad with a fresh pilot.
+ * Predicts the craft's flight through the plan. The main run flies first,
+ * with every error source at its nominal value. Batches of
+ * {@link RUNS_PER_BATCH} drawn runs follow, each run with its own value of
+ * every source in {@link ERROR_SOURCES} that applies, and each from the pad
+ * with a fresh pilot.
+ *
+ * The draws come from the sources' own distributions, so every drawn run is
+ * as likely as every other and carries the weight 1. The same craft, body,
+ * launch site and plan always give the same draws in the same order.
+ *
+ * The main run carries full samples and the drawn runs their tracks alone.
+ * {@link flyRun} flies any one of them again with its samples.
  *
  * The craft's `aerodynamics` picks the aero model. When no model is
  * registered for it, the stock model flies the runs and the prediction lists
@@ -41,18 +100,66 @@ export async function predict(
   input: PredictionInput,
   options: PredictOptions = {},
 ): Promise<Prediction | undefined> {
-  const models = [stockAero, ...(options.aeroModels ?? [])];
-  const aero =
-    models.find((m) => m.id === input.craft.aerodynamics) ?? stockAero;
-  const pilot = options.pilot ?? planPilot(input.body);
+  const { aero, pilot, planned, fly } = flights(input, options);
+
+  const gaps: ModelGap[] = [];
+  if (aero.id !== input.craft.aerodynamics) gaps.push("aerodynamics-differ");
+  if (input.craft.parts.some((p) => p.liftingSurface?.controlRange))
+    gaps.push("control-surfaces");
+  if (input.craft.parts.some((p) => p.parachute)) gaps.push("parachute-safety");
+  if (input.plan.steps.some((s) => (s.intents?.length ?? 0) > 0))
+    gaps.push("action-groups");
+  if (input.craft.parts.some((p) => !p.dragCube && !p.liftingSurface))
+    gaps.push("parts-without-drag");
 
   const runs: PredictionRun[] = [];
-  for (const aeroScale of AERO_SPREAD) {
-    if (options.cancelled?.()) return undefined;
-    runs.push(await simulate(input, { aero, pilot, aeroScale }));
-    options.onProgress?.(runs.length, AERO_SPREAD.length);
-  }
+  const soFar = (): Prediction => ({
+    runs: [...runs],
+    centre: 0,
+    planned,
+    aeroModel: aero.id,
+    pilot: pilot.id,
+    feasibility: feasibilityOf(input, runs),
+    gaps,
+  });
 
+  for (let run = 0; run < planned; run++) {
+    if (run > 0) await breathe();
+    if (options.cancelled?.()) return undefined;
+    runs.push(await fly(run, run === 0 ? "full" : "track"));
+    options.onProgress?.(runs.length, planned);
+    if (run % RUNS_PER_BATCH === 0) options.onPartial?.(soFar());
+  }
+  return soFar();
+}
+
+/**
+ * Flies one run of the prediction {@link predict} makes for the same input
+ * and options, with full samples: `run` 0 is the main run, and a number
+ * above it the drawn run {@link predict} gives that number. The flight is
+ * the one the prediction flew, to the same end at the same moment. Answers
+ * `undefined` for a number the prediction has no run at.
+ */
+export async function flyRun(
+  input: PredictionInput,
+  run: number,
+  options: Pick<PredictOptions, "aeroModels" | "pilot" | "batches"> = {},
+): Promise<PredictionRun | undefined> {
+  const { planned, fly } = flights(input, options);
+  if (!Number.isInteger(run) || run < 0 || run >= planned) return undefined;
+  return fly(run, "full");
+}
+
+/**
+ * How many runs met each step the model can fly. The drawn runs are counted
+ * once any has flown, and the main run alone until then.
+ */
+function feasibilityOf(
+  input: PredictionInput,
+  all: readonly PredictionRun[],
+): StepFeasibility[] {
+  const drawn = all.filter((r) => r.weight > 0);
+  const runs = drawn.length > 0 ? drawn : all;
   const feasibility: StepFeasibility[] = [];
   for (const step of input.plan.steps) {
     const judged = runs.filter((r) =>
@@ -68,20 +175,5 @@ export async function predict(
     });
   }
 
-  const gaps: ModelGap[] = [];
-  if (aero.id !== input.craft.aerodynamics) gaps.push("aerodynamics-differ");
-  if (input.craft.parts.some((p) => p.liftingSurface?.controlRange))
-    gaps.push("control-surfaces");
-  if (input.craft.parts.some((p) => p.parachute)) gaps.push("parachute-safety");
-  if (input.plan.steps.some((s) => (s.intents?.length ?? 0) > 0))
-    gaps.push("action-groups");
-
-  return {
-    runs,
-    centre: AERO_SPREAD.indexOf(1),
-    aeroModel: aero.id,
-    pilot: pilot.id,
-    feasibility,
-    gaps,
-  };
+  return feasibility;
 }

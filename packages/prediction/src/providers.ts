@@ -121,12 +121,33 @@ export interface PilotRun {
 }
 
 /**
+ * A person's slack at the controls over one flight, as a pilot that flies by
+ * hand applies it.
+ */
+export interface HandSlack {
+  /** Seconds between the lit engines running dry and the press that stages on. */
+  stageDelay: number;
+  /** Seconds between the craft reaching a cutoff and the throttle closing. */
+  throttleDelay: number;
+  /** Degrees the nose is held above the pitch the pilot aims for. */
+  pitchError: number;
+  /** Degrees the nose is held clockwise of the heading the pilot aims for. */
+  headingError: number;
+}
+
+/**
  * Who flies the predicted craft. Core's own follows the Flight Plan's steps
  * the way a player flying by hand would. A mod that flies craft is modelled
  * by registering one, which then flies every run of the prediction.
  */
 export interface Pilot {
   id: string;
-  /** A fresh run from the pad. Each run of a prediction gets its own. */
-  begin(plan: readonly PlanStep[]): PilotRun;
+  /**
+   * True for a pilot that flies as a person at the controls does. Each drawn
+   * run of a prediction then hands it a different {@link HandSlack}. A pilot
+   * that runs a script leaves this out and flies every run the same.
+   */
+  flownByHand?: boolean;
+  /** A fresh run from the pad. Each run of a prediction gets its own. `hand` is given only to a pilot that is {@link Pilot.flownByHand}. */
+  begin(plan: readonly PlanStep[], hand?: HandSlack): PilotRun;
 }

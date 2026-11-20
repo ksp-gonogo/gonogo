@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
-    "lib": ["ES2022", "WebWorker"],
+    "lib": ["ES2022", "WebWorker", "DOM"],
     "resolveJsonModule": true,
     "types": ["vitest/globals", "node"]
   },

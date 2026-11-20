@@ -24,6 +24,8 @@ export function useCamera(containerSize: { w: number; h: number } | null) {
   const width = containerSize?.w;
   const height = containerSize?.h;
   const [viewMode, setViewMode] = useState<ViewMode>("global");
+  /** True once the operator has panned or zoomed the map by hand. */
+  const [handMoved, setHandMoved] = useState(false);
   const bounds = zoomBounds(baseZoom);
 
   // Every write is held inside the map, so a drag past a pole stops there instead of banking distance to drag back. The map repeats east and west, so a pan never ends: kept within one world, which draws the same.
@@ -42,7 +44,10 @@ export function useCamera(containerSize: { w: number; h: number } | null) {
     zoomAbout: "pointer",
     constrain,
     // Any manual interaction exits follow mode.
-    onManualMove: () => setViewMode("global"),
+    onManualMove: () => {
+      setViewMode("global");
+      setHandMoved(true);
+    },
     enabled: containerSize !== null,
   });
   const { setCamera: setHeldCamera } = view;
@@ -73,6 +78,7 @@ export function useCamera(containerSize: { w: number; h: number } | null) {
     baseZoom,
     viewMode,
     setViewMode,
+    handMoved,
     panZoom: view,
   };
 }

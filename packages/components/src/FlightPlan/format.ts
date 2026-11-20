@@ -94,6 +94,9 @@ export function stepBadge(
   }
 }
 
+/* A failing verdict is a forecast from Δv or from predicted runs, so it is worded as one. */
+const FAIL_LABEL = "Exp. fail at step";
+
 export function planBadge(state: PlanState): { label: string; tone: Tone } {
   switch (state.kind) {
     case "on-plan":
@@ -103,7 +106,7 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
     case "off-plan":
       return { label: "Off plan", tone: "caution" };
     case "fails-at":
-      return { label: `Fails at step ${state.step}`, tone: "nogo" };
+      return { label: `${FAIL_LABEL} ${state.step}`, tone: "nogo" };
   }
 }
 

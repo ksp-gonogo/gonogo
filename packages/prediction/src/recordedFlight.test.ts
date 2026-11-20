@@ -1,5 +1,5 @@
 import { stockAero } from "./aero/stock";
-import { predict } from "./predict";
+import { flyRun, predict } from "./predict";
 import { simulate } from "./simulate";
 import { kmBetween, recordedCraft, recordedFlight } from "./test/fixtures";
 import { splashPilot } from "./test/splashPilot";
@@ -23,10 +23,10 @@ describe("the recorded flight", () => {
 
   beforeAll(async () => {
     run = await simulate(input, { aero: stockAero, pilot: splashPilot });
-    const all = await predict(input, { pilot: splashPilot });
+    const all = await predict(input, { pilot: splashPilot, batches: 2 });
     if (!all) throw new Error("the prediction was cancelled");
     prediction = all;
-  });
+  }, 60_000);
 
   const at = (t: number) =>
     run.samples.reduce((best, s) =>
@@ -101,9 +101,12 @@ describe("the recorded flight", () => {
     });
   });
 
-  it("flies nine runs whose spread takes in the real downrange distance", () => {
-    expect(prediction.runs).toHaveLength(9);
-    expect(prediction.runs[prediction.centre].aeroScale).toBe(1);
+  it("flies runs whose spread takes in the real downrange distance", () => {
+    expect(prediction.runs).toHaveLength(17);
+    expect(prediction.runs[0].draws).toEqual({});
+    /* A script flies every run the same, so the air's forces are all that is drawn. */
+    for (const r of prediction.runs.slice(1))
+      expect(Object.keys(r.draws)).toEqual(["aero"]);
     expect(prediction.aeroModel).toBe("stock");
     const ranges = prediction.runs.map((r) =>
       r.outcome.kind === "impact" ? kmBetween(r.outcome, input.launch) : NaN,
@@ -115,12 +118,41 @@ describe("the recorded flight", () => {
     for (const r of prediction.runs) expect(r.departedAt).toBeDefined();
   });
 
+  it("flies any run again in full to exactly the flight the prediction flew", async () => {
+    for (const number of [0, 3, 11, 16]) {
+      const before = prediction.runs[number];
+      const again = await flyRun(input, number, {
+        pilot: splashPilot,
+        batches: 2,
+      });
+      expect(again?.run).toBe(number);
+      expect(again?.weight).toBe(before.weight);
+      expect(again?.draws).toEqual(before.draws);
+      expect(again?.track).toEqual(before.track);
+      expect(again?.outcome).toEqual(before.outcome);
+      expect(again?.stages).toEqual(before.stages);
+      expect(again?.events).toEqual(before.events);
+      expect(again?.samples.length).toBeGreaterThan(100);
+    }
+    /* Twice over, the samples are the same too. */
+    const once = await flyRun(input, 3, { pilot: splashPilot, batches: 2 });
+    const twice = await flyRun(input, 3, { pilot: splashPilot, batches: 2 });
+    expect(twice?.samples).toEqual(once?.samples);
+    expect(
+      await flyRun(input, 17, { pilot: splashPilot, batches: 2 }),
+    ).toBeUndefined();
+  });
+
   it("gives each sample the vessel and Δv fields, and leaves the script's unset parachute shut", () => {
     const pad = run.samples[0];
     expect(pad.propulsion.totalMass).toBeCloseTo(6.3696, 3);
     expect(pad.dv.summary.totalDvVac).toBeCloseTo(3103, -1);
     /* The script stages on its first line, so the first sample already has the engine lit. */
     expect(pad.structure).toEqual({ currentStage: 1, partCount: 9 });
+    expect(pad.resources.LiquidFuel).toEqual({ current: 360, max: 360 });
+    expect(
+      run.samples[run.samples.length - 1].resources.LiquidFuel.current,
+    ).toBeCloseTo(0, 3);
     expect(run.stages.map((s) => s.stage)).toEqual([1]);
     expect(run.events.some((e) => e.text === "CHUTES ON")).toBe(false);
     if (run.outcome.kind !== "impact") throw new Error("did not come down");

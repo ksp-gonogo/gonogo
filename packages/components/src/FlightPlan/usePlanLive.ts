@@ -13,6 +13,7 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  conicApsides,
   type TimelineStore,
   useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -226,7 +227,7 @@ function seriesProgress(
     const apsis = (sign: 1 | -1) =>
       sma === undefined || ecc === undefined || radius === undefined
         ? undefined
-        : value("m", sma * (1 + sign * ecc) - radius);
+        : apsisAltitude({ sma, ecc }, radius, sign);
     const alt = n(at(flight, t)?.altitudeAsl);
     const sample: PlanLive = {
       missionTime: since,
@@ -284,7 +285,16 @@ function apsis(
   sign: 1 | -1,
 ): Value<"m"> | undefined {
   if (elements === undefined || radius === undefined) return undefined;
-  const e = Number(elements.ecc);
-  if (!Number.isFinite(e) || (sign === 1 && e >= 1)) return undefined;
-  return elements.sma.scaled(1 + sign * e).minus(radius);
+  return apsisAltitude(elements, radius, sign);
+}
+
+/** An apsis as a height above the body's datum, from the orbit's shape. `undefined` for the apoapsis of an orbit that does not close. */
+function apsisAltitude(
+  elements: Parameters<typeof conicApsides>[0],
+  radius: number,
+  sign: 1 | -1,
+): Value<"m"> | undefined {
+  const apsides = conicApsides(elements, radius);
+  const altitude = sign === 1 ? apsides.apoapsisAlt : apsides.periapsisAlt;
+  return altitude == null ? undefined : value("m", altitude);
 }

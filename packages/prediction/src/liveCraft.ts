@@ -1,3 +1,4 @@
+import { STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { type Curve, evaluate, makeCurve } from "./curve";
 import { add, type Mat3, rotate, scale, sub, type Vec3, ZERO } from "./math";
 import type { AeroPartState } from "./providers";
@@ -7,9 +8,6 @@ import type {
   PredictionCraft,
   StageMark,
 } from "./types";
-
-/** Standard gravity, which the game converts specific impulse with. */
-export const G0 = 9.80665;
 
 export type ChuteState = "stowed" | "armed" | "semi-deployed" | "deployed";
 
@@ -277,6 +275,33 @@ export class LiveCraft {
     return out;
   }
 
+  /** Units of each resource on the craft now, and how many it could hold, by resource name. */
+  resourceTotals(): Record<string, { current: number; max: number }> {
+    const out: Record<string, { current: number; max: number }> = {};
+    for (const l of this.parts) {
+      if (!l.attached) continue;
+      l.part.resources.forEach((r, i) => {
+        const total = out[r.name] ?? { current: 0, max: 0 };
+        total.current += l.amounts[i];
+        total.max += r.maxAmount;
+        out[r.name] = total;
+      });
+    }
+    return out;
+  }
+
+  /** Units of each resource in each part still on the craft that holds any, by part id and resource name. */
+  tanks(): Record<string, Record<string, number>> {
+    const out: Record<string, Record<string, number>> = {};
+    for (const l of this.parts) {
+      if (!l.attached || l.part.resources.length === 0) continue;
+      out[l.part.id] = Object.fromEntries(
+        l.part.resources.map((r, i) => [r.name, l.amounts[i]]),
+      );
+    }
+    return out;
+  }
+
   /** Each lit engine's thrust and mass flow at this throttle and air pressure in atmospheres, without burning anything. */
   burns(throttle: number, pressureAtm: number): EngineBurn[] {
     const out: EngineBurn[] = [];
@@ -287,11 +312,12 @@ export class LiveCraft {
       if (level <= 0) continue;
       const ispVac = evaluate(l.isp, 0);
       if (ispVac <= 0) continue;
-      const massFlow = (e.maxThrust * e.thrustLimiter * level) / (ispVac * G0);
+      const massFlow =
+        (e.maxThrust * e.thrustLimiter * level) / (ispVac * STANDARD_GRAVITY);
       out.push({
         part: l.part,
         massFlow,
-        thrust: massFlow * evaluate(l.isp, pressureAtm) * G0,
+        thrust: massFlow * evaluate(l.isp, pressureAtm) * STANDARD_GRAVITY,
       });
     }
     return out;

@@ -1,16 +1,5 @@
 import type { Vec3Tuple } from "./kepler";
-
-function cross(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
-function dot(a: Vec3Tuple, b: Vec3Tuple): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
+import { vecCross as cross, vecDot as dot } from "./vector";
 
 /**
  * How far `to` leads `from` about their common centre, in degrees in (-180,

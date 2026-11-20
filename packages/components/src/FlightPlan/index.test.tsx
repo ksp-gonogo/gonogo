@@ -139,7 +139,7 @@ describe("FlightPlanComponent", () => {
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     renderPlan(fixture);
     act(() => emitFlight(fixture, 41_600, 2_000, false));
-    await waitFor(() => expect(visibleText()).toContain("Fails at step 3"));
+    await waitFor(() => expect(visibleText()).toContain("Exp. fail at step 3"));
   });
 
   it("keeps the step and the margin in its small form", async () => {

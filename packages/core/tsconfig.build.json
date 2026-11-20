@@ -9,6 +9,7 @@
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/**/*.test-d.ts",
+    "src/design/editorFixture.ts",
     "src/ratchetBaseRef.ts",
     "src/scanScope.ts",
     "src/unknown-cast.scan.ts",

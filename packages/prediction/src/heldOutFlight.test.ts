@@ -21,10 +21,10 @@ describe("the held-out two-stage flight", () => {
 
   beforeAll(async () => {
     run = await simulate(input, { aero: stockAero, pilot: twoStagePilot });
-    const all = await predict(input, { pilot: twoStagePilot });
+    const all = await predict(input, { pilot: twoStagePilot, batches: 2 });
     if (!all) throw new Error("the prediction was cancelled");
     prediction = all;
-  });
+  }, 60_000);
 
   const at = (t: number) =>
     run.samples.reduce((best, s) =>
@@ -76,7 +76,7 @@ describe("the held-out two-stage flight", () => {
     expect(run.outcome.t / flight.impact.t).toBeLessThan(1.15);
   });
 
-  it("flies nine runs whose spread takes in the real downrange distance", () => {
+  it("flies runs whose spread takes in the real downrange distance", () => {
     const ranges = prediction.runs.map((r) =>
       r.outcome.kind === "impact" ? kmBetween(r.outcome, input.launch) : NaN,
     );

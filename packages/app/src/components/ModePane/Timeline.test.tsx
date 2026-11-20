@@ -2,7 +2,7 @@ import type { ModeTimeline } from "@ksp-gonogo/sitrep-sdk";
 import { fireEvent, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { describe, expect, it, vi } from "vitest";
-import { Timeline } from "./Timeline";
+import { mergeMarks, Timeline } from "./Timeline";
 
 describe("Timeline", () => {
   it("moves the mode to the moment dragged to or the mark pressed, in mission time", async () => {
@@ -67,5 +67,45 @@ describe("Timeline", () => {
     render(<Timeline timeline={undefined} empty="No predicted run" />);
     expect(screen.getByText("No predicted run")).toBeInTheDocument();
     expect(screen.queryByRole("slider")).toBeNull();
+  });
+});
+
+describe("Timeline marks", () => {
+  it("draws marks too close to read apart as one, standing at the first", () => {
+    const seek = vi.fn();
+    const timeline: ModeTimeline = {
+      start: 0,
+      end: 200,
+      at: 0,
+      launchUt: 0,
+      seek,
+      marks: [
+        { ut: 0, label: "Stage 1" },
+        { ut: 49, label: "Stage 0" },
+        { ut: 52, label: "Step 1" },
+        { ut: 150, label: "Step 2" },
+      ],
+    };
+    render(<Timeline timeline={timeline} />);
+    expect(screen.queryByRole("button", { name: "Step 1" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stage 0 · Step 1" }));
+    expect(seek).toHaveBeenCalledWith(49);
+    expect(screen.getByRole("button", { name: "Step 2" })).toBeInTheDocument();
+  });
+
+  it("leaves marks with room between them alone, in time order", () => {
+    expect(
+      mergeMarks(
+        [
+          { ut: 150, label: "b" },
+          { ut: 10, label: "a" },
+        ],
+        0,
+        200,
+      ),
+    ).toEqual([
+      { ut: 10, label: "a", at: 0.05 },
+      { ut: 150, label: "b", at: 0.75 },
+    ]);
   });
 });

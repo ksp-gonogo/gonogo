@@ -1138,6 +1138,7 @@
     },
     "InvokePartActionArgs": {
       "eventName": "id",
+      "moduleIndex": "n/a",
       "partId": "id"
     },
     "IsruConverterEntry": {
@@ -1338,6 +1339,7 @@
       "group": "text",
       "guiActiveUnfocused": "flag",
       "label": "text",
+      "moduleIndex": "n/a",
       "moduleName": "id",
       "name": "id",
       "opensGameWindow": "flag",
@@ -1396,6 +1398,22 @@
       "mesh": "id",
       "shown": "flag",
       "transform": "1"
+    },
+    "PartWindowItem": {
+      "advanced": "flag",
+      "editable": "flag",
+      "flows": "flag",
+      "group": "text",
+      "kind": "id",
+      "label": "text",
+      "max": "n/a",
+      "min": "n/a",
+      "module": "id",
+      "name": "id",
+      "number": "n/a",
+      "options": "text",
+      "step": "n/a",
+      "text": "text"
     },
     "PartsPower": {
       "netChargeRateEc": "units/s",
@@ -1779,6 +1797,12 @@
     },
     "SetFlyByWireArgs": {
       "enabled": "flag"
+    },
+    "SetPartFieldArgs": {
+      "field": "id",
+      "module": "id",
+      "partId": "id",
+      "value": "n/a"
     },
     "SetPausedArgs": {
       "paused": "flag"
@@ -3284,7 +3308,8 @@
     "PartActions": {
       "actions": "PartActionEntry[]",
       "gameWindows": "PartActionEntry[]",
-      "meta": "PayloadMeta"
+      "meta": "PayloadMeta",
+      "window": "PartWindowItem[]"
     },
     "PartShape": {
       "meshes": "PartShapeMesh[]"

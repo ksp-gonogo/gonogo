@@ -132,6 +132,18 @@ export class InstantClock implements Pick<Clock, "now" | "schedule"> {
  * nothing for that key".
  */
 export function buildFullHistoryStore(fixture: ReplayFixture): TimelineStore {
+  return buildFullHistory(fixture).store;
+}
+
+/**
+ * {@link buildFullHistoryStore}, with the client the store was filled
+ * through. A reader that subscribes before it reads, as every hook does,
+ * needs the pair.
+ */
+export function buildFullHistory(fixture: ReplayFixture): {
+  client: TelemetryClient;
+  store: TimelineStore;
+} {
   const clock = new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 });
   const store = new TimelineStore(clock, {
     timelineOptions: {
@@ -162,5 +174,5 @@ export function buildFullHistoryStore(fixture: ReplayFixture): TimelineStore {
 
   instantClock.drain();
 
-  return store;
+  return { client, store };
 }

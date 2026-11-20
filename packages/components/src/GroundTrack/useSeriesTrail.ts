@@ -21,6 +21,8 @@ export function useSeriesTrail():
   | {
       trajectoryRef: { current: TrajectoryPoint[] };
       trajectoryCount: number;
+      /** Where the path ends on the surface. `undefined` for a path that does not come down. */
+      impact: { lat: number; lon: number } | undefined;
     }
   | undefined {
   const overlay = useTelemetryOverlay();
@@ -56,5 +58,13 @@ export function useSeriesTrail():
   }, [designed, store, held]);
   if (!designed) return undefined;
   ref.current = points;
-  return { trajectoryRef: ref, trajectoryCount: points.length };
+  const last = points[points.length - 1];
+  return {
+    trajectoryRef: ref,
+    trajectoryCount: points.length,
+    impact:
+      last !== undefined && points.length > 1 && last.alt <= 0
+        ? { lat: last.lat, lon: last.lon }
+        : undefined,
+  };
 }

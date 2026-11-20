@@ -69,7 +69,7 @@ for (const s of [0.86, 0.93, 1.07, 1.14]) {
     await simulate(input, {
       aero: stockAero,
       pilot: splashPilot,
-      aeroScale: s,
+      conditions: { aero: s },
     }),
   );
 }
@@ -100,7 +100,7 @@ for (const s of [1, 0.86, 0.93, 1.07, 1.14]) {
   const r = await simulate(held, {
     aero: stockAero,
     pilot: twoStagePilot,
-    aeroScale: s,
+    conditions: { aero: s },
   });
   const o = r.outcome;
   console.log(

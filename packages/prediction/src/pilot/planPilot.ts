@@ -1,4 +1,11 @@
-import type { Pilot, PilotCommand, PilotRun, PilotState } from "../providers";
+import { circularSpeed, orbitSpeedAt } from "@ksp-gonogo/sitrep-sdk/maths";
+import type {
+  HandSlack,
+  Pilot,
+  PilotCommand,
+  PilotRun,
+  PilotState,
+} from "../providers";
 import type {
   PilotEvent,
   PlanStep,
@@ -10,6 +17,14 @@ import type {
 const OFF_PATH = 5;
 /** Seconds the game makes a pilot wait between two stagings. */
 const STAGING_COOLDOWN = 0.5625;
+
+/** A hand with no slack, which flies the plan to the letter. */
+const STEADY: HandSlack = {
+  stageDelay: 0,
+  throttleDelay: 0,
+  pitchError: 0,
+  headingError: 0,
+};
 
 const num = (step: PlanStep | undefined, key: string): number | undefined => {
   const v = step?.inputs[key];
@@ -41,10 +56,15 @@ class PlanRun implements PilotRun {
   private cut = false;
   private cutNoted = false;
   private circularising = false;
+  /** When the lit engines were first seen dry, the apoapsis first seen at its target, and the orbit first seen made. */
+  private dryAt: number | undefined;
+  private cutDueAt: number | undefined;
+  private madeAt: number | undefined;
 
   constructor(
     private readonly steps: readonly PlanStep[],
     private readonly body: PredictionBody,
+    private readonly hand: HandSlack,
   ) {
     /*
      * The pilot flies the plan from its start for as long as it knows how:
@@ -89,7 +109,8 @@ class PlanRun implements PilotRun {
   step(s: PilotState): PilotCommand {
     if (!this.launch) return { throttle: 0 };
     const depth = this.body.atmosphere?.depth ?? 0;
-    const heading = num(this.launch, "heading") ?? 90;
+    const heading =
+      (num(this.launch, "heading") ?? 90) + this.hand.headingError;
     const clear = num(this.launch, "clearAltitude") ?? 10_000;
     const target = num(this.orbit, "periapsis");
 
@@ -102,12 +123,22 @@ class PlanRun implements PilotRun {
       s.periapsis >= target * 0.95
     ) {
       this.reached.set(this.orbit.id, s.t);
+      this.madeAt = s.t;
+    }
+    if (
+      this.madeAt !== undefined &&
+      s.t - this.madeAt >= this.hand.throttleDelay
+    ) {
       this.finished = true;
       this.note(s.t, "throttle", "Engines cut in orbit");
       return { throttle: 0 };
     }
     /* A plan that ends at its launch has nothing more to ask once the craft is clear. */
-    if (!this.orbit && this.reached.has(this.launch.id)) {
+    if (
+      !this.orbit &&
+      s.t - (this.reached.get(this.launch.id) ?? Number.POSITIVE_INFINITY) >=
+        this.hand.throttleDelay
+    ) {
       this.finished = true;
       this.note(s.t, "throttle", "Engines cut at the end of the plan");
       return { throttle: 0 };
@@ -122,14 +153,19 @@ class PlanRun implements PilotRun {
     }
     /* Stages on to the next engine once the lit ones are spent, or while the craft is still held on the pad. */
     const stageOn = (): number => {
+      const held = s.status === "prelaunch" && s.t > 1;
+      if (s.availableThrust > 0) this.dryAt = undefined;
+      else this.dryAt ??= s.t;
       if (
         stage > 0 ||
         s.stage <= 0 ||
         !s.enginesAhead ||
         s.t - this.lastStaged < STAGING_COOLDOWN ||
-        (s.availableThrust > 0 && !(s.status === "prelaunch" && s.t > 1))
+        (s.availableThrust > 0 && !held) ||
+        (!held && s.t - (this.dryAt ?? s.t) < this.hand.stageDelay)
       )
         return stage;
+      this.dryAt = undefined;
       this.lastStaged = s.t;
       this.note(s.t, "stage", "Stage");
       return 1;
@@ -155,13 +191,20 @@ class PlanRun implements PilotRun {
         (180 / Math.PI);
       pitch = Math.max(path - OFF_PATH, Math.min(path + OFF_PATH, pitch));
     }
+    pitch = Math.min(90, pitch + this.hand.pitchError);
     const climb: PilotCommand["attitude"] = { kind: "heading", heading, pitch };
     const actionGroups = this.intents(s);
 
     if (target === undefined)
       return { throttle: 1, attitude: climb, stage: stageOn(), actionGroups };
 
-    if (!this.cut && s.apoapsis >= target) {
+    if (!this.cut && s.apoapsis >= target) this.cutDueAt ??= s.t;
+    else this.cutDueAt = undefined;
+    if (
+      !this.cut &&
+      this.cutDueAt !== undefined &&
+      s.t - this.cutDueAt >= this.hand.throttleDelay
+    ) {
       this.cut = true;
       if (!this.cutNoted)
         this.note(s.t, "throttle", "Engines cut at the target apoapsis");
@@ -174,11 +217,9 @@ class PlanRun implements PilotRun {
       return { throttle: 1, attitude: climb, stage: stageOn(), actionGroups };
 
     const radius = this.body.radius + s.apoapsis;
-    const circular = Math.sqrt(this.body.mu / radius);
     const sma = this.body.radius + (s.apoapsis + s.periapsis) / 2;
-    const atApoapsis = Math.sqrt(
-      Math.max(0, this.body.mu * (2 / radius - 1 / sma)),
-    );
+    const circular = circularSpeed(this.body.mu, radius) ?? 0;
+    const atApoapsis = orbitSpeedAt(this.body.mu, radius, sma) ?? 0;
     const burnTime =
       s.availableThrust > 0
         ? ((circular - atApoapsis) * s.mass) / s.availableThrust
@@ -209,6 +250,7 @@ class PlanRun implements PilotRun {
 export function planPilot(body: PredictionBody): Pilot {
   return {
     id: "plan",
-    begin: (steps) => new PlanRun(steps, body),
+    flownByHand: true,
+    begin: (steps, hand) => new PlanRun(steps, body, hand ?? STEADY),
   };
 }

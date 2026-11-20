@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./frames": "./src/frames/index.ts",
+    "./maths": "./src/maths/index.ts",
     "./media": "./src/media/index.ts",
     "./registry": "./src/registry/index.ts",
     "./spine": "./src/spine/index.ts",
@@ -46,6 +47,10 @@
       "./frames": {
         "types": "./dist/frames/index.d.ts",
         "import": "./dist/frames/index.js"
+      },
+      "./maths": {
+        "types": "./dist/maths/index.d.ts",
+        "import": "./dist/maths/index.js"
       },
       "./media": {
         "types": "./dist/media/index.d.ts",

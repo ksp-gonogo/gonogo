@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@ksp-gonogo/logger": "workspace:*",
+    "@ksp-gonogo/prediction": "workspace:*",
     "@ksp-gonogo/sitrep-client": "workspace:*",
     "@ksp-gonogo/ui-kit": "workspace:*"
   },

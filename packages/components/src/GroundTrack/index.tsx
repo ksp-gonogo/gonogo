@@ -29,6 +29,7 @@ import {
   WORLD_H,
   WORLD_W,
   worldToScreen,
+  zoomBounds,
 } from "./camera";
 import {
   BaseCanvas,
@@ -73,6 +74,9 @@ export type {
   MapBaseLayerContext,
   MapOverlayContext,
 } from "./slots";
+
+/** The share of the map a framed path fills, which leaves room around it for its marks. */
+const PATH_FILL = 0.6;
 
 const topics = defineTopicManifest({
   /* `trackingStation.bodies` is matched by the name the running game reports, not the bundled stock table. `vessel.orbit` also carries the next apsis the chip row solves from its elements. */
@@ -122,15 +126,20 @@ function GroundTrackComponent({
     targetBodyId,
     vesselOnThisBody,
     encounterKind,
-    impactLat,
-    impactLon,
     latNumber,
     lonNumber,
   } = telemetry;
 
   const { outerRef, containerSize } = useMapResize();
-  const { camera, setCamera, baseZoom, viewMode, setViewMode, panZoom } =
-    useCamera(containerSize);
+  const {
+    camera,
+    setCamera,
+    baseZoom,
+    viewMode,
+    setViewMode,
+    handMoved,
+    panZoom,
+  } = useCamera(containerSize);
 
   useGroundTrackActions({
     viewMode,
@@ -153,6 +162,9 @@ function GroundTrackComponent({
   });
   const seriesTrail = useSeriesTrail();
   const { trajectoryRef, trajectoryCount } = seriesTrail ?? liveTrail;
+  // A path known whole ends where it ends; only a live vessel's impact is worked out from its orbit.
+  const impactLat = seriesTrail ? seriesTrail.impact?.lat : telemetry.impactLat;
+  const impactLon = seriesTrail ? seriesTrail.impact?.lon : telemetry.impactLon;
 
   const baseLayers = useBaseLayers();
 
@@ -174,6 +186,42 @@ function GroundTrackComponent({
     },
     [body?.latitudeOffset, body?.longitudeOffset],
   );
+
+  /*
+   * A path known whole is framed when it arrives: the map moves to hold the
+   * path and where it ends, as close as the map zooms. Once the operator has
+   * moved the map by hand it stays where they put it.
+   */
+  const pathEnd = trajectoryRef.current.at(-1);
+  const seriesKey = seriesTrail
+    ? `${trajectoryCount}:${pathEnd?.lat}:${pathEnd?.lon}`
+    : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the path is read from its ref when its key changes
+  useEffect(() => {
+    const points = trajectoryRef.current;
+    if (!seriesKey || handMoved || !containerSize || points.length < 2) return;
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const p of points) {
+      const { x, y } = adjustedMap(WORLD_W, WORLD_H, p.lat, p.lon);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    const fit = Math.min(
+      containerSize.w / Math.max(maxX - minX, 1e-6),
+      containerSize.h / Math.max(maxY - minY, 1e-6),
+    );
+    const { min, max } = zoomBounds(baseZoom);
+    setCamera({
+      zoom: Math.min(max, Math.max(min, fit * PATH_FILL)),
+      panX: (minX + maxX) / 2,
+      panY: (minY + maxY) / 2,
+    });
+  }, [seriesKey, handMoved, containerSize?.w, containerSize?.h, baseZoom]);
 
   useEffect(() => {
     if (
@@ -532,7 +580,6 @@ registerComponent<GroundTrackConfig>({
     "ground-track.actions",
   ],
   pushable: true,
-  requires: ["flight"],
 });
 
 export { GroundTrackComponent, VanillaSuppressionProbe };

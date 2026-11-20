@@ -1,5 +1,8 @@
 import {
   registerAugment,
+  setDesignPlan,
+  useDesignFeasibility,
+  useDesignGaps,
   useGameContext,
   useTelemetry,
 } from "@ksp-gonogo/core";
@@ -48,7 +51,7 @@ import {
   useFlightPlan,
   useFlightPlans,
 } from "./planStore";
-import { type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
+import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
 import { StepCard } from "./steps";
 import { usePlanLive } from "./usePlanLive";
 
@@ -104,9 +107,31 @@ export function useAppliedPlan(): {
   const { scene } = useGameContext();
   const planning = scene === "Editor";
   const plan = useFlightPlan(useCraftPlanId());
-  const { live, progress } = usePlanLive(plan);
+  const { live: flown, progress } = usePlanLive(plan);
+  const predicted = useDesignFeasibility();
+  // With no vessel in the editor, the craft's Δv is the game's own figure for the craft being built.
+  const built = stillTrue(useTelemetry("editor.craft"), undefined)?.deltaV;
+  const live =
+    planning && flown.dvVacuum === undefined
+      ? {
+          ...flown,
+          dvLeft: built?.totalDvActual ?? undefined,
+          dvVacuum: built?.totalDvVac ?? undefined,
+        }
+      : flown;
+  const steps = plan?.steps;
+  // The plan applied in the editor is the one the craft's flight is predicted through.
+  useEffect(() => {
+    if (planning) setDesignPlan(steps);
+  }, [planning, steps]);
   const scored = plan
-    ? scorePlan(plan, live, progress, undefined, planning)
+    ? scorePlan(
+        plan,
+        live,
+        progress,
+        planning ? predicted : undefined,
+        planning,
+      )
     : undefined;
   return { plan, scored, planning, live };
 }
@@ -115,14 +140,16 @@ export function useAppliedPlan(): {
 function useReportStatus(
   scored: ScoredPlan | undefined,
   report: ModeSectionProps["reportStatus"] | undefined,
+  planning: boolean,
 ): void {
   const badge = scored ? planBadge(scored.state) : undefined;
   const label = badge?.label;
   const tone: Tone | undefined = badge?.tone;
+  // Before a flight the margin is the craft's on the pad, which a tile moved through a predicted flight will not repeat.
   const detail =
     scored?.margin === undefined
       ? undefined
-      : `margin ${signed(scored.margin)}`;
+      : `margin ${signed(scored.margin)}${planning ? " on the pad" : ""}`;
   useEffect(() => {
     report?.(
       label !== undefined && tone !== undefined
@@ -164,7 +191,8 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
   const plans = useFlightPlans();
   const { plan, scored, planning, live } = useAppliedPlan();
   const applyUt = useApplyUt();
-  useReportStatus(scored, reportStatus);
+  const modded = useDesignGaps().includes("aerodynamics-differ");
+  useReportStatus(scored, reportStatus, planning);
   const { open, close } = useModal();
   const openApply = () => {
     const id = open(<ApplySheet craft={craft} onDone={() => close(id)} />, {
@@ -244,6 +272,11 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
       <Inline gap="related-compact">
         <Button onClick={openSave}>Save plan</Button>
         <Button onClick={openApply}>Apply plan</Button>
+        {planning && modded ? (
+          <Badge size="sm" tone="caution">
+            Less accurate: modded aero
+          </Badge>
+        ) : undefined}
       </Inline>
     </Stack>
   );
@@ -352,7 +385,7 @@ function ApplySheet({
             <DataLine label="Needs">
               {wholeFigure(value("m/s", totalNeed(plan)))}
             </DataLine>
-            <DataLine label="Has">{wholeFigure(live.dvLeft)}</DataLine>
+            <DataLine label="Has">{wholeFigure(dvInHand(live))}</DataLine>
           </DataLineGroup>
         </>
       ) : null}

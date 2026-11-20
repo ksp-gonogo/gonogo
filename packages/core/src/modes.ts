@@ -9,6 +9,7 @@ import {
   useSeat,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useSyncExternalStore } from "react";
+import { useDesignTimeline } from "./design/designRun";
 import { useTelemetry } from "./hooks/useTelemetry";
 
 export {
@@ -82,8 +83,7 @@ registerMode({
   name: "Design",
   order: 10,
   useActive: useDesignActive,
-  // Design has no timeline until core produces a predicted run.
-  useTimeline: () => undefined,
+  useTimeline: useDesignTimeline,
   noTimeline: "No predicted run",
 });
 

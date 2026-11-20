@@ -11,7 +11,7 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..", "..");
  */
 export const NOT_AUTHOR_SURFACE: Readonly<Record<string, readonly string[]>> = {
   // First-party runtime seams the app's import map resolves; only /frames, /media and /testing are author subpaths.
-  "@ksp-gonogo/sitrep-sdk": ["./spine", "./registry"],
+  "@ksp-gonogo/sitrep-sdk": ["./spine", "./registry", "./maths"],
 };
 
 export interface EntryPoint {

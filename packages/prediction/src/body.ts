@@ -37,5 +37,16 @@ export function airAt(body: PredictionBody, altitude: number): Air {
   };
 }
 
+/** The same air at `scale` times its temperature and the same pressure: thinner and faster to carry sound when warmer. */
+export function warmed(air: Air, scale: number): Air {
+  if (scale === 1 || air.temperature <= 0) return air;
+  return {
+    pressure: air.pressure,
+    density: air.density / scale,
+    temperature: air.temperature * scale,
+    soundSpeed: air.soundSpeed * Math.sqrt(scale),
+  };
+}
+
 /** kPa in one atmosphere, the unit engine curves and parachutes are given in. */
 export const KPA_PER_ATM = 101.325;

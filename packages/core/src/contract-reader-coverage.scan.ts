@@ -847,6 +847,26 @@ export const ELEMENT_READERS: readonly {
   only?: readonly string[];
 }[] = [
   {
+    file: "packages/core/src/design/editorAdapter.ts",
+    topic: "editor.craft",
+    only: ["facility", "centreOfMass.x", "centreOfMass.y", "centreOfMass.z"],
+  },
+  {
+    file: "packages/core/src/design/editorAdapter.ts",
+    topic: "editor.launch",
+    only: ["latitude", "longitude", "mu"],
+  },
+  {
+    file: "packages/core/src/design/predictedFrames.ts",
+    topic: "editor.craft",
+    only: [
+      "dvAltitude",
+      "deltaV.stageCount",
+      "deltaV.totalDvAsl",
+      "deltaV.totalBurnTime",
+    ],
+  },
+  {
     file: "mod/GonogoBreakingGroundUplink/client/src/RoboticsConsole/servos.ts",
     topic: "robotics.servos",
   },

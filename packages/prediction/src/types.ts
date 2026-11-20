@@ -228,6 +228,11 @@ export interface PredictedSample {
     inc: number;
     lan: number;
     argPe: number;
+    /** The mean anomaly at the sample's own time, in radians. */
+    meanAnomalyAtEpoch: number;
+    /** Seconds to the next apoapsis and periapsis. Absent on an orbit that does not close. */
+    timeToAp?: number;
+    timeToPe?: number;
     apoapsis: number;
     periapsis: number;
     mu: number;
@@ -249,6 +254,10 @@ export interface PredictedSample {
     angleOfAttack: number;
   };
   structure: { currentStage: number; partCount: number };
+  /** Units of each resource on the craft, and how many it could hold, by resource name. */
+  resources: Readonly<Record<string, { current: number; max: number }>>;
+  /** Units of each resource in each part still on the craft that holds any, by part id and resource name. A part that has left the craft is not listed. */
+  tanks: Readonly<Record<string, Readonly<Record<string, number>>>>;
   dv: {
     stages: readonly PredictedStageDv[];
     summary: { stageCount: number; totalDvVac: number; totalDvActual: number };
@@ -312,17 +321,49 @@ export interface PilotEvent {
  * - `"control-surfaces"`: the craft's control surfaces fly as fixed ones
  * - `"parachute-safety"`: a parachute opens whatever the airspeed
  * - `"action-groups"`: the plan's action groups are timed and change nothing on the craft
+ * - `"parts-without-drag"`: a part came with no drag figures of any kind, and flew as if the air did not touch it
  */
 export type ModelGap =
   | "aerodynamics-differ"
   | "control-surfaces"
   | "parachute-safety"
-  | "action-groups";
+  | "action-groups"
+  | "parts-without-drag";
+
+/**
+ * What one run flies at in place of the model's own figures, each a multiple
+ * of the model's: 1 is the model's own.
+ */
+export interface RunConditions {
+  /** The aero model's forces and torques. */
+  aero: number;
+  /** Every engine's thrust, at the same specific impulse. */
+  thrust: number;
+  /** Every engine's specific impulse, at the same thrust. */
+  isp: number;
+  /** The air's temperature in kelvin at every height, at the same pressure. */
+  temperature: number;
+}
+
+/** Where a run was at one moment: seconds from the pad, degrees, and metres above the body's datum. */
+export interface TrackPoint {
+  t: number;
+  latitude: number;
+  longitude: number;
+  altitude: number;
+}
 
 /** One flight of the craft through the plan. */
 export interface PredictionRun {
-  /** The multiple of the aero model's forces this run flew at. */
-  aeroScale: number;
+  /** The run's place in the prediction: 0 for the main run, then the drawn runs in the order they flew. */
+  run: number;
+  /** The run's share of the spread, against the other runs' weights. 0 for the main run, which is not a draw. */
+  weight: number;
+  /** The value each error source took in this run, by the source's id. Empty for the main run, which flies every source at its nominal value. */
+  draws: Readonly<Record<string, number>>;
+  /** The run's path, a point a second, ending with its last moment. */
+  track: readonly TrackPoint[];
+  /** The run's full samples. Empty for a run flown for its track alone, as the drawn runs of a prediction are. */
   samples: readonly PredictedSample[];
   stages: readonly StageMark[];
   /** The highest point of the run. */
@@ -342,18 +383,21 @@ export interface PredictionRun {
   error?: string;
 }
 
-/** How many of the runs met a step, of those that could judge it. */
+/** How many of the runs met a step, of those that could judge it. The drawn runs are counted once any has flown, and the main run alone until then. */
 export interface StepFeasibility {
   stepId: string;
   met: number;
   of: number;
 }
 
-/** Every run of a prediction over one craft and plan. */
+/** The runs of a prediction over one craft and plan, finished or still arriving. */
 export interface Prediction {
+  /** The runs flown so far: the main run first, then the drawn runs in the order they flew. */
   runs: readonly PredictionRun[];
-  /** The index in `runs` of the run at the aero model's own forces. */
+  /** The index in `runs` of the main run, which flies every error source at its nominal value and carries full samples. */
   centre: number;
+  /** How many runs the prediction has when it is finished. Until then `runs` holds fewer. */
+  planned: number;
   /** The aero model that flew the runs, by id. */
   aeroModel: string;
   /** The pilot that flew the runs, by id. */

@@ -1,5 +1,6 @@
-import { airAt, KPA_PER_ATM } from "./body";
-import { G0, LiveCraft } from "./liveCraft";
+import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
+import { airAt, KPA_PER_ATM, warmed } from "./body";
+import { LiveCraft } from "./liveCraft";
 import {
   add,
   clamp,
@@ -24,8 +25,10 @@ import {
   type Vec3,
   ZERO,
 } from "./math";
+import { orbitOf } from "./orbit";
 import type {
   AeroModel,
+  HandSlack,
   Pilot,
   PilotAttitude,
   PilotCommand,
@@ -37,15 +40,21 @@ import type {
   PredictedStageDv,
   PredictionInput,
   PredictionRun,
+  RunConditions,
   RunOutcome,
   StageMark,
+  TrackPoint,
 } from "./types";
 
 export interface SimulateOptions {
   aero: AeroModel;
   pilot: Pilot;
-  /** Multiplies the aero model's forces and torques. 1 is the model's own. */
-  aeroScale?: number;
+  /** What the run flies at in place of the model's own figures. A multiple left out is 1. */
+  conditions?: Partial<RunConditions>;
+  /** The pilot's slack at the controls, handed to a pilot that flies by hand. */
+  hand?: HandSlack;
+  /** `"track"` leaves the run's samples empty and records its track alone. Absent records both. */
+  record?: "full" | "track";
   /** Seconds per step while the craft is under thrust or in air. */
   dt?: number;
   /** Seconds of flight after which a run that has neither come down nor settled into orbit ends as still flying. */
@@ -60,64 +69,13 @@ export interface SimulateOptions {
   attitude?: "dynamic" | "commanded";
 }
 
+/** Seconds between the points of a run's track. */
+const TRACK_INTERVAL = 1;
+
 /** Dynamic pressure, in kPa, above which the air is taken to press on the craft for judging whether it holds its path. */
 const PRESSING = 5;
 /** Degrees off its path at which a craft counts as having left it. */
 const DEPARTED = 30;
-
-interface Orbit {
-  sma: number;
-  ecc: number;
-  inc: number;
-  lan: number;
-  argPe: number;
-  apoapsis: number;
-  periapsis: number;
-  timeToApoapsis: number | undefined;
-}
-
-function orbitOf(pos: Vec3, vel: Vec3, mu: number, radius: number): Orbit {
-  const r = length(pos);
-  const h = cross(pos, vel);
-  const hMag = length(h);
-  const sma = -mu / (dot(vel, vel) - (2 * mu) / r);
-  const eVec = sub(scale(cross(vel, h), 1 / mu), scale(pos, 1 / r));
-  const ecc = length(eVec);
-  const node: Vec3 = [-h[1], h[0], 0];
-  const nodeMag = length(node);
-  const lan = nodeMag > 0 ? Math.atan2(node[1], node[0]) / DEG : 0;
-  let argPe = 0;
-  if (nodeMag > 0 && ecc > 1e-9) {
-    argPe = Math.acos(clamp(dot(node, eVec) / (nodeMag * ecc), -1, 1)) / DEG;
-    if (eVec[2] < 0) argPe = 360 - argPe;
-  }
-  let timeToApoapsis: number | undefined;
-  if (ecc < 1 && sma > 0) {
-    const cosNu = ecc > 1e-9 ? clamp(dot(eVec, pos) / (ecc * r), -1, 1) : 1;
-    let nu = Math.acos(cosNu);
-    if (dot(pos, vel) < 0) nu = 2 * Math.PI - nu;
-    const E =
-      2 *
-      Math.atan2(
-        Math.sqrt(1 - ecc) * Math.sin(nu / 2),
-        Math.sqrt(1 + ecc) * Math.cos(nu / 2),
-      );
-    const M = E - ecc * Math.sin(E);
-    const turn = 2 * Math.PI;
-    timeToApoapsis =
-      ((((Math.PI - M) % turn) + turn) % turn) / Math.sqrt(mu / sma ** 3);
-  }
-  return {
-    sma,
-    ecc,
-    inc: hMag > 0 ? Math.acos(clamp(h[2] / hMag, -1, 1)) / DEG : 0,
-    lan: ((lan % 360) + 360) % 360,
-    argPe,
-    apoapsis: ecc < 1 ? sma * (1 + ecc) - radius : Number.POSITIVE_INFINITY,
-    periapsis: sma * (1 - ecc) - radius,
-    timeToApoapsis,
-  };
-}
 
 /** The shortest rotation that turns the unit vector `from` onto `to`. */
 function rotationBetween(from: Vec3, to: Vec3): Quat {
@@ -150,14 +108,18 @@ export async function simulate(
   const dtFlight = options.dt ?? 0.02;
   const maxTime = options.maxTime ?? 3_600;
   const sampleEvery = options.sampleInterval ?? 0.5;
-  const aeroScale = options.aeroScale ?? 1;
+  const aeroScale = options.conditions?.aero ?? 1;
+  const thrustScale = options.conditions?.thrust ?? 1;
+  const flowScale = thrustScale / (options.conditions?.isp ?? 1);
+  const temperatureScale = options.conditions?.temperature ?? 1;
+  const full = options.record !== "track";
   const dynamic = (options.attitude ?? "dynamic") === "dynamic";
   const depth = body.atmosphere?.depth ?? 0;
   const spinRate = (2 * Math.PI) / body.rotationPeriod;
   const spin: Vec3 = [0, 0, spinRate];
 
   const live = new LiveCraft(craft);
-  const run = options.pilot.begin(plan.steps);
+  const run = options.pilot.begin(plan.steps, options.hand);
   let config = options.aero.configure(live.aeroParts());
   let shape = live.shapeVersion;
 
@@ -205,6 +167,8 @@ export async function simulate(
   let command: PilotCommand = { throttle: 0 };
   let nextAsk = 0;
   let nextSample = 0;
+  let nextTrack = 0;
+  const track: TrackPoint[] = [];
   const hold = newHold();
   let control: Vec3 = ZERO;
 
@@ -244,23 +208,23 @@ export async function simulate(
   while (t < maxTime) {
     const here = geo(pos, t);
     const { up, east, north } = frameAt(pos);
-    const air = airAt(body, here.altitude);
+    const air = warmed(airAt(body, here.altitude), temperatureScale);
     const pressureAtm = air.pressure / KPA_PER_ATM;
     const airVel = sub(vel, cross(spin, pos));
     const airSpeed = length(airVel);
     const q = 0.0005 * air.density * airSpeed * airSpeed;
     const mach = air.soundSpeed > 0 ? airSpeed / air.soundSpeed : 0;
     const mass = live.massProperties();
-    const orbit = orbitOf(pos, vel, body.mu, body.radius);
+    const orbit = orbitOf(pos, vel, body.mu, body.radius, t);
     const nose = rotate(attitude, forward);
     const pitchNow = Math.asin(clamp(dot(nose, up), -1, 1)) / DEG;
     const headingNow =
       (((Math.atan2(dot(nose, east), dot(nose, north)) / DEG) % 360) + 360) %
       360;
     const verticalSpeed = dot(vel, up);
-    const available = live
-      .burns(1, pressureAtm)
-      .reduce((s, b) => s + b.thrust, 0);
+    const available =
+      live.burns(1, pressureAtm).reduce((s, b) => s + b.thrust, 0) *
+      thrustScale;
 
     if (t >= nextAsk && !run.finished && !run.error) {
       const state: PilotState = {
@@ -311,6 +275,12 @@ export async function simulate(
     }
 
     const burns = live.burns(throttle, pressureAtm);
+    if (thrustScale !== 1 || flowScale !== 1) {
+      for (const burn of burns) {
+        burn.thrust *= thrustScale;
+        burn.massFlow *= flowScale;
+      }
+    }
     const thrustNow = burns.reduce((s, b) => s + b.thrust, 0);
     const flowNow = burns.reduce((s, b) => s + b.massFlow, 0);
 
@@ -423,10 +393,20 @@ export async function simulate(
     }
 
     const pushedWorld = rotate(attitude, force);
-    const gravity = scale(up, -body.mu / dot(pos, pos));
+    const pull = localGravity(body.mu, length(pos)) ?? 0;
+    const gravity = scale(up, -pull);
     const felt = scale(pushedWorld, 1 / mass.mass);
 
-    if (t >= nextSample) {
+    if (t >= nextTrack) {
+      nextTrack += TRACK_INTERVAL;
+      track.push({
+        t,
+        latitude: here.latitude,
+        longitude: here.longitude,
+        altitude: here.altitude,
+      });
+    }
+    if (full && t >= nextSample) {
       nextSample += sampleEvery;
       const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}`;
       if (dvCache?.key !== key)
@@ -441,7 +421,7 @@ export async function simulate(
           verticalSpeed,
           surfaceSpeed: airSpeed,
           orbitalSpeed: length(vel),
-          gForce: onPad ? 1 : length(felt) / G0,
+          gForce: onPad ? 1 : length(felt) / STANDARD_GRAVITY,
           dynamicPressureKPa: q,
           mach,
           atmDensity: air.density,
@@ -454,6 +434,9 @@ export async function simulate(
           inc: orbit.inc,
           lan: orbit.lan,
           argPe: orbit.argPe,
+          meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch,
+          timeToAp: orbit.timeToApoapsis,
+          timeToPe: orbit.timeToPeriapsis,
           apoapsis: orbit.apoapsis,
           periapsis: orbit.periapsis,
           mu: body.mu,
@@ -473,6 +456,8 @@ export async function simulate(
         },
         attitude: { heading: headingNow, pitch: pitchNow, angleOfAttack },
         structure: { currentStage: live.stage, partCount: live.partCount },
+        resources: live.resourceTotals(),
+        tanks: live.tanks(),
         dv: {
           stages: rows,
           summary: {
@@ -487,7 +472,7 @@ export async function simulate(
 
     if (onPad) {
       const lift = dot(pushedWorld, up) / mass.mass;
-      if (!live.clamped && lift > body.mu / dot(pos, pos)) {
+      if (!live.clamped && lift > pull) {
         onPad = false;
       } else {
         live.consume(burns, dtFlight);
@@ -559,8 +544,14 @@ export async function simulate(
     }
   }
 
+  const end = geo(pos, t);
+  if (track.at(-1)?.t !== t) track.push({ t, ...end });
+
   return {
-    aeroScale,
+    run: 0,
+    weight: 0,
+    draws: {},
+    track,
     samples,
     stages,
     apex,

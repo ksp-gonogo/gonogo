@@ -38,6 +38,7 @@ export {
 } from "./contributionsRuntime";
 export * from "./coverageSource";
 export * from "./declarations";
+export * from "./design";
 export * from "./hooks/defineTopicManifest";
 export * from "./hooks/useActionInput";
 export * from "./hooks/useAwaitingFirstSignal";

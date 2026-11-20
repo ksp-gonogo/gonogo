@@ -5,7 +5,7 @@ export const WORLD_W = 4096;
 export const WORLD_H = 2048;
 
 // Maximum zoom relative to the widest view the map allows.
-const ZOOM_MAX_FACTOR = 20;
+const ZOOM_MAX_FACTOR = 200;
 
 export type Camera = {
   zoom: number;

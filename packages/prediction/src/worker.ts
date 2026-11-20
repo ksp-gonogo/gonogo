@@ -1,6 +1,6 @@
-import { type PredictOptions, predict } from "./predict";
+import { flyRun, type PredictOptions, predict } from "./predict";
 import type { AeroModel, Pilot } from "./providers";
-import type { Prediction, PredictionInput } from "./types";
+import type { Prediction, PredictionInput, PredictionRun } from "./types";
 
 /**
  * A provider the worker loads for itself: the address of a module and the
@@ -22,12 +22,32 @@ export type WorkerRequest =
       aeroModels?: readonly ProviderModule[];
       pilot?: ProviderModule;
     }
-  | { type: "cancel"; id: number };
+  | { type: "cancel"; id: number }
+  | {
+      /** Asks for one run of the prediction request `id` made, flown again with full samples. */
+      type: "full";
+      id: number;
+      run: number;
+    };
 
-/** What the prediction worker answers. A cancelled request gets no result. */
+/**
+ * What the prediction worker answers. A `"partial"` carries the runs flown
+ * since the one before it and the rest of the prediction as it then stands:
+ * the first has the main run, and each after it one batch of drawn runs.
+ * `"result"` follows the last of them. A cancelled request gets no result.
+ * `"run"` answers a `"full"` request with the run it asked for, or with
+ * none when the prediction has no such run.
+ */
 export type WorkerResponse =
   | { type: "progress"; id: number; done: number; of: number }
-  | { type: "result"; id: number; prediction: Prediction }
+  | {
+      type: "partial";
+      id: number;
+      runs: readonly PredictionRun[];
+      prediction: Omit<Prediction, "runs">;
+    }
+  | { type: "result"; id: number }
+  | { type: "run"; id: number; number: number; run: PredictionRun | undefined }
   | { type: "error"; id: number; message: string };
 
 async function provider<T>(ref: ProviderModule): Promise<T> {
@@ -42,13 +62,39 @@ async function provider<T>(ref: ProviderModule): Promise<T> {
 /**
  * Answers the worker's requests through `post`. Requests run one at a time
  * in the order they arrive, and a cancel reaches the request it names
- * between two of its runs.
+ * between two of its runs, as does a request for one of its runs in full,
+ * which is also answered after the prediction has ended and until the next
+ * one starts. `defaults` sets how many batches each prediction
+ * flies, for a test that wants fewer.
  */
 export function createRequestHandler(
   post: (response: WorkerResponse) => void,
+  defaults: Pick<PredictOptions, "batches"> = {},
 ): (request: WorkerRequest) => void {
   const cancelled = new Set<number>();
   let queue: Promise<void> = Promise.resolve();
+  /* The newest request to have started, kept after it ends so that its runs can still be asked for in full. */
+  let latest:
+    | {
+        id: number;
+        input: PredictionInput;
+        options: Pick<PredictOptions, "aeroModels" | "pilot" | "batches">;
+      }
+    | undefined;
+
+  /* Flown as soon as it is asked, between two runs of a prediction still flying, so the answer does not wait for the rest of them. */
+  const full = async (id: number, number: number): Promise<void> => {
+    if (latest?.id !== id) {
+      post({ type: "run", id, number, run: undefined });
+      return;
+    }
+    try {
+      const run = await flyRun(latest.input, number, latest.options);
+      post({ type: "run", id, number, run });
+    } catch {
+      post({ type: "run", id, number, run: undefined });
+    }
+  };
 
   const run = async (
     request: Extract<WorkerRequest, { type: "predict" }>,
@@ -56,16 +102,26 @@ export function createRequestHandler(
     const { id } = request;
     try {
       if (cancelled.has(id)) return;
-      const options: PredictOptions = {
+      let sent = 0;
+      const loaded = {
+        ...defaults,
         aeroModels: await Promise.all(
           (request.aeroModels ?? []).map((ref) => provider<AeroModel>(ref)),
         ),
         pilot: request.pilot ? await provider<Pilot>(request.pilot) : undefined,
+      };
+      latest = { id, input: request.input, options: loaded };
+      const options: PredictOptions = {
+        ...loaded,
         cancelled: () => cancelled.has(id),
         onProgress: (done, of) => post({ type: "progress", id, done, of }),
+        onPartial: ({ runs, ...prediction }) => {
+          post({ type: "partial", id, runs: runs.slice(sent), prediction });
+          sent = runs.length;
+        },
       };
       const prediction = await predict(request.input, options);
-      if (prediction) post({ type: "result", id, prediction });
+      if (prediction) post({ type: "result", id });
     } catch (e) {
       post({
         type: "error",
@@ -80,6 +136,10 @@ export function createRequestHandler(
   return (request) => {
     if (request.type === "cancel") {
       cancelled.add(request.id);
+      return;
+    }
+    if (request.type === "full") {
+      void full(request.id, request.run);
       return;
     }
     queue = queue.then(() => run(request));

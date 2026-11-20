@@ -14,9 +14,9 @@ export interface PlanLive {
   body: string | undefined;
   /** Whether the craft is landed or splashed down. */
   landed: boolean | undefined;
-  /** The craft's remaining Δv, from the game's stage simulation, at the air pressure it is in. */
+  /** The craft's remaining Δv, from the game's stage simulation, at the air pressure it is in. A plan is scored from it only while `dvVacuum` is unknown. */
   dvLeft: Value<"m/s"> | undefined;
-  /** The craft's remaining Δv in vacuum. Its fall since lift-off is the Δv spent, whatever the air pressure did to `dvLeft`. */
+  /** The craft's remaining Δv in vacuum, which a plan is scored from. Its fall since lift-off is the Δv spent, whatever the air pressure did to `dvLeft`. */
   dvVacuum: Value<"m/s"> | undefined;
   /** Mission time at which each action group first changed state after the plan was applied, by group number. */
   firedAt: ReadonlyMap<number, Value<"s">>;
@@ -81,6 +81,15 @@ export interface ScoredPlan {
 
 const ms = (n: number) => value("m/s", n);
 const ZERO = ms(0);
+
+/**
+ * The Δv the craft has left, as a plan is scored from it: its vacuum Δv, the
+ * figure each step's need is counted in. The Δv at the air pressure the craft
+ * is in stands in while the stream has given no vacuum figure.
+ */
+export function dvInHand(live: PlanLive): Value<"m/s"> | undefined {
+  return live.dvVacuum ?? live.dvLeft;
+}
 
 /** Whether a step's own goal is reached in the live flight. */
 export function stepReached(step: PlanStep, live: PlanLive): boolean {
@@ -158,7 +167,7 @@ export function currentStepIndex(
  * need, less the Δv spent since lift-off, measured as the fall in vacuum Δv; for a flight first seen already
  * flying, whose pad Δv is unknown, it is the step's whole need. Each later step is scored with what will be left when it
  * starts: short when that is below its need, marginal when the margin it leaves
- * is under the reserve. A prediction's result replaces "met" with "likely to
+ * is under the reserve. A craft without the Δv to finish the step it is flying fails at that step. A prediction's result replaces "met" with "likely to
  * fail" when fewer than half the runs met the step, and never overrides a
  * shortfall in m/s.
  */
@@ -172,7 +181,7 @@ export function scorePlan(
 ): ScoredPlan {
   const current = planning ? undefined : currentStepIndex(plan, progress);
   const reserve = ms(reserveDv(plan));
-  const left = live.dvLeft;
+  const left = dvInHand(live);
 
   const start = startingCarry(plan, progress, live, current, planning);
   let carry = start?.carry;
@@ -197,7 +206,9 @@ export function scorePlan(
       carry !== undefined &&
       step.needsDv !== undefined
     ) {
-      const stepNeed = ms(step.needsDv);
+      const stepNeed = planning
+        ? ms(step.needsDv)
+        : stepRemaining(plan, progress, live, i);
       has = carry;
       need = need.plus(stepNeed);
       const after = carry.minus(stepNeed);
@@ -216,10 +227,20 @@ export function scorePlan(
     return { step, status, intents, flagged, has, runs: p };
   });
 
+  /*
+   * The step being flown is never scored short by its own row, so a craft
+   * that cannot finish it would read as on plan with a negative margin. It
+   * fails at that step.
+   */
+  const shortNow = current !== undefined && start?.carry.isNegative() === true;
+  const state = planState(steps);
   return {
     steps,
     current,
-    state: planState(steps),
+    state:
+      shortNow && state.kind !== "fails-at"
+        ? { kind: "fails-at", step: (current ?? 0) + 1 }
+        : state,
     need: left === undefined ? undefined : need,
     left,
     margin: left === undefined ? undefined : left.minus(need),
@@ -247,11 +268,11 @@ function startingCarry(
   current: number | undefined,
   planning: boolean,
 ): { carry: Value<"m/s">; need: Value<"m/s"> } | undefined {
-  const left = live.dvLeft;
+  const left = dvInHand(live);
   if (left === undefined) return undefined;
   if (planning) return { carry: left, need: ZERO };
   if (current === undefined) return undefined;
-  const remaining = currentRemaining(plan, progress, live, current);
+  const remaining = stepRemaining(plan, progress, live, current);
   return { carry: left.minus(remaining), need: remaining };
 }
 
@@ -276,8 +297,13 @@ function budgetStatus(
   return after.compare(reserve) < 0 ? { kind: "marginal" } : { kind: "met" };
 }
 
-/** What the current step still needs: the steps through it, less the Δv spent since lift-off. */
-function currentRemaining(
+/**
+ * What a step still needs: the steps through it, less the Δv spent since
+ * lift-off, and never more than its own need. Δv spent beyond what the steps
+ * through the current one need counts against the step after, as it will once
+ * that step is the current one.
+ */
+function stepRemaining(
   plan: FlightPlan,
   progress: PlanProgress,
   live: PlanLive,

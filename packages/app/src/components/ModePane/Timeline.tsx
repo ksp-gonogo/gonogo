@@ -18,6 +18,44 @@ export const TIMELINE_COMPACT_PX = 112;
 const duration = (seconds: number) =>
   writeQuantity(value("s", Math.max(0, seconds)));
 
+/** The share of the track two marks must be apart to be drawn as two. Closer than this, their labels would lie over each other. */
+const MARK_ROOM = 0.09;
+
+/*
+ * A mark is centred on its moment, except at either end of the track, where
+ * it is drawn inward so it does not hang over the times beside the track.
+ */
+const markShift = (at: number) =>
+  at < MARK_ROOM / 2
+    ? "translateX(0)"
+    : at > 1 - MARK_ROOM / 2
+      ? "translateX(-100%)"
+      : "translateX(-50%)";
+
+/**
+ * The marks as the track draws them: marks too close to read apart become
+ * one, labelled with each of theirs in order and standing at the first, which
+ * is the moment it moves the Timeline to. `at` is the mark's place along the
+ * track, 0 to 1.
+ */
+export function mergeMarks(
+  marks: readonly { ut: number; label: string }[],
+  start: number,
+  span: number,
+): { ut: number; label: string; at: number }[] {
+  const out: { ut: number; label: string; at: number }[] = [];
+  for (const mark of [...marks].sort((a, b) => a.ut - b.ut)) {
+    const at = (mark.ut - start) / span;
+    const before = out[out.length - 1];
+    if (before && at - before.at < MARK_ROOM) {
+      before.label = `${before.label} · ${mark.label}`;
+      continue;
+    }
+    out.push({ ut: mark.ut, label: mark.label, at });
+  }
+  return out;
+}
+
 /**
  * The mode's Timeline: the moment every tile in the mode shows, moved by
  * dragging, by a mark, or by playing a recording back. It reads and moves the
@@ -71,11 +109,11 @@ export function Timeline({
         />
         {timeline.marks && timeline.marks.length > 0 ? (
           <Timeline__Marks aria-label="Marks">
-            {timeline.marks.map((m) => (
+            {mergeMarks(timeline.marks, start, span).map((m) => (
               <Timeline__Mark
                 key={`${m.label}-${m.ut}`}
                 type="button"
-                style={{ left: `${((m.ut - start) / span) * 100}%` }}
+                style={{ left: `${m.at * 100}%`, transform: markShift(m.at) }}
                 onClick={() => timeline.seek(m.ut)}
               >
                 {m.label}

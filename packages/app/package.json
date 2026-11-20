@@ -23,7 +23,8 @@
     "render-uplink-load": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-uplink-load.ts",
     "minsize-gate": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/minsize-gate.ts",
     "bake-uplink-hash": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/bake-uplink-hash.ts",
-    "render-rail-waveform": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-rail-waveform.ts"
+    "render-rail-waveform": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-rail-waveform.ts",
+    "render-mode-api": "TSX_TSCONFIG_PATH=tsconfig.json tsx scripts/render-mode-api.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.2.8",
@@ -33,6 +34,7 @@
     "@ksp-gonogo/gonogo-breaking-ground-uplink": "workspace:*",
     "@ksp-gonogo/gonogo-making-history-uplink": "workspace:*",
     "@ksp-gonogo/logger": "workspace:*",
+    "@ksp-gonogo/prediction": "workspace:*",
     "@ksp-gonogo/serial": "workspace:*",
     "@ksp-gonogo/sitrep-client": "workspace:*",
     "@ksp-gonogo/sitrep-sdk": "workspace:*",

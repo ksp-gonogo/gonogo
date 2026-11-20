@@ -2,6 +2,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import type { FlightPlan } from "./plan";
 import {
+  dvInHand,
   type PlanLive,
   type PlanProgress,
   scorePlan,
@@ -211,7 +212,8 @@ describe("scorePlan", () => {
         climbing,
       );
       expect(scored.need?.equals(3_400 - 303 + 860 + 890)).toBe(true);
-      expect(scored.margin?.equals(6_061 - 4_847)).toBe(true);
+      expect(scored.left?.equals(6_459)).toBe(true);
+      expect(scored.margin?.equals(6_459 - 4_847)).toBe(true);
       expect(scored.state.kind).not.toBe("fails-at");
     });
 
@@ -222,7 +224,7 @@ describe("scorePlan", () => {
         climbing,
       );
       expect(scored.need?.equals(3_400 - 1_635 + 860 + 890)).toBe(true);
-      expect(scored.margin?.equals(1_605)).toBe(true);
+      expect(scored.margin?.equals(5_127 - 3_515)).toBe(true);
       expect(scored.steps[3]?.status.kind).toBe("met");
       expect(scored.state).toEqual({ kind: "on-plan" });
     });
@@ -235,6 +237,54 @@ describe("scorePlan", () => {
       );
       expect(scored.need?.equals(3_400 + 860 + 890)).toBe(true);
     });
+  });
+
+  it("fails at the step being flown when the craft cannot finish it, and never reads on plan with a negative margin", () => {
+    /* 3,400 m/s needed through step 2, 1,963 m/s spent, 922 m/s left. */
+    const twoSteps = { ...plan, steps: plan.steps.slice(0, 2) };
+    const scored = scorePlan(
+      twoSteps,
+      live({ dvLeft: 922, dvVacuum: 1_022 }),
+      progressAt(2_985),
+    );
+    expect(scored.current).toBe(1);
+    expect(scored.margin?.isNegative()).toBe(true);
+    expect(scored.state).toEqual({ kind: "fails-at", step: 2 });
+  });
+
+  it("counts the Δv left in vacuum terms on the pad and through the climb", () => {
+    const pad = live({
+      missionTime: undefined,
+      dvLeft: 1_493,
+      dvVacuum: 2_985,
+    });
+    expect(dvInHand(pad)?.equals(2_985)).toBe(true);
+    const low = scorePlan(
+      plan,
+      live({ dvLeft: 700, dvVacuum: 2_400 }),
+      progressAt(2_985),
+    );
+    expect(low.left?.equals(2_400)).toBe(true);
+    expect(
+      dvInHand(live({ dvLeft: 700, dvVacuum: undefined }))?.equals(700),
+    ).toBe(true);
+  });
+
+  it("counts Δv spent in a step with no need of its own against the step after", () => {
+    /* Launch needs nothing of its own; 781 m/s of the 3,400 m/s to orbit is spent while it is flown. */
+    const twoSteps = { ...plan, steps: plan.steps.slice(0, 2) };
+    const launching = {
+      doneAt: new Map(),
+      vacuumDvAtLaunch: value("m/s", 2_985),
+    };
+    const scored = scorePlan(
+      twoSteps,
+      live({ dvLeft: 700, dvVacuum: 2_204 }),
+      launching,
+    );
+    expect(scored.current).toBe(0);
+    expect(scored.need?.equals(3_400 - 781)).toBe(true);
+    expect(scored.margin?.equals(-415)).toBe(true);
   });
 
   it("leaves Δv figures unknown while the Δv left is unknown", () => {

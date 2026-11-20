@@ -69,6 +69,14 @@ import {
 } from "./catalogue-elements";
 import type { CelestialBody, CelestialFacts } from "./celestial-facts";
 import { solve, type Vec3Tuple } from "./kepler";
+import {
+  vecAdd as add,
+  vecCross as cross,
+  vecDot as dot,
+  vecNorm as norm,
+  vecScale as scale,
+  vecSub as sub,
+} from "./vector";
 
 /**
  * The reference frames a widget may draw in. Useful for letting the operator
@@ -212,34 +220,6 @@ const IDENTITY: readonly [Vec3Tuple, Vec3Tuple, Vec3Tuple] = [
   [0, 1, 0],
   [0, 0, 1],
 ];
-
-function sub(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
-
-function add(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
-
-function scale(a: Vec3Tuple, k: number): Vec3Tuple {
-  return [a[0] * k, a[1] * k, a[2] * k];
-}
-
-function dot(a: Vec3Tuple, b: Vec3Tuple): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-function cross(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
-function norm(a: Vec3Tuple): number {
-  return Math.sqrt(dot(a, a));
-}
 
 /** `v / |v|`, or null when `v` has no direction to give. */
 function unit(v: Vec3Tuple): Vec3Tuple | null {

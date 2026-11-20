@@ -50,12 +50,25 @@ function capable(): Omit<PredictionInput, "plan"> {
 
 describe("the plan pilot", () => {
   it("scores each step it can fly by how many runs met it, and leaves out a step it cannot", async () => {
-    const prediction = await predict({ ...recordedCraft(), plan: toOrbit });
+    const prediction = await predict(
+      { ...recordedCraft(), plan: toOrbit },
+      { batches: 1 },
+    );
     expect(prediction?.pilot).toBe("plan");
-    /* 3,103 m/s of vacuum Δv clears 10 km and falls short of an orbit. */
+    /*
+     * 3,103 m/s of vacuum Δv falls short of an orbit. The craft tumbles and
+     * tops out near 10 km, so one of these eight hands leaves it under that.
+     */
     expect(prediction?.feasibility).toEqual([
-      { stepId: "up", met: 9, of: 9 },
-      { stepId: "orbit", met: 0, of: 9 },
+      { stepId: "up", met: 7, of: 8 },
+      { stepId: "orbit", met: 0, of: 8 },
+    ]);
+    /* A plan flown by hand draws a hand for each run beside the air's forces. */
+    expect(Object.keys(prediction?.runs[1].draws ?? {}).sort()).toEqual([
+      "aero",
+      "heading",
+      "pitch",
+      "throttle-timing",
     ]);
     for (const run of prediction?.runs ?? []) {
       expect(run.outcome.kind).toBe("impact");
@@ -88,6 +101,36 @@ describe("the plan pilot", () => {
     const last = run.samples[run.samples.length - 1];
     expect(last.flight.altitudeAsl).toBeGreaterThan(70_000);
     expect(last.dv.summary.totalDvVac).toBeGreaterThan(0);
+  });
+
+  it("closes the throttle late and holds the nose off the heading by the slack its hand is given", async () => {
+    const input = { ...capable(), plan: toOrbit };
+    const fly = (hand: { throttleDelay: number; headingError: number }) =>
+      simulate(input, {
+        aero: stockAero,
+        pilot: planPilot(input.body),
+        record: "track",
+        hand: { stageDelay: 0, pitchError: 0, ...hand },
+      });
+    const steady = await fly({ throttleDelay: 0, headingError: 0 });
+    const late = await fly({ throttleDelay: 1, headingError: 0 });
+    const askew = await fly({ throttleDelay: 0, headingError: 3 });
+    const cutAt = (run: typeof steady) =>
+      run.events.find((e) => e.text === "Engines cut at the target apoapsis")
+        ?.t ?? Number.NaN;
+    expect(cutAt(late) - cutAt(steady)).toBeCloseTo(1, 1);
+    if (
+      steady.outcome.kind !== "orbit" ||
+      late.outcome.kind !== "orbit" ||
+      askew.outcome.kind !== "orbit"
+    )
+      throw new Error("a run did not reach orbit");
+    expect(late.outcome.apoapsis).toBeGreaterThan(steady.outcome.apoapsis);
+    expect(steady.outcome.inclination).toBeLessThan(0.5);
+    expect(askew.outcome.inclination).toBeGreaterThan(2);
+    /* A run flown for its track has no samples, and its track runs to its end. */
+    expect(steady.samples).toHaveLength(0);
+    expect(steady.track.at(-1)?.t).toBe(steady.outcome.t);
   });
 
   it("stops asking anything of the craft once a plan that ends at its launch is flown", async () => {
@@ -138,11 +181,14 @@ describe("the plan pilot", () => {
         },
       ],
     };
-    const prediction = await predict({ ...recordedCraft(), plan });
+    const prediction = await predict(
+      { ...recordedCraft(), plan },
+      { batches: 0 },
+    );
     expect(prediction?.gaps).toContain("action-groups");
-    const fired = prediction?.runs[4].events.find((e) => e.kind === "action");
+    const fired = prediction?.runs[0].events.find((e) => e.kind === "action");
     expect(fired?.text).toBe("Fairing");
-    const sample = prediction?.runs[4].samples.find(
+    const sample = prediction?.runs[0].samples.find(
       (s) => s.t >= (fired?.t ?? 0),
     );
     expect(sample?.flight.altitudeAsl).toBeGreaterThanOrEqual(5_000);

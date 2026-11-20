@@ -212,7 +212,11 @@ export {
   deriveCurrentStageResourceCurrent,
   deriveCurrentStageResourceMax,
 } from "./dv-stage-resources";
-export { buildFullHistoryStore, InstantClock } from "./full-history-replay";
+export {
+  buildFullHistory,
+  buildFullHistoryStore,
+  InstantClock,
+} from "./full-history-replay";
 export type { HeartbeatTrackerOptions } from "./heartbeat-tracker";
 export {
   DEFAULT_KEYFRAME_INTERVAL_UT,

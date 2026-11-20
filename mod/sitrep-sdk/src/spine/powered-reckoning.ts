@@ -25,6 +25,14 @@ import {
   mag,
   underPhysics,
 } from "./kepler-reckoning";
+import {
+  vecAdd as add,
+  vecCross as cross,
+  vecDot as dot,
+  vecNorm as norm,
+  vecScale as scale,
+  vecSub as sub,
+} from "./vector";
 
 function orNaN(q: Quantityish | null | undefined): number {
   return q == null ? Number.NaN : mag(q);
@@ -250,34 +258,6 @@ function wrap(angle: number): number {
 
 function clamp(x: number): number {
   return Math.max(-1, Math.min(1, x));
-}
-
-function dot(a: Vec3Tuple, b: Vec3Tuple): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-function cross(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
-function norm(a: Vec3Tuple): number {
-  return Math.sqrt(dot(a, a));
-}
-
-function scale(a: Vec3Tuple, k: number): Vec3Tuple {
-  return [a[0] * k, a[1] * k, a[2] * k];
-}
-
-function add(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
-
-function sub(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 }
 
 /**

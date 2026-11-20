@@ -26,10 +26,10 @@ const input = (): PredictionInput => ({
 describe("choosing the aero model", () => {
   it("flies the stock model, and says so, for aerodynamics no model is registered for", async () => {
     const base = input();
-    const prediction = await predict({
-      ...base,
-      craft: { ...base.craft, aerodynamics: "other" },
-    });
+    const prediction = await predict(
+      { ...base, craft: { ...base.craft, aerodynamics: "other" } },
+      { batches: 0 },
+    );
     expect(prediction?.aeroModel).toBe("stock");
     expect(prediction?.gaps).toContain("aerodynamics-differ");
   });
@@ -46,11 +46,32 @@ describe("choosing the aero model", () => {
     const base = input();
     const prediction = await predict(
       { ...base, craft: { ...base.craft, aerodynamics: "other" } },
-      { aeroModels: [other] },
+      { aeroModels: [other], batches: 1 },
     );
     expect(prediction?.aeroModel).toBe("other");
     expect(prediction?.gaps).not.toContain("aerodynamics-differ");
     expect(configured).toBeGreaterThanOrEqual(9);
+  });
+
+  it("says so when a part comes with no drag figures, and flies it with none", async () => {
+    const base = input();
+    const prediction = await predict(
+      {
+        ...base,
+        craft: {
+          ...base.craft,
+          parts: base.craft.parts.map((p) =>
+            p.name === "fuelTank.long" ? { ...p, dragCube: undefined } : p,
+          ),
+        },
+      },
+      { batches: 0 },
+    );
+    expect(prediction?.gaps).toContain("parts-without-drag");
+    expect(prediction?.runs[0].outcome.kind).toBe("impact");
+    expect((await predict(base, { batches: 0 }))?.gaps).not.toContain(
+      "parts-without-drag",
+    );
   });
 
   it("ends a run where the aero model has no answer", async () => {
@@ -61,39 +82,74 @@ describe("choosing the aero model", () => {
     const base = input();
     const prediction = await predict(
       { ...base, craft: { ...base.craft, aerodynamics: "other" } },
-      { aeroModels: [silent] },
+      { aeroModels: [silent], batches: 0 },
     );
-    const run = prediction?.runs[4];
+    const run = prediction?.runs[0];
     expect(run?.outcome.kind).toBe("flying");
     expect(run?.error).toBe("the aero model has no answer for this flight");
   });
 });
 
 describe("the worker", () => {
-  it("answers a request with progress for each run and then the prediction", async () => {
+  it("answers a request with progress for each run, the main run, each batch, and then the end", async () => {
     const answers: WorkerResponse[] = [];
     const done = new Promise<void>((resolve) => {
-      const handle = createRequestHandler((response) => {
-        answers.push(response);
-        if (response.type !== "progress") resolve();
-      });
+      const handle = createRequestHandler(
+        (response) => {
+          answers.push(response);
+          if (response.type === "result" || response.type === "error")
+            resolve();
+        },
+        { batches: 2 },
+      );
       handle({ type: "predict", id: 7, input: input() });
     });
     await done;
-    expect(answers.filter((a) => a.type === "progress")).toHaveLength(9);
-    const last = answers[answers.length - 1];
-    expect(last.type).toBe("result");
-    expect(last.id).toBe(7);
-    if (last.type === "result") expect(last.prediction.runs).toHaveLength(9);
+    expect(answers.filter((a) => a.type === "progress")).toHaveLength(17);
+    const partials = answers.flatMap((a) => (a.type === "partial" ? [a] : []));
+    expect(partials.map((p) => p.runs.map((r) => r.run))).toEqual([
+      [0],
+      [1, 2, 3, 4, 5, 6, 7, 8],
+      [9, 10, 11, 12, 13, 14, 15, 16],
+    ]);
+    expect(partials.map((p) => p.prediction.planned)).toEqual([17, 17, 17]);
+    /* The main run answers before any drawn run is flown. */
+    expect(answers[1].type).toBe("partial");
+    expect(answers[answers.length - 1]).toEqual({ type: "result", id: 7 });
+  });
+
+  it("stops a request that is cancelled while it flies", async () => {
+    const answers: WorkerResponse[] = [];
+    let handle: (request: WorkerRequest) => void = () => {};
+    const settled = new Promise<void>((resolve) => {
+      handle = createRequestHandler(
+        (response) => {
+          answers.push(response);
+          if (response.type === "partial" && response.id === 1)
+            handle({ type: "cancel", id: 1 });
+          if (response.type === "result" && response.id === 2) resolve();
+        },
+        { batches: 1 },
+      );
+      handle({ type: "predict", id: 1, input: input() });
+      handle({ type: "predict", id: 2, input: input() });
+    });
+    await settled;
+    const first = answers.filter((a) => a.id === 1);
+    expect(first.some((a) => a.type === "result")).toBe(false);
+    expect(first.filter((a) => a.type === "progress")).toHaveLength(1);
   });
 
   it("gives a cancelled request no result", async () => {
     const answers: WorkerResponse[] = [];
     const settled = new Promise<void>((resolve) => {
-      const handle = createRequestHandler((response) => {
-        answers.push(response);
-        if (response.type === "result" && response.id === 2) resolve();
-      });
+      const handle = createRequestHandler(
+        (response) => {
+          answers.push(response);
+          if (response.type === "result" && response.id === 2) resolve();
+        },
+        { batches: 0 },
+      );
       handle({ type: "predict", id: 1, input: input() });
       handle({ type: "cancel", id: 1 });
       handle({ type: "predict", id: 2, input: input() });
@@ -123,10 +179,12 @@ describe("the client", () => {
   /** A worker in the same thread, with messages delivered on a later tick as a real one delivers them. */
   function fakeWorker(): WorkerLike & { terminated: boolean } {
     const listeners: Array<(event: { data: WorkerResponse }) => void> = [];
-    const handle = createRequestHandler((data) =>
-      setTimeout(() => {
-        for (const l of listeners) l({ data });
-      }, 0),
+    const handle = createRequestHandler(
+      (data) =>
+        setTimeout(() => {
+          for (const l of listeners) l({ data });
+        }, 0),
+      { batches: 1 },
     );
     return {
       terminated: false,
@@ -141,15 +199,65 @@ describe("the client", () => {
     };
   }
 
-  it("resolves with the worker's prediction and reports progress", async () => {
+  it("resolves with the worker's prediction, reporting progress and the prediction as it grows", async () => {
     const client = createPredictionClient(fakeWorker());
     const progress: number[] = [];
+    const grown: number[] = [];
+    const mains = new Set<unknown>();
     const prediction = await client.predict({
       input: input(),
       onProgress: (done) => progress.push(done),
+      onPartial: (p) => {
+        grown.push(p.runs.length);
+        mains.add(p.runs[0]).add(p.runs[0].samples);
+      },
     });
+    /* The main run and its samples are the same objects in every publish and in the answer. */
+    expect(mains.size).toBe(2);
+    expect(mains.has(prediction?.runs[0])).toBe(true);
     expect(prediction?.runs).toHaveLength(9);
+    expect(prediction?.runs.map((r) => r.weight)).toEqual([
+      0, 1, 1, 1, 1, 1, 1, 1, 1,
+    ]);
     expect(progress).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(grown).toEqual([1, 9]);
+  });
+
+  it("flies a run again in full when asked, during the prediction and after it, and answers the same object each time", async () => {
+    const client = createPredictionClient(fakeWorker());
+    expect(await client.full(1)).toBeUndefined();
+    let early: Promise<unknown> | undefined;
+    const prediction = await client.predict({
+      input: input(),
+      onPartial: (p) => {
+        if (p.runs.length === 1) early = client.full(5);
+      },
+    });
+    const during = await early;
+    const after = await client.full(5);
+    expect(after).toBe(during);
+    expect(after?.run).toBe(5);
+    expect(after?.samples.length).toBeGreaterThan(0);
+    expect(after?.track).toEqual(prediction?.runs[5].track);
+    expect(after?.outcome).toEqual(prediction?.runs[5].outcome);
+    expect((await client.full(0))?.samples).toEqual(
+      prediction?.runs[0].samples,
+    );
+    expect(await client.full(9)).toBeUndefined();
+    /* A newer prediction answers what the older one still owed with nothing. */
+    const owed = client.full(6);
+    const newer = client.predict({ input: input() });
+    expect(await owed).toBeUndefined();
+    client.cancel();
+    expect(await newer).toBeUndefined();
+    expect(await client.full(1)).toBeUndefined();
+  });
+
+  it("answers a cancelled request with nothing", async () => {
+    const client = createPredictionClient(fakeWorker());
+    const pending = client.predict({ input: input() });
+    client.cancel();
+    expect(await pending).toBeUndefined();
   });
 
   it("answers an older request with nothing once a newer one is made", async () => {

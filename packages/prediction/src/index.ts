@@ -6,15 +6,27 @@ export {
   type WorkerLike,
 } from "./client";
 export type { CurveKey } from "./curve";
-export type { Quat, Vec3 } from "./math";
+export {
+  type Distribution,
+  ERROR_SOURCES,
+  type ErrorSource,
+} from "./errorSources";
+export { type Quat, quatFromAxes, rotate, type Vec3 } from "./math";
 export { planPilot } from "./pilot/planPilot";
-export { AERO_SPREAD, type PredictOptions, predict } from "./predict";
+export {
+  BATCHES,
+  flyRun,
+  type PredictOptions,
+  predict,
+  RUNS_PER_BATCH,
+} from "./predict";
 export type {
   AeroConfiguration,
   AeroLoads,
   AeroModel,
   AeroPartState,
   AirFlow,
+  HandSlack,
   Pilot,
   PilotAttitude,
   PilotCommand,
@@ -43,11 +55,13 @@ export type {
   PredictionInput,
   PredictionPlan,
   PredictionRun,
+  RunConditions,
   RunOutcome,
   RunStep,
   Six,
   StageMark,
   StepFeasibility,
+  TrackPoint,
 } from "./types";
 export type {
   ProviderModule,
