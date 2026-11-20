@@ -2,11 +2,13 @@ import { setPredictionClient, useDesignActive } from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
 import { createPredictionClient } from "@ksp-gonogo/prediction";
 import { useEffect } from "react";
+import { useDesignCentreOnLandings } from "./useDesignCentreOnLandings";
 
 const warn = (message: string, context: Record<string, unknown>) =>
   logger.warn(message, context);
 
 function Predicting() {
+  useDesignCentreOnLandings();
   useEffect(() => {
     // A browser without workers still shows the craft; it predicts nothing.
     if (typeof Worker === "undefined") return;

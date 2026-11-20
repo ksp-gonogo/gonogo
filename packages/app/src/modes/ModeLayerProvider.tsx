@@ -17,6 +17,7 @@ import {
   type ReactNode,
   useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from "react";
 
@@ -81,6 +82,19 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
         : undefined,
     [shown?.mode, shown?.entry, frames, client, store],
   );
+  /*
+   * A store built in place of another while the mode stays on starts at the
+   * moment the one before it stood at, so tiles do not show the start of the
+   * timeline for a frame before the cursor moves it.
+   */
+  const before = useRef<TelemetryOverlay | undefined>(undefined);
+  if (built && before.current && before.current !== built) {
+    if (before.current.mode === built.mode) {
+      built.store.clock.scrubTo(before.current.store.clock.viewUt());
+      built.store.beginFrame();
+    }
+  }
+  before.current = built;
   const runs = shown?.runs;
   const overlay = useMemo(
     () => (built ? withModeRuns(built, runs) : undefined),

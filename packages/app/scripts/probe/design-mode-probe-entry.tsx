@@ -1,4 +1,4 @@
-import "@ksp-gonogo/components";
+import { runsShown } from "@ksp-gonogo/components";
 import {
   type ComponentDefinition,
   getComponent,
@@ -26,9 +26,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
 import editor from "../../../core/src/design/__fixtures__/editor-two-stage.json";
 import { WidgetShell } from "../../src/components/Dashboard/TileWidget";
-import { ModePane } from "../../src/components/ModePane/ModePane";
+import { ModeFrame } from "../../src/components/ModePane/ModeFrame";
 import { ModeHost } from "../../src/modes/ModeHost";
-import { ModeLayerProvider } from "../../src/modes/ModeLayerProvider";
+import { useDesignCentreOnLandings } from "../../src/telemetry/useDesignCentreOnLandings";
 import world from "./design-mode-world.json";
 import { twoStagePilot } from "./twoStageScriptPilot";
 
@@ -80,6 +80,14 @@ interface Scene {
    * script, so the two are the same flight.
    */
   realTrack?: { lat: number; lon: number }[];
+  /** True draws each other run as a thin faint line beside the craft's own. */
+  otherRuns?: boolean;
+}
+
+/* The app does this where it gives design mode its worker, which this probe stands in for. */
+function CentreOnLandings() {
+  useDesignCentreOnLandings();
+  return null;
 }
 
 const PLANS = {
@@ -198,7 +206,8 @@ const designState = (timeline: unknown) => ({
  */
 function holdTimeline(live: ReturnType<typeof setupStreamFixture>): () => void {
   let said = "";
-  let tick = NOW_UT;
+  // Each statement is later than the one before and none is later than the moment the screen's clock is held at.
+  let tick = NOW_UT - 10_000;
   const timer = setInterval(() => {
     const sent = [...live.transport.sentCommands].reverse();
     const range = sent.find((c) => c.command === "mode.timeline.setRange")
@@ -253,6 +262,7 @@ async function render(scene: Scene): Promise<void> {
 
   registerStockBodies(scene.bodies);
   realTrack = scene.realTrack ?? [];
+  runsShown.otherRuns = scene.otherRuns === true;
   flownByScript = scene.realTrack !== undefined;
   const live = setupStreamFixture({ pinnedUt: NOW_UT });
   setPredictionClient(scene.wired ? inThread : undefined);
@@ -264,8 +274,9 @@ async function render(scene: Scene): Promise<void> {
       JSON.stringify({ editor: plan.id }),
     );
   }
-  const design = getModes().find((m) => m.id === "design");
-  if (!design) throw new Error("design mode is not registered");
+  if (!getModes().some((m) => m.id === "design")) {
+    throw new Error("design mode is not registered");
+  }
 
   const tiles = scene.tiles.map((tile) => {
     const def = getComponent(tile.id) as ComponentDefinition | undefined;
@@ -310,36 +321,33 @@ async function render(scene: Scene): Promise<void> {
           <live.Provider>
             <ReplaySessionProvider>
               <ModeHost />
+              {scene.wired ? <CentreOnLandings /> : null}
               <div
                 data-screen=""
                 style={{
                   width: scene.screen.w,
                   height: scene.screen.h,
                   position: "relative",
+                  // Anchors the pane and the Timeline, which are fixed to the screen, to this box.
                   transform: "translateZ(0)",
                   overflow: "hidden",
-                  display: "flex",
+                  // The screen's own layout keeps clear of the docked pane and the Timeline, as the main screen's does.
+                  padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) calc(8px + var(--mode-side-width, 0px))`,
+                  boxSizing: "border-box",
                 }}
               >
-                <ModePane
-                  key="design"
-                  mode={design}
-                  title={editor.craft.name}
-                />
-                <div
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    padding: 8,
-                    alignContent: "flex-start",
-                    overflow: "hidden",
-                  }}
-                >
-                  <ModeLayerProvider>{tiles}</ModeLayerProvider>
-                </div>
+                <ModeFrame titleFor={() => editor.craft.name}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      alignContent: "flex-start",
+                    }}
+                  >
+                    {tiles}
+                  </div>
+                </ModeFrame>
               </div>
             </ReplaySessionProvider>
           </live.Provider>
@@ -351,7 +359,7 @@ async function render(scene: Scene): Promise<void> {
 
   live.emit("spaceCenter.scene", { scene: "Editor" });
   live.emit("mode.state" as never, designState(null) as never, {
-    validAt: NOW_UT,
+    validAt: NOW_UT - 10_000,
   });
   release = holdTimeline(live);
   /* The design source starts once the mode is on, and hears what is sent after that. */
@@ -384,6 +392,20 @@ async function render(scene: Scene): Promise<void> {
   while (scene.wired && scene.physics && scene.plan !== "none" && !settled()) {
     if (Date.now() > until) break;
     await new Promise((r) => setTimeout(r, 100));
+  }
+  /* Every batch of runs is in once the map has drawn the same number of them for a while. */
+  const drawn = () =>
+    document
+      .querySelector("[data-track-annotations]")
+      ?.getAttribute("data-runs") ?? "";
+  let seen = drawn();
+  let since = Date.now();
+  while (Date.now() < until + 60_000 && Date.now() - since < 2_000) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (drawn() !== seen) {
+      seen = drawn();
+      since = Date.now();
+    }
   }
   await new Promise((r) => setTimeout(r, 300));
   if (scene.cursor > 0) {

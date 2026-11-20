@@ -338,6 +338,7 @@ function start({ watch, publish }: ModeSourceContext): () => void {
           ? {
               runs: drawn.map((r) => ({
                 weight: r.weight * share,
+                landed: r.outcome.kind === "impact",
                 samples: trackOf(r),
               })),
             }

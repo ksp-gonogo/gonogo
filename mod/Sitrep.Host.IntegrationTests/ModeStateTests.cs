@@ -89,6 +89,32 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         [Fact]
+        public async Task DesignIsOnInTheVehicleEditorAndOffInFlight_ForEveryScreenReadingModeState()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.Start();
+            engine.SetGameState(GamePhase.Ready, "EDITOR");
+            engine.TickAndWait(0.0, null, Timeout);
+            try
+            {
+                await using var screen = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(screen, ChannelEngine.ModeStateTopic, Timeout);
+                engine.TickAndWait(1.0, null, Timeout);
+
+                var inTheEditor = await StateWhereAsync(screen, "design on in the editor", "\"mode\":\"design\"");
+                Assert.Contains("\"answers\":\"craft\",\"modelled\":true", inTheEditor);
+
+                engine.SetGameState(GamePhase.Ready, "FLIGHT");
+                engine.TickAndWait(2.0, null, Timeout);
+                await StateWhereAsync(screen, "live again in flight", "\"mode\":\"live\"");
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
         public async Task AnEnteredModeEndsOnceNoScreenHasBeenConnectedForTheGrace_AndNotDuringAReload()
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);

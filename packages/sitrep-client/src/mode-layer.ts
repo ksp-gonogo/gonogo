@@ -37,6 +37,7 @@ export interface ModeLayer {
 /** One alternative run on a layer: its weight and its samples, as plain values a station is sent. */
 export interface LayerRun {
   weight: number;
+  landed?: boolean;
   samples: readonly { topic: string; validAt: number; payload: unknown }[];
 }
 
@@ -44,6 +45,7 @@ export interface LayerRun {
 export function modeRuns(runs: readonly ModeRun[] | undefined): LayerRun[] {
   return (runs ?? []).map((run) => ({
     weight: run.weight !== undefined && run.weight > 0 ? run.weight : 1,
+    ...(run.landed === true ? { landed: true } : {}),
     samples: run.samples.map(({ topic, validAt, payload }) => ({
       topic,
       validAt,
@@ -198,7 +200,7 @@ function runsByTopic(
       samples.sort((a, b) => a.validAt - b.validAt);
       const held = byTopic.get(topic) ?? [];
       byTopic.set(topic, held);
-      held.push({ weight: run.weight, samples });
+      held.push({ weight: run.weight, landed: run.landed === true, samples });
     }
   }
   return byTopic;

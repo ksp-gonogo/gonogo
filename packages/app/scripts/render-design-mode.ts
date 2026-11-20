@@ -124,6 +124,19 @@ const SCENES: Record<string, Record<string, unknown>> = {
         : t,
     ),
   },
+  "landing-pad": { ...base, plan: "to-10km", otherRuns: true },
+  "landing-t40-climbing": {
+    ...base,
+    plan: "to-10km",
+    otherRuns: true,
+    cursor: 40,
+  },
+  "landing-end-of-flight": {
+    ...base,
+    plan: "to-10km",
+    otherRuns: true,
+    cursor: 10_000,
+  },
   "comparison-real-flight-overlaid": {
     ...base,
     plan: "to-10km",

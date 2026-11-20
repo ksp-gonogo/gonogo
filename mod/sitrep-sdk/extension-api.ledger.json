@@ -41401,6 +41401,10 @@
         "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
       },
       {
+        "key": "sitrep-sdk . ModeRun#landed?",
+        "note": "Whether a run ends with the craft down on a body, so a widget can draw where the runs come down"
+      },
+      {
         "key": "sitrep-sdk . ModeRun#samples",
         "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
       },
@@ -42439,6 +42443,10 @@
       {
         "key": "sitrep-sdk ./spine OverlayRun",
         "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
+      },
+      {
+        "key": "sitrep-sdk ./spine OverlayRun#landed",
+        "note": "Whether a run ends with the craft down on a body, so a widget can draw where the runs come down"
       },
       {
         "key": "sitrep-sdk ./spine OverlayRun#samples",

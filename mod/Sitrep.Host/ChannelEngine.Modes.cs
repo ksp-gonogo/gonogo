@@ -40,6 +40,20 @@ namespace Sitrep.Host
         private ModeBoard NewModeBoard()
         {
             var board = new ModeBoard(() => _nowRealSec());
+            // The craft being designed in the vehicle editor, predicted rather than observed: on whenever the editor is open, and the operator scrubs it.
+            board.Declare(
+                new ModeDeclaration
+                {
+                    Id = "design",
+                    Name = "Design",
+                    Order = 10,
+                    Activation = ModeBoard.ActivationScene,
+                    Scenes = { "EDITOR" },
+                    Answers = ModeBoard.AnswersCraft,
+                    Modelled = true,
+                    Timeline = ModeBoard.TimelineScrub,
+                },
+                "gonogo");
             // A recorded flight played back. Entered in any scene, the main menu included, and it answers for the whole craft with what was observed then.
             board.Declare(
                 new ModeDeclaration

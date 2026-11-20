@@ -29,6 +29,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import editor from "../../../core/src/design/__fixtures__/editor-scripted-launch.json";
+import { useDesignCentreOnLandings } from "../telemetry/useDesignCentreOnLandings";
 import { ModeHost } from "./ModeHost";
 import { ModeLayerProvider } from "./ModeLayerProvider";
 
@@ -273,6 +274,79 @@ describe("design mode in the vehicle editor", () => {
       Number(screen.getByLabelText("altitude").textContent),
     ).toBeGreaterThan(1_000);
     expect(screen.getByLabelText("at").textContent).toBe(String(PAD_UT + 15));
+    await act(async () => {});
+  });
+
+  it("puts the tiles on a run that comes down among the others, and every run sent says whether it comes down", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: PAD_UT + 60 });
+    const sent: (ModeLayer | null)[] = [];
+    const relay = { setModeLayer: (l: ModeLayer | null) => sent.push(l) };
+    const client = inThread();
+    setPredictionClient(client);
+    setDesignPlan([
+      {
+        id: "up",
+        kind: "launch",
+        inputs: { heading: 180, clearAltitude: 5_000 },
+        intents: [],
+      },
+    ]);
+    function Chooser() {
+      useDesignCentreOnLandings();
+      return null;
+    }
+    render(
+      <fixture.Provider>
+        <ModeHost relay={relay} />
+        <Chooser />
+        <ModeLayerProvider>
+          <Tile />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    let tick = PAD_UT;
+    const say = (topic: string, payload: unknown) =>
+      fixture.emit(topic, payload, { validAt: tick++ });
+    await act(async () => {
+      say("spaceCenter.scene", { scene: "Editor" });
+      say("mode.state", design(null));
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("design").textContent).toBe("on"),
+    );
+    await act(async () => {
+      say("trackingStation.bodies", {
+        bodies: [
+          {
+            name: "Kerbin",
+            index: 1,
+            radius: editor.body.radius,
+            gravParameter: editor.body.mu,
+            rotationPeriod: editor.body.rotationPeriod,
+          },
+        ],
+      });
+      say("editor.craft", editor.craft);
+      say("editor.parts", editor.parts);
+      say("editor.launch", editor.launch);
+      say("editor.physics", editor.physics);
+    });
+    /* The main run is never the choice: it is not one of the drawn runs. */
+    await waitFor(
+      () =>
+        expect(
+          Number(screen.getByLabelText("centre").textContent),
+        ).toBeGreaterThan(0),
+      { timeout: 30_000 },
+    );
+    await act(async () => {
+      await client.idle();
+    });
+    const chosen = Number(screen.getByLabelText("centre").textContent);
+    expect(chosen).toBeLessThanOrEqual(8);
+    const runs = sent.at(-1)?.runs ?? [];
+    expect(runs).toHaveLength(8);
+    expect(runs.every((run) => run.landed === true)).toBe(true);
     await act(async () => {});
   });
 });

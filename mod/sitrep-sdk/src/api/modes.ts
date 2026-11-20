@@ -346,6 +346,8 @@ export interface ModeRun {
    * the picture is. Absent counts as 1.
    */
   weight?: number;
+  /** True where the run ends with the craft down on a body, at the place of its last sample. A widget that draws where the runs come down counts only these. Absent is not known, and is not counted. */
+  landed?: boolean;
   /** The run's samples, in any order, of any Topic about the craft. A run need not have every Topic or every field: one that gives only the craft's place is drawn as a path. */
   samples: readonly Pick<ModeSample, "topic" | "validAt" | "payload">[];
 }

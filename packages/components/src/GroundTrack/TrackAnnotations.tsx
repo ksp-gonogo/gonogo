@@ -13,20 +13,28 @@ import {
 } from "react";
 import { TrackEventTarget } from "./GroundTrack.styles";
 import {
-  densityBounds,
-  densityShare,
+  heatColour,
+  LANDING_FIELD,
+  landingField,
   type RunPlace,
-  runDensity,
+  runLineOpacity,
+  runsShown,
   type WeightedRun,
 } from "./runDensity";
 
 const FLIGHT = "vessel.flight";
-/** How strong one run's line is at most. Lines lie over each other where runs agree, so the colour builds there. */
-const RUN_OPACITY = 0.3;
-/** No more runs than this are drawn as lines, the first to arrive. By the time there are more, the lines are fading out. */
-const LINES_AT_MOST = 32;
-/** Cells along each side of the grid the runs are counted on. */
-const GRID = 128;
+/** The most pixels along a side the field is drawn at. */
+const DRAWN_AT_MOST = 1400;
+/** The heat scale as 256 steps of red, green, blue and opacity. */
+const HEAT = Uint8ClampedArray.from(
+  Array.from({ length: 256 }, (_, step) => heatColour(step / 255)).flat(),
+);
+const LEGEND = `linear-gradient(to right, ${[0.06, 0.25, 0.5, 0.75, 1]
+  .map((s) => {
+    const [r, g, b, a] = heatColour(s);
+    return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(2)}) ${Math.round(s * 100)}%`;
+  })
+  .join(", ")})`;
 /** How far either side of an event's moment a place on the path may be taken from, in seconds. */
 const NEAR_SECONDS = 5;
 const TICK_PX = 9;
@@ -54,30 +62,16 @@ function places(
   });
 }
 
-/** The colour of a modelled value, as a canvas takes it: the theme's own where the page gives one. */
-function modelledColour(): [number, number, number] {
-  const fallback: [number, number, number] = [170, 156, 255];
-  if (typeof document === "undefined") return fallback;
-  const probe = document.createElement("span");
-  probe.style.color = RECKONING_MARK.modelled.color;
-  document.body.appendChild(probe);
-  const rgb = getComputedStyle(probe).color.match(/[\d.]+/g);
-  probe.remove();
-  return rgb && rgb.length >= 3
-    ? [Number(rgb[0]), Number(rgb[1]), Number(rgb[2])]
-    : fallback;
-}
-
 /**
  * What the map draws from the craft's history besides its path: the other
  * runs of a craft flown several ways, as far as the moment on screen, and a
  * tick across the path at each event with what happened on the tick.
  *
- * A few runs are each a faint line, so the colour is stronger where they
- * agree. As more arrive the lines fade and a picture of the runs counted by
- * weight takes their place, stronger where more of the weight has passed.
- * The picture is drawn straight onto a canvas that stays mounted, so a batch
- * of runs arriving changes it in place.
+ * The heat map is of landings only: where the runs that end on the ground
+ * come down, the ground between neighbouring landings filled in, coloured
+ * from violet where few come down to yellow where most do, and clear where
+ * none does. The flight itself is the craft's own line. The other runs may be
+ * drawn beside it as thin faint lines.
  */
 export function TrackAnnotations({
   project,
@@ -111,47 +105,61 @@ export function TrackAnnotations({
   const runs = useMemo<WeightedRun[]>(
     () =>
       (overlay?.runs?.(FLIGHT) ?? [])
-        .map((run) => ({ weight: run.weight, path: places(run.samples) }))
+        .map((run) => ({
+          weight: run.weight,
+          landed: run.landed,
+          path: places(run.samples),
+        }))
         .filter((run) => run.weight > 0 && run.path.length > 1),
     [overlay],
   );
-  const share = useMemo(
-    () => densityShare(runs.map((run) => run.weight)),
-    [runs],
-  );
-  const bounds = useMemo(
-    () => (share > 0 ? densityBounds(runs) : null),
-    [share, runs],
-  );
-  // Each run as far as the moment on screen, so the picture grows as the Timeline moves.
+  // Where the runs come down. It does not wait for the Timeline: it is where the flight is expected to end.
+  const landings = useMemo(() => landingField(runs, LANDING_FIELD), [runs]);
+  const bounds = landings?.field.bounds;
+  // Each other run as far as the moment on screen, where they are shown at all.
   const lines = useMemo(
     () =>
-      share >= 1
-        ? []
-        : runs
-            .slice(0, LINES_AT_MOST)
+      runsShown.otherRuns
+        ? runs
             .map((run) => run.path.filter((p) => p.ut <= atUt + 1))
-            .filter((flown) => flown.length > 1),
-    [share, runs, atUt],
+            .filter((flown) => flown.length > 1)
+        : [],
+    [runs, atUt],
   );
   const canvas = useRef<HTMLCanvasElement>(null);
-  const colour = useMemo(modelledColour, []);
+  const corner = bounds ? project(bounds.north, bounds.west) : undefined;
+  const far = bounds
+    ? project(bounds.north - bounds.side, bounds.west + bounds.side)
+    : undefined;
+  const side = corner && far ? far.x - corner.x : 0;
+  const ratio =
+    typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  // The canvas has as many pixels as the screen shows it at, up to a limit.
+  const pixels = Math.max(1, Math.min(DRAWN_AT_MOST, Math.round(side * ratio)));
   useLayoutEffect(() => {
-    const ctx = canvas.current?.getContext("2d");
-    if (!ctx || !bounds) return;
-    const grid = runDensity(runs, atUt + 1, bounds, GRID);
-    const image = ctx.createImageData(GRID, GRID);
-    for (let cell = 0; cell < grid.length; cell++) {
-      const strength = grid[cell] ?? 0;
-      if (strength === 0) continue;
-      image.data[cell * 4] = colour[0];
-      image.data[cell * 4 + 1] = colour[1];
-      image.data[cell * 4 + 2] = colour[2];
-      // A square root, so ground a small share of the weight reaches is still seen beside ground most of it does.
-      image.data[cell * 4 + 3] = Math.round(255 * Math.sqrt(strength));
+    const target = canvas.current;
+    const ctx = target?.getContext("2d");
+    if (!target || !ctx || !landings) return;
+    const field = landings.field;
+    if (target.width !== pixels) {
+      target.width = pixels;
+      target.height = pixels;
+    }
+    const image = ctx.createImageData(pixels, pixels);
+    for (let y = 0; y < pixels; y++) {
+      const v = (y + 0.5) / pixels;
+      for (let x = 0; x < pixels; x++) {
+        const step = Math.round(255 * field.at((x + 0.5) / pixels, v)) * 4;
+        if (HEAT[step + 3] === 0) continue;
+        const at = (y * pixels + x) * 4;
+        image.data[at] = HEAT[step] ?? 0;
+        image.data[at + 1] = HEAT[step + 1] ?? 0;
+        image.data[at + 2] = HEAT[step + 2] ?? 0;
+        image.data[at + 3] = HEAT[step + 3] ?? 0;
+      }
     }
     ctx.putImageData(image, 0, 0);
-  }, [runs, atUt, bounds, colour]);
+  }, [landings, pixels]);
 
   const ticks = events.flatMap((event) => {
     let i = -1;
@@ -174,15 +182,11 @@ export function TrackAnnotations({
   });
 
   if (lines.length === 0 && !bounds && ticks.length === 0) return null;
-  const corner = bounds ? project(bounds.north, bounds.west) : undefined;
-  const far = bounds
-    ? project(bounds.north - bounds.side, bounds.west + bounds.side)
-    : undefined;
   return (
     <div
       data-track-annotations
       data-runs={runs.length}
-      data-density-share={share.toFixed(2)}
+      data-landings={landings?.landed ?? 0}
       style={{
         position: "absolute",
         inset: 0,
@@ -192,18 +196,52 @@ export function TrackAnnotations({
     >
       <canvas
         ref={canvas}
-        width={GRID}
-        height={GRID}
         style={{
           position: "absolute",
-          opacity: 0.9 * share,
           display: corner && far ? "block" : "none",
           left: corner?.x,
           top: corner?.y,
-          width: corner && far ? far.x - corner.x : 0,
+          width: side,
           height: corner && far ? far.y - corner.y : 0,
         }}
       />
+      {landings ? (
+        <div
+          data-landings-key
+          style={{
+            position: "absolute",
+            left: 8,
+            bottom: 8,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            padding: "3px 6px",
+            borderRadius: "var(--radius-regular)",
+            background: "var(--color-surface-panel)",
+            color: "var(--color-text-muted)",
+            fontSize: "var(--font-size-compact)",
+          }}
+        >
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span>Fewer landings</span>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 72,
+                height: 8,
+                borderRadius: 2,
+                background: LEGEND,
+              }}
+            />
+            <span>More landings</span>
+          </span>
+          {landings.landed < landings.flown ? (
+            <span>
+              {landings.landed} of {landings.flown} runs come down
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <svg
         aria-hidden="true"
         style={{
@@ -225,8 +263,8 @@ export function TrackAnnotations({
               .join(" ")}
             fill="none"
             stroke={RECKONING_MARK.modelled.color}
-            strokeOpacity={RUN_OPACITY * (1 - share)}
-            strokeWidth={3}
+            strokeOpacity={runLineOpacity(lines.length)}
+            strokeWidth={1.5}
             strokeLinecap="round"
             strokeLinejoin="round"
           />

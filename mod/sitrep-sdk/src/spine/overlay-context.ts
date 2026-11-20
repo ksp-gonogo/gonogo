@@ -47,6 +47,8 @@ export interface TelemetryOverlay {
 export interface OverlayRun {
   /** The share of the likelihood the run stands for. */
   weight: number;
+  /** True where the run ends with the craft down on a body, at its last sample. */
+  landed: boolean;
   samples: readonly { validAt: number; payload: unknown }[];
 }
 
