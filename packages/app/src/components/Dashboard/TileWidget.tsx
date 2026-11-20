@@ -4,16 +4,11 @@ import {
   ContributionsProvider,
   DashboardItemContext,
   ErrorBoundary,
-  useDesignOverlay,
-  useGameContext,
   useWidgetBadges,
   WidgetMetaContext,
   WidgetStreamStatusBridge,
 } from "@ksp-gonogo/core";
-import {
-  TelemetryOverlayProvider,
-  TelemetrySubscriberLabel,
-} from "@ksp-gonogo/sitrep-sdk/spine";
+import { TelemetrySubscriberLabel } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   AugmentSettingsProvider,
   DelayRailProvider,
@@ -139,47 +134,30 @@ export function WidgetShell({
         settings={augmentSettings}
         setAugmentSetting={setAugmentSetting}
       >
-        <DesignSubject>
-          <WidgetContributions def={def}>
-            <WidgetBadges>
-              <ErrorBoundary fallback={renderErrorFallback}>
-                <SeatGuard def={def}>
-                  <RequiresGuard
-                    heldOpenBy={def.heldOpenBy}
-                    awaitsFirstSignal={def.awaitsFirstSignal}
-                    channels={def.channels}
-                    optionalChannels={def.optionalChannels}
-                    dataRequirements={def.dataRequirements}
-                    families={def.channelFamilies}
-                    optionalFamilies={def.optionalChannelFamilies}
-                    configChannels={def.channelsFromConfig?.(config)}
-                    title={title}
-                    compact={compact}
-                  >
-                    {children}
-                  </RequiresGuard>
-                </SeatGuard>
-              </ErrorBoundary>
-            </WidgetBadges>
-          </WidgetContributions>
-        </DesignSubject>
+        <WidgetContributions def={def}>
+          <WidgetBadges>
+            <ErrorBoundary fallback={renderErrorFallback}>
+              <SeatGuard def={def}>
+                <RequiresGuard
+                  heldOpenBy={def.heldOpenBy}
+                  awaitsFirstSignal={def.awaitsFirstSignal}
+                  channels={def.channels}
+                  optionalChannels={def.optionalChannels}
+                  dataRequirements={def.dataRequirements}
+                  families={def.channelFamilies}
+                  optionalFamilies={def.optionalChannelFamilies}
+                  configChannels={def.channelsFromConfig?.(config)}
+                  title={title}
+                  compact={compact}
+                >
+                  {children}
+                </RequiresGuard>
+              </SeatGuard>
+            </ErrorBoundary>
+          </WidgetBadges>
+        </WidgetContributions>
       </AugmentSettingsProvider>
     </DashboardItemContext.Provider>
-  );
-}
-
-/**
- * In design mode, gives the widget the editor's craft and its predicted
- * flight in place of the active vessel, on the vessel Topics a widget already
- * reads. A Topic the design does not answer still comes from the live stream.
- */
-function DesignSubject({ children }: { children: ReactNode }) {
-  const { mode } = useGameContext();
-  const overlay = useDesignOverlay();
-  return (
-    <TelemetryOverlayProvider overlay={mode === "design" ? overlay : undefined}>
-      {children}
-    </TelemetryOverlayProvider>
   );
 }
 

@@ -308,12 +308,15 @@ export {
 export {
   buildModeLayer,
   getModeLayer,
+  type LayerRun,
   type ModeLayer,
   missingTopicField,
   modeFrames,
+  modeRuns,
   onModeLayerChange,
   recordedModeFrames,
   setModeLayer,
+  withModeRuns,
 } from "./mode-layer";
 export type { NeverReckonable } from "./never-reckonable";
 export { isNeverReckonable, NEVER_RECKONABLE } from "./never-reckonable";

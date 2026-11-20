@@ -41,10 +41,12 @@ const LATER = now + 1000;
 const END = now + 2000;
 const BIG = Math.round(Number(orbitFrame.payload.sma) * 2);
 const heard: boolean[] = [];
+let started = 0;
 
 registerModeSource(MODE, {
-  start: ({ watch, publish }) =>
-    watch("vessel.orbit", (payload, validAt, current) => {
+  start: ({ watch, publish }) => {
+    started += 1;
+    return watch("vessel.orbit", (payload, validAt, current) => {
       heard.push(current);
       if (!current || payload == null) return;
       const orbit = JSON.parse(JSON.stringify(payload)) as Record<
@@ -70,7 +72,8 @@ registerModeSource(MODE, {
           },
         ],
       });
-    }),
+    });
+  },
 });
 
 // How a screen presents a mode the mod declares: registered under the mode's id, with the colour it is drawn in.
@@ -248,6 +251,38 @@ describe("a mode that answers for the craft, from the hosting screen to a statio
     await act(async () => {});
   });
 
+  it("keeps the source running when the relay is replaced, and gives the new relay the layer", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    const first: (ModeLayer | null)[] = [];
+    const second: (ModeLayer | null)[] = [];
+    const host = (sent: (ModeLayer | null)[]) => (
+      <fixture.Provider>
+        <ModeHost
+          relay={{ setModeLayer: (l: ModeLayer | null) => sent.push(l) }}
+        />
+      </fixture.Provider>
+    );
+    const before = started;
+    const { rerender } = render(host(first));
+    act(() => say(fixture, flight(undefined)));
+    await waitFor(() => expect(started).toBeGreaterThan(before));
+    act(() =>
+      fixture.emit("vessel.orbit", orbitFrame.payload, { validAt: now }),
+    );
+    await waitFor(() => expect(first.at(-1)?.frames).toHaveLength(2));
+    const starts = started;
+
+    rerender(host(second));
+    expect(started).toBe(starts);
+    expect(second).toEqual([first.at(-1)]);
+    // The relay that was replaced is not told the mode ended.
+    expect(first.at(-1)).not.toBeNull();
+
+    act(() => say(fixture, live));
+    await waitFor(() => expect(second.at(-1)).toBeNull());
+    await act(async () => {});
+  });
+
   it("shows a station the same from the layer the host sent, with no source of its own", async () => {
     const host = setupStreamFixture({ pinnedUt: now + 60 });
     const sent: (ModeLayer | null)[] = [];
@@ -371,8 +406,8 @@ describe("the world under a mode", () => {
 });
 
 describe("the events a widget may ask for", () => {
-  function Events() {
-    const events = useEvents();
+  function Events({ wide = true }: { wide?: boolean }) {
+    const events = useEvents(now, now + (wide ? 2000 : 10));
     return (
       <output aria-label="events">
         {events.map((e) => `${Math.round(e.ut - now)}:${e.label}`).join(" | ")}
@@ -430,6 +465,33 @@ describe("the events a widget may ask for", () => {
     });
     await waitFor(() =>
       expect(screen.getByLabelText("events").textContent).toBe("1000:Step"),
+    );
+    await act(async () => {});
+  });
+
+  it("are only those between the two moments asked for", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    render(
+      <fixture.Provider>
+        <Events wide={false} />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("vessel.structure", { currentStage: 3 }, { validAt: now });
+      fixture.emit(
+        "vessel.structure",
+        { currentStage: 2 },
+        { validAt: now + 5 },
+      );
+      fixture.emit(
+        "vessel.structure",
+        { currentStage: 1 },
+        { validAt: now + 20 },
+      );
+    });
+    // The stretch asked for ends ten seconds in, before the second stage.
+    await waitFor(() =>
+      expect(screen.getByLabelText("events").textContent).toBe("5:Stage 2"),
     );
     await act(async () => {});
   });

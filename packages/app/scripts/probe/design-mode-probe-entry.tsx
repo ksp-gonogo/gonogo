@@ -8,7 +8,6 @@ import {
   registerStockBodies,
   ScreenProvider,
   setPredictionClient,
-  useDesignPrediction,
 } from "@ksp-gonogo/core";
 import {
   flyRun,
@@ -16,11 +15,11 @@ import {
   type PredictionInput,
   predict,
 } from "@ksp-gonogo/prediction";
-import { ReplaySessionProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   harnessTheme,
   setupStreamFixture,
 } from "@ksp-gonogo/sitrep-sdk/testing";
+import { ReplaySessionProvider } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { createRoot, type Root } from "react-dom/client";
@@ -28,6 +27,8 @@ import { ThemeProvider } from "styled-components";
 import editor from "../../../core/src/design/__fixtures__/editor-two-stage.json";
 import { WidgetShell } from "../../src/components/Dashboard/TileWidget";
 import { ModePane } from "../../src/components/ModePane/ModePane";
+import { ModeHost } from "../../src/modes/ModeHost";
+import { ModeLayerProvider } from "../../src/modes/ModeLayerProvider";
 import world from "./design-mode-world.json";
 import { twoStagePilot } from "./twoStageScriptPilot";
 
@@ -178,10 +179,68 @@ registerAugment({
   },
 });
 
-function Predicting() {
-  useDesignPrediction();
-  return null;
+/** The dashboard's mode as the mod states it with the vehicle editor open. */
+const designState = (timeline: unknown) => ({
+  mode: "design",
+  name: "Design",
+  answers: "craft",
+  modelled: true,
+  inputs: [],
+  timeline,
+  noTimeline: "",
+  entry: 1,
+});
+
+/*
+ * Stands in for the mod, which holds a mode's timeline: it states the range
+ * the design source last told it, at the moment last sought, each time either
+ * changes.
+ */
+function holdTimeline(live: ReturnType<typeof setupStreamFixture>): () => void {
+  let said = "";
+  let tick = NOW_UT;
+  const timer = setInterval(() => {
+    const sent = [...live.transport.sentCommands].reverse();
+    const range = sent.find((c) => c.command === "mode.timeline.setRange")
+      ?.args as
+      | {
+          startUt: number;
+          endUt: number;
+          launchUt: number | null;
+          marks: unknown[];
+        }
+      | undefined;
+    const seek = sent.find((c) => c.command === "mode.timeline.seek")?.args as
+      | { ut: number }
+      | undefined;
+    const timeline =
+      range && range.endUt > range.startUt
+        ? {
+            startUt: range.startUt,
+            endUt: range.endUt,
+            atUt: Math.min(
+              Math.max(seek?.ut ?? range.startUt, range.startUt),
+              range.endUt,
+            ),
+            playing: false,
+            rate: 1,
+            rates: [1],
+            marks: range.marks,
+            launchUt: range.launchUt,
+          }
+        : null;
+    const next = JSON.stringify(timeline);
+    if (next === said) return;
+    said = next;
+    tick += 1;
+    live.emit("mode.state" as never, designState(timeline) as never, {
+      validAt: tick,
+    });
+  }, 30);
+  return () => clearInterval(timer);
 }
+
+let release: (() => void) | undefined;
 
 let root: Root | undefined;
 
@@ -189,6 +248,7 @@ async function render(scene: Scene): Promise<void> {
   const host = document.getElementById("root");
   if (!host) throw new Error("#root missing");
   root?.unmount();
+  release?.();
   localStorage.clear();
 
   registerStockBodies(scene.bodies);
@@ -249,7 +309,7 @@ async function render(scene: Scene): Promise<void> {
         <ModalProvider>
           <live.Provider>
             <ReplaySessionProvider>
-              {scene.wired ? <Predicting /> : null}
+              <ModeHost />
               <div
                 data-screen=""
                 style={{
@@ -278,7 +338,7 @@ async function render(scene: Scene): Promise<void> {
                     overflow: "hidden",
                   }}
                 >
-                  {tiles}
+                  <ModeLayerProvider>{tiles}</ModeLayerProvider>
                 </div>
               </div>
             </ReplaySessionProvider>
@@ -290,6 +350,12 @@ async function render(scene: Scene): Promise<void> {
   await new Promise((r) => setTimeout(r, 50));
 
   live.emit("spaceCenter.scene", { scene: "Editor" });
+  live.emit("mode.state" as never, designState(null) as never, {
+    validAt: NOW_UT,
+  });
+  release = holdTimeline(live);
+  /* The design source starts once the mode is on, and hears what is sent after that. */
+  await new Promise((r) => setTimeout(r, 100));
   /* The bodies, launch sites and places of interest as a real game sent them. */
   for (const [topic, payload] of Object.entries(world)) {
     live.subscribe(topic as never);

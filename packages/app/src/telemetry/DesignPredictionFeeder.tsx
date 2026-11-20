@@ -1,8 +1,4 @@
-import {
-  setPredictionClient,
-  useDesignActive,
-  useDesignPrediction,
-} from "@ksp-gonogo/core";
+import { setPredictionClient, useDesignActive } from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
 import { createPredictionClient } from "@ksp-gonogo/prediction";
 import { useEffect } from "react";
@@ -19,20 +15,19 @@ function Predicting() {
         type: "module",
       }),
     );
-    setPredictionClient(client);
+    setPredictionClient(client, warn);
     return () => {
       setPredictionClient(undefined);
       client.dispose();
     };
   }, []);
-  useDesignPrediction(warn);
   return null;
 }
 
 /**
- * Keeps design mode's prediction of the editor's craft running, in a worker,
- * for as long as design mode is on. Renders nothing. Mount it inside the
- * telemetry provider.
+ * Gives design mode's source the worker its predictions fly in, for as long
+ * as design mode is on at mission control. Renders nothing. Mount it inside
+ * the telemetry provider.
  */
 export function DesignPredictionFeeder() {
   return useDesignActive() ? <Predicting /> : null;

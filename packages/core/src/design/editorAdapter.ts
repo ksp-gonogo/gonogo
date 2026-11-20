@@ -44,6 +44,13 @@ const cube = (c: EditorDragCube): DragCube => ({
   depth: six(c.depth),
 });
 
+/** The launch body's own figures, which the game lists with its bodies: metres, m³/s² and seconds per turn. */
+export interface LaunchBodyFigures {
+  radius: number;
+  mu: number;
+  rotationPeriod: number;
+}
+
 /** Why the editor's craft cannot be predicted, when it cannot. */
 export type NoPrediction =
   /** The three editor Topics describe different edits, so the next sample is awaited. */
@@ -55,8 +62,8 @@ export type NoPrediction =
   | "no-parts";
 
 /**
- * The flight model's input from the editor's three Topics and the Flight
- * Plan's steps, or the reason there is none. The three must be of one
+ * The flight model's input from the editor's Topics, the launch body's
+ * figures and the Flight Plan's steps, or the reason there is none. The three must be of one
  * revision: a part's id is only good within the revision it came with.
  */
 export function predictionInput(
@@ -64,6 +71,7 @@ export function predictionInput(
   parts: EditorParts,
   physics: EditorPhysics,
   launch: EditorLaunch,
+  body: LaunchBodyFigures,
   steps: readonly PlanStep[],
 ): PredictionInput | NoPrediction {
   const revision = num(craft.revision);
@@ -171,9 +179,9 @@ export function predictionInput(
     },
     body: {
       name: launch.bodyName,
-      radius: num(launch.radius) ?? 0,
-      mu: num(launch.mu) ?? 0,
-      rotationPeriod: num(launch.rotationPeriod) ?? 0,
+      radius: body.radius,
+      mu: body.mu,
+      rotationPeriod: body.rotationPeriod,
       atmosphere: air
         ? {
             depth: num(air.depth) ?? 0,

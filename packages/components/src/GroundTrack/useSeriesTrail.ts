@@ -28,7 +28,6 @@ export function useSeriesTrail():
   | {
       trajectoryRef: { current: TrajectoryPoint[] };
       trajectoryCount: number;
-      /** Where the path ends on the surface. `undefined` for a path that does not come down. */
       impact: { lat: number; lon: number } | undefined;
     }
   | undefined {
@@ -99,8 +98,14 @@ export function useSeriesTrail():
   ref.current = points;
   // The painter redraws when this number changes: on more points, and on the split moving.
   const reached = points.filter((p) => !p.ahead).length;
+  const last = points[points.length - 1];
   return {
     trajectoryRef: ref,
     trajectoryCount: points.length * 1_000_000 + reached,
+    /** Where the path comes down, when it ends on the surface. */
+    impact:
+      last !== undefined && points.length > 1 && last.alt <= 0
+        ? { lat: last.lat, lon: last.lon }
+        : undefined,
   };
 }

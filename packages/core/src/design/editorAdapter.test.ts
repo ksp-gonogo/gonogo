@@ -27,8 +27,8 @@ const direct: Omit<PredictionInput, "plan"> = JSON.parse(
 
 describe("the editor Topics as the flight model's input", () => {
   it("gives the model the same craft, body and pad as its own fixture of that craft", () => {
-    const { craft, parts, physics, launch } = editorReadings();
-    const input = predictionInput(craft, parts, physics, launch, steps);
+    const { craft, parts, physics, launch, body } = editorReadings();
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     expect(input.plan.steps).toEqual(steps);
     expect(input.launch.latitude).toBe(direct.launch.latitude);
@@ -68,8 +68,8 @@ describe("the editor Topics as the flight model's input", () => {
   });
 
   it("flies to the same place as the model's own fixture", async () => {
-    const { craft, parts, physics, launch } = editorReadings();
-    const input = predictionInput(craft, parts, physics, launch, steps);
+    const { craft, parts, physics, launch, body } = editorReadings();
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     const { planPilot } = await import("@ksp-gonogo/prediction");
     const options = { aero: stockAero, pilot: planPilot(input.body) };
@@ -83,8 +83,8 @@ describe("the editor Topics as the flight model's input", () => {
   });
 
   it("agrees with the game's own mass and centre of mass for the craft", () => {
-    const { craft, parts, physics, launch } = editorReadings();
-    const input = predictionInput(craft, parts, physics, launch, steps);
+    const { craft, parts, physics, launch, body } = editorReadings();
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     const off = massDisagreement(craft, input);
     expect(off.mass).toBeLessThan(0.001);
@@ -93,39 +93,42 @@ describe("the editor Topics as the flight model's input", () => {
   });
 
   it("waits when the three Topics describe different edits", () => {
-    const { craft, parts, physics, launch } = editorReadings();
+    const { craft, parts, physics, launch, body } = editorReadings();
     expect(
       predictionInput(
         { ...craft, revision: parts.revision.plus(1) },
         parts,
         physics,
         launch,
+        body,
         steps,
       ),
     ).toBe("revisions-differ");
   });
 
   it("predicts nothing for a craft in the Spaceplane Hangar", () => {
-    const { craft, parts, physics, launch } = editorReadings();
+    const { craft, parts, physics, launch, body } = editorReadings();
     expect(
       predictionInput(
         { ...craft, facility: KspEditorFacility.SPH },
         parts,
         physics,
         launch,
+        body,
         steps,
       ),
     ).toBe("runway");
   });
 
   it("predicts nothing while a part has no flight-model figures", () => {
-    const { craft, parts, physics, launch } = editorReadings();
+    const { craft, parts, physics, launch, body } = editorReadings();
     expect(
       predictionInput(
         craft,
         parts,
         { ...physics, parts: physics.parts.slice(1) },
         launch,
+        body,
         steps,
       ),
     ).toBe("part-missing");

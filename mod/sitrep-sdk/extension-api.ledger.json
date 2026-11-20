@@ -41036,7 +41036,7 @@
       },
       {
         "key": "sitrep-sdk . TOPIC_IDS",
-        "note": "Adds the Topic ids mode.state and system.modes, the mode the dashboard is in and the modes declared"
+        "note": "Gains editor.craft, editor.parts, editor.physics and editor.launch, the craft open in the vehicle editor, its parts and flight-model figures, and the launch site it is bound for, and the Topic ids mode.state and system.modes, the mode the dashboard is in and the modes declared"
       },
       {
         "key": "sitrep-sdk . TopicCurrency",
@@ -41291,6 +41291,10 @@
         "note": "A reading with a value gains an optional from, naming the mode that supplied it"
       },
       {
+        "key": "sitrep-sdk ./uplink-externals UPLINK_EXTERNAL_ENTRIES",
+        "note": "Gains the entry for ./maths, so a bundle that imports it resolves in the app. Every entry there before is unchanged"
+      },
+      {
         "key": "ui-kit . ContributionRegistry#\"flight-plan.steps\"",
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
@@ -41393,6 +41397,18 @@
         "note": "The replay mode, a recorded flight played back"
       },
       {
+        "key": "sitrep-sdk . ModeRun",
+        "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
+      },
+      {
+        "key": "sitrep-sdk . ModeRun#samples",
+        "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
+      },
+      {
+        "key": "sitrep-sdk . ModeRun#weight?",
+        "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
+      },
+      {
         "key": "sitrep-sdk . ModeSample",
         "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
       },
@@ -41407,10 +41423,6 @@
       {
         "key": "sitrep-sdk . ModeSample#quality?",
         "note": "Whether the craft a sample describes is on rails or under physics, so a reckoner knows it may carry the sample forward"
-      },
-      {
-        "key": "sitrep-sdk . ModeSample#run?",
-        "note": "A mode's source may hold several alternative runs of the craft; a sample says which it belongs to"
       },
       {
         "key": "sitrep-sdk . ModeSample#topic",
@@ -41479,6 +41491,10 @@
       {
         "key": "sitrep-sdk . ModeSourceOutput#rates?",
         "note": "The speeds a mode's Timeline can play at"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#runs?",
+        "note": "A mode's source supplies alternative runs of the craft beside the one every tile reads, and may publish again with more"
       },
       {
         "key": "sitrep-sdk . ModeSourceOutput#samples",
@@ -41629,6 +41645,714 @@
         "note": "New: the name the operator gave this screen, for labelling what they do where others can see it"
       },
       {
+        "key": "sitrep-sdk ./maths OrbitElements",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#argPe",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#ecc",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#epoch",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#inc",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#lan",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#meanAnomalyAtEpoch",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#mu",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths OrbitElements#sma",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths PressureProfile",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths PressureProfile#altitudes",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths PressureProfile#pressures",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths STANDARD_GRAVITY",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths StateVector",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths StateVector#position",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths StateVector#velocity",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths Vec3Tuple",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths circularSpeed",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths conicApsides",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths elementsFromState",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths localGravity",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths meanAnomalyAt",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths orbitSpeedAt",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths pressureFromProfile",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths solveAnomalies",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths vecAdd",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths vecCross",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths vecDot",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths vecNorm",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths vecScale",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths vecSub",
+        "note": "Part of the new ./maths entry: the sdk's orbit, gravity, pressure and vector maths with no React or registry behind it, for code that runs in a web worker"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Add",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Addend",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Anomalies",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Anomalies#eccentricAnomaly",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Anomalies#meanAnomaly",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Anomalies#meanMotion",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Anomalies#trueAnomaly",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~At",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~BareOperand",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~BaseVectorFor",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Bias",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~CanonicalUnit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~CoincidentKindOf",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~CoincidentWith",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~CombinableWith",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Combine",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Comparand",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~DeclaredUnit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Def",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~DimOf",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~DimensionOf",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Div",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Equal",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Equal@mod/sitrep-sdk/src/unit-system/value",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ExpOf",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ExtSymbolFor",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ExtUnit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~FirstPartyNonQuantities",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~FirstPartyQuantities",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~KnownUnit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Mul",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Neg",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~NegD",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-1\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-2\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-3\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-4\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-5\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-6\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-7\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-8\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"-9\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"0\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"1\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"2\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"3\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"4\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"5\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"6\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"7\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"8\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Negate#\"9\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Norm",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#apoapsisAlt",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#apoapsisRadius",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#nextApsisType",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#orbitalRadius",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#periapsisAlt",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#periapsisRadius",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#period",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#timeToAp",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#timeToNextApsis",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#timeToPe",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~OrbitalSolve#trueAnomaly",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~PointCounterpart",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~PointUnit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Product",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Quantityish",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Quotient",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Res",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ResName",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ResSymbolFor",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ResourceDim",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ResourceNamespaces",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~SameDimensionAs",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~ScalarFor",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Slot",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~StaticSymbolFor",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~StaticUnit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~SymbolFor",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Tup",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-1\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-2\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-3\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-4\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-5\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-6\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-7\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-8\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"-9\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"0\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"1\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"2\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"3\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"4\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"5\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"6\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"7\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"8\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Unbias#\"9\"",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~UnitDeclarations",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~UnknownUnit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#abs",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#compare",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#deterministic?",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#dividedBy",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#equals",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#greaterThan",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#greaterThanOrEqual",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#in",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#isFinite",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#isNegative",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#isPositive",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#isZero",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#lessThan",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#lessThanOrEqual",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#magnitude",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#max",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#min",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#minus",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#per",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#plus",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#scaled",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#static?",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#times",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#toJSON",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#toString",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#toWire",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#unit",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#valueOf",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~VectorFor",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~VectorKindOf",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~VectorResult",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#argPe?",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#ecc",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#epoch",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#inc",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#lan?",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#meanAnomalyAtEpoch",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#mu",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~WireOrbitElements#sma",
+        "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
         "key": "sitrep-sdk ./registry ~ModeSectionProps",
         "note": "The props a mode's section is given, to report its state"
       },
@@ -41713,6 +42437,30 @@
         "note": "A mode section's state, shown beside its heading"
       },
       {
+        "key": "sitrep-sdk ./spine OverlayRun",
+        "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
+      },
+      {
+        "key": "sitrep-sdk ./spine OverlayRun#samples",
+        "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
+      },
+      {
+        "key": "sitrep-sdk ./spine OverlayRun#weight",
+        "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
+      },
+      {
+        "key": "sitrep-sdk ./spine PressureProfile",
+        "note": "A body's air pressure by altitude, moved here from the app so the flight model reads pressure through the same code"
+      },
+      {
+        "key": "sitrep-sdk ./spine PressureProfile#altitudes",
+        "note": "A body's air pressure by altitude, moved here from the app so the flight model reads pressure through the same code"
+      },
+      {
+        "key": "sitrep-sdk ./spine PressureProfile#pressures",
+        "note": "A body's air pressure by altitude, moved here from the app so the flight model reads pressure through the same code"
+      },
+      {
         "key": "sitrep-sdk ./spine ScreenNameProvider",
         "note": "New: the app's provider for the screen's name"
       },
@@ -41773,6 +42521,10 @@
         "note": "Marks a store as holding a mode's values, so its readings carry from and follow the mode's reckoning switch"
       },
       {
+        "key": "sitrep-sdk ./spine circularSpeed",
+        "note": "The speed of a circular orbit at a radius, shared by the app's orbit figures and the flight model"
+      },
+      {
         "key": "sitrep-sdk ./spine isDashboardTopic",
         "note": "Whether a Topic is the dashboard's own (mode, system, host, settings), which no mode answers"
       },
@@ -41781,8 +42533,16 @@
         "note": "The moment this screen shows on the mode's timeline"
       },
       {
+        "key": "sitrep-sdk ./spine orbitSpeedAt",
+        "note": "The speed on an orbit at a radius, from its semi-major axis, shared by the app and the flight model"
+      },
+      {
         "key": "sitrep-sdk ./spine overlayCovers",
         "note": "Whether an overlay answers a Topic, for the app's read routing"
+      },
+      {
+        "key": "sitrep-sdk ./spine pressureFromProfile",
+        "note": "Air pressure at an altitude from a body's profile, moved here from the app"
       },
       {
         "key": "sitrep-sdk ./spine resetModeViewForTests",
@@ -41823,6 +42583,30 @@
       {
         "key": "sitrep-sdk ./spine useTelemetrySourceFor",
         "note": "The client and store a read of a Topic goes to, the overlay's or the live stream's"
+      },
+      {
+        "key": "sitrep-sdk ./spine vecAdd",
+        "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
+      },
+      {
+        "key": "sitrep-sdk ./spine vecCross",
+        "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
+      },
+      {
+        "key": "sitrep-sdk ./spine vecDot",
+        "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
+      },
+      {
+        "key": "sitrep-sdk ./spine vecNorm",
+        "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
+      },
+      {
+        "key": "sitrep-sdk ./spine vecScale",
+        "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
+      },
+      {
+        "key": "sitrep-sdk ./spine vecSub",
+        "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
       },
       {
         "key": "sitrep-sdk ./spine ~ModeId",

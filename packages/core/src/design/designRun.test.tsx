@@ -1,35 +1,23 @@
 import {
   flyRun,
   type PlanStep,
-  type Prediction,
   type PredictionClient,
   type PredictionInput,
   type PredictionRun,
   predict,
 } from "@ksp-gonogo/prediction";
-import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
+import { getModeSource, type ModeSourceOutput } from "@ksp-gonogo/sitrep-sdk";
+import { act, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
-  act,
-  render,
-  type StreamFixture,
-  screen,
-  setupStreamFixture,
-  waitFor,
-} from "@ksp-gonogo/sitrep-sdk/testing";
-import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
-import { useTelemetry } from "../hooks/useTelemetry";
-import {
+  markLabel,
   resetDesignRun,
   setDesignCentre,
   setDesignPlan,
   setPredictionClient,
   useDesignCentre,
   useDesignFeasibility,
-  useDesignOverlay,
-  useDesignPrediction,
   useDesignRun,
-  useDesignTimeline,
 } from "./designRun";
 import { editorWire } from "./editorFixture";
 
@@ -40,8 +28,11 @@ function inThread(): PredictionClient & {
   asked: number;
   cancels: number;
   flownAgain: number[];
+  /** Settles once the newest prediction has flown every run, or been stopped. */
+  idle: () => Promise<unknown>;
 } {
   let wanted = 0;
+  let flying: Promise<unknown> = Promise.resolve();
   let newest: PredictionInput | undefined;
   const fulls = new Map<number, Promise<PredictionRun | undefined>>();
   return {
@@ -53,12 +44,15 @@ function inThread(): PredictionClient & {
       const mine = ++wanted;
       newest = input;
       fulls.clear();
-      return predict(input, {
+      const flown = predict(input, {
         batches: 2,
         onPartial,
         cancelled: () => mine !== wanted,
       });
+      flying = flown;
+      return flown;
     },
+    idle: () => flying,
     full(run) {
       if (!newest) return Promise.resolve(undefined);
       const asked = fulls.get(run);
@@ -91,51 +85,77 @@ const plan: PlanStep[] = [
   },
 ];
 
-/** What a design tile reads, drawn as text. */
-function Tile() {
-  const flight = useTelemetry("vessel.flight");
-  const identity = useTelemetry("vessel.identity");
-  const parts = useTelemetry("vessel.parts");
-  const dv = useTelemetry("dv.summary");
-  const resources = useTelemetry("vessel.resources");
-  const attitude = useTelemetry("vessel.attitude");
-  const value = <T,>(r: { state: string; value?: T }) =>
-    r.state === "observed" || r.state === "held" ? r.value : undefined;
-  return (
-    <dl>
-      <dt>altitude</dt>
-      <dd data-testid="altitude">
-        {String(Number(value(flight)?.altitudeAsl ?? Number.NaN).toFixed(0))}
-      </dd>
-      <dd data-testid="name">{value(identity)?.name ?? identity.state}</dd>
-      <dd data-testid="parts">{value(parts)?.parts.length ?? "none"}</dd>
-      <dd data-testid="fuel">
-        {String(
-          Number(
-            value(resources)?.resources.LiquidFuel?.current ?? Number.NaN,
-          ).toFixed(0),
-        )}
-      </dd>
-      <dd data-testid="pitch">
-        {String(Number(value(attitude)?.pitch ?? Number.NaN).toFixed(0))}
-      </dd>
-      <dd data-testid="dv">
-        {String(Number(value(dv)?.totalDvVac ?? Number.NaN).toFixed(0))}
-      </dd>
-    </dl>
-  );
+type Heard = (
+  payload: unknown,
+  validAt: number | undefined,
+  current: boolean,
+) => void;
+
+/** The design source started as the hosting screen starts it, with what it watches and what it publishes in hand. */
+function started() {
+  const watchers = new Map<string, Heard>();
+  const published: ModeSourceOutput[] = [];
+  const source = getModeSource("design");
+  if (!source) throw new Error("no design source is registered");
+  const stop = source.start({
+    inputs: {},
+    watch: (topic, onValue) => {
+      watchers.set(topic, onValue);
+      return () => watchers.delete(topic);
+    },
+    publish: (output) => {
+      published.push(output);
+      return undefined;
+    },
+  });
+  const say = (topic: string, payload: unknown, current = true) =>
+    watchers.get(topic)?.(payload, PAD_UT, current);
+  return { published, watchers, stop, say };
 }
 
-/** Each prediction the screen was given while ready, with the stream its tiles read then. */
-const shown = new Map<Prediction, unknown>();
+const kerbin = () => {
+  const { body } = editorWire();
+  return {
+    bodies: [
+      {
+        name: "Kerbin",
+        index: 1,
+        radius: body.radius,
+        gravParameter: body.mu,
+        rotationPeriod: body.rotationPeriod,
+      },
+    ],
+  };
+};
 
-function Screen({ children }: { children?: ReactNode }) {
-  useDesignPrediction();
-  const overlay = useDesignOverlay();
+function editorOpen(
+  host: ReturnType<typeof started>,
+  { physics = true, bodies = true } = {},
+): void {
+  const wire = editorWire();
+  if (bodies) host.say("trackingStation.bodies", kerbin());
+  host.say("editor.craft", wire.craft);
+  host.say("editor.parts", wire.parts);
+  host.say("editor.launch", wire.launch);
+  if (physics) host.say("editor.physics", wire.physics);
+}
+
+/** Does `change` and lets the prediction it starts fly out, so every update it makes to the screen is made inside the act. */
+const flown = (client: ReturnType<typeof inThread>, change: () => void) =>
+  act(async () => {
+    change();
+    await client.idle();
+  });
+
+/** The frames of one Topic in a publish, parsed. */
+const framesOf = (output: ModeSourceOutput | undefined, topic: string) =>
+  (output?.frames ?? [])
+    .map((f) => JSON.parse(f) as { topic: string; payload: never })
+    .filter((f) => f.topic === topic);
+
+function Screen() {
   const run = useDesignRun();
-  if (run.status === "ready") shown.set(run.prediction, overlay);
   const feasibility = useDesignFeasibility();
-  const timeline = useDesignTimeline();
   const centre = useDesignCentre();
   return (
     <>
@@ -146,186 +166,140 @@ function Screen({ children }: { children?: ReactNode }) {
           .map((f) => `${f.stepId}:${f.met}/${f.of}`)
           .join(" ")}
       </output>
-      <output data-testid="timeline">
-        {timeline
-          ? `${timeline.start}..${timeline.end.toFixed(0)} at ${timeline.at} marks ${timeline.marks?.map((m) => m.label).join(",")}`
-          : "none"}
-      </output>
-      <button type="button" onClick={() => timeline?.seek(PAD_UT + 15)}>
-        seek
-      </button>
-      <TelemetryOverlayProvider overlay={overlay}>
-        {children}
-      </TelemetryOverlayProvider>
     </>
   );
 }
 
-function editorOpen(stream: StreamFixture, withPhysics: boolean): void {
-  const wire = editorWire();
-  stream.subscribe("editor.craft");
-  stream.subscribe("editor.parts");
-  stream.subscribe("editor.physics");
-  stream.subscribe("editor.launch");
-  stream.subscribe("trackingStation.bodies");
-  stream.emit(
-    "trackingStation.bodies",
-    { bodies: [{ name: "Kerbin", index: 1, radius: 600_000 }] },
-    { validAt: PAD_UT },
-  );
-  stream.emit("editor.craft", wire.craft, { validAt: PAD_UT });
-  stream.emit("editor.parts", wire.parts, { validAt: PAD_UT });
-  stream.emit("editor.launch", wire.launch, { validAt: PAD_UT });
-  if (withPhysics)
-    stream.emit("editor.physics", wire.physics, { validAt: PAD_UT });
-}
-
-describe("design mode's prediction", () => {
-  afterEach(() => {
+describe("the design mode's source", () => {
+  let host: ReturnType<typeof started> | undefined;
+  // Before, not after: the design's state is the page's, and clearing it under a tree still mounted re-renders that tree outside the test.
+  beforeEach(() => {
+    host?.stop();
+    host = undefined;
     resetDesignRun();
-    shown.clear();
   });
 
-  it("shows a design tile the editor's craft through the vessel Topics before anything is predicted", async () => {
-    const stream = setupStreamFixture({ pinnedUt: PAD_UT });
-    render(
-      <stream.Provider>
-        <Screen>
-          <Tile />
-        </Screen>
-      </stream.Provider>,
+  it("publishes the editor's craft on the pad, with no timeline, before anything is predicted", () => {
+    host = started();
+    expect([...host.watchers.keys()].sort()).toEqual([
+      "editor.craft",
+      "editor.launch",
+      "editor.parts",
+      "editor.physics",
+      "trackingStation.bodies",
+    ]);
+    editorOpen(host, { physics: false });
+    const last = host.published.at(-1);
+    expect(last?.noTimeline).toBe("No predicted run");
+    expect(last?.endUt).toBe(last?.startUt);
+    expect(last?.runs).toBeUndefined();
+    const [identity] = framesOf(last, "vessel.identity");
+    expect((identity.payload as { name: string }).name).toBe(
+      "Splashdown Splash",
     );
-    await act(async () => editorOpen(stream, false));
-    await waitFor(() =>
-      expect(screen.getByTestId("name").textContent).toBe("Splashdown Splash"),
-    );
-    expect(screen.getByTestId("parts").textContent).toBe("9");
-    expect(screen.getByTestId("fuel").textContent).toBe("360");
-    /* Nothing has flown, so the craft has no attitude to read. */
-    expect(screen.getByTestId("pitch").textContent).toBe("NaN");
+    expect(
+      (framesOf(last, "vessel.parts")[0].payload as { parts: unknown[] }).parts,
+    ).toHaveLength(9);
     /* The game's own stage Δv for the craft, not a figure worked out here. */
-    expect(screen.getByTestId("dv").textContent).toBe("3103");
-    expect(screen.getByTestId("status").textContent).toBe("none");
-    expect(screen.getByTestId("timeline").textContent).toBe("none");
-    await act(async () => {});
+    expect(
+      Math.round(
+        (framesOf(last, "dv.summary")[0].payload as { totalDvVac: number })
+          .totalDvVac,
+      ),
+    ).toBe(3103);
+    /* Nothing has flown, so the craft has no path. */
+    expect(framesOf(last, "vessel.flight")).toHaveLength(0);
   });
 
-  it("predicts once the craft, its figures and a plan are all there, and scores each step", async () => {
-    const stream = setupStreamFixture({ pinnedUt: PAD_UT });
+  it("predicts once the craft, its figures, the body and a plan are all there, and publishes the flight and then its runs", async () => {
+    host = started();
     const client = inThread();
     setPredictionClient(client);
     setDesignPlan(plan);
-    render(
-      <stream.Provider>
-        <Screen>
-          <Tile />
-        </Screen>
-      </stream.Provider>,
-    );
-    await act(async () => editorOpen(stream, true));
-    await waitFor(
-      () => expect(screen.getByTestId("status").textContent).toBe("ready"),
-      { timeout: 20_000 },
+    render(<Screen />);
+    await flown(client, () => editorOpen(host as never));
+    expect(screen.getByTestId("feasibility").textContent).toBe(
+      "up:16/16 orbit:0/16",
     );
     expect(client.asked).toBe(1);
-    /* The main run alone makes the prediction ready, and the drawn runs then take over the count. */
-    expect(screen.getByTestId("feasibility").textContent).toBe(
-      "up:1/1 orbit:0/1",
-    );
-    await waitFor(
-      () =>
-        expect(screen.getByTestId("feasibility").textContent).toBe(
-          "up:16/16 orbit:0/16",
-        ),
-      { timeout: 20_000 },
-    );
-    /* A batch changes the runs alone: the main run, its samples and the stream the tiles read stay the same objects. */
-    const [first, ...later] = [...shown];
-    expect(first[0].runs).toHaveLength(1);
-    expect(later.at(-1)?.[0].runs).toHaveLength(17);
-    for (const [prediction, overlay] of later) {
-      expect(prediction.runs[0]).toBe(first[0].runs[0]);
-      expect(prediction.runs[0].samples).toBe(first[0].runs[0].samples);
-      expect(overlay).toBe(first[1]);
+    expect(screen.getByTestId("status").textContent).toBe("ready");
+
+    const flights = host.published.filter((p) => !p.noTimeline);
+    /* The main run alone first, then a publish for each batch. */
+    expect(flights.map((p) => p.runs?.length ?? 0)).toEqual([0, 8, 16]);
+    const [first, ...later] = flights;
+    expect(first.startUt).toBe(PAD_UT);
+    expect(first.endUt).toBeGreaterThan(PAD_UT + 100);
+    expect(first.launchUt).toBe(PAD_UT);
+    expect(first.marks?.map((m) => m.label)).toEqual(["Stage 1", "Step 1"]);
+    expect(framesOf(first, "vessel.flight").length).toBeGreaterThan(200);
+    /* A batch changes the runs alone: the samples and the frames are the same arrays, and the timeline is the same. */
+    for (const p of later) {
+      expect(p.samples).toBe(first.samples);
+      expect(p.frames).toBe(first.frames);
+      expect(p.endUt).toBe(first.endUt);
+      expect(p.marks).toEqual(first.marks);
     }
-    expect(screen.getByTestId("timeline").textContent).toMatch(
-      /^50000\.\.501\d\d at 50000 marks Stage 1,Step 1$/,
-    );
-    /* The cursor starts on the pad. */
-    expect(Number(screen.getByTestId("altitude").textContent)).toBeLessThan(90);
-    await act(async () => screen.getByText("seek").click());
-    await waitFor(() =>
-      expect(
-        Number(screen.getByTestId("altitude").textContent),
-      ).toBeGreaterThan(1_500),
-    );
-    expect(screen.getByTestId("timeline").textContent).toContain("at 50015");
-    /* The craft's parts follow the cursor too: every part is still on at fifteen seconds. */
-    expect(screen.getByTestId("parts").textContent).toBe("9");
-    /* Fifteen seconds in, the craft has burned propellant and still points near straight up. */
-    expect(Number(screen.getByTestId("fuel").textContent)).toBeLessThan(300);
-    expect(Number(screen.getByTestId("pitch").textContent)).toBeGreaterThan(60);
+    /* The whole prediction's runs add up to 1, and each is a path over the ground. */
+    const runs = later.at(-1)?.runs ?? [];
+    expect(runs.reduce((sum, r) => sum + (r.weight ?? 0), 0)).toBeCloseTo(1, 9);
+    expect(runs[0].samples[0]).toEqual({
+      topic: "vessel.flight",
+      validAt: PAD_UT,
+      payload: {
+        latitude: expect.any(Number),
+        longitude: expect.any(Number),
+        altitudeAsl: expect.any(Number),
+      },
+    });
+    /* A run already published is the same object in the next publish. */
+    expect(later[1].runs?.[0].samples).toBe(later[0].runs?.[0].samples);
     await act(async () => {});
   });
 
   it("moves the tiles onto the run it is told to, flown again in full, and back", async () => {
-    const stream = setupStreamFixture({ pinnedUt: PAD_UT });
+    host = started();
     const client = inThread();
     setPredictionClient(client);
     setDesignPlan(plan);
-    render(
-      <stream.Provider>
-        <Screen>
-          <Tile />
-        </Screen>
-      </stream.Provider>,
-    );
+    render(<Screen />);
     /* With no prediction there is nothing to move. */
     setDesignCentre(3);
-    await act(async () => editorOpen(stream, true));
-    await waitFor(
-      () =>
-        expect(screen.getByTestId("feasibility").textContent).toBe(
-          "up:16/16 orbit:0/16",
-        ),
-      { timeout: 20_000 },
+    await flown(client, () => editorOpen(host as never));
+    expect(screen.getByTestId("feasibility").textContent).toBe(
+      "up:16/16 orbit:0/16",
     );
     expect(screen.getByTestId("centre").textContent).toBe("0");
-    const onMain = [...shown.values()].at(-1);
-    const mainEnd = screen.getByTestId("timeline").textContent;
+    const onMain = host.published.at(-1);
+    const count = host.published.length;
 
-    await act(async () => setDesignCentre(11));
-    await waitFor(() =>
-      expect(screen.getByTestId("centre").textContent).toBe("11"),
-    );
-    const onEleven = [...shown.values()].at(-1);
-    expect(onEleven).not.toBe(onMain);
-    expect(screen.getByTestId("timeline").textContent).not.toBe(mainEnd);
-    /* The tiles read the run's own samples: fifteen seconds in, it is climbing. */
-    await act(async () => screen.getByText("seek").click());
-    await waitFor(() =>
-      expect(
-        Number(screen.getByTestId("altitude").textContent),
-      ).toBeGreaterThan(1_500),
-    );
+    await act(async () => {
+      setDesignCentre(11);
+      await client.full(11);
+    });
+    expect(screen.getByTestId("centre").textContent).toBe("11");
+    const onEleven = host.published.at(-1);
+    expect(host.published).toHaveLength(count + 1);
+    expect(onEleven?.frames).not.toBe(onMain?.frames);
+    expect(onEleven?.endUt).not.toBe(onMain?.endUt);
+    expect(onEleven?.runs).toHaveLength(16);
+    expect(framesOf(onEleven, "vessel.flight").length).toBeGreaterThan(200);
 
-    /* Asking for the run they already read builds nothing and flies nothing. */
+    /* Asking for the run they already read publishes nothing and flies nothing. */
     await act(async () => setDesignCentre(11));
-    expect([...shown.values()].at(-1)).toBe(onEleven);
+    expect(host.published).toHaveLength(count + 1);
     expect(client.flownAgain).toEqual([11]);
 
-    /* The main run needs no flight, and the run flown before is not flown twice. */
+    /* The main run needs no flight, and a run goes out as the same frames each time it is shown. */
     await act(async () => setDesignCentre(0));
-    await waitFor(() =>
-      expect(screen.getByTestId("centre").textContent).toBe("0"),
-    );
-    expect(screen.getByTestId("timeline").textContent).toContain(
-      mainEnd?.split(" at ")[0] ?? "none",
-    );
-    await act(async () => setDesignCentre(11));
-    await waitFor(() =>
-      expect(screen.getByTestId("centre").textContent).toBe("11"),
-    );
+    expect(screen.getByTestId("centre").textContent).toBe("0");
+    expect(host.published.at(-1)?.frames).toBe(onMain?.frames);
+    await act(async () => {
+      setDesignCentre(11);
+      await client.full(11);
+    });
+    expect(screen.getByTestId("centre").textContent).toBe("11");
+    expect(host.published.at(-1)?.frames).toBe(onEleven?.frames);
     expect(client.flownAgain).toEqual([11]);
 
     /* A run the prediction does not have leaves the tiles where they are. */
@@ -335,32 +309,68 @@ describe("design mode's prediction", () => {
     await act(async () => {});
   });
 
-  it("predicts again when the plan changes, and not when nothing has", async () => {
-    const stream = setupStreamFixture({ pinnedUt: PAD_UT });
+  it("predicts again when the plan changes, and not when nothing has or a value is not the editor's present one", async () => {
+    host = started();
     const client = inThread();
     setPredictionClient(client);
     setDesignPlan(plan);
-    render(
-      <stream.Provider>
-        <Screen />
-      </stream.Provider>,
-    );
-    await act(async () => editorOpen(stream, true));
-    await waitFor(
-      () => expect(screen.getByTestId("status").textContent).toBe("ready"),
-      { timeout: 20_000 },
+    render(<Screen />);
+    await flown(client, () => editorOpen(host as never));
+    expect(screen.getByTestId("feasibility").textContent).toBe(
+      "up:16/16 orbit:0/16",
     );
     await act(async () => setDesignPlan([...plan]));
+    await act(async () => host?.say("editor.craft", editorWire().craft));
+    /* A craft from before contact was lost is not the editor's present craft. */
+    await act(async () => host?.say("editor.craft", null, false));
     expect(client.asked).toBe(1);
-    await act(async () => setDesignPlan([plan[0]]));
-    await waitFor(
-      () =>
-        expect(screen.getByTestId("feasibility").textContent).toBe("up:16/16"),
-      { timeout: 20_000 },
-    );
+    expect(screen.getByTestId("status").textContent).toBe("ready");
+
+    await flown(client, () => setDesignPlan([plan[0]]));
+    expect(screen.getByTestId("feasibility").textContent).toBe("up:16/16");
     expect(client.asked).toBe(2);
     /* The prediction for the plan as it was is stopped, not left to fly out. */
     expect(client.cancels).toBeGreaterThanOrEqual(1);
+
+    /* The craft leaving the editor ends the prediction and what is shown of it. */
+    await act(async () => host?.say("editor.craft", null));
+    expect(screen.getByTestId("status").textContent).toBe("none");
+    expect(host.published.at(-1)).toMatchObject({
+      endUt: 0,
+      noTimeline: "No predicted run",
+    });
     await act(async () => {});
+  });
+
+  it("predicts nothing until the game has listed the launch body's radius, gravity and rotation", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setDesignPlan(plan);
+    render(<Screen />);
+    await act(async () => editorOpen(host as never, { bodies: false }));
+    expect(client.asked).toBe(0);
+    expect(screen.getByTestId("status").textContent).toBe("none");
+    expect(host.published.at(-1)?.noTimeline).toBe("No predicted run");
+    await flown(client, () => host?.say("trackingStation.bodies", kerbin()));
+    expect(screen.getByTestId("feasibility").textContent).toBe(
+      "up:16/16 orbit:0/16",
+    );
+    expect(client.asked).toBe(1);
+    await act(async () => {});
+  });
+});
+
+describe("a pilot's events as Timeline marks", () => {
+  it("puts a script's steering line in plain words, and leaves out what is marked another way", () => {
+    const at = (kind: Parameters<typeof markLabel>[0]["kind"], text: string) =>
+      markLabel({ t: 1, kind, text });
+    expect(at("steer", "HEADING(180, 60)")).toBe("Pitch to 60°");
+    expect(at("steer", "heading(90, 80)")).toBe("Pitch to 80°");
+    expect(at("steer", "srfprograde")).toBe("Hold surface prograde");
+    expect(at("throttle", "Engines cut in orbit")).toBe("Engines cut in orbit");
+    expect(at("action", "Fairing")).toBe("Fairing");
+    expect(at("stage", "STAGE")).toBeUndefined();
+    expect(at("note", "wait 1")).toBeUndefined();
   });
 });

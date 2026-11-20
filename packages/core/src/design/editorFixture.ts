@@ -9,11 +9,15 @@ import {
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 
+import type { LaunchBodyFigures } from "./editorAdapter";
+
 interface EditorWire {
   craft: WireOf<EditorCraft>;
   parts: WireOf<EditorParts>;
   physics: WireOf<EditorPhysics>;
   launch: WireOf<EditorLaunch>;
+  /** The launch body's radius, gravitational parameter and rotation period, as the game lists them with its bodies. */
+  body: LaunchBodyFigures;
 }
 
 /**
@@ -44,6 +48,7 @@ export function editorReadings(
   parts: EditorParts;
   physics: EditorPhysics;
   launch: EditorLaunch;
+  body: LaunchBodyFigures;
 } {
   const wire = editorWire(fixture);
   return {
@@ -51,5 +56,6 @@ export function editorReadings(
     parts: wrapTopicPayload<EditorParts>("editor.parts", wire.parts),
     physics: wrapTopicPayload<EditorPhysics>("editor.physics", wire.physics),
     launch: wrapTopicPayload<EditorLaunch>("editor.launch", wire.launch),
+    body: wire.body,
   };
 }

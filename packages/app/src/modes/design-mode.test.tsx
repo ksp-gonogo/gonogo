@@ -1,0 +1,278 @@
+import {
+  getModes,
+  resetDesignRun,
+  setDesignCentre,
+  setDesignPlan,
+  setPredictionClient,
+  useDesignCentre,
+  useDesignFeasibility,
+} from "@ksp-gonogo/core";
+import {
+  flyRun,
+  type PredictionClient,
+  type PredictionInput,
+  predict,
+} from "@ksp-gonogo/prediction";
+import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
+import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import {
+  resetModeViewForTests,
+  useModeTimeline,
+  useTelemetry,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  act,
+  render,
+  screen,
+  setupStreamFixture,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
+import { beforeEach, describe, expect, it } from "vitest";
+import editor from "../../../core/src/design/__fixtures__/editor-scripted-launch.json";
+import { ModeHost } from "./ModeHost";
+import { ModeLayerProvider } from "./ModeLayerProvider";
+
+/* The game time in the vehicle editor when the craft was read. */
+const PAD_UT = 50_000;
+
+/** A prediction client that flies in this thread, one batch of drawn runs after the main run. */
+function inThread(): PredictionClient & { idle: () => Promise<unknown> } {
+  let wanted = 0;
+  let newest: PredictionInput | undefined;
+  let flying: Promise<unknown> = Promise.resolve();
+  return {
+    predict({ input, onPartial }) {
+      const mine = ++wanted;
+      newest = input;
+      const flown = predict(input, {
+        batches: 1,
+        onPartial,
+        cancelled: () => mine !== wanted,
+      });
+      flying = flown;
+      return flown;
+    },
+    full: (run) =>
+      newest ? flyRun(newest, run, { batches: 1 }) : Promise.resolve(undefined),
+    cancel() {
+      wanted += 1;
+    },
+    dispose() {},
+    idle: () => flying,
+  };
+}
+
+/** The dashboard's mode as the mod states it with the vehicle editor open: design, which answers for the craft with a model's values. */
+const design = (timeline: unknown) => ({
+  mode: "design",
+  name: "Design",
+  answers: "craft",
+  modelled: true,
+  inputs: [],
+  timeline,
+  noTimeline: "",
+  entry: 1,
+});
+
+interface Range {
+  startUt: number;
+  endUt: number;
+  launchUt: number | null;
+  marks: { ut: number; label: string }[];
+}
+
+/** What a tile sees of the craft, the Timeline, and core's design mode. */
+function Tile() {
+  const reading = useTelemetry("vessel.flight");
+  const flight = stillTrue(reading, undefined);
+  const craft = stillTrue(useTelemetry("vessel.identity"), undefined);
+  const on = getModes()
+    .find((m) => m.id === "design")
+    ?.useActive();
+  const feasibility = useDesignFeasibility();
+  return (
+    <>
+      <output aria-label="design">{on ? "on" : "off"}</output>
+      <output aria-label="craft">{craft?.name ?? "not known"}</output>
+      <output aria-label="altitude">
+        {flight ? Math.round(Number(flight.altitudeAsl)) : "none"}
+      </output>
+      <output aria-label="from">
+        {"from" in reading ? (reading.from?.mode ?? "live") : "live"}
+      </output>
+      <output aria-label="centre">{useDesignCentre()}</output>
+      <output aria-label="steps">
+        {[...(feasibility?.values() ?? [])]
+          .map((f) => `${f.stepId}:${f.met}/${f.of}`)
+          .join(" ")}
+      </output>
+    </>
+  );
+}
+
+/** The Timeline's place and a way to move it, as the mode's pane has them. */
+function TimelineProbe() {
+  const timeline = useModeTimeline();
+  return (
+    <>
+      <output aria-label="at">
+        {timeline ? Math.round(timeline.at) : "none"}
+      </output>
+      <button type="button" onClick={() => timeline?.seek(PAD_UT + 15)}>
+        seek
+      </button>
+    </>
+  );
+}
+
+// Before, not after: the layer, the screen's place and the design's state are the page's, and clearing them under a tree still mounted re-renders it outside the test.
+beforeEach(() => {
+  setModeLayer(undefined);
+  resetModeViewForTests();
+  resetDesignRun();
+});
+
+describe("design mode in the vehicle editor", () => {
+  it("is on with the editor open, predicts the craft, and shows a tile the predicted flight at the moment the Timeline is moved to", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: PAD_UT + 60 });
+    const sent: (ModeLayer | null)[] = [];
+    const relay = { setModeLayer: (l: ModeLayer | null) => sent.push(l) };
+    const client = inThread();
+    setPredictionClient(client);
+    setDesignPlan([
+      {
+        id: "up",
+        kind: "launch",
+        inputs: { heading: 180, clearAltitude: 5_000 },
+        intents: [],
+      },
+    ]);
+    render(
+      <fixture.Provider>
+        <ModeHost relay={relay} />
+        <TimelineProbe />
+        <ModeLayerProvider>
+          <Tile />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    let tick = PAD_UT;
+    const say = (topic: string, payload: unknown) =>
+      fixture.emit(topic, payload, { validAt: tick++ });
+    const ranges = () =>
+      fixture.transport.sentCommands
+        .filter((c) => c.command === "mode.timeline.setRange")
+        .map((c) => c.args as unknown as Range);
+
+    /* The game enters the vehicle editor, and the mod puts the dashboard in design. */
+    await act(async () => {
+      say("spaceCenter.scene", { scene: "Editor" });
+      say("mode.state", design(null));
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("design").textContent).toBe("on"),
+    );
+    /* The mod gives a new subscriber the editor's current craft at once, which is after the design source has started. */
+    await act(async () => {
+      say("trackingStation.bodies", {
+        bodies: [
+          {
+            name: "Kerbin",
+            index: 1,
+            radius: editor.body.radius,
+            gravParameter: editor.body.mu,
+            rotationPeriod: editor.body.rotationPeriod,
+          },
+        ],
+      });
+      say("editor.craft", editor.craft);
+      say("editor.parts", editor.parts);
+      say("editor.launch", editor.launch);
+      say("editor.physics", editor.physics);
+    });
+    await waitFor(
+      () => expect(screen.getByLabelText("steps").textContent).toBe("up:8/8"),
+      { timeout: 30_000 },
+    );
+    await act(async () => {
+      await client.idle();
+    });
+
+    /* The mod is told the predicted flight's range, from the pad to where it comes down, with its marks. */
+    const range = ranges().at(-1);
+    expect(range?.startUt).toBeGreaterThanOrEqual(PAD_UT);
+    expect(range?.endUt).toBeGreaterThan((range?.startUt ?? 0) + 60);
+    expect(range?.launchUt).toBe(range?.startUt);
+    expect(range?.marks.map((m) => m.label)).toEqual([
+      "Stage 1",
+      "Step 1",
+      "Engines cut at the end of the plan",
+    ]);
+    /* Each batch of runs is sent to the stations, and the range is told once. */
+    expect(sent.at(-1)?.runs).toHaveLength(8);
+    expect(sent.at(-1)?.modelled).toBe(true);
+    const flights = ranges().filter((r) => r.endUt > r.startUt);
+    expect(flights).toHaveLength(1);
+
+    /* The mod holds the timeline: it states the range it was told, at the pad. */
+    const timeline = (atUt: number) => ({
+      startUt: range?.startUt,
+      endUt: range?.endUt,
+      atUt,
+      playing: false,
+      rate: 1,
+      rates: [1],
+      marks: range?.marks,
+      launchUt: range?.launchUt,
+    });
+    act(() => say("mode.state", design(timeline(range?.startUt ?? 0))));
+    await waitFor(() =>
+      expect(screen.getByLabelText("at").textContent).toBe(
+        String(Math.round(range?.startUt ?? 0)),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("craft").textContent).toBe(
+        "Splashdown Splash",
+      ),
+    );
+    /* On the pad, from the design and not the live game. */
+    expect(Number(screen.getByLabelText("altitude").textContent)).toBeLessThan(
+      200,
+    );
+    expect(screen.getByLabelText("from").textContent).toBe("design");
+
+    /* A seek on the Timeline moves the tile to the predicted flight twelve seconds in, and asks the mod to move everyone. */
+    act(() => screen.getByText("seek").click());
+    await waitFor(() =>
+      expect(
+        Number(screen.getByLabelText("altitude").textContent),
+      ).toBeGreaterThan(1_000),
+    );
+    expect(screen.getByLabelText("at").textContent).toBe(String(PAD_UT + 15));
+    await waitFor(() =>
+      expect(fixture.transport.sentCommands.at(-1)).toMatchObject({
+        command: "mode.timeline.seek",
+        args: { mode: "design", ut: PAD_UT + 15 },
+      }),
+    );
+
+    /* The tiles move onto another run when the host picks one, and the screen keeps its place on the Timeline. */
+    const before = Number(screen.getByLabelText("altitude").textContent);
+    await act(async () => {
+      setDesignCentre(5);
+      await client.full(5);
+    });
+    expect(screen.getByLabelText("centre").textContent).toBe("5");
+    await waitFor(() =>
+      expect(Number(screen.getByLabelText("altitude").textContent)).not.toBe(
+        before,
+      ),
+    );
+    expect(
+      Number(screen.getByLabelText("altitude").textContent),
+    ).toBeGreaterThan(1_000);
+    expect(screen.getByLabelText("at").textContent).toBe(String(PAD_UT + 15));
+    await act(async () => {});
+  });
+});

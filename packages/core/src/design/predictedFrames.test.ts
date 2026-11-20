@@ -28,9 +28,9 @@ interface Frame {
 
 describe("a predicted flight as Topic frames", () => {
   it("drops a stage's parts from vessel.parts when it fires, and drains the tanks as the model does", async () => {
-    const { craft, parts, physics, launch } =
+    const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");
-    const input = predictionInput(craft, parts, physics, launch, steps);
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     const prediction = await predict(input, { batches: 0 });
     if (!prediction) throw new Error("cancelled");

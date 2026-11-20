@@ -39,7 +39,6 @@ registerMode({
   name: "Design",
   order: 10,
   useActive: useDesignActive,
-  useTimeline: useDesignTimeline,
   noTimeline: "No predicted run",
   tone: "info",
 });

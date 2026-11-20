@@ -240,6 +240,18 @@ export interface TimelineStoreOptions {
   mode?: {
     id: string;
     modelled: boolean;
+    /**
+     * The low and high end of each figure of a sample, by dotted path, where
+     * the mode works them out and the sample does not state them: from the
+     * alternative runs it holds, which may grow while the store stands.
+     */
+    bands?: (
+      topic: string,
+      validAt: number,
+      payload: unknown,
+    ) => Readonly<Record<string, { lo: number; hi: number }>> | undefined;
+    /** Changes whenever `bands` would answer differently for the same sample, so a reading built before the change is not kept. */
+    bandsVersion?: () => number;
   };
 }
 
@@ -903,12 +915,20 @@ function interpolatedRead<Payload>(
  * each end in the unit of the figure it bounds. A path whose figure is not a
  * quantity, or whose ends are not numbers, is left out.
  */
-function modeBands(payload: unknown, meta: unknown): ReckonedBands | undefined {
-  const stated =
+function modeBands(
+  payload: unknown,
+  meta: unknown,
+  worked?: Readonly<Record<string, { lo: number; hi: number }>>,
+): ReckonedBands | undefined {
+  const own =
     meta !== null && typeof meta === "object"
       ? (meta as { bands?: unknown }).bands
       : undefined;
-  if (stated === null || typeof stated !== "object") return undefined;
+  // What the sample states wins over what was worked out for it.
+  const stated = {
+    ...worked,
+    ...(own !== null && typeof own === "object" ? own : {}),
+  };
   const bands: Record<string, UncertaintyBand> = {};
   for (const [path, ends] of Object.entries(stated)) {
     let figure: unknown = payload;
@@ -1088,6 +1108,8 @@ export class TimelineStore {
        * Its own input, because it is a function of other topics' data.
        */
       declineKey: string | undefined;
+      /** The mode's `bandsVersion` the reading was built at. */
+      bandsVersion: number | undefined;
       reading: TopicReading<unknown>;
     }
   >();
@@ -3892,7 +3914,13 @@ export class TimelineStore {
          * answers to one widget.
          */
         const statedBands = this.options.mode
-          ? modeBands(point?.payload, point?.meta)
+          ? modeBands(
+              point?.payload,
+              point?.meta,
+              point
+                ? this.options.mode.bands?.(topic, point.validAt, point.payload)
+                : undefined,
+            )
           : undefined;
         const from = this.options.mode
           ? {
@@ -3943,9 +3971,11 @@ export class TimelineStore {
           ? `${declined.reason}\0${declined.input ?? ""}`
           : undefined;
         const previous = ownLane ? this.readings.get(topic) : undefined;
+        const bandsVersion = this.options.mode?.bandsVersion?.();
         const sameInputs =
           previous !== undefined &&
           previous.point === point &&
+          previous.bandsVersion === bandsVersion &&
           previous.status === status &&
           previous.epoch === epoch &&
           previous.unowned === unowned &&
@@ -4015,6 +4045,7 @@ export class TimelineStore {
           receivedUt,
           unowned,
           declineKey,
+          bandsVersion,
           reading: reading as TopicReading<unknown>,
         });
         return reading as TopicReading<Payload>;

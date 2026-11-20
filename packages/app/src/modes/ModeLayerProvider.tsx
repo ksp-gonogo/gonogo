@@ -2,6 +2,7 @@ import {
   buildModeLayer,
   getModeLayer,
   onModeLayerChange,
+  withModeRuns,
 } from "@ksp-gonogo/sitrep-client";
 import {
   type TelemetryOverlay,
@@ -52,20 +53,38 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   const client = useTelemetryClientOptional();
   // gonogo:reads none
   const store = useTelemetryStoreOptional();
-  const overlay = useMemo(
+  const shown =
+    layer &&
+    seat === "mission-control" &&
+    layer.mode === mode &&
+    layer.entry === entry
+      ? layer
+      : undefined;
+  /*
+   * The store is built when the layer's frames change, and kept while only
+   * its runs do: a prediction sends its runs in batches, and each batch must
+   * leave every tile showing what it showed. A layer that counts its frames'
+   * changes says so by number; one that does not is told apart by the frames
+   * it holds.
+   */
+  const frames = shown?.revision ?? shown?.frames;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: built again when the frames change, which `frames` stands for; a change of runs alone must not build it again
+  const built = useMemo(
     () =>
-      layer &&
-      seat === "mission-control" &&
-      layer.mode === mode &&
-      layer.entry === entry
+      shown
         ? buildModeLayer(
-            layer,
+            { ...shown, runs: undefined },
             client && store
               ? { isWorld: store.isWorldTopic, held: client.heldFrames() }
               : undefined,
           )
         : undefined,
-    [layer, seat, mode, entry, client, store],
+    [shown?.mode, shown?.entry, frames, client, store],
+  );
+  const runs = shown?.runs;
+  const overlay = useMemo(
+    () => (built ? withModeRuns(built, runs) : undefined),
+    [built, runs],
   );
   return (
     <TelemetryOverlayProvider overlay={overlay}>

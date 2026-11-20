@@ -6,6 +6,7 @@ import {
 } from "./context";
 import {
   isDashboardTopic,
+  type OverlayRun,
   overlayCovers,
   type TelemetryOverlay,
   TelemetryOverlayContext,
@@ -45,6 +46,7 @@ export function useTelemetrySourceFor(topic: string): {
 
 export {
   isDashboardTopic,
+  type OverlayRun,
   overlayCovers,
   type TelemetryOverlay,
   useTelemetryOverlay,

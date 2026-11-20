@@ -1,33 +1,31 @@
 import type {
   ModelGap,
+  PilotEvent,
   PlanStep,
   Prediction,
   PredictionClient,
-  PredictionInput,
   PredictionRun,
   StepFeasibility,
 } from "@ksp-gonogo/prediction";
 import {
-  buildFullHistory,
-  useViewClockOptional,
-} from "@ksp-gonogo/sitrep-client";
-import {
   type EditorCraft,
   type EditorLaunch,
   type EditorParts,
-  type ModeTimeline,
-  stillTrue,
+  type EditorPhysics,
+  type ModeRun,
+  type ModeSourceContext,
+  registerModeSource,
+  type SystemBodies,
+  wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { TelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { useTelemetry } from "../hooks/useTelemetry";
+import { useMemo, useSyncExternalStore } from "react";
 import {
   massDisagreement,
   type NoPrediction,
   num,
   predictionInput,
 } from "./editorAdapter";
-import { DESIGN_TOPICS, designFrames } from "./predictedFrames";
+import { designFrames } from "./predictedFrames";
 
 /**
  * Where design mode's prediction stands:
@@ -49,32 +47,30 @@ const NO_GAPS: readonly ModelGap[] = [];
 
 interface State {
   run: DesignRun;
-  overlay: TelemetryOverlay | undefined;
-  /** The game time the craft stands on the pad at, and the predicted flight's length in seconds. */
-  baseUt: number;
-  length: number;
-  marks: readonly { ut: number; label: string }[];
-  /** Seconds after `baseUt` every design tile shows. */
-  cursor: number;
   steps: readonly PlanStep[] | undefined;
   gaps: readonly ModelGap[];
   /** The number of the prediction's run the tiles read. */
   centre: number;
 }
 
-let state: State = {
+const START: State = {
   run: { status: "none" },
-  overlay: undefined,
-  baseUt: 0,
-  length: 0,
-  marks: [],
-  cursor: 0,
   steps: undefined,
   gaps: NO_GAPS,
   centre: 0,
 };
+let state: State = START;
 let client: PredictionClient | undefined;
+/* Counts each client given, so a prediction is flown again on a new one. */
+let clientCount = 0;
+let warn:
+  | ((message: string, context: Record<string, unknown>) => void)
+  | undefined;
 const listeners = new Set<() => void>();
+/* Set while the design source runs: has it look again at what it was given. */
+let refresh: (() => void) | undefined;
+/* Set while a prediction is ready: moves the tiles onto another of its runs. */
+let choose: ((run: number) => void) | undefined;
 
 function set(next: Partial<State>): void {
   state = { ...state, ...next };
@@ -91,19 +87,27 @@ const useDesignState = (): State =>
     () => state,
   );
 
-/** Gives design mode the worker its predictions run in. Without one, design mode shows the craft and predicts nothing. */
-export function setPredictionClient(next: PredictionClient | undefined): void {
+/**
+ * Gives design mode the worker its predictions run in, and somewhere to say
+ * that the editor craft's parts do not add up to the game's own figures.
+ * Without a worker, design mode shows the craft and predicts nothing.
+ */
+export function setPredictionClient(
+  next: PredictionClient | undefined,
+  onWarning?: (message: string, context: Record<string, unknown>) => void,
+): void {
   client = next;
+  clientCount += 1;
+  warn = onWarning;
+  refresh?.();
 }
 
 /** Sets the Flight Plan steps design mode predicts the craft through, or `undefined` for no plan. */
 export function setDesignPlan(steps: readonly PlanStep[] | undefined): void {
   if (JSON.stringify(steps) === JSON.stringify(state.steps)) return;
   set({ steps });
+  refresh?.();
 }
-
-/* Set while a prediction is ready: moves the tiles onto another of its runs. */
-let choose: ((run: number) => void) | undefined;
 
 /**
  * Sets which run of the prediction the design tiles read, by the run's own
@@ -145,6 +149,7 @@ export function useDesignFeasibility():
 export function useDesignGaps(): readonly ModelGap[] {
   return useDesignState().gaps;
 }
+
 /**
  * The prediction's gaps, less the action groups when the craft binds nothing
  * to any group the plan fires: a group with nothing on it changes nothing, so
@@ -169,177 +174,215 @@ function gapsFor(
     : prediction.gaps.filter((g) => g !== "action-groups");
 }
 
-/** The editor's craft and its predicted flight, as the stream a design tile reads its vessel Topics from. */
-export function useDesignOverlay(): TelemetryOverlay | undefined {
-  return useDesignState().overlay;
-}
-
-/*
- * A design's store has no stream driving it, so nothing starts its frames:
- * each move of the cursor starts the one frame that shows it.
+/**
+ * A pilot's event in plain words for the Timeline, or `undefined` for one
+ * that is marked another way or says nothing an operator jumps to. A script's
+ * own steering line is read for the pitch it asks.
  */
-function moveTo(overlay: Pick<TelemetryOverlay, "store">, ut: number): void {
-  overlay.store.clock.scrubTo(ut);
-  overlay.store.beginFrame();
-}
-
-function seek(ut: number): void {
-  const cursor = Math.min(Math.max(ut - state.baseUt, 0), state.length);
-  if (state.overlay) moveTo(state.overlay, state.baseUt + cursor);
-  set({ cursor });
-}
-
-/** Design mode's timeline: the predicted flight from the pad to its end. `undefined` without a predicted flight. */
-export function useDesignTimeline(): ModeTimeline | undefined {
-  const s = useDesignState();
-  return useMemo(
-    () =>
-      s.run.status === "ready" && s.length > 0
-        ? {
-            start: s.baseUt,
-            end: s.baseUt + s.length,
-            at: s.baseUt + s.cursor,
-            seek,
-            marks: s.marks,
-            launchUt: s.baseUt,
-          }
-        : undefined,
-    [s.run, s.baseUt, s.length, s.cursor, s.marks],
+export function markLabel(event: PilotEvent): string | undefined {
+  /* Each stage is marked from the run's own stage list, by number. */
+  if (event.kind === "stage" || event.kind === "note") return undefined;
+  if (event.kind === "error") return "Pilot stopped";
+  if (event.kind !== "steer") return event.text;
+  const heading = /^heading\(\s*[\d.]+\s*,\s*(-?[\d.]+)\s*\)$/i.exec(
+    event.text,
   );
+  if (heading) return `Pitch to ${Number(heading[1])}°`;
+  if (/^srfprograde$/i.test(event.text)) return "Hold surface prograde";
+  if (/^prograde$/i.test(event.text)) return "Hold prograde";
+  return event.text;
 }
 
-/** The body the craft launches from, as the vessel Topics name one, with the pad it launches off. */
-interface LaunchBody {
-  name: string;
-  index: number;
-  atmosphereDepth: number;
-  padAltitude: number;
-}
-
-function show(
-  craft: EditorCraft,
-  parts: EditorParts,
-  body: LaunchBody | undefined,
+/** The moments of a run an operator can jump to: each stage, each plan step reached and each thing the pilot did. */
+function marksOf(
+  run: PredictionRun,
   baseUt: number,
-  run: DesignRun,
-  tilesRun?: PredictionRun,
-): void {
-  const centre =
-    run.status === "ready"
-      ? (tilesRun ?? run.prediction.runs[run.prediction.centre])
-      : undefined;
-  const built = buildFullHistory(
-    designFrames({
-      baseUt,
-      craft,
-      parts,
-      body,
-      run: centre,
-      steps: state.steps,
-    }),
-  );
-  const length = centre?.outcome.t ?? 0;
-  const cursor = Math.min(state.cursor, length);
-  moveTo(built, baseUt + cursor);
+  steps: readonly PlanStep[] | undefined,
+): { ut: number; label: string }[] {
   const stepName = new Map(
-    (state.steps ?? []).map((s, i) => [s.id, `Step ${i + 1}`]),
+    (steps ?? []).map((s, i) => [s.id, `Step ${i + 1}`]),
   );
-  set({
-    run,
-    centre: centre?.run ?? 0,
-    gaps:
-      run.status === "ready"
-        ? gapsFor(run.prediction, craft, state.steps)
-        : NO_GAPS,
-    overlay: {
-      mode: "design",
-      topics: DESIGN_TOPICS,
-      client: built.client,
-      store: built.store,
-      label: craft.name,
-    },
-    baseUt,
-    length,
-    cursor,
-    marks: centre
-      ? [
-          ...centre.stages.map((m) => ({
-            ut: baseUt + m.t,
-            label: `Stage ${m.stage}`,
-          })),
-          ...centre.steps.flatMap((s) =>
-            s.reachedAt === undefined
-              ? []
-              : [
-                  {
-                    ut: baseUt + s.reachedAt,
-                    label: stepName.get(s.stepId) ?? s.stepId,
-                  },
-                ],
-          ),
-        ].sort((a, b) => a.ut - b.ut)
-      : [],
-  });
+  return [
+    ...run.stages.map((m) => ({ t: m.t, label: `Stage ${m.stage}` })),
+    ...run.steps.flatMap((s) =>
+      s.reachedAt === undefined
+        ? []
+        : [{ t: s.reachedAt, label: stepName.get(s.stepId) ?? s.stepId }],
+    ),
+    ...run.events.flatMap((e) => {
+      const label = markLabel(e);
+      return label === undefined ? [] : [{ t: e.t, label }];
+    }),
+  ]
+    .sort((a, b) => a.t - b.t)
+    .map((m) => ({ ut: baseUt + m.t, label: m.label }));
 }
 
 /** Mass or centre-of-mass disagreement with the game above which the craft's figures are reported as not adding up. */
 const MASS_TOLERANCE = 0.01;
 const CENTRE_TOLERANCE = 0.1;
 
+/* The design's samples go as frames, so this stays empty, and the same array, for the host to tell that only the runs changed. */
+const NO_SAMPLES: readonly never[] = [];
+
+/** What the source has heard of the editor, as it arrived. */
+interface Heard {
+  craft?: EditorCraft;
+  /** The game time the craft was read at. */
+  craftAt?: number;
+  parts?: EditorParts;
+  physics?: EditorPhysics;
+  launch?: EditorLaunch;
+  bodies?: SystemBodies;
+}
+
 /**
- * Keeps design mode's prediction in step with the editor: reads the craft,
- * its parts and its flight-model figures, and predicts again whenever the
- * craft's revision or the plan changes. Mount it once, inside the telemetry
- * provider. Outside the editor it holds nothing.
+ * The design mode's source: it watches the craft in the vehicle editor, its
+ * parts, its flight-model figures, the launch site and the bodies, predicts
+ * the craft's flight through the Flight Plan whenever the craft's revision or
+ * the plan changes, and publishes the craft and its predicted flight.
  */
-export function useDesignPrediction(
-  warn?: (message: string, context: Record<string, unknown>) => void,
-): void {
-  const craft = stillTrue(useTelemetry("editor.craft"), undefined) ?? undefined;
-  const parts = stillTrue(useTelemetry("editor.parts"), undefined) ?? undefined;
-  const physics =
-    stillTrue(useTelemetry("editor.physics"), undefined) ?? undefined;
-  const launch =
-    stillTrue(useTelemetry("editor.launch"), undefined) ?? undefined;
-  const bodies = stillTrue(useTelemetry("trackingStation.bodies"), undefined);
-  const body = launchBody(launch, bodies?.bodies);
-  const clock = useViewClockOptional();
-  const { steps } = useDesignState();
+function start({ watch, publish }: ModeSourceContext): () => void {
+  const heard: Heard = {};
+  let stopped = false;
+  let key: string | undefined;
+  /* Ends whatever the craft and plan as they were had in flight. */
+  let endRound: (() => void) | undefined;
 
-  const revision = num(craft?.revision);
-  const partsRevision = num(parts?.revision);
-  const dvReady = craft?.dvReady;
-  const physicsRevision = num(physics?.revision);
-  const site = `${launch?.siteName}/${launch?.bodyName}/${body?.index}`;
-  const plan = JSON.stringify(steps ?? null);
+  const look = () => {
+    if (stopped) return;
+    const { craft, parts, physics, launch, craftAt } = heard;
+    const steps = state.steps;
+    if (!craft || !parts || num(craft.revision) !== num(parts.revision)) return;
+    const found = heard.bodies?.bodies.find((b) => b.name === launch?.bodyName);
+    const body =
+      launch && found?.index != null
+        ? {
+            name: launch.bodyName,
+            index: found.index,
+            atmosphereDepth: num(launch.atmosphere?.depth) ?? 0,
+            padAltitude: num(launch.altitude) ?? 0,
+          }
+        : undefined;
+    const figures = {
+      radius: num(found?.radius),
+      mu: num(found?.gravParameter),
+      rotationPeriod: num(found?.rotationPeriod),
+    };
+    const next = JSON.stringify([
+      num(craft.revision),
+      num(physics?.revision),
+      craft.dvReady,
+      steps ?? null,
+      launch?.siteName,
+      launch?.bodyName,
+      body?.index,
+      figures,
+      clientCount,
+    ]);
+    if (next === key) return;
+    key = next;
+    endRound?.();
+    endRound = undefined;
+    choose = undefined;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the readings are new objects each frame, so the effect follows the revisions and the plan they carry
-  useEffect(() => {
-    if (!craft || !parts || revision !== partsRevision) {
-      if (!craft) {
-        set({
-          run: { status: "none" },
-          gaps: NO_GAPS,
-          overlay: undefined,
-          length: 0,
-          marks: [],
-        });
-      }
-      return;
-    }
-    const baseUt = clock?.viewUt() ?? 0;
+    const baseUt = craftAt ?? 0;
+    /* The frames a run is shown from are built once, so the same run is published as the same array every time. */
+    const built = new Map<PredictionRun | undefined, readonly string[]>();
+    const framesOf = (run: PredictionRun | undefined) => {
+      const had = built.get(run);
+      if (had) return had;
+      const frames = designFrames({
+        baseUt,
+        craft,
+        parts,
+        body,
+        run,
+        steps,
+      }).frames;
+      built.set(run, frames);
+      return frames;
+    };
+    const tracks = new WeakMap<PredictionRun, ModeRun["samples"]>();
+    const trackOf = (run: PredictionRun) => {
+      const had = tracks.get(run);
+      if (had) return had;
+      const samples = run.track.map((p) => ({
+        topic: "vessel.flight",
+        validAt: baseUt + p.t,
+        payload: {
+          latitude: p.latitude,
+          longitude: p.longitude,
+          altitudeAsl: p.altitude,
+        },
+      }));
+      tracks.set(run, samples);
+      return samples;
+    };
+    const say = (run: DesignRun, reading?: PredictionRun) => {
+      const prediction = run.status === "ready" ? run.prediction : undefined;
+      set({
+        run,
+        centre: reading?.run ?? 0,
+        gaps: prediction ? gapsFor(prediction, craft, steps) : NO_GAPS,
+      });
+      const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
+      const share = prediction ? 1 / Math.max(1, prediction.planned - 1) : 1;
+      const liftOff = reading?.stages[0]?.t;
+      publish({
+        startUt: baseUt,
+        endUt: baseUt + (reading?.outcome.t ?? 0),
+        samples: NO_SAMPLES,
+        frames: framesOf(reading),
+        ...(drawn.length > 0
+          ? {
+              runs: drawn.map((r) => ({
+                weight: r.weight * share,
+                samples: trackOf(r),
+              })),
+            }
+          : {}),
+        ...(reading
+          ? {
+              marks: marksOf(reading, baseUt, steps),
+              launchUt: baseUt + (liftOff ?? 0),
+            }
+          : { noTimeline: "No predicted run" }),
+      });
+    };
+
     const planned = steps && steps.length > 0 ? steps : undefined;
     if (!physics || !launch || !planned || !client) {
-      show(craft, parts, body, baseUt, { status: "none" });
+      say({ status: "none" });
       return;
     }
-    const input = predictionInput(craft, parts, physics, launch, planned);
+    if (
+      figures.radius === undefined ||
+      figures.mu === undefined ||
+      figures.rotationPeriod === undefined
+    ) {
+      say({ status: "none" });
+      return;
+    }
+    const input = predictionInput(
+      craft,
+      parts,
+      physics,
+      launch,
+      {
+        radius: figures.radius,
+        mu: figures.mu,
+        rotationPeriod: figures.rotationPeriod,
+      },
+      planned,
+    );
     if (typeof input === "string") {
-      if (input === "revisions-differ") return;
-      show(craft, parts, body, baseUt, {
-        status: "unsupported",
-        why: input,
-      });
+      /* The next sample of the editor brings the three back to one revision. */
+      if (input === "revisions-differ") {
+        key = undefined;
+        return;
+      }
+      say({ status: "unsupported", why: input });
       return;
     }
     const off = massDisagreement(craft, input);
@@ -349,112 +392,110 @@ export function useDesignPrediction(
       (off.centre ?? 0) > CENTRE_TOLERANCE
     ) {
       warn?.("The editor craft's parts do not add up to the game's figures", {
-        revision,
+        revision: num(craft.revision),
         ...off,
       });
     }
-    show(craft, parts, body, baseUt, { status: "running" });
+
+    say({ status: "running" });
+    const flying = client;
     let stale = false;
     let latest: Prediction | undefined;
-    /* The tiles' stream is built from the run they read, and built again only when that run changes. A batch only adds runs. */
+    /* The run the tiles read, and the number last asked for. */
     let reading: PredictionRun | undefined;
     let wanted = 0;
     const take = (prediction: Prediction | undefined) => {
       if (stale || !prediction || prediction === latest) return;
-      const run: DesignRun = { status: "ready", prediction };
-      if (latest) set({ run, gaps: gapsFor(prediction, craft, steps) });
-      else {
-        reading = prediction.runs[prediction.centre];
-        show(craft, parts, body, baseUt, run);
-      }
+      reading ??= prediction.runs[prediction.centre];
       latest = prediction;
+      say({ status: "ready", prediction }, reading);
     };
-    const mine = (number: number) => {
+    choose = (number) => {
       if (stale || number === wanted) return;
       wanted = number;
       const flown =
         number === (latest?.centre ?? 0)
           ? Promise.resolve(latest?.runs[number])
-          : (client?.full(number) ?? Promise.resolve(undefined));
-      flown.then(
-        (full) => {
-          if (stale || wanted !== number || !latest) return;
-          /* A run that could not be flown leaves the tiles where they are, and free to be asked again. */
-          if (!full) {
-            wanted = reading?.run ?? 0;
-            return;
-          }
-          if (full === reading) return;
-          reading = full;
-          show(
-            craft,
-            parts,
-            body,
-            baseUt,
-            { status: "ready", prediction: latest },
-            full,
-          );
-        },
-        () => {
-          if (wanted === number) wanted = reading?.run ?? 0;
-        },
-      );
+          : flying.full(number);
+      const settle = (full: PredictionRun | undefined) => {
+        if (stale || wanted !== number || !latest) return;
+        /* A run that could not be flown leaves the tiles where they are, and free to be asked again. */
+        if (!full) {
+          wanted = reading?.run ?? 0;
+          return;
+        }
+        if (full === reading) return;
+        reading = full;
+        say({ status: "ready", prediction: latest }, full);
+      };
+      flown.then(settle, () => settle(undefined));
     };
-    choose = mine;
-    predictNow(input, take).then(take, (e: unknown) => {
+    flying.predict({ input, onPartial: take }).then(take, (e: unknown) => {
       if (stale) return;
-      show(craft, parts, body, baseUt, {
+      say({
         status: "failed",
         message: e instanceof Error ? e.message : String(e),
       });
     });
-    return () => {
+    endRound = () => {
       stale = true;
-      if (choose === mine) choose = undefined;
-      client?.cancel();
+      flying.cancel();
     };
-  }, [revision, partsRevision, physicsRevision, dvReady, plan, site]);
-}
+  };
 
-/** The launch body by its name among the bodies the game lists, which is where its index comes from. */
-function launchBody(
-  launch: EditorLaunch | undefined,
-  bodies:
-    | ReadonlyArray<{ name?: string | null; index?: number | null }>
-    | undefined,
-): LaunchBody | undefined {
-  const found = bodies?.find((b) => b.name === launch?.bodyName);
-  if (!launch || found?.index == null) return undefined;
-  return {
-    name: launch.bodyName,
-    index: found.index,
-    atmosphereDepth: num(launch.atmosphere?.depth) ?? 0,
-    padAltitude: num(launch.altitude) ?? 0,
+  /*
+   * A value that is not the editor's present state changes nothing: what was
+   * last published stands until a current one arrives.
+   */
+  const hear =
+    <K extends keyof Heard>(topic: string, field: K) =>
+    (payload: unknown, validAt: number | undefined, current: boolean) => {
+      if (!current) return;
+      heard[field] =
+        payload == null
+          ? undefined
+          : (wrapTopicPayload(topic as never, payload as never) as Heard[K]);
+      if (field === "craft") heard.craftAt = validAt;
+      if (field === "craft" && payload == null) {
+        key = undefined;
+        endRound?.();
+        endRound = undefined;
+        choose = undefined;
+        set({ run: { status: "none" }, gaps: NO_GAPS, centre: 0 });
+        publish({
+          startUt: 0,
+          endUt: 0,
+          samples: NO_SAMPLES,
+          noTimeline: "No predicted run",
+        });
+        return;
+      }
+      look();
+    };
+  const releases = [
+    watch("editor.craft", hear("editor.craft", "craft")),
+    watch("editor.parts", hear("editor.parts", "parts")),
+    watch("editor.physics", hear("editor.physics", "physics")),
+    watch("editor.launch", hear("editor.launch", "launch")),
+    watch("trackingStation.bodies", hear("trackingStation.bodies", "bodies")),
+  ];
+  refresh = look;
+
+  return () => {
+    stopped = true;
+    if (refresh === look) refresh = undefined;
+    choose = undefined;
+    endRound?.();
+    for (const release of releases) release();
+    set({ run: { status: "none" }, gaps: NO_GAPS, centre: 0 });
   };
 }
 
-function predictNow(
-  input: PredictionInput,
-  onPartial: (prediction: Prediction) => void,
-): Promise<Prediction | undefined> {
-  return client
-    ? client.predict({ input, onPartial })
-    : Promise.resolve(undefined);
-}
+registerModeSource("design", { start });
 
 /** Puts design mode back as it starts, for a test. */
 export function resetDesignRun(): void {
   client = undefined;
-  set({
-    run: { status: "none" },
-    overlay: undefined,
-    baseUt: 0,
-    length: 0,
-    marks: [],
-    cursor: 0,
-    steps: undefined,
-    gaps: NO_GAPS,
-    centre: 0,
-  });
-  choose = undefined;
+  warn = undefined;
+  set(START);
 }

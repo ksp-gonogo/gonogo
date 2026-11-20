@@ -2,7 +2,13 @@ import { isWorldTopic, readDeclaredDelayRoles } from "@ksp-gonogo/sitrep-sdk";
 import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
 import splash from "../../components/src/FlightPlan/__fixtures__/rig/design-splash-flight.replay.json";
-import { buildModeLayer, type ModeLayer, modeFrames } from "./mode-layer";
+import {
+  buildModeLayer,
+  type ModeLayer,
+  modeFrames,
+  modeRuns,
+  withModeRuns,
+} from "./mode-layer";
 
 const frame = (topic: string, validAt: number, payload: unknown): string =>
   JSON.stringify({
@@ -204,7 +210,7 @@ describe("the bands a mode's source states", () => {
 });
 
 describe("a mode that holds several runs of the craft", () => {
-  const at = (validAt: number, latitude: number, run?: number): string =>
+  const at = (validAt: number, latitude: number): string =>
     JSON.stringify({
       type: "stream-data",
       topic: "vessel.flight",
@@ -219,21 +225,21 @@ describe("a mode that holds several runs of the craft", () => {
         staleness: 0,
         timelineEpoch: 0,
         mode: "test.flight",
-        ...(run === undefined ? {} : { run }),
       },
     });
+  const run = (weight: number, first: number, second: number) => ({
+    weight,
+    samples: [
+      { topic: "vessel.flight", validAt: 1010, payload: { latitude: second } },
+      { topic: "vessel.flight", validAt: 1000, payload: { latitude: first } },
+    ],
+  });
   const overlay = buildModeLayer({
     mode: "test.flight",
     entry: 1,
     modelled: true,
-    frames: [
-      at(1000, -1.0),
-      at(1010, -1.2),
-      at(1000, -1.1, 1),
-      at(1010, -1.6, 1),
-      at(1000, -0.9, 2),
-      at(1010, -1.3, 2),
-    ],
+    frames: [at(1000, -1.0), at(1010, -1.2)],
+    runs: [run(0.25, -1.1, -1.6), run(0.5, -0.9, -1.3)],
   });
   if (!overlay) throw new Error("no layer");
   const reading = (ut: number) => {
@@ -243,28 +249,55 @@ describe("a mode that holds several runs of the craft", () => {
       "vessel.flight",
     );
   };
+  const band = (ut: number) => {
+    const now = reading(ut);
+    const stated = "from" in now ? now.from?.bands?.latitude : undefined;
+    return stated ? [stated.lo.magnitude, stated.hi.magnitude] : undefined;
+  };
 
-  it("fills its store from the main run alone, and keeps the others for a tile that draws them", () => {
+  it("fills its store from the main run alone, and keeps the others, weighted and in time order, for a tile that draws them", () => {
     const now = reading(1012);
     expect(
       now.state === "observed" ? now.value.latitude.magnitude : undefined,
     ).toBe(-1.2);
-    expect(overlay.runs?.("vessel.flight").map((run) => run.length)).toEqual([
-      2, 2,
+    expect(
+      overlay
+        .runs?.("vessel.flight")
+        .map((r) => [r.weight, r.samples.map((sample) => sample.validAt)]),
+    ).toEqual([
+      [0.25, [1000, 1010]],
+      [0.5, [1000, 1010]],
     ]);
     expect(overlay.runs?.("vessel.orbit")).toEqual([]);
   });
 
   it("gives each figure of the main run the least and greatest of the runs as its band", () => {
-    const now = reading(1012);
-    const band = "from" in now ? now.from?.bands?.latitude : undefined;
-    expect([band?.lo.magnitude, band?.hi.magnitude]).toEqual([-1.6, -1.2]);
-    const earlier = reading(1002);
-    const first = "from" in earlier ? earlier.from?.bands?.latitude : undefined;
-    expect([first?.lo.magnitude, first?.hi.magnitude]).toEqual([-1.1, -0.9]);
+    expect(band(1012)).toEqual([-1.6, -1.2]);
+    expect(band(1002)).toEqual([-1.1, -0.9]);
     // A figure every run agrees on has no band.
+    const now = reading(1012);
     expect(
       "from" in now ? now.from?.bands?.longitude : undefined,
     ).toBeUndefined();
+  });
+
+  it("takes more runs as they arrive over the same store, and the bands follow", () => {
+    const more = withModeRuns(overlay, [
+      run(0.25, -1.1, -1.6),
+      run(0.5, -0.9, -1.3),
+      run(0.25, -0.7, -2.0),
+    ]);
+    expect(more.store).toBe(overlay.store);
+    expect(more.runs?.("vessel.flight")).toHaveLength(3);
+    // A later frame, as the next tick of the Timeline is: the band is read afresh.
+    expect(band(1013)).toEqual([-2.0, -1.2]);
+  });
+
+  it("counts a run with no weight as 1", () => {
+    expect(
+      modeRuns([{ samples: [] }, { weight: 0.2, samples: [] }]).map(
+        (r) => r.weight,
+      ),
+    ).toEqual([1, 0.2]);
   });
 });

@@ -2,6 +2,7 @@ import { logger } from "@ksp-gonogo/logger";
 import {
   type ModeLayer,
   modeFrames,
+  modeRuns,
   recordedModeFrames,
   setModeLayer,
   useTelemetryClientOptional,
@@ -12,7 +13,7 @@ import {
   Staleness,
 } from "@ksp-gonogo/sitrep-sdk";
 import { sendModeCommand, useModeState } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /** The part of the peer host the mode host sends through. */
 interface LayerRelay {
@@ -33,6 +34,18 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
   const entry = state ? Number(state.entry) : undefined;
   const modelled = state?.modelled === true;
   const inputsKey = JSON.stringify(state?.inputs ?? []);
+  /*
+   * The relay is read where it is used, and a relay that takes another's
+   * place is given the layer the mode has now. The source keeps running
+   * through the change: starting it again would have a prediction fly every
+   * run again.
+   */
+  const relayNow = useRef(relay);
+  const layerNow = useRef<ModeLayer | undefined>(undefined);
+  useEffect(() => {
+    relayNow.current = relay;
+    if (layerNow.current) relay?.setModeLayer(layerNow.current);
+  }, [relay]);
 
   useEffect(() => {
     if (!client || !mode || entry === undefined || mode === "live") return;
@@ -45,24 +58,48 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
       ]),
     );
 
+    /* What the source last published, so that publishing again with the same samples and more runs sends on only what changed. */
+    let last:
+      | {
+          samples: ModeSourceOutput["samples"];
+          recorded: ModeSourceOutput["frames"];
+          frames: string[];
+          revision: number;
+          range: string;
+        }
+      | undefined;
     const publish = (output: ModeSourceOutput): string | undefined => {
-      const built = modeFrames(mode, output.samples);
-      if ("refused" in built) {
-        logger.warn(`[modes] ${mode} source refused: ${built.refused}`);
-        return built.refused;
+      let frames = last?.frames;
+      let revision = last?.revision ?? 0;
+      if (
+        !last ||
+        last.samples !== output.samples ||
+        last.recorded !== output.frames
+      ) {
+        const built = modeFrames(mode, output.samples);
+        if ("refused" in built) {
+          logger.warn(`[modes] ${mode} source refused: ${built.refused}`);
+          return built.refused;
+        }
+        frames = [
+          ...recordedModeFrames(mode, output.frames ?? []),
+          ...built.frames,
+        ];
+        revision += 1;
       }
+      const runs = modeRuns(output.runs);
       const layer: ModeLayer = {
         mode,
         entry,
         modelled,
-        frames: [
-          ...recordedModeFrames(mode, output.frames ?? []),
-          ...built.frames,
-        ],
+        frames: frames ?? [],
+        revision,
+        ...(runs.length > 0 ? { runs } : {}),
       };
       setModeLayer(layer);
-      relay?.setModeLayer(layer);
-      sendModeCommand(client, "mode.timeline.setRange", {
+      layerNow.current = layer;
+      relayNow.current?.setModeLayer(layer);
+      const range = {
         mode,
         startUt: output.startUt,
         endUt: output.endUt,
@@ -70,7 +107,19 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
         marks: output.marks ?? [],
         rates: [...(output.rates ?? [])],
         noTimeline: output.noTimeline ?? "",
-      });
+      };
+      const said = JSON.stringify(range);
+      // The mod is told the range when it changes, not with every batch of runs.
+      if (said !== last?.range) {
+        sendModeCommand(client, "mode.timeline.setRange", range);
+      }
+      last = {
+        samples: output.samples,
+        recorded: output.frames,
+        frames: frames ?? [],
+        revision,
+        range: said,
+      };
       return undefined;
     };
 
@@ -89,9 +138,10 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
     return () => {
       stop();
       setModeLayer(undefined);
-      relay?.setModeLayer(null);
+      layerNow.current = undefined;
+      relayNow.current?.setModeLayer(null);
     };
-  }, [client, relay, mode, entry, modelled, inputsKey]);
+  }, [client, mode, entry, modelled, inputsKey]);
 
   return null;
 }

@@ -14,9 +14,9 @@ const steps = [
  */
 describe("the adapter on a real game's editor data", () => {
   it("takes every part, with its drag cube, engine and attachments", () => {
-    const { craft, parts, physics, launch } =
+    const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");
-    const input = predictionInput(craft, parts, physics, launch, steps);
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     expect(input.craft.parts).toHaveLength(25);
     expect(input.craft.parts.filter((p) => p.liftingSurface)).toHaveLength(16);
@@ -40,9 +40,9 @@ describe("the adapter on a real game's editor data", () => {
   });
 
   it("adds up to the game's own mass and centre of mass for the craft", () => {
-    const { craft, parts, physics, launch } =
+    const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");
-    const input = predictionInput(craft, parts, physics, launch, steps);
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     const off = massDisagreement(craft, input);
     expect(off.mass).toBeLessThan(1e-6);
@@ -51,16 +51,16 @@ describe("the adapter on a real game's editor data", () => {
   });
 
   it("stands the craft on the pad by its lowest part", () => {
-    const { craft, parts, physics, launch } =
+    const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");
-    const input = predictionInput(craft, parts, physics, launch, steps);
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     /* The pad is at 72.6 m, and the craft's centre of mass stands 2.9 m above its engine bell. */
     expect(input.launch.altitude).toBeCloseTo(75.5, 0);
   });
 
   it("takes a part with no drag cube without failing, and the prediction says so", async () => {
-    const { craft, parts, physics, launch } =
+    const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");
     const bare = {
       ...physics,
@@ -68,7 +68,7 @@ describe("the adapter on a real game's editor data", () => {
         p.decoupler ? { ...p, dragCube: null } : p,
       ),
     };
-    const input = predictionInput(craft, parts, bare, launch, steps);
+    const input = predictionInput(craft, parts, bare, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     expect(
       input.craft.parts.find((p) => p.decoupler)?.dragCube,

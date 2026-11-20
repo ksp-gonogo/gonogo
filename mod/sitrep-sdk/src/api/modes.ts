@@ -328,15 +328,26 @@ export interface ModeSample {
    * carries them in `from.bands`.
    */
   bands?: Readonly<Record<string, { lo: number; hi: number }>>;
+}
+
+/**
+ * One alternative run of the craft, for a source that holds several, as a
+ * prediction flown many times with its inputs varied does. Passed in
+ * {@link ModeSourceOutput.runs}.
+ *
+ * @category Modes
+ */
+export interface ModeRun {
   /**
-   * Which alternative run of the craft the sample belongs to, for a source
-   * that holds several, as a prediction flown with the air's forces varied
-   * does. Leave it out for the run every tile reads. A tile that draws the
-   * runs themselves is given the others; a tile that reads a figure is given
-   * the least and greatest of them as that figure's band, unless `bands`
-   * states it.
+   * The share of the likelihood the run stands for, where the whole of what
+   * the source will send adds up to 1: a source sending a hundred equally
+   * likely runs gives each 0.01. A widget that draws the runs counts each by
+   * its weight, and takes the total it has been given so far as how complete
+   * the picture is. Absent counts as 1.
    */
-  run?: number;
+  weight?: number;
+  /** The run's samples, in any order, of any Topic about the craft. A run need not have every Topic or every field: one that gives only the craft's place is drawn as a path. */
+  samples: readonly Pick<ModeSample, "topic" | "validAt" | "payload">[];
 }
 
 /**
@@ -353,6 +364,16 @@ export interface ModeSourceOutput {
   endUt: number;
   /** The samples, in any order. Each Topic is read as its newest sample at or before the moment on screen. */
   samples: readonly ModeSample[];
+  /**
+   * Alternative runs of the craft beside the one in `samples`, which is the
+   * run every tile reads. A tile that draws the runs themselves is given
+   * them; a tile that reads a figure is given the least and greatest of them
+   * as that figure's band, unless a sample states its own. A source may
+   * publish again with more runs as they are worked out: where `samples` and
+   * `frames` are the same arrays as before, only the runs are replaced, and
+   * what is on screen stays as it is.
+   */
+  runs?: readonly ModeRun[];
   /**
    * Frames recorded off the stream, each the exact text the mod sent, in any
    * order. Useful for a recording, which is played back as it was received,

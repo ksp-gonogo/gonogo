@@ -32,17 +32,22 @@ export interface TelemetryOverlay {
    */
   isWorld?: (topic: string) => boolean;
   /**
-   * The alternative runs of the craft the overlay holds for `topic`, each in
-   * time order: every run but the one read through the store. Empty where it
-   * holds one run only.
+   * The alternative runs of the craft the overlay holds for `topic`, each
+   * with its weight and its samples in time order: every run but the one read
+   * through the store. Empty where it holds one run only.
    */
-  runs?: (
-    topic: string,
-  ) => readonly (readonly { validAt: number; payload: unknown }[])[];
+  runs?: (topic: string) => readonly OverlayRun[];
   client: TelemetryClient;
   store: TimelineStore;
   /** What the overlay predicts, for a heading ("Orbit insertion, rev 3"). */
   label?: string;
+}
+
+/** One alternative run of the craft an overlay holds for a Topic. Returned by {@link TelemetryOverlay.runs}. */
+export interface OverlayRun {
+  /** The share of the likelihood the run stands for. */
+  weight: number;
+  samples: readonly { validAt: number; payload: unknown }[];
 }
 
 export const TelemetryOverlayContext = createContext<

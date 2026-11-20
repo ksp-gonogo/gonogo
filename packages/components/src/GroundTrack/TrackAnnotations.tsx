@@ -4,25 +4,32 @@ import {
   useTelemetrySourceFor,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { RECKONING_MARK, Tooltip } from "@ksp-gonogo/ui-kit";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { TrackEventTarget } from "./GroundTrack.styles";
+import {
+  densityBounds,
+  densityShare,
+  type RunPlace,
+  runDensity,
+  type WeightedRun,
+} from "./runDensity";
 
 const FLIGHT = "vessel.flight";
-/** How strong one run's line is. Lines lie over each other where runs agree, so the colour builds there. */
+/** How strong one run's line is at most. Lines lie over each other where runs agree, so the colour builds there. */
 const RUN_OPACITY = 0.3;
-/** Up to this many runs, each is a line of its own. Past it lines cannot be told apart, and the runs are counted on a grid. */
-const LINES_UP_TO = 12;
+/** No more runs than this are drawn as lines, the first to arrive. By the time there are more, the lines are fading out. */
+const LINES_AT_MOST = 32;
 /** Cells along each side of the grid the runs are counted on. */
 const GRID = 128;
 /** How far either side of an event's moment a place on the path may be taken from, in seconds. */
 const NEAR_SECONDS = 5;
 const TICK_PX = 9;
-
-interface Place {
-  ut: number;
-  lat: number;
-  lon: number;
-}
 
 /* A sample read straight off the store or a run: a decoded field is a quantity, an undecoded one a bare number. */
 function num(v: unknown): number | undefined {
@@ -36,8 +43,8 @@ function num(v: unknown): number | undefined {
 
 function places(
   samples: readonly { validAt: number; payload: unknown }[],
-): Place[] {
-  return samples.flatMap((sample): Place[] => {
+): RunPlace[] {
+  return samples.flatMap((sample): RunPlace[] => {
     const payload = (sample.payload ?? {}) as Record<string, unknown>;
     const lat = num(payload.latitude);
     const lon = num(payload.longitude);
@@ -47,114 +54,30 @@ function places(
   });
 }
 
-/**
- * The runs counted on a small grid, as a picture: a cell is as strong as the
- * share of the runs that have passed through it by `atUt`, each run counted
- * once however long it stays. Drawn small and stretched over the map, which
- * also softens it. `null` where there is nothing to count or no canvas.
- */
-function densityPicture(
-  runs: readonly (readonly Place[])[],
-  atUt: number,
-  colour: string,
-): {
-  url: string;
-  north: number;
-  south: number;
-  west: number;
-  east: number;
-} | null {
-  if (typeof document === "undefined") return null;
-  let south = Infinity;
-  let north = -Infinity;
-  let west = Infinity;
-  let east = -Infinity;
-  for (const run of runs) {
-    for (const p of run) {
-      south = Math.min(south, p.lat);
-      north = Math.max(north, p.lat);
-      west = Math.min(west, p.lon);
-      east = Math.max(east, p.lon);
-    }
-  }
-  if (!(north > south) && !(east > west)) return null;
-  // Room round the paths, and never a strip with no width.
-  const pad = Math.max(north - south, east - west) * 0.08 || 0.01;
-  south -= pad;
-  north += pad;
-  west -= pad;
-  east += pad;
-  const counts = new Uint16Array(GRID * GRID);
-  // The last run to have marked each cell, so a run marks a cell once.
-  const markedBy = new Uint16Array(GRID * GRID);
-  const mark = (run: number, lat: number, lon: number) => {
-    const cx = Math.floor(((lon - west) / (east - west)) * GRID);
-    const cy = Math.floor(((north - lat) / (north - south)) * GRID);
-    // The cell and the ones touching it, so a path one cell wide still reads once stretched.
-    for (let y = cy - 1; y <= cy + 1; y++) {
-      for (let x = cx - 1; x <= cx + 1; x++) {
-        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
-        const cell = y * GRID + x;
-        if (markedBy[cell] === run) continue;
-        markedBy[cell] = run;
-        counts[cell] = (counts[cell] ?? 0) + 1;
-      }
-    }
-  };
-  const step = Math.min(north - south, east - west) / GRID || 1;
-  runs.forEach((run, index) => {
-    let prev: Place | undefined;
-    for (const p of run) {
-      if (p.ut > atUt) break;
-      if (prev) {
-        const span = Math.max(
-          Math.abs(p.lat - prev.lat),
-          Math.abs(p.lon - prev.lon),
-        );
-        const pieces = Math.max(1, Math.ceil(span / step));
-        for (let k = 1; k <= pieces; k++) {
-          const f = k / pieces;
-          mark(
-            index + 1,
-            prev.lat + (p.lat - prev.lat) * f,
-            prev.lon + (p.lon - prev.lon) * f,
-          );
-        }
-      } else {
-        mark(index + 1, p.lat, p.lon);
-      }
-      prev = p;
-    }
-  });
-  const canvas = document.createElement("canvas");
-  canvas.width = GRID;
-  canvas.height = GRID;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const image = ctx.createImageData(GRID, GRID);
-  let any = false;
-  for (let cell = 0; cell < counts.length; cell++) {
-    const share = (counts[cell] ?? 0) / runs.length;
-    if (share === 0) continue;
-    any = true;
-    // A square root, so a cell a few runs cross is still seen beside one most of them cross.
-    image.data[cell * 4 + 3] = Math.round(255 * Math.sqrt(share));
-  }
-  if (!any) return null;
-  ctx.putImageData(image, 0, 0);
-  // The counts are the picture's strength; its colour is laid in over them.
-  ctx.globalCompositeOperation = "source-in";
-  ctx.fillStyle = colour;
-  ctx.fillRect(0, 0, GRID, GRID);
-  return { url: canvas.toDataURL(), north, south, west, east };
+/** The colour of a modelled value, as a canvas takes it: the theme's own where the page gives one. */
+function modelledColour(): [number, number, number] {
+  const fallback: [number, number, number] = [170, 156, 255];
+  if (typeof document === "undefined") return fallback;
+  const probe = document.createElement("span");
+  probe.style.color = RECKONING_MARK.modelled.color;
+  document.body.appendChild(probe);
+  const rgb = getComputedStyle(probe).color.match(/[\d.]+/g);
+  probe.remove();
+  return rgb && rgb.length >= 3
+    ? [Number(rgb[0]), Number(rgb[1]), Number(rgb[2])]
+    : fallback;
 }
 
 /**
  * What the map draws from the craft's history besides its path: the other
- * runs of a craft flown several ways, as far as the moment on screen and
- * stronger where more of them agree, and a tick across the path at each event
- * with what happened on the tick. A few runs are each a faint line; many are
- * counted on a grid and drawn as one picture.
+ * runs of a craft flown several ways, as far as the moment on screen, and a
+ * tick across the path at each event with what happened on the tick.
+ *
+ * A few runs are each a faint line, so the colour is stronger where they
+ * agree. As more arrive the lines fade and a picture of the runs counted by
+ * weight takes their place, stronger where more of the weight has passed.
+ * The picture is drawn straight onto a canvas that stays mounted, so a batch
+ * of runs arriving changes it in place.
  */
 export function TrackAnnotations({
   project,
@@ -164,7 +87,6 @@ export function TrackAnnotations({
 }) {
   const overlay = useTelemetryOverlay();
   const { store } = useTelemetrySourceFor(FLIGHT);
-  const events = useEvents();
   const subscribe = useCallback(
     (cb: () => void) => (store ? store.subscribeFrame(cb) : () => {}),
     [store],
@@ -177,35 +99,59 @@ export function TrackAnnotations({
     store ? Math.floor(store.clock.viewUt()) : 0,
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `held` changes when the store holds another sample, which is when the range must be read again
-  const path = useMemo<Place[]>(
+  const path = useMemo<RunPlace[]>(
     () => places(store?.sampleRange(FLIGHT, -Infinity, Infinity) ?? []),
     [store, held],
   );
-  const others = useMemo(
-    () => (overlay?.runs?.(FLIGHT) ?? []).map(places),
+  // The events of the stretch the path covers, which is the stretch the map draws.
+  const events = useEvents(
+    path[0]?.ut ?? Number.POSITIVE_INFINITY,
+    path[path.length - 1]?.ut ?? Number.NEGATIVE_INFINITY,
+  );
+  const runs = useMemo<WeightedRun[]>(
+    () =>
+      (overlay?.runs?.(FLIGHT) ?? [])
+        .map((run) => ({ weight: run.weight, path: places(run.samples) }))
+        .filter((run) => run.weight > 0 && run.path.length > 1),
     [overlay],
   );
-  const counted = others.length > LINES_UP_TO;
-  // Each run as far as the moment on screen, so the picture grows as the Timeline moves.
-  const flown = useMemo(
-    () =>
-      counted
-        ? []
-        : others
-            .map((run) => run.filter((p) => p.ut <= atUt + 1))
-            .filter((run) => run.length > 1),
-    [counted, others, atUt],
+  const share = useMemo(
+    () => densityShare(runs.map((run) => run.weight)),
+    [runs],
   );
-  const picture = useMemo(() => {
-    if (!counted) return null;
-    const colour =
-      typeof document === "undefined"
-        ? RECKONING_MARK.modelled.fallback
-        : getComputedStyle(document.documentElement)
-            .getPropertyValue(RECKONING_MARK.modelled.cssVar)
-            .trim() || RECKONING_MARK.modelled.fallback;
-    return densityPicture([path, ...others], atUt + 1, colour);
-  }, [counted, path, others, atUt]);
+  const bounds = useMemo(
+    () => (share > 0 ? densityBounds(runs) : null),
+    [share, runs],
+  );
+  // Each run as far as the moment on screen, so the picture grows as the Timeline moves.
+  const lines = useMemo(
+    () =>
+      share >= 1
+        ? []
+        : runs
+            .slice(0, LINES_AT_MOST)
+            .map((run) => run.path.filter((p) => p.ut <= atUt + 1))
+            .filter((flown) => flown.length > 1),
+    [share, runs, atUt],
+  );
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const colour = useMemo(modelledColour, []);
+  useLayoutEffect(() => {
+    const ctx = canvas.current?.getContext("2d");
+    if (!ctx || !bounds) return;
+    const grid = runDensity(runs, atUt + 1, bounds, GRID);
+    const image = ctx.createImageData(GRID, GRID);
+    for (let cell = 0; cell < grid.length; cell++) {
+      const strength = grid[cell] ?? 0;
+      if (strength === 0) continue;
+      image.data[cell * 4] = colour[0];
+      image.data[cell * 4 + 1] = colour[1];
+      image.data[cell * 4 + 2] = colour[2];
+      // A square root, so ground a small share of the weight reaches is still seen beside ground most of it does.
+      image.data[cell * 4 + 3] = Math.round(255 * Math.sqrt(strength));
+    }
+    ctx.putImageData(image, 0, 0);
+  }, [runs, atUt, bounds, colour]);
 
   const ticks = events.flatMap((event) => {
     let i = -1;
@@ -227,12 +173,16 @@ export function TrackAnnotations({
     return [{ event, here, across }];
   });
 
-  if (flown.length === 0 && !picture && ticks.length === 0) return null;
-  const corner = picture ? project(picture.north, picture.west) : undefined;
-  const far = picture ? project(picture.south, picture.east) : undefined;
+  if (lines.length === 0 && !bounds && ticks.length === 0) return null;
+  const corner = bounds ? project(bounds.north, bounds.west) : undefined;
+  const far = bounds
+    ? project(bounds.north - bounds.side, bounds.west + bounds.side)
+    : undefined;
   return (
     <div
       data-track-annotations
+      data-runs={runs.length}
+      data-density-share={share.toFixed(2)}
       style={{
         position: "absolute",
         inset: 0,
@@ -240,22 +190,20 @@ export function TrackAnnotations({
         pointerEvents: "none",
       }}
     >
-      {picture && corner && far ? (
-        <img
-          alt=""
-          aria-hidden="true"
-          data-runs-counted={others.length + 1}
-          src={picture.url}
-          style={{
-            position: "absolute",
-            opacity: 0.85,
-            left: corner.x,
-            top: corner.y,
-            width: far.x - corner.x,
-            height: far.y - corner.y,
-          }}
-        />
-      ) : null}
+      <canvas
+        ref={canvas}
+        width={GRID}
+        height={GRID}
+        style={{
+          position: "absolute",
+          opacity: 0.9 * share,
+          display: corner && far ? "block" : "none",
+          left: corner?.x,
+          top: corner?.y,
+          width: corner && far ? far.x - corner.x : 0,
+          height: corner && far ? far.y - corner.y : 0,
+        }}
+      />
       <svg
         aria-hidden="true"
         style={{
@@ -264,11 +212,10 @@ export function TrackAnnotations({
           width: "100%",
           height: "100%",
         }}
-        data-runs={flown.length}
       >
-        {flown.map((run, index) => (
+        {lines.map((run, index) => (
           <polyline
-            // biome-ignore lint/suspicious/noArrayIndexKey: the runs keep their order for as long as the layer stands
+            // biome-ignore lint/suspicious/noArrayIndexKey: runs arrive in order and keep it for as long as the layer stands
             key={index}
             points={run
               .map((p) => {
@@ -278,7 +225,7 @@ export function TrackAnnotations({
               .join(" ")}
             fill="none"
             stroke={RECKONING_MARK.modelled.color}
-            strokeOpacity={RUN_OPACITY}
+            strokeOpacity={RUN_OPACITY * (1 - share)}
             strokeWidth={3}
             strokeLinecap="round"
             strokeLinejoin="round"

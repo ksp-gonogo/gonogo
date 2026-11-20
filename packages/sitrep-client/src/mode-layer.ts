@@ -1,7 +1,13 @@
-import { enumerateTopicFields, type ModeSample } from "@ksp-gonogo/sitrep-sdk";
+import {
+  enumerateTopicFields,
+  type ModeRun,
+  type ModeSample,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   isDashboardTopic,
+  type OverlayRun,
   type TelemetryOverlay,
+  type TimelineStore,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { buildFullHistory } from "./full-history-replay";
 
@@ -18,6 +24,32 @@ export interface ModeLayer {
   /** True when the values are worked out by a model, false when they were observed in a game at some time. */
   modelled: boolean;
   frames: readonly string[];
+  /**
+   * Counts each change to `frames` while the mode is on. A layer sent again
+   * with the same number has the same frames, and only its runs differ, so a
+   * screen keeps the store it built and what it shows stays as it is.
+   */
+  revision?: number;
+  /** Alternative runs of the craft beside the one in `frames`. See `ModeSourceOutput.runs`. */
+  runs?: readonly LayerRun[];
+}
+
+/** One alternative run on a layer: its weight and its samples, as plain values a station is sent. */
+export interface LayerRun {
+  weight: number;
+  samples: readonly { topic: string; validAt: number; payload: unknown }[];
+}
+
+/** A source's runs as a layer carries them. A weight that is absent, or not above zero, counts as 1. */
+export function modeRuns(runs: readonly ModeRun[] | undefined): LayerRun[] {
+  return (runs ?? []).map((run) => ({
+    weight: run.weight !== undefined && run.weight > 0 ? run.weight : 1,
+    samples: run.samples.map(({ topic, validAt, payload }) => ({
+      topic,
+      validAt,
+      payload,
+    })),
+  }));
 }
 
 /**
@@ -78,7 +110,6 @@ export function modeFrames(
           sampleId: index + 1,
           ...(sample.quality === undefined ? {} : { quality: sample.quality }),
           ...(sample.bands === undefined ? {} : { bands: sample.bands }),
-          ...(sample.run === undefined ? {} : { run: sample.run }),
           mode,
         },
       }),
@@ -124,18 +155,12 @@ export interface LiveWorld {
 
 interface LayerFrame {
   topic: string;
-  payload?: unknown;
-  meta?: {
-    validAt?: number;
-    timelineEpoch?: number;
-    run?: number;
-    bands?: Record<string, { lo: number; hi: number }>;
-  };
+  meta?: { validAt?: number; timelineEpoch?: number };
 }
 
-type Run = { validAt: number; payload: unknown }[];
+type Samples = { validAt: number; payload: unknown }[];
 
-/** A figure as the wire carries it, or as a recorder wrote it out. */
+/** A figure as the wire carries it, or as a decoded quantity. */
 function figure(v: unknown): number | undefined {
   if (typeof v === "number") return v;
   const m =
@@ -145,47 +170,92 @@ function figure(v: unknown): number | undefined {
   return typeof m === "number" ? m : undefined;
 }
 
-/** The run's payload in force at `ut`: its newest sample at or before then, or its first. */
-function inForce(run: Run, ut: number): unknown {
+/** The payload in force at `ut`: the newest sample at or before then, or the first. */
+function inForce(samples: Samples, ut: number): unknown {
   let lo = 0;
-  let hi = run.length - 1;
+  let hi = samples.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if ((run[mid]?.validAt ?? Infinity) <= ut) lo = mid;
+    if ((samples[mid]?.validAt ?? Infinity) <= ut) lo = mid;
     else hi = mid - 1;
   }
-  return run[lo]?.payload;
+  return samples[lo]?.payload;
+}
+
+/** A layer's runs by Topic, each run's samples in time order. */
+function runsByTopic(
+  runs: readonly LayerRun[] | undefined,
+): Map<string, OverlayRun[]> {
+  const byTopic = new Map<string, OverlayRun[]>();
+  for (const run of runs ?? []) {
+    const ofRun = new Map<string, Samples>();
+    for (const sample of run.samples) {
+      const samples = ofRun.get(sample.topic) ?? [];
+      ofRun.set(sample.topic, samples);
+      samples.push({ validAt: sample.validAt, payload: sample.payload });
+    }
+    for (const [topic, samples] of ofRun) {
+      samples.sort((a, b) => a.validAt - b.validAt);
+      const held = byTopic.get(topic) ?? [];
+      byTopic.set(topic, held);
+      held.push({ weight: run.weight, samples });
+    }
+  }
+  return byTopic;
 }
 
 /**
- * `frame` with a band on each figure of its payload: the least and greatest
- * that figure has across `runs` at the frame's moment, the frame's own
- * included. A band the source stated is kept.
+ * For each figure of `payload`, the least and greatest it has across `runs`
+ * at `validAt`, the payload's own included. A figure every run agrees on has
+ * none.
  */
-function withBandsFrom(frame: LayerFrame, runs: readonly Run[]): LayerFrame {
-  const payload = frame.payload;
-  const at = frame.meta?.validAt;
-  if (payload === null || typeof payload !== "object" || at === undefined) {
-    return frame;
+function bandsAcross(
+  runs: readonly OverlayRun[],
+  validAt: number,
+  payload: unknown,
+): Record<string, { lo: number; hi: number }> | undefined {
+  if (runs.length === 0 || payload === null || typeof payload !== "object") {
+    return undefined;
   }
-  const others = runs.map((run) => inForce(run, at) as Record<string, unknown>);
+  const others = runs.map(
+    (run) =>
+      inForce(run.samples as Samples, validAt) as Record<string, unknown>,
+  );
   const bands: Record<string, { lo: number; hi: number }> = {};
   for (const [key, own] of Object.entries(payload)) {
     const centre = figure(own);
     if (centre === undefined) continue;
-    const all = [centre];
+    let lo = centre;
+    let hi = centre;
     for (const other of others) {
       const v = figure(other?.[key]);
-      if (v !== undefined) all.push(v);
+      if (v === undefined) continue;
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
     }
-    const lo = Math.min(...all);
-    const hi = Math.max(...all);
     if (hi > lo) bands[key] = { lo, hi };
   }
-  return {
-    ...frame,
-    meta: { ...frame.meta, bands: { ...bands, ...frame.meta?.bands } },
-  };
+  return bands;
+}
+
+/** For each store a layer was built into, how its runs are replaced. */
+const runSetters = new WeakMap<
+  TimelineStore,
+  (runs: readonly LayerRun[] | undefined) => void
+>();
+
+/**
+ * `overlay` holding `runs` in place of the runs it had, over the same store.
+ * What the store shows is untouched, so a tile reading a figure does not
+ * blink; the bands it reads are worked out from the new runs from then on.
+ * For an overlay {@link buildModeLayer} made.
+ */
+export function withModeRuns(
+  overlay: TelemetryOverlay,
+  runs: readonly LayerRun[] | undefined,
+): TelemetryOverlay {
+  runSetters.get(overlay.store)?.(runs);
+  return { ...overlay };
 }
 
 /**
@@ -207,44 +277,16 @@ export function buildModeLayer(
   world?: LiveWorld,
 ): TelemetryOverlay | undefined {
   if (layer.frames.length === 0) return undefined;
-  const every = layer.frames.map((frame) => JSON.parse(frame) as LayerFrame);
+  const parsed = layer.frames.map((frame) => JSON.parse(frame) as LayerFrame);
   /*
-   * A source may hold several runs of the craft. The one with no run number
-   * is the one the store is filled from and every tile reads. The others are
-   * kept beside it for a tile that draws the runs themselves, and give each
-   * figure of the main run its band.
+   * The runs beside the main one. They are held outside the store, which is
+   * filled from the main run alone, so they can be replaced as more arrive
+   * without the store being built again.
    */
-  const runs = new Map<string, Map<number, Run>>();
-  for (const frame of every) {
-    const run = frame.meta?.run;
-    const validAt = frame.meta?.validAt;
-    if (run === undefined || validAt === undefined) continue;
-    const ofTopic = runs.get(frame.topic) ?? new Map<number, Run>();
-    runs.set(frame.topic, ofTopic);
-    const samples = ofTopic.get(run) ?? [];
-    ofTopic.set(run, samples);
-    samples.push({ validAt, payload: frame.payload });
-  }
-  for (const ofTopic of runs.values()) {
-    for (const samples of ofTopic.values()) {
-      samples.sort((a, b) => a.validAt - b.validAt);
-    }
-  }
-  const runsOf = (topic: string): Run[] => [
-    ...(runs.get(topic)?.values() ?? []),
-  ];
-  const parsed = every.filter((frame) => frame.meta?.run === undefined);
-  if (parsed.length === 0) return undefined;
-  const main =
-    runs.size === 0
-      ? layer.frames
-      : parsed.map((frame) =>
-          JSON.stringify(
-            runs.has(frame.topic)
-              ? withBandsFrom(frame, runsOf(frame.topic))
-              : frame,
-          ),
-        );
+  let runs = runsByTopic(layer.runs);
+  let runsVersion = 0;
+  const runsOf = (topic: string): readonly OverlayRun[] =>
+    runs.get(topic) ?? [];
   const topics = [...new Set(parsed.map((frame) => frame.topic))];
   const borrowed = world
     ? borrowedWorld(layer.mode, parsed, topics, world)
@@ -255,17 +297,27 @@ export function buildModeLayer(
         ...topics,
         ...borrowed.map((frame) => (JSON.parse(frame) as LayerFrame).topic),
       ],
-      frames: [...borrowed, ...main],
+      frames: [...borrowed, ...layer.frames],
     },
-    { id: layer.mode, modelled: layer.modelled },
+    {
+      id: layer.mode,
+      modelled: layer.modelled,
+      bands: (topic, validAt, payload) =>
+        bandsAcross(runsOf(topic), validAt, payload),
+      bandsVersion: () => runsVersion,
+    },
   );
+  runSetters.set(built.store, (next) => {
+    runs = runsByTopic(next);
+    runsVersion += 1;
+  });
   return {
     mode: layer.mode as TelemetryOverlay["mode"],
     // Only what the mode itself supplied: a borrowed world Topic is still read from the live game, which keeps it current.
     topics,
     wholeCraft: true,
     ...(world ? { isWorld: world.isWorld } : {}),
-    ...(runs.size > 0 ? { runs: runsOf } : {}),
+    runs: runsOf,
     client: built.client,
     store: built.store,
   };

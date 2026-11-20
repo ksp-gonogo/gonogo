@@ -123,14 +123,18 @@ export async function predict(
     gaps,
   });
 
+  /* The answer is the last prediction handed to `onPartial`, the same object. */
+  let latest = soFar();
   for (let run = 0; run < planned; run++) {
     if (run > 0) await breathe();
     if (options.cancelled?.()) return undefined;
     runs.push(await fly(run, run === 0 ? "full" : "track"));
     options.onProgress?.(runs.length, planned);
-    if (run % RUNS_PER_BATCH === 0) options.onPartial?.(soFar());
+    if (run % RUNS_PER_BATCH !== 0) continue;
+    latest = soFar();
+    options.onPartial?.(latest);
   }
-  return soFar();
+  return latest;
 }
 
 /**

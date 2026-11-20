@@ -7,10 +7,7 @@ export {
   useDesignCentre,
   useDesignFeasibility,
   useDesignGaps,
-  useDesignOverlay,
-  useDesignPrediction,
   useDesignRun,
-  useDesignTimeline,
 } from "./designRun";
 export {
   massDisagreement,

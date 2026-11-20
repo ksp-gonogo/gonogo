@@ -477,6 +477,7 @@ export {
   type ModeId,
   type ModePlayback,
   type ModeRegistry,
+  type ModeRun,
   type ModeSample,
   type ModeSectionProps,
   type ModeSource,
