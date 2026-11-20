@@ -507,6 +507,23 @@ export { SettingsService } from "./settings/SettingsService";
 import { getSetting as readSetting } from "./settings/store";
 
 export {
+  clearPredictionModels,
+  type PredictionCondition,
+  type PredictionEffect,
+  type PredictionEngineRule,
+  type PredictionGap,
+  type PredictionGravity,
+  type PredictionGravityBody,
+  type PredictionModel,
+  type PredictionModelDefinition,
+  type PredictionModelTopics,
+  type PredictionPanel,
+  type PredictionResourceRate,
+  type PredictionUllage,
+  type PredictionWhen,
+  registerPredictionModel,
+} from "./prediction-models";
+export {
   getSetting,
   resetSettingsForTests,
   seedSetting,

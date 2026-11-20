@@ -53,8 +53,8 @@ export function useProcessor<Result, Carried extends boolean>(
 
 /*
  * A processor runs on the overlay's store when the overlay answers any of the
- * Topics it reads, so a derived figure about a design is derived from the
- * design. One that reads only Topics the overlay does not answer (the bodies)
+ * Topics it reads, so a derived figure about a predicted craft is derived from the
+ * prediction. One that reads only Topics the overlay does not answer (the bodies)
  * stays on the live store.
  */
 function overlayAnswers(

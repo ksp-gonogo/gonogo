@@ -1,4 +1,4 @@
-import { designFrames, PerfBudget, predictionInput } from "@ksp-gonogo/core";
+import { PerfBudget, planningFrames, predictionInput } from "@ksp-gonogo/core";
 import {
   type PlanStep,
   type PredictionRun,
@@ -18,8 +18,8 @@ import {
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import scripted from "../../../core/src/design/__fixtures__/editor-scripted-launch.json";
-import twoStage from "../../../core/src/design/__fixtures__/editor-two-stage.json";
+import scripted from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
+import twoStage from "../../../core/src/planning/__fixtures__/editor-two-stage.json";
 import { PeerClientService } from "./PeerClientService";
 import { PeerHostService } from "./PeerHostService";
 import {
@@ -31,6 +31,8 @@ import {
   pieces,
   unpack,
 } from "./packLayer";
+import type { PeerMessage } from "./protocol";
+import type { StationLink } from "./stationLink";
 
 /* The host's budget for everything it sends its stations in one second. */
 const BUDGET = 200_000;
@@ -68,7 +70,7 @@ function orbiter(): Wire {
   return wire;
 }
 
-/** The layer the design source gives the host for a craft's main run, as the message the host sends a station. */
+/** The layer the planning source gives the host for a craft's main run, as the message the host sends a station. */
 async function firstLayer(wire: Wire, steps: PlanStep[]) {
   const craft = wrapTopicPayload<EditorCraft>(
     "editor.craft",
@@ -91,11 +93,11 @@ async function firstLayer(wire: Wire, steps: PlanStep[]) {
   if (!prediction) throw new Error("no prediction");
   const run: PredictionRun = prediction.runs[0];
   const layer: ModeLayer = {
-    mode: "design",
+    mode: "planning",
     entry: 1,
     modelled: true,
     revision: 1,
-    frames: designFrames({ baseUt: 50_000, craft, parts, run, steps }).frames,
+    frames: planningFrames({ baseUt: 50_000, craft, parts, run, steps }).frames,
   };
   const batch: ModeLayer = {
     ...layer,
@@ -125,7 +127,7 @@ describe("a mode's layer packed for a station", () => {
     expect(canPack()).toBe(true);
     const message = {
       type: "mode-layer",
-      layer: { mode: "design", entry: 3, frames: ["a", "é", "{}"] },
+      layer: { mode: "planning", entry: 3, frames: ["a", "é", "{}"] },
       reuse: { frames: false, runs: 2 },
     };
     const packed = await pack(message);
@@ -178,25 +180,26 @@ describe("the host sending a mode's layer to a station", () => {
     let clock = 0;
     const sent: { at: number; bytes: number; kind: string }[] = [];
     host.layerNow = () => clock;
-    const connection = {
+    const connection: StationLink = {
       peer: "station-a",
       open: true,
-      send: (message: { type: string; gz?: Uint8Array }) => {
+      close: () => {},
+      on: () => undefined,
+      send: (message: PeerMessage) => {
         sent.push({
           at: clock,
-          bytes: message.gz
-            ? message.gz.byteLength
-            : JSON.stringify(message).length,
+          bytes:
+            "gz" in message
+              ? message.gz.byteLength
+              : JSON.stringify(message).length,
           kind: message.type,
         });
-        (
-          station as unknown as { handleMessage: (m: unknown) => void }
-        ).handleMessage(message);
+        // biome-ignore lint/complexity/useLiteralKeys: the station's intake is private, and a string key is how a test reaches it
+        station["handleMessage"](message);
       },
     };
-    (host as unknown as { connections: Set<unknown> }).connections.add(
-      connection,
-    );
+    // biome-ignore lint/complexity/useLiteralKeys: the host's connections are private, and a string key is how a test reaches them
+    host["connections"].add(connection);
     /** The most the host sent in any one second of the test. */
     const worstSecond = () =>
       Math.max(
@@ -278,13 +281,15 @@ describe("the host sending a mode's layer to a station", () => {
 
   it("sends a short flight at once when nothing else is going out, and still sends when the host never has room", async () => {
     const { layers } = await firstLayer(JSON.parse(SCRIPTED), [up]);
+    /* The climb alone: the whole flight, with its minutes under the parachute, is over the ceiling. */
+    const short = { ...layers[0], frames: layers[0].frames?.slice(0, 1_500) };
     const quiet = joinedUp();
     quiet.host.layerPause = async (ms) => quiet.advance(ms);
-    quiet.host.setModeLayer(layers[0]);
+    quiet.host.setModeLayer(short);
     await vi.waitFor(() =>
-      expect(getModeLayer()?.frames).toEqual(layers[0].frames),
+      expect(getModeLayer()?.frames).toEqual(short.frames),
     );
-    /* About 134 kB, under the ceiling, so no piece waits. */
+    /* Under the ceiling, so no piece waits. */
     expect(quiet.now()).toBe(0);
     expect(quiet.worstSecond()).toBeLessThan(BUDGET);
 

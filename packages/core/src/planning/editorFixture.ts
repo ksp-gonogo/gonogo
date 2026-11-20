@@ -34,7 +34,7 @@ export function editorWire(
   // Read from the package root, where the test runner stands: a jsdom test has no file address of its own.
   return JSON.parse(
     readFileSync(
-      join(process.cwd(), `src/design/__fixtures__/${fixture}.json`),
+      join(process.cwd(), `src/planning/__fixtures__/${fixture}.json`),
       "utf8",
     ),
   );

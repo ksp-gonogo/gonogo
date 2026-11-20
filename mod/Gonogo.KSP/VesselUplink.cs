@@ -213,6 +213,7 @@ namespace Gonogo.KSP
                 // reasoning as vessel.target/crew above).
                 Channel(VesselViewProvider.DockTopic, SampleKind.Continuous, absenceIsData: true, requires: DockingRequires),
                 Channel(VesselViewProvider.SurfaceTopic, SampleKind.Continuous),
+                Channel(EditorPhysicsViewProvider.FlightModelTopic, SampleKind.Discrete),
                 // vessel.landing: terrain-informed landing data + an
                 // atmosphere-aware descent estimate. Whole-record absence is
                 // meaningful ("not descending toward a solid surface"), so
@@ -436,6 +437,7 @@ namespace Gonogo.KSP
             host.AddCommandHandler<SetEvaLampArgs, CommandResult>(EvaKerbalCommandProvider.SetLampCommand, args => EvaKerbalCommandProvider.HandleSetLamp(_evaKerbalActuator, args));
 
             RegisterPartActions(host);
+            RegisterFlightModel(host);
             RegisterEvaKerbals(host);
         }
 
@@ -661,6 +663,71 @@ namespace Gonogo.KSP
         {
             CareerGates.PartModuleResearched(CareerGates.Modules.DockingNode),
         };
+
+        /// <summary>The vessel and part set the flight model was last read for, or null when none was.</summary>
+        private string? _flightModelKey;
+
+        /// <summary>
+        /// Wires <c>vessel.flightModel</c>: the figures are read on the main thread
+        /// while anyone subscribes, and only when the vessel, its parts or the body
+        /// it is about change, since a read walks every part's modules and drag cubes.
+        /// </summary>
+        private void RegisterFlightModel(IUplinkHost host)
+        {
+            var publisher = host.Publisher(EditorPhysicsViewProvider.FlightModelTopic);
+            (host as IFirstSubscriberHost)?.OnFirstSubscriber(topic =>
+            {
+                if (topic == EditorPhysicsViewProvider.FlightModelTopic)
+                {
+                    _flightModelKey = null;
+                }
+            });
+            host.AddSampledSource(
+                snapshot => CaptureFlightModelOnMain(host, snapshot),
+                captured =>
+                {
+                    if (captured is FlightModelCapture capture)
+                    {
+                        publisher.Publish(EditorPhysicsViewProvider.BuildFlightModelWire(capture.Raw), capture.Ut);
+                    }
+                },
+                EditorPhysicsViewProvider.FlightModelTopic);
+        }
+
+        private object? CaptureFlightModelOnMain(IUplinkHost host, KspSnapshot? snapshot)
+        {
+            var vessel = ActiveVesselScope.Current;
+            var ut = snapshot?.Ut ?? Planetarium.GetUniversalTime();
+            if (vessel == null || vessel.parts == null || vessel.rootPart == null)
+            {
+                if (_flightModelKey == "")
+                {
+                    return null;
+                }
+                _flightModelKey = "";
+                return new FlightModelCapture { Ut = ut, Raw = null };
+            }
+
+            var key = new System.Text.StringBuilder(vessel.id.ToString());
+            key.Append(':').Append(vessel.mainBody != null ? vessel.mainBody.bodyName : "");
+            foreach (var part in vessel.parts)
+            {
+                key.Append(':').Append(part != null ? part.flightID : 0u);
+            }
+            var said = key.ToString();
+            if (said == _flightModelKey)
+            {
+                return null;
+            }
+            _flightModelKey = said;
+            return new FlightModelCapture { Ut = ut, Raw = EditorPhysicsRead.FlightModel(vessel, EditorUplink.AerodynamicsId(host)) };
+        }
+
+        private sealed class FlightModelCapture
+        {
+            public double Ut;
+            public Dictionary<string, object?>? Raw;
+        }
 
         private static ChannelDeclaration Channel(
             string topic, SampleKind kind, bool absenceIsData = false, bool recordable = true, CommandRequirement[]? requires = null) => new ChannelDeclaration

@@ -15,7 +15,7 @@ import { LandingStatusComponent } from "./index";
 
 /** A craft in the vehicle editor with nothing predicted yet reports its mass and no thrust it has to give. */
 
-describe("LandingStatus over a design's craft", () => {
+describe("LandingStatus over a craft in planning mode", () => {
   let stream: ReturnType<typeof setupStreamFixture>;
   let restoreResizeObserver: () => void;
 
@@ -33,14 +33,19 @@ describe("LandingStatus over a design's craft", () => {
   it("draws for a craft whose propulsion gives no thrust figure, and does not call it a burn", async () => {
     render(
       <stream.Provider>
-        <DashboardItemContext.Provider value={{ instanceId: "land-design" }}>
+        <DashboardItemContext.Provider value={{ instanceId: "land-planning" }}>
           <WidgetContributions Widget={LandingStatusComponent}>
-            <LandingStatusComponent config={{}} id="land-design" w={8} h={12} />
+            <LandingStatusComponent
+              config={{}}
+              id="land-planning"
+              w={8}
+              h={12}
+            />
           </WidgetContributions>
         </DashboardItemContext.Provider>
       </stream.Provider>,
     );
-    /* The frames design mode publishes for the craft on the pad, before any flight is predicted. */
+    /* The frames planning mode publishes for the craft on the pad, before any flight is predicted. */
     await act(async () => {
       stream.emit("trackingStation.bodies", {
         bodies: [

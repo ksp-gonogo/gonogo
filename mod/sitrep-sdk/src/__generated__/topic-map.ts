@@ -109,6 +109,7 @@ import type {
   VesselControl,
   VesselCrew,
   VesselFlight,
+  VesselFlightModel,
   VesselIdentity,
   VesselInventory,
   VesselLanding,
@@ -302,6 +303,8 @@ export interface GeneratedTopicPayloadMap {
   "vessel.dock": DockAlignment;
   /** Quantities the game measures, either because they cannot be derived from orbital elements (terrain height, aerodynamic state) or because they are the measured value to check a prediction against (speeds). */
   "vessel.flight": VesselFlight;
+  /** What a flight model needs of the active vessel that is not already on `vessel.parts`: each part's figures, in the shape `editor.physics` gives them for the craft in the vehicle editor, and the air of the body the vessel is about. */
+  "vessel.flightModel": VesselFlightModel;
   /** The windows that a part's menu has opened on the game's screen, each read as a tree of controls. */
   "vessel.gameWindows": GameWindows;
   /** Who the active vessel is, what kind of craft it is, and where it is. */
@@ -428,6 +431,7 @@ export const GENERATED_TOPIC_IDS = [
   "vessel.crew",
   "vessel.dock",
   "vessel.flight",
+  "vessel.flightModel",
   "vessel.gameWindows",
   "vessel.identity",
   "vessel.inventory",

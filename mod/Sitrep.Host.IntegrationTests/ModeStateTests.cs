@@ -89,7 +89,7 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         [Fact]
-        public async Task DesignIsOnInTheVehicleEditorAndOffInFlight_ForEveryScreenReadingModeState()
+        public async Task PlanningIsOnInTheVehicleEditorAndOffInFlight_ForEveryScreenReadingModeState()
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
             engine.Start();
@@ -101,7 +101,7 @@ namespace Sitrep.Host.IntegrationTests
                 await SubscribeAsync(screen, ChannelEngine.ModeStateTopic, Timeout);
                 engine.TickAndWait(1.0, null, Timeout);
 
-                var inTheEditor = await StateWhereAsync(screen, "design on in the editor", "\"mode\":\"design\"");
+                var inTheEditor = await StateWhereAsync(screen, "planning on in the editor", "\"mode\":\"planning\"");
                 Assert.Contains("\"answers\":\"craft\",\"modelled\":true", inTheEditor);
 
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");

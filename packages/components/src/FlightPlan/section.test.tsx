@@ -1,4 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
+import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   act,
   fireEvent,
@@ -9,7 +10,7 @@ import {
 } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { emitAt, KERBIN } from "../test/bodyEmits";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { FlightPlanComponent } from "./index";
@@ -250,7 +251,7 @@ describe("FlightPlanSection after a launch from the editor", () => {
 });
 
 /*
- * The whole path an operator takes: apply a plan in the VAB's design pane, launch,
+ * The whole path an operator takes: apply a plan in the VAB's planning pane, launch,
  * and find it on the Flight Plan tile in flight, where the pane is gone.
  */
 describe("a plan applied in the VAB, after launch", () => {
@@ -337,6 +338,77 @@ describe("a plan applied in the VAB, after launch", () => {
     renderTile(flight);
     act(() => launched(flight, "old-1", 5, LAUNCH_UT - 3_600));
     await waitFor(() => expect(visibleText()).toContain("No plan applied"));
+    await act(async () => {});
+  });
+});
+
+describe("the plan's verdict in the vehicle editor, part-way through a predicted flight", () => {
+  it("is one verdict in the pane and on the tile, from the craft's Δv on the pad", async () => {
+    savePlan(plan);
+    applyPlan("editor", plan.id);
+    const game = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
+    const predicted = setupStreamFixture({
+      pinnedUt: 300,
+      suspendFrames: true,
+    });
+    const reported = vi.fn();
+    render(
+      <game.Provider>
+        <predicted.Provider>
+          <span />
+        </predicted.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel", "dv"],
+            client: predicted.client,
+            store: predicted.store,
+          }}
+        >
+          <ModalProvider>
+            <FlightPlanSection reportStatus={reported} />
+          </ModalProvider>
+          <DashboardItemContext.Provider value={{ instanceId: "plan-tile" }}>
+            <FlightPlanComponent config={{}} id="plan-tile" h={12} />
+          </DashboardItemContext.Provider>
+        </TelemetryOverlayProvider>
+      </game.Provider>,
+    );
+    const dv = (total: number, validAt: number) =>
+      predicted.emit(
+        "dv.summary",
+        {
+          stageCount: 3,
+          totalDvVac: total,
+          totalDvAsl: total,
+          totalDvActual: total,
+        },
+        { validAt, deliveredAt: validAt * 1000 },
+      );
+    act(() => {
+      game.emit("spaceCenter.scene", { scene: "Editor" });
+      emitAt(game, KERBIN);
+      emitAt(predicted, KERBIN);
+      // 5030 m/s on the pad, and 832 m/s left 300 s into the predicted flight.
+      dv(5_030, 0);
+      dv(832, 300);
+    });
+    /*
+     * The plan needs 5150 m/s and the craft starts with 5030 m/s, so it fails
+     * at the landing, by 120 m/s. Weighed against the 832 m/s left at the
+     * moment on screen it would fail at step 2.
+     */
+    await waitFor(() =>
+      expect(reported).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          label: "Exp. fail at step 4",
+          detail: "margin -120 m/s on the pad",
+        }),
+      ),
+    );
+    // The pane's verdict goes to its heading through `reportStatus`, so the one on screen is the tile's.
+    expect(await screen.findByText("Exp. fail at step 4")).toBeInTheDocument();
+    expect(visibleText()).not.toContain("Exp. fail at step 2");
     await act(async () => {});
   });
 });

@@ -12,7 +12,7 @@ import type { Tone } from "./tone";
 /**
  * Every mode the dashboard can be in, by id. A mode is what the dashboard
  * shows: `live` is the game as it is now, and the mode the dashboard is in
- * when no other is on; `design` is the craft in the vehicle editor; `replay` is a recorded
+ * when no other is on; `planning` is the craft in the vehicle editor; `replay` is a recorded
  * flight played back. Useful for naming the mode a section belongs to and the
  * mode a source answers.
  *
@@ -33,7 +33,7 @@ export interface ModeRegistry {
   /** The game as it is now. On whenever no other mode is. */
   live: true;
   /** The craft in the vehicle editor and its predicted flight. */
-  design: true;
+  planning: true;
   /** A recorded flight, played back. */
   replay: true;
 }
@@ -107,7 +107,7 @@ export interface ModeTimeline {
 export interface ModeDefinition {
   /** The mode's id, declared in {@link ModeRegistry}. */
   id: ModeId;
-  /** The mode's name, such as "Design". */
+  /** The mode's name, such as "Planning". */
   name: string;
   /**
    * A hook that answers whether the mode is on now. When several are on, the
@@ -126,13 +126,13 @@ export interface ModeDefinition {
    * Timeline only while there is a timeline.
    */
   noTimeline?: string;
-  /** Lower wins when several modes are on. Core's design is 10, replay 20 and live 1000; an Uplink's default to 50. */
+  /** Lower wins when several modes are on. Core's planning is 10, replay 20 and live 1000; an Uplink's default to 50. */
   order?: number;
   /**
    * The colour the app draws the mode in, as a tone the theme gives a colour
    * to: the line round the mode's pane, the Timeline and the controls that
    * start the mode. Absent draws the mode in `info`. Core's live and replay
-   * are `go` and its design is `info`.
+   * are `go` and its planning is `info`.
    */
   tone?: Tone;
 }
@@ -218,11 +218,11 @@ declare module "./types" {
      */
     "mode-sections.live": ModeSectionProps;
     /**
-     * Content for the operator in design mode, while a craft is in the
+     * Content for the operator in planning mode, while a craft is in the
      * vehicle editor. The augment's `label` names the section. Passes
      * {@link ModeSectionProps}.
      */
-    "mode-sections.design": ModeSectionProps;
+    "mode-sections.planning": ModeSectionProps;
     /**
      * Content for the operator in replay mode, while a recorded flight plays
      * back. The augment's `label` names the section. Passes
@@ -256,7 +256,7 @@ function state(): ModeState {
  * Declares a mode, with its name, when it is on and its timeline. Useful for
  * an Uplink whose mod shows the dashboard something other than the live game,
  * such as a simulation. Call it once, when the module loads. Registering an
- * id again replaces the earlier mode. Core registers `live`, `design` and `replay`.
+ * id again replaces the earlier mode. Core registers `live`, `planning` and `replay`.
  *
  * @category Modes
  */

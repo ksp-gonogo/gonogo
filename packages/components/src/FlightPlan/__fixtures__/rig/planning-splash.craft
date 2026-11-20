@@ -1,6 +1,6 @@
 ship = Splashdown Splash
 version = 1.12.5
-description = Design mode video: launches due south under boot/splash.ks
+description = Planning mode video: launches due south under boot/splash.ks
 type = VAB
 size = 1.25,4.3,1.25
 steamPublishedFileId = 0

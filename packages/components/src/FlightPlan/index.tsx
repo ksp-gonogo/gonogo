@@ -20,10 +20,10 @@ import {
 } from "./format";
 import type { FlightPlan } from "./plan";
 import { useFlightPlan } from "./planStore";
-import { type ScoredPlan, scorePlan } from "./scoring";
+import type { ScoredPlan } from "./scoring";
 import { useCraftPlanId } from "./section";
 import { StepCard } from "./steps";
-import { usePlanLive } from "./usePlanLive";
+import { usePlanScore } from "./usePlanScore";
 
 interface FlightPlanConfig {
   /** The saved plan this tile follows. Without one, the tile follows the plan applied to the craft. */
@@ -39,8 +39,8 @@ function FlightPlanComponent({
 }: Readonly<ComponentProps<FlightPlanConfig>>) {
   const applied = useCraftPlanId();
   const plan = useFlightPlan(config?.planId ?? applied);
-  const { live, progress } = usePlanLive(plan);
-  if (!plan) {
+  const { live, scored } = usePlanScore(plan, plan?.id === applied);
+  if (!plan || !scored) {
     return (
       <Panel
         panelTitle="FLIGHT PLAN"
@@ -52,7 +52,6 @@ function FlightPlanComponent({
       />
     );
   }
-  const scored = scorePlan(plan, live, progress);
   const badge = planBadge(scored.state);
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
   return (

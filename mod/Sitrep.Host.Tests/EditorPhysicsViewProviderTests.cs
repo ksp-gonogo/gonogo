@@ -146,6 +146,32 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void FlightModelWireCarriesExactlyTheContractKeys_NamedForTheVessel()
+        {
+            var wire = EditorPhysicsViewProvider.BuildFlightModelWire(new Dictionary<string, object?>
+            {
+                ["vesselId"] = "abc",
+                ["rootPartId"] = "11",
+                ["aerodynamics"] = "stock",
+                ["parts"] = new List<object?> { FullPart() },
+                ["bodyName"] = "Kerbin",
+                ["atmosphere"] = Launch()["atmosphere"],
+            })!;
+
+            AssertKeys(typeof(VesselFlightModel), wire);
+            AssertKeys(typeof(EditorPartPhysics), Dict(Assert.Single((List<object?>)wire["parts"]!)));
+            AssertKeys(typeof(EditorAtmosphere), Dict(wire["atmosphere"]));
+            Assert.Equal("vessel:abc", Dict(wire["meta"])["source"]);
+        }
+
+        [Fact]
+        public void NoVesselIsNoFlightModel()
+        {
+            Assert.Null(EditorPhysicsViewProvider.BuildFlightModelWire(null));
+            Assert.Null(EditorPhysicsViewProvider.BuildFlightModelWire(new Dictionary<string, object?> { ["rootPartId"] = "11" }));
+        }
+
+        [Fact]
         public void NothingOpenIsNoPayload()
         {
             Assert.Null(EditorPhysicsViewProvider.BuildPhysicsWire(null));

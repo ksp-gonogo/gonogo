@@ -16,8 +16,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { pageCounter } from "../analytics/pageCounts";
-import { DesignPredictionFeeder } from "./DesignPredictionFeeder";
 import { KspCalendarObserver } from "./KspCalendarObserver";
+import { PlanningPredictionFeeder } from "./PlanningPredictionFeeder";
 import { StreamSummaryLog } from "./StreamSummaryLog";
 import {
   getChosenSitrepVantage,
@@ -361,7 +361,7 @@ export function SitrepTelemetryProvider({
           so the calendar is adopted before anything formats a duration with
           it. Renders nothing. */}
       <KspCalendarObserver />
-      <DesignPredictionFeeder />
+      <PlanningPredictionFeeder />
       <StreamSummaryLog />
       <VantageRestore refused={vantageRefused} onRetry={clearVantageRefused} />
       <VantageRefusedContext.Provider value={vantageRefused}>

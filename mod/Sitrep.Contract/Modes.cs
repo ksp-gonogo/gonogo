@@ -12,7 +12,8 @@ namespace Sitrep.Contract;
 /// <c>mode.declare</c>.
 ///
 /// <para><see cref="Activation"/> is one of <c>"always"</c> (on in every
-/// scene), <c>"scene"</c> (on while the game is in one of <see cref="Scenes"/>)
+/// scene), <c>"scene"</c> (on while the game is in one of <see cref="Scenes"/>,
+/// and entered by an operator in one of <see cref="EnterScenes"/>)
 /// and <c>"entered"</c> (on from <c>mode.enter</c> until <c>mode.exit</c>, and
 /// only while the game is in one of <see cref="Scenes"/> when any are named).
 /// When several modes are on, the one with the lowest <see cref="Order"/> is
@@ -26,8 +27,12 @@ namespace Sitrep.Contract;
 /// A mode answers for the whole craft or for none of it: while a mode that
 /// answers <c>"craft"</c> is on and has supplied anything, a screen reads every
 /// Topic about the game from the mode, and a Topic the mode has no value for
-/// is not known. Only the dashboard's own Topics (<c>mode.</c>, <c>system.</c>,
-/// <c>host.</c> and <c>settings.</c>) stay the live game's.</para>
+/// is not known. Two kinds of Topic stay the live game's: the dashboard's own
+/// (<c>mode.</c>, <c>system.</c>, <c>host.</c> and <c>settings.</c>), and those
+/// about the world rather than a craft, which are the Topics declared live,
+/// with no signal delay, or held at the home command centre. A mode that holds
+/// a value of such a Topic, as a recording holds the scene its flight was in,
+/// supplies it in place of the live game's.</para>
 ///
 /// <para>A mode that answers nothing and has no timeline leaves the dashboard
 /// showing the live game. The mode <c>live</c> is that mode, always on at
@@ -64,6 +69,15 @@ public class ModeDeclaration
 
     /// <summary>KSP scene names, such as <c>"FLIGHT"</c> or <c>"EDITOR"</c>. Required for <c>"scene"</c>; for <c>"entered"</c> it limits where the mode can be entered and stays on.</summary>
     public List<string> Scenes { get; set; } = new();
+
+    /// <summary>
+    /// KSP scene names an operator can also enter a <c>"scene"</c> mode in with
+    /// <c>mode.enter</c>, beyond the <see cref="Scenes"/> it is on in by
+    /// itself. Entered there, it stays on until <c>mode.exit</c> or until the
+    /// scene or the active craft changes. Null or empty: the mode is never
+    /// entered. Not read for any other activation.
+    /// </summary>
+    public List<string>? EnterScenes { get; set; }
 
     /// <summary>What the mode answers for: <c>"craft"</c> or <c>"nothing"</c>. Empty reads as <c>"nothing"</c>.</summary>
     [SitrepUnit(Units.Id)]
@@ -243,6 +257,10 @@ public class ModeStateModel
     /// <summary>A number that rises each time the mode that is on changes, so a source can tell a mode entered again from one that stayed on.</summary>
     [SitrepUnit(Units.Count)]
     public int Entry { get; set; }
+
+    /// <summary>True while the mode is on because an operator entered it with <c>mode.enter</c>, so <c>mode.exit</c> ends it. False or null for a mode on by itself.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Entered { get; set; }
 }
 
 /// <summary>

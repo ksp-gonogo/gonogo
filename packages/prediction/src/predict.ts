@@ -1,5 +1,7 @@
 import { stockAero } from "./aero/stock";
-import { drawRuns, ERROR_SOURCES, seedOf } from "./errorSources";
+import { gravityOf } from "./conic";
+import { drawRuns, ERROR_SOURCES, seedOf, ULLAGE_SOURCE } from "./errorSources";
+import { modelGaps, modelsInForce } from "./models";
 import { planPilot } from "./pilot/planPilot";
 import type { AeroModel, Pilot } from "./providers";
 import { simulate } from "./simulate";
@@ -42,16 +44,27 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const models = [stockAero, ...(options.aeroModels ?? [])];
   const aero =
     models.find((m) => m.id === input.craft.aerodynamics) ?? stockAero;
-  const pilot = options.pilot ?? planPilot(input.body);
+  const pilot =
+    options.pilot ?? planPilot(input.body, input.system, gravityOf(input));
   const sources = ERROR_SOURCES.filter(
     (s) => s.applies === "every-run" || pilot.flownByHand,
   );
-  const drawn = drawRuns(
-    sources,
-    seedOf(JSON.stringify(input)),
-    options.batches ?? BATCHES,
-    RUNS_PER_BATCH,
+  const settling = modelsInForce(input.models ?? []).some((m) =>
+    (m.engines ?? []).some((e) => e.ullage),
   );
+  const seed = seedOf(JSON.stringify(input));
+  const batches = options.batches ?? BATCHES;
+  const drawn = drawRuns(sources, seed, batches, RUNS_PER_BATCH);
+  /* Drawn from a sequence of its own, so the other sources draw the same values with it as without it. */
+  if (settling) {
+    const ullage = drawRuns(
+      [ULLAGE_SOURCE],
+      seedOf(`${seed}:ullage`),
+      batches,
+      RUNS_PER_BATCH,
+    );
+    for (const [i, d] of ullage.entries()) Object.assign(drawn[i], d);
+  }
   /* Run 0 is the main run, with nothing drawn. Run n after it flies the draws at n - 1. */
   const fly = async (
     run: number,
@@ -64,6 +77,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       pilot,
       record,
       conditions: { aero: draws.aero },
+      ullage: draws.ullage,
       hand: pilot.flownByHand
         ? {
             pitchError: draw(draws, "pitch"),
@@ -121,6 +135,7 @@ export async function predict(
     pilot: pilot.id,
     feasibility: feasibilityOf(input, runs),
     gaps,
+    modelGaps: modelGaps(input.models ?? []),
   });
 
   /* The answer is the last prediction handed to `onPartial`, the same object. */

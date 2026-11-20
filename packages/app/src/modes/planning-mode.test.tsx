@@ -1,11 +1,11 @@
 import {
   getModes,
-  resetDesignRun,
-  setDesignCentre,
-  setDesignPlan,
+  resetPlanningRun,
+  setPlanningCentre,
+  setPlanningSteps,
   setPredictionClient,
-  useDesignCentre,
-  useDesignFeasibility,
+  usePlanningCentre,
+  usePlanningFeasibility,
 } from "@ksp-gonogo/core";
 import {
   flyRun,
@@ -33,8 +33,8 @@ import {
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
-import editor from "../../../core/src/design/__fixtures__/editor-scripted-launch.json";
-import { useDesignCentreOnLandings } from "../telemetry/useDesignCentreOnLandings";
+import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
+import { usePlanningCentreOnLandings } from "../telemetry/usePlanningCentreOnLandings";
 import { ModeHost } from "./ModeHost";
 import { ModeLayerProvider } from "./ModeLayerProvider";
 
@@ -70,10 +70,10 @@ function inThread(
   };
 }
 
-/** The dashboard's mode as the mod states it with the vehicle editor open: design, which answers for the craft with a model's values. */
-const design = (timeline: unknown) => ({
-  mode: "design",
-  name: "Design",
+/** The dashboard's mode as the mod states it with the vehicle editor open: planning, which answers for the craft with a model's values. */
+const planning = (timeline: unknown) => ({
+  mode: "planning",
+  name: "Planning",
   answers: "craft",
   modelled: true,
   inputs: [],
@@ -89,18 +89,31 @@ interface Range {
   marks: { ut: number; label: string }[];
 }
 
-/** What a tile sees of the craft, the Timeline, and core's design mode. */
+/** Whether a command's arguments are a Timeline range: both ends as numbers, and a list of marks. */
+function isRange(args: unknown): args is Range {
+  if (typeof args !== "object" || args === null) return false;
+  return (
+    "startUt" in args &&
+    typeof args.startUt === "number" &&
+    "endUt" in args &&
+    typeof args.endUt === "number" &&
+    "marks" in args &&
+    Array.isArray(args.marks)
+  );
+}
+
+/** What a tile sees of the craft, the Timeline, and core's planning mode. */
 function Tile() {
   const reading = useTelemetry("vessel.flight");
   const flight = stillTrue(reading, undefined);
   const craft = stillTrue(useTelemetry("vessel.identity"), undefined);
   const on = getModes()
-    .find((m) => m.id === "design")
+    .find((m) => m.id === "planning")
     ?.useActive();
-  const feasibility = useDesignFeasibility();
+  const feasibility = usePlanningFeasibility();
   return (
     <>
-      <output aria-label="design">{on ? "on" : "off"}</output>
+      <output aria-label="planning">{on ? "on" : "off"}</output>
       <output aria-label="craft">{craft?.name ?? "not known"}</output>
       <output aria-label="altitude">
         {flight ? Math.round(Number(flight.altitudeAsl)) : "none"}
@@ -108,7 +121,7 @@ function Tile() {
       <output aria-label="from">
         {"from" in reading ? (reading.from?.mode ?? "live") : "live"}
       </output>
-      <output aria-label="centre">{useDesignCentre()}</output>
+      <output aria-label="centre">{usePlanningCentre()}</output>
       <output aria-label="steps">
         {[...(feasibility?.values() ?? [])]
           .map((f) => `${f.stepId}:${f.met}/${f.of}`)
@@ -138,21 +151,21 @@ function ModeProbe() {
   return <output aria-label="mode">{useModeState()?.mode ?? "none"}</output>;
 }
 
-// Before, not after: the layer, the screen's place and the design's state are the page's, and clearing them under a tree still mounted re-renders it outside the test.
+// Before, not after: the layer, the screen's place and the planning state are the page's, and clearing them under a tree still mounted re-renders it outside the test.
 beforeEach(() => {
   setModeLayer(undefined);
   resetModeViewForTests();
-  resetDesignRun();
+  resetPlanningRun();
 });
 
-describe("design mode in the vehicle editor", () => {
+describe("planning mode in the vehicle editor", () => {
   it("is on with the editor open, predicts the craft, and shows a tile the predicted flight at the moment the Timeline is moved to", async () => {
     const fixture = setupStreamFixture({ pinnedUt: PAD_UT + 60 });
     const sent: (ModeLayer | null)[] = [];
     const relay = { setModeLayer: (l: ModeLayer | null) => sent.push(l) };
     const client = inThread();
     setPredictionClient(client);
-    setDesignPlan([
+    setPlanningSteps([
       {
         id: "up",
         kind: "launch",
@@ -175,17 +188,18 @@ describe("design mode in the vehicle editor", () => {
     const ranges = () =>
       fixture.transport.sentCommands
         .filter((c) => c.command === "mode.timeline.setRange")
-        .map((c) => c.args as unknown as Range);
+        .map((c) => c.args)
+        .filter(isRange);
 
-    /* The game enters the vehicle editor, and the mod puts the dashboard in design. */
+    /* The game enters the vehicle editor, and the mod puts the dashboard in planning. */
     await act(async () => {
       say("spaceCenter.scene", { scene: "Editor" });
-      say("mode.state", design(null));
+      say("mode.state", planning(null));
     });
     await waitFor(() =>
-      expect(screen.getByLabelText("design").textContent).toBe("on"),
+      expect(screen.getByLabelText("planning").textContent).toBe("on"),
     );
-    /* The mod gives a new subscriber the editor's current craft at once, which is after the design source has started. */
+    /* The mod gives a new subscriber the editor's current craft at once, which is after the planning source has started. */
     await act(async () => {
       say("trackingStation.bodies", {
         bodies: [
@@ -220,6 +234,7 @@ describe("design mode in the vehicle editor", () => {
       "Stage 1",
       "Step 1",
       "Engines cut at the end of the plan",
+      "Stage 0",
     ]);
     /* Each batch of runs is sent to the stations, and the range is told once. */
     expect(sent.at(-1)?.runs).toHaveLength(8);
@@ -238,7 +253,7 @@ describe("design mode in the vehicle editor", () => {
       marks: range?.marks,
       launchUt: range?.launchUt,
     });
-    act(() => say("mode.state", design(timeline(range?.startUt ?? 0))));
+    act(() => say("mode.state", planning(timeline(range?.startUt ?? 0))));
     await waitFor(() =>
       expect(screen.getByLabelText("at").textContent).toBe(
         String(Math.round(range?.startUt ?? 0)),
@@ -249,11 +264,11 @@ describe("design mode in the vehicle editor", () => {
         "Splashdown Splash",
       ),
     );
-    /* On the pad, from the design and not the live game. */
+    /* On the pad, from the prediction and not the live game. */
     expect(Number(screen.getByLabelText("altitude").textContent)).toBeLessThan(
       200,
     );
-    expect(screen.getByLabelText("from").textContent).toBe("design");
+    expect(screen.getByLabelText("from").textContent).toBe("planning");
 
     /* A seek on the Timeline moves the tile to the predicted flight twelve seconds in, and asks the mod to move everyone. */
     act(() => screen.getByText("seek").click());
@@ -266,14 +281,14 @@ describe("design mode in the vehicle editor", () => {
     await waitFor(() =>
       expect(fixture.transport.sentCommands.at(-1)).toMatchObject({
         command: "mode.timeline.seek",
-        args: { mode: "design", ut: PAD_UT + 15 },
+        args: { mode: "planning", ut: PAD_UT + 15 },
       }),
     );
 
     /* The tiles move onto another run when the host picks one, and the screen keeps its place on the Timeline. */
     const before = Number(screen.getByLabelText("altitude").textContent);
     await act(async () => {
-      setDesignCentre(5);
+      setPlanningCentre(5);
       await client.full(5);
     });
     expect(screen.getByLabelText("centre").textContent).toBe("5");
@@ -295,7 +310,7 @@ describe("design mode in the vehicle editor", () => {
     const relay = { setModeLayer: (l: ModeLayer | null) => sent.push(l) };
     const client = inThread();
     setPredictionClient(client);
-    setDesignPlan([
+    setPlanningSteps([
       {
         id: "up",
         kind: "launch",
@@ -304,7 +319,7 @@ describe("design mode in the vehicle editor", () => {
       },
     ]);
     function Chooser() {
-      useDesignCentreOnLandings();
+      usePlanningCentreOnLandings();
       return null;
     }
     render(
@@ -321,10 +336,10 @@ describe("design mode in the vehicle editor", () => {
       fixture.emit(topic, payload, { validAt: tick++ });
     await act(async () => {
       say("spaceCenter.scene", { scene: "Editor" });
-      say("mode.state", design(null));
+      say("mode.state", planning(null));
     });
     await waitFor(() =>
-      expect(screen.getByLabelText("design").textContent).toBe("on"),
+      expect(screen.getByLabelText("planning").textContent).toBe("on"),
     );
     await act(async () => {
       say("trackingStation.bodies", {
@@ -370,10 +385,10 @@ describe("design mode in the vehicle editor", () => {
         if (l) layers.push(l);
       },
     };
-    const batches = Number(process.env.DESIGN_BATCHES ?? 3);
+    const batches = Number(process.env.PLANNING_BATCHES ?? 3);
     const client = inThread(batches);
     setPredictionClient(client);
-    setDesignPlan([
+    setPlanningSteps([
       {
         id: "up",
         kind: "launch",
@@ -390,11 +405,12 @@ describe("design mode in the vehicle editor", () => {
     let tick = PAD_UT;
     const say = (topic: string, payload: unknown) =>
       fixture.emit(topic, payload, { validAt: tick++ });
-    await act(async () => say("mode.state", design(null)));
+    await act(async () => say("mode.state", planning(null)));
     await waitFor(() =>
-      expect(screen.getByLabelText("mode").textContent).toBe("design"),
+      expect(screen.getByLabelText("mode").textContent).toBe("planning"),
     );
     await act(async () => {
+      say("spaceCenter.scene", { scene: "Editor" });
       say("trackingStation.bodies", {
         bodies: [
           {
@@ -425,7 +441,7 @@ describe("design mode in the vehicle editor", () => {
     const parts = flights.map((l, i) =>
       bytes({ type: "mode-layer", ...layerDelta(flights[i - 1], l) }),
     );
-    if (process.env.DESIGN_BATCHES)
+    if (process.env.PLANNING_BATCHES)
       console.info("LAYER BYTES whole", whole, "as sent now", parts);
     /* The main run goes whole, once. Every batch after it is its own eight runs. */
     expect(parts[0]).toBe(whole[0]);

@@ -1,7 +1,7 @@
 import { isWorldTopic, readDeclaredDelayRoles } from "@ksp-gonogo/sitrep-sdk";
 import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
-import splash from "../../components/src/FlightPlan/__fixtures__/rig/design-splash-flight.replay.json";
+import splash from "../../components/src/FlightPlan/__fixtures__/rig/planning-splash-flight.replay.json";
 import {
   buildModeLayer,
   type ModeLayer,
@@ -43,6 +43,8 @@ describe("which Topics are the world's", () => {
     // Addressed to a command centre: the craft's link as that centre had it.
     expect(isWorldTopic("comms.delay")).toBe(false);
     expect(isWorldTopic("commandCentre.roster")).toBe(false);
+    // Each entry is a craft with its contact, crew and link as this centre last had them, so a recording or a prediction must not show today's.
+    expect(isWorldTopic("trackingStation.catalog")).toBe(false);
     // Read with no delay, but it names the craft: never the world's.
     expect(isWorldTopic("ksp.activeVessel")).toBe(false);
   });

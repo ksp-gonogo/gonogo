@@ -35,6 +35,15 @@ namespace Sitrep.Host.Modes
             {
                 scenes.Add(scene);
             }
+            List<object?>? enterScenes = null;
+            if (declaration.EnterScenes != null)
+            {
+                enterScenes = new List<object?>();
+                foreach (var scene in declaration.EnterScenes)
+                {
+                    enterScenes.Add(scene);
+                }
+            }
             return new Dictionary<string, object?>
             {
                 ["id"] = declaration.Id,
@@ -42,6 +51,7 @@ namespace Sitrep.Host.Modes
                 ["order"] = declaration.Order,
                 ["activation"] = declaration.Activation,
                 ["scenes"] = scenes,
+                ["enterScenes"] = enterScenes,
                 ["answers"] = declaration.Answers,
                 ["modelled"] = declaration.Modelled,
                 ["timeline"] = declaration.Timeline,
@@ -65,6 +75,7 @@ namespace Sitrep.Host.Modes
                 ["timeline"] = state.Timeline == null ? null : BuildModeTimelineState(state.Timeline),
                 ["noTimeline"] = state.NoTimeline,
                 ["entry"] = state.Entry,
+                ["entered"] = state.Entered,
             };
         }
 

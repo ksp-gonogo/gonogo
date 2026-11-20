@@ -41023,12 +41023,12 @@
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
-        "key": "sitrep-sdk . SlotRegistry#\"mode-sections.design\"",
-        "note": "New augment slot: an Uplink adds a section to design mode as an augment"
-      },
-      {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.live\"",
         "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
+      },
+      {
+        "key": "sitrep-sdk . SlotRegistry#\"mode-sections.planning\"",
+        "note": "New augment slot: an Uplink adds a section to planning mode as an augment"
       },
       {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.replay\"",
@@ -41055,12 +41055,12 @@
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
-        "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.design\"",
-        "note": "New augment slot: an Uplink adds a section to design mode as an augment"
-      },
-      {
         "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.live\"",
         "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.planning\"",
+        "note": "New augment slot: an Uplink adds a section to planning mode as an augment"
       },
       {
         "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.replay\"",
@@ -41271,12 +41271,12 @@
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
-        "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.design\"",
-        "note": "New augment slot: an Uplink adds a section to design mode as an augment"
-      },
-      {
         "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.live\"",
         "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.planning\"",
+        "note": "New augment slot: an Uplink adds a section to planning mode as an augment"
       },
       {
         "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.replay\"",
@@ -41299,12 +41299,12 @@
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
       {
-        "key": "ui-kit . SlotRegistry#\"mode-sections.design\"",
-        "note": "New augment slot: an Uplink adds a section to design mode as an augment"
-      },
-      {
         "key": "ui-kit . SlotRegistry#\"mode-sections.live\"",
         "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
+      },
+      {
+        "key": "ui-kit . SlotRegistry#\"mode-sections.planning\"",
+        "note": "New augment slot: an Uplink adds a section to planning mode as an augment"
       },
       {
         "key": "ui-kit . SlotRegistry#\"mode-sections.replay\"",
@@ -41385,12 +41385,12 @@
         "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
-        "key": "sitrep-sdk . ModeRegistry#design",
-        "note": "The modes the dashboard can be in, declared by declaration merging"
-      },
-      {
         "key": "sitrep-sdk . ModeRegistry#live",
         "note": "Renamed from default: the mode that shows the live game"
+      },
+      {
+        "key": "sitrep-sdk . ModeRegistry#planning",
+        "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
         "key": "sitrep-sdk . ModeRegistry#replay",
@@ -41585,6 +41585,226 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk . PredictionCondition",
+        "note": "New: a resource level below which effects hold, with Timeline marks"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#atOrBelow",
+        "note": "Units at or below which the condition holds"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#controlKeptBy?",
+        "note": "Parts that keep the craft under control while the condition holds"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#effects",
+        "note": "What the craft cannot do while it holds"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#id",
+        "note": "Unique within the model"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#mark?",
+        "note": "The Timeline mark where it begins, such as Out of power; absent marks nothing"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#resource",
+        "note": "The resource the condition watches"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#restoredMark?",
+        "note": "The Timeline mark where it ends"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#supplyBelow?",
+        "note": "The share of what is drawn the craft must make for the condition not to hold once the resource is gone"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEffect",
+        "note": "New: no-control, no-steering, no-sas, no-staging, no-relight, no-kos and no-transmit"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEngineRule",
+        "note": "New: when an engine can light: ignitions, ground-only and ullage"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEngineRule#groundOnly?",
+        "note": "True for an engine that lights only on the ground"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEngineRule#ignitions?",
+        "note": "How many times the engine can light; absent is no limit"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEngineRule#partId",
+        "note": "The engine part, by its editor.parts id"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEngineRule#ullage?",
+        "note": "How its propellant settles, for a relight that can fail"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGap",
+        "note": "New: something a model leaves out, with the words shown"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGap#id",
+        "note": "Unique within the model"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGap#label",
+        "note": "The words shown for the gap"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGravity",
+        "note": "New: the bodies whose pull a predicted coast feels, each a point mass, for an n-body physics mod"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGravity#bodies",
+        "note": "The bodies that pull, each with its gravitational parameter"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGravity#kind",
+        "note": "Always n-body for now"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGravityBody",
+        "note": "New: one body of an n-body gravity: its name, gravitational parameter and, when known, its state"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGravityBody#mu",
+        "note": "The gravitational parameter, in m³/s²"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGravityBody#name",
+        "note": "The body's name, as trackingStation.bodies gives it"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGravityBody#state?",
+        "note": "Where the body is at a game time, from the star; absent places it from its orbit"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel",
+        "note": "New: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#conditions?",
+        "note": "States that take something away from the craft, with Timeline marks"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#engines?",
+        "note": "Ignition, ground-only and ullage limits per engine"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#gaps?",
+        "note": "What the model leaves out, listed beside the prediction's own gaps"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#gravity?",
+        "note": "How the craft is pulled once it coasts clear of the air; absent leaves the flight on patched conics"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#id",
+        "note": "The model id; the prediction's own electric charge model is stock.electric"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#replaces?",
+        "note": "The ids of models this one stands in for"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#resources?",
+        "note": "Resource rates per part"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModelDefinition",
+        "note": "New: what registerPredictionModel takes: an id, the Topics read, and build"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModelDefinition#build",
+        "note": "Returns the model for the craft as it stands, or null"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModelDefinition#deps",
+        "note": "The Topics build reads"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModelDefinition#id",
+        "note": "Unique id across every Uplink"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModelDefinition#requires?",
+        "note": "A Domain the model is built only while present"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModelTopics",
+        "note": "New: each dep Topic with its newest payload, as build receives them"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPanel",
+        "note": "New: a solar panel's shape, tracking, face and output curve, for a sunlit rate"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPanel#distanceCurve?",
+        "note": "Output against distance from the star in metres"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPanel#normal",
+        "note": "The panel's face, or a cylindrical panel's axis, in the part's frame"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPanel#shape",
+        "note": "Flat, cylindrical or spherical, the game's rules for how output follows the angle to the star"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPanel#tracking",
+        "note": "True for a panel that turns to face the star"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate",
+        "note": "New: units a second of a resource a part draws or makes, and when"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate#panel?",
+        "note": "The panel that makes a sunlit rate, so its output follows how the craft faces"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate#partId",
+        "note": "The part, by its editor.parts id"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate#perSecond",
+        "note": "Units a second, positive makes and negative draws"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate#resource",
+        "note": "The resource name, such as ElectricCharge"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate#when?",
+        "note": "When the rate runs; absent is always"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllage",
+        "note": "New: settling acceleration, unsettling time and fail-chance points for a relight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllage#failChance",
+        "note": "Points of stability against the chance a light fails"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllage#settledAbove",
+        "note": "m/s² of acceleration at which the propellant counts as settled"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllage#unsettleSeconds",
+        "note": "Seconds over which stability falls once the craft coasts"
+      },
+      {
+        "key": "sitrep-sdk . PredictionWhen",
+        "note": "New: always, sunlit, engine-lit, below-altitude or steering, the terms a rate runs on"
+      },
+      {
         "key": "sitrep-sdk . ReadingFrom",
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
@@ -41617,6 +41837,10 @@
         "note": "A mode section's state, shown beside its heading"
       },
       {
+        "key": "sitrep-sdk . clearPredictionModels",
+        "note": "New: removes every registered prediction model, for a test"
+      },
+      {
         "key": "sitrep-sdk . getModeSource",
         "note": "Reads the source registered for a mode"
       },
@@ -41639,6 +41863,10 @@
       {
         "key": "sitrep-sdk . registerModeSource",
         "note": "Registers the source that answers a mode's Topics"
+      },
+      {
+        "key": "sitrep-sdk . registerPredictionModel",
+        "note": "New: adds a model to the prediction of a flight from the editor"
       },
       {
         "key": "sitrep-sdk . useModes",
@@ -42357,6 +42585,14 @@
         "note": "Carried by the new ./maths entry through a type it exports"
       },
       {
+        "key": "sitrep-sdk ./registry getPredictionModels",
+        "note": "New on /registry: the planning source reads every registered prediction model"
+      },
+      {
+        "key": "sitrep-sdk ./registry onPredictionModelsChange",
+        "note": "New on /registry: the planning source hears a model registered later"
+      },
+      {
         "key": "sitrep-sdk ./registry ~ModeSectionProps",
         "note": "The props a mode's section is given, to report its state"
       },
@@ -42407,6 +42643,226 @@
       {
         "key": "sitrep-sdk ./registry ~PlanStepKind#needsDv?",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition",
+        "note": "Reached from getPredictionModels on /registry: new: a resource level below which effects hold, with Timeline marks"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#atOrBelow",
+        "note": "Reached from getPredictionModels on /registry: units at or below which the condition holds"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#controlKeptBy?",
+        "note": "Reached from getPredictionModels on /registry: parts that keep the craft under control while the condition holds"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#effects",
+        "note": "Reached from getPredictionModels on /registry: what the craft cannot do while it holds"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#id",
+        "note": "Reached from getPredictionModels on /registry: unique within the model"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#mark?",
+        "note": "Reached from getPredictionModels on /registry: the Timeline mark where it begins, such as Out of power; absent marks nothing"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#resource",
+        "note": "Reached from getPredictionModels on /registry: the resource the condition watches"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#restoredMark?",
+        "note": "Reached from getPredictionModels on /registry: the Timeline mark where it ends"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#supplyBelow?",
+        "note": "Reached from getPredictionModels on /registry: the share of what is drawn the craft must make for the condition not to hold once the resource is gone"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEffect",
+        "note": "Reached from getPredictionModels on /registry: new: no-control, no-steering, no-sas, no-staging, no-relight, no-kos and no-transmit"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEngineRule",
+        "note": "Reached from getPredictionModels on /registry: new: when an engine can light: ignitions, ground-only and ullage"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEngineRule#groundOnly?",
+        "note": "Reached from getPredictionModels on /registry: true for an engine that lights only on the ground"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEngineRule#ignitions?",
+        "note": "Reached from getPredictionModels on /registry: how many times the engine can light; absent is no limit"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEngineRule#partId",
+        "note": "Reached from getPredictionModels on /registry: the engine part, by its editor.parts id"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEngineRule#ullage?",
+        "note": "Reached from getPredictionModels on /registry: how its propellant settles, for a relight that can fail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGap",
+        "note": "Reached from getPredictionModels on /registry: new: something a model leaves out, with the words shown"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGap#id",
+        "note": "Reached from getPredictionModels on /registry: unique within the model"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGap#label",
+        "note": "Reached from getPredictionModels on /registry: the words shown for the gap"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGravity",
+        "note": "Reached from getPredictionModels on /registry: new: the bodies whose pull a predicted coast feels, each a point mass, for an n-body physics mod"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGravity#bodies",
+        "note": "Reached from getPredictionModels on /registry: the bodies that pull, each with its gravitational parameter"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGravity#kind",
+        "note": "Reached from getPredictionModels on /registry: always n-body for now"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGravityBody",
+        "note": "Reached from getPredictionModels on /registry: new: one body of an n-body gravity: its name, gravitational parameter and, when known, its state"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGravityBody#mu",
+        "note": "Reached from getPredictionModels on /registry: the gravitational parameter, in m³/s²"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGravityBody#name",
+        "note": "Reached from getPredictionModels on /registry: the body's name, as trackingStation.bodies gives it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGravityBody#state?",
+        "note": "Reached from getPredictionModels on /registry: where the body is at a game time, from the star; absent places it from its orbit"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel",
+        "note": "Reached from getPredictionModels on /registry: new: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#conditions?",
+        "note": "Reached from getPredictionModels on /registry: states that take something away from the craft, with Timeline marks"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#engines?",
+        "note": "Reached from getPredictionModels on /registry: ignition, ground-only and ullage limits per engine"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#gaps?",
+        "note": "Reached from getPredictionModels on /registry: what the model leaves out, listed beside the prediction's own gaps"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#gravity?",
+        "note": "Reached from getPredictionModels on /registry: how the craft is pulled once it coasts clear of the air; absent leaves the flight on patched conics"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#id",
+        "note": "Reached from getPredictionModels on /registry: the model id; the prediction's own electric charge model is stock.electric"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#replaces?",
+        "note": "Reached from getPredictionModels on /registry: the ids of models this one stands in for"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#resources?",
+        "note": "Reached from getPredictionModels on /registry: resource rates per part"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelDefinition",
+        "note": "Reached from getPredictionModels on /registry: new: what registerPredictionModel takes: an id, the Topics read, and build"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelDefinition#build",
+        "note": "Reached from getPredictionModels on /registry: returns the model for the craft as it stands, or null"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelDefinition#deps",
+        "note": "Reached from getPredictionModels on /registry: the Topics build reads"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelDefinition#id",
+        "note": "Reached from getPredictionModels on /registry: unique id across every Uplink"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelDefinition#requires?",
+        "note": "Reached from getPredictionModels on /registry: a Domain the model is built only while present"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelTopics",
+        "note": "Reached from getPredictionModels on /registry: new: each dep Topic with its newest payload, as build receives them"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPanel",
+        "note": "Reached from getPredictionModels on /registry: new: a solar panel's shape, tracking, face and output curve, for a sunlit rate"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPanel#distanceCurve?",
+        "note": "Reached from getPredictionModels on /registry: output against distance from the star in metres"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPanel#normal",
+        "note": "Reached from getPredictionModels on /registry: the panel's face, or a cylindrical panel's axis, in the part's frame"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPanel#shape",
+        "note": "Reached from getPredictionModels on /registry: flat, cylindrical or spherical, the game's rules for how output follows the angle to the star"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPanel#tracking",
+        "note": "Reached from getPredictionModels on /registry: true for a panel that turns to face the star"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate",
+        "note": "Reached from getPredictionModels on /registry: new: units a second of a resource a part draws or makes, and when"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#panel?",
+        "note": "Reached from getPredictionModels on /registry: the panel that makes a sunlit rate, so its output follows how the craft faces"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#partId",
+        "note": "Reached from getPredictionModels on /registry: the part, by its editor.parts id"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#perSecond",
+        "note": "Reached from getPredictionModels on /registry: units a second, positive makes and negative draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#resource",
+        "note": "Reached from getPredictionModels on /registry: the resource name, such as ElectricCharge"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#when?",
+        "note": "Reached from getPredictionModels on /registry: when the rate runs; absent is always"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllage",
+        "note": "Reached from getPredictionModels on /registry: new: settling acceleration, unsettling time and fail-chance points for a relight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllage#failChance",
+        "note": "Reached from getPredictionModels on /registry: points of stability against the chance a light fails"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllage#settledAbove",
+        "note": "Reached from getPredictionModels on /registry: m/s² of acceleration at which the propellant counts as settled"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllage#unsettleSeconds",
+        "note": "Reached from getPredictionModels on /registry: seconds over which stability falls once the craft coasts"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionWhen",
+        "note": "Reached from getPredictionModels on /registry: new: always, sunlit, engine-lit, below-altitude or steering, the terms a rate runs on"
       },
       {
         "key": "sitrep-sdk ./registry ~ReadingFrom",
@@ -42657,12 +43113,12 @@
         "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
-        "key": "sitrep-sdk ./spine ~ModeRegistry#design",
-        "note": "The modes the dashboard can be in, declared by declaration merging"
-      },
-      {
         "key": "sitrep-sdk ./spine ~ModeRegistry#live",
         "note": "Renamed from default: the mode that shows the live game"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ModeRegistry#planning",
+        "note": "The modes the dashboard can be in, declared by declaration merging"
       },
       {
         "key": "sitrep-sdk ./spine ~ModeRegistry#replay",

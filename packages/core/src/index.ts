@@ -38,7 +38,6 @@ export {
 } from "./contributionsRuntime";
 export * from "./coverageSource";
 export * from "./declarations";
-export * from "./design";
 export * from "./hooks/defineTopicManifest";
 export * from "./hooks/useActionInput";
 export * from "./hooks/useAwaitingFirstSignal";
@@ -62,6 +61,7 @@ export * from "./mapPoi";
 export * from "./modes";
 export * from "./orbital";
 export * from "./perf/PerfBudget";
+export * from "./planning";
 export {
   PROCESSOR_EVAL_BUDGET,
   PROCESSOR_NOTIFY_BUDGET,

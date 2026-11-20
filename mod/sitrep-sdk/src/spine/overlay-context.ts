@@ -7,12 +7,12 @@ import type { TimelineStore } from "./timeline-store";
 /**
  * A second stream laid over the live one for a subtree, answering only the
  * Topics it names. Every other Topic, the scene, the career and the bodies
- * among them, still comes from the live stream. A design's prediction is one:
+ * among them, still comes from the live stream. A prediction in planning mode is one:
  * it answers `vessel.flight` and the rest from its own store, and the live
  * store never holds a predicted value.
  */
 export interface TelemetryOverlay {
-  /** The mode whose values the overlay carries, such as `"design"` for a prediction. */
+  /** The mode whose values the overlay carries, such as `"planning"` for a prediction. */
   mode: ModeId;
   /** Topic ids, each covering its own field paths (`vessel.flight` covers `vessel.flight.altitudeAsl`). Not consulted when `wholeCraft` is set. */
   topics: readonly string[];

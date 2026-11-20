@@ -138,10 +138,10 @@ interface Scene {
   ag2: boolean;
   pane: boolean;
   widget?: { w: number; h: number; rows: number };
-  /** Mount the widget under a design overlay holding the same flight, as a prediction. */
+  /** Mount the widget under a planning overlay holding the same flight, as a prediction. */
   predicted?: boolean;
   screen: { w: number; h: number };
-  /** A predicted run to publish on the design store, scrubbed to `t` by the Timeline. */
+  /** A predicted run to publish on the planning store, scrubbed to `t` by the Timeline. */
   series?: ReadonlyArray<{
     t: number;
     altitude: number;
@@ -445,15 +445,15 @@ async function render(scene: Scene): Promise<void> {
   root?.unmount();
   const pinnedUt = LAUNCH_UT + scene.t;
   const live = setupStreamFixture({ pinnedUt });
-  const design = setupStreamFixture({ pinnedUt });
+  const planning = setupStreamFixture({ pinnedUt });
   const Widget = getComponent("flight-plan")?.component;
   if (!Widget) throw new Error("flight-plan is not registered");
   const overlay: TelemetryOverlay | undefined = scene.predicted
     ? {
-        mode: "design",
+        mode: "planning",
         topics: ["vessel", "dv"],
-        client: design.client,
-        store: design.store,
+        client: planning.client,
+        store: planning.store,
       }
     : undefined;
   const seriesTimeline = (): ModeTimeline => {
@@ -466,7 +466,7 @@ async function render(scene: Scene): Promise<void> {
       launchUt: LAUNCH_UT,
       seek: (ut) => {
         setT(ut - LAUNCH_UT);
-        design.store.clock.scrubTo(ut);
+        planning.store.clock.scrubTo(ut);
       },
       marks: [
         { ut: LAUNCH_UT + 58, label: "1" },
@@ -483,8 +483,8 @@ async function render(scene: Scene): Promise<void> {
   const paneMode: ModeDefinition =
     scene.game === "editor"
       ? scene.series
-        ? { ...core("design"), useTimeline: seriesTimeline }
-        : core("design")
+        ? { ...core("planning"), useTimeline: seriesTimeline }
+        : core("planning")
       : core(scene.replay !== undefined ? "replay" : "default");
   const widget = scene.widget ? (
     <Tile w={scene.widget.w} h={scene.widget.h}>
@@ -529,9 +529,9 @@ async function render(scene: Scene): Promise<void> {
         <ModalProvider>
           <live.Provider>
             <ReplaySessionProvider>
-              <design.Provider>
+              <planning.Provider>
                 <span />
-              </design.Provider>
+              </planning.Provider>
               <div
                 style={{
                   width: scene.screen.w,
@@ -637,7 +637,7 @@ async function render(scene: Scene): Promise<void> {
   await new Promise((r) => setTimeout(r, 50));
   emitWorld(live, scene);
   if (scene.series) {
-    emitWorld(design, scene);
+    emitWorld(planning, scene);
     // The craft in the editor, as the live game reports it, which the pane scores the plan against.
     live.emit("dv.summary", {
       stageCount: 4,
@@ -648,20 +648,20 @@ async function render(scene: Scene): Promise<void> {
     // Walk the cursor up the run so the plan sees the pad, then each moment, as it would under a drag.
     for (const x of scene.series) {
       if (x.t > scene.t) break;
-      design.store.clock.scrubTo(LAUNCH_UT + x.t);
-      emitSeries(design, { ...scene, series: [x] });
+      planning.store.clock.scrubTo(LAUNCH_UT + x.t);
+      emitSeries(planning, { ...scene, series: [x] });
       await new Promise((r) => setTimeout(r, 60));
     }
-    emitSeries(design, scene);
-    design.store.clock.scrubTo(LAUNCH_UT + scene.t);
+    emitSeries(planning, scene);
+    planning.store.clock.scrubTo(LAUNCH_UT + scene.t);
     await new Promise((r) => setTimeout(r, 300));
     await new Promise((r) =>
       requestAnimationFrame(() => requestAnimationFrame(r)),
     );
     return;
   }
-  const target = scene.predicted ? design : live;
-  if (scene.predicted) emitWorld(design, scene);
+  const target = scene.predicted ? planning : live;
+  if (scene.predicted) emitWorld(planning, scene);
   if (scene.game === "flight" || scene.predicted) {
     // The craft on the pad first, so the plan holds the Δv it launched with.
     emitPad(target, scene);

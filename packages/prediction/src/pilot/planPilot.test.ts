@@ -193,4 +193,53 @@ describe("the plan pilot", () => {
     );
     expect(sample?.flight.altitudeAsl).toBeGreaterThanOrEqual(5_000);
   });
+
+  it("stages on to the parachute on the way down from a plan that ends at its launch, and comes down under it", async () => {
+    const craft = recordedCraft();
+    const chute = craft.craft.parts.find((p) => p.parachute);
+    if (!chute) throw new Error("the fixture craft has no parachute");
+    const input: PredictionInput = {
+      ...craft,
+      plan: {
+        steps: [
+          {
+            id: "up",
+            kind: "launch",
+            inputs: { heading: 90, clearAltitude: 5_000 },
+          },
+        ],
+      },
+    };
+    const run = await simulate(input, {
+      aero: stockAero,
+      pilot: planPilot(input.body),
+    });
+    expect(run.events.map((e) => e.text)).toEqual([
+      "Launch",
+      "Engines cut at the end of the plan",
+      "Stage",
+    ]);
+    /* Staged once the craft is past its highest point, never on the way up. */
+    const staged = run.stages[run.stages.length - 1];
+    expect(staged.activated).toContain(chute.id);
+    expect(staged.t).toBeGreaterThan(run.apex.t);
+    expect(run.outcome.kind).toBe("impact");
+    if (run.outcome.kind !== "impact") return;
+    // Under one canopy with most of its propellant unburnt. Without the canopy it comes down at over 100 m/s.
+    expect(run.outcome.speed).toBeLessThan(20);
+  });
+
+  it("stages on to the parachute when the engines run dry short of the orbit the plan asks for", async () => {
+    const craft = recordedCraft();
+    const chute = craft.craft.parts.find((p) => p.parachute);
+    if (!chute) throw new Error("the fixture craft has no parachute");
+    const input = { ...craft, plan: toOrbit };
+    const run = await simulate(input, {
+      aero: stockAero,
+      pilot: planPilot(input.body),
+    });
+    const staged = run.stages[run.stages.length - 1];
+    expect(staged.activated).toContain(chute.id);
+    expect(staged.t).toBeGreaterThan(run.apex.t);
+  });
 });

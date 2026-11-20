@@ -61,3 +61,37 @@ export const twoStageCraft = (): Omit<PredictionInput, "plan"> =>
 /** What the second flight did, and where it came down. `staged` is the second stage press, in seconds from ignition. */
 export const twoStageFlight = (): RecordedFlight & { staged: number } =>
   load("two-stage.flight.json");
+
+/**
+ * The second recorded flight's craft made able to land on the Mun: six times
+ * the upper tank's propellant, three times the lower's, and twice the lower
+ * engine's thrust to lift them. Not a craft the game flew.
+ */
+export function munCraft(): Omit<PredictionInput, "plan"> {
+  const base = twoStageCraft();
+  const scale: Record<string, number> = {
+    fuelTankSmallFlat: 6,
+    "fuelTank.long": 3,
+  };
+  return {
+    ...base,
+    craft: {
+      ...base.craft,
+      parts: base.craft.parts.map((part) => {
+        const by = scale[part.name] ?? 1;
+        return {
+          ...part,
+          resources: part.resources.map((r) => ({
+            ...r,
+            amount: r.amount * by,
+            maxAmount: r.maxAmount * by,
+          })),
+          engine:
+            part.engine && part.name === "liquidEngine2.v2"
+              ? { ...part.engine, maxThrust: part.engine.maxThrust * 2 }
+              : part.engine,
+        };
+      }),
+    },
+  };
+}

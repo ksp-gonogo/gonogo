@@ -1,7 +1,9 @@
 import {
+  vecAdd as add,
   vecCross as cross,
   vecNorm as length,
   vecScale as scale,
+  vecSub as sub,
 } from "@ksp-gonogo/sitrep-sdk/maths";
 
 export type Vec3 = readonly [number, number, number];
@@ -149,6 +151,52 @@ export function invertSymmetric(m: Mat3): Mat3 {
     (b * c - a * e) * i,
     (a * d - b * b) * i,
   ];
+}
+
+/** Radians a body may turn in one part of {@link advanceRate}'s step. */
+const TURN_PER_PART = 0.1;
+/** The most parts {@link advanceRate} cuts one step into. */
+const MOST_PARTS = 64;
+
+/**
+ * A rigid body's turn rate `dt` seconds on, under a torque that holds steady
+ * over the step. Rates are in rad/s about the body's own axes, the inertia in
+ * t·m² with `inverse` its inverse, and the torque in kN·m.
+ *
+ * A body spinning free of any torque keeps its rotational energy and its
+ * angular momentum, however fast it spins and however unequal its inertias.
+ */
+export function advanceRate(
+  rate: Vec3,
+  inertia: Mat3,
+  inverse: Mat3,
+  torque: Vec3,
+  dt: number,
+): Vec3 {
+  /*
+   * The rate of a body with unequal inertias wanders even with no torque on
+   * it, and a single straight step along that wander adds energy at every
+   * step, more the faster the body spins: a stage turning six times a second
+   * doubles its spin in seconds and then never stops. So the step is cut
+   * short enough that the body turns little in each part, and each part is
+   * taken to fourth order.
+   */
+  const spinUp = (w: Vec3) =>
+    mulMatVec(inverse, sub(torque, cross(w, mulMatVec(inertia, w))));
+  const parts = Math.min(
+    MOST_PARTS,
+    Math.max(1, Math.ceil((length(rate) * dt) / TURN_PER_PART)),
+  );
+  const h = dt / parts;
+  let w = rate;
+  for (let i = 0; i < parts; i++) {
+    const k1 = spinUp(w);
+    const k2 = spinUp(add(w, scale(k1, h / 2)));
+    const k3 = spinUp(add(w, scale(k2, h / 2)));
+    const k4 = spinUp(add(w, scale(k3, h)));
+    w = add(w, scale(add(add(k1, scale(add(k2, k3), 2)), k4), h / 6));
+  }
+  return w;
 }
 
 /** Any unit vector at right angles to the unit vector `a`. */

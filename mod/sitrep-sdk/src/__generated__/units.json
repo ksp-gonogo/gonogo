@@ -1358,6 +1358,7 @@
     },
     "ModeStateModel": {
       "answers": "id",
+      "entered": "flag",
       "entry": "count",
       "mode": "id",
       "modelled": "flag",
@@ -2175,6 +2176,11 @@
       "surfaceSpeed": "m/s",
       "verticalSpeed": "m/s"
     },
+    "VesselFlightModel": {
+      "aerodynamics": "id",
+      "bodyName": "text",
+      "rootPartId": "id"
+    },
     "VesselIdentity": {
       "launchUt": "ut",
       "name": "text",
@@ -2622,6 +2628,7 @@
     },
     "mode.state": {
       "answers": "id",
+      "entered": "flag",
       "entry": "count",
       "mode": "id",
       "modelled": "flag",
@@ -2940,6 +2947,11 @@
       "orbitalSpeed": "m/s",
       "surfaceSpeed": "m/s",
       "verticalSpeed": "m/s"
+    },
+    "vessel.flightModel": {
+      "aerodynamics": "id",
+      "bodyName": "text",
+      "rootPartId": "id"
     },
     "vessel.identity": {
       "launchUt": "ut",
@@ -3551,6 +3563,11 @@
     "VesselFlight": {
       "meta": "PayloadMeta"
     },
+    "VesselFlightModel": {
+      "atmosphere": "EditorAtmosphere",
+      "meta": "PayloadMeta",
+      "parts": "EditorPartPhysics[]"
+    },
     "VesselIdentity": {
       "meta": "PayloadMeta"
     },
@@ -3778,6 +3795,11 @@
     },
     "vessel.flight": {
       "meta": "PayloadMeta"
+    },
+    "vessel.flightModel": {
+      "atmosphere": "EditorAtmosphere",
+      "meta": "PayloadMeta",
+      "parts": "EditorPartPhysics[]"
     },
     "vessel.gameWindows": {
       "windows": "GameWindow[]"
@@ -4638,6 +4660,7 @@
     "vessel.crew": "Active vessel crew",
     "vessel.dock": "Active vessel docking",
     "vessel.flight": "Active vessel",
+    "vessel.flightModel": "Vessel flight model",
     "vessel.identity": "Active vessel identity",
     "vessel.landing": "Active vessel landing",
     "vessel.light": "Active vessel light",

@@ -1,9 +1,9 @@
 import {
   registerAugment,
-  setDesignPlan,
-  useDesignFeasibility,
-  useDesignGaps,
+  setPlanningSteps,
   useGameContext,
+  usePlanningGaps,
+  usePlanningModelGaps,
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { useViewClockOptional } from "@ksp-gonogo/sitrep-client";
@@ -24,6 +24,7 @@ import {
   Inline,
   Row,
   Stack,
+  Text,
   TextField,
   ToggleButton,
   useModal,
@@ -53,7 +54,7 @@ import {
 } from "./planStore";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
 import { StepCard } from "./steps";
-import { usePlanLive } from "./usePlanLive";
+import { usePlanScore } from "./usePlanScore";
 
 /** The craft a plan is applied to: the craft in the editor, or the active vessel in flight. */
 export function useCraftKey(): string | undefined {
@@ -97,43 +98,27 @@ function useApplyUt(): () => number | undefined {
   return () => clock?.confirmedEdgeUt();
 }
 
-/** The plan applied to the craft, scored against it: before flight from the Δv it has, in flight against the live flight. */
+/** The plan applied to the craft, scored against it: before flight for the whole flight ahead, in flight against the live flight. */
 export function useAppliedPlan(): {
   plan: FlightPlan | undefined;
   scored: ScoredPlan | undefined;
   planning: boolean;
   live: PlanLive;
 } {
-  const { scene } = useGameContext();
-  const planning = scene === "Editor";
   const plan = useFlightPlan(useCraftPlanId());
-  const { live: flown, progress } = usePlanLive(plan);
-  const predicted = useDesignFeasibility();
-  // With no vessel in the editor, the craft's Δv is the game's own figure for the craft being built.
-  const built = stillTrue(useTelemetry("editor.craft"), undefined)?.deltaV;
-  const live =
-    planning && flown.dvVacuum === undefined
-      ? {
-          ...flown,
-          dvLeft: built?.totalDvActual ?? undefined,
-          dvVacuum: built?.totalDvVac ?? undefined,
-        }
-      : flown;
+  const score = usePlanScore(plan, true);
+  const { planning } = score;
   const steps = plan?.steps;
   // The plan applied in the editor is the one the craft's flight is predicted through.
   useEffect(() => {
-    if (planning) setDesignPlan(steps);
+    if (planning) setPlanningSteps(steps);
   }, [planning, steps]);
-  const scored = plan
-    ? scorePlan(
-        plan,
-        live,
-        progress,
-        planning ? predicted : undefined,
-        planning,
-      )
-    : undefined;
-  return { plan, scored, planning, live };
+  return {
+    plan,
+    scored: planning ? score.forecast : score.scored,
+    planning,
+    live: score.basis.live,
+  };
 }
 
 /** Reports the plan's state and margin for the section's heading. */
@@ -191,7 +176,8 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
   const plans = useFlightPlans();
   const { plan, scored, planning, live } = useAppliedPlan();
   const applyUt = useApplyUt();
-  const modded = useDesignGaps().includes("aerodynamics-differ");
+  const modded = usePlanningGaps().includes("aerodynamics-differ");
+  const modelGaps = usePlanningModelGaps();
   useReportStatus(scored, reportStatus, planning);
   const { open, close } = useModal();
   const openApply = () => {
@@ -278,6 +264,15 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
           </Badge>
         ) : undefined}
       </Inline>
+      {planning && modelGaps.length > 0 ? (
+        <Stack gap="related-dense">
+          {modelGaps.map((gap) => (
+            <Text key={gap.id} size="sm" tone="caution">
+              {gap.label}
+            </Text>
+          ))}
+        </Stack>
+      ) : undefined}
     </Stack>
   );
 }
@@ -286,7 +281,7 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
 function SaveSheet({ plan, onDone }: { plan: FlightPlan; onDone: () => void }) {
   const [name, setName] = useState(plan.name);
   const [everySave, setEverySave] = useState(true);
-  const { live, progress } = usePlanLive(plan);
+  const { live, progress } = usePlanScore(plan, false).basis;
   const scored = scorePlan(plan, live, progress, undefined, true);
   return (
     <Stack gap="related">
@@ -346,7 +341,7 @@ function ApplySheet({
   const applyUt = useApplyUt();
   const [chosen, setChosen] = useState<string | undefined>(plans[0]?.id);
   const plan = plans.find((p) => p.id === chosen);
-  const { live, progress } = usePlanLive(plan);
+  const { live, progress } = usePlanScore(plan, false).basis;
   const scored = plan
     ? scorePlan(plan, live, progress, undefined, true)
     : undefined;
@@ -409,10 +404,10 @@ function ApplySheet({
   );
 }
 
-// In flight the Flight Plan widget shows the plan, so the section is design mode's alone.
+// In flight the Flight Plan widget shows the plan, so the section is planning mode's alone.
 registerAugment({
-  id: "flight-plan.pane.design",
-  augments: "mode-sections.design",
+  id: "flight-plan.pane.planning",
+  augments: "mode-sections.planning",
   label: "Flight Plan",
   component: FlightPlanSection,
 });

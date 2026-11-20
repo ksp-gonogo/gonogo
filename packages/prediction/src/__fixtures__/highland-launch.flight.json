@@ -1,0 +1,330 @@
+{
+  "launch": {
+    "latitude": 45.28961770649859,
+    "longitude": 136.10998454633074,
+    "altitude": 739.3315179561229
+  },
+  "temperature": [
+    266.03576654960585, 258.3332644243696, 251.36231637337846,
+    244.95268029448735, 238.9341472393505, 233.13652220030048,
+    227.38958228831314, 221.5231298594998, 215.36693938861495,
+    210.25792958169367, 211.57458109867991, 212.8572372234924,
+    214.04558154160588, 215.0792959908567, 215.89806382719195,
+    216.44156764750332, 216.64948906009948, 217.829345703125, 219.07080078125,
+    220.31178283691406, 221.55227661132812, 222.7922821044922,
+    224.03179931640625, 225.27084350585938, 226.50938415527344,
+    227.74746704101562, 229.58164330873268, 232.9170125667161,
+    236.10885243132978, 239.1867977391478, 242.18039192976326,
+    245.11925451016415, 248.03297475809714, 250.95114170416318,
+    253.9033141085307, 256.9191263662583, 260.0281528258312, 263.2599821059407,
+    266.22714836120315, 266.22714836120315, 266.22714836120315,
+    266.22714836120315, 263.228582687375, 259.78623039245315, 256.3452208709688,
+    252.9055541229219, 249.46721488952346, 246.03021842956252,
+    242.59454948425002, 239.16022331237502, 235.72723991393752,
+    232.2955687713594, 228.86524040221877, 225.43625480651565,
+    222.00859672546096, 218.58225090026565, 215.1572631072969,
+    211.73358757018752, 208.5825446232983, 204.46030322016483,
+    199.21559960671993, 193.31321914626514, 187.21790307337312,
+    181.39445036249614, 176.30562310504266, 172.0511853439846,
+    168.41352076174832, 165.2653019457296, 162.4791783158711,
+    160.41970742000882, -26.537073870742734
+  ],
+  "samples": [
+    {
+      "t": 0.62,
+      "pitch": 88.908,
+      "heading": 270.156,
+      "altitude": 750.7,
+      "verticalSpeed": 11.9,
+      "surfaceSpeed": 11.9
+    },
+    {
+      "t": 1.62,
+      "pitch": 88.825,
+      "heading": 271.139,
+      "altitude": 772.6,
+      "verticalSpeed": 31.37,
+      "surfaceSpeed": 31.4
+    },
+    {
+      "t": 2.62,
+      "pitch": 89.449,
+      "heading": 270.563,
+      "altitude": 814.0,
+      "verticalSpeed": 51.1,
+      "surfaceSpeed": 51.14
+    },
+    {
+      "t": 3.62,
+      "pitch": 89.702,
+      "heading": 269.413,
+      "altitude": 875.2,
+      "verticalSpeed": 71.02,
+      "surfaceSpeed": 71.06
+    },
+    {
+      "t": 4.62,
+      "pitch": 89.853,
+      "heading": 267.592,
+      "altitude": 956.4,
+      "verticalSpeed": 91.08,
+      "surfaceSpeed": 91.12
+    },
+    {
+      "t": 5.62,
+      "pitch": 89.569,
+      "heading": 90.909,
+      "altitude": 1057.8,
+      "verticalSpeed": 111.23,
+      "surfaceSpeed": 111.27
+    },
+    {
+      "t": 6.62,
+      "pitch": 86.975,
+      "heading": 90.173,
+      "altitude": 1179.3,
+      "verticalSpeed": 131.34,
+      "surfaceSpeed": 131.35
+    },
+    {
+      "t": 7.62,
+      "pitch": 85.262,
+      "heading": 90.177,
+      "altitude": 1320.8,
+      "verticalSpeed": 151.27,
+      "surfaceSpeed": 151.27
+    },
+    {
+      "t": 8.62,
+      "pitch": 84.302,
+      "heading": 90.127,
+      "altitude": 1482.2,
+      "verticalSpeed": 171.21,
+      "surfaceSpeed": 171.28
+    },
+    {
+      "t": 9.62,
+      "pitch": 82.857,
+      "heading": 90.102,
+      "altitude": 1663.6,
+      "verticalSpeed": 191.05,
+      "surfaceSpeed": 191.28
+    },
+    {
+      "t": 10.62,
+      "pitch": 81.287,
+      "heading": 90.091,
+      "altitude": 1864.6,
+      "verticalSpeed": 210.6,
+      "surfaceSpeed": 211.14
+    },
+    {
+      "t": 11.62,
+      "pitch": 79.61,
+      "heading": 90.088,
+      "altitude": 2085.0,
+      "verticalSpeed": 229.76,
+      "surfaceSpeed": 230.84
+    },
+    {
+      "t": 12.62,
+      "pitch": 77.849,
+      "heading": 90.092,
+      "altitude": 2324.3,
+      "verticalSpeed": 248.45,
+      "surfaceSpeed": 250.39
+    },
+    {
+      "t": 13.62,
+      "pitch": 76.216,
+      "heading": 90.069,
+      "altitude": 2582.0,
+      "verticalSpeed": 266.67,
+      "surfaceSpeed": 269.8
+    },
+    {
+      "t": 14.62,
+      "pitch": 74.968,
+      "heading": 89.986,
+      "altitude": 2857.8,
+      "verticalSpeed": 284.3,
+      "surfaceSpeed": 288.92
+    },
+    {
+      "t": 15.62,
+      "pitch": 72.731,
+      "heading": 89.956,
+      "altitude": 3150.0,
+      "verticalSpeed": 299.46,
+      "surfaceSpeed": 305.92
+    },
+    {
+      "t": 16.62,
+      "pitch": 68.134,
+      "heading": 89.974,
+      "altitude": 3455.1,
+      "verticalSpeed": 309.7,
+      "surfaceSpeed": 319.19
+    },
+    {
+      "t": 17.62,
+      "pitch": 54.82,
+      "heading": 90.457,
+      "altitude": 3766.0,
+      "verticalSpeed": 310.42,
+      "surfaceSpeed": 326.76
+    },
+    {
+      "t": 18.62,
+      "pitch": -66.241,
+      "heading": 115.659,
+      "altitude": 4039.6,
+      "verticalSpeed": 240.79,
+      "surfaceSpeed": 276.23
+    },
+    {
+      "t": 19.62,
+      "pitch": -8.738,
+      "heading": 263.774,
+      "altitude": 4255.4,
+      "verticalSpeed": 183.85,
+      "surfaceSpeed": 217.0
+    },
+    {
+      "t": 20.62,
+      "pitch": -69.401,
+      "heading": 296.325,
+      "altitude": 4408.9,
+      "verticalSpeed": 132.76,
+      "surfaceSpeed": 161.4
+    },
+    {
+      "t": 21.62,
+      "pitch": -49.142,
+      "heading": 25.674,
+      "altitude": 4517.6,
+      "verticalSpeed": 84.59,
+      "surfaceSpeed": 114.07
+    },
+    {
+      "t": 22.62,
+      "pitch": 13.531,
+      "heading": 61.532,
+      "altitude": 4586.5,
+      "verticalSpeed": 52.54,
+      "surfaceSpeed": 116.06
+    },
+    {
+      "t": 23.62,
+      "pitch": 33.356,
+      "heading": 72.067,
+      "altitude": 4646.4,
+      "verticalSpeed": 66.67,
+      "surfaceSpeed": 152.33
+    },
+    {
+      "t": 24.62,
+      "pitch": 22.905,
+      "heading": 82.475,
+      "altitude": 4718.1,
+      "verticalSpeed": 76.04,
+      "surfaceSpeed": 188.91
+    },
+    {
+      "t": 25.62,
+      "pitch": 20.669,
+      "heading": 93.587,
+      "altitude": 4795.5,
+      "verticalSpeed": 78.46,
+      "surfaceSpeed": 222.42
+    },
+    {
+      "t": 26.62,
+      "pitch": 19.482,
+      "heading": 96.564,
+      "altitude": 4874.5,
+      "verticalSpeed": 80.47,
+      "surfaceSpeed": 254.1
+    },
+    {
+      "t": 27.62,
+      "pitch": 18.914,
+      "heading": 93.585,
+      "altitude": 4958.3,
+      "verticalSpeed": 86.69,
+      "surfaceSpeed": 288.3
+    },
+    {
+      "t": 28.62,
+      "pitch": 16.136,
+      "heading": 89.213,
+      "altitude": 5046.0,
+      "verticalSpeed": 88.6,
+      "surfaceSpeed": 322.27
+    },
+    {
+      "t": 29.62,
+      "pitch": 15.384,
+      "heading": 88.069,
+      "altitude": 5134.6,
+      "verticalSpeed": 88.7,
+      "surfaceSpeed": 353.7
+    },
+    {
+      "t": 30.62,
+      "pitch": 15.245,
+      "heading": 88.116,
+      "altitude": 5223.4,
+      "verticalSpeed": 88.83,
+      "surfaceSpeed": 382.62
+    },
+    {
+      "t": 31.62,
+      "pitch": 15.427,
+      "heading": 88.752,
+      "altitude": 5312.6,
+      "verticalSpeed": 89.72,
+      "surfaceSpeed": 408.68
+    },
+    {
+      "t": 32.62,
+      "pitch": 15.41,
+      "heading": 90.036,
+      "altitude": 5403.2,
+      "verticalSpeed": 91.47,
+      "surfaceSpeed": 431.93
+    },
+    {
+      "t": 33.62,
+      "pitch": 14.449,
+      "heading": 91.96,
+      "altitude": 5495.4,
+      "verticalSpeed": 92.87,
+      "surfaceSpeed": 453.67
+    },
+    {
+      "t": 34.62,
+      "pitch": 13.249,
+      "heading": 91.996,
+      "altitude": 5588.3,
+      "verticalSpeed": 93.05,
+      "surfaceSpeed": 476.17
+    },
+    {
+      "t": 35.62,
+      "pitch": 12.596,
+      "heading": 88.422,
+      "altitude": 5681.0,
+      "verticalSpeed": 92.48,
+      "surfaceSpeed": 501.16
+    },
+    {
+      "t": 36.62,
+      "pitch": 15.859,
+      "heading": 86.8,
+      "altitude": 5774.0,
+      "verticalSpeed": 92.41,
+      "surfaceSpeed": 515.93
+    }
+  ]
+}

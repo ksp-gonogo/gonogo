@@ -128,11 +128,13 @@ const FLIGHTS: Record<string, () => { input: PredictionInput; pilot: Pilot }> =
 describe("the model's figures for three flights", () => {
   const update = process.env.UPDATE_CHARACTERISATION === "1";
   const now: Record<string, Rows> = {};
+  const flown: Record<string, PredictionRun> = {};
 
   beforeAll(async () => {
     for (const [name, make] of Object.entries(FLIGHTS)) {
       const { input, pilot } = make();
-      now[name] = rows(await simulate(input, { aero: stockAero, pilot }));
+      flown[name] = await simulate(input, { aero: stockAero, pilot });
+      now[name] = rows(flown[name]);
     }
     if (update || !existsSync(FILE))
       writeFileSync(FILE, `${JSON.stringify(now)}\n`);
@@ -153,5 +155,15 @@ describe("the model's figures for three flights", () => {
         } else expect(value, `${name} row ${i} ${key}`).toEqual(before);
       }
     });
+  });
+
+  it("samples a flight that ends in orbit at its last moment, with the orbit it ends in", () => {
+    const run = flown["to orbit"];
+    const last = run.samples[run.samples.length - 1];
+    expect(run.outcome.kind).toBe("orbit");
+    expect(last.t).toBe(run.outcome.t);
+    // The plan asks for 80 km: the last sample is past the end of the burn that made it, and clear of Kerbin's air.
+    expect(last.orbit.periapsis).toBeGreaterThan(76_000);
+    expect(last.propulsion.currentThrust).toBe(0);
   });
 });

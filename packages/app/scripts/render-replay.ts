@@ -21,7 +21,7 @@ const OUT = resolve(
 
 /*
  * For the three-mode pictures only: Ground Track's zoom limit raised from 20
- * to 200 times in the built page, which is the limit the design-mode work
+ * to 200 times in the built page, which is the limit the planning-mode work
  * uses. At 20 a flight a few kilometres long is a few pixels. The source file
  * is not changed.
  */
@@ -257,7 +257,7 @@ const predicted = PREDICTED
   : undefined;
 const SPLASH = resolve(
   HERE,
-  "../../components/src/FlightPlan/__fixtures__/rig/design-splash-flight.replay.json",
+  "../../components/src/FlightPlan/__fixtures__/rig/planning-splash-flight.replay.json",
 );
 interface PredictedRun {
   landed?: boolean;
@@ -380,8 +380,6 @@ const modeScene = (
   batched = false,
 ) => {
   const base = {
-    // LINES draws the other runs as faint lines beside the craft's own.
-    otherRuns: process.env.LINES === "1",
     bodies: pathToFileURL(resolve(HERE, "../public/bodies")).href,
     screen: "main",
     size: tile,

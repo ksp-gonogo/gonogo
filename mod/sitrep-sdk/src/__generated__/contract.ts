@@ -4444,9 +4444,9 @@ export interface EditorPowerFlow
 	/**
 	* What the module is. `"solarPanel"`, `"alternator"`, `"generator"` and
 	* `"converter"` make charge (a converter or generator that also takes charge
-	* in carries the net); `"command"`, `"reactionWheel"`, `"light"`,
-	* `"transmitter"` and `"processor"` draw it. A converter's inputs other than
-	* charge are not carried.
+	* in carries the net); `"command"`, `"reactionWheel"`, `"light"` and
+	* `"transmitter"` draw it. A converter's inputs other than charge are not
+	* carried.
 	*/
 	kind: string;
 	/**
@@ -4458,15 +4458,13 @@ export interface EditorPowerFlow
 	rate: Value<"units/s">;
 	/**
 	* Whether the module is running as the craft stands in the editor: a generator
-	* that is always on, a panel that is out, a light that is lit, a processor
-	* that is on.
+	* that is always on, a panel that is out, a light that is lit.
 	*/
 	onByDefault: boolean;
 	/**
 	* What the module's rate depends on. `"constant"`: the rate while it is on.
 	* `"steering"`: the share of full steering demand. `"transmission"`: only
-	* while data is sent. `"computation"`: the rate of a processor running a
-	* script. `"engine"`: while an engine on the craft is burning.
+	* while data is sent. `"engine"`: while an engine on the craft is burning.
 	*/
 	demand: string;
 	/**
@@ -6949,7 +6947,8 @@ export interface MissionStatus
 * and a client with no mod half sends one as the arguments to `mode.declare`.
 *
 * `ModeDeclaration.activation` is one of `"always"` (on in every scene),
-* `"scene"` (on while the game is in one of `ModeDeclaration.scenes`) and
+* `"scene"` (on while the game is in one of `ModeDeclaration.scenes`, and
+* entered by an operator in one of `ModeDeclaration.enterScenes`) and
 * `"entered"` (on from `mode.enter` until `mode.exit`, and only while the game
 * is in one of `ModeDeclaration.scenes` when any are named). When several
 * modes are on, the one with the lowest `ModeDeclaration.order` is the mode
@@ -6962,8 +6961,12 @@ export interface MissionStatus
 * answers for the whole craft or for none of it: while a mode that answers
 * `"craft"` is on and has supplied anything, a screen reads every Topic about
 * the game from the mode, and a Topic the mode has no value for is not known.
-* Only the dashboard's own Topics (`mode.`, `system.`, `host.` and
-* `settings.`) stay the live game's.
+* Two kinds of Topic stay the live game's: the dashboard's own (`mode.`,
+* `system.`, `host.` and `settings.`), and those about the world rather than a
+* craft, which are the Topics declared live, with no signal delay, or held at
+* the home command centre. A mode that holds a value of such a Topic, as a
+* recording holds the scene its flight was in, supplies it in place of the
+* live game's.
 *
 * A mode that answers nothing and has no timeline leaves the dashboard showing
 * the live game. The mode `live` is that mode, always on at order 1000.
@@ -6992,6 +6995,14 @@ export interface ModeDeclaration
 	* for `"entered"` it limits where the mode can be entered and stays on.
 	*/
 	scenes: string[];
+	/**
+	* KSP scene names an operator can also enter a `"scene"` mode in with
+	* `mode.enter`, beyond the `ModeDeclaration.scenes` it is on in by itself.
+	* Entered there, it stays on until `mode.exit` or until the scene or the
+	* active craft changes. Null or empty: the mode is never entered. Not read for
+	* any other activation.
+	*/
+	enterScenes?: string[] | null;
 	/**
 	* What the mode answers for: `"craft"` or `"nothing"`. Empty reads as
 	* `"nothing"`.
@@ -7142,6 +7153,11 @@ export interface ModeStateModel
 	* tell a mode entered again from one that stayed on.
 	*/
 	entry: Value<"count">;
+	/**
+	* True while the mode is on because an operator entered it with `mode.enter`,
+	* so `mode.exit` ends it. False or null for a mode on by itself.
+	*/
+	entered?: boolean | null;
 }
 /**
 * Names a mode. Arguments to `mode.enter` and `mode.exit`.
@@ -13625,6 +13641,41 @@ export interface VesselFlight
 	*/
 	atmosphericTemperature: Value<"K">;
 	/** The payload's provenance (`"vessel:<guid>"`). */
+	meta: PayloadMeta;
+}
+/**
+* What a flight model needs of the active vessel that is not already on
+* `vessel.parts`: each part's figures, in the shape `editor.physics` gives
+* them for the craft in the vehicle editor, and the air of the body the vessel
+* is about. A single object, or `null` when there is no active vessel. Useful
+* for predicting the flight of a craft already flying, such as the burns of
+* its manoeuvre nodes.
+*
+* Each row's `EditorPartPhysics.id` is the part's `Id` on `vessel.parts`. The
+* figures are read again whenever the vessel's parts change, so for a moment
+* around a staging or a docking the two Topics can list different parts.
+*
+* @category Parts
+*/
+export interface VesselFlightModel
+{
+	/**
+	* The `Id` of the vessel's root part on `vessel.parts`, the part every other
+	* is turned against.
+	*/
+	rootPartId: string;
+	/**
+	* The aerodynamics the game flies the vessel with: `"stock"`, or the id of the
+	* mod's model when a mod replaces the game's own.
+	*/
+	aerodynamics: string;
+	/** One row per part on the vessel, in the order of `vessel.parts`. */
+	parts: EditorPartPhysics[];
+	/** The body the vessel is about, by name. */
+	bodyName: string;
+	/** The air of that body, or `null` for a body with none. */
+	atmosphere?: EditorAtmosphere | null;
+	/** The payload's provenance, always `"vessel:<guid>"` for the active vessel. */
 	meta: PayloadMeta;
 }
 /**

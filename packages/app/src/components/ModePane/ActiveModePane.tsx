@@ -135,7 +135,9 @@ export function ActiveModePane({
           timelineTrailing={
             declared ? (
               <>
-                {state?.timeline ? null : (
+                {/* A recording's playback carries its own exit; an entered mode with a timeline only moved by hand needs this one. */}
+                {state?.timeline &&
+                !(state.entered && state.timeline.rates.length === 0) ? null : (
                   <ExitButton mode={declared.id} name={declared.name} />
                 )}
                 {ownPlace ? <SyncSwitch /> : null}

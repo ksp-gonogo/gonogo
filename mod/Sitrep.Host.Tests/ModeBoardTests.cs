@@ -131,7 +131,7 @@ namespace Sitrep.Host.Tests
             Assert.Null(board.Declare(
                 new ModeDeclaration
                 {
-                    Id = "design",
+                    Id = "planning",
                     Order = 10,
                     Activation = ModeBoard.ActivationScene,
                     Scenes = { "EDITOR", "FLIGHT" },
@@ -141,9 +141,9 @@ namespace Sitrep.Host.Tests
             board.SetScene("FLIGHT");
             Assert.Null(board.Enter("preview"));
 
-            Assert.Equal("design", board.State().Mode);
+            Assert.Equal("planning", board.State().Mode);
             Assert.Equal(
-                new[] { "design", "preview", "live" },
+                new[] { "planning", "preview", "live" },
                 board.Listing().Modes.Select(m => m.Declaration.Id));
             Assert.All(board.Listing().Modes, m => Assert.True(m.Eligible));
         }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace Gonogo.KSP
@@ -15,9 +14,6 @@ namespace Gonogo.KSP
     internal static class EditorPowerRead
     {
         private const string ElectricCharge = "ElectricCharge";
-
-        /// <summary>The instructions per update the kOS processor's own part description rates its draw at.</summary>
-        private const int ProcessorRatedInstructions = 200;
 
         public static List<object?> Rows(Part part)
         {
@@ -113,7 +109,6 @@ namespace Gonogo.KSP
                     }
                 }
             });
-            Collect(rows, "kOS processor", () => AddProcessors(rows, part));
             return rows;
         }
 
@@ -231,37 +226,6 @@ namespace Gonogo.KSP
             }
 
             return total;
-        }
-
-        /* kOS is not referenced here, so its processor is read by the names of its own fields: the draw its part description states is the disk's standing cost plus the cost of the instructions it rates the processor at. */
-        private static void AddProcessors(List<object?> rows, Part part)
-        {
-            foreach (var module in part.Modules)
-            {
-                if (module == null || module.GetType().Name != "kOSProcessor")
-                {
-                    continue;
-                }
-
-                var disk = Number(module, "diskSpace");
-                var perByte = Number(module, "ECPerBytePerSecond");
-                var perInstruction = Number(module, "ECPerInstruction");
-                if (disk == null || perByte == null || perInstruction == null || Time.fixedDeltaTime <= 0f)
-                {
-                    GonogoLog.WarnLimited("editor.physics power could not read a kOS processor's figures, skipping", null);
-                    continue;
-                }
-
-                AddDraw(rows, module, "processor", disk.Value * perByte.Value + ProcessorRatedInstructions * perInstruction.Value / Time.fixedDeltaTime, true, "computation");
-            }
-        }
-
-        private static double? Number(PartModule module, string field)
-        {
-            var type = module.GetType();
-            var value = type.GetField(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(module)
-                ?? type.GetProperty(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(module);
-            return value == null ? (double?)null : Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 }

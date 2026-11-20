@@ -26,6 +26,19 @@ describe("Timeline", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("reaches the end when dragged to the slider's last step, which can fall short of it", () => {
+    const seek = vi.fn();
+    render(
+      <Timeline timeline={{ start: 1_000, end: 1_350.34, at: 1_000, seek }} />,
+    );
+    const slider = screen.getByRole("slider", { name: "Timeline" });
+    // 1350.3 is the last place a slider stepping in tenths from 1000 can stop.
+    fireEvent.change(slider, { target: { value: "1350.3" } });
+    expect(seek).toHaveBeenLastCalledWith(1_350.34);
+    fireEvent.change(slider, { target: { value: "1350.2" } });
+    expect(seek).toHaveBeenLastCalledWith(1_350.2);
+  });
+
   it("plays a recording back, with its rate and a way out", () => {
     const play = vi.fn();
     const exit = vi.fn();

@@ -69,6 +69,7 @@ import { MissionBanner } from "../components/MissionBanner";
 import { ModeFrame } from "../components/ModePane/ModeFrame";
 import { TileRegion } from "../components/ModePane/TileRegion";
 import { ModVersionBanner } from "../components/ModVersionBanner";
+import { PlanFlightButton } from "../components/PlanFlightButton";
 import { QuickloadBanner } from "../components/QuickloadBanner";
 import { SceneChangeBanner } from "../components/SceneChangeBanner";
 import { SignalLossIndicator } from "../components/SignalLossIndicator";
@@ -558,8 +559,10 @@ function MainDashboard({
   const titleFor = (mode: ModeDefinition) =>
     mode.id === "live"
       ? (vesselName ?? "Vessel")
-      : mode.id === "design"
-        ? "Editor"
+      : mode.id === "planning"
+        ? inFlight
+          ? (vesselName ?? "Vessel")
+          : "Editor"
         : mode.name;
   const profiles = useMissionProfilesService();
   const { dashboard, controller } = useProfileDashboard(
@@ -596,6 +599,7 @@ function MainDashboard({
               }
               actions={
                 <>
+                  <PlanFlightButton />
                   <SeatSwitch />
                   <LayoutHistoryControl dashboard={controller} />
                   <HelpButton />

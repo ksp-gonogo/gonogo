@@ -41,7 +41,7 @@ export const KNOWN_SLOT_IDS = [
   "launch-director.pad",
   "launch-director.preflight",
   "maneuver-planner.sections",
-  "mode-sections.design",
+  "mode-sections.planning",
   "mode-sections.live",
   "mode-sections.replay",
   "objectives.source",

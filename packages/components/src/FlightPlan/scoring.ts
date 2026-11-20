@@ -10,6 +10,8 @@ export interface PlanLive {
   altitude: Value<"m"> | undefined;
   apoapsis: Value<"m"> | undefined;
   periapsis: Value<"m"> | undefined;
+  /** How high the air of the body the craft is at reaches. `undefined` when the body has none, or when it is not known. */
+  atmosphereTop?: Value<"m">;
   /** The name of the body the craft is at. */
   body: string | undefined;
   /** Whether the craft is landed or splashed down. */
@@ -112,6 +114,15 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
       if (target === undefined || live.periapsis === undefined) return false;
       const body = str("body");
       if (body !== undefined && live.body !== body) return false;
+      // A path that does not close has no apoapsis, and is a pass of the body however low it comes.
+      if (live.apoapsis === undefined) return false;
+      // An orbit whose lowest point is in the air decays, so it is not one the step asked for, however near the target it is.
+      if (
+        live.atmosphereTop !== undefined &&
+        live.periapsis.compare(live.atmosphereTop) <= 0
+      ) {
+        return false;
+      }
       return live.periapsis.compare(target * 0.95) >= 0;
     }
     case "transfer":
@@ -169,7 +180,8 @@ export function currentStepIndex(
  * starts: short when that is below its need, marginal when the margin it leaves
  * is under the reserve. A craft without the Δv to finish the step it is flying fails at that step. A prediction's result replaces "met" with "likely to
  * fail" when fewer than half the runs met the step, and never overrides a
- * shortfall in m/s.
+ * shortfall in m/s. A step the prediction's runs did not fly is left unscored
+ * where its Δv alone would have read as met.
  */
 export function scorePlan(
   plan: FlightPlan,
@@ -223,6 +235,10 @@ export function scorePlan(
       (status.kind === "met" || status.kind === "marginal")
     ) {
       status = { kind: "likely-to-fail", met: p.met, of: p.of };
+    }
+    // Enough Δv is not a step met: with a prediction in hand, a step none of its runs flew has no result.
+    if (predicted !== undefined && p === undefined && status.kind === "met") {
+      status = { kind: "unscored" };
     }
     return { step, status, intents, flagged, has, runs: p };
   });

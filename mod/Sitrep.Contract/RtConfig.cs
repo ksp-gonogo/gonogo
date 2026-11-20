@@ -479,6 +479,8 @@ public static class RtConfig
                 typeof(EditorSolarPanel),
                 typeof(EditorLaunch),
                 typeof(EditorAtmosphere),
+                // vessel.flightModel: the active vessel's figures for a flight model
+                typeof(VesselFlightModel),
                 typeof(SpaceCenterPartsAvailable),
                 // spaceCenter.pois: the map points-of-interest union
                 typeof(SpaceCenterPoiEntry),

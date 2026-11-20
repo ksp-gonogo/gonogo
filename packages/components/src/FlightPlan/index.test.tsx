@@ -1,4 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
+import { Situation } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import {
@@ -6,7 +7,7 @@ import {
   visibleText,
 } from "@ksp-gonogo/ui-kit/testing";
 import { describe, expect, it } from "vitest";
-import { emitAt, KERBIN } from "../test/bodyEmits";
+import { emitAt, KERBIN, MUN } from "../test/bodyEmits";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
@@ -151,37 +152,106 @@ describe("FlightPlanComponent", () => {
     expect(visibleText()).toContain("Δv margin");
   });
 
-  it("follows the predicted run under the cursor in design mode, with no tag of its own", async () => {
+  it("follows the predicted run under the cursor in planning mode, with no tag of its own", async () => {
     savePlan(plan);
     const live = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
-    const design = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    const planning = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     render(
       <live.Provider>
-        <design.Provider>
+        <planning.Provider>
           <span />
-        </design.Provider>
+        </planning.Provider>
         <TelemetryOverlayProvider
           overlay={{
-            mode: "design",
+            mode: "planning",
             topics: ["vessel", "dv"],
-            client: design.client,
-            store: design.store,
+            client: planning.client,
+            store: planning.store,
           }}
         >
-          <DashboardItemContext.Provider value={{ instanceId: "plan-design" }}>
+          <DashboardItemContext.Provider
+            value={{ instanceId: "plan-planning" }}
+          >
             <FlightPlanComponent
               config={{ planId: plan.id }}
-              id="plan-design"
+              id="plan-planning"
               h={12}
             />
           </DashboardItemContext.Provider>
         </TelemetryOverlayProvider>
       </live.Provider>,
     );
-    act(() => emitFlight(design, 41_600, 5_620, false));
+    act(() => emitFlight(planning, 41_600, 5_620, false));
     await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
     expect(visibleText()).not.toContain("Predicted");
     expect(visibleText()).toContain("41.6 km");
     expect(visibleText()).toContain("5620 m/s");
+  });
+
+  it("keeps the orbit of the launch body done once a predicted flight is at the Mun", async () => {
+    savePlan(plan);
+    const live = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
+    const planning = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
+    render(
+      <live.Provider>
+        <planning.Provider>
+          <span />
+        </planning.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel", "dv"],
+            client: planning.client,
+            store: planning.store,
+          }}
+        >
+          <DashboardItemContext.Provider value={{ instanceId: "plan-mun" }}>
+            <FlightPlanComponent
+              config={{ planId: plan.id }}
+              id="plan-mun"
+              h={12}
+            />
+          </DashboardItemContext.Provider>
+        </TelemetryOverlayProvider>
+      </live.Provider>,
+    );
+    const at = (validAt: number) => ({ validAt, deliveredAt: validAt * 1000 });
+    const orbit = (referenceBodyIndex: number, ecc: number, validAt: number) =>
+      planning.emit(
+        "vessel.orbit",
+        { referenceBodyIndex, sma: 690_000, ecc, inc: 0, mu: 3.5316e12 },
+        at(validAt),
+      );
+    const flight = (altitudeAsl: number, validAt: number) =>
+      planning.emit("vessel.flight", { altitudeAsl }, at(validAt));
+    act(() => {
+      emitAt(live, KERBIN);
+      /* Around Kerbin with a 90 km periapsis at 100 s, and at the Mun on an open path from 200 s. */
+      emitAt(planning, KERBIN, undefined, 0);
+      flight(90_000, 100);
+      orbit(KERBIN.index, 0, 100);
+      planning.emit(
+        "vessel.identity",
+        {
+          vesselId: "v1",
+          name: "Active Vessel",
+          vesselType: 0,
+          situation: Situation.Escaping,
+          parentBodyIndex: MUN.index,
+          launchUt: 0,
+        },
+        at(200),
+      );
+      flight(2_000_000, 200);
+      orbit(MUN.index, 1.4, 200);
+    });
+    await waitFor(() => expect(visibleText()).toContain("Transfer"));
+    /* The launch, the orbit of Kerbin and the transfer are behind the craft; the landing is the step being flown. */
+    await waitFor(() =>
+      expect(document.querySelector("[data-current]")?.textContent).toContain(
+        "Land",
+      ),
+    );
+    expect(visibleText().match(/Done/g)).toHaveLength(3);
   });
 });

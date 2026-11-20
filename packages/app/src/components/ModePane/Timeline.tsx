@@ -17,6 +17,9 @@ export const TIMELINE_HEIGHT_PX = 64;
 /** The Timeline's height on a phone, where the slider and its marks take a row of their own above the times and controls. */
 export const TIMELINE_COMPACT_PX = 112;
 
+/** Seconds between two places the slider can stop. */
+const SLIDER_STEP = 0.1;
+
 const duration = (seconds: number) =>
   writeQuantity(value("s", Math.max(0, seconds)));
 
@@ -82,9 +85,13 @@ export function Timeline({
           aria-label="Timeline"
           min={start}
           max={end}
-          step={0.1}
+          step={SLIDER_STEP}
           value={at}
-          onChange={(e) => timeline.seek(Number(e.currentTarget.value))}
+          onChange={(e) => {
+            const to = Number(e.currentTarget.value);
+            // The slider stops on its steps, and the last of them can fall short of the end: dragged there, the moment is the end.
+            timeline.seek(to + SLIDER_STEP > end + 1e-6 ? end : to);
+          }}
         />
         {(timeline.marks && timeline.marks.length > 0) || notice ? (
           <Timeline__Under>

@@ -5,12 +5,14 @@ export {
   type PredictionRequest,
   type WorkerLike,
 } from "./client";
+export { SolarSystem } from "./conic";
 export type { CurveKey } from "./curve";
 export {
   type Distribution,
   ERROR_SOURCES,
   type ErrorSource,
 } from "./errorSources";
+export { type FlightOrbit, flightState } from "./flight";
 export { type Quat, quatFromAxes, rotate, type Vec3 } from "./math";
 export { planPilot } from "./pilot/planPilot";
 export {
@@ -34,10 +36,13 @@ export type {
   PilotState,
 } from "./providers";
 export { type SimulateOptions, simulate } from "./simulate";
+export { planTransfer, type TransferPlan } from "./transfer";
 export type {
+  Arrival,
   AtmosphereTable,
   CraftPart,
   DragCube,
+  FlightStart,
   LaunchSite,
   ModelGap,
   PartEngine,
@@ -55,12 +60,14 @@ export type {
   PredictionInput,
   PredictionPlan,
   PredictionRun,
+  PredictionSystem,
   RunConditions,
   RunOutcome,
   RunStep,
   Six,
   StageMark,
   StepFeasibility,
+  SystemBody,
   TrackPoint,
 } from "./types";
 export type {

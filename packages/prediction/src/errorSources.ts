@@ -7,7 +7,8 @@
  */
 export type Distribution =
   | { kind: "normal"; mean: number; sd: number }
-  | { kind: "log-normal"; median: number; factor: number };
+  | { kind: "log-normal"; median: number; factor: number }
+  | { kind: "uniform"; low: number; high: number };
 
 /** Something a prediction cannot know exactly, which its drawn runs each take a different value of. */
 export interface ErrorSource {
@@ -80,6 +81,22 @@ export const ERROR_SOURCES: readonly ErrorSource[] = [
   },
 ];
 
+/**
+ * Whether an engine lights in free fall, for a craft whose models give an
+ * engine's propellant settling. It is drawn only for such a craft, from a
+ * sequence of its own, so the sources in {@link ERROR_SOURCES} keep the
+ * values they draw without it.
+ */
+export const ULLAGE_SOURCE: ErrorSource = {
+  id: "ullage",
+  measures:
+    "Where in 0 to 1 a run's first relight in free fall falls, against the chance the engine fails to light; each later relight follows from it",
+  reason:
+    "Whether unsettled propellant lets an engine light is a matter of chance, and the model gives the chance",
+  distribution: { kind: "uniform", low: 0, high: 1 },
+  applies: "every-run",
+};
+
 /** The standard normal's cumulative probability at `z`. */
 function normalCdf(z: number): number {
   const t = 1 / (1 + 0.2316419 * Math.abs(z));
@@ -108,6 +125,8 @@ function normalQuantile(p: number): number {
 
 /** The distribution's value at the fraction `u` of the way through its probability, 0 to 1. A half is its middle. */
 export function valueAt(distribution: Distribution, u: number): number {
+  if (distribution.kind === "uniform")
+    return distribution.low + u * (distribution.high - distribution.low);
   const floor = normalCdf(-CUT);
   const z = normalQuantile(floor + u * (1 - 2 * floor));
   return distribution.kind === "normal"
@@ -117,9 +136,9 @@ export function valueAt(distribution: Distribution, u: number): number {
 
 /** The value a source takes when nothing is drawn for it: the middle of its distribution. */
 export function nominal(source: ErrorSource): number {
-  return source.distribution.kind === "normal"
-    ? source.distribution.mean
-    : source.distribution.median;
+  const d = source.distribution;
+  if (d.kind === "uniform") return (d.low + d.high) / 2;
+  return d.kind === "normal" ? d.mean : d.median;
 }
 
 /** A number that is the same for the same text and differs for nearly any other. */

@@ -1,3 +1,4 @@
+import type { PredictionGap, PredictionModel } from "@ksp-gonogo/sitrep-sdk";
 import type { CurveKey } from "./curve";
 import type { Quat, Vec3 } from "./math";
 
@@ -182,11 +183,69 @@ export interface PredictionPlan {
   steps: readonly PlanStep[];
 }
 
+/**
+ * A body of the solar system as a run flies among them. Distances are in
+ * metres, angles in degrees and times in seconds.
+ */
+export interface SystemBody {
+  name: string;
+  /** The body it orbits, by name. Absent for the root star. */
+  parent?: string;
+  radius: number;
+  /** The gravitational parameter, in m³/s². */
+  mu: number;
+  /** The sphere of influence's radius. Absent for the root star. */
+  soi?: number;
+  /** Seconds per turn, or absent for a body that does not turn. */
+  rotationPeriod?: number;
+  /** The body's turn at UT 0, east of the reference direction. */
+  initialRotation?: number;
+  /** The body's orbit about its parent: the mean anomaly in radians at `epoch`, a UT. */
+  orbit?: {
+    sma: number;
+    ecc: number;
+    inc: number;
+    lan: number;
+    argPe: number;
+    meanAnomalyAtEpoch: number;
+    epoch: number;
+  };
+}
+
+/** The bodies a run can fly among, at the game time the run starts. */
+export interface PredictionSystem {
+  /** The game time of the pad, in UT seconds. */
+  ut: number;
+  /** Every body, the launch body among them. */
+  bodies: readonly SystemBody[];
+}
+
+/**
+ * A craft already flying, as a run starts from it: its place and velocity
+ * relative to the centre of the body it is about, on the run's axes (centred
+ * on that body, +Z along its pole and +X through its prime meridian at the
+ * run's start), in metres and m/s, and the stage it is on.
+ */
+export interface FlightStart {
+  position: Vec3;
+  velocity: Vec3;
+  /** The next stage to fire is this minus one, as in the game's staging list. */
+  stage: number;
+}
+
 export interface PredictionInput {
   craft: PredictionCraft;
+  /** The body the run starts about: the launch body from the pad, or the body a flying craft is about. */
   body: PredictionBody;
+  /** Where the craft stands for a run from the pad. Not read for a run from `start`. */
   launch: LaunchSite;
   plan: PredictionPlan;
+  /** The craft as it flies now, for a run that starts in flight. Absent stands the craft on `launch`. */
+  start?: FlightStart;
+  /** The other bodies, for a plan that leaves the launch body. Without them a run flies about the launch body alone. */
+  system?: PredictionSystem;
+  /** What core and the Uplinks add to the flight: resource rates, engine limits, conditions and what they leave out. */
+  models?: readonly PredictionModel[];
 }
 
 /** One stage's remaining Δv at a moment of a run, with the fields of a `dv.stages` row the model covers. */
@@ -209,6 +268,8 @@ export interface PredictedStageDv {
 export interface PredictedSample {
   /** Seconds since the run began on the pad. */
   t: number;
+  /** The body the craft is about, by name: the one its place and orbit are measured over. */
+  body: string;
   flight: {
     latitude: number;
     longitude: number;
@@ -285,11 +346,15 @@ export type RunOutcome =
       longitude: number;
       /** Speed over the ground at the end, in m/s. */
       speed: number;
+      /** The body it came down on, by name, when that is not the launch body. */
+      body?: string;
     }
   | {
       kind: "orbit";
       t: number;
-      /** Metres above the body's datum. */
+      /** The body the orbit is about, by name, when that is not the launch body. */
+      body?: string;
+      /** Metres above the body's datum. Infinite for a path that does not close. */
       apoapsis: number;
       periapsis: number;
       /** Degrees. */
@@ -308,7 +373,19 @@ export interface RunStep {
 /** Something a pilot did during a run, at the time it did it. */
 export interface PilotEvent {
   t: number;
-  kind: "stage" | "throttle" | "steer" | "action" | "note" | "error";
+  kind:
+    | "stage"
+    | "throttle"
+    | "steer"
+    | "action"
+    | "note"
+    | "error"
+    /** The craft entered or left a body's sphere of influence, or passed the periapsis it arrives at. */
+    | "encounter"
+    /** A model's condition began or ended, or is projected to begin past the end of the flight. */
+    | "condition"
+    /** An engine did not light. */
+    | "ignition";
   text: string;
 }
 
@@ -351,6 +428,29 @@ export interface TrackPoint {
   latitude: number;
   longitude: number;
   altitude: number;
+  /** The body the place is on, by name, when it is not the launch body. */
+  body?: string;
+}
+
+/** The resources the models change, at one moment of a run. */
+export interface ResourceSample {
+  /** Seconds since the run began on the pad. */
+  t: number;
+  /** Units on the craft and units it can hold, by resource name. */
+  amounts: Readonly<Record<string, { current: number; max: number }>>;
+  /** Units a second each part makes (positive) or draws (negative), by part id and resource name, for the parts that do either. */
+  parts: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** False in the shadow of the body the craft is about. Absent when the star's place is not known. */
+  sunlit?: boolean;
+}
+
+/** The periapsis a run passes on reaching the body a transfer is to: its time, its height above the body's datum, and how fast the craft passes it. */
+export interface Arrival {
+  body: string;
+  t: number;
+  /** Metres above the datum. Below zero for a path that meets the surface first. */
+  periapsis: number;
+  speed: number;
 }
 
 /** One flight of the craft through the plan. */
@@ -381,6 +481,17 @@ export interface PredictionRun {
   maxAngleOfAttack: number;
   /** Why the pilot stopped, when it reached something it cannot fly. */
   error?: string;
+  /** The periapsis at the body the plan transfers to, for a run that reached its sphere of influence. */
+  arrival?: Arrival;
+  /**
+   * The resources the models change, a second apart through the flight and
+   * on along the orbit it ended in, ten seconds apart, until a marked
+   * condition begins or the coast's horizon passes. Absent for a run flown for
+   * its track alone, and for a craft with no model that changes a resource.
+   */
+  resources?: readonly ResourceSample[];
+  /** The time from which the craft coasts past the end of the flight with its attitude held, as nothing steers it there. */
+  attitudeHeldFrom?: number;
 }
 
 /** How many of the runs met a step, of those that could judge it. The drawn runs are counted once any has flown, and the main run alone until then. */
@@ -405,4 +516,6 @@ export interface Prediction {
   /** One entry per step the model can fly. A step it cannot is left out. */
   feasibility: readonly StepFeasibility[];
   gaps: readonly ModelGap[];
+  /** What the models in the input leave out, each once. */
+  modelGaps?: readonly PredictionGap[];
 }

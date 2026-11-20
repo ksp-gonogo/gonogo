@@ -24,12 +24,12 @@ export interface RigFixture {
 export type RigName =
   | "landing-lowpass"
   | "landing-crashfall"
-  | "design-splash-flight";
+  | "planning-splash-flight";
 
 const RIG_HOME: Readonly<Record<RigName, string>> = {
   "landing-lowpass": "LandingStatus",
   "landing-crashfall": "LandingStatus",
-  "design-splash-flight": "FlightPlan",
+  "planning-splash-flight": "FlightPlan",
 };
 
 /**

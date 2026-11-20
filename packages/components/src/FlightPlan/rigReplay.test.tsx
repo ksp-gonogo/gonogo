@@ -8,7 +8,7 @@ import type { FlightPlan } from "./plan";
 import { applyPlan, savePlan } from "./planStore";
 
 /**
- * The Flight Plan played through the design video's flight off the Deck: a
+ * The Flight Plan played through the planning video's flight off the Deck: a
  * scripted rocket launched due south from the pad, burned dry short of its
  * cutoff and hit the sea without its chute. The recording keeps the Topics the
  * tile reads, exactly as they arrived.
@@ -16,7 +16,7 @@ import { applyPlan, savePlan } from "./planStore";
  * Beside it are the `.craft` and the boot script it flew.
  */
 
-const fixture = rigFixture("design-splash-flight");
+const fixture = rigFixture("planning-splash-flight");
 const CRAFT = "f0cd3186-7857-4b60-a7c2-7f7627bd9ad2";
 
 const plan: FlightPlan = {
@@ -93,7 +93,7 @@ beforeAll(async () => {
   unmount();
 });
 
-describe("FlightPlan through the design video's flight", () => {
+describe("FlightPlan through the planning video's flight", () => {
   it("follows the plan applied to the craft from its first frame to impact", () => {
     const first = seconds.findIndex((t) => t.includes("Launch"));
     expect(first).toBeGreaterThan(-1);

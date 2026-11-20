@@ -18,7 +18,6 @@ import {
   landingField,
   type RunPlace,
   runLineOpacity,
-  runsShown,
   type WeightedRun,
 } from "./runDensity";
 
@@ -116,14 +115,12 @@ export function TrackAnnotations({
   // Where the runs come down. It does not wait for the Timeline: it is where the flight is expected to end.
   const landings = useMemo(() => landingField(runs, LANDING_FIELD), [runs]);
   const bounds = landings?.field.bounds;
-  // Each other run as far as the moment on screen, where they are shown at all.
+  // Each other run as far as the moment on screen.
   const lines = useMemo(
     () =>
-      runsShown.otherRuns
-        ? runs
-            .map((run) => run.path.filter((p) => p.ut <= atUt + 1))
-            .filter((flown) => flown.length > 1)
-        : [],
+      runs
+        .map((run) => run.path.filter((p) => p.ut <= atUt + 1))
+        .filter((flown) => flown.length > 1),
     [runs, atUt],
   );
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -215,7 +212,7 @@ export function TrackAnnotations({
             display: "flex",
             flexDirection: "column",
             gap: 2,
-            padding: "3px 6px",
+            padding: "var(--space-2) var(--space-6)",
             borderRadius: "var(--radius-regular)",
             background: "var(--color-surface-panel)",
             color: "var(--color-text-muted)",

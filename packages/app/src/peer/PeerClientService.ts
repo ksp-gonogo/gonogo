@@ -160,6 +160,18 @@ export interface PeerClientOptions {
   lookupOnly?: boolean;
 }
 
+/** Whether what a packed layer unpacked to is the `mode-layer` message it should be: a layer, or `null` for none. */
+function isLayerMessage(
+  message: unknown,
+): message is Extract<PeerMessage, { type: "mode-layer" }> {
+  if (typeof message !== "object" || message === null) return false;
+  if (!("type" in message) || message.type !== "mode-layer") return false;
+  return (
+    "layer" in message &&
+    (message.layer === null || typeof message.layer === "object")
+  );
+}
+
 /**
  * Argument-tuple map for the station's `TypedListeners` registry, the
  * client-side analog of `HostEventMap`. Each key mirrors what the former
@@ -2192,10 +2204,11 @@ export class PeerClientService {
         const gz = msg.part ? joined(this.layerPieces) : msg.gz;
         this.layerPieces = [];
         try {
-          const whole = (await unpack(gz)) as Extract<
-            PeerMessage,
-            { type: "mode-layer" }
-          >;
+          const whole = await unpack(gz);
+          if (!isLayerMessage(whole)) {
+            logger.warn("A mode's packed layer held something else");
+            return;
+          }
           this.takeLayer(whole);
         } catch (error) {
           logger.warn("A mode's layer could not be unpacked", {

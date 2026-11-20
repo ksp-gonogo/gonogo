@@ -19,7 +19,7 @@ function Plan({ reportStatus }: ModeSectionProps) {
   return <p>Steps here</p>;
 }
 
-for (const mode of ["design", "live"] as const) {
+for (const mode of ["planning", "live"] as const) {
   registerAugment({
     id: `test-plan.${mode}`,
     augments: `mode-sections.${mode}`,
@@ -30,15 +30,15 @@ for (const mode of ["design", "live"] as const) {
 
 registerAugment({
   id: "test-boot",
-  augments: "mode-sections.design",
+  augments: "mode-sections.planning",
   label: "Test Boot",
   priority: 10,
   component: () => <p>boot/ascent.ks</p>,
 });
 
 const DESIGN: ModeDefinition = {
-  id: "design",
-  name: "Design",
+  id: "planning",
+  name: "Planning",
   useActive: () => true,
   useTimeline: () => undefined,
   noTimeline: "No predicted run",
@@ -95,7 +95,7 @@ describe("ModePane", () => {
     await expectNoA11yViolations(container);
   });
 
-  it("keeps the Timeline on screen in design mode, saying so while there is no run", () => {
+  it("keeps the Timeline on screen in planning mode, saying so while there is no run", () => {
     mockWidth(false);
     renderPane(DESIGN);
     const bar = screen.getByRole("region", { name: "Timeline" });

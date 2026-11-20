@@ -1,8 +1,17 @@
 import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { airAt, KPA_PER_ATM, warmed } from "./body";
+import {
+  coast as coastOn,
+  periapsisRadius,
+  SolarSystem,
+  type State,
+  sphereAt,
+  timeToPeriapsis,
+} from "./conic";
 import { LiveCraft } from "./liveCraft";
 import {
   add,
+  advanceRate,
   clamp,
   conjugate,
   cross,
@@ -25,6 +34,7 @@ import {
   type Vec3,
   ZERO,
 } from "./math";
+import { ModelRun, type ModelStep } from "./models";
 import { orbitOf } from "./orbit";
 import type {
   AeroModel,
@@ -36,8 +46,11 @@ import type {
 } from "./providers";
 import { holdAttitude, newHold } from "./steering";
 import type {
+  Arrival,
+  PilotEvent,
   PredictedSample,
   PredictedStageDv,
+  PredictionBody,
   PredictionInput,
   PredictionRun,
   RunConditions,
@@ -67,15 +80,50 @@ export interface SimulateOptions {
    * every loss from a craft that does not hold its heading.
    */
   attitude?: "dynamic" | "commanded";
+  /** The run's draw of the ullage error source, from 0 to 1. Absent is the main run, which takes the middle at every light. */
+  ullage?: number;
 }
 
+/** The most seconds a run from flight goes on past its last burn. */
+export const FLIGHT_COAST_LIMIT = 3 * 86_400;
 /** Seconds between the points of a run's track. */
 const TRACK_INTERVAL = 1;
+/** Seconds between two steps of the models' coast past the end of a flight. */
+const RESOURCE_COAST_STEP = 10;
+/** Seconds after which the models' coast past the end of a flight stops. */
+const COAST_HORIZON = 6 * 3_600;
+/** Orbits after which the models' coast past the end of a flight stops. */
+const COAST_ORBITS = 4;
+/** The most seconds a coast is carried forward in one go, short enough that no sphere of influence is crossed whole. */
+const LONGEST_COAST = 60;
+/**
+ * The seconds between two samples of a coast, at most: a coast is sampled
+ * about four times while the craft travels its own height, so a long transfer
+ * is not tens of thousands of samples and a pass close over a body is still
+ * drawn smoothly.
+ */
+const COAST_SAMPLE_LIMIT = 60;
 
 /** Dynamic pressure, in kPa, above which the air is taken to press on the craft for judging whether it holds its path. */
 const PRESSING = 5;
 /** Degrees off its path at which a craft counts as having left it. */
 const DEPARTED = 30;
+
+/** The first moment in 0 to `end` at which `crossed` holds, to within `within`, for a `crossed` that holds at `end` and, once it holds, holds after. */
+function firstTrue(
+  crossed: (at: number) => boolean,
+  end: number,
+  within: number,
+): number {
+  let lo = 0;
+  let hi = end;
+  while (hi - lo > within) {
+    const mid = (lo + hi) / 2;
+    if (crossed(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
 
 /** The shortest rotation that turns the unit vector `from` onto `to`. */
 function rotationBetween(from: Vec3, to: Vec3): Quat {
@@ -95,18 +143,25 @@ function rotationBetween(from: Vec3, to: Vec3): Quat {
 const quadratic = (m: Mat3, v: Vec3) => dot(v, mulMatVec(m, v));
 
 /**
- * Flies the craft once from the pad: a rigid body over a turning, round body,
+ * Flies the craft once, from the pad or from `input.start` where it is
+ * already flying: a rigid body over a turning, round body,
  * under gravity, its engines, the aero model and the pilot. It stops when the
- * craft comes down to the body's datum, settles into an orbit clear of the
- * air, or `maxTime` passes.
+ * craft comes down to a body's datum, settles into an orbit clear of the air
+ * with the pilot done, or `maxTime` passes.
+ *
+ * With the input's system of bodies, a long coast the pilot asks for is
+ * carried along its conic, and the craft passes from one sphere of influence
+ * to the next as patched conics do: into a body that orbits the one it is
+ * about, and out to the parent of the one it leaves. Only the body the run
+ * starts about has air.
  */
 export async function simulate(
   input: PredictionInput,
   options: SimulateOptions,
 ): Promise<PredictionRun> {
-  const { craft, body, launch, plan } = input;
+  const { craft, body: home, launch, plan } = input;
+  const system = SolarSystem.of(input);
   const dtFlight = options.dt ?? 0.02;
-  const maxTime = options.maxTime ?? 3_600;
   const sampleEvery = options.sampleInterval ?? 0.5;
   const aeroScale = options.conditions?.aero ?? 1;
   const thrustScale = options.conditions?.thrust ?? 1;
@@ -114,12 +169,65 @@ export async function simulate(
   const temperatureScale = options.conditions?.temperature ?? 1;
   const full = options.record !== "track";
   const dynamic = (options.attitude ?? "dynamic") === "dynamic";
-  const depth = body.atmosphere?.depth ?? 0;
-  const spinRate = (2 * Math.PI) / body.rotationPeriod;
-  const spin: Vec3 = [0, 0, spinRate];
+  const homeSpin = (2 * Math.PI) / home.rotationPeriod;
+  /* The body the craft is about, its air's top and its turn: the launch body's until the craft leaves its sphere of influence. */
+  let body: PredictionBody = home;
+  let depth = home.atmosphere?.depth ?? 0;
+  let spinRate = homeSpin;
+  let spin: Vec3 = [0, 0, spinRate];
+  const enter = (name: string) => {
+    const b = name === home.name ? undefined : system?.body(name);
+    body = b
+      ? {
+          name: b.name,
+          radius: b.radius,
+          mu: b.mu,
+          rotationPeriod: b.rotationPeriod ?? Number.POSITIVE_INFINITY,
+        }
+      : home;
+    depth = body.atmosphere?.depth ?? 0;
+    spinRate = (2 * Math.PI) / body.rotationPeriod;
+    spin = [0, 0, spinRate];
+  };
 
+  const flying = input.start;
   const live = new LiveCraft(craft);
-  const run = options.pilot.begin(plan.steps, options.hand);
+  if (flying) live.resumeAt(flying.stage);
+  const run = options.pilot.begin(plan.steps, options.hand, !!flying);
+  const models = new ModelRun(
+    input.models ?? [],
+    craft.parts,
+    options.ullage,
+    full,
+  );
+  let effects = models.effects();
+  /* The acceleration the craft felt at the last step, gravity aside, and the time the models were last run to. */
+  let lastFelt = 0;
+  let modelledTo = 0;
+  let untilCondition = Number.POSITIVE_INFINITY;
+  /* A run whose pilot flies a transfer may coast for as long as the target takes to go once round. */
+  const transferTime = plan.steps
+    .filter((step) => step.kind === "transfer" && run.covers.has(step.id))
+    .reduce((most, step) => {
+      const to = system?.body(String(step.inputs.to ?? ""));
+      const parent = to?.parent ? system?.body(to.parent) : undefined;
+      if (!to?.orbit || !parent) return most;
+      return Math.max(
+        most,
+        2 * Math.PI * Math.sqrt(to.orbit.sma ** 3 / parent.mu),
+      );
+    }, 0);
+  /* A run from flight lasts past its last burn by as long as the pilot coasts on after it. */
+  const lastBurn = plan.steps.reduce(
+    (latest, step) =>
+      step.kind === "burn" && typeof step.inputs.at === "number"
+        ? Math.max(latest, step.inputs.at)
+        : latest,
+    0,
+  );
+  const maxTime =
+    options.maxTime ??
+    3_600 + transferTime + (flying ? lastBurn + FLIGHT_COAST_LIMIT : 0);
   let config = options.aero.configure(live.aeroParts());
   let shape = live.shapeVersion;
 
@@ -143,9 +251,14 @@ export async function simulate(
       conjugate(rootRotation),
     );
   };
+  /* The launch body's prime meridian lies along +X at the start; another body's is placed by the system. */
+  const meridian = (time: number) =>
+    body === home || !system
+      ? homeSpin * time
+      : system.meridian(body.name, time);
   const geo = (p: Vec3, time: number) => {
     const r = length(p);
-    const lon = Math.atan2(p[1], p[0]) / DEG - (spinRate * time) / DEG;
+    const lon = Math.atan2(p[1], p[0]) / DEG - meridian(time) / DEG;
     return {
       latitude: Math.asin(p[2] / r) / DEG,
       longitude: ((((lon + 180) % 360) + 360) % 360) - 180,
@@ -154,27 +267,41 @@ export async function simulate(
   };
 
   const r0 = body.radius + launch.altitude;
-  let pos: Vec3 = [
-    r0 * Math.cos(launch.latitude * DEG) * Math.cos(launch.longitude * DEG),
-    r0 * Math.cos(launch.latitude * DEG) * Math.sin(launch.longitude * DEG),
-    r0 * Math.sin(launch.latitude * DEG),
-  ];
-  let vel: Vec3 = cross(spin, pos);
-  let attitude = padAttitude(pos);
+  let pos: Vec3 = flying
+    ? flying.position
+    : [
+        r0 * Math.cos(launch.latitude * DEG) * Math.cos(launch.longitude * DEG),
+        r0 * Math.cos(launch.latitude * DEG) * Math.sin(launch.longitude * DEG),
+        r0 * Math.sin(launch.latitude * DEG),
+      ];
+  let vel: Vec3 = flying ? flying.velocity : cross(spin, pos);
+  /* A flying craft's own attitude is not read, so it starts pointed along its path. */
+  let attitude = flying
+    ? rotationBetween(forward, normalize(vel))
+    : padAttitude(pos);
   let rate: Vec3 = ZERO;
   let t = 0;
-  let onPad = true;
+  let onPad = !flying;
   let command: PilotCommand = { throttle: 0 };
   let nextAsk = 0;
   let nextSample = 0;
   let nextTrack = 0;
   const track: TrackPoint[] = [];
+  const point = (time: number, at: ReturnType<typeof geo>): TrackPoint =>
+    body === home ? { t: time, ...at } : { t: time, ...at, body: body.name };
+  const encounters: PilotEvent[] = [];
+  let arrival: Arrival | undefined;
+  /* The run time of the periapsis the craft is falling to on arriving at a body, until it passes it. */
+  let periapsisDue: number | undefined;
   const hold = newHold();
   let control: Vec3 = ZERO;
 
   const samples: PredictedSample[] = [];
   const stages: StageMark[] = [];
-  let apex = { t: 0, altitude: launch.altitude };
+  let apex = {
+    t: 0,
+    altitude: flying ? length(pos) - body.radius : launch.altitude,
+  };
   let departedAt: number | undefined;
   let maxAngleOfAttack = 0;
   let outcome: RunOutcome | undefined;
@@ -186,6 +313,7 @@ export async function simulate(
     p: Vec3,
     airVel: Vec3,
   ): Vec3 | undefined => {
+    if (want.kind === "direction") return normalize(want.direction);
     if (want.kind === "heading") {
       const { up, east, north } = frameAt(p);
       const pitch = want.pitch * DEG;
@@ -222,13 +350,37 @@ export async function simulate(
       (((Math.atan2(dot(nose, east), dot(nose, north)) / DEG) % 360) + 360) %
       360;
     const verticalSpeed = dot(vel, up);
+    const modelStep: ModelStep = {
+      t,
+      body: body.name,
+      altitude: here.altitude,
+      star: models.any ? system?.star(body.name, pos, t) : undefined,
+      attitude,
+      steering:
+        Math.abs(control[0]) + Math.abs(control[1]) + Math.abs(control[2]),
+      onPad,
+      felt: lastFelt,
+    };
+    if (models.any) {
+      models.advance(live, modelStep, t - modelledTo);
+      modelledTo = t;
+      effects = models.effects();
+      untilCondition = models.untilNextCondition(live, modelStep);
+    }
     const available =
       live.burns(1, pressureAtm).reduce((s, b) => s + b.thrust, 0) *
       thrustScale;
 
-    if (t >= nextAsk && !run.finished && !run.error) {
+    /* With no control the pilot has nothing to act with, so the last command stands. */
+    const controlled = !effects.has("no-control");
+    if (t >= nextAsk && !run.finished && !run.error && controlled) {
       const state: PilotState = {
         t,
+        body: body.name,
+        position: pos,
+        velocity: vel,
+        timeToPeriapsis:
+          orbit.timeToPeriapsis ?? timeToPeriapsis({ pos, vel }, body.mu),
         altitude: here.altitude,
         apoapsis: orbit.apoapsis,
         periapsis: orbit.periapsis,
@@ -243,10 +395,12 @@ export async function simulate(
         stage: live.stage,
         stageResources: live.stageResources(),
         enginesAhead: live.enginesAhead,
+        parachutesAhead: live.parachutesAhead,
         pressure: air.pressure,
         dynamicPressure: q,
         heading: headingNow,
         pitch: pitchNow,
+        effects: [...effects],
         status: onPad
           ? "prelaunch"
           : here.altitude < depth
@@ -258,7 +412,8 @@ export async function simulate(
       const answer = run.step(state);
       command = answer instanceof Promise ? await answer : answer;
       nextAsk = t + (command.holdFor ?? 0);
-      for (let i = 0; i < (command.stage ?? 0); i++) {
+      const staging = effects.has("no-staging") ? 0 : (command.stage ?? 0);
+      for (let i = 0; i < staging; i++) {
         const fired = live.fireStage();
         if (fired) stages.push(live.mark(t, here, fired));
       }
@@ -274,6 +429,7 @@ export async function simulate(
       config = options.aero.configure(live.aeroParts());
     }
 
+    if (models.any) models.ignite(live, throttle, modelStep);
     const burns = live.burns(throttle, pressureAtm);
     if (thrustScale !== 1 || flowScale !== 1) {
       for (const burn of burns) {
@@ -285,7 +441,10 @@ export async function simulate(
     const flowNow = burns.reduce((s, b) => s + b.massFlow, 0);
 
     const wanted =
-      command.attitude && !run.error
+      command.attitude &&
+      !run.error &&
+      controlled &&
+      !effects.has("no-steering")
         ? direction(command.attitude, pos, airVel)
         : undefined;
     const inAir = air.density > 0 && airSpeed > 0.01;
@@ -309,9 +468,11 @@ export async function simulate(
     let wheelA = 0;
     let wheelB = 0;
     let wheelRoll = 0;
+    const wheels =
+      controlled && !effects.has("no-sas") && !effects.has("no-steering");
     for (const s of live.aeroParts()) {
       const wheel = s.part.reactionWheel;
-      if (!wheel) continue;
+      if (!wheel || !wheels) continue;
       wheelA += wheel.pitch;
       wheelB += wheel.yaw;
       wheelRoll += wheel.roll;
@@ -396,24 +557,48 @@ export async function simulate(
     const pull = localGravity(body.mu, length(pos)) ?? 0;
     const gravity = scale(up, -pull);
     const felt = scale(pushedWorld, 1 / mass.mass);
+    lastFelt = length(felt);
 
+    /* A coast handed over by the pilot is sampled less often, the more so the higher the craft. */
+    const longCoast =
+      !!system &&
+      coasting &&
+      !onPad &&
+      nextAsk > t &&
+      !run.finished &&
+      !run.error;
+    const coastEvery = longCoast
+      ? clamp(
+          here.altitude / Math.max(1, length(vel)) / 4,
+          sampleEvery,
+          COAST_SAMPLE_LIMIT,
+        )
+      : 0;
     if (t >= nextTrack) {
-      nextTrack += TRACK_INTERVAL;
-      track.push({
-        t,
-        latitude: here.latitude,
-        longitude: here.longitude,
-        altitude: here.altitude,
-      });
+      nextTrack = longCoast
+        ? Math.min(t + Math.max(TRACK_INTERVAL, coastEvery), nextAsk)
+        : nextTrack + TRACK_INTERVAL;
+      track.push(point(t, here));
     }
-    if (full && t >= nextSample) {
-      nextSample += sampleEvery;
+    /* The run ends on this pass once it is in orbit with nothing left to burn or fly, and its last moment is sampled whenever it falls. */
+    const waiting = nextAsk > t && !run.finished && !run.error;
+    const inOrbit =
+      !inAir &&
+      here.altitude > depth &&
+      orbit.periapsis > depth &&
+      (orbit.ecc < 1 || run.finished || run.error !== undefined) &&
+      (run.finished || run.error !== undefined || (available <= 0 && !waiting));
+    if (full && (t >= nextSample || inOrbit)) {
+      nextSample = longCoast
+        ? Math.min(t + coastEvery, nextAsk)
+        : nextSample + sampleEvery;
       const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}`;
       if (dvCache?.key !== key)
         dvCache = { key, rows: live.remainingDv(pressureAtm) };
       const rows = dvCache.rows;
       samples.push({
         t,
+        body: body.name,
         flight: {
           latitude: here.latitude,
           longitude: here.longitude,
@@ -493,16 +678,11 @@ export async function simulate(
       }
     }
 
-    if (
-      !inAir &&
-      here.altitude > depth &&
-      orbit.periapsis > depth &&
-      orbit.ecc < 1 &&
-      (run.finished || run.error || available <= 0)
-    ) {
+    if (inOrbit) {
       outcome = {
         kind: "orbit",
         t,
+        ...(body === home ? {} : { body: body.name }),
         apoapsis: orbit.apoapsis,
         periapsis: orbit.periapsis,
         inclination: orbit.inc,
@@ -510,17 +690,150 @@ export async function simulate(
       break;
     }
 
+    /*
+     * A coast the pilot has handed over is carried along the conic, as far as
+     * the next thing that wants a look: the pilot, a sample, a point of the
+     * track, a periapsis, or a sphere of influence. The craft is taken to
+     * have turned to where the pilot points it while it coasted.
+     */
+    if (coasting && !onPad && waiting && system) {
+      if (wanted) {
+        attitude = normalizeQuat(
+          multiply(
+            rotationBetween(rotate(attitude, forward), wanted),
+            attitude,
+          ),
+        );
+        rate = ZERO;
+      }
+      const ahead =
+        Math.min(
+          nextAsk,
+          full ? nextSample : Number.POSITIVE_INFINITY,
+          nextTrack,
+          periapsisDue ?? Number.POSITIVE_INFINITY,
+          t + Math.max(untilCondition, 1),
+          maxTime,
+          t + LONGEST_COAST,
+        ) - t;
+      const step = Math.max(ahead, 1e-3);
+      const from: State = { pos, vel };
+      /* Under every body's pull the step is one path, read wherever the search below looks. */
+      const path = system.nbody
+        ? system.path(from, body.name, t, step)
+        : undefined;
+      const ride = (at: number) =>
+        path ? path(t + at) : coastOn(from, body.mu, at);
+      /* The step ends where the craft first leaves the sphere of influence or meets the ground, if it does either within it. */
+      const leaves = (at: number) =>
+        sphereAt(system, body.name, ride(at), t + at) !== body.name;
+      const lands = (at: number) => length(ride(at).pos) <= body.radius;
+      const crossing = leaves(step)
+        ? { at: leaves, within: 0.05 }
+        : lands(step)
+          ? { at: lands, within: 0.01 }
+          : undefined;
+      const dt = crossing
+        ? firstTrue(crossing.at, step, crossing.within)
+        : step;
+      const next = ride(dt);
+      const entered = sphereAt(system, body.name, next, t + dt);
+      pos = next.pos;
+      vel = next.vel;
+      t += dt;
+      /*
+       * Under every body's pull the periapsis a conic gave at the edge of the
+       * sphere is only a first reckoning: each step in it reckons again from
+       * where the craft is, and the arrival is the craft's height where it
+       * stops closing on the body.
+       */
+      const closing = arrival?.body === body.name && dot(pos, vel) < 0;
+      if (system.nbody && arrival && periapsisDue !== undefined && closing) {
+        const toPe = timeToPeriapsis({ pos, vel }, body.mu);
+        if (toPe !== undefined) {
+          const closest = periapsisRadius({ pos, vel }, body.mu);
+          const energy = dot(vel, vel) / 2 - body.mu / length(pos);
+          periapsisDue = t + toPe;
+          arrival = {
+            ...arrival,
+            t: t + toPe,
+            periapsis: closest - body.radius,
+            speed: Math.sqrt(2 * energy + (2 * body.mu) / closest),
+          };
+        }
+      }
+      if (
+        system.nbody &&
+        arrival?.body === body.name &&
+        periapsisDue !== undefined &&
+        t >= periapsisDue - 1e-6 &&
+        !closing
+      )
+        arrival = {
+          ...arrival,
+          t,
+          periapsis: length(pos) - body.radius,
+          speed: length(vel),
+        };
+      if (periapsisDue !== undefined && t >= periapsisDue - 1e-6)
+        periapsisDue = undefined;
+      if (entered !== body.name) {
+        const left = body.name;
+        const moved = system.transform({ pos, vel }, left, entered, t);
+        pos = moved.pos;
+        vel = moved.vel;
+        enter(entered);
+        periapsisDue = undefined;
+        const inward = system.body(entered)?.parent === left;
+        encounters.push({
+          t,
+          kind: "encounter",
+          text: inward ? `Enter ${entered} SOI` : `Leave ${left} SOI`,
+        });
+        const toPe = timeToPeriapsis({ pos, vel }, body.mu);
+        if (inward && toPe !== undefined) {
+          periapsisDue = t + toPe;
+          const closest = periapsisRadius({ pos, vel }, body.mu);
+          const energy = dot(vel, vel) / 2 - body.mu / length(pos);
+          arrival ??= {
+            body: entered,
+            t: t + toPe,
+            periapsis: closest - body.radius,
+            speed: Math.sqrt(2 * energy + (2 * body.mu) / closest),
+          };
+        }
+        /* The pilot looks again on the far side, and the moment is sampled. */
+        nextAsk = t;
+        nextSample = t;
+        nextTrack = t;
+      }
+      const after = geo(pos, t);
+      if (after.altitude <= 0) {
+        outcome = {
+          kind: "impact",
+          t,
+          latitude: after.latitude,
+          longitude: after.longitude,
+          speed: length(sub(vel, cross(spin, pos))),
+          ...(body === home ? {} : { body: body.name }),
+        };
+        break;
+      }
+      continue;
+    }
+
     const dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
     live.consume(burns, dt);
     vel = add(vel, scale(add(felt, gravity), dt));
     pos = add(pos, scale(vel, dt));
     if (dynamic && !coasting) {
-      const momentum = mulMatVec(mass.inertia, rate);
-      const spinUp = mulMatVec(
+      rate = advanceRate(
+        rate,
+        mass.inertia,
         invertSymmetric(mass.inertia),
-        sub(torque, cross(rate, momentum)),
+        torque,
+        dt,
       );
-      rate = add(rate, scale(spinUp, dt));
       attitude = integrateBodyRate(attitude, rate, dt);
     }
     if (!dynamic && wanted && !coasting) {
@@ -539,13 +852,61 @@ export async function simulate(
         latitude: after.latitude,
         longitude: after.longitude,
         speed: length(sub(vel, cross(spin, pos))),
+        ...(body === home ? {} : { body: body.name }),
       };
       break;
     }
   }
 
+  /* The arrival is marked where the craft would pass its periapsis on the path it came in on, if the run got that far. */
+  if (arrival && arrival.t <= t)
+    encounters.push({
+      t: arrival.t,
+      kind: "encounter",
+      text: `${arrival.body} periapsis ${(arrival.periapsis / 1000).toFixed(1)} km`,
+    });
   const end = geo(pos, t);
-  if (track.at(-1)?.t !== t) track.push({ t, ...end });
+  if (track.at(-1)?.t !== t) track.push(point(t, end));
+  let attitudeHeldFrom: number | undefined;
+  if (models.any) {
+    const last = orbitOf(pos, vel, body.mu, body.radius, t);
+    const closed = last.ecc < 1 && last.sma > 0;
+    const period = closed
+      ? 2 * Math.PI * Math.sqrt(last.sma ** 3 / body.mu)
+      : 3_600;
+    let until = t;
+    /*
+     * The models run on past a flight that ends in orbit, along that orbit with
+     * the attitude it had, as nothing steers the craft there, until a marked
+     * condition begins or the coast's horizon passes.
+     */
+    if (full && outcome?.kind === "orbit" && closed) {
+      attitudeHeldFrom = t;
+      const horizon = t + Math.min(COAST_HORIZON, COAST_ORBITS * period);
+      const coastStep = (at: number, state: State): ModelStep => ({
+        t: at,
+        body: body.name,
+        altitude: length(state.pos) - body.radius,
+        star: system?.star(body.name, state.pos, at),
+        attitude,
+        steering: 0,
+        onPad: false,
+        felt: 0,
+      });
+      let state: State = { pos, vel };
+      models.advance(live, coastStep(t, state), t - modelledTo, true);
+      for (until = t; until < horizon && !models.marked; ) {
+        const next = Math.min(until + RESOURCE_COAST_STEP, horizon);
+        state = system?.nbody
+          ? system.coast(state, body.name, until, next - until)
+          : coastOn(state, body.mu, next - until);
+        models.advance(live, coastStep(next, state), next - until, true);
+        until = next;
+      }
+    }
+    /* A closed orbit's period takes a whole orbit's sunlight and shadow into the rate a resource falls at past the end. */
+    models.project(until, period);
+  }
 
   return {
     run: 0,
@@ -561,7 +922,12 @@ export async function simulate(
       covered: run.covers.has(step.id),
       reachedAt: run.reached.get(step.id),
     })),
-    events: [...run.events],
+    events: [...run.events, ...encounters, ...models.events].sort(
+      (a, b) => a.t - b.t,
+    ),
+    ...(arrival ? { arrival } : {}),
+    ...(models.series.length > 0 ? { resources: models.series } : {}),
+    ...(attitudeHeldFrom !== undefined ? { attitudeHeldFrom } : {}),
     departedAt,
     maxAngleOfAttack,
     error,

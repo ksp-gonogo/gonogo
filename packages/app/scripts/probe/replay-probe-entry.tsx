@@ -1,5 +1,4 @@
 import "@ksp-gonogo/components";
-import { runsShown } from "@ksp-gonogo/components";
 import {
   ContributionsProvider,
   getComponent,
@@ -29,7 +28,7 @@ import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
-import splash from "../../../components/src/FlightPlan/__fixtures__/rig/design-splash-flight.replay.json";
+import splash from "../../../components/src/FlightPlan/__fixtures__/rig/planning-splash-flight.replay.json";
 import crashfall from "../../../components/src/LandingStatus/__fixtures__/rig/landing-crashfall.replay.json";
 import lowpass from "../../../components/src/LandingStatus/__fixtures__/rig/landing-lowpass.replay.json";
 import { MissionBanner } from "../../src/components/MissionBanner";
@@ -81,8 +80,6 @@ interface Scene {
   recording?: keyof typeof RECORDINGS;
   /** Show Ground Track large, for the range it draws. */
   track?: boolean;
-  /** Draw the other runs of a prediction as faint lines beside the craft's own. */
-  otherRuns?: boolean;
   /** Where the body maps are served from. Absent draws the map with no surface. */
   bodies?: string;
   /** Show Ground Track alone, for comparing one tile across modes. */
@@ -96,7 +93,7 @@ interface Scene {
   liveRate?: number;
   /**
    * A predicted flight as recorded frames, answered through a mode named
-   * Design. The frames are made outside this repository's branch and handed in
+   * Planning. The frames are made outside this repository's branch and handed in
    * by the render driver.
    */
   predicted?: {
@@ -156,9 +153,9 @@ const LIVE = {
 };
 
 /* A mode the probe declares for a predicted flight, as an Uplink with a prediction would. */
-const DESIGN_MODE = "probe.design";
+const PLANNING_MODE = "probe.planning";
 let predicted: Scene["predicted"];
-registerModeSource(DESIGN_MODE as never, {
+registerModeSource(PLANNING_MODE as never, {
   start: ({ publish }) => {
     if (!predicted) return () => {};
     const runs = predicted.runs ?? [];
@@ -307,12 +304,12 @@ function fakeMod(
       if (state.mode !== "live") state = { ...state, inputs };
     } else if (command === "mode.enter") {
       entry += 1;
-      const design = args.mode === DESIGN_MODE;
+      const planning = args.mode === PLANNING_MODE;
       state = {
-        mode: design ? DESIGN_MODE : "replay",
-        name: design ? "Design" : "Replay",
+        mode: planning ? PLANNING_MODE : "replay",
+        name: planning ? "Planning" : "Replay",
         answers: "craft",
-        modelled: design,
+        modelled: planning,
         inputs,
         timeline: null,
         noTimeline: "",
@@ -503,7 +500,6 @@ async function render(scene: Scene): Promise<void> {
   root?.unmount();
   clearInterval(feeding);
   if (scene.bodies) registerStockBodies(scene.bodies);
-  runsShown.otherRuns = scene.otherRuns === true;
   predicted = scene.predicted;
   setModeLayer(undefined);
   resetModeViewForTests();
@@ -599,11 +595,11 @@ async function render(scene: Scene): Promise<void> {
   }
   await settle();
   if (scene.predicted) {
-    mod.answer("mode.enter", { mode: DESIGN_MODE });
+    mod.answer("mode.enter", { mode: PLANNING_MODE });
     await settle(600);
     if (scene.at !== undefined) {
       mod.answer("mode.timeline.seek", {
-        mode: DESIGN_MODE,
+        mode: PLANNING_MODE,
         ut: scene.predicted.launchUt + scene.at,
       });
       await settle();

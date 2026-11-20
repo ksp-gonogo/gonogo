@@ -1,4 +1,10 @@
-import { drawRuns, ERROR_SOURCES, nominal, valueAt } from "./errorSources";
+import {
+  drawRuns,
+  ERROR_SOURCES,
+  nominal,
+  ULLAGE_SOURCE,
+  valueAt,
+} from "./errorSources";
 
 describe("drawing runs from the error sources", () => {
   it("gives the same draws for the same seed, and others for another", () => {
@@ -41,5 +47,15 @@ describe("drawing runs from the error sources", () => {
   it("names each source once", () => {
     const ids = ERROR_SOURCES.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("the ullage source", () => {
+  it("spreads evenly over 0 to 1, with its middle as the main run's value", () => {
+    const runs = drawRuns([ULLAGE_SOURCE], 3, 1, 8).map((r) => r.ullage);
+    expect(runs.every((u) => u >= 0 && u < 1)).toBe(true);
+    /* One draw from each eighth of the range. */
+    expect(new Set(runs.map((u) => Math.floor(u * 8))).size).toBe(8);
+    expect(nominal(ULLAGE_SOURCE)).toBe(0.5);
   });
 });

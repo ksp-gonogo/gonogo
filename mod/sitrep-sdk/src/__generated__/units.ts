@@ -1398,6 +1398,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "ModeStateModel": {
     answers: "id",
+    entered: "flag",
     entry: "count",
     mode: "id",
     modelled: "flag",
@@ -2215,6 +2216,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     surfaceSpeed: "m/s",
     verticalSpeed: "m/s",
   },
+  "VesselFlightModel": {
+    aerodynamics: "id",
+    bodyName: "text",
+    rootPartId: "id",
+  },
   "VesselIdentity": {
     launchUt: "ut",
     name: "text",
@@ -2667,6 +2673,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "mode.state": {
     answers: "id",
+    entered: "flag",
     entry: "count",
     mode: "id",
     modelled: "flag",
@@ -2985,6 +2992,11 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     orbitalSpeed: "m/s",
     surfaceSpeed: "m/s",
     verticalSpeed: "m/s",
+  },
+  "vessel.flightModel": {
+    aerodynamics: "id",
+    bodyName: "text",
+    rootPartId: "id",
   },
   "vessel.identity": {
     launchUt: "ut",
@@ -3625,6 +3637,11 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "VesselFlight": {
     meta: "PayloadMeta",
   },
+  "VesselFlightModel": {
+    atmosphere: "EditorAtmosphere",
+    meta: "PayloadMeta",
+    parts: "EditorPartPhysics[]",
+  },
   "VesselIdentity": {
     meta: "PayloadMeta",
   },
@@ -3854,6 +3871,11 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "vessel.flight": {
     meta: "PayloadMeta",
+  },
+  "vessel.flightModel": {
+    atmosphere: "EditorAtmosphere",
+    meta: "PayloadMeta",
+    parts: "EditorPartPhysics[]",
   },
   "vessel.gameWindows": {
     windows: "GameWindow[]",
@@ -4788,6 +4810,7 @@ export const GENERATED_CONTRACT_TAGS = {
     "vessel.crew": "Active vessel crew",
     "vessel.dock": "Active vessel docking",
     "vessel.flight": "Active vessel",
+    "vessel.flightModel": "Vessel flight model",
     "vessel.identity": "Active vessel identity",
     "vessel.landing": "Active vessel landing",
     "vessel.light": "Active vessel light",

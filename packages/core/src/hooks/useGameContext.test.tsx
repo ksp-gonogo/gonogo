@@ -235,11 +235,11 @@ describe("useGameContext: mode follows the scene and the seat", () => {
     return result.current.mode;
   }
 
-  it("is design in the vehicle editor at mission control", async () => {
-    expect(await modeIn("Editor", "main")).toBe("design");
+  it("is planning in the vehicle editor at mission control", async () => {
+    expect(await modeIn("Editor", "main")).toBe("planning");
   });
 
-  it("is never design at the pilot seat", async () => {
+  it("is never planning at the pilot seat", async () => {
     expect(await modeIn("Editor", "pilot")).toBe("live");
   });
 

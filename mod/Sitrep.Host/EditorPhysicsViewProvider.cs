@@ -5,8 +5,8 @@ using Sitrep.Contract;
 namespace Sitrep.Host
 {
     /// <summary>
-    /// KSP-free mapping for the <c>editor.physics</c> and <c>editor.launch</c>
-    /// channels. Gonogo.KSP.EditorFloor reads the editor into raw dictionaries
+    /// KSP-free mapping for the <c>editor.physics</c>, <c>editor.launch</c> and
+    /// <c>vessel.flightModel</c> channels. Gonogo.KSP.EditorFloor reads the editor into raw dictionaries
     /// keyed as the contract's camelCase fields, vectors as <c>[x,y,z]</c> arrays
     /// and lists as lists, and this class types them and flattens them to the
     /// wire dictionaries with the null-on-absence rules every provider follows.
@@ -15,6 +15,30 @@ namespace Sitrep.Host
     {
         public const string PhysicsTopic = "editor.physics";
         public const string LaunchTopic = "editor.launch";
+        public const string FlightModelTopic = "vessel.flightModel";
+
+        /// <summary>The flying vessel's figures, or null with no vessel or no vessel id to name it by.</summary>
+        public static VesselFlightModel? BuildFlightModel(IDictionary<string, object?>? raw)
+        {
+            var vesselId = raw == null ? null : SnapshotDict.GetString(raw, "vesselId");
+            if (raw == null || string.IsNullOrEmpty(vesselId))
+            {
+                return null;
+            }
+
+            return new VesselFlightModel
+            {
+                RootPartId = SnapshotDict.GetString(raw, "rootPartId") ?? "",
+                Aerodynamics = SnapshotDict.GetString(raw, "aerodynamics") ?? "stock",
+                Parts = Rows(raw, "parts").Select(ReadPart).ToList(),
+                BodyName = SnapshotDict.GetString(raw, "bodyName") ?? "",
+                Atmosphere = Row(raw, "atmosphere") is { } air ? ReadAtmosphere(air) : null,
+                Meta = new PayloadMeta { Source = "vessel:" + vesselId },
+            };
+        }
+
+        public static Dictionary<string, object?>? BuildFlightModelWire(IDictionary<string, object?>? raw) =>
+            BuildFlightModel(raw) is { } built ? ToWire(built) : null;
 
         public static EditorPhysics? BuildPhysics(IDictionary<string, object?>? raw)
         {
@@ -210,6 +234,16 @@ namespace Sitrep.Host
             ["rootPartId"] = physics.RootPartId,
             ["aerodynamics"] = physics.Aerodynamics,
             ["parts"] = physics.Parts.Select(p => (object?)ToWire(p)).ToList(),
+        };
+
+        private static Dictionary<string, object?> ToWire(VesselFlightModel model) => new Dictionary<string, object?>
+        {
+            ["rootPartId"] = model.RootPartId,
+            ["aerodynamics"] = model.Aerodynamics,
+            ["parts"] = model.Parts.Select(p => (object?)ToWire(p)).ToList(),
+            ["bodyName"] = model.BodyName,
+            ["atmosphere"] = model.Atmosphere != null ? ToWire(model.Atmosphere) : null,
+            ["meta"] = new Dictionary<string, object?> { ["source"] = model.Meta.Source },
         };
 
         private static Dictionary<string, object?> ToWire(EditorPartPhysics part) => new Dictionary<string, object?>

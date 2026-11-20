@@ -92,7 +92,8 @@ namespace Gonogo.KSP
             HookGameEvents();
         }
 
-        private static string AerodynamicsId(IUplinkHost host)
+        /// <summary>The id of the aerodynamics the game flies craft with, the elected provider's or <c>"stock"</c>.</summary>
+        internal static string AerodynamicsId(IUplinkHost host)
         {
             try
             {

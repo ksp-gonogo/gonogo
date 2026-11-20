@@ -8,13 +8,15 @@ import {
   type EditorCraft,
   type EditorParts,
   isValue,
+  PropagationHorizonKind,
   Situation,
+  TrajectoryKind,
   VesselType,
 } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "./editorAdapter";
 
-/** The vessel Topics a design answers in place of the live stream. */
-export const DESIGN_TOPICS = [
+/** The vessel Topics planning mode answers in place of the live stream. */
+export const PLANNING_TOPICS = [
   "vessel.identity",
   "vessel.parts",
   "vessel.flight",
@@ -33,9 +35,21 @@ const PAD_ALTITUDE_SLACK = 1_000;
 
 /** Seconds between two sendings of the craft's parts through a predicted flight, when no stage fires sooner. */
 const PARTS_EVERY = 5;
+/** Seconds between two sendings of the craft's parts while it coasts past the end of the flight. */
+const COAST_PARTS_EVERY = 60;
+
+/*
+ * The model flies the craft around one body with no other pulling on it, so
+ * each moment's elements are a fixed conic for as long as the engines are cold
+ * and the craft is clear of the air.
+ */
+const TWO_BODY = {
+  kind: PropagationHorizonKind.Unbounded,
+  trajectoryKind: TrajectoryKind.Analytic,
+};
 
 /** The id the editor's craft goes by as a vessel. */
-export const DESIGN_VESSEL_ID = "editor";
+export const PLANNING_VESSEL_ID = "editor";
 
 /** A decoded reading as the plain figures the wire carries. */
 function toWire(v: unknown): unknown {
@@ -60,11 +74,36 @@ const withActive = (
     Object.entries(totals).map(([name, r]) => [name, { ...r, active: true }]),
   );
 
-export interface DesignFramesInput {
-  /** The game time the craft stands on the pad at. */
+/** A craft already flying, as its predicted frames name it. */
+export interface FlyingCraft {
+  vesselId: string;
+  /** The game time it launched, or null when that is not known. */
+  launchUt: number | null;
+  /** Its situation as the game reported it at the start. */
+  situation: Situation;
+  /** Its manoeuvre nodes as `vessel.maneuver` carried them, each with the id of the burn of the plan it is, so a node is dropped once its burn is done. */
+  nodes: readonly { burn: string; wire: unknown }[];
+  /** The id of the plan the game holds the nodes in, as `vessel.maneuver` names it. */
+  planner: string | null;
+}
+
+export interface PlanningFramesInput {
+  /** The game time the run starts at: the craft stands on the pad then, or flies as `flying` says. */
   baseUt: number;
-  craft: EditorCraft;
-  parts: EditorParts;
+  craft: Pick<
+    EditorCraft,
+    | "name"
+    | "mass"
+    | "dryMass"
+    | "dvReady"
+    | "dvBody"
+    | "dvAltitude"
+    | "stages"
+    | "deltaV"
+  >;
+  parts: Pick<EditorParts, "parts">;
+  /** The craft already flying, for a run from flight. Absent for the editor's craft on the pad. */
+  flying?: FlyingCraft;
   /** The launch body, when the editor has said which it is. */
   body?: {
     name: string;
@@ -73,6 +112,8 @@ export interface DesignFramesInput {
     /** The pad's height above the datum, in metres. */
     padAltitude?: number;
   };
+  /** The other bodies a predicted flight can reach, by name, with each one's index in `trackingStation.bodies`. */
+  bodies?: readonly { name: string; index: number }[];
   /** The predicted flight, when there is one. */
   run?: PredictionRun;
   /** The plan the run flew, for the action group each of its events fired. */
@@ -85,10 +126,12 @@ export interface DesignFramesInput {
  * editor or the model gives it and no others.
  *
  * The craft's parts and the game's own stage Δv stand at the pad. Through a
- * predicted flight the Δv rows are the model's.
+ * predicted flight the Δv rows are the model's. A flight that passes into
+ * another body's sphere of influence says so from then on, in
+ * `vessel.identity`'s parent body and `vessel.orbit`'s reference body.
  */
-export function designFrames(input: DesignFramesInput): ReplayFixture {
-  const { baseUt, craft, parts, body, run } = input;
+export function planningFrames(input: PlanningFramesInput): ReplayFixture {
+  const { baseUt, craft, parts, body, run, flying } = input;
   const frames: string[] = [];
   let seq = 0;
   const emit = (topic: string, t: number, payload: unknown) => {
@@ -116,14 +159,29 @@ export function designFrames(input: DesignFramesInput): ReplayFixture {
 
   /* The first stage lights the engines; the craft is on the pad up to and at that moment. */
   const liftOff = run?.stages[0]?.t;
-  const identity = (t: number, situation: Situation) =>
+  const identity = (
+    t: number,
+    situation: Situation,
+    parentBodyIndex = body?.index ?? null,
+  ) =>
     emit("vessel.identity", t, {
-      vesselId: DESIGN_VESSEL_ID,
+      vesselId: flying?.vesselId ?? PLANNING_VESSEL_ID,
       name: craft.name,
       vesselType: VesselType.Ship,
       situation,
-      parentBodyIndex: body?.index ?? null,
-      launchUt: liftOff !== undefined && t > liftOff ? baseUt + liftOff : null,
+      parentBodyIndex,
+      launchUt: flying
+        ? flying.launchUt
+        : liftOff !== undefined && t > liftOff
+          ? baseUt + liftOff
+          : null,
+    });
+  /* The nodes not yet burned, as the plan's burns are done one by one. */
+  let nodesLeft = flying?.nodes ?? [];
+  const maneuver = (t: number) =>
+    emit("vessel.maneuver", t, {
+      nodes: nodesLeft.map((n) => n.wire),
+      planner: flying?.planner ?? null,
     });
 
   /* The game's own rows count for the pad only when it worked them out for the body the craft launches from, at about the pad's height. */
@@ -137,7 +195,7 @@ export function designFrames(input: DesignFramesInput): ReplayFixture {
       body?.padAltitude === undefined ||
       Math.abs(worked - body.padAltitude) < PAD_ALTITUDE_SLACK);
   const padDv = () => {
-    if (!gameRows) return false;
+    if (!gameRows || flying) return false;
     emit("dv.stages", 0, toWire(craft.stages));
     const total = craft.deltaV;
     if (total) {
@@ -155,8 +213,13 @@ export function designFrames(input: DesignFramesInput): ReplayFixture {
   const rows = parts.parts.map((part) => ({ part, wire: wireObject(part) }));
   emit("vessel.parts", 0, { parts: rows.map((row) => row.wire) });
 
+  const topics = flying
+    ? [...PLANNING_TOPICS, "vessel.maneuver"]
+    : [...PLANNING_TOPICS];
+  if (flying) maneuver(0);
+
   if (!run) {
-    identity(0, Situation.PreLaunch);
+    identity(0, flying?.situation ?? Situation.PreLaunch);
     emit("vessel.propulsion", 0, {
       totalMass: num(craft.mass),
       dryMass: num(craft.dryMass),
@@ -175,8 +238,13 @@ export function designFrames(input: DesignFramesInput): ReplayFixture {
     }
     emit("vessel.resources", 0, { resources: withActive(stocked) });
     padDv();
-    return { subscribedTopics: [...DESIGN_TOPICS], frames };
+    return { subscribedTopics: topics, frames };
   }
+  const burnDone = new Map(
+    run.steps.flatMap((s) =>
+      s.reachedAt === undefined ? [] : [[s.stepId, s.reachedAt] as const],
+    ),
+  );
 
   /* When each action group the plan fires first fired in this run, by group number. */
   const firedAt = new Map<number, number>();
@@ -197,56 +265,100 @@ export function designFrames(input: DesignFramesInput): ReplayFixture {
   const gone = new Set<string>();
   let dropped = 0;
   let partsAt = 0;
-  const partsNow = (s: PredictedSample) => {
+  /* What each part makes or draws of the models' resources, as of the last entry of the series at or before a time. */
+  const series = run.resources ?? [];
+  let seriesAt = 0;
+  const flowsAt = (t: number) => {
+    while (seriesAt + 1 < series.length && series[seriesAt + 1].t <= t)
+      seriesAt += 1;
+    return series[seriesAt]?.t <= t ? series[seriesAt].parts : undefined;
+  };
+  const partsNow = (
+    s: Pick<PredictedSample, "t" | "tanks">,
+    every = PARTS_EVERY,
+  ) => {
     const fired = run.stages.filter((m) => m.t <= s.t);
     for (const mark of fired.slice(dropped))
       for (const id of mark.dropped) gone.add(id);
     const staged = fired.length > dropped;
     dropped = fired.length;
-    if (!staged && s.t - partsAt < PARTS_EVERY) return;
+    if (!staged && s.t - partsAt < every) return;
     partsAt = s.t;
+    const flows = flowsAt(s.t);
     emit("vessel.parts", s.t, {
       parts: rows
         .filter((row) => !gone.has(row.part.id))
         .map(({ part, wire }) => {
           const held = s.tanks[part.id];
-          if (!held) return wire;
-          return {
-            ...wire,
-            resources: Object.fromEntries(
-              Object.entries(part.resources ?? {}).map(([name, r]) => [
-                name,
-                { ...wireObject(r), amount: held[name] ?? num(r.amount) },
-              ]),
-            ),
-          };
+          const flow = flows?.[part.id];
+          if (!held && !flow) return wire;
+          const resources: Record<
+            string,
+            Record<string, unknown>
+          > = Object.fromEntries(
+            Object.entries(part.resources ?? {}).map(([name, r]) => [
+              name,
+              { ...wireObject(r), amount: held?.[name] ?? num(r.amount) },
+            ]),
+          );
+          for (const [name, rate] of Object.entries(flow ?? {}))
+            resources[name] = {
+              ...(resources[name] ?? { amount: null, maxAmount: null }),
+              flow: rate,
+            };
+          return { ...wire, resources };
         }),
     });
   };
 
-  let last: Situation | undefined;
+  const indexOf = new Map(
+    (input.bodies ?? []).map((b) => [b.name, b.index] as const),
+  );
+  let last: string | undefined;
   for (const s of run.samples) {
     if (s.t > 0) partsNow(s);
+    const home = body === undefined || s.body === body.name;
+    const bodyIndex = home
+      ? (body?.index ?? null)
+      : (indexOf.get(s.body) ?? null);
     const inAir = s.flight.atmDensity > 0;
     const situation =
-      liftOff === undefined || s.t <= liftOff
+      !flying && (liftOff === undefined || s.t <= liftOff)
         ? Situation.PreLaunch
-        : inAir || s.orbit.periapsis <= (body?.atmosphereDepth ?? 0)
-          ? inAir
-            ? Situation.Flying
-            : Situation.SubOrbital
-          : Situation.Orbiting;
-    if (situation !== last) identity(s.t, situation);
-    last = situation;
+        : inAir
+          ? Situation.Flying
+          : s.orbit.ecc >= 1 && !home
+            ? Situation.Escaping
+            : s.orbit.periapsis <= (home ? (body?.atmosphereDepth ?? 0) : 0)
+              ? Situation.SubOrbital
+              : Situation.Orbiting;
+    const said = `${situation}:${bodyIndex}`;
+    if (said !== last) identity(s.t, situation, bodyIndex);
+    last = said;
+    if (flying) {
+      const left = nodesLeft.filter(
+        (n) => (burnDone.get(n.burn) ?? Number.POSITIVE_INFINITY) > s.t,
+      );
+      if (left.length !== nodesLeft.length) {
+        nodesLeft = left;
+        maneuver(s.t);
+      }
+    }
     emit("vessel.flight", s.t, s.flight);
     emit("vessel.orbit", s.t, {
-      referenceBodyIndex: body?.index ?? null,
+      referenceBodyIndex: bodyIndex,
       sma: s.orbit.sma,
       ecc: s.orbit.ecc,
       inc: s.orbit.inc,
       lan: s.orbit.lan,
       argPe: s.orbit.argPe,
+      meanAnomalyAtEpoch: s.orbit.meanAnomalyAtEpoch,
+      epoch: baseUt + s.t,
       mu: s.orbit.mu,
+      timeToAp: s.orbit.timeToAp ?? null,
+      timeToPe: s.orbit.timeToPe ?? null,
+      patches: [],
+      horizon: TWO_BODY,
     });
     emit("vessel.propulsion", s.t, s.propulsion);
     emit("vessel.control", s.t, {
@@ -269,6 +381,37 @@ export function designFrames(input: DesignFramesInput): ReplayFixture {
   }
   /* A flight that came down ends with a sample on the surface, where it came down. */
   const end = run.samples[run.samples.length - 1];
+  /*
+   * The models' resources go on along the orbit the flight ended in, past its
+   * last sample, where the other readings are the orbit's own. Each part holds
+   * its share of what the craft holds, and the parts are sent as seldom as a
+   * coast allows.
+   */
+  const after = series.filter((p) => end && p.t > end.t);
+  for (const p of after) {
+    if (!end) break;
+    emit("vessel.resources", p.t, {
+      resources: withActive({ ...end.resources, ...p.amounts }),
+    });
+    const tanks = Object.fromEntries(
+      Object.entries(end.tanks).map(([id, held]) => {
+        const scaled = { ...held };
+        for (const [name, { current, max }] of Object.entries(p.amounts)) {
+          const room = num(
+            rows.find((row) => row.part.id === id)?.part.resources?.[name]
+              ?.maxAmount,
+          );
+          if (room !== undefined && max > 0)
+            scaled[name] = (room * current) / max;
+        }
+        return [id, scaled];
+      }),
+    );
+    partsNow(
+      { t: p.t, tanks },
+      p === after[after.length - 1] ? 0 : COAST_PARTS_EVERY,
+    );
+  }
   if (run.outcome.kind === "impact" && end && run.outcome.t > end.t) {
     emit("vessel.flight", run.outcome.t, {
       ...end.flight,
@@ -278,5 +421,21 @@ export function designFrames(input: DesignFramesInput): ReplayFixture {
       surfaceSpeed: run.outcome.speed,
     });
   }
-  return { subscribedTopics: [...DESIGN_TOPICS], frames };
+  /* A flight that met the plan's step to land is landed from the moment it came down. Any other flight that came down is left as it was: the model does not say what was left of it. */
+  const landing = (input.steps ?? []).some(
+    (step) =>
+      step.kind === "land" &&
+      run.steps.some((r) => r.stepId === step.id && r.reachedAt !== undefined),
+  );
+  if (run.outcome.kind === "impact" && landing) {
+    const on = run.outcome.body;
+    identity(
+      run.outcome.t,
+      Situation.Landed,
+      on === undefined || on === body?.name
+        ? (body?.index ?? null)
+        : (indexOf.get(on) ?? null),
+    );
+  }
+  return { subscribedTopics: topics, frames };
 }

@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   densityBounds,
-  densityShare,
-  effectiveRuns,
   heatColour,
   landingField,
   middleLanding,
-  middleRun,
   RunField,
   runLineOpacity,
   type WeightedRun,
@@ -116,26 +113,6 @@ describe("the field the runs make", () => {
   });
 });
 
-describe("the run nearest the middle of the spread", () => {
-  // Five runs close together in the west, two far off in the east.
-  const runs = [-0.62, -0.58, -0.55, -0.52, -0.48, 0.5, 0.7].map((lon) =>
-    south(lon, 1),
-  );
-  const built = field(runs);
-
-  it("is the one on the strongest ground, not the one nearest all the others", () => {
-    expect(middleRun(runs, built)).toBe(2);
-  });
-
-  it("stays the run already chosen while that one is nearly as good, and gives it up when it is not", () => {
-    // The run beside the best is within a tenth of it.
-    expect(middleRun(runs, built, 3)).toBe(3);
-    // One of the far runs is not.
-    expect(middleRun(runs, built, 6)).toBe(2);
-    expect(middleRun([], built)).toBe(-1);
-  });
-});
-
 describe("where the runs come down", () => {
   /** A run that goes south to a given end and either comes down there or does not. */
   const to = (lat: number, lon: number, landed: boolean): WeightedRun => ({
@@ -225,27 +202,5 @@ describe("the square the grid covers", () => {
     expect(first.west).toBeLessThanOrEqual(0.03);
     expect(first.west + first.side).toBeGreaterThanOrEqual(0.6);
     expect(densityBounds([])).toBeNull();
-  });
-});
-
-describe("how far the picture has gone from lines to density", () => {
-  const ones = (n: number) => Array.from({ length: n }, () => 1);
-  it("is all lines for a few runs, all density for many, and moves smoothly between", () => {
-    expect(densityShare(ones(8))).toBe(0);
-    expect(densityShare(ones(12))).toBe(0);
-    expect(densityShare(ones(96))).toBe(1);
-    const steps = [16, 24, 32, 40].map((n) => densityShare(ones(n)));
-    expect(steps).toEqual([...steps].sort((a, b) => a - b));
-    expect(steps[0]).toBeGreaterThan(0);
-    expect(steps[0]).toBeLessThan(0.1);
-    expect(steps[3]).toBe(1);
-  });
-
-  it("goes by what the runs are worth, not how many there are or how their weights are scaled", () => {
-    expect(effectiveRuns(ones(20))).toBe(20);
-    expect(effectiveRuns(ones(20).map((w) => w * 0.01))).toBeCloseTo(20, 9);
-    // One run holding nearly all the weight among forty is worth little more than one.
-    expect(effectiveRuns([100, ...ones(39)])).toBeLessThan(2);
-    expect(densityShare([100, ...ones(39)])).toBe(0);
   });
 });

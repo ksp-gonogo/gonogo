@@ -2,20 +2,26 @@ import {
   type CraftPart,
   type DragCube,
   type PlanStep,
+  type PredictionBody,
   type PredictionInput,
+  type PredictionSystem,
   type Quat,
   rotate,
   type Six,
   type Vec3,
 } from "@ksp-gonogo/prediction";
 import {
+  type EditorAtmosphere,
   type EditorCraft,
   type EditorDragCube,
   type EditorLaunch,
+  type EditorPartPhysics,
   type EditorParts,
   type EditorPhysics,
   isValue,
   KspEditorFacility,
+  type SystemBodies,
+  type VesselPart,
 } from "@ksp-gonogo/sitrep-sdk";
 
 /** A figure off a reading, whether it arrived as a bare number or carrying its unit. */
@@ -51,6 +57,60 @@ export interface LaunchBodyFigures {
   rotationPeriod: number;
 }
 
+/**
+ * The bodies of `trackingStation.bodies` as the flight model flies among
+ * them, at the game time `ut`. A body without a name, radius or
+ * gravitational parameter is left out, and so is one whose orbit lacks a
+ * figure.
+ */
+export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
+  const named = new Map(bodies.bodies.map((b) => [b.index, b.name]));
+  return {
+    ut,
+    bodies: bodies.bodies.flatMap((b) => {
+      const radius = num(b.radius);
+      const mu = num(b.gravParameter);
+      if (!b.name || radius === undefined || mu === undefined) return [];
+      const o = b.orbit;
+      const elements = o && {
+        sma: num(o.sma),
+        ecc: num(o.ecc),
+        inc: num(o.inc),
+        lan: num(o.lan),
+        argPe: num(o.argPe),
+        meanAnomalyAtEpoch: num(o.meanAnomalyAtEpoch),
+        epoch: num(o.epoch),
+      };
+      const orbit =
+        elements && Object.values(elements).every((v) => v !== undefined)
+          ? (elements as Required<{ [K in keyof typeof elements]: number }>)
+          : undefined;
+      const parent =
+        b.parentIndex == null
+          ? undefined
+          : (named.get(b.parentIndex) ?? undefined);
+      return [
+        {
+          name: b.name,
+          radius,
+          mu,
+          ...(parent ? { parent } : {}),
+          ...(num(b.sphereOfInfluence) !== undefined
+            ? { soi: num(b.sphereOfInfluence) }
+            : {}),
+          ...(num(b.rotationPeriod)
+            ? { rotationPeriod: num(b.rotationPeriod) }
+            : {}),
+          ...(num(b.initialRotation) !== undefined
+            ? { initialRotation: num(b.initialRotation) }
+            : {}),
+          ...(orbit ? { orbit } : {}),
+        },
+      ];
+    }),
+  };
+}
+
 /** Why the editor's craft cannot be predicted, when it cannot. */
 export type NoPrediction =
   /** The three editor Topics describe different edits, so the next sample is awaited. */
@@ -79,10 +139,63 @@ export function predictionInput(
     return "revisions-differ";
   if (craft.facility === KspEditorFacility.SPH) return "runway";
   if (parts.parts.length === 0) return "no-parts";
+  const out = craftParts(parts.parts, physics.parts);
+  if (out === "part-missing") return out;
 
-  const byId = new Map(physics.parts.map((p) => [p.id, p]));
+  return {
+    craft: {
+      name: craft.name,
+      rootPartId: physics.rootPartId,
+      parts: out,
+      aerodynamics: physics.aerodynamics,
+    },
+    body: {
+      name: launch.bodyName,
+      radius: body.radius,
+      mu: body.mu,
+      rotationPeriod: body.rotationPeriod,
+      atmosphere: launch.atmosphere
+        ? atmosphereOf(launch.atmosphere)
+        : undefined,
+    },
+    launch: {
+      latitude: num(launch.latitude) ?? 0,
+      longitude: num(launch.longitude) ?? 0,
+      altitude: (num(launch.altitude) ?? 0) + standingHeight(out, physics),
+    },
+    plan: { steps },
+  };
+}
+
+/** A body's air as the flight model reads it. */
+export function atmosphereOf(
+  air: EditorAtmosphere,
+): NonNullable<PredictionBody["atmosphere"]> {
+  return {
+    depth: num(air.depth) ?? 0,
+    molarMass: num(air.molarMass) ?? 0,
+    adiabaticIndex: num(air.adiabaticIndex) ?? 0,
+    table: {
+      altitude: air.altitude.map((x) => num(x) ?? 0),
+      pressure: air.pressure.map((x) => num(x) ?? 0),
+      temperature: air.temperature.map((x) => num(x) ?? 0),
+    },
+  };
+}
+
+/**
+ * The flight model's parts from the part rows of `editor.parts` or
+ * `vessel.parts` and the figures for each on `editor.physics` or
+ * `vessel.flightModel`, joined by id, or `"part-missing"` when a row has no
+ * figures.
+ */
+export function craftParts(
+  rows: readonly VesselPart[],
+  physics: readonly EditorPartPhysics[],
+): CraftPart[] | "part-missing" {
+  const byId = new Map(physics.map((p) => [p.id, p]));
   const out: CraftPart[] = [];
-  for (const row of parts.parts) {
+  for (const row of rows) {
     const p = byId.get(row.id);
     if (!p) return "part-missing";
     const density = new Map(p.resources.map((r) => [r.name, num(r.density)]));
@@ -168,40 +281,7 @@ export function predictionInput(
           : undefined,
     });
   }
-
-  const air = launch.atmosphere;
-  return {
-    craft: {
-      name: craft.name,
-      rootPartId: physics.rootPartId,
-      parts: out,
-      aerodynamics: physics.aerodynamics,
-    },
-    body: {
-      name: launch.bodyName,
-      radius: body.radius,
-      mu: body.mu,
-      rotationPeriod: body.rotationPeriod,
-      atmosphere: air
-        ? {
-            depth: num(air.depth) ?? 0,
-            molarMass: num(air.molarMass) ?? 0,
-            adiabaticIndex: num(air.adiabaticIndex) ?? 0,
-            table: {
-              altitude: air.altitude.map((x) => num(x) ?? 0),
-              pressure: air.pressure.map((x) => num(x) ?? 0),
-              temperature: air.temperature.map((x) => num(x) ?? 0),
-            },
-          }
-        : undefined,
-    },
-    launch: {
-      latitude: num(launch.latitude) ?? 0,
-      longitude: num(launch.longitude) ?? 0,
-      altitude: (num(launch.altitude) ?? 0) + standingHeight(out, physics),
-    },
-    plan: { steps },
-  };
+  return out;
 }
 
 /**

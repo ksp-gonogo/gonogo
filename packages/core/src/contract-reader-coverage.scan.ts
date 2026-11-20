@@ -847,17 +847,17 @@ export const ELEMENT_READERS: readonly {
   only?: readonly string[];
 }[] = [
   {
-    file: "packages/core/src/design/editorAdapter.ts",
+    file: "packages/core/src/planning/editorAdapter.ts",
     topic: "editor.craft",
     only: ["facility", "centreOfMass.x", "centreOfMass.y", "centreOfMass.z"],
   },
   {
-    file: "packages/core/src/design/editorAdapter.ts",
+    file: "packages/core/src/planning/editorAdapter.ts",
     topic: "editor.launch",
-    only: ["latitude", "longitude", "mu"],
+    only: ["latitude", "longitude"],
   },
   {
-    file: "packages/core/src/design/predictedFrames.ts",
+    file: "packages/core/src/planning/predictedFrames.ts",
     topic: "editor.craft",
     only: [
       "dvAltitude",

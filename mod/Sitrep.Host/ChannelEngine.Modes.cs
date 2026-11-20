@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using Sitrep.Contract;
 using Sitrep.Host.Modes;
@@ -40,15 +41,16 @@ namespace Sitrep.Host
         private ModeBoard NewModeBoard()
         {
             var board = new ModeBoard(() => _nowRealSec());
-            // The craft being designed in the vehicle editor, predicted rather than observed: on whenever the editor is open, and the operator scrubs it.
+            // A craft's predicted flight: on whenever the vehicle editor is open, for the craft being designed, and entered in flight for the craft already flying. The operator scrubs it.
             board.Declare(
                 new ModeDeclaration
                 {
-                    Id = "design",
-                    Name = "Design",
+                    Id = "planning",
+                    Name = "Planning",
                     Order = 10,
                     Activation = ModeBoard.ActivationScene,
                     Scenes = { "EDITOR" },
+                    EnterScenes = new List<string> { "FLIGHT" },
                     Answers = ModeBoard.AnswersCraft,
                     Modelled = true,
                     Timeline = ModeBoard.TimelineScrub,

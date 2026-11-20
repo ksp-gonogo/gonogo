@@ -52,6 +52,8 @@ export class LiveCraft {
   stage: number;
   /** Counts every change to what the air meets: a part leaving, a parachute opening. */
   shapeVersion = 0;
+  /** Engines kept from burning, by part id, whatever the throttle: ones that did not light. */
+  held: ReadonlySet<string> = new Set();
 
   constructor(source: PredictionCraft | LiveCraft) {
     if (source instanceof LiveCraft) {
@@ -162,6 +164,19 @@ export class LiveCraft {
     );
   }
 
+  /** True while a stage still to fire holds a parachute that is stowed and still on the craft. */
+  get parachutesAhead(): boolean {
+    return this.parts.some(
+      (l) =>
+        l.attached &&
+        !!l.part.parachute &&
+        l.chute === "stowed" &&
+        l.part.stage >= 0 &&
+        l.part.stage < this.stage &&
+        (l.dropStage < 0 || l.dropStage < l.part.stage),
+    );
+  }
+
   /** The attached parts in a fixed order, with each parachute's state, for the aero model. */
   aeroParts(): AeroPartState[] {
     return this.parts
@@ -255,6 +270,10 @@ export class LiveCraft {
   }
 
   private canBurn(l: LivePart): boolean {
+    return this.couldBurn(l) && !this.held.has(l.part.id);
+  }
+
+  private couldBurn(l: LivePart): boolean {
     const e = l.part.engine;
     return (
       !!e &&
@@ -262,6 +281,65 @@ export class LiveCraft {
       l.lit &&
       e.propellants.every((p) => this.reach(l, p.name) > 1e-9)
     );
+  }
+
+  /** The lit engines with propellant that this throttle would burn, held or not. */
+  wanting(throttle: number): CraftPart[] {
+    return this.parts
+      .filter(
+        (l) =>
+          this.couldBurn(l) &&
+          ((l.part.engine?.throttleLocked ?? false) || throttle > 0),
+      )
+      .map((l) => l.part);
+  }
+
+  /** True while the part is on the craft. */
+  has(partId: string): boolean {
+    return this.parts.some((l) => l.attached && l.part.id === partId);
+  }
+
+  /** Units of the resource the craft can hold. */
+  capacityOf(resource: string): number {
+    let sum = 0;
+    for (const l of this.parts) {
+      if (!l.attached) continue;
+      const r = l.part.resources.find((x) => x.name === resource);
+      if (r) sum += r.maxAmount;
+    }
+    return sum;
+  }
+
+  /** Units of the resource on the craft. */
+  amountOf(resource: string): number {
+    let sum = 0;
+    for (const l of this.parts) {
+      if (!l.attached) continue;
+      const i = l.part.resources.findIndex((r) => r.name === resource);
+      if (i >= 0) sum += l.amounts[i];
+    }
+    return sum;
+  }
+
+  /**
+   * Adds `units` of the resource to the craft, or takes them away when
+   * negative, shared over every part that holds it as the whole craft shares
+   * electric charge: each takes in proportion to its room, and gives in
+   * proportion to what it holds. No part goes below empty or above full.
+   */
+  adjust(resource: string, units: number): void {
+    const holders = this.parts.flatMap((l) => {
+      if (!l.attached) return [];
+      const i = l.part.resources.findIndex((r) => r.name === resource);
+      return i >= 0 ? [{ l, i, max: l.part.resources[i].maxAmount }] : [];
+    });
+    const share = (h: (typeof holders)[number]) =>
+      units > 0 ? h.max - h.l.amounts[h.i] : h.l.amounts[h.i];
+    const total = holders.reduce((sum, h) => sum + share(h), 0);
+    if (total <= 0) return;
+    const fraction = Math.min(1, Math.abs(units) / total);
+    for (const h of holders)
+      h.l.amounts[h.i] += Math.sign(units) * share(h) * fraction;
   }
 
   /** Units of each propellant the lit engines can still draw, by resource name. */
@@ -375,6 +453,21 @@ export class LiveCraft {
       this.shapeVersion += 1;
     }
     return { activated, dropped };
+  }
+
+  /**
+   * Takes the craft on to `stage` as a craft already flying is: every stage
+   * at or above it has fired, so its engines are lit and its parachutes
+   * armed. Nothing is dropped, since a part a fired stage dropped is no longer
+   * on a flying craft.
+   */
+  resumeAt(stage: number): void {
+    this.stage = Math.max(0, stage);
+    for (const l of this.parts) {
+      if (!l.attached || l.part.stage < this.stage) continue;
+      if (l.part.engine) l.lit = true;
+      if (l.part.parachute && l.chute === "stowed") l.chute = "armed";
+    }
   }
 
   armParachutes(): void {

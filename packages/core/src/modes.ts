@@ -28,17 +28,25 @@ export function useReplayActive(): boolean {
   return useModeState()?.mode === "replay";
 }
 
-/** Whether the vehicle editor is open at mission control. The pilot seat is never given a design, so design mode is mission control's alone. */
-export function useDesignActive(): boolean {
+/**
+ * Whether planning mode is on at mission control: while the vehicle editor is
+ * open, and in flight once an operator has entered it. The pilot seat flies
+ * the craft as it is and is never given a predicted one, so planning mode is
+ * mission control's alone.
+ */
+export function usePlanningActive(): boolean {
   const seat = useSeat();
-  return useScene() === "Editor" && seat === "mission-control";
+  const scene = useScene();
+  const entered = useModeState()?.mode === "planning";
+  if (seat !== "mission-control") return false;
+  return scene === "Editor" || (scene === "Flight" && entered);
 }
 
 registerMode({
-  id: "design",
-  name: "Design",
+  id: "planning",
+  name: "Planning",
   order: 10,
-  useActive: useDesignActive,
+  useActive: usePlanningActive,
   noTimeline: "No predicted run",
   tone: "info",
 });

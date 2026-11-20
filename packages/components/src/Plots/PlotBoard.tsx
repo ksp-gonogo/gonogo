@@ -143,8 +143,49 @@ export function PlotBoard({
   reserve = [],
 }: Readonly<PlotBoardProps>) {
   const slots = usePlotSlots(reserve);
-  const { ref, size } = useElementSize({ w: 0, h: 0 });
   if (slots.length === 0) return null;
+  return (
+    <PlotGrid
+      slots={slots}
+      title={title}
+      minPlotPx={minPlotPx}
+      fitHeight={fitHeight}
+    />
+  );
+}
+
+/** The plots a host draws from its own data, laid out as a board lays out its own, for a host whose plots are not contributed. */
+export function DrawnPlots({
+  plots,
+  ...rest
+}: Readonly<
+  Pick<PlotBoardProps, "title" | "minPlotPx" | "fitHeight"> & {
+    plots: readonly MergedPlot[];
+  }
+>) {
+  if (plots.length === 0) return null;
+  return (
+    <PlotGrid
+      slots={plots.map((p) => ({ key: p.key, plot: p }))}
+      minPlotPx={rest.minPlotPx ?? MIN_PLOT_PX}
+      title={rest.title}
+      fitHeight={rest.fitHeight}
+    />
+  );
+}
+
+function PlotGrid({
+  slots,
+  title,
+  minPlotPx,
+  fitHeight,
+}: Readonly<{
+  slots: readonly Slot[];
+  title?: string;
+  minPlotPx: number;
+  fitHeight?: number;
+}>) {
+  const { ref, size } = useElementSize({ w: 0, h: 0 });
   // A held mark has to be seen, so while any plot carries one every heading row stays and the squares stay level.
   const keepHeadings = slots.some((slot) => slot.plot?.held !== undefined);
   const fitted =

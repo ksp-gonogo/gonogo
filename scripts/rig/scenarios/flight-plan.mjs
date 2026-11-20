@@ -1,6 +1,6 @@
 /**
  * A Flight Plan check in a real flight: a stock craft with a four-step plan
- * applied in the VAB's design pane, launched from the editor and climbed by
+ * applied in the VAB's planning pane, launched from the editor and climbed by
  * key presses, then
  * placed in a Kerbin orbit and a Mun orbit by GonogoDevTeleport. Captures the
  * game, the app and every held Topic at each step.

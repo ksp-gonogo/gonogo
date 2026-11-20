@@ -1,0 +1,190 @@
+import type {
+  PredictedSample,
+  PredictionRun,
+  StageMark,
+} from "@ksp-gonogo/prediction";
+import { describe, expect, it } from "vitest";
+import { landingBasis, summariseLanding } from "./planningLanding";
+
+const air = {
+  altitude: [0, 5_000, 10_000, 70_000],
+  pressure: [101.325, 50, 25, 0],
+  temperature: [288, 250, 220, 0],
+};
+
+/** A moment of a flight over Kerbin at a height and a speed, with nothing else about it of note. */
+const sample = (
+  t: number,
+  altitudeAsl: number,
+  surfaceSpeed = 50,
+): PredictedSample => ({
+  t,
+  body: "Kerbin",
+  flight: {
+    latitude: 0,
+    longitude: 0,
+    altitudeAsl,
+    verticalSpeed: 0,
+    surfaceSpeed,
+    orbitalSpeed: surfaceSpeed,
+    gForce: 1,
+    dynamicPressureKPa: 0,
+    mach: 0,
+    atmDensity: 0,
+  },
+  orbit: {
+    sma: 300_000,
+    ecc: 0.99,
+    inc: 0,
+    lan: 0,
+    argPe: 0,
+    meanAnomalyAtEpoch: 0,
+    apoapsis: altitudeAsl,
+    periapsis: -590_000,
+    mu: 3.5316e12,
+  },
+  propulsion: {
+    totalMass: 1,
+    dryMass: 1,
+    currentThrust: 0,
+    availableThrust: 0,
+    massFlow: 0,
+  },
+  control: { throttle: 0, pitch: 0, yaw: 0, roll: 0 },
+  attitude: { heading: 90, pitch: 90, angleOfAttack: 0 },
+  structure: { currentStage: 0, partCount: 1 },
+  resources: {},
+  tanks: {},
+  dv: {
+    stages: [],
+    summary: { stageCount: 0, totalDvVac: 0, totalDvActual: 0 },
+  },
+});
+
+const stage = (t: number, activated: string[] = []): StageMark => ({
+  t,
+  stage: 1,
+  latitude: 0,
+  longitude: 0,
+  altitude: 0,
+  activated,
+  dropped: [],
+});
+
+function run(over: Partial<PredictionRun> = {}): PredictionRun {
+  return {
+    run: 0,
+    weight: 0,
+    draws: {},
+    track: [],
+    samples: [
+      sample(0, 0, 0),
+      sample(10, 4_000, 300),
+      sample(20, 9_000, 100),
+      sample(30, 6_000, 120),
+      sample(40, 3_000, 140),
+      sample(50, 800, 20),
+    ],
+    stages: [stage(2)],
+    apex: { t: 20, altitude: 9_000 },
+    outcome: {
+      kind: "impact",
+      t: 60,
+      latitude: -0.1,
+      longitude: -74,
+      speed: 7,
+    },
+    steps: [],
+    events: [],
+    maxAngleOfAttack: 0,
+    ...over,
+  };
+}
+
+const NO_CHUTES = landingBasis([], air);
+
+describe("summariseLanding", () => {
+  it("places the touchdown in seconds from lift-off, with the speed it came down at", () => {
+    const landing = summariseLanding(run(), [], NO_CHUTES);
+    expect(landing.touchdown).toEqual({
+      latitude: -0.1,
+      longitude: -74,
+      t: 58,
+      speed: 7,
+    });
+  });
+
+  it("gives the spread across the drawn runs that came down, and counts those that did not", () => {
+    const drawn = [
+      run({
+        weight: 1,
+        outcome: { kind: "impact", t: 58, latitude: 0, longitude: 0, speed: 5 },
+      }),
+      run({
+        weight: 1,
+        outcome: { kind: "impact", t: 64, latitude: 0, longitude: 0, speed: 9 },
+      }),
+      run({ weight: 1, outcome: { kind: "flying", t: 70 } }),
+    ];
+    const landing = summariseLanding(run(), drawn, NO_CHUTES);
+    expect(landing.landed).toBe(2);
+    expect(landing.of).toBe(3);
+    expect(landing.timeSpread).toEqual({ min: 56, max: 62 });
+    expect(landing.speedSpread).toEqual({ min: 5, max: 9 });
+  });
+
+  it("traces the speed from the highest point to touchdown", () => {
+    const landing = summariseLanding(run(), [], NO_CHUTES);
+    expect(landing.descent.map((d) => d.altitude)).toEqual([
+      9_000, 6_000, 3_000, 800,
+    ]);
+  });
+
+  it("says nothing of touchdown or the descent for a run that does not come down", () => {
+    const landing = summariseLanding(
+      run({ outcome: { kind: "flying", t: 60 } }),
+      [],
+      NO_CHUTES,
+    );
+    expect(landing.touchdown).toBeUndefined();
+    expect(landing.descent).toEqual([]);
+  });
+
+  describe("parachutes", () => {
+    const chute = {
+      id: "c1",
+      minPressure: 0.3,
+      deployAltitude: 1_000,
+    };
+    const basis = { chutes: [chute], air };
+
+    it("has none for a craft that carries none", () => {
+      expect(summariseLanding(run(), [], NO_CHUTES).chutes).toBeUndefined();
+    });
+
+    it("opens a canopy partly where the air is thick enough and fully below its deploy height, after its stage fires", () => {
+      const landing = summariseLanding(
+        run({ stages: [stage(2), stage(25, ["c1"])] }),
+        [],
+        basis,
+      );
+      expect(landing.chutes?.count).toBe(1);
+      // 0.3 atm is 30.4 kPa: past the stage at 25 s the first sample thick enough is 6 000 m.
+      expect(landing.chutes?.semiDeployed).toEqual({
+        t: 28,
+        altitude: 6_000,
+        speed: 120,
+      });
+      expect(landing.chutes?.deployed).toEqual({
+        t: 48,
+        altitude: 800,
+        speed: 20,
+      });
+    });
+
+    it("leaves a canopy shut when no stage arms it", () => {
+      const landing = summariseLanding(run(), [], basis);
+      expect(landing.chutes).toEqual({ count: 1 });
+    });
+  });
+});

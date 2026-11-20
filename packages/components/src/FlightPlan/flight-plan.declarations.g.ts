@@ -4,6 +4,8 @@ export default {
     "career.mode",
     "dv.stages",
     "dv.summary",
+    "editor.craft",
+    "mode.state",
     "spaceCenter.scene",
     "spaceCenter.state",
     "trackingStation.bodies",

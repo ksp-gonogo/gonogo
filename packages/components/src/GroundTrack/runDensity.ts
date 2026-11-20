@@ -22,54 +22,11 @@ export interface DensityBounds {
 }
 
 /**
- * How the map shows the runs beside the craft's own. Set before the map is
- * drawn; a trial switch, until one way is chosen.
- */
-export const runsShown = {
-  /** Whether each other run is drawn as a thin faint line beside the craft's own. */
-  otherRuns: false,
-};
-
-/**
  * How strong each of `count` faint lines is drawn, so that many lines
  * together stay faint and do not close into a solid patch.
  */
 export function runLineOpacity(count: number): number {
   return Math.min(0.3, 2.5 / Math.max(1, count));
-}
-
-/** Runs below this many are each drawn as a line of their own. */
-const LINES_UP_TO = 12;
-/** From this many runs the picture is the density alone. */
-const DENSITY_FROM = 40;
-
-/**
- * How many runs a set of weighted runs is worth: their number where the
- * weights are equal, and fewer where a few runs carry most of the weight. It
- * does not change when every weight is scaled alike.
- */
-export function effectiveRuns(weights: readonly number[]): number {
-  let sum = 0;
-  let squares = 0;
-  for (const w of weights) {
-    if (!(w > 0)) continue;
-    sum += w;
-    squares += w * w;
-  }
-  return squares > 0 ? (sum * sum) / squares : 0;
-}
-
-/**
- * How far the picture has gone from lines to density, 0 to 1, for the runs
- * held so far. With a few runs each is a line. As more arrive the lines fade
- * and the density takes their place, smoothly, so a batch arriving never
- * switches the picture over at once.
- */
-export function densityShare(weights: readonly number[]): number {
-  const t =
-    (effectiveRuns(weights) - LINES_UP_TO) / (DENSITY_FROM - LINES_UP_TO);
-  const clamped = Math.min(1, Math.max(0, t));
-  return clamped * clamped * (3 - 2 * clamped);
 }
 
 /**
@@ -442,70 +399,6 @@ export function middleLanding(
     }
   });
   return kept !== undefined && score(runs[kept]) >= bestScore * (1 - keepWithin)
-    ? kept
-    : best;
-}
-
-/** How many moments along the flight a run is scored at. */
-const SCORED_AT = 60;
-/** A run already chosen is kept unless another scores this much higher, so the choice does not hop between runs that are as good as each other. */
-const KEEP_WITHIN = 0.1;
-
-/**
- * Which run lies nearest the middle of the spread: the one that passes over
- * the strongest ground of the field the runs make, averaged along its whole
- * flight. Useful for choosing the run the craft is shown on, so that its line
- * sits in the strongest colour.
- *
- * `field` must have been carried to the end of the flight. `kept` is the run
- * chosen before, by its place in `runs`: it stays the answer unless another
- * run scores more than a tenth higher. Returns the run's place in `runs`,
- * or -1 where there are none.
- *
- * Measured against the run nearest every other run on average, on two
- * predicted flights of 96 runs: this one's line lay on ground of strength
- * 0.89 and 0.96 on average, the other's on 0.48 and 0.87. Where the runs part
- * into two groups, the run nearest all the others lies between the groups,
- * where few runs go.
- */
-export function middleRun(
-  runs: readonly WeightedRun[],
-  field: RunField,
-  kept?: number,
-): number {
-  let end = Number.NEGATIVE_INFINITY;
-  let start = Number.POSITIVE_INFINITY;
-  for (const run of runs) {
-    start = Math.min(start, run.path[0]?.ut ?? start);
-    end = Math.max(end, run.path[run.path.length - 1]?.ut ?? end);
-  }
-  if (!Number.isFinite(end)) return -1;
-  const { bounds } = field;
-  const score = (run: WeightedRun): number => {
-    let sum = 0;
-    for (let i = 1; i <= SCORED_AT; i++) {
-      const p = placeAt(run.path, start + ((end - start) * i) / SCORED_AT);
-      if (!p) return 0;
-      sum += field.at(
-        (p.lon - bounds.west) / bounds.side,
-        (bounds.north - p.lat) / bounds.side,
-      );
-    }
-    return sum / SCORED_AT;
-  };
-  let best = -1;
-  let bestScore = -1;
-  runs.forEach((run, index) => {
-    const s = score(run);
-    if (s > bestScore) {
-      best = index;
-      bestScore = s;
-    }
-  });
-  const held = kept === undefined ? undefined : runs[kept];
-  return held &&
-    kept !== undefined &&
-    score(held) >= bestScore * (1 - KEEP_WITHIN)
     ? kept
     : best;
 }

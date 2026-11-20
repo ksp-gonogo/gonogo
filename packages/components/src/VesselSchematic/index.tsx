@@ -94,11 +94,11 @@ function VesselSchematicComponent({
     },
     [config, onConfigChange],
   );
-  const design = useGameContext().mode === "design";
+  const planning = useGameContext().mode === "planning";
   // The mod's channel engine is change-gated, so no seq-driven refetch is needed.
   const liveTopology = useTopology();
   const flightCrash = useCrashEnding();
-  const crash = design ? undefined : flightCrash;
+  const crash = planning ? undefined : flightCrash;
   /*
    * The game drops a destroyed craft's parts, so the last topology is kept to
    * go on drawing it. It is used only where the crash report names parts of it:
@@ -316,7 +316,7 @@ function VesselSchematicComponent({
   );
 
   const hottestPartId =
-    !design &&
+    !planning &&
     thermalReading.state === "observed" &&
     typeof hottestPart?.id === "string"
       ? hottestPart.id
@@ -388,8 +388,8 @@ function VesselSchematicComponent({
           size,
           setWrapEl,
           ambientTint,
-          throttle: design ? 0 : throttle,
-          thrusting: design ? false : thrusting,
+          throttle: planning ? 0 : throttle,
+          thrusting: planning ? false : thrusting,
           overlayContext,
           partMeters,
           partMeta: transfer.partMeta,

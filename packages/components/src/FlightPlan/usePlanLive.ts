@@ -60,16 +60,21 @@ export function usePlanLive(plan: FlightPlan | undefined): {
       ? budget.value
       : undefined;
 
-  const radius =
+  const known =
     facts?.state === "observed" || facts?.state === "held"
-      ? (bodyAtIndex(facts.value, orbit?.referenceBodyIndex)?.radius ??
-        undefined)
+      ? facts.value
       : undefined;
+  const radius =
+    bodyAtIndex(known, orbit?.referenceBodyIndex)?.radius ?? undefined;
+  const atmosphereTop =
+    bodyAtIndex(known, identity?.parentBodyIndex)?.figures.atmosphereDepth ??
+    undefined;
   const live: PlanLive = {
     missionTime,
     altitude: flight?.altitudeAsl ?? undefined,
     apoapsis: apsis(orbit, radius, 1),
     periapsis: apsis(orbit, radius, -1),
+    atmosphereTop,
     body,
     landed:
       identity === undefined
@@ -113,21 +118,11 @@ export function usePlanLive(plan: FlightPlan | undefined): {
   // A predicted run is known whole, so what has happened by the cursor is read from the run, not from where the cursor has been.
   if (
     plan &&
-    overlay?.mode === "design" &&
+    overlay?.mode === "planning" &&
     launchUt !== undefined &&
     viewUt !== undefined
   ) {
-    const read = seriesProgress(
-      overlay.store,
-      plan,
-      launchUt,
-      viewUt,
-      facts?.state === "observed" || facts?.state === "held"
-        ? (bodyAtIndex(facts.value, identity?.parentBodyIndex)?.radius ??
-            undefined)
-        : undefined,
-      body,
-    );
+    const read = seriesProgress(overlay.store, plan, launchUt, viewUt, known);
     live.firedAt = read.firedAt;
     return {
       live,
@@ -166,16 +161,16 @@ function at<P>(
 /**
  * Walks a predicted run from lift-off to the cursor, as the flight would have
  * met it: the Δv on the pad, the moment each step was reached and the moment
- * each action group first changed. `radius` is the body's, which turns the
- * orbit's elements into apoapsis and periapsis heights.
+ * each action group first changed. `facts` gives the radius of the body the
+ * craft is at, which turns the orbit's elements into apoapsis and periapsis
+ * heights.
  */
 function seriesProgress(
   store: TimelineStore,
   plan: FlightPlan,
   launchUt: Value<"ut">,
   cursorUt: Value<"ut">,
-  radius: number | undefined,
-  body: string | undefined,
+  facts: Parameters<typeof bodyAtIndex>[0],
 ): {
   doneAt: Map<string, Value<"s">>;
   firedAt: Map<number, Value<"s">>;
@@ -192,6 +187,11 @@ function seriesProgress(
     actionGroups?: Array<{ index: number; state?: boolean | null }> | null;
   }>("vessel.control");
   const dv = range<{ totalDvVac?: unknown }>("dv.summary");
+  /* A flight that reaches another body is at that body from then on, so each moment is measured against the body the craft was at. */
+  const identities = range<{
+    parentBodyIndex?: number | null;
+    situation?: number | null;
+  }>("vessel.identity");
 
   const padDv = n(at(dv, lift)?.totalDvVac);
   const doneAt = new Map<string, Value<"s">>();
@@ -221,6 +221,9 @@ function seriesProgress(
         firedAt.set(g.index, since);
       }
     }
+    const identity = at(identities, t);
+    const around = bodyAtIndex(facts, identity?.parentBodyIndex);
+    const radius = around?.radius ?? undefined;
     const o = at(orbits, t);
     const sma = n(o?.sma);
     const ecc = n(o?.ecc);
@@ -234,8 +237,11 @@ function seriesProgress(
       altitude: alt === undefined ? undefined : value("m", alt),
       apoapsis: apsis(1),
       periapsis: apsis(-1),
-      body,
-      landed: false,
+      atmosphereTop: around?.figures.atmosphereDepth ?? undefined,
+      body: around?.name ?? undefined,
+      landed:
+        identity?.situation === Situation.Landed ||
+        identity?.situation === Situation.Splashed,
       dvLeft: undefined,
       dvVacuum: undefined,
       firedAt,

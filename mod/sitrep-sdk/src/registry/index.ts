@@ -18,6 +18,14 @@
 // The app reaches these through `@ksp-gonogo/core`'s re-export, unchanged.
 // ---------------------------------------------------------------------------
 
+/**
+ * The planning source's half of `registerPredictionModel`: the read that builds
+ * each model into a prediction, for the same reason as the reads above.
+ */
+export {
+  getPredictionModels,
+  onPredictionModelsChange,
+} from "../api/prediction-models";
 export {
   type AnyDef,
   type AnySource,

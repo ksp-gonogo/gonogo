@@ -1,0 +1,152 @@
+import { flightState, planTransfer, SolarSystem } from "@ksp-gonogo/prediction";
+import {
+  type EditorLaunch,
+  type EditorParts,
+  type EditorPhysics,
+  ManeuverFrame,
+  Situation,
+  type SystemBodies,
+  VesselType,
+  type WireOf,
+} from "@ksp-gonogo/sitrep-sdk";
+import { systemOf } from "./editorAdapter";
+
+/** The radius of the fixture craft's circular orbit of Kerbin, in metres. */
+const ORBIT_RADIUS = 700_000;
+/** The decoupler that dropped the lower stage of the two-stage craft. */
+const DECOUPLER_NAME = "Decoupler.1";
+/** The periapsis at the Mun the node's transfer aims for, in metres above its datum. */
+const ARRIVAL = 20_000;
+
+/** The flight Topics of a craft already flying, as the mod sends them. */
+export interface FlightWire {
+  "vessel.orbit": unknown;
+  "vessel.parts": unknown;
+  "vessel.flightModel": unknown;
+  "vessel.structure": unknown;
+  "vessel.identity": unknown;
+  "vessel.maneuver": unknown;
+  "vessel.flight": unknown;
+}
+
+/**
+ * The upper stage of the two-stage craft a real game sent from the editor,
+ * as it would fly in a circular 100 km orbit of Kerbin at `ut`, its lower
+ * stage dropped and its engine lit by the stage that dropped it, with a
+ * manoeuvre node for a transfer to the Mun, or none when `node` is false.
+ * Not a flight a game flew: the parts and the bodies are the game's, the
+ * orbit and the node are placed here.
+ */
+export function flightWire(
+  editor: {
+    parts: WireOf<EditorParts>;
+    physics: WireOf<EditorPhysics>;
+    launch: WireOf<EditorLaunch>;
+  },
+  bodies: WireOf<SystemBodies>,
+  ut: number,
+  { node = true }: { node?: boolean } = {},
+): FlightWire {
+  const decoupler = editor.parts.parts.find((p) => p.name === DECOUPLER_NAME);
+  const dropped = new Set<string>(decoupler ? [decoupler.id] : []);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of editor.parts.parts)
+      if (p.parentId && dropped.has(p.parentId) && !dropped.has(p.id)) {
+        dropped.add(p.id);
+        grew = true;
+      }
+  }
+  /* An engine that has burned holds no propellant of its own; the tank above it is full. */
+  const parts = editor.parts.parts.filter((p) => !dropped.has(p.id));
+  const physics = editor.physics.parts.filter((p) => !dropped.has(p.id));
+
+  const kerbin = bodies.bodies.find((b) => b.name === "Kerbin");
+  const mu = Number(kerbin?.gravParameter ?? 0);
+  const orbit = {
+    referenceBodyIndex: kerbin?.index ?? 1,
+    sma: ORBIT_RADIUS,
+    ecc: 0,
+    inc: 0,
+    lan: 0,
+    argPe: 0,
+    meanAnomalyAtEpoch: 0,
+    epoch: ut,
+    mu,
+    timeToAp: null,
+    timeToPe: null,
+    encounter: null,
+    patches: [],
+    horizon: { kind: 0 },
+    meta: { source: "vessel:fixture", quality: 0 },
+  };
+
+  const system = systemOf(bodies as unknown as SystemBodies, ut);
+  const home = system.bodies.find((b) => b.name === "Kerbin");
+  const nodes: unknown[] = [];
+  const start = home ? flightState({ ...orbit, mu }, home, ut) : undefined;
+  if (node && home && start) {
+    const plan = planTransfer(
+      new SolarSystem("Kerbin", system.bodies, ut),
+      "Kerbin",
+      { pos: start.position, vel: start.velocity },
+      0,
+      "Mun",
+      ARRIVAL,
+      600,
+    );
+    if (plan)
+      nodes.push({
+        id: "fixture-node-1",
+        ut: ut + plan.at,
+        ignitionUt: null,
+        cutoffUt: null,
+        frame: ManeuverFrame.RadialNormalPrograde,
+        dvRadial: 0,
+        dvNormal: 0,
+        dvPrograde: plan.dv,
+        dvTotal: plan.dv,
+        patches: [],
+      });
+  }
+  const speed = Math.sqrt(mu / ORBIT_RADIUS);
+  return {
+    "vessel.orbit": orbit,
+    "vessel.parts": { parts, meta: { source: "vessel:fixture" } },
+    "vessel.flightModel": {
+      rootPartId: editor.physics.rootPartId,
+      aerodynamics: "stock",
+      parts: physics,
+      bodyName: "Kerbin",
+      atmosphere: editor.launch.atmosphere ?? null,
+      meta: { source: "vessel:fixture" },
+    },
+    "vessel.structure": {
+      currentStage: 0,
+      partCount: parts.length,
+      meta: { source: "vessel:fixture" },
+    },
+    "vessel.identity": {
+      vesselId: "fixture",
+      name: "Two Stage",
+      vesselType: VesselType.Ship,
+      situation: Situation.Orbiting,
+      parentBodyIndex: kerbin?.index ?? 1,
+      launchUt: ut - 1_800,
+      meta: { source: "vessel:fixture" },
+    },
+    "vessel.maneuver": {
+      nodes,
+      planner: "stock",
+      meta: { source: "vessel:fixture" },
+    },
+    "vessel.flight": {
+      latitude: 0,
+      longitude: start
+        ? (Math.atan2(start.position[1], start.position[0]) * 180) / Math.PI
+        : 0,
+      altitudeAsl: ORBIT_RADIUS - Number(kerbin?.radius ?? 600_000),
+      orbitalSpeed: speed,
+    },
+  };
+}

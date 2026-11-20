@@ -1,0 +1,389 @@
+// @vitest-environment node
+import {
+  type PlanStep,
+  type PredictionInput,
+  predict,
+} from "@ksp-gonogo/prediction";
+import {
+  PropagationHorizonKind,
+  Situation,
+  type SystemBodies,
+  TrajectoryKind,
+  wrapTopicPayload,
+} from "@ksp-gonogo/sitrep-sdk";
+import { describe, expect, it } from "vitest";
+import { predictionInput, systemOf } from "./editorAdapter";
+import { editorReadings } from "./editorFixture";
+import { planningFrames } from "./predictedFrames";
+
+const steps: PlanStep[] = [
+  { id: "up", kind: "launch", inputs: { heading: 90, clearAltitude: 10_000 } },
+  {
+    id: "orbit",
+    kind: "reach-orbit",
+    inputs: { body: "Kerbin", periapsis: 80_000 },
+  },
+];
+
+interface Frame {
+  topic: string;
+  payload: {
+    parentBodyIndex?: number | null;
+    referenceBodyIndex?: number | null;
+    situation?: number;
+    parts?: Array<{
+      id: string;
+      resources?: Record<string, { amount: number }>;
+    }>;
+    currentStage?: number;
+    resources?: Record<string, { current: number }>;
+  };
+  meta: { validAt: number };
+}
+
+describe("a predicted flight as Topic frames", () => {
+  it("drops a stage's parts from vessel.parts when it fires, and drains the tanks as the model does", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof input === "string") throw new Error(input);
+    const prediction = await predict(input, { batches: 0 });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const frames: Frame[] = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run,
+      steps,
+    }).frames.map((f) => JSON.parse(f));
+
+    const partFrames = frames.filter((f) => f.topic === "vessel.parts");
+    const staged = run.stages[1];
+    const before = partFrames.filter((f) => f.meta.validAt < 1_000 + staged.t);
+    const after = partFrames.filter((f) => f.meta.validAt >= 1_000 + staged.t);
+    expect(before.every((f) => f.payload.parts?.length === 25)).toBe(true);
+    /* The decoupler takes the lower tank, its engine and twelve fins: fifteen parts. */
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.every((f) => f.payload.parts?.length === 10)).toBe(true);
+    /* The first frame after the stage fires arrives with it, not seconds later. */
+    expect(after[0].meta.validAt - (1_000 + staged.t)).toBeLessThan(0.6);
+
+    const lowerTank = (f: Frame) =>
+      f.payload.parts?.find((p) => (p.resources?.LiquidFuel?.amount ?? 0) > 100)
+        ?.resources?.LiquidFuel?.amount;
+    expect(lowerTank(before[0])).toBe(180);
+    const fuel = (f: Frame) =>
+      (f.payload.parts ?? []).reduce(
+        (sum, p) => sum + (p.resources?.LiquidFuel?.amount ?? 0),
+        0,
+      );
+    expect(fuel(before[before.length - 1])).toBeLessThan(fuel(before[0]) / 2);
+    expect(fuel(after[after.length - 1])).toBeCloseTo(0, 3);
+  });
+
+  it("gives each moment's orbit the time its elements were taken at, and says they are a conic", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof input === "string") throw new Error(input);
+    const prediction = await predict(input, { batches: 0 });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const orbits = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run,
+      steps,
+    })
+      .frames.map(
+        (
+          f,
+        ): {
+          topic: string;
+          payload: Record<string, unknown>;
+          meta: { validAt: number };
+        } => JSON.parse(f),
+      )
+      .filter((f) => f.topic === "vessel.orbit");
+
+    expect(orbits).toHaveLength(run.samples.length);
+    for (const [i, frame] of orbits.entries()) {
+      expect(frame.payload.epoch).toBe(frame.meta.validAt);
+      expect(frame.payload.meanAnomalyAtEpoch).toBe(
+        run.samples[i].orbit.meanAnomalyAtEpoch,
+      );
+      expect(frame.payload.horizon).toEqual({
+        kind: PropagationHorizonKind.Unbounded,
+        trajectoryKind: TrajectoryKind.Analytic,
+      });
+      expect(frame.payload.patches).toEqual([]);
+    }
+  });
+});
+
+/** Kerbin and the Mun as a stock game lists them in `trackingStation.bodies`. */
+const BODIES = wrapTopicPayload<SystemBodies>("trackingStation.bodies", {
+  bodies: [
+    {
+      name: "Kerbin",
+      index: 1,
+      parentIndex: 0,
+      radius: 600_000,
+      gravParameter: 3_531_600_000_000,
+      sphereOfInfluence: 84_159_286.47963049,
+      rotationPeriod: 21_549.425183089825,
+      initialRotation: 90,
+      orbit: {
+        sma: 13_599_840_256,
+        ecc: 0,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 3.14000010490417,
+        epoch: 0,
+      },
+      horizon: { kind: 1, trajectoryKind: 1, untilUt: null },
+    },
+    {
+      name: "Mun",
+      index: 2,
+      parentIndex: 1,
+      radius: 200_000,
+      gravParameter: 65_138_397_520.78069,
+      sphereOfInfluence: 2_429_559.1165647474,
+      rotationPeriod: 138_984.37657447575,
+      initialRotation: 230,
+      orbit: {
+        sma: 12_000_000,
+        ecc: 0,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 1.70000004768372,
+        epoch: 0,
+      },
+      horizon: { kind: 1, trajectoryKind: 1, untilUt: null },
+    },
+  ],
+} as never);
+
+/** The input with the upper tank's propellant made six times, the lower's three, and the lower engine's thrust doubled: a craft with the Δv to reach the Mun. */
+function toTheMun(input: PredictionInput): PredictionInput {
+  const by: Record<string, number> = {
+    fuelTankSmallFlat: 6,
+    "fuelTank.long": 3,
+  };
+  return {
+    ...input,
+    craft: {
+      ...input.craft,
+      parts: input.craft.parts.map((p) => ({
+        ...p,
+        resources: p.resources.map((r) => ({
+          ...r,
+          amount: r.amount * (by[p.name] ?? 1),
+          maxAmount: r.maxAmount * (by[p.name] ?? 1),
+        })),
+        engine:
+          p.engine && p.name === "liquidEngine2.v2"
+            ? { ...p.engine, maxThrust: p.engine.maxThrust * 2 }
+            : p.engine,
+      })),
+    },
+  };
+}
+
+describe("a predicted transfer as Topic frames", () => {
+  it("lists the game's bodies by name, with each parent named and every figure as a bare number", () => {
+    const system = systemOf(BODIES, 500);
+    expect(system.ut).toBe(500);
+    expect(system.bodies.map((b) => [b.name, b.parent])).toEqual([
+      ["Kerbin", undefined],
+      ["Mun", "Kerbin"],
+    ]);
+    expect(system.bodies[1]).toMatchObject({
+      radius: 200_000,
+      soi: 2_429_559.1165647474,
+      initialRotation: 230,
+      orbit: { sma: 12_000_000, meanAnomalyAtEpoch: 1.70000004768372 },
+    });
+  });
+
+  it("moves the craft's parent and reference body to the Mun as it enters the Mun's sphere of influence", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const plan: PlanStep[] = [
+      ...steps,
+      {
+        id: "mun",
+        kind: "transfer",
+        inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
+      },
+    ];
+    const made = predictionInput(craft, parts, physics, launch, body, plan);
+    if (typeof made === "string") throw new Error(made);
+    const input = { ...toTheMun(made), system: systemOf(BODIES, 1_000) };
+    const prediction = await predict(input, { batches: 0 });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const entered = run.events.find((e) => e.text === "Enter Mun SOI");
+    expect(entered).toBeDefined();
+    const frames: Frame[] = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      bodies: [
+        { name: "Kerbin", index: 1 },
+        { name: "Mun", index: 2 },
+      ],
+      run,
+      steps: plan,
+    }).frames.map((f) => JSON.parse(f));
+    const at = 1_000 + (entered?.t ?? 0);
+    const orbits = frames.filter((f) => f.topic === "vessel.orbit");
+    expect(
+      orbits
+        .filter((f) => f.meta.validAt < at)
+        .every((f) => f.payload.referenceBodyIndex === 1),
+    ).toBe(true);
+    const after = orbits.filter((f) => f.meta.validAt >= at);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.every((f) => f.payload.referenceBodyIndex === 2)).toBe(true);
+    const identities = frames.filter((f) => f.topic === "vessel.identity");
+    const last = identities[identities.length - 1];
+    expect(last.payload.parentBodyIndex).toBe(2);
+    /* The craft passes the Mun on a path that does not close about it. */
+    expect(last.payload.situation).toBe(Situation.Escaping);
+    expect(last.meta.validAt).toBeCloseTo(at, 6);
+  }, 30_000);
+
+  it("says the craft is landed on the Mun from the moment a flight that met its landing came down", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const plan: PlanStep[] = [
+      ...steps,
+      {
+        id: "mun",
+        kind: "transfer",
+        inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
+      },
+      {
+        id: "capture",
+        kind: "reach-orbit",
+        inputs: { body: "Mun", periapsis: 10_000 },
+      },
+      { id: "land", kind: "land", inputs: { on: "Mun" } },
+    ];
+    const made = predictionInput(craft, parts, physics, launch, body, plan);
+    if (typeof made === "string") throw new Error(made);
+    const input = { ...toTheMun(made), system: systemOf(BODIES, 1_000) };
+    const prediction = await predict(input, { batches: 0 });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    expect(run.outcome).toMatchObject({ kind: "impact", body: "Mun" });
+    const framesFor = (flown: PlanStep[]): Frame[] =>
+      planningFrames({
+        baseUt: 1_000,
+        craft,
+        parts,
+        body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+        bodies: [
+          { name: "Kerbin", index: 1 },
+          { name: "Mun", index: 2 },
+        ],
+        run,
+        steps: flown,
+      })
+        .frames.map((f): Frame => JSON.parse(f))
+        .filter((f) => f.topic === "vessel.identity");
+    const last = framesFor(plan).at(-1);
+    expect(last?.payload.situation).toBe(Situation.Landed);
+    expect(last?.payload.parentBodyIndex).toBe(2);
+    expect(last?.meta.validAt).toBe(1_000 + run.outcome.t);
+    /* The same flight under a plan with no step to land is not called landed: coming down is all the model says of it. */
+    const unplanned = framesFor(plan.slice(0, -1)).at(-1);
+    expect(unplanned?.payload.situation).not.toBe(Situation.Landed);
+  }, 60_000);
+});
+
+describe("a predicted flight's power as Topic frames", () => {
+  it("gives each part's charge flow on its row, and carries the charge on along the orbit past the end of the flight", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const made = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof made === "string") throw new Error(made);
+    const probe = parts.parts.find((p) => p.name.startsWith("probeCoreOcto"));
+    if (!probe) throw new Error("no probe core");
+    const input = {
+      ...toTheMun(made),
+      system: systemOf(BODIES, 1_000),
+      models: [
+        {
+          id: "test.drain",
+          resources: [
+            {
+              partId: probe.id,
+              resource: "ElectricCharge",
+              perSecond: -0.05,
+            },
+          ],
+          conditions: [
+            {
+              id: "flat",
+              resource: "ElectricCharge",
+              atOrBelow: 0,
+              supplyBelow: 1,
+              effects: ["no-sas" as const],
+              mark: "Out of power",
+            },
+          ],
+        },
+      ],
+    };
+    const prediction = await predict(input, { batches: 0 });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    expect(run.outcome.kind).toBe("orbit");
+    const frames: Frame[] = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run,
+      steps,
+    }).frames.map((f) => JSON.parse(f));
+
+    const flows = frames
+      .filter((f) => f.topic === "vessel.parts")
+      .map(
+        (f) =>
+          (
+            f.payload.parts?.find((p) => p.id === probe.id)?.resources as
+              | Record<string, { flow?: number }>
+              | undefined
+          )?.ElectricCharge?.flow,
+      );
+    expect(flows.filter((f) => f === -0.05).length).toBeGreaterThan(0);
+    /* The pad's rows are the editor's own, which carry no flow. */
+    expect(flows.every((f) => f == null || f === -0.05)).toBe(true);
+
+    const charge = frames
+      .filter((f) => f.topic === "vessel.resources")
+      .map((f) => ({
+        at: f.meta.validAt - 1_000,
+        current: f.payload.resources?.ElectricCharge?.current,
+      }));
+    const last = charge[charge.length - 1];
+    /* The flight ends in orbit within minutes; the charge runs on until it is gone, past four thousand seconds. */
+    expect(last.at).toBeGreaterThan(run.outcome.t + 3_000);
+    expect(last.current).toBe(0);
+    expect(charge.every((c, i) => i === 0 || c.at >= charge[i - 1].at)).toBe(
+      true,
+    );
+  }, 60_000);
+});

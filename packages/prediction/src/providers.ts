@@ -1,3 +1,4 @@
+import type { PredictionEffect } from "@ksp-gonogo/sitrep-sdk";
 import type { Vec3 } from "./math";
 import type { CraftPart, PilotEvent, PlanStep } from "./types";
 
@@ -54,8 +55,17 @@ export interface AeroModel {
  * pressure in kPa and angles in degrees.
  */
 export interface PilotState {
-  /** Seconds since the run began on the pad. */
+  /** Seconds since the run began. */
   t: number;
+  /** The body the craft is about, by name. */
+  body: string;
+  /** The craft's place and velocity relative to that body's centre, on axes that do not turn with it, in metres and m/s. */
+  position: Vec3;
+  velocity: Vec3;
+  /** Seconds until the craft reaches its periapsis, or `undefined` on a path that has passed it for good. */
+  timeToPeriapsis: number | undefined;
+  /** What the craft cannot do now, from the conditions the models hold it to. */
+  effects: readonly PredictionEffect[];
   altitude: number;
   apoapsis: number;
   periapsis: number;
@@ -75,6 +85,8 @@ export interface PilotState {
   stageResources: Readonly<Record<string, number>>;
   /** True while a stage still to fire lights an engine. */
   enginesAhead: boolean;
+  /** True while a stage still to fire holds a stowed parachute. */
+  parachutesAhead: boolean;
   pressure: number;
   dynamicPressure: number;
   /** Where the craft points: compass heading and degrees above the horizon. */
@@ -87,7 +99,9 @@ export interface PilotState {
 export type PilotAttitude =
   | { kind: "heading"; heading: number; pitch: number }
   | { kind: "prograde"; frame: "surface" | "orbit" }
-  | { kind: "retrograde"; frame: "surface" | "orbit" };
+  | { kind: "retrograde"; frame: "surface" | "orbit" }
+  /** A direction fixed against the stars, on the run's axes, as a manoeuvre node's burn is held. */
+  | { kind: "direction"; direction: Vec3 };
 
 /** What a pilot asks of the craft for the coming step. */
 export interface PilotCommand {
@@ -148,6 +162,14 @@ export interface Pilot {
    * that runs a script leaves this out and flies every run the same.
    */
   flownByHand?: boolean;
-  /** A fresh run from the pad. Each run of a prediction gets its own. `hand` is given only to a pilot that is {@link Pilot.flownByHand}. */
-  begin(plan: readonly PlanStep[], hand?: HandSlack): PilotRun;
+  /**
+   * A fresh run. Each run of a prediction gets its own. `hand` is given only
+   * to a pilot that is {@link Pilot.flownByHand}. `flying` is true for a run
+   * that starts from a craft already in flight rather than on the pad.
+   */
+  begin(
+    plan: readonly PlanStep[],
+    hand?: HandSlack,
+    flying?: boolean,
+  ): PilotRun;
 }

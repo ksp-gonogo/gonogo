@@ -5,7 +5,7 @@ import {
   useSeat,
   useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useDesignActive, useReplayActive } from "../modes";
+import { usePlanningActive, useReplayActive } from "../modes";
 import { useTelemetry } from "./useTelemetry";
 
 export type GameScene =
@@ -31,10 +31,10 @@ export interface GameContext {
   /** Where the operator sits. Part of this answer because what a widget may show depends on it. */
   seat: Seat;
   /**
-   * The mode the widget is showing: `"design"` at mission control in the
-   * vehicle editor or under a design's prediction, `"replay"` while a recorded
-   * flight plays back, and `"live"` otherwise. The pilot seat is never given a
-   * design. `inFlight` stays false for a design.
+   * The mode the widget is showing: `"planning"` at mission control in the
+   * vehicle editor or under a prediction in planning mode, `"replay"` while a recorded
+   * flight plays back, and `"live"` otherwise. The pilot seat is never in
+   * planning mode. `inFlight` stays false in planning mode.
    */
   mode: ModeId;
   /**
@@ -170,13 +170,13 @@ export function useGameContext(): GameContext {
   const inFlight = scene === "Flight";
   const seat = useSeat();
   const overlay = useTelemetryOverlay();
-  const designActive = useDesignActive();
+  const planningActive = usePlanningActive();
   const replayActive = useReplayActive();
   const mode: ModeId =
     seat === "mission-control" && overlay
       ? overlay.mode
-      : designActive
-        ? "design"
+      : planningActive
+        ? "planning"
         : replayActive
           ? "replay"
           : "live";

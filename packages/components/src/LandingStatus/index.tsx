@@ -1,5 +1,9 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
-import { registerComponent, useHeldOpen } from "@ksp-gonogo/core";
+import {
+  registerComponent,
+  useGameContext,
+  useHeldOpen,
+} from "@ksp-gonogo/core";
 import { datedFrom, delayVisibility, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Cluster,
@@ -44,6 +48,7 @@ import {
   VelocitySection,
 } from "./DescentSections";
 import read from "./landing-status.declarations.g";
+import { PlanningLandingStatus } from "./PlanningLanding";
 import {
   TerrainReadout,
   TerrainReadoutIdle,
@@ -167,7 +172,17 @@ function stackedPlots(
     : { room };
 }
 
-function LandingStatusComponent({
+function LandingStatusComponent(
+  props: Readonly<ComponentProps<LandingStatusConfig>>,
+) {
+  return useGameContext().mode === "planning" ? (
+    <PlanningLandingStatus />
+  ) : (
+    <LiveLandingStatus {...props} />
+  );
+}
+
+function LiveLandingStatus({
   w,
 }: Readonly<ComponentProps<LandingStatusConfig>>) {
   const model = useLandingModel();

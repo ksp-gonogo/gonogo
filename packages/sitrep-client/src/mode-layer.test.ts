@@ -124,7 +124,7 @@ describe("a layer as it is sent to a station that holds the one before", () => {
   }));
   const frames = ["a", "b"];
   const layer = (runs: number, revision = 1, of = frames): ModeLayer => ({
-    mode: "design",
+    mode: "planning",
     entry: 1,
     modelled: true,
     frames: of,

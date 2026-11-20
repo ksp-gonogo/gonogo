@@ -581,7 +581,7 @@ public class EditorPowerFlow
     /// What the module is. <c>"solarPanel"</c>, <c>"alternator"</c>, <c>"generator"</c>
     /// and <c>"converter"</c> make charge (a converter or generator that also takes
     /// charge in carries the net); <c>"command"</c>, <c>"reactionWheel"</c>,
-    /// <c>"light"</c>, <c>"transmitter"</c> and <c>"processor"</c> draw it. A converter's
+    /// <c>"light"</c> and <c>"transmitter"</c> draw it. A converter's
     /// inputs other than charge are not carried.
     /// </summary>
     [SitrepUnit(Units.Id)]
@@ -598,8 +598,7 @@ public class EditorPowerFlow
 
     /// <summary>
     /// Whether the module is running as the craft stands in the editor: a
-    /// generator that is always on, a panel that is out, a light that is lit, a
-    /// processor that is on.
+    /// generator that is always on, a panel that is out, a light that is lit.
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool OnByDefault { get; set; }
@@ -607,9 +606,8 @@ public class EditorPowerFlow
     /// <summary>
     /// What the module's rate depends on. <c>"constant"</c>: the rate while it
     /// is on. <c>"steering"</c>: the share of full steering demand.
-    /// <c>"transmission"</c>: only while data is sent. <c>"computation"</c>: the
-    /// rate of a processor running a script. <c>"engine"</c>: while an engine on
-    /// the craft is burning.
+    /// <c>"transmission"</c>: only while data is sent. <c>"engine"</c>: while an
+    /// engine on the craft is burning.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string Demand { get; set; } = "constant";

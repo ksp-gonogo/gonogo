@@ -84,7 +84,7 @@ const RUN = [
   { t: 270, altitude: 80_000, dv: 2_220, ap: 81_000, pe: 79_000, ag2: true },
 ];
 
-const designScene = (t: number) => ({
+const planningScene = (t: number) => ({
   ...base,
   t,
   game: "editor",
@@ -108,8 +108,8 @@ const SCENES: Record<string, Record<string, unknown>> = {
     grid: true,
     screen: tablet,
   },
-  "enter-after-design-mode": {
-    ...designScene(112),
+  "enter-after-planning-mode": {
+    ...planningScene(112),
     widget: undefined,
     grid: true,
   },
@@ -124,8 +124,8 @@ const SCENES: Record<string, Record<string, unknown>> = {
     screen: phone,
     detent: "half",
   },
-  "design-cursor-t112": designScene(112),
-  "design-cursor-t270": designScene(270),
+  "planning-cursor-t112": planningScene(112),
+  "planning-cursor-t270": planningScene(270),
   "widget-flight-on-plan": {
     ...base,
     game: "flight",
@@ -213,11 +213,11 @@ const SCENES: Record<string, Record<string, unknown>> = {
 
 const desktop = { w: 1440, h: 900 };
 /* The approved editor state: Mun Hopper Mk2 rev 3 with 5,030 m/s against the plan's 5,150, so the margin is -120 m/s and Land is short. */
-const timelineDesign = (
+const timelinePlanning = (
   screen: { w: number; h: number },
   detent: "peek" | "half" | "full" = "half",
 ) => ({
-  ...designScene(112),
+  ...planningScene(112),
   widget: undefined,
   grid: true,
   dv: 5_030,
@@ -252,11 +252,11 @@ const defaultSection = (screen: { w: number; h: number }) => ({
 const TIMELINE: Record<string, Record<string, unknown>> = {
   "default-section-desktop": defaultSection(desktop),
   "default-section-phone": defaultSection(phone),
-  "design-desktop": timelineDesign(desktop),
-  "design-tablet": timelineDesign(tablet),
-  "design-phone": timelineDesign(phone),
-  "design-phone-minimised": timelineDesign(phone, "peek"),
-  "design-phone-full": timelineDesign(phone, "full"),
+  "planning-desktop": timelinePlanning(desktop),
+  "planning-tablet": timelinePlanning(tablet),
+  "planning-phone": timelinePlanning(phone),
+  "planning-phone-minimised": timelinePlanning(phone, "peek"),
+  "planning-phone-full": timelinePlanning(phone, "full"),
   "recorded-desktop": timelineReplay(desktop),
   "recorded-tablet": timelineReplay(tablet),
   "recorded-phone": timelineReplay(phone),
@@ -274,9 +274,9 @@ const TIMELINE: Record<string, Record<string, unknown>> = {
 
 /* The menu open and two banners while the Timeline is on screen. */
 const CHROME: Record<string, Record<string, unknown>> = {
-  "design-desktop": { ...timelineDesign(desktop), chrome: true },
-  "design-tablet": { ...timelineDesign(tablet), chrome: true },
-  "design-phone": { ...timelineDesign(phone, "peek"), chrome: true },
+  "planning-desktop": { ...timelinePlanning(desktop), chrome: true },
+  "planning-tablet": { ...timelinePlanning(tablet), chrome: true },
+  "planning-phone": { ...timelinePlanning(phone, "peek"), chrome: true },
   "recorded-desktop": { ...timelineReplay(desktop), chrome: true },
   "recorded-tablet": { ...timelineReplay(tablet), chrome: true },
   "recorded-phone": { ...timelineReplay(phone), chrome: true },

@@ -17,9 +17,33 @@ namespace Gonogo.KSP
 
         public static Dictionary<string, object?> Physics(ShipConstruct ship, Part root, int revision, string aerodynamics)
         {
+            var physics = Rows(ship.parts, root, Id, "editor.physics");
+            physics["revision"] = revision;
+            physics["aerodynamics"] = aerodynamics;
+            return physics;
+        }
+
+        /// <summary>
+        /// The flying vessel's figures for <c>vessel.flightModel</c>: its parts keyed
+        /// by flight id, as <c>vessel.parts</c> keys them, and the air of the body it
+        /// is about at the vessel's own place.
+        /// </summary>
+        public static Dictionary<string, object?> FlightModel(Vessel vessel, string aerodynamics)
+        {
+            var model = Rows(vessel.parts, vessel.rootPart, FlightId, "vessel.flightModel");
+            model["aerodynamics"] = aerodynamics;
+            var body = vessel.mainBody;
+            model["bodyName"] = body != null ? body.bodyName : "";
+            model["atmosphere"] = body != null && body.atmosphere ? Atmosphere(body, vessel.latitude, vessel.longitude) : null;
+            model["vesselId"] = vessel.id.ToString();
+            return model;
+        }
+
+        private static Dictionary<string, object?> Rows(IEnumerable<Part> parts, Part root, Func<Part, string> id, string topic)
+        {
             var inverseRoot = Quaternion.Inverse(root.transform.rotation);
             var rows = new List<object?>();
-            foreach (var part in ship.parts)
+            foreach (var part in parts)
             {
                 if (part == null)
                 {
@@ -28,20 +52,18 @@ namespace Gonogo.KSP
 
                 try
                 {
-                    rows.Add(PartRow(part, inverseRoot));
+                    rows.Add(PartRow(part, inverseRoot, id));
                 }
                 catch (Exception ex)
                 {
-                    GonogoLog.WarnLimited("editor.physics read failed on \"" + part.name + "\", skipping", ex);
-                    rows.Add(new Dictionary<string, object?> { ["id"] = Id(part) });
+                    GonogoLog.WarnLimited(topic + " read failed on \"" + part.name + "\", skipping", ex);
+                    rows.Add(new Dictionary<string, object?> { ["id"] = id(part) });
                 }
             }
 
             return new Dictionary<string, object?>
             {
-                ["revision"] = revision,
-                ["rootPartId"] = Id(root),
-                ["aerodynamics"] = aerodynamics,
+                ["rootPartId"] = id(root),
                 ["parts"] = rows,
             };
         }
@@ -228,9 +250,11 @@ namespace Gonogo.KSP
 
         private static string Id(Part part) => part.persistentId.ToString(CultureInfo.InvariantCulture);
 
+        private static string FlightId(Part part) => part.flightID.ToString(CultureInfo.InvariantCulture);
+
         private static double[] Vec(Vector3 v) => new double[] { v.x, v.y, v.z };
 
-        private static Dictionary<string, object?> PartRow(Part part, Quaternion inverseRoot)
+        private static Dictionary<string, object?> PartRow(Part part, Quaternion inverseRoot, Func<Part, string> id)
         {
             var turn = inverseRoot * part.transform.rotation;
             var resources = new List<object?>();
@@ -251,7 +275,7 @@ namespace Gonogo.KSP
                     {
                         attachments.Add(new Dictionary<string, object?>
                         {
-                            ["partId"] = Id(node.attachedPart),
+                            ["partId"] = id(node.attachedPart),
                             ["direction"] = Vec(node.orientation.normalized),
                         });
                     }
@@ -267,7 +291,7 @@ namespace Gonogo.KSP
             var drag = DragFigureOf(part);
             return new Dictionary<string, object?>
             {
-                ["id"] = Id(part),
+                ["id"] = id(part),
                 ["rotation"] = new double[] { turn.x, turn.y, turn.z, turn.w },
                 ["crossfeed"] = part.fuelCrossFeed,
                 ["angularDrag"] = (double)part.angularDrag,

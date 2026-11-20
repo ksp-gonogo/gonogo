@@ -106,6 +106,7 @@ export const GENERATED_CHANNEL_KINDS = {
   "vessel.crew": "discrete",
   "vessel.dock": "continuous",
   "vessel.flight": "continuous",
+  "vessel.flightModel": "discrete",
   "vessel.gameWindows": "discrete",
   "vessel.identity": "discrete",
   "vessel.inventory": "discrete",

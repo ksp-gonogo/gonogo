@@ -1,6 +1,6 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import type { FlightPlan } from "./plan";
+import type { FlightPlan, PlanStep } from "./plan";
 import {
   dvInHand,
   type PlanLive,
@@ -295,6 +295,39 @@ describe("scorePlan", () => {
   });
 });
 
+describe("scorePlan before flight, with a prediction", () => {
+  const onPad: PlanProgress = {
+    doneAt: new Map(),
+    vacuumDvAtLaunch: undefined,
+  };
+  const flew = new Map([
+    ["s1", { met: 96, of: 96 }],
+    ["s2", { met: 96, of: 96 }],
+  ]);
+
+  it("leaves a step none of the runs flew unscored, where its Δv alone read as met", () => {
+    const pad = live({ dvLeft: 9_000 });
+    const budget = scorePlan(plan, pad, onPad, undefined, true);
+    expect(budget.steps[2]?.status.kind).toBe("met");
+    const predicted = scorePlan(plan, pad, onPad, flew, true);
+    expect(predicted.steps[1]?.status.kind).toBe("met");
+    expect(predicted.steps[2]?.status.kind).toBe("unscored");
+    expect(predicted.steps[3]?.status.kind).toBe("unscored");
+  });
+
+  it("still names the m/s a step the runs did not fly is short by", () => {
+    const predicted = scorePlan(
+      plan,
+      live({ dvLeft: 5_030 }),
+      onPad,
+      flew,
+      true,
+    );
+    expect(predicted.steps[3]?.status.kind).toBe("short");
+    expect(predicted.state).toEqual({ kind: "fails-at", step: 4 });
+  });
+});
+
 describe("stepReached", () => {
   it("reaches orbit at 95% of the target periapsis over the named body", () => {
     const step = plan.steps[1];
@@ -304,6 +337,37 @@ describe("stepReached", () => {
     expect(stepReached(step, live({ periapsis: 80_000, body: "Mun" }))).toBe(
       false,
     );
+  });
+
+  it("does not reach orbit with its periapsis in the air, however near the target", () => {
+    const step = {
+      ...plan.steps[1],
+      inputs: { body: "Kerbin", periapsis: 72_000 },
+    };
+    if (!step.id) throw new Error("fixture");
+    const over = (periapsis: number): PlanLive => ({
+      ...live({ periapsis }),
+      atmosphereTop: value("m", 70_000),
+    });
+    // 69 km is within 95% of 72 km, and inside Kerbin's air.
+    expect(stepReached(step as PlanStep, over(69_000))).toBe(false);
+    expect(stepReached(step as PlanStep, over(70_000))).toBe(false);
+    expect(stepReached(step as PlanStep, over(70_500))).toBe(true);
+    // A body with no air, or one whose air is not known, leaves the target as the only test.
+    expect(stepReached(step as PlanStep, live({ periapsis: 69_000 }))).toBe(
+      true,
+    );
+  });
+
+  it("does not reach orbit on a path that does not close, such as a pass of the Mun", () => {
+    const step = {
+      ...plan.steps[1],
+      inputs: { body: "Mun", periapsis: 10_000 },
+    } as PlanStep;
+    const pass = live({ body: "Mun", periapsis: 15_000, apoapsis: undefined });
+    expect(stepReached(step, pass)).toBe(false);
+    const captured = live({ body: "Mun", periapsis: 15_000, apoapsis: 40_000 });
+    expect(stepReached(step, captured)).toBe(true);
   });
 
   it("lands only when landed or splashed on the named body", () => {
