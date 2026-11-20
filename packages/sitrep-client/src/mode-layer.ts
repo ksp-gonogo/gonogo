@@ -41,17 +41,96 @@ export interface LayerRun {
   samples: readonly { topic: string; validAt: number; payload: unknown }[];
 }
 
-/** A source's runs as a layer carries them. A weight that is absent, or not above zero, counts as 1. */
+/* A run's samples as a layer carries them, kept by the source's own array, so a run published again is the same array and can be told from a new one. */
+const layerSamples = new WeakMap<object, LayerRun["samples"]>();
+
+/** A source's runs as a layer carries them. A weight that is absent, or not above zero, counts as 1. A run whose samples are the array the source published before is given the samples it was given then. */
 export function modeRuns(runs: readonly ModeRun[] | undefined): LayerRun[] {
-  return (runs ?? []).map((run) => ({
-    weight: run.weight !== undefined && run.weight > 0 ? run.weight : 1,
-    ...(run.landed === true ? { landed: true } : {}),
-    samples: run.samples.map(({ topic, validAt, payload }) => ({
-      topic,
-      validAt,
-      payload,
-    })),
-  }));
+  return (runs ?? []).map((run) => {
+    let samples = layerSamples.get(run.samples);
+    if (!samples) {
+      samples = run.samples.map(({ topic, validAt, payload }) => ({
+        topic,
+        validAt,
+        payload,
+      }));
+      layerSamples.set(run.samples, samples);
+    }
+    return {
+      weight: run.weight !== undefined && run.weight > 0 ? run.weight : 1,
+      ...(run.landed === true ? { landed: true } : {}),
+      samples,
+    };
+  });
+}
+
+/**
+ * What of the layer sent before it a layer sent to a station leaves out,
+ * for the station to put back from the one it holds: its frames, and its
+ * first `runs` runs.
+ */
+export interface LayerReuse {
+  frames: boolean;
+  runs: number;
+}
+
+const sameRun = (a: LayerRun, b: LayerRun) =>
+  a.samples === b.samples && a.weight === b.weight && a.landed === b.landed;
+
+/**
+ * `next` as it is sent to a station that holds `sent`: without the frames
+ * when they are the frames of `sent`, and without the runs `sent` began with.
+ * A prediction's runs arrive in batches, and each batch is then sent as its
+ * own runs alone. With nothing to leave out, `next` whole and no `reuse`.
+ */
+export function layerDelta(
+  sent: ModeLayer | null | undefined,
+  next: ModeLayer,
+): { layer: ModeLayer; reuse?: LayerReuse } {
+  if (!sent || sent.mode !== next.mode || sent.entry !== next.entry)
+    return { layer: next };
+  const frames = next.revision !== undefined && sent.revision === next.revision;
+  const before = sent.runs ?? [];
+  const now = next.runs ?? [];
+  let runs = 0;
+  while (runs < before.length && runs < now.length) {
+    if (!sameRun(before[runs], now[runs])) break;
+    runs += 1;
+  }
+  /* A layer that lost runs is sent whole: a station only ever adds to what it holds. */
+  if (runs < before.length) runs = 0;
+  if (!frames && runs === 0) return { layer: next };
+  return {
+    layer: {
+      ...next,
+      frames: frames ? [] : next.frames,
+      ...(next.runs ? { runs: now.slice(runs) } : {}),
+    },
+    reuse: { frames, runs },
+  };
+}
+
+/**
+ * The whole layer from one sent by {@link layerDelta} and the layer the
+ * station holds, or `undefined` when the station does not hold what was left
+ * out, in which case it keeps what it has.
+ */
+export function applyLayerDelta(
+  held: ModeLayer | undefined,
+  layer: ModeLayer,
+  reuse: LayerReuse,
+): ModeLayer | undefined {
+  if (!held || held.mode !== layer.mode || held.entry !== layer.entry)
+    return undefined;
+  if (reuse.frames && held.revision !== layer.revision) return undefined;
+  const kept = held.runs ?? [];
+  if (kept.length < reuse.runs) return undefined;
+  const runs = [...kept.slice(0, reuse.runs), ...(layer.runs ?? [])];
+  return {
+    ...layer,
+    frames: reuse.frames ? held.frames : layer.frames,
+    ...(runs.length > 0 ? { runs } : {}),
+  };
 }
 
 /**

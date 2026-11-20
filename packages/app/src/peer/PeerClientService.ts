@@ -1,7 +1,11 @@
 import { safeRandomUuid } from "@ksp-gonogo/core";
 import type { FlightRecord } from "@ksp-gonogo/data";
 import { debugPeer, logger } from "@ksp-gonogo/logger";
-import { setModeLayer } from "@ksp-gonogo/sitrep-client";
+import {
+  applyLayerDelta,
+  getModeLayer,
+  setModeLayer,
+} from "@ksp-gonogo/sitrep-client";
 import type { DataRateTier } from "@ksp-gonogo/sitrep-sdk";
 import type { CommandSeen } from "@ksp-gonogo/sitrep-sdk/spine";
 import type { ConnectProgress } from "@ksp-gonogo/ui";
@@ -15,6 +19,7 @@ import { joinMetadata, readJoin } from "./endpointJoin";
 import { deriveHostPeerIds } from "./hostPeerId";
 import { attachIceDiagnostics, traceIceFromStart } from "./iceDiagnostics";
 import { MessageDispatcher } from "./MessageDispatcher";
+import { joined, unpack } from "./packLayer";
 import { peerBrokerOptions } from "./peerOptions";
 import type {
   FlightRpcOp,
@@ -2174,7 +2179,30 @@ export class PeerClientService {
       this.events.emit("hostCommandCentre", msg.centreId);
     },
     "mode-layer": (msg) => {
-      setModeLayer(msg.layer ?? undefined);
+      this.layerQueue = this.layerQueue.then(() => this.takeLayer(msg));
+    },
+    "mode-layer-packed": (msg) => {
+      this.layerQueue = this.layerQueue.then(async () => {
+        /* A layer sent in pieces is unpacked once the last has arrived. Until then the station shows what it held. */
+        if (msg.part) {
+          if (msg.part.index === 0) this.layerPieces = [];
+          this.layerPieces.push(msg.gz);
+          if (msg.part.index < msg.part.of - 1) return;
+        }
+        const gz = msg.part ? joined(this.layerPieces) : msg.gz;
+        this.layerPieces = [];
+        try {
+          const whole = (await unpack(gz)) as Extract<
+            PeerMessage,
+            { type: "mode-layer" }
+          >;
+          this.takeLayer(whole);
+        } catch (error) {
+          logger.warn("A mode's layer could not be unpacked", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      });
     },
     "analytics-consent": (msg) => {
       this.analyticsConsent = msg.enabled;
@@ -2243,6 +2271,26 @@ export class PeerClientService {
       arriving.received,
       arriving.total,
     );
+  }
+
+  /* Layers are taken in the order they arrived, since unpacking one takes a moment and a later layer must not overtake it. */
+  private layerQueue: Promise<void> = Promise.resolve();
+  private layerPieces: (ArrayBuffer | Uint8Array)[] = [];
+
+  private takeLayer(msg: Extract<PeerMessage, { type: "mode-layer" }>): void {
+    if (!msg.layer || !msg.reuse) {
+      setModeLayer(msg.layer ?? undefined);
+      return;
+    }
+    const whole = applyLayerDelta(getModeLayer(), msg.layer, msg.reuse);
+    if (!whole) {
+      logger.warn("A part of the mode's layer arrived without the rest", {
+        mode: msg.layer.mode,
+        entry: msg.layer.entry,
+      });
+      return;
+    }
+    setModeLayer(whole);
   }
 
   private handleMessage(msg: PeerMessage) {

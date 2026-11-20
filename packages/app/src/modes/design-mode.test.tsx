@@ -13,10 +13,15 @@ import {
   type PredictionInput,
   predict,
 } from "@ksp-gonogo/prediction";
-import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
+import {
+  layerDelta,
+  type ModeLayer,
+  setModeLayer,
+} from "@ksp-gonogo/sitrep-client";
 import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import {
   resetModeViewForTests,
+  useModeState,
   useModeTimeline,
   useTelemetry,
 } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -37,7 +42,9 @@ import { ModeLayerProvider } from "./ModeLayerProvider";
 const PAD_UT = 50_000;
 
 /** A prediction client that flies in this thread, one batch of drawn runs after the main run. */
-function inThread(): PredictionClient & { idle: () => Promise<unknown> } {
+function inThread(
+  batches = 1,
+): PredictionClient & { idle: () => Promise<unknown> } {
   let wanted = 0;
   let newest: PredictionInput | undefined;
   let flying: Promise<unknown> = Promise.resolve();
@@ -46,7 +53,7 @@ function inThread(): PredictionClient & { idle: () => Promise<unknown> } {
       const mine = ++wanted;
       newest = input;
       const flown = predict(input, {
-        batches: 1,
+        batches,
         onPartial,
         cancelled: () => mine !== wanted,
       });
@@ -54,7 +61,7 @@ function inThread(): PredictionClient & { idle: () => Promise<unknown> } {
       return flown;
     },
     full: (run) =>
-      newest ? flyRun(newest, run, { batches: 1 }) : Promise.resolve(undefined),
+      newest ? flyRun(newest, run, { batches }) : Promise.resolve(undefined),
     cancel() {
       wanted += 1;
     },
@@ -124,6 +131,11 @@ function TimelineProbe() {
       </button>
     </>
   );
+}
+
+/** The mode the mod says the dashboard is in. */
+function ModeProbe() {
+  return <output aria-label="mode">{useModeState()?.mode ?? "none"}</output>;
 }
 
 // Before, not after: the layer, the screen's place and the design's state are the page's, and clearing them under a tree still mounted re-renders it outside the test.
@@ -349,4 +361,79 @@ describe("design mode in the vehicle editor", () => {
     expect(runs.every((run) => run.landed === true)).toBe(true);
     await act(async () => {});
   });
+
+  it("sends the stations each batch of runs alone, inside the broadcast budget, where it sent the whole layer again", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: PAD_UT + 60 });
+    const layers: ModeLayer[] = [];
+    const relay = {
+      setModeLayer: (l: ModeLayer | null) => {
+        if (l) layers.push(l);
+      },
+    };
+    const batches = Number(process.env.DESIGN_BATCHES ?? 3);
+    const client = inThread(batches);
+    setPredictionClient(client);
+    setDesignPlan([
+      {
+        id: "up",
+        kind: "launch",
+        inputs: { heading: 180, clearAltitude: 5_000 },
+        intents: [],
+      },
+    ]);
+    render(
+      <fixture.Provider>
+        <ModeHost relay={relay} />
+        <ModeProbe />
+      </fixture.Provider>,
+    );
+    let tick = PAD_UT;
+    const say = (topic: string, payload: unknown) =>
+      fixture.emit(topic, payload, { validAt: tick++ });
+    await act(async () => say("mode.state", design(null)));
+    await waitFor(() =>
+      expect(screen.getByLabelText("mode").textContent).toBe("design"),
+    );
+    await act(async () => {
+      say("trackingStation.bodies", {
+        bodies: [
+          {
+            name: "Kerbin",
+            index: 1,
+            radius: editor.body.radius,
+            gravParameter: editor.body.mu,
+            rotationPeriod: editor.body.rotationPeriod,
+          },
+        ],
+      });
+      say("editor.craft", editor.craft);
+      say("editor.parts", editor.parts);
+      say("editor.launch", editor.launch);
+      say("editor.physics", editor.physics);
+    });
+    await waitFor(() => expect(layers.at(-1)?.runs).toHaveLength(batches * 8), {
+      timeout: 60_000,
+    });
+    await act(async () => {
+      await client.idle();
+    });
+
+    /* What the host's peer service puts on the wire for each layer it is handed: once whole, as it did, and once as what the stations lack. */
+    const bytes = (value: unknown) => JSON.stringify(value).length;
+    const flights = layers.filter((l) => l.frames.length > 100);
+    const whole = flights.map((l) => bytes({ type: "mode-layer", layer: l }));
+    const parts = flights.map((l, i) =>
+      bytes({ type: "mode-layer", ...layerDelta(flights[i - 1], l) }),
+    );
+    if (process.env.DESIGN_BATCHES)
+      console.info("LAYER BYTES whole", whole, "as sent now", parts);
+    /* The main run goes whole, once. Every batch after it is its own eight runs. */
+    expect(parts[0]).toBe(whole[0]);
+    for (const [i, size] of parts.entries()) {
+      if (i === 0) continue;
+      expect(size).toBeLessThan(200_000);
+      expect(size).toBeLessThan(whole[i] / 5);
+    }
+    await act(async () => {});
+  }, 90_000);
 });

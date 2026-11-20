@@ -1,6 +1,14 @@
 import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
-import { buildModeLayer, missingTopicField, modeFrames } from "./mode-layer";
+import {
+  applyLayerDelta,
+  buildModeLayer,
+  layerDelta,
+  type ModeLayer,
+  missingTopicField,
+  modeFrames,
+  modeRuns,
+} from "./mode-layer";
 
 const orbit = (sma: number) => ({
   referenceBodyIndex: 1,
@@ -102,5 +110,90 @@ describe("a mode's store", () => {
     expect(overlayCovers(overlay, "vessel.flight.altitudeAsl")).toBe(true);
     expect(overlayCovers(overlay, "mode.state")).toBe(false);
     expect(overlayCovers(overlay, "system.uplinks")).toBe(false);
+  });
+});
+
+describe("a layer as it is sent to a station that holds the one before", () => {
+  const track = (n: number) => [
+    { topic: "vessel.flight", validAt: n, payload: { latitude: n } },
+  ];
+  /* A source publishes the runs it has so far each time, the earlier ones as the arrays it published before. */
+  const source = Array.from({ length: 24 }, (_, i) => ({
+    weight: 1 / 24,
+    samples: track(i),
+  }));
+  const frames = ["a", "b"];
+  const layer = (runs: number, revision = 1, of = frames): ModeLayer => ({
+    mode: "design",
+    entry: 1,
+    modelled: true,
+    frames: of,
+    revision,
+    ...(runs > 0 ? { runs: modeRuns(source.slice(0, runs)) } : {}),
+  });
+  /** A layer as it reaches the other end of a data channel. */
+  const overTheWire = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+  it("sends the first layer whole, and each batch after it as its runs alone", () => {
+    expect(layerDelta(null, layer(0))).toEqual({ layer: layer(0) });
+    const first = layerDelta(layer(0), layer(8));
+    expect(first.reuse).toEqual({ frames: true, runs: 0 });
+    expect(first.layer.frames).toEqual([]);
+    expect(first.layer.runs).toHaveLength(8);
+    const second = layerDelta(layer(8), layer(16));
+    expect(second.reuse).toEqual({ frames: true, runs: 8 });
+    expect(second.layer.runs).toHaveLength(8);
+    expect(second.layer.runs?.[0].samples[0].validAt).toBe(8);
+  });
+
+  it("sends new frames with only the runs the station lacks when the run every tile reads changes", () => {
+    const other = ["c"];
+    const delta = layerDelta(layer(16), layer(16, 2, other));
+    expect(delta.reuse).toEqual({ frames: false, runs: 16 });
+    expect(delta.layer.frames).toBe(other);
+    expect(delta.layer.runs).toEqual([]);
+  });
+
+  it("sends a layer whole for another mode, another entry, or one that lost runs", () => {
+    expect(
+      layerDelta({ ...layer(8), entry: 2 }, layer(8)).reuse,
+    ).toBeUndefined();
+    expect(
+      layerDelta({ ...layer(8), mode: "replay" }, layer(8)).reuse,
+    ).toBeUndefined();
+    expect(layerDelta(layer(16, 1), layer(8, 2, ["c"])).reuse).toBeUndefined();
+  });
+
+  it("is put back whole by the station, with the frames it already holds", () => {
+    let held: ModeLayer | undefined;
+    let sent: ModeLayer | null = null;
+    for (const next of [
+      layer(0),
+      layer(8),
+      layer(16),
+      layer(16, 2, ["c"]),
+      layer(24, 2, ["c"]),
+    ]) {
+      const { layer: part, reuse } = overTheWire(layerDelta(sent, next));
+      const before: ModeLayer | undefined = held;
+      held = reuse ? applyLayerDelta(before, part, reuse) : part;
+      sent = next;
+      expect(held).toEqual(overTheWire(next));
+      /* Frames left out are the ones the station held, the same array, so it keeps the store it built from them. */
+      if (reuse?.frames) expect(held?.frames).toBe(before?.frames);
+    }
+  });
+
+  it("is refused by a station that does not hold what was left out", () => {
+    const { layer: part, reuse } = layerDelta(layer(8), layer(16));
+    if (!reuse) throw new Error("nothing was left out");
+    expect(applyLayerDelta(undefined, part, reuse)).toBeUndefined();
+    expect(applyLayerDelta(layer(0), part, reuse)).toBeUndefined();
+    expect(
+      applyLayerDelta({ ...layer(8), revision: 7 }, part, reuse),
+    ).toBeUndefined();
+    expect(
+      applyLayerDelta({ ...layer(8), entry: 2 }, part, reuse),
+    ).toBeUndefined();
   });
 });

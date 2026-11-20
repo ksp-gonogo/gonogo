@@ -5,7 +5,7 @@ import type {
   FlightChapterRecord,
   FlightRecord,
 } from "@ksp-gonogo/data";
-import type { ModeLayer } from "@ksp-gonogo/sitrep-client";
+import type { LayerReuse, ModeLayer } from "@ksp-gonogo/sitrep-client";
 import type { AlarmSnapshot } from "../alarms/types";
 import type { RunningUplink } from "../uplinks/loaderState";
 import type { HostUplinkFailure } from "../uplinks/loadFailures";
@@ -174,7 +174,25 @@ export type PeerMessage =
   // frames are the mod's own `stream-data` shape with the mode's id in
   // `meta.mode`, and a station fills a store of its own from them. `null` in
   // live mode and before a source has supplied anything.
-  | { type: "mode-layer"; layer: ModeLayer | null }
+  | {
+      type: "mode-layer";
+      layer: ModeLayer | null;
+      /** Present when `layer` leaves out what the station already holds of the layer sent before it. */
+      reuse?: LayerReuse;
+    }
+  /*
+   * A `mode-layer` message as gzipped JSON, which is how a layer is sent
+   * wherever both ends can gzip: a predicted flight's frames are about a
+   * megabyte as JSON and about an eighth of that packed. `gz` is sent as a
+   * `Uint8Array` and arrives as an `ArrayBuffer`. A layer too large to send
+   * in one second goes as several of these a second apart, each saying which
+   * `part` it is, and the station unpacks them once it has the last.
+   */
+  | {
+      type: "mode-layer-packed";
+      gz: Uint8Array | ArrayBuffer;
+      part?: { index: number; of: number };
+    }
   // Host -> peer: the Uplinks the main screen runs, sent on connect and
   // whenever the set changes. A station loads exactly this set. `null` until
   // the main screen's loader has settled.

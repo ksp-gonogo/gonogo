@@ -306,9 +306,12 @@ export {
   resolveValueTopic,
 } from "./map-topic";
 export {
+  applyLayerDelta,
   buildModeLayer,
   getModeLayer,
+  type LayerReuse,
   type LayerRun,
+  layerDelta,
   type ModeLayer,
   missingTopicField,
   modeFrames,

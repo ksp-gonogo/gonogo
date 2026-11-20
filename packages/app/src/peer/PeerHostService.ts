@@ -7,9 +7,10 @@ import type {
   FlightRecord,
 } from "@ksp-gonogo/data";
 import { debugPeer, logger } from "@ksp-gonogo/logger";
-import type { ModeLayer } from "@ksp-gonogo/sitrep-client";
 import {
   getActiveTelemetryClient,
+  layerDelta,
+  type ModeLayer,
   type TelemetryClient,
 } from "@ksp-gonogo/sitrep-client";
 import type {
@@ -51,6 +52,16 @@ import {
 } from "./hostPeerId";
 import { attachIceDiagnostics, traceIceFromStart } from "./iceDiagnostics";
 import { MessageDispatcher } from "./MessageDispatcher";
+import {
+  canPack,
+  LAYER_CEILING_BYTES,
+  LAYER_LONGEST_WAIT_MS,
+  LAYER_PIECE_BYTES,
+  PACING_LOOK_MS,
+  PACING_WINDOW_MS,
+  pack,
+  pieces,
+} from "./packLayer";
 import { peerBrokerOptions } from "./peerOptions";
 import { traceBrokerSocket } from "./peerSocketTrace";
 import type { HostSeat, PeerMessage } from "./protocol";
@@ -1322,10 +1333,14 @@ export class PeerHostService {
       centreId: this.commandCentre,
     } satisfies PeerMessage);
     conn.send({ type: "host-seat", seat: this.hostSeat } satisfies PeerMessage);
-    conn.send({
-      type: "mode-layer",
-      layer: this.modeLayer,
-    } satisfies PeerMessage);
+    /* Whole, since the station holds nothing yet, and in turn behind any layer still being sent. */
+    const whole = this.modeLayer;
+    this.sendLayer(
+      { type: "mode-layer", layer: whole },
+      (msg) => conn.send(msg),
+      () => 1,
+      false,
+    );
     conn.send({
       type: "host-uplinks",
       uplinks: this.runningUplinks,
@@ -1964,14 +1979,119 @@ export class PeerHostService {
   private modeLayer: ModeLayer | null = null;
 
   /**
-   * Record what the dashboard's mode shows and send it to every station.
+   * Record what the dashboard's mode shows and send every station what of it they do not hold yet.
    * Called by the main screen whenever its mode's source supplies it again,
    * and with `null` when the dashboard returns to live.
    */
   setModeLayer(layer: ModeLayer | null): void {
     if (this.modeLayer === layer) return;
+    const before = this.modeLayer;
     this.modeLayer = layer;
-    this.broadcast({ type: "mode-layer", layer });
+    /* Every station holds the layer sent last, so only what has changed since goes out: a batch of a prediction's runs is sent as those runs alone. A station that joins later is sent the whole layer. */
+    if (!layer) {
+      this.sendLayer(
+        { type: "mode-layer", layer },
+        (msg) => this.broadcast(msg),
+        () => this.connections.size,
+        true,
+      );
+      return;
+    }
+    const delta = layerDelta(before, layer);
+    this.sendLayer(
+      {
+        type: "mode-layer",
+        layer: delta.layer,
+        ...(delta.reuse ? { reuse: delta.reuse } : {}),
+      },
+      (msg) => this.broadcast(msg),
+      () => this.connections.size,
+      true,
+    );
+  }
+
+  /*
+   * Layers go out one after another in the order they were set, since packing
+   * takes a moment and a later layer must not overtake an earlier one. Each is
+   * gzipped where this browser can and sent in small pieces, each piece only
+   * once everything this host has sent in the last second, the live Topics it
+   * relays included, leaves room for it under LAYER_CEILING_BYTES.
+   */
+  private layerQueue: Promise<void> = Promise.resolve();
+
+  /** Waits between two looks at whether a piece of a layer can go. Replaced in a test, which does not wait. */
+  layerPause: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+  /** The clock the pacing reads, in milliseconds. Replaced in a test. */
+  layerNow: () => number = () => performance.now();
+
+  /* What this host sent its stations lately, each with when, for the pacing to add up. */
+  private sentLately: { at: number; bytes: number }[] = [];
+
+  private noteSent(bytes: number): void {
+    if (bytes <= 0) return;
+    const now = this.layerNow();
+    this.sentLately.push({ at: now, bytes });
+    while (
+      this.sentLately.length > 0 &&
+      now - this.sentLately[0].at > PACING_WINDOW_MS
+    )
+      this.sentLately.shift();
+  }
+
+  private sentInTheWindow(): number {
+    const now = this.layerNow();
+    let bytes = 0;
+    for (const sent of this.sentLately)
+      if (now - sent.at <= PACING_WINDOW_MS) bytes += sent.bytes;
+    return bytes;
+  }
+
+  private sendLayer(
+    message: Extract<PeerMessage, { type: "mode-layer" }>,
+    send: (msg: PeerMessage) => void,
+    recipients: () => number,
+    /** True when `send` is the broadcast, which counts what it sends itself. */
+    counted: boolean,
+  ): void {
+    this.layerQueue = this.layerQueue.then(async () => {
+      const to = recipients();
+      if (!message.layer || to === 0 || !canPack()) {
+        send(message);
+        return;
+      }
+      let gz: Uint8Array;
+      try {
+        gz = await pack(message);
+      } catch {
+        send(message);
+        return;
+      }
+      const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
+      for (const [index, piece] of cut.entries()) {
+        const bytes = piece.byteLength * to;
+        /* A host whose other sending never leaves room still sends the layer, late, not never. */
+        let waited = 0;
+        while (
+          this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
+          waited < LAYER_LONGEST_WAIT_MS
+        ) {
+          await this.layerPause(PACING_LOOK_MS);
+          waited += PACING_LOOK_MS;
+        }
+        send(
+          cut.length === 1
+            ? { type: "mode-layer-packed", gz: piece }
+            : {
+                type: "mode-layer-packed",
+                gz: piece,
+                part: { index, of: cut.length },
+              },
+        );
+        if (!counted) this.noteSent(bytes);
+      }
+    });
   }
 
   /**
@@ -2250,12 +2370,17 @@ export class PeerHostService {
     if (this.connections.size > 0) {
       let bytes = 0;
       try {
-        bytes = JSON.stringify(msg).length;
+        // A packed layer is counted by the bytes it is sent as.
+        bytes =
+          msg.type === "mode-layer-packed"
+            ? msg.gz.byteLength
+            : JSON.stringify(msg).length;
       } catch {
         // Pathological non-serialisable payload: skip the budget hit.
       }
       PEER_BROADCAST_COUNT_BUDGET.record(this.connections.size);
       PEER_BROADCAST_BYTES_BUDGET.record(bytes * this.connections.size);
+      this.noteSent(bytes * this.connections.size);
     }
     for (const conn of this.connections) {
       this.transmit(conn, msg);
@@ -2290,6 +2415,7 @@ export class PeerHostService {
     if (recipients > 0) {
       PEER_BROADCAST_COUNT_BUDGET.record(recipients);
       PEER_BROADCAST_BYTES_BUDGET.record(bytes * recipients);
+      this.noteSent(bytes * recipients);
     }
   }
 
