@@ -58,6 +58,25 @@ namespace Sitrep.Host.Tests
                 ["semiDeployed"] = Cube(),
                 ["deployed"] = Cube(),
             },
+            ["power"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["module"] = "ModuleDeployableSolarPanel",
+                    ["kind"] = "solarPanel",
+                    ["rate"] = 1.5,
+                    ["onByDefault"] = true,
+                    ["demand"] = "constant",
+                    ["panel"] = new Dictionary<string, object?>
+                    {
+                        ["shape"] = "cylindrical",
+                        ["tracking"] = false,
+                        ["normal"] = new double[] { 0, 1, 0 },
+                        ["sunCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 1.36e10, ["value"] = 1.0, ["inTangent"] = 0.0, ["outTangent"] = 0.0 } },
+                    },
+                },
+                new Dictionary<string, object?> { ["module"] = "ModuleCommand", ["kind"] = "command", ["rate"] = -0.5, ["onByDefault"] = true, ["demand"] = "constant", ["panel"] = null },
+            },
             ["decoupler"] = true,
             ["launchClamp"] = false,
         };
@@ -105,6 +124,13 @@ namespace Sitrep.Host.Tests
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["ispCurve"]!)));
             AssertKeys(typeof(EditorLiftingSurface), Dict(part["liftingSurface"]));
             AssertKeys(typeof(EditorReactionWheel), Dict(part["reactionWheel"]));
+            var flows = (List<object?>)part["power"]!;
+            var solar = Dict(flows[0]);
+            AssertKeys(typeof(EditorPowerFlow), solar);
+            var panel = Dict(solar["panel"]);
+            AssertKeys(typeof(EditorSolarPanel), panel);
+            AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)panel["sunCurve"]!)));
+            Assert.Null(Dict(flows[1])["panel"]);
             var chute = Dict(part["parachute"]);
             AssertKeys(typeof(EditorParachute), chute);
             AssertKeys(typeof(EditorDragCube), Dict(chute["deployed"]));
@@ -143,6 +169,25 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void APartsPowerRowsKeepTheirRatesPanelsAndCurvesThroughTheRoundTrip()
+        {
+            var built = EditorPhysicsViewProvider.BuildPhysics(new Dictionary<string, object?>
+            {
+                ["revision"] = 1,
+                ["parts"] = new List<object?> { FullPart() },
+            })!;
+            var flows = Assert.Single(built.Parts).Power;
+
+            Assert.Equal(new[] { "solarPanel", "command" }, flows.Select(f => f.Kind).ToArray());
+            Assert.Equal(1.5, flows[0].Rate);
+            Assert.True(flows[0].OnByDefault);
+            Assert.Equal("cylindrical", flows[0].Panel!.Shape);
+            Assert.Equal(1.36e10, Assert.Single(flows[0].Panel!.SunCurve).Time);
+            Assert.Equal(-0.5, flows[1].Rate);
+            Assert.Null(flows[1].Panel);
+        }
+
+        [Fact]
         public void APartWithNoCubeAndNoModulesHasNoneOfThem()
         {
             var built = EditorPhysicsViewProvider.BuildPhysics(new Dictionary<string, object?>
@@ -157,6 +202,7 @@ namespace Sitrep.Host.Tests
             Assert.Null(part.ReactionWheel);
             Assert.Null(part.Parachute);
             Assert.Empty(part.Engines);
+            Assert.Empty(part.Power);
             Assert.False(part.Decoupler);
         }
 

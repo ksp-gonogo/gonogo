@@ -87,6 +87,7 @@ namespace Gonogo.KSP
             _launch = host.Publisher(EditorPhysicsViewProvider.LaunchTopic);
             _host = host;
             _sampler = new EditorSampler(new EditorFloor(() => AerodynamicsId(host)), message => GonogoLog.Warn("editor", message));
+            (host as IFirstSubscriberHost)?.OnFirstSubscriber(topic => _sampler?.Subscribed(topic));
             host.AddSampledSource(CaptureOnMain, HandleOnCourier);
             HookGameEvents();
         }

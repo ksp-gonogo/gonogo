@@ -475,6 +475,8 @@ public static class RtConfig
                 typeof(EditorLiftingSurface),
                 typeof(EditorReactionWheel),
                 typeof(EditorParachute),
+                typeof(EditorPowerFlow),
+                typeof(EditorSolarPanel),
                 typeof(EditorLaunch),
                 typeof(EditorAtmosphere),
                 typeof(SpaceCenterPartsAvailable),

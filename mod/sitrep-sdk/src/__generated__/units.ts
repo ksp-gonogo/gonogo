@@ -872,6 +872,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "centreOfPressureOffset.z": "m",
     crossfeed: "flag",
     decoupler: "flag",
+    dragModel: "enum",
     id: "id",
     launchClamp: "flag",
     rotation: "1",
@@ -883,6 +884,13 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     aerodynamics: "id",
     revision: "count",
     rootPartId: "id",
+  },
+  "EditorPowerFlow": {
+    demand: "id",
+    kind: "id",
+    module: "text",
+    onByDefault: "flag",
+    rate: "units/s",
   },
   "EditorPropellant": {
     name: "text",
@@ -896,6 +904,13 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "EditorResourceDensity": {
     density: "t",
     name: "text",
+  },
+  "EditorSolarPanel": {
+    "normal.x": "1",
+    "normal.y": "1",
+    "normal.z": "1",
+    shape: "id",
+    tracking: "flag",
   },
   "EditorStackAttachment": {
     "direction.x": "1",
@@ -3365,6 +3380,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     engines: "EditorEngine[]",
     liftingSurface: "EditorLiftingSurface",
     parachute: "EditorParachute",
+    power: "EditorPowerFlow[]",
     reactionWheel: "EditorReactionWheel",
     resources: "EditorResourceDensity[]",
     stackAttachments: "EditorStackAttachment[]",
@@ -3374,6 +3390,12 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "EditorPhysics": {
     parts: "EditorPartPhysics[]",
+  },
+  "EditorPowerFlow": {
+    panel: "EditorSolarPanel",
+  },
+  "EditorSolarPanel": {
+    sunCurve: "EditorCurveKey[]",
   },
   "EmissionPolicy": {
     quantum: "EmissionQuantum",
@@ -3990,6 +4012,9 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
   },
   "EditorCraft": {
     facility: "KspEditorFacility",
+  },
+  "EditorPartPhysics": {
+    dragModel: null,
   },
   "FlightCurrent": {
     phase: "Situation",

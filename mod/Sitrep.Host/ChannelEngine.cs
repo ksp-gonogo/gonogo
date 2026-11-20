@@ -36,7 +36,7 @@ namespace Sitrep.Host
     /// only ever touches primitives, registered mapper delegates, and the
     /// explicit job queue.
     /// </summary>
-    public sealed partial class ChannelEngine : IUplinkHost, ISessionDirectory, Comms.IDelayModifierSource, IVesselJourneyWriter, CommandCentres.ICommandReachWriter, Comms.ICraftForecastWriter, CommandCentres.ICentreRouteWriter, Comms.ICraftPowerWriter, CommandCentres.IActiveRouteHost, Commcast.IAddressedStreamHost, Commcast.ILaneHost, IDisposable
+    public sealed partial class ChannelEngine : IUplinkHost, ISessionDirectory, Comms.IDelayModifierSource, IVesselJourneyWriter, CommandCentres.ICommandReachWriter, Comms.ICraftForecastWriter, CommandCentres.ICentreRouteWriter, Comms.ICraftPowerWriter, CommandCentres.IActiveRouteHost, Commcast.IAddressedStreamHost, Commcast.ILaneHost, IFirstSubscriberHost, IDisposable
     {
         public const string NodeId = "system";
 
@@ -13131,6 +13131,7 @@ namespace Sitrep.Host
                 NoteTopicSubscribed(topic);
                 _emitter.NotifySubscribed(topic);
                 ForgetEngineStateOnFirstSubscriber(topic);
+                TellFirstSubscriberListeners(topic);
                 if (IsModeTopic(topic))
                 {
                     // Said once this subscription stands, so a screen that opens at the main menu learns the mode with no tick to carry it.
@@ -13414,6 +13415,38 @@ namespace Sitrep.Host
                 Volatile.Write(ref _gateReportStale, true);
             }
             _courier.ForgetTopic(NodeFor(topic), topic);
+        }
+
+        private readonly List<Action<string>> _firstSubscriberListeners = new List<Action<string>>();
+
+        /// <inheritdoc />
+        public void OnFirstSubscriber(Action<string> callback)
+        {
+            lock (_firstSubscriberListeners)
+            {
+                _firstSubscriberListeners.Add(callback);
+            }
+        }
+
+        private void TellFirstSubscriberListeners(string topic)
+        {
+            Action<string>[] listeners;
+            lock (_firstSubscriberListeners)
+            {
+                listeners = _firstSubscriberListeners.ToArray();
+            }
+
+            foreach (var listener in listeners)
+            {
+                try
+                {
+                    listener(topic);
+                }
+                catch (Exception ex)
+                {
+                    LogHostFault("a first-subscriber listener threw", ex);
+                }
+            }
         }
 
         /*

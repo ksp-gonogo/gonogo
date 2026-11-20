@@ -307,6 +307,7 @@ public class EditorPartPhysics
     /// <c>"conic"</c>, <c>"cylindrical"</c> or <c>"spherical"</c>: the game
     /// computes the drag from that shape and the part has no cube.
     /// </summary>
+    [SitrepUnit(Units.Enumeration)]
     public string DragModel { get; set; } = "none";
 
     /// <summary>
@@ -329,6 +330,13 @@ public class EditorPartPhysics
 
     /// <summary>The part's parachute, or <c>null</c> when it has none.</summary>
     public EditorParachute? Parachute { get; set; }
+
+    /// <summary>
+    /// What the part draws and makes in electric charge, one entry per module that
+    /// does, at the rated figures of its config rather than what it does in the
+    /// editor, where nothing runs. Empty for a part with none.
+    /// </summary>
+    public List<EditorPowerFlow> Power { get; set; } = new();
 
     /// <summary>Whether the part separates the craft when its stage fires.</summary>
     [SitrepUnit(Units.Flag)]
@@ -546,6 +554,101 @@ public class EditorParachute
 
     /// <summary>The part's drag cube with the canopy fully deployed. <c>null</c> when the part has none.</summary>
     public EditorDragCube? Deployed { get; set; }
+}
+
+/// <summary>
+/// One module of a part that draws or makes electric charge, at its rated
+/// figure. Read from the module's config, so it is the same in the editor as in
+/// flight. Useful for predicting the craft's charge over a flight. Used by
+/// the flight prediction in planning mode.
+///
+/// <para>Only the modules named in <see cref="Kind"/> are read. A solar panel's
+/// temperature and age efficiency are not carried: the figure is the panel's
+/// rate with both at 1.</para>
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorPowerFlow
+{
+    /// <summary>The module's class name, for example <c>"ModuleCommand"</c>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Module { get; set; } = "";
+
+    /// <summary>
+    /// What the module is. <c>"solarPanel"</c>, <c>"alternator"</c>, <c>"generator"</c>
+    /// and <c>"converter"</c> make charge (a converter or generator that also takes
+    /// charge in carries the net); <c>"command"</c>, <c>"reactionWheel"</c>,
+    /// <c>"light"</c>, <c>"transmitter"</c> and <c>"processor"</c> draw it. A converter's
+    /// inputs other than charge are not carried.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string Kind { get; set; } = "";
+
+    /// <summary>
+    /// Charge per second at the module's rating: positive makes it, negative
+    /// draws it. A solar panel's is its output facing the star head on at the
+    /// distance where the sun curve reads 1; a reaction wheel's is its draw
+    /// under full steering demand; a transmitter's is its draw while sending.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double Rate { get; set; }
+
+    /// <summary>
+    /// Whether the module is running as the craft stands in the editor: a
+    /// generator that is always on, a panel that is out, a light that is lit, a
+    /// processor that is on.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool OnByDefault { get; set; }
+
+    /// <summary>
+    /// What the module's rate depends on. <c>"constant"</c>: the rate while it
+    /// is on. <c>"steering"</c>: the share of full steering demand.
+    /// <c>"transmission"</c>: only while data is sent. <c>"computation"</c>: the
+    /// rate of a processor running a script. <c>"engine"</c>: while an engine on
+    /// the craft is burning.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string Demand { get; set; } = "constant";
+
+    /// <summary>The panel's own figures. <c>null</c> unless <see cref="Kind"/> is <c>"solarPanel"</c>.</summary>
+    public EditorSolarPanel? Panel { get; set; }
+}
+
+/// <summary>How a solar panel meets the light: which way it faces and how its output falls off with distance from the star.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorSolarPanel
+{
+    /// <summary>
+    /// <c>"flat"</c>: output follows the cosine of the angle between the star and
+    /// <see cref="Normal"/>. <c>"cylindrical"</c>: output follows the sine of that
+    /// angle, taking <see cref="Normal"/> as the cylinder's axis. <c>"spherical"</c>:
+    /// a fixed quarter of the rate, whichever way the craft turns.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string Shape { get; set; } = "flat";
+
+    /// <summary>Whether the panel turns to face the star by itself, so that its output does not depend on how the craft is turned.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool Tracking { get; set; }
+
+    /// <summary>The panel's face (or a cylindrical panel's axis) as a unit vector in the part's frame.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 Normal { get; set; } = new();
+
+    /// <summary>
+    /// The output multiplier against distance from the star in metres, as the keys of the game's
+    /// curve. Empty when the panel has no curve, which is read as 1 everywhere.
+    /// </summary>
+    public List<EditorCurveKey> SunCurve { get; set; } = new();
 }
 
 /// <summary>

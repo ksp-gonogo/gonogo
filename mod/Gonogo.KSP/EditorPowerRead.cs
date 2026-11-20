@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+
+namespace Gonogo.KSP
+{
+    /// <summary>
+    /// Reads what each part of the craft on the editor floor draws and makes in
+    /// electric charge, as the rated figures of its modules' configs. The live
+    /// readers of <c>KspHost</c> gate on a module's running state, which is idle
+    /// in the editor, so the rates are read from the config fields instead.
+    /// Main thread only.
+    /// </summary>
+    internal static class EditorPowerRead
+    {
+        private const string ElectricCharge = "ElectricCharge";
+
+        /// <summary>The instructions per update the kOS processor's own part description rates its draw at.</summary>
+        private const int ProcessorRatedInstructions = 200;
+
+        public static List<object?> Rows(Part part)
+        {
+            var rows = new List<object?>();
+            if (part.Modules == null)
+            {
+                return rows;
+            }
+
+            Collect(rows, "solar panel", () =>
+            {
+                foreach (var panel in part.Modules.GetModules<ModuleDeployableSolarPanel>())
+                {
+                    if (panel != null && ProducesCharge(panel.resourceName))
+                    {
+                        rows.Add(SolarPanel(part, panel));
+                    }
+                }
+            });
+            Collect(rows, "alternator", () =>
+            {
+                foreach (var alternator in part.Modules.GetModules<ModuleAlternator>())
+                {
+                    if (alternator != null && alternator.outputRate > 0f)
+                    {
+                        rows.Add(Flow(alternator, "alternator", alternator.outputRate, true, "engine"));
+                    }
+                }
+            });
+            Collect(rows, "generator", () =>
+            {
+                foreach (var generator in part.Modules.GetModules<ModuleGenerator>())
+                {
+                    if (generator == null)
+                    {
+                        continue;
+                    }
+
+                    var net = HandlerRate(generator.resHandler?.outputResources) - HandlerRate(generator.resHandler?.inputResources);
+                    if (net != 0.0)
+                    {
+                        rows.Add(Flow(generator, "generator", net, generator.isAlwaysActive || generator.generatorIsActive, "constant"));
+                    }
+                }
+            });
+            Collect(rows, "converter", () =>
+            {
+                foreach (var converter in part.Modules.GetModules<BaseConverter>())
+                {
+                    if (converter == null)
+                    {
+                        continue;
+                    }
+
+                    var net = RatioRate(converter.outputList) - RatioRate(converter.inputList);
+                    if (net != 0.0)
+                    {
+                        rows.Add(Flow(converter, "converter", net, converter.IsActivated, "constant"));
+                    }
+                }
+            });
+            Collect(rows, "command module", () =>
+            {
+                foreach (var command in part.Modules.GetModules<ModuleCommand>())
+                {
+                    AddDraw(rows, command, "command", HandlerRate(command.resHandler?.inputResources), true, "constant");
+                }
+            });
+            Collect(rows, "reaction wheel", () =>
+            {
+                foreach (var wheel in part.Modules.GetModules<ModuleReactionWheel>())
+                {
+                    AddDraw(rows, wheel, "reactionWheel", HandlerRate(wheel.resHandler?.inputResources), true, "steering");
+                }
+            });
+            Collect(rows, "light", () =>
+            {
+                foreach (var light in part.Modules.GetModules<ModuleLight>())
+                {
+                    if (light != null && light.useResources && light.resourceName == ElectricCharge)
+                    {
+                        AddDraw(rows, light, "light", light.resourceAmount, light.isOn, "constant");
+                    }
+                }
+            });
+            Collect(rows, "transmitter", () =>
+            {
+                foreach (var transmitter in part.Modules.GetModules<ModuleDataTransmitter>())
+                {
+                    if (transmitter != null && transmitter.packetInterval > 0f)
+                    {
+                        AddDraw(rows, transmitter, "transmitter", transmitter.packetResourceCost / transmitter.packetInterval, false, "transmission");
+                    }
+                }
+            });
+            Collect(rows, "kOS processor", () => AddProcessors(rows, part));
+            return rows;
+        }
+
+        private static void Collect(List<object?> rows, string what, Action read)
+        {
+            try
+            {
+                read();
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("editor.physics power read failed on a " + what + ", skipping", ex);
+            }
+        }
+
+        private static bool ProducesCharge(string? resourceName) => string.IsNullOrEmpty(resourceName) || resourceName == ElectricCharge;
+
+        private static void AddDraw(List<object?> rows, PartModule module, string kind, double rate, bool on, string demand)
+        {
+            if (rate > 0.0)
+            {
+                rows.Add(Flow(module, kind, -rate, on, demand));
+            }
+        }
+
+        private static Dictionary<string, object?> Flow(PartModule module, string kind, double rate, bool on, string demand) => new Dictionary<string, object?>
+        {
+            ["module"] = module.GetType().Name,
+            ["kind"] = kind,
+            ["rate"] = rate,
+            ["onByDefault"] = on,
+            ["demand"] = demand,
+            ["panel"] = null,
+        };
+
+        /* A panel that has no animation is always out; the rest are out once their deploy state says so. */
+        private static Dictionary<string, object?> SolarPanel(Part part, ModuleDeployableSolarPanel panel)
+        {
+            var row = Flow(panel, "solarPanel", panel.chargeRate, !panel.useAnimation || panel.deployState == ModuleDeployablePart.DeployState.EXTENDED, "constant");
+            var curve = new List<object?>();
+            if (panel.powerCurve != null)
+            {
+                foreach (var key in panel.powerCurve.Curve.keys)
+                {
+                    curve.Add(new Dictionary<string, object?>
+                    {
+                        ["time"] = (double)key.time,
+                        ["value"] = (double)key.value,
+                        ["inTangent"] = (double)key.inTangent,
+                        ["outTangent"] = (double)key.outTangent,
+                    });
+                }
+            }
+
+            row["panel"] = new Dictionary<string, object?>
+            {
+                ["shape"] = panel.panelType.ToString().ToLowerInvariant(),
+                ["tracking"] = panel.isTracking && panel.trackingMode == ModuleDeployablePart.TrackingMode.SUN,
+                ["normal"] = Normal(part, panel),
+                ["sunCurve"] = curve,
+            };
+            return row;
+        }
+
+        /* A flat panel faces along the forward axis of the transform the game measures the sun's angle against, a cylindrical one is turned about the part axis its alignment names. */
+        private static double[] Normal(Part part, ModuleDeployableSolarPanel panel)
+        {
+            Vector3 axis;
+            if (panel.panelType == ModuleDeployableSolarPanel.PanelType.CYLINDRICAL && panel.alignType != ModuleDeployablePart.PanelAlignType.PIVOT)
+            {
+                axis = panel.alignType == ModuleDeployablePart.PanelAlignType.X
+                    ? part.partTransform.right
+                    : panel.alignType == ModuleDeployablePart.PanelAlignType.Y ? part.partTransform.up : part.partTransform.forward;
+            }
+            else
+            {
+                var named = panel.useRaycastForTrackingDot ? panel.raycastTransformName : panel.pivotName;
+                var transform = string.IsNullOrEmpty(named) ? null : part.FindModelTransform(named);
+                axis = (transform ?? part.partTransform).forward;
+            }
+
+            var local = part.transform.InverseTransformDirection(axis).normalized;
+            return new double[] { local.x, local.y, local.z };
+        }
+
+        private static double HandlerRate(List<ModuleResource>? resources)
+        {
+            var total = 0.0;
+            if (resources != null)
+            {
+                foreach (var resource in resources)
+                {
+                    if (resource != null && resource.name == ElectricCharge)
+                    {
+                        total += resource.rate;
+                    }
+                }
+            }
+
+            return total;
+        }
+
+        private static double RatioRate(List<ResourceRatio>? ratios)
+        {
+            var total = 0.0;
+            if (ratios != null)
+            {
+                foreach (var ratio in ratios)
+                {
+                    if (ratio.ResourceName == ElectricCharge)
+                    {
+                        total += ratio.Ratio;
+                    }
+                }
+            }
+
+            return total;
+        }
+
+        /* kOS is not referenced here, so its processor is read by the names of its own fields: the draw its part description states is the disk's standing cost plus the cost of the instructions it rates the processor at. */
+        private static void AddProcessors(List<object?> rows, Part part)
+        {
+            foreach (var module in part.Modules)
+            {
+                if (module == null || module.GetType().Name != "kOSProcessor")
+                {
+                    continue;
+                }
+
+                var disk = Number(module, "diskSpace");
+                var perByte = Number(module, "ECPerBytePerSecond");
+                var perInstruction = Number(module, "ECPerInstruction");
+                if (disk == null || perByte == null || perInstruction == null || Time.fixedDeltaTime <= 0f)
+                {
+                    GonogoLog.WarnLimited("editor.physics power could not read a kOS processor's figures, skipping", null);
+                    continue;
+                }
+
+                AddDraw(rows, module, "processor", disk.Value * perByte.Value + ProcessorRatedInstructions * perInstruction.Value / Time.fixedDeltaTime, true, "computation");
+            }
+        }
+
+        private static double? Number(PartModule module, string field)
+        {
+            var type = module.GetType();
+            var value = type.GetField(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(module)
+                ?? type.GetProperty(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(module);
+            return value == null ? (double?)null : Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+}

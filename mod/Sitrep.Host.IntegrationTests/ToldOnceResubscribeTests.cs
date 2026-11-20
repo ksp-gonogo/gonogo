@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Gonogo.KSP;
 using Sitrep.Contract;
 using Sitrep.Contract.Serialization;
 using Sitrep.Host;
@@ -12,8 +13,8 @@ namespace Sitrep.Host.IntegrationTests
 {
     /// <summary>
     /// A Topic whose source tells each subscriber what it holds once, and
-    /// learns of a new subscriber by asking the host on its next capture, as
-    /// the vehicle editor's Topics do. A client that unsubscribes and
+    /// learns of a new subscriber by asking the host on its next capture and by
+    /// the host's word that a first subscriber came, as the vehicle editor's Topics do. A client that unsubscribes and
     /// subscribes again before the next capture is never seen to have left.
     /// </summary>
     public class ToldOnceResubscribeTests
@@ -53,7 +54,7 @@ namespace Sitrep.Host.IntegrationTests
                 var afterCaptures = await CopiesAsync(client);
 
                 Assert.Equal(0, uplink.SeenUnsubscribed);
-                Assert.Equal(1, uplink.Published);
+                Assert.Equal(2, uplink.Published);
                 Assert.Equal("craft", Assert.Single(onSubscribe.Concat(afterCaptures)).Payload?.ToString());
             }
             finally
@@ -103,18 +104,17 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>
-        /// Declares and publishes its Topic the way the vehicle editor's Uplink
-        /// does its four, and keeps the same account of who has been told: a
-        /// subscribed Topic is told once, and is owed again only after a capture
-        /// has seen it with no subscriber.
+        /// Declares and publishes <c>editor.craft</c> through the vehicle editor's own
+        /// sampler, over a craft that is always open, wired to the host the way the
+        /// editor's Uplink is.
         /// </summary>
         private sealed class ToldOnceUplink : ISitrepUplink
         {
-            public const string Topic = "toldonce.craft";
+            public const string Topic = EditorViewProvider.CraftTopic;
 
             private IChannelPublisher? _publisher;
             private IUplinkHost? _host;
-            private bool _told;
+            private EditorSampler? _sampler;
 
             /// <summary>How many times the source published what it holds.</summary>
             public int Published;
@@ -147,6 +147,8 @@ namespace Sitrep.Host.IntegrationTests
             {
                 _publisher = host.Publisher(Topic);
                 _host = host;
+                _sampler = new EditorSampler(new OpenEditor());
+                (host as IFirstSubscriberHost)?.OnFirstSubscriber(topic => _sampler.Subscribed(topic));
                 host.AddSampledSource(Capture, Handle);
             }
 
@@ -154,27 +156,34 @@ namespace Sitrep.Host.IntegrationTests
             {
                 if (!(_host?.IsAnyTopicSubscribed(Topic) ?? false))
                 {
-                    _told = false;
                     SeenUnsubscribed++;
-                    return null;
                 }
 
-                if (_told)
-                {
-                    return null;
-                }
-
-                _told = true;
-                return snapshot?.Ut ?? 0;
+                return _sampler?.Capture(snapshot?.Ut ?? 0, topic => _host?.IsAnyTopicSubscribed(topic) ?? false);
             }
 
             private void Handle(object? captured)
             {
-                if (captured is double ut)
+                if (captured is EditorSample sample && sample.Wants(Topic) && sample.Craft != null)
                 {
                     Published++;
-                    _publisher?.Publish("craft", ut);
+                    _publisher?.Publish("craft", sample.Ut);
                 }
+            }
+
+            private sealed class OpenEditor : IEditorFloor
+            {
+                private double _clock;
+
+                public bool IsOpen => true;
+                public int Session => 1;
+                public double Clock => _clock += 1.0;
+                public bool PartHeld => false;
+                public bool DvReady => true;
+                public string LaunchSite => "LaunchPad";
+                public bool TakeCraftReplaced() => false;
+                public EditorRead Read(int revision, bool dvReady) => new EditorRead();
+                public IDictionary<string, object?>? ReadLaunch() => null;
             }
         }
     }

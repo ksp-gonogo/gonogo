@@ -82,6 +82,7 @@ namespace Sitrep.Host
             LiftingSurface = Row(raw, "liftingSurface") is { } lift ? ReadLift(lift) : null,
             ReactionWheel = Row(raw, "reactionWheel") is { } wheel ? ReadWheel(wheel) : null,
             Parachute = Row(raw, "parachute") is { } chute ? ReadParachute(chute) : null,
+            Power = Rows(raw, "power").Select(ReadPowerFlow).ToList(),
             Decoupler = SnapshotDict.GetBool(raw, "decoupler") ?? false,
             LaunchClamp = SnapshotDict.GetBool(raw, "launchClamp") ?? false,
         };
@@ -110,16 +111,18 @@ namespace Sitrep.Host
                 Name = SnapshotDict.GetString(r, "name") ?? "",
                 Ratio = SnapshotDict.GetDouble(r, "ratio") ?? 0.0,
             }).ToList(),
-            IspCurve = Rows(raw, "ispCurve").Select(r => new EditorCurveKey
-            {
-                Time = SnapshotDict.GetDouble(r, "time") ?? 0.0,
-                Value = SnapshotDict.GetDouble(r, "value") ?? 0.0,
-                InTangent = SnapshotDict.GetDouble(r, "inTangent") ?? 0.0,
-                OutTangent = SnapshotDict.GetDouble(r, "outTangent") ?? 0.0,
-            }).ToList(),
+            IspCurve = Rows(raw, "ispCurve").Select(ReadCurveKey).ToList(),
             GimbalRange = SnapshotDict.GetDouble(raw, "gimbalRange") ?? 0.0,
             ThrustPosition = SnapshotDict.GetVec3(raw, "thrustPosition") ?? new Vec3(),
             ThrustDirection = SnapshotDict.GetVec3(raw, "thrustDirection") ?? new Vec3(),
+        };
+
+        private static EditorCurveKey ReadCurveKey(IDictionary<string, object?> raw) => new EditorCurveKey
+        {
+            Time = SnapshotDict.GetDouble(raw, "time") ?? 0.0,
+            Value = SnapshotDict.GetDouble(raw, "value") ?? 0.0,
+            InTangent = SnapshotDict.GetDouble(raw, "inTangent") ?? 0.0,
+            OutTangent = SnapshotDict.GetDouble(raw, "outTangent") ?? 0.0,
         };
 
         private static EditorLiftingSurface ReadLift(IDictionary<string, object?> raw) => new EditorLiftingSurface
@@ -135,6 +138,24 @@ namespace Sitrep.Host
             PitchTorque = SnapshotDict.GetDouble(raw, "pitchTorque") ?? 0.0,
             YawTorque = SnapshotDict.GetDouble(raw, "yawTorque") ?? 0.0,
             RollTorque = SnapshotDict.GetDouble(raw, "rollTorque") ?? 0.0,
+        };
+
+        private static EditorPowerFlow ReadPowerFlow(IDictionary<string, object?> raw) => new EditorPowerFlow
+        {
+            Module = SnapshotDict.GetString(raw, "module") ?? "",
+            Kind = SnapshotDict.GetString(raw, "kind") ?? "",
+            Rate = SnapshotDict.GetDouble(raw, "rate") ?? 0.0,
+            OnByDefault = SnapshotDict.GetBool(raw, "onByDefault") ?? false,
+            Demand = SnapshotDict.GetString(raw, "demand") ?? "constant",
+            Panel = Row(raw, "panel") is { } panel ? ReadSolarPanel(panel) : null,
+        };
+
+        private static EditorSolarPanel ReadSolarPanel(IDictionary<string, object?> raw) => new EditorSolarPanel
+        {
+            Shape = SnapshotDict.GetString(raw, "shape") ?? "flat",
+            Tracking = SnapshotDict.GetBool(raw, "tracking") ?? false,
+            Normal = SnapshotDict.GetVec3(raw, "normal") ?? new Vec3(),
+            SunCurve = Rows(raw, "sunCurve").Select(ReadCurveKey).ToList(),
         };
 
         private static EditorParachute ReadParachute(IDictionary<string, object?> raw) => new EditorParachute
@@ -209,6 +230,7 @@ namespace Sitrep.Host
             ["liftingSurface"] = part.LiftingSurface != null ? ToWire(part.LiftingSurface) : null,
             ["reactionWheel"] = part.ReactionWheel != null ? ToWire(part.ReactionWheel) : null,
             ["parachute"] = part.Parachute != null ? ToWire(part.Parachute) : null,
+            ["power"] = part.Power.Select(p => (object?)ToWire(p)).ToList(),
             ["decoupler"] = part.Decoupler,
             ["launchClamp"] = part.LaunchClamp,
         };
@@ -264,6 +286,24 @@ namespace Sitrep.Host
             ["normal"] = VesselPartsViewProvider.ToWire(surface.Normal),
             ["useInternalDragModel"] = surface.UseInternalDragModel,
             ["ctrlSurfaceRange"] = surface.CtrlSurfaceRange,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorPowerFlow flow) => new Dictionary<string, object?>
+        {
+            ["module"] = flow.Module,
+            ["kind"] = flow.Kind,
+            ["rate"] = flow.Rate,
+            ["onByDefault"] = flow.OnByDefault,
+            ["demand"] = flow.Demand,
+            ["panel"] = flow.Panel != null ? ToWire(flow.Panel) : null,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorSolarPanel panel) => new Dictionary<string, object?>
+        {
+            ["shape"] = panel.Shape,
+            ["tracking"] = panel.Tracking,
+            ["normal"] = VesselPartsViewProvider.ToWire(panel.Normal),
+            ["sunCurve"] = panel.SunCurve.Select(k => (object?)ToWire(k)).ToList(),
         };
 
         private static Dictionary<string, object?> ToWire(EditorReactionWheel wheel) => new Dictionary<string, object?>

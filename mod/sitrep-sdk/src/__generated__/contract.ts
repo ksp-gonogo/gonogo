@@ -4249,6 +4249,12 @@ export interface EditorPartPhysics
 	reactionWheel?: EditorReactionWheel | null;
 	/** The part's parachute, or `null` when it has none. */
 	parachute?: EditorParachute | null;
+	/**
+	* What the part draws and makes in electric charge, one entry per module that
+	* does, at the rated figures of its config rather than what it does in the
+	* editor, where nothing runs. Empty for a part with none.
+	*/
+	power: EditorPowerFlow[];
 	/** Whether the part separates the craft when its stage fires. */
 	decoupler: boolean;
 	/** Whether the part holds the craft on the pad until its stage fires. */
@@ -4418,6 +4424,88 @@ export interface EditorParachute
 	* has none.
 	*/
 	deployed?: EditorDragCube | null;
+}
+/**
+* One module of a part that draws or makes electric charge, at its rated
+* figure. Read from the module's config, so it is the same in the editor as in
+* flight. Useful for predicting the craft's charge over a flight. Used by the
+* flight prediction in planning mode.
+*
+* Only the modules named in `EditorPowerFlow.kind` are read. A solar panel's
+* temperature and age efficiency are not carried: the figure is the panel's
+* rate with both at 1.
+*
+* @category Editor
+*/
+export interface EditorPowerFlow
+{
+	/** The module's class name, for example `"ModuleCommand"`. */
+	module: string;
+	/**
+	* What the module is. `"solarPanel"`, `"alternator"`, `"generator"` and
+	* `"converter"` make charge (a converter or generator that also takes charge
+	* in carries the net); `"command"`, `"reactionWheel"`, `"light"`,
+	* `"transmitter"` and `"processor"` draw it. A converter's inputs other than
+	* charge are not carried.
+	*/
+	kind: string;
+	/**
+	* Charge per second at the module's rating: positive makes it, negative draws
+	* it. A solar panel's is its output facing the star head on at the distance
+	* where the sun curve reads 1; a reaction wheel's is its draw under full
+	* steering demand; a transmitter's is its draw while sending.
+	*/
+	rate: Value<"units/s">;
+	/**
+	* Whether the module is running as the craft stands in the editor: a generator
+	* that is always on, a panel that is out, a light that is lit, a processor
+	* that is on.
+	*/
+	onByDefault: boolean;
+	/**
+	* What the module's rate depends on. `"constant"`: the rate while it is on.
+	* `"steering"`: the share of full steering demand. `"transmission"`: only
+	* while data is sent. `"computation"`: the rate of a processor running a
+	* script. `"engine"`: while an engine on the craft is burning.
+	*/
+	demand: string;
+	/**
+	* The panel's own figures. `null` unless `EditorPowerFlow.kind` is
+	* `"solarPanel"`.
+	*/
+	panel?: EditorSolarPanel | null;
+}
+/**
+* How a solar panel meets the light: which way it faces and how its output
+* falls off with distance from the star.
+*
+* @category Editor
+*/
+export interface EditorSolarPanel
+{
+	/**
+	* `"flat"`: output follows the cosine of the angle between the star and
+	* `EditorSolarPanel.normal`. `"cylindrical"`: output follows the sine of that
+	* angle, taking `EditorSolarPanel.normal` as the cylinder's axis.
+	* `"spherical"`: a fixed quarter of the rate, whichever way the craft turns.
+	*/
+	shape: string;
+	/**
+	* Whether the panel turns to face the star by itself, so that its output does
+	* not depend on how the craft is turned.
+	*/
+	tracking: boolean;
+	/**
+	* The panel's face (or a cylindrical panel's axis) as a unit vector in the
+	* part's frame.
+	*/
+	normal: Vec3Of<"1">;
+	/**
+	* The output multiplier against distance from the star in metres, as the keys
+	* of the game's curve. Empty when the panel has no curve, which is read as 1
+	* everywhere.
+	*/
+	sunCurve: EditorCurveKey[];
 }
 /**
 * The body the craft in the vehicle editor launches from and the site it

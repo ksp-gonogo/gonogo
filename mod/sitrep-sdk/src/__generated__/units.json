@@ -832,6 +832,7 @@
       "centreOfPressureOffset.z": "m",
       "crossfeed": "flag",
       "decoupler": "flag",
+      "dragModel": "enum",
       "id": "id",
       "launchClamp": "flag",
       "rotation": "1"
@@ -843,6 +844,13 @@
       "aerodynamics": "id",
       "revision": "count",
       "rootPartId": "id"
+    },
+    "EditorPowerFlow": {
+      "demand": "id",
+      "kind": "id",
+      "module": "text",
+      "onByDefault": "flag",
+      "rate": "units/s"
     },
     "EditorPropellant": {
       "name": "text",
@@ -856,6 +864,13 @@
     "EditorResourceDensity": {
       "density": "t",
       "name": "text"
+    },
+    "EditorSolarPanel": {
+      "normal.x": "1",
+      "normal.y": "1",
+      "normal.z": "1",
+      "shape": "id",
+      "tracking": "flag"
     },
     "EditorStackAttachment": {
       "direction.x": "1",
@@ -3291,6 +3306,7 @@
       "engines": "EditorEngine[]",
       "liftingSurface": "EditorLiftingSurface",
       "parachute": "EditorParachute",
+      "power": "EditorPowerFlow[]",
       "reactionWheel": "EditorReactionWheel",
       "resources": "EditorResourceDensity[]",
       "stackAttachments": "EditorStackAttachment[]"
@@ -3300,6 +3316,12 @@
     },
     "EditorPhysics": {
       "parts": "EditorPartPhysics[]"
+    },
+    "EditorPowerFlow": {
+      "panel": "EditorSolarPanel"
+    },
+    "EditorSolarPanel": {
+      "sunCurve": "EditorCurveKey[]"
     },
     "EmissionPolicy": {
       "quantum": "EmissionQuantum"
@@ -3905,6 +3927,9 @@
     },
     "EditorCraft": {
       "facility": "KspEditorFacility"
+    },
+    "EditorPartPhysics": {
+      "dragModel": null
     },
     "FlightCurrent": {
       "phase": "Situation"

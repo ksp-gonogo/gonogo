@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Sitrep.Host;
 
@@ -85,6 +86,7 @@ namespace Gonogo.KSP
         private string? _builtSite;
         private EditorSample? _held;
         private IDictionary<string, object?>? _heldLaunch;
+        private readonly ConcurrentDictionary<string, byte> _owed = new ConcurrentDictionary<string, byte>();
 
         public EditorSampler(IEditorFloor floor, Action<string>? log = null)
         {
@@ -94,6 +96,12 @@ namespace Gonogo.KSP
 
         /// <summary>The revision last published.</summary>
         public int Revision => _revision.Revision;
+
+        /// <summary>
+        /// ANY THREAD: the host handed a first subscriber of <paramref name="topic"/> nothing from its archive, so the next capture
+        /// owes that topic what the sampler holds, whether or not a capture saw it without a subscriber in between.
+        /// </summary>
+        public void Subscribed(string topic) => _owed[topic] = 0;
 
         /// <summary>The game reported an edit.</summary>
         public void EditEvent() => _revision.EditEvent(_floor.Clock);
@@ -105,6 +113,14 @@ namespace Gonogo.KSP
         public EditorSample? Capture(double ut, Func<string, bool>? isSubscribed = null)
         {
             var now = _floor.Clock;
+            foreach (var topic in _owed.Keys)
+            {
+                if (_owed.TryRemove(topic, out _))
+                {
+                    _told.Remove(topic);
+                }
+            }
+
             ForgetUnsubscribed(isSubscribed);
             if (!_floor.IsOpen)
             {

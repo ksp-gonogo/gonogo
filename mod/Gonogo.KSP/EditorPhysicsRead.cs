@@ -283,6 +283,7 @@ namespace Gonogo.KSP
                 ["liftingSurface"] = LiftingSurface(part),
                 ["reactionWheel"] = ReactionWheel(part),
                 ["parachute"] = Parachute(part),
+                ["power"] = EditorPowerRead.Rows(part),
                 ["decoupler"] = part.Modules.GetModules<ModuleDecouplerBase>().Count > 0,
                 ["launchClamp"] = part.isLaunchClamp(),
             };

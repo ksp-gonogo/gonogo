@@ -18252,6 +18252,7 @@ components:
         - resources
         - stackAttachments
         - engines
+        - power
         - decoupler
         - launchClamp
       properties:
@@ -18335,6 +18336,7 @@ components:
             - type: "null"
         dragModel:
           type: string
+          x-sitrep-unit: enum
           description: |-
             Where the part's drag comes from, and why `EditorPartPhysics.dragCube` is
             absent when it is. `"cube"`: the weighted cube is on
@@ -18376,6 +18378,14 @@ components:
           anyOf:
             - $ref: "#/components/schemas/EditorParachute"
             - type: "null"
+        power:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorPowerFlow"
+          description: |-
+            What the part draws and makes in electric charge, one entry per module that
+            does, at the rated figures of its config rather than what it does in the
+            editor, where nothing runs. Empty for a part with none.
         decoupler:
           type: boolean
           x-sitrep-unit: flag
@@ -18460,6 +18470,67 @@ components:
           items:
             $ref: "#/components/schemas/EditorPartPhysics"
           description: One row per part of `editor.parts`, in the same order.
+    EditorPowerFlow:
+      type: object
+      description: |-
+        One module of a part that draws or makes electric charge, at its rated
+        figure. Read from the module's config, so it is the same in the editor as in
+        flight. Useful for predicting the craft's charge over a flight. Used by the
+        flight prediction in planning mode.
+
+        Only the modules named in `EditorPowerFlow.kind` are read. A solar panel's
+        temperature and age efficiency are not carried: the figure is the panel's
+        rate with both at 1.
+      required:
+        - module
+        - kind
+        - rate
+        - onByDefault
+        - demand
+      properties:
+        module:
+          type: string
+          x-sitrep-unit: text
+          description: The module's class name, for example `"ModuleCommand"`.
+        kind:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            What the module is. `"solarPanel"`, `"alternator"`, `"generator"` and
+            `"converter"` make charge (a converter or generator that also takes charge
+            in carries the net); `"command"`, `"reactionWheel"`, `"light"`,
+            `"transmitter"` and `"processor"` draw it. A converter's inputs other than
+            charge are not carried.
+        rate:
+          type: number
+          x-sitrep-unit: units/s
+          description: |-
+            Charge per second at the module's rating: positive makes it, negative draws
+            it. A solar panel's is its output facing the star head on at the distance
+            where the sun curve reads 1; a reaction wheel's is its draw under full
+            steering demand; a transmitter's is its draw while sending.
+        onByDefault:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the module is running as the craft stands in the editor: a generator
+            that is always on, a panel that is out, a light that is lit, a processor
+            that is on.
+        demand:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            What the module's rate depends on. `"constant"`: the rate while it is on.
+            `"steering"`: the share of full steering demand. `"transmission"`: only
+            while data is sent. `"computation"`: the rate of a processor running a
+            script. `"engine"`: while an engine on the craft is burning.
+        panel:
+          description: |-
+            The panel's own figures. `null` unless `EditorPowerFlow.kind` is
+            `"solarPanel"`.
+          anyOf:
+            - $ref: "#/components/schemas/EditorSolarPanel"
+            - type: "null"
     EditorPropellant:
       type: object
       description: One propellant an engine burns.
@@ -18512,6 +18583,54 @@ components:
           type: number
           x-sitrep-unit: t
           description: The mass of one unit of the resource (tonnes).
+    EditorSolarPanel:
+      type: object
+      description: |-
+        How a solar panel meets the light: which way it faces and how its output
+        falls off with distance from the star.
+      required:
+        - shape
+        - tracking
+        - normal
+        - sunCurve
+      properties:
+        shape:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            `"flat"`: output follows the cosine of the angle between the star and
+            `EditorSolarPanel.normal`. `"cylindrical"`: output follows the sine of that
+            angle, taking `EditorSolarPanel.normal` as the cylinder's axis.
+            `"spherical"`: a fixed quarter of the rate, whichever way the craft turns.
+        tracking:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the panel turns to face the star by itself, so that its output does
+            not depend on how the craft is turned.
+        normal:
+          type: object
+          description: |-
+            The panel's face (or a cylindrical panel's axis) as a unit vector in the
+            part's frame.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a10
+              type: number
+              x-sitrep-unit: "1"
+            y: *a10
+            z: *a10
+        sunCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorCurveKey"
+          description: |-
+            The output multiplier against distance from the star in metres, as the keys
+            of the game's curve. Empty when the panel has no curve, which is read as 1
+            everywhere.
     EditorStackAttachment:
       type: object
       description: A part attached at one of another part's stack nodes.
@@ -18531,11 +18650,11 @@ components:
             - y
             - z
           properties:
-            x: &a10
+            x: &a11
               type: number
               x-sitrep-unit: "1"
-            y: *a10
-            z: *a10
+            y: *a11
+            z: *a11
     ErrorMsg:
       type: object
       description: |-
@@ -19019,11 +19138,11 @@ components:
             - y
             - z
           properties:
-            x: &a11
+            x: &a12
               type: number
               x-sitrep-unit: m
-            y: *a11
-            z: *a11
+            y: *a12
+            z: *a12
         axis:
           type: object
           description: |-
@@ -19034,11 +19153,11 @@ components:
             - y
             - z
           properties:
-            x: &a12
+            x: &a13
               type: number
               x-sitrep-unit: "1"
-            y: *a12
-            z: *a12
+            y: *a13
+            z: *a13
         rings:
           type: array
           items:
@@ -22992,11 +23111,11 @@ components:
             - y
             - z
           properties:
-            x: &a13
+            x: &a14
               type: number
               x-sitrep-unit: m
-            y: *a13
-            z: *a13
+            y: *a14
+            z: *a14
         center:
           type:
             - object
@@ -23010,11 +23129,11 @@ components:
             - y
             - z
           properties:
-            x: &a14
+            x: &a15
               type: number
               x-sitrep-unit: m
-            y: *a14
-            z: *a14
+            y: *a15
+            z: *a15
     PartModuleState:
       type: object
       description: |-
@@ -29238,11 +29357,11 @@ components:
             - y
             - z
           properties:
-            x: &a15
+            x: &a16
               type: number
               x-sitrep-unit: m
-            y: *a15
-            z: *a15
+            y: *a16
+            z: *a16
         velocity:
           type: object
           description: |-
@@ -29253,11 +29372,11 @@ components:
             - y
             - z
           properties:
-            x: &a16
+            x: &a17
               type: number
               x-sitrep-unit: m/s
-            y: *a16
-            z: *a16
+            y: *a17
+            z: *a17
         frameRotating:
           type: boolean
           x-sitrep-unit: flag
@@ -29331,11 +29450,11 @@ components:
             - y
             - z
           properties:
-            x: &a17
+            x: &a18
               type: number
               x-sitrep-unit: m
-            y: *a17
-            z: *a17
+            y: *a18
+            z: *a18
         up:
           type:
             - object
@@ -29348,11 +29467,11 @@ components:
             - y
             - z
           properties:
-            x: &a18
+            x: &a19
               type: number
               x-sitrep-unit: "1"
-            y: *a18
-            z: *a18
+            y: *a19
+            z: *a19
         forward:
           type:
             - object
@@ -29367,11 +29486,11 @@ components:
             - y
             - z
           properties:
-            x: &a19
+            x: &a20
               type: number
               x-sitrep-unit: "1"
-            y: *a19
-            z: *a19
+            y: *a20
+            z: *a20
         bounds:
           description: The part's bounding box, in the part's own frame. Always present.
           allOf:
@@ -29897,11 +30016,11 @@ components:
             - y
             - z
           properties:
-            x: &a20
+            x: &a21
               type: number
               x-sitrep-unit: m
-            y: *a20
-            z: *a20
+            y: *a21
+            z: *a21
         relativeVelocity:
           type:
             - object
@@ -29915,11 +30034,11 @@ components:
             - y
             - z
           properties:
-            x: &a21
+            x: &a22
               type: number
               x-sitrep-unit: m/s
-            y: *a21
-            z: *a21
+            y: *a22
+            z: *a22
         orbitRelativePosition:
           type:
             - object
@@ -29936,11 +30055,11 @@ components:
             - y
             - z
           properties:
-            x: &a22
+            x: &a23
               type: number
               x-sitrep-unit: m
-            y: *a22
-            z: *a22
+            y: *a23
+            z: *a23
         orbitRelativeVelocity:
           type:
             - object
@@ -29956,11 +30075,11 @@ components:
             - y
             - z
           properties:
-            x: &a23
+            x: &a24
               type: number
               x-sitrep-unit: m/s
-            y: *a23
-            z: *a23
+            y: *a24
+            z: *a24
         orbit:
           description: |-
             The target's orbit. Null when the target has no orbit (it is landed, say, or
