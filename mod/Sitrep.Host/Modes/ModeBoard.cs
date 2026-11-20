@@ -371,7 +371,7 @@ namespace Sitrep.Host.Modes
             }
         }
 
-        internal string? Pause(string mode)
+        internal string? Pause(string mode, double rate = 0)
         {
             lock (_lock)
             {
@@ -381,10 +381,19 @@ namespace Sitrep.Host.Modes
                     return refusal;
                 }
                 var timeline = _timeline!;
+                if (rate != 0 && !timeline.Rates.Contains(rate))
+                {
+                    return "the timeline of mode \"" + mode + "\" does not play at that rate";
+                }
+                // Where it stands is worked out at the rate it was playing at, before the rate is changed.
                 var now = _nowRealSec();
                 timeline.AnchorUt = PositionAt(timeline, now);
                 timeline.AnchorRealSec = now;
                 timeline.Playing = false;
+                if (rate != 0)
+                {
+                    timeline.Rate = rate;
+                }
                 return null;
             }
         }

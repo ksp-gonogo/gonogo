@@ -235,6 +235,34 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void ARateChosenOnAHeldTimelineIsKeptForTheNextPlay_AndTheTimelineDoesNotMove()
+        {
+            var board = Board();
+            board.SetScene("FLIGHT");
+            board.Enter("preview");
+            board.SetRange(Range(100, 200));
+
+            Assert.NotNull(board.Pause("preview", 7));
+            Assert.Null(board.Pause("preview", 10));
+            _now = 5;
+            var held = board.State().Timeline!;
+            Assert.False(held.Playing);
+            Assert.Equal(100, held.AtUt);
+            Assert.Equal(10, held.Rate);
+
+            // Play with no rate plays at the one chosen while it was held.
+            Assert.Null(board.Play("preview", 0));
+            _now = 6;
+            Assert.Equal(110, board.State().Timeline!.AtUt);
+
+            // Held while playing with a new rate: it stands where the old rate had taken it.
+            _now = 7;
+            Assert.Null(board.Pause("preview", 1));
+            Assert.Equal(120, board.State().Timeline!.AtUt);
+            Assert.Equal(1, board.State().Timeline!.Rate);
+        }
+
+        [Fact]
         public void ANewRangeKeepsThePositionInsideIt_AndAnEmptyOneSaysWhyThereIsNoTimeline()
         {
             var board = Board();

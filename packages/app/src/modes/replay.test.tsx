@@ -11,7 +11,13 @@ import {
   MissionStore,
 } from "@ksp-gonogo/data";
 import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
-import { Quality, Staleness, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import {
+  getModes,
+  Quality,
+  registerMode,
+  Staleness,
+  stillTrue,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   resetModeViewForTests,
   useTelemetry,
@@ -376,6 +382,10 @@ describe("starting a replay from the flights window as the app opens it", () => 
     await waitFor(() =>
       expect(screen.getByLabelText("orbit").textContent).toMatch(/ live$/),
     );
+    // Replay is given another colour for this test, so the control is seen to take the mode's and not one of its own.
+    const replay = getModes().find((m) => m.id === "replay");
+    if (!replay) throw new Error("replay is not registered");
+    act(() => registerMode({ ...replay, tone: "caution" }));
     act(() => screen.getByRole("button", { name: "Flight history" }).click());
     const button = await screen.findByRole("button", {
       name: /replay recorder/i,
@@ -385,6 +395,19 @@ describe("starting a replay from the flights window as the app opens it", () => 
       await new Promise((r) => setTimeout(r, 100));
     });
     expect(screen.getByLabelText("orbit").textContent).toMatch(/ live$/);
+    // The control is drawn in the colour the replay mode declares, which is the one its pane and Timeline take.
+    const styles = [...document.querySelectorAll("style")]
+      .map((sheet) => sheet.textContent ?? "")
+      .join("\n")
+      .replace(/\s+/g, "");
+    expect(
+      [...button.classList].some((c) =>
+        styles.includes(
+          `.${c}:hover{border-color:var(--color-caution-mark);color:var(--color-caution-mark);}`,
+        ),
+      ),
+    ).toBe(true);
+    act(() => registerMode(replay));
     act(() => button.click());
     await waitFor(() =>
       expect(commands(station)).toEqual([

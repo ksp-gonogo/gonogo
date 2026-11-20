@@ -1,9 +1,9 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.4.0
+  version: 52.5.0
   description: |-
-    The WebSocket API of the Gonogo mod: 101 telemetry channels a client
+    The WebSocket API of the Gonogo mod: 105 telemetry channels a client
     subscribes to and 98 commands it sends, each with its payload and what it
     means, all over one socket.
 
@@ -2297,7 +2297,12 @@ channels:
         $ref: "#/components/messages/event"
   mode.timeline.pause:
     address: mode.timeline.pause
-    description: Hold the mode's timeline where it is.
+    description: |-
+      Hold a mode's timeline where it is. Arguments to `mode.timeline.pause`.
+      Refused unless the named mode is the mode the dashboard is in and it has a
+      timeline. With a rate, the timeline is also set to play at that rate when it
+      is next played, so a rate is chosen on a held timeline without moving it.
+      Never delayed by signal delay.
     servers:
       - $ref: "#/servers/mod"
     x-sitrep-delayed: false
@@ -7945,7 +7950,7 @@ components:
               command:
                 const: mode.timeline.pause
               args:
-                $ref: "#/components/schemas/ModeRefArgs"
+                $ref: "#/components/schemas/ModePauseArgs"
     commandRequest.mode.timeline.play:
       name: command-request
       title: Dispatch mode.timeline.play
@@ -18133,9 +18138,6 @@ components:
         - longitude
         - altitude
         - bodyName
-        - radius
-        - mu
-        - rotationPeriod
       properties:
         siteName:
           type: string
@@ -18157,18 +18159,6 @@ components:
           type: string
           x-sitrep-unit: text
           description: The body the site is on.
-        radius:
-          type: number
-          x-sitrep-unit: m
-          description: The body's radius (metres).
-        mu:
-          type: number
-          x-sitrep-unit: m³/s²
-          description: The body's gravitational parameter (m³/s²).
-        rotationPeriod:
-          type: number
-          x-sitrep-unit: s
-          description: The time the body takes to turn once (seconds).
         atmosphere:
           description: The body's air, or `null` for a body with none.
           anyOf:
@@ -18258,6 +18248,7 @@ components:
         - centreOfMassOffset
         - centreOfPressureOffset
         - centreOfLiftOffset
+        - dragModel
         - resources
         - stackAttachments
         - engines
@@ -18338,10 +18329,21 @@ components:
         dragCube:
           description: |-
             The part's drag cube as the game weights it for the part as it stands.
-            `null` when the part's drag does not come from a cube.
+            `null` unless `EditorPartPhysics.dragModel` is `"cube"`.
           anyOf:
             - $ref: "#/components/schemas/EditorDragCube"
             - type: "null"
+        dragModel:
+          type: string
+          description: |-
+            Where the part's drag comes from, and why `EditorPartPhysics.dragCube` is
+            absent when it is. `"cube"`: the weighted cube is on
+            `EditorPartPhysics.dragCube`. `"none"`: the game gives the part no drag of
+            its own (a strut, a fin whose drag is its lifting surface). `"procedural"`:
+            the game renders the part's cube while it flies, and has none to give in the
+            editor. `"unweighted"`: the part has cubes but none carries weight.
+            `"conic"`, `"cylindrical"` or `"spherical"`: the game computes the drag from
+            that shape and the part has no cube.
         resources:
           type: array
           items:
@@ -22035,9 +22037,9 @@ components:
             - "null"
           x-sitrep-unit: id
           description: |-
-            The id of the mode that supplied the payload, such as `burn-preview`. Absent
-            on a sample of the live game, which is every frame the mod sends for a Topic
-            it publishes.
+            The id of the mode that supplied the payload, such as `replay`. Absent on a
+            sample of the live game, which is every frame the mod sends for a Topic it
+            publishes.
 
             A frame carrying one did not come from the game as it is now: it was
             supplied by the named mode's source, and `system.modes` says whether that
@@ -22266,12 +22268,12 @@ components:
           type: string
           x-sitrep-unit: id
           description: |-
-            The mode's id, such as `burn-preview`. An Uplink's own mode starts with the
+            The mode's id, such as `replay`. An Uplink's own mode starts with the
             Uplink's id and a dot.
         name:
           type: string
           x-sitrep-unit: text
-          description: The mode's name as the operator reads it, such as "Burn Preview".
+          description: The mode's name as the operator reads it, such as "Replay".
         order:
           type: number
           x-sitrep-unit: count
@@ -22371,8 +22373,8 @@ components:
     ModeMark:
       type: object
       description: |-
-        A moment on a mode's timeline the operator can jump to, such as a maneuver
-        node.
+        A moment on a mode's timeline the operator can jump to, such as a stage of a
+        recorded flight.
       required:
         - ut
         - label
@@ -22385,6 +22387,28 @@ components:
           type: string
           x-sitrep-unit: text
           description: What happens at the moment, such as "Node 1".
+    ModePauseArgs:
+      type: object
+      description: |-
+        Hold a mode's timeline where it is. Arguments to `mode.timeline.pause`.
+        Refused unless the named mode is the mode the dashboard is in and it has a
+        timeline. With a rate, the timeline is also set to play at that rate when it
+        is next played, so a rate is chosen on a held timeline without moving it.
+        Never delayed by signal delay.
+      required:
+        - mode
+        - rate
+      properties:
+        mode:
+          type: string
+          x-sitrep-unit: id
+          description: The mode's id.
+        rate:
+          type: number
+          x-sitrep-unit: ratio
+          description: |-
+            Seconds of the timeline to play per real second once it is played again.
+            Zero keeps the rate it has.
     ModePlayArgs:
       type: object
       description: |-
@@ -22464,14 +22488,11 @@ components:
     ModeRefArgs:
       type: object
       description: |-
-        Names a mode. Arguments to `mode.enter`, `mode.exit` and
-        `mode.timeline.pause`.
+        Names a mode. Arguments to `mode.enter` and `mode.exit`.
 
         `mode.enter` turns on a mode whose activation is `"entered"`, replacing any
         other entered mode, and is refused outside the mode's scenes. `mode.exit`
-        turns it off. `mode.timeline.pause` holds the timeline where it is, and is
-        refused unless the named mode is the mode the dashboard is in. Never delayed
-        by signal delay.
+        turns it off. Never delayed by signal delay.
       required:
         - mode
       properties:
@@ -22552,8 +22573,8 @@ components:
           type: string
           x-sitrep-unit: text
           description: |-
-            Why the mode has no timeline, in the source's words, such as "No maneuver
-            nodes". Empty when there is a timeline or nothing has been said.
+            Why the mode has no timeline, in the source's words, such as "No recording
+            chosen". Empty when there is a timeline or nothing has been said.
         entry:
           type: number
           x-sitrep-unit: count

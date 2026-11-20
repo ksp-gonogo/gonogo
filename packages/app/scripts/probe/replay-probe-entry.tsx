@@ -3,6 +3,7 @@ import {
   ContributionsProvider,
   getComponent,
   registerDataSource,
+  registerStockBodies,
   ScreenProvider,
   WidgetMetaContext,
 } from "@ksp-gonogo/core";
@@ -12,7 +13,7 @@ import {
   MissionStore,
 } from "@ksp-gonogo/data";
 import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
-import { dispatchAction } from "@ksp-gonogo/sitrep-sdk";
+import { dispatchAction, registerModeSource } from "@ksp-gonogo/sitrep-sdk";
 import {
   DashboardItemContext,
   resetModeViewForTests,
@@ -27,6 +28,7 @@ import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
+import splash from "../../../components/src/FlightPlan/__fixtures__/rig/design-splash-flight.replay.json";
 import crashfall from "../../../components/src/LandingStatus/__fixtures__/rig/landing-crashfall.replay.json";
 import lowpass from "../../../components/src/LandingStatus/__fixtures__/rig/landing-lowpass.replay.json";
 import { MissionBanner } from "../../src/components/MissionBanner";
@@ -78,6 +80,25 @@ interface Scene {
   recording?: keyof typeof RECORDINGS;
   /** Show Ground Track large, for the range it draws. */
   track?: boolean;
+  /** Where the body maps are served from. Absent draws the map with no surface. */
+  bodies?: string;
+  /** Show Ground Track alone, for comparing one tile across modes. */
+  trackOnly?: boolean;
+  /**
+   * Feed the recording to the screen as the live game, up to this many seconds
+   * into it, in place of the stand-in live craft. With `liveRate` the feed then
+   * carries on at that multiple of real time.
+   */
+  liveFed?: number;
+  liveRate?: number;
+  /**
+   * A predicted flight as recorded frames, answered through a mode named
+   * Design. The frames are made outside this repository's branch and handed in
+   * by the render driver.
+   */
+  predicted?: { frames: string[]; launchUt: number };
+  /** Draw Replay in its old purple in place of the mode's green, for comparing the two: the pane's rule, the Timeline and the Replay control. A probe-only override; the app is not changed. */
+  purple?: boolean;
   /** Draw the screen's own header: `in` the mode's layer, as the screens now have it, or `out` of it, as a station had it before. */
   header?: "in" | "out";
 }
@@ -89,6 +110,8 @@ const FLIGHT_ID = "probe-flight";
 const RECORDINGS = {
   lowpass: { fixture: lowpass, craft: "Mun Lander 3" },
   crashfall: { fixture: crashfall, craft: "Mun Lander 2" },
+  // A scripted craft flown due south from the pad at the KSC, up to 11.6 km and down into the sea.
+  splash: { fixture: splash, craft: "Splashdown Splash" },
 } as const;
 
 function spanOf(frames: readonly string[]): { first: number; last: number } {
@@ -110,6 +133,82 @@ const LIVE = {
   entry: 0,
 };
 
+/* A mode the probe declares for a predicted flight, as an Uplink with a prediction would. */
+const DESIGN_MODE = "probe.design";
+let predicted: Scene["predicted"];
+registerModeSource(DESIGN_MODE as never, {
+  start: ({ publish }) => {
+    if (predicted) {
+      const { first, last } = spanOf(predicted.frames);
+      publish({
+        startUt: first,
+        endUt: last,
+        samples: [],
+        frames: predicted.frames,
+        rates: [1, 5, 10],
+        launchUt: predicted.launchUt,
+      });
+    }
+    return () => {};
+  },
+});
+
+interface Recorded {
+  type: string;
+  topic: string;
+  payload: unknown;
+  meta: { validAt: number };
+}
+
+let feeding: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Feeds a recording to a screen as the live game: each frame in the order it
+ * is true at, with the screen's clock moved to it. A frame is drawn between
+ * each sample of the craft's place, since a live trail is built from the
+ * samples a widget sees arrive.
+ */
+async function feedLive(
+  f: StreamFixture,
+  frames: readonly string[],
+  upTo: number,
+  rate?: number,
+): Promise<void> {
+  const all = frames
+    .map((raw) => JSON.parse(raw) as Recorded)
+    .filter((m) => m.type === "stream-data" && Number.isFinite(m.meta?.validAt))
+    .sort((a, b) => a.meta.validAt - b.meta.validAt);
+  let next = 0;
+  const send = (until: number): boolean => {
+    let moved = false;
+    while (next < all.length && all[next].meta.validAt <= until) {
+      const m = all[next];
+      next += 1;
+      f.store.clock.scrubTo(m.meta.validAt);
+      f.emit(m.topic, m.payload, m.meta as never);
+      if (m.topic === "vessel.flight") moved = true;
+    }
+    f.store.clock.scrubTo(until);
+    return moved;
+  };
+  const first = all[0]?.meta.validAt ?? 0;
+  for (let ut = first; ut < upTo; ut += 1) {
+    if (send(ut)) await new Promise((r) => requestAnimationFrame(r));
+  }
+  send(upTo);
+  if (rate === undefined) return;
+  let at = upTo;
+  const last = all[all.length - 1]?.meta.validAt ?? upTo;
+  // The feed carries on when the driver says so, so a recording can line it up with the other modes' Play.
+  (window as unknown as { __feedOn: () => void }).__feedOn = () => {
+    clearInterval(feeding);
+    feeding = setInterval(() => {
+      at = Math.min(last, at + rate * 0.1);
+      send(at);
+    }, 100);
+  };
+}
+
 /**
  * Stands in for the mod's mode board: answers the `mode.*` commands, keeps a
  * playing Timeline's place as real time passes, and says `mode.state` to
@@ -118,11 +217,12 @@ const LIVE = {
 function fakeMod(
   screens: StreamFixture[],
   onSay?: (state: unknown, tick: number) => void,
+  from = NOW,
 ) {
   let state: Record<string, unknown> = LIVE;
   let inputs: { key: string; value: string }[] = [];
   let entry = 0;
-  let tick = NOW;
+  let tick = from;
   const say = () => {
     tick += 0.01;
     for (const s of screens) s.emit("mode.state", state, { validAt: tick });
@@ -156,14 +256,15 @@ function fakeMod(
         ...inputs.filter((i) => i.key !== args.key),
         { key: String(args.key), value: String(args.value) },
       ];
-      if (state.mode === "replay") state = { ...state, inputs };
+      if (state.mode !== "live") state = { ...state, inputs };
     } else if (command === "mode.enter") {
       entry += 1;
+      const design = args.mode === DESIGN_MODE;
       state = {
-        mode: "replay",
-        name: "Replay",
+        mode: design ? DESIGN_MODE : "replay",
+        name: design ? "Design" : "Replay",
         answers: "craft",
-        modelled: false,
+        modelled: design,
         inputs,
         timeline: null,
         noTimeline: "",
@@ -204,7 +305,10 @@ function fakeMod(
         rate: Number(args.rate) > 0 ? Number(args.rate) : timeline.rate,
       });
     } else if (command === "mode.timeline.pause" && timeline) {
-      move(timeline, { playing: false });
+      move(timeline, {
+        playing: false,
+        rate: Number(args.rate) > 0 ? Number(args.rate) : timeline.rate,
+      });
     } else {
       return { success: true };
     }
@@ -349,6 +453,9 @@ async function render(scene: Scene): Promise<void> {
   const host = document.getElementById("root");
   if (!host) throw new Error("#root missing");
   root?.unmount();
+  clearInterval(feeding);
+  if (scene.bodies) registerStockBodies(scene.bodies);
+  predicted = scene.predicted;
   setModeLayer(undefined);
   resetModeViewForTests();
   if (scene.screen === "both") {
@@ -359,10 +466,24 @@ async function render(scene: Scene): Promise<void> {
   }
   // No margin round the screen: the picture's edge is the screen's edge.
   host.style.padding = "0";
+  document.getElementById("probe-purple")?.remove();
+  if (scene.purple) {
+    const style = document.createElement("style");
+    style.id = "probe-purple";
+    style.textContent = `
+      [data-mode="replay"] { --mode-rule: var(--color-tag-purple-fg) !important; }
+      button[aria-label^="Replay "]:hover { color: var(--color-tag-purple-fg) !important; border-color: var(--color-tag-purple-fg) !important; }
+    `;
+    document.head.appendChild(style);
+  }
   const kind: Kind = scene.screen;
   const linked = scene.link === true;
   const toOther = (message: unknown) => window.parent.postMessage(message, "*");
-  const fixture = setupStreamFixture({ pinnedUt: NOW + 1 });
+  const recording = scene.recording ?? "lowpass";
+  const begins = spanOf(RECORDINGS[recording].fixture.frames).first;
+  // A screen fed the recording as its live game stands at the recording's own time.
+  const liveAt = scene.liveFed === undefined ? NOW : begins;
+  const fixture = setupStreamFixture({ pinnedUt: liveAt + 1 });
   // A linked station has no mod of its own: its commands go to the main frame's, and that mod's word comes back.
   const remote = linked && kind === "station";
   mod = remote
@@ -378,6 +499,7 @@ async function render(scene: Scene): Promise<void> {
         linked
           ? (state, tick) => toOther({ probe: "state", state, tick })
           : undefined,
+        liveAt,
       );
   if (remote) fixture.transport.setCommandHandler(mod.answer);
   if (linked) {
@@ -394,7 +516,6 @@ async function render(scene: Scene): Promise<void> {
   }
   // The hosting screen keeps the recordings and runs the mode's source. A lone station in a still is given both, since nothing else is there to feed it.
   const hosts = kind === "main" || !linked;
-  const recording = scene.recording ?? "lowpass";
   if (hosts) await keepFlight(recording);
   const relay = linked
     ? {
@@ -415,9 +536,30 @@ async function render(scene: Scene): Promise<void> {
     </ThemeProvider>,
   );
   await settle(50);
-  emitLive(fixture);
-  mod.say();
+  if (scene.liveFed === undefined) {
+    emitLive(fixture);
+    mod.say();
+  } else {
+    mod.say();
+    await feedLive(
+      fixture,
+      RECORDINGS[recording].fixture.frames,
+      begins + scene.liveFed,
+      scene.liveRate,
+    );
+  }
   await settle();
+  if (scene.predicted) {
+    mod.answer("mode.enter", { mode: DESIGN_MODE });
+    await settle(600);
+    if (scene.at !== undefined) {
+      mod.answer("mode.timeline.seek", {
+        mode: DESIGN_MODE,
+        ut: scene.predicted.launchUt + scene.at,
+      });
+      await settle();
+    }
+  }
   if (scene.replay) {
     mod.answer("mode.setInput", {
       mode: "replay",
@@ -537,7 +679,9 @@ function Screen({ scene, kind }: { scene: Scene; kind: Kind }) {
               {scene.track ? (
                 <Widget id="ground-track" w={820} h={560} rows={24} />
               ) : null}
-              <Widget id="orbit-view" w={330} h={520} rows={22} />
+              {scene.trackOnly ? null : (
+                <Widget id="orbit-view" w={330} h={520} rows={22} />
+              )}
               {scene.track ? null : (
                 <Widget id="landing-status" w={330} h={520} rows={22} />
               )}

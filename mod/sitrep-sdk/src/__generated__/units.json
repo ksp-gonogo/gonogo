@@ -1319,6 +1319,10 @@
       "label": "text",
       "ut": "ut"
     },
+    "ModePauseArgs": {
+      "mode": "id",
+      "rate": "ratio"
+    },
     "ModePlayArgs": {
       "mode": "id",
       "rate": "ratio"

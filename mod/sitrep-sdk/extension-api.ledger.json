@@ -41313,6 +41313,10 @@
         "note": "A mode's name, when it is on and its timeline, passed to registerMode"
       },
       {
+        "key": "sitrep-sdk . ModeDefinition#tone?",
+        "note": "The colour a mode is drawn in, as a tone: its pane's line, the Timeline and the controls that start it"
+      },
+      {
         "key": "sitrep-sdk . ModeDefinition#useActive",
         "note": "A mode's name, when it is on and its timeline, passed to registerMode"
       },

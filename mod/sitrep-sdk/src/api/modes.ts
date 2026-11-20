@@ -128,6 +128,13 @@ export interface ModeDefinition {
   noTimeline?: string;
   /** Lower wins when several modes are on. Core's design is 10, replay 20 and live 1000; an Uplink's default to 50. */
   order?: number;
+  /**
+   * The colour the app draws the mode in, as a tone the theme gives a colour
+   * to: the line round the mode's pane, the Timeline and the controls that
+   * start the mode. Absent draws the mode in `info`. Core's live and replay
+   * are `go` and its design is `info`.
+   */
+  tone?: Tone;
 }
 
 /**

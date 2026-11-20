@@ -2,6 +2,7 @@ import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
 import {
   type ModeId,
   Quality,
+  registerMode,
   registerModeSource,
   Staleness,
   stillTrue,
@@ -14,12 +15,13 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   act,
+  fireEvent,
   render,
   screen,
   setupStreamFixture,
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
-import { registerAugment } from "@ksp-gonogo/ui-kit";
+import { registerAugment, TONE_MARK } from "@ksp-gonogo/ui-kit";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ModeFrame } from "../components/ModePane/ModeFrame";
 import orbitFrame from "./__fixtures__/orbit-frame.json";
@@ -68,6 +70,14 @@ registerModeSource(MODE, {
         ],
       });
     }),
+});
+
+// How a screen presents a mode the mod declares: registered under the mode's id, with the colour it is drawn in.
+registerMode({
+  id: "test.coloured" as ModeId,
+  name: "Coloured",
+  useActive: () => false,
+  tone: "caution",
 });
 
 registerAugment({
@@ -387,7 +397,27 @@ describe("the switch that takes a screen off the shared timeline", () => {
       </fixture.Provider>,
     );
     act(() => say(fixture, flight(now + 10)));
-    expect(await screen.findByText("Sync timeline")).toBeTruthy();
+    const sync = await screen.findByText("Sync timeline");
+    // The mode's colour is given to the slider's own track, and the switch sits outside it, so the switch keeps the kit's colours and its knob shows.
+    const track = screen
+      .getByRole("slider", { name: "Timeline" })
+      .closest("[data-track]");
+    expect(track).not.toBeNull();
+    expect(track?.contains(sync)).toBe(false);
+    const coloured = [...document.querySelectorAll("style")]
+      .map((s) => s.textContent ?? "")
+      .join("\n")
+      .split("}")
+      .filter(
+        (rule) =>
+          rule.includes("--color-accent-fg:var(--mode-rule)") ||
+          rule.includes("--color-accent-fg: var(--mode-rule)"),
+      );
+    // One rule sets it, and it is the track's.
+    expect(coloured).toHaveLength(1);
+    expect(
+      [...(track?.classList ?? [])].some((c) => coloured[0]?.includes(`.${c}`)),
+    ).toBe(true);
     view.unmount();
 
     const host = setupStreamFixture({ pinnedUt: now + 60 });
@@ -401,6 +431,59 @@ describe("the switch that takes a screen off the shared timeline", () => {
     act(() => say(host, flight(now + 10)));
     await screen.findByRole("slider", { name: "Timeline" });
     expect(screen.queryByText("Sync timeline")).toBeNull();
+    await act(async () => {});
+  });
+});
+
+describe("the colour a mode declares", () => {
+  /** The colour set on the piece of the pane that holds the Timeline's track, which the track, the rule and the arrow all read. */
+  const ruleRound = (slider: HTMLElement) =>
+    slider
+      .closest<HTMLElement>("[data-mode]")
+      ?.style.getPropertyValue("--mode-rule");
+
+  it.each([
+    ["a mode registered with a colour", "test.coloured", "caution"],
+    ["replay", "replay", "go"],
+    ["a mode that declares none", MODE, "info"],
+  ] as const)("reaches the pane and the Timeline's track for %s", async (_, id, tone) => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    render(
+      <fixture.Provider>
+        <ModeFrame titleFor={(m) => m.name}>
+          <span />
+        </ModeFrame>
+      </fixture.Provider>,
+    );
+    act(() => say(fixture, { ...flight(now + 10), mode: id }));
+    const slider = await screen.findByRole("slider", { name: "Timeline" });
+    expect(slider.closest("[data-track]")).not.toBeNull();
+    expect(ruleRound(slider)).toBe(TONE_MARK[tone]);
+    await act(async () => {});
+  });
+});
+
+describe("the Timeline's playback rate", () => {
+  it.each([
+    ["held", false, "mode.timeline.pause"],
+    ["playing", true, "mode.timeline.play"],
+  ] as const)("is set with one command while the timeline is %s, which leaves it %s", async (_, playing, command) => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    render(
+      <fixture.Provider>
+        <ModeFrame titleFor={(m) => m.name}>
+          <span />
+        </ModeFrame>
+      </fixture.Provider>,
+    );
+    act(() => say(fixture, flight(now + 10, playing)));
+    const rate = await screen.findByLabelText("Playback rate");
+    act(() => {
+      fireEvent.change(rate, { target: { value: "10" } });
+    });
+    expect(
+      fixture.transport.sentCommands.map((c) => [c.command, c.args]),
+    ).toEqual([[command, { mode: MODE, rate: 10 }]]);
     await act(async () => {});
   });
 });

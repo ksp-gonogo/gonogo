@@ -298,7 +298,14 @@ const Timeline__End = styled.span`
   color: var(--color-text-muted);
 `;
 
+/*
+ * The slider alone takes the mode's colour. It is set here and not on the
+ * whole row, because the row also holds controls with colours of their own:
+ * a switch drawn in the mode's colour loses its knob when that colour is the
+ * one the switch already uses for "on".
+ */
 const Timeline__Track = styled.div`
+  --color-accent-fg: var(--mode-rule);
   flex: 1;
   min-width: 0;
   display: flex;

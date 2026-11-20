@@ -81,6 +81,7 @@ import type {
   LoadScheduled,
   ModeDeclaration,
   ModeInputArgs,
+  ModePauseArgs,
   ModePlayArgs,
   ModeRangeArgs,
   ModeRefArgs,
@@ -212,7 +213,7 @@ export interface GeneratedCommandArgsMap {
   /** Set one of a mode's inputs. */
   "mode.setInput": ModeInputArgs;
   /** Hold the mode's timeline where it is. */
-  "mode.timeline.pause": ModeRefArgs;
+  "mode.timeline.pause": ModePauseArgs;
   /** Play the mode's timeline. */
   "mode.timeline.play": ModePlayArgs;
   /** Move the mode's timeline to a moment. */

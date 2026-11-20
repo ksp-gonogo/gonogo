@@ -6705,9 +6705,9 @@ export interface Meta
 	*/
 	sampleId?: number;
 	/**
-	* The id of the mode that supplied the payload, such as `burn-preview`. Absent
-	* on a sample of the live game, which is every frame the mod sends for a Topic
-	* it publishes.
+	* The id of the mode that supplied the payload, such as `replay`. Absent on a
+	* sample of the live game, which is every frame the mod sends for a Topic it
+	* publishes.
 	*
 	* A frame carrying one did not come from the game as it is now: it was
 	* supplied by the named mode's source, and `system.modes` says whether that
@@ -6889,11 +6889,11 @@ export interface MissionStatus
 export interface ModeDeclaration
 {
 	/**
-	* The mode's id, such as `burn-preview`. An Uplink's own mode starts with the
+	* The mode's id, such as `replay`. An Uplink's own mode starts with the
 	* Uplink's id and a dot.
 	*/
 	id: string;
-	/** The mode's name as the operator reads it, such as "Burn Preview". */
+	/** The mode's name as the operator reads it, such as "Replay". */
 	name: string;
 	/** Lower wins when several modes are on. Zero takes 50. */
 	order: Value<"count">;
@@ -6950,8 +6950,8 @@ export interface ModesModel
 	modes: ModeListing[];
 }
 /**
-* A moment on a mode's timeline the operator can jump to, such as a maneuver
-* node.
+* A moment on a mode's timeline the operator can jump to, such as a stage of a
+* recorded flight.
 *
 * @category Modes
 */
@@ -7045,8 +7045,8 @@ export interface ModeStateModel
 	*/
 	timeline?: ModeTimelineState | null;
 	/**
-	* Why the mode has no timeline, in the source's words, such as "No maneuver
-	* nodes". Empty when there is a timeline or nothing has been said.
+	* Why the mode has no timeline, in the source's words, such as "No recording
+	* chosen". Empty when there is a timeline or nothing has been said.
 	*/
 	noTimeline: string;
 	/**
@@ -7056,14 +7056,11 @@ export interface ModeStateModel
 	entry: Value<"count">;
 }
 /**
-* Names a mode. Arguments to `mode.enter`, `mode.exit` and
-* `mode.timeline.pause`.
+* Names a mode. Arguments to `mode.enter` and `mode.exit`.
 *
 * `mode.enter` turns on a mode whose activation is `"entered"`, replacing any
 * other entered mode, and is refused outside the mode's scenes. `mode.exit`
-* turns it off. `mode.timeline.pause` holds the timeline where it is, and is
-* refused unless the named mode is the mode the dashboard is in. Never delayed
-* by signal delay.
+* turns it off. Never delayed by signal delay.
 *
 * @category Command arguments
 */
@@ -7100,6 +7097,25 @@ export interface ModePlayArgs
 	/** The mode's id. */
 	mode: string;
 	/** Seconds of the timeline to play per real second. Zero keeps the rate it has. */
+	rate: number;
+}
+/**
+* Hold a mode's timeline where it is. Arguments to `mode.timeline.pause`.
+* Refused unless the named mode is the mode the dashboard is in and it has a
+* timeline. With a rate, the timeline is also set to play at that rate when it
+* is next played, so a rate is chosen on a held timeline without moving it.
+* Never delayed by signal delay.
+*
+* @category Command arguments
+*/
+export interface ModePauseArgs
+{
+	/** The mode's id. */
+	mode: string;
+	/**
+	* Seconds of the timeline to play per real second once it is played again.
+	* Zero keeps the rate it has.
+	*/
 	rate: number;
 }
 /**

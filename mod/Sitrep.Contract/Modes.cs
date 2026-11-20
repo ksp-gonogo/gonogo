@@ -246,14 +246,12 @@ public class ModeStateModel
 }
 
 /// <summary>
-/// Names a mode. Arguments to <c>mode.enter</c>, <c>mode.exit</c> and
-/// <c>mode.timeline.pause</c>.
+/// Names a mode. Arguments to <c>mode.enter</c> and <c>mode.exit</c>.
 ///
 /// <para><c>mode.enter</c> turns on a mode whose activation is
 /// <c>"entered"</c>, replacing any other entered mode, and is refused outside
-/// the mode's scenes. <c>mode.exit</c> turns it off. <c>mode.timeline.pause</c>
-/// holds the timeline where it is, and is refused unless the named mode is the
-/// mode the dashboard is in. Never delayed by signal delay.</para>
+/// the mode's scenes. <c>mode.exit</c> turns it off. Never delayed by signal
+/// delay.</para>
 /// </summary>
 /// <category>Command arguments</category>
 [SitrepContract]
@@ -262,7 +260,6 @@ public class ModeStateModel
 #endif
 [SitrepCommand("mode.enter", Delay = DelayRole.TrueNow, AllowMetaVantage = true, Summary = "Turn on a mode the operator enters.")]
 [SitrepCommand("mode.exit", Delay = DelayRole.TrueNow, AllowMetaVantage = true, Summary = "Turn off a mode the operator entered.")]
-[SitrepCommand("mode.timeline.pause", Delay = DelayRole.TrueNow, AllowMetaVantage = true, Summary = "Hold the mode's timeline where it is.")]
 public class ModeRefArgs
 {
     /// <summary>The mode's id.</summary>
@@ -312,6 +309,30 @@ public class ModePlayArgs
     public string Mode { get; set; } = "";
 
     /// <summary>Seconds of the timeline to play per real second. Zero keeps the rate it has.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double Rate { get; set; }
+}
+
+/// <summary>
+/// Hold a mode's timeline where it is. Arguments to
+/// <c>mode.timeline.pause</c>. Refused unless the named mode is the mode the
+/// dashboard is in and it has a timeline. With a rate, the timeline is also
+/// set to play at that rate when it is next played, so a rate is chosen on a
+/// held timeline without moving it. Never delayed by signal delay.
+/// </summary>
+/// <category>Command arguments</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepCommand("mode.timeline.pause", Delay = DelayRole.TrueNow, AllowMetaVantage = true, Summary = "Hold the mode's timeline where it is.")]
+public class ModePauseArgs
+{
+    /// <summary>The mode's id.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Mode { get; set; } = "";
+
+    /// <summary>Seconds of the timeline to play per real second once it is played again. Zero keeps the rate it has.</summary>
     [SitrepUnit(Units.Ratio)]
     public double Rate { get; set; }
 }

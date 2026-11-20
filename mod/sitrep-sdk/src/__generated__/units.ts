@@ -1359,6 +1359,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     label: "text",
     ut: "ut",
   },
+  "ModePauseArgs": {
+    mode: "id",
+    rate: "ratio",
+  },
   "ModePlayArgs": {
     mode: "id",
     rate: "ratio",

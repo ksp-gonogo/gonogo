@@ -84,7 +84,7 @@ namespace Sitrep.Host
             Declare(ModeDeclareCommand, typeof(ModeDeclaration));
             Declare(ModeEnterCommand, typeof(ModeRefArgs));
             Declare(ModeExitCommand, typeof(ModeRefArgs));
-            Declare(ModePauseCommand, typeof(ModeRefArgs));
+            Declare(ModePauseCommand, typeof(ModePauseArgs));
             Declare(ModeSetInputCommand, typeof(ModeInputArgs));
             Declare(ModeSeekCommand, typeof(ModeSeekArgs));
             Declare(ModePlayCommand, typeof(ModePlayArgs));
@@ -145,7 +145,7 @@ namespace Sitrep.Host
         /// </summary>
         private void EndEnteredModeWithLastScreen()
         {
-            if (_modeBoard == null || !_modeBoard.Entered || !_sessions.IsEmpty)
+            if (_modeBoard == null || !_modeBoard.Entered || AScreenIsConnected())
             {
                 _noScreenSinceRealSec = double.NaN;
                 return;
@@ -163,6 +163,24 @@ namespace Sitrep.Host
             }
         }
 
+        /// <summary>
+        /// Whether any connected client is a screen. A screen is a client
+        /// subscribed to <c>mode.state</c>: every screen reads it to know the
+        /// mode it is in, and a client that does not read it, such as one that
+        /// only records, cannot be showing the mode.
+        /// </summary>
+        private bool AScreenIsConnected()
+        {
+            foreach (var session in _sessions.Values)
+            {
+                if (session.Unsubscribers.ContainsKey(ModeStateTopic))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void SayPlayingModeTimeline()
         {
             if (_modeBoard == null || !_modeBoard.Playing)
@@ -178,7 +196,8 @@ namespace Sitrep.Host
         private static Type? ModeCommandArgsType(string command) => command switch
         {
             ModeDeclareCommand => typeof(ModeDeclaration),
-            ModeEnterCommand or ModeExitCommand or ModePauseCommand => typeof(ModeRefArgs),
+            ModeEnterCommand or ModeExitCommand => typeof(ModeRefArgs),
+            ModePauseCommand => typeof(ModePauseArgs),
             ModeSetInputCommand => typeof(ModeInputArgs),
             ModeSeekCommand => typeof(ModeSeekArgs),
             ModePlayCommand => typeof(ModePlayArgs),
@@ -220,8 +239,8 @@ namespace Sitrep.Host
                 case ModeExitCommand when args is ModeRefArgs exit:
                     refusal = board.Exit(exit.Mode);
                     break;
-                case ModePauseCommand when args is ModeRefArgs pause:
-                    refusal = board.Pause(pause.Mode);
+                case ModePauseCommand when args is ModePauseArgs pause:
+                    refusal = board.Pause(pause.Mode, pause.Rate);
                     break;
                 case ModeSetInputCommand when args is ModeInputArgs input:
                     refusal = board.SetInput(input.Mode, input.Key, input.Value);

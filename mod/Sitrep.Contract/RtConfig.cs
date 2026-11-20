@@ -168,6 +168,7 @@ public static class RtConfig
                 typeof(ModeRefArgs),
                 typeof(ModeSeekArgs),
                 typeof(ModePlayArgs),
+                typeof(ModePauseArgs),
                 typeof(ModeInputArgs),
                 typeof(ModeRangeArgs),
                 // comms.* channels

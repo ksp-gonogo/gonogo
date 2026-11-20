@@ -297,16 +297,20 @@ export function useModeTimeline(): ModeTimeline | undefined {
           moveLocal({ playing: false });
           return;
         }
-        sendModeCommand(client, "mode.timeline.pause", { mode });
+        sendModeCommand(client, "mode.timeline.pause", { mode, rate: 0 });
       },
       setRate: (rate: number) => {
         if (!view.synced) {
           moveLocal({ rate });
           return;
         }
+        // One command either way, so a rate chosen on a held timeline never sets it playing.
         const playing = view.shared?.playing === true;
-        sendModeCommand(client, "mode.timeline.play", { mode, rate });
-        if (!playing) sendModeCommand(client, "mode.timeline.pause", { mode });
+        sendModeCommand(
+          client,
+          playing ? "mode.timeline.play" : "mode.timeline.pause",
+          { mode, rate },
+        );
       },
       exit: () => sendModeCommand(client, "mode.exit", { mode }),
     };

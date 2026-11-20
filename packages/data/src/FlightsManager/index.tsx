@@ -5,6 +5,7 @@ import {
   FlightEndReason,
   getKeepCount,
   setKeepCount,
+  useModes,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { useModeControls } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -16,6 +17,7 @@ import {
   MissionDate,
   Notice,
   NULL_DISPLAY,
+  TONE_MARK,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import {
@@ -281,6 +283,10 @@ export function FlightsManager({
     downloadJson(fixture, fixtureFilename(flight));
   };
 
+  // The control that starts a replay is drawn in the colour the replay mode declares.
+  const replayColour =
+    TONE_MARK[useModes().find((m) => m.id === REPLAY_MODE)?.tone ?? "info"];
+
   /*
    * Any screen starts a replay: it names the flight to the mod and enters the
    * mode, and the screen that keeps the recordings supplies it to every other.
@@ -539,6 +545,7 @@ export function FlightsManager({
                           </GraphButton>
                           <ReplayButton
                             type="button"
+                            $colour={replayColour}
                             onClick={() => handleReplay(f)}
                             aria-label={`Replay ${f.vesselName || "flight"}`}
                             title="Replay this mission in the dashboard"
@@ -822,7 +829,7 @@ const ExportButton = styled.button`
   }
 `;
 
-const ReplayButton = styled.button`
+const ReplayButton = styled.button<{ $colour: string }>`
   background: none;
   border: 1px solid var(--color-border-strong);
   color: var(--color-text-muted);
@@ -832,11 +839,10 @@ const ReplayButton = styled.button`
   border-radius: var(--radius-regular);
   letter-spacing: 0.06em;
 
-  /* Replay's own colour, the one its mode's rule and Timeline carry. Purple is kept for what is predicted. */
   @media (hover: hover) {
     &:hover {
-      border-color: var(--color-go-mark);
-      color: var(--color-go-mark);
+      border-color: ${({ $colour }) => $colour};
+      color: ${({ $colour }) => $colour};
     }
   }
 `;

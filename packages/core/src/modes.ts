@@ -41,6 +41,19 @@ registerMode({
   useActive: useDesignActive,
   useTimeline: useDesignTimeline,
   noTimeline: "No predicted run",
+  tone: "info",
+});
+
+/*
+ * The mod says when a replay is on and holds its timeline. What is registered
+ * here is how this screen presents it.
+ */
+registerMode({
+  id: "replay",
+  name: "Replay",
+  order: 20,
+  useActive: useReplayActive,
+  tone: "go",
 });
 
 /* Live is on whenever no other mode is, so it is last in order and always active. */
@@ -49,4 +62,5 @@ registerMode({
   name: "Live",
   order: 1000,
   useActive: () => true,
+  tone: "go",
 });

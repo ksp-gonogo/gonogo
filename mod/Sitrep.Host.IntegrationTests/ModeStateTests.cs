@@ -123,6 +123,66 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        [Fact]
+        public async Task AClientThatDoesNotReadTheModeIsNotAScreen_AndDoesNotKeepAnEnteredModeOn()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.LastScreenGraceSeconds = 1.0;
+            engine.Start();
+            engine.SetGameState(GamePhase.Ready, "FLIGHT");
+            engine.TickAndWait(0.0, null, Timeout);
+            try
+            {
+                // Connected throughout and never reading the mode, as a client that only records is.
+                await using var recorder = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+
+                await using (var screen = await TestClient.ConnectAsync(engine.BoundPort, Timeout))
+                {
+                    await SubscribeAsync(screen, ChannelEngine.ModeStateTopic, Timeout);
+                    Assert.Contains("\"success\":true", await AskAsync(screen, "s1", "mode.enter",
+                        new Dictionary<string, object?> { ["mode"] = "replay" }));
+                }
+
+                await Task.Delay(2500);
+                await using var later = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(later, ChannelEngine.ModeStateTopic, Timeout);
+                await StateWhereAsync(later, "live, with only the recorder left", "\"mode\":\"live\"");
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task ARateChosenWhileHeldReachesEveryScreenWithTheTimelineStillHeld()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.Start();
+            engine.SetGameState(GamePhase.Ready, "FLIGHT");
+            engine.TickAndWait(0.0, null, Timeout);
+            try
+            {
+                await using var main = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await using var other = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(other, ChannelEngine.ModeStateTopic, Timeout);
+                Assert.Contains("\"success\":true", await AskAsync(main, "r1", "mode.enter",
+                    new Dictionary<string, object?> { ["mode"] = "replay" }));
+                Assert.Contains("\"success\":true", await AskAsync(main, "r2", "mode.timeline.setRange",
+                    new Dictionary<string, object?> { ["mode"] = "replay", ["startUt"] = 1000.0, ["endUt"] = 4000.0 }));
+                Assert.Contains("\"success\":true", await AskAsync(main, "r3", "mode.timeline.pause",
+                    new Dictionary<string, object?> { ["mode"] = "replay", ["rate"] = 10.0 }));
+                engine.TickAndWait(1.0, null, Timeout);
+                var held = await StateWhereAsync(other, "the chosen rate", "\"rate\":10");
+                Assert.Contains("\"playing\":false", held);
+                Assert.Contains("\"atUt\":1000", held);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         [Theory]
         [InlineData(GamePhase.NoGame, "MAINMENU")]
         [InlineData(GamePhase.Loading, "LOADING")]

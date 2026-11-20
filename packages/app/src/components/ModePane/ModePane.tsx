@@ -8,9 +8,11 @@ import {
   Badge,
   getAugmentsForSlot,
   onAugmentsChange,
+  TONE_MARK,
   useAugmentAvailable,
 } from "@ksp-gonogo/ui-kit";
 import {
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -113,6 +115,11 @@ export function ModePane({
   /** A word on the mode's state that is not a section's, such as that it is waiting for the craft. Drawn under the Timeline's track, which keeps its whole width. */
   notice?: string;
 }) {
+  // The one place the mode's colour is turned into a colour: every piece of the pane, the Timeline and the arrow read it from here.
+  const rule = useMemo(
+    () => ({ "--mode-rule": TONE_MARK[mode.tone ?? "info"] }) as CSSProperties,
+    [mode.tone],
+  );
   const sections = useSections(`mode-sections.${mode.id}`);
   // The pane is there for its sections: a mode with none contributed has no pane.
   const pane = sections.length > 0;
@@ -198,7 +205,7 @@ export function ModePane({
   if (!pane) {
     if (!showBar) return null;
     return (
-      <ModePane__Bar data-mode={mode.id} data-compact={sheet}>
+      <ModePane__Bar data-mode={mode.id} data-compact={sheet} style={rule}>
         <ModePane__BarRule aria-hidden />
         <ModePane__BarFoot
           role="region"
@@ -254,6 +261,7 @@ export function ModePane({
     return (
       <Sheet
         mode={mode.id}
+        rule={rule}
         detent={detent}
         onDetent={choose}
         header={header}
@@ -265,7 +273,11 @@ export function ModePane({
     );
   }
   return (
-    <ModePane__Frame data-mode={mode.id} data-collapsed={minimised}>
+    <ModePane__Frame
+      data-mode={mode.id}
+      data-collapsed={minimised}
+      style={rule}
+    >
       <ModePane__Side
         aria-label={`${title} pane`}
         aria-hidden={minimised || undefined}
@@ -350,6 +362,7 @@ const HEIGHTS: Record<"half" | "full", string> = {
 
 function Sheet({
   mode,
+  rule,
   detent,
   onDetent,
   header,
@@ -358,6 +371,8 @@ function Sheet({
   children,
 }: {
   mode: string;
+  /** The mode's colour, as the style that sets it. */
+  rule: CSSProperties;
   detent: Detent;
   onDetent: (d: Detent) => void;
   header: ReactNode;
@@ -418,6 +433,7 @@ function Sheet({
         data-mode={mode}
         data-detent={detent}
         style={{
+          ...rule,
           height:
             dragHeight !== undefined
               ? `${dragHeight}px`
@@ -457,11 +473,7 @@ function Sheet({
 const ModePane__ModeBar = styled.div`
   height: 3px;
   flex: none;
-  background: var(--color-info-mark);
-  &[data-mode="live"],
-  &[data-mode="replay"] {
-    background: var(--color-go-mark);
-  }
+  background: var(--mode-rule);
 `;
 
 const SIDE_WIDTH = "clamp(320px, 28vw, 400px)";
@@ -476,16 +488,11 @@ const BEND_PX = 10;
  */
 const ModePane__Frame = styled.div`
   display: contents;
-  --mode-rule: var(--color-info-mark);
   --mode-pane-open-width: ${SIDE_WIDTH};
   --mode-pane-width: var(--mode-pane-open-width);
   /* Slid out, the pane leaves only its rule, standing at the screen's left edge. */
   &[data-collapsed="true"] {
     --mode-pane-width: ${RULE_PX}px;
-  }
-  &[data-mode="live"],
-  &[data-mode="replay"] {
-    --mode-rule: var(--color-go-mark);
   }
 `;
 
@@ -627,7 +634,6 @@ const ModePane__RuleFoot = styled(RulePiece)`
 `;
 
 const ModePane__Foot = styled.div`
-  --color-accent-fg: var(--mode-rule);
   position: fixed;
   left: var(--mode-pane-width);
   right: 0;
@@ -648,11 +654,6 @@ const ModePane__Foot = styled.div`
 
 /** A mode with a Timeline and no pane: the Timeline across the bottom of the screen, under the mode line. */
 const ModePane__Bar = styled.div`
-  --mode-rule: var(--color-info-mark);
-  &[data-mode="live"],
-  &[data-mode="replay"] {
-    --mode-rule: var(--color-go-mark);
-  }
   position: fixed;
   left: 0;
   right: 0;
@@ -670,7 +671,6 @@ const ModePane__BarRule = styled.div`
 `;
 
 const ModePane__BarFoot = styled.div`
-  --color-accent-fg: var(--mode-rule);
   display: flex;
   align-items: center;
   & > * {
@@ -680,7 +680,6 @@ const ModePane__BarFoot = styled.div`
 `;
 
 const ModePane__SheetFoot = styled.div`
-  --color-accent-fg: var(--mode-rule);
   flex: none;
   border-top: 1px solid var(--color-border-strong);
 `;
@@ -747,11 +746,6 @@ const ModePane__Status = styled.span`
 `;
 
 const ModePane__Sheet = styled.div`
-  --mode-rule: var(--color-info-mark);
-  &[data-mode="live"],
-  &[data-mode="replay"] {
-    --mode-rule: var(--color-go-mark);
-  }
   position: fixed;
   left: 0;
   right: 0;

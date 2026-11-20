@@ -93,6 +93,8 @@ export function ActiveModePane({
       layer.entry === Number(state?.entry)
     );
   const noTimeline = state?.noTimeline || (waiting ? WAITING : undefined);
+  // The mod says which mode is on. How this screen presents it, its colour among it, is what was registered here under the same id.
+  const tone = modes.find((m) => m.id === declaredId)?.tone;
   const declared = useMemo<ModeDefinition | undefined>(
     () =>
       declaredId === undefined
@@ -103,8 +105,9 @@ export function ActiveModePane({
             useActive: ALWAYS,
             useTimeline: useModeTimeline,
             ...(noTimeline ? { noTimeline } : {}),
+            ...(tone ? { tone } : {}),
           },
-    [declaredId, declaredName, noTimeline],
+    [declaredId, declaredName, noTimeline, tone],
   );
   const mode = declared ?? modes.find((m) => active[m.id] === true);
   // A mode's source may say what the pane is about, such as the craft of a recording. Every screen is told it alike.
