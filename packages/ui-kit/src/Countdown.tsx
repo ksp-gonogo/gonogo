@@ -1,5 +1,5 @@
 import type { Reading, Value } from "@ksp-gonogo/sitrep-sdk";
-import { formatDuration } from "./formatDuration";
+import { formatDuration, fullDurationWords } from "./formatDuration";
 import { HeldFigure } from "./HeldMark";
 import { NULL_DISPLAY } from "./NullValue";
 import {
@@ -9,6 +9,7 @@ import {
   resolveCurrency,
 } from "./readingCurrency";
 import { standsApart, writtenAs } from "./standsApart";
+import { Tooltip } from "./Tooltip";
 
 /**
  * Props for {@link Countdown}.
@@ -70,14 +71,13 @@ export function Countdown({
 }: CountdownProps) {
   // A bare number never carries currency, so it is split off before the resolver.
   const carried = typeof value === "number" ? undefined : value;
+  const seconds = (duration: Value<"s"> | number) =>
+    typeof duration === "number" ? duration : duration.magnitude;
   const format = (duration: Value<"s"> | number) =>
-    formatDuration(
-      typeof duration === "number" ? duration : duration.magnitude,
-      {
-        ms: precise,
-        sign: clock,
-      },
-    );
+    formatDuration(seconds(duration), {
+      ms: precise,
+      sign: clock,
+    });
   const reading = carried != null && "state" in carried ? carried : undefined;
   const modelled = modelledBeyondReceived(reading);
   if (reading?.value !== undefined && modelled !== undefined) {
@@ -100,7 +100,18 @@ export function Countdown({
   if (drawn === undefined || drawn === null) return NULL_DISPLAY;
   const text = format(drawn);
   const figure = figureAttributes({ ...currency, shown: drawn });
-  if (!held) return <span data-figure={figure["data-figure"]}>{text}</span>;
+  if (!held) {
+    const whole = fullDurationWords(seconds(drawn));
+    const figureText = <span data-figure={figure["data-figure"]}>{text}</span>;
+    /* Written as its largest unit and the one below it, so the tip, reachable by keyboard and read to a screen reader, carries it whole. */
+    return whole === undefined ? (
+      figureText
+    ) : (
+      <Tooltip text={whole} focusable>
+        {figureText}
+      </Tooltip>
+    );
+  }
   return (
     <HeldFigure {...figure} kind={mark ?? "held"} caption={caption}>
       {text}

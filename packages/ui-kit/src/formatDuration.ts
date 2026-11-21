@@ -144,6 +144,56 @@ function format(
   return `${signPrefix}${majorValue}${major.symbol} ${minorValue}${minor.symbol}`;
 }
 
+const TIER_WORDS: Readonly<Record<string, string>> = {
+  y: "year",
+  d: "day",
+  h: "hour",
+  min: "minute",
+  s: "second",
+};
+
+/*
+ * Every unit from the largest down to the last that is not zero, zeros between
+ * them kept, so a day and 17 minutes reads "1 day 0 hours 17 minutes".
+ */
+function wholeParts(
+  seconds: number,
+  tiers: readonly Tier[],
+): { value: number; symbol: string }[] {
+  let rest = Math.floor(Math.abs(seconds));
+  const parts = tiers.map((tier) => {
+    const value = Math.floor(rest / tier.size);
+    rest -= value * tier.size;
+    return { value, symbol: tier.symbol };
+  });
+  const first = parts.findIndex((p) => p.value > 0);
+  if (first === -1) return [];
+  let last = parts.length - 1;
+  while (parts[last].value === 0) last -= 1;
+  return parts.slice(first, last + 1);
+}
+
+/**
+ * A duration in game or real seconds spelled whole in words (`1 day 0 hours 17
+ * minutes 25 seconds`), or `undefined` when the written form already says all
+ * of it. The written form keeps the largest unit and the one below it when
+ * that is not zero, so this is what an operator reads to find what it left
+ * out. Useful for the tip on a written duration. Used by {@link Unit} and
+ * {@link Countdown}.
+ */
+export function fullDurationWords(
+  seconds: number,
+  real = false,
+): string | undefined {
+  if (!Number.isFinite(seconds)) return undefined;
+  const parts = wholeParts(seconds, real ? IRL_TIERS : tiers());
+  const shown = parts.length > 1 && parts[1].value > 0 ? 2 : 1;
+  if (parts.length <= shown) return undefined;
+  return parts
+    .map((p) => `${p.value} ${TIER_WORDS[p.symbol]}${p.value === 1 ? "" : "s"}`)
+    .join(" ");
+}
+
 /**
  * The time remaining until an event, as `formatDuration` text clamped at
  * zero: a negative value reads `0s`, and there is no sign prefix. Useful for

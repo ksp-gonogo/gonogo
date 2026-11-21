@@ -71,3 +71,20 @@ describe("a step that opens to its figures", () => {
     expect(screen.getByText("TWR 1.21")).not.toBeNull();
   });
 });
+
+describe("a wait written short", () => {
+  it("carries its whole duration as the description of its target", () => {
+    const wait: PlanStep = {
+      id: "w",
+      kind: "wait-time",
+      inputs: { duration: value("s", 22_645) },
+      intents: [],
+    };
+    card({ scored: { ...scored, step: wait } });
+    const target = screen.getByText("1d");
+    expect(target.getAttribute("aria-description")).toBe(
+      "1 day 0 hours 17 minutes 25 seconds",
+    );
+    expect(target.tabIndex).toBe(0);
+  });
+});

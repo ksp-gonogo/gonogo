@@ -633,6 +633,20 @@ export interface StepMeterEntry {
     },
     stretch: { from: number; to: number },
   ) => string | undefined;
+  /**
+   * Words for the tip on the reading, reachable by keyboard and read to a
+   * screen reader as its description, such as a duration spelled whole. Called
+   * for the step the reading is shown on, as `valueForStep` is. Returns
+   * `undefined` for a reading with nothing more to say.
+   */
+  hintForStep?: (
+    step: {
+      id: string;
+      kind: string;
+      inputs: Readonly<Record<string, PlanStepValue>>;
+    },
+    stretch: { from: number; to: number },
+  ) => string | undefined;
   /** How alarming the reading is. Neutral when omitted. */
   tone?: Tone;
   /** The mod's name, as for {@link FigureEntry.source}. */

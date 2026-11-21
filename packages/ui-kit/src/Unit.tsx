@@ -28,6 +28,7 @@ import {
   kindOfUnit,
   type PresentableAs,
   readsAsOneFigure,
+  speakFullDuration,
   speakQuantity,
   splitCurrencyCompound,
   wordForSymbol,
@@ -391,7 +392,12 @@ export function Unit<UnitSymbol extends string = string>({
       ? null
       : toInterval(shown, bandIn(band, shown.unit), resolved, formatted.rung);
   // The hover says in words what the mark says in shape, plus the instant and the band's claim.
-  const { anchor, tip } = useTooltip(hover(caption, interval));
+  /* A duration is written as its largest unit and the one below it, so the tip and the description carry it whole. */
+  const whole = shown == null ? undefined : speakFullDuration(shown);
+  const said = hover(caption, interval);
+  const { anchor, tip } = useTooltip(
+    whole === undefined ? said : said === null ? whole : `${whole}, ${said}`,
+  );
 
   if (value !== undefined || children === undefined) {
     return (
@@ -401,6 +407,9 @@ export function Unit<UnitSymbol extends string = string>({
         $elsewhere={hollow}
         {...figureAttributes(currency)}
         {...anchor}
+        {...(whole === undefined
+          ? {}
+          : { tabIndex: 0, "aria-description": whole })}
       >
         {formatted.value}
         {!hideSymbol && <UnitSymbol token={formatted.symbol} spaced />}

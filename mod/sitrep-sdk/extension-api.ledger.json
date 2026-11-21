@@ -42628,6 +42628,10 @@
         "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
       },
       {
+        "key": "sitrep-sdk . StepMeterEntry#hintForStep?",
+        "note": "New: a step meter can carry words for the tip on its reading"
+      },
+      {
         "key": "sitrep-sdk . StepMeterEntry#label",
         "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
       },
@@ -44936,6 +44940,10 @@
         "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
       },
       {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#hintForStep?",
+        "note": "New: a step meter can carry words for the tip on its reading"
+      },
+      {
         "key": "sitrep-sdk ./registry ~StepMeterEntry#label",
         "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
       },
@@ -46256,6 +46264,10 @@
         "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
       },
       {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#hintForStep?",
+        "note": "New: a step meter can carry words for the tip on its reading"
+      },
+      {
         "key": "sitrep-sdk ./spine ~StepMeterEntry#label",
         "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
       },
@@ -46670,6 +46682,10 @@
       {
         "key": "sitrep-sdk ./testing ~StepMeterEntry",
         "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#hintForStep?",
+        "note": "New: a step meter can carry words for the tip on its reading"
       },
       {
         "key": "sitrep-sdk ./testing ~StepMeterEntry#label",
@@ -47510,6 +47526,10 @@
       {
         "key": "ui-kit . rangePart",
         "note": "Which part of a range a value belongs to for the moment on screen (trial)"
+      },
+      {
+        "key": "ui-kit . speakFullDuration",
+        "note": "New: a duration spelled whole in words, for the tip on a duration written short"
       }
     ],
     "recorded": [

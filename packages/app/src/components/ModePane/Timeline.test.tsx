@@ -158,4 +158,38 @@ describe("Timeline", () => {
     expect(screen.getByText("No predicted run")).toBeInTheDocument();
     expect(screen.queryByRole("slider")).toBeNull();
   });
+
+  it("gives a clock that is written short its whole time as a description a keyboard can reach", () => {
+    const timeline: ModeTimeline = {
+      start: 1_000,
+      end: 1_000 + 22_645,
+      at: 1_000 + 22_645,
+      launchUt: 1_000,
+      seek: vi.fn(),
+      marks: [],
+    };
+    render(<Timeline timeline={timeline} />);
+    const [now, end] = screen.getAllByText("T+1d");
+    for (const clock of [now, end]) {
+      expect(clock.getAttribute("aria-description")).toBe(
+        "1 day 0 hours 17 minutes 25 seconds",
+      );
+      expect(clock.tabIndex).toBe(0);
+    }
+  });
+
+  it("gives a clock that already says all of its time no description", () => {
+    const timeline: ModeTimeline = {
+      start: 1_000,
+      end: 1_400,
+      at: 1_112,
+      launchUt: 1_000,
+      seek: vi.fn(),
+      marks: [],
+    };
+    render(<Timeline timeline={timeline} />);
+    expect(
+      screen.getByText("T+1min 52s").getAttribute("aria-description"),
+    ).toBeNull();
+  });
 });

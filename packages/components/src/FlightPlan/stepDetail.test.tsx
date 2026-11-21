@@ -47,6 +47,35 @@ CORE_UPLINK_CLIENT.registerContribution({
   ],
 });
 
+CORE_UPLINK_CLIENT.registerContribution({
+  id: "test-hinted-meters",
+  contributes: "flight-plan.step-meters",
+  compute: () => [
+    {
+      step: "hinted",
+      label: "Time",
+      value: "",
+      valueForStep: () => "1d",
+      hintForStep: (_step, stretch) => `${stretch.to - stretch.from} s whole`,
+    },
+  ],
+});
+
+describe("a reading with a hint", () => {
+  it("carries the hint as its description, reachable by keyboard", () => {
+    render(
+      <StepDetail
+        kind="hinted"
+        step={{ id: "h", kind: "hinted", inputs: {}, intents: [] }}
+        phase={{ ...phase, kind: "hinted" }}
+      />,
+    );
+    const shown = screen.getByText("1d");
+    expect(shown.getAttribute("aria-description")).toBe("60 s whole");
+    expect(shown.tabIndex).toBe(0);
+  });
+});
+
 describe("a reading that depends on the step it is shown on", () => {
   it("is written from the step's own inputs and its stretch of the prediction", () => {
     render(

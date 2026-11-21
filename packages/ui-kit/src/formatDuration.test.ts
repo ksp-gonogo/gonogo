@@ -3,6 +3,7 @@ import {
   formatCountdown,
   formatDuration,
   formatIrlDuration,
+  fullDurationWords,
 } from "./formatDuration";
 import { NULL_DISPLAY } from "./NullValue";
 
@@ -134,5 +135,41 @@ describe("formatIrlDuration", () => {
   it("returns an em dash for non-finite input", () => {
     expect(formatIrlDuration(Number.NaN)).toBe(NULL_DISPLAY);
     expect(formatIrlDuration(Number.POSITIVE_INFINITY)).toBe(NULL_DISPLAY);
+  });
+});
+
+describe("fullDurationWords", () => {
+  it("spells out a duration whose written form leaves a unit out", () => {
+    /* 1 day and 17 minutes: the written form is `1d`. */
+    expect(fullDurationWords(21600 + 17 * 60 + 25)).toBe(
+      "1 day 0 hours 17 minutes 25 seconds",
+    );
+    expect(fullDurationWords(2 * 3600 + 30)).toBe(
+      "2 hours 0 minutes 30 seconds",
+    );
+  });
+
+  it("spells out a third unit the written form never reaches", () => {
+    expect(fullDurationWords(3 * 21600 + 4 * 3600 + 10 * 60)).toBe(
+      "3 days 4 hours 10 minutes",
+    );
+  });
+
+  it("says nothing when the written form already says all of it", () => {
+    expect(fullDurationWords(45)).toBeUndefined();
+    expect(fullDurationWords(8100)).toBeUndefined();
+    expect(fullDurationWords(2 * 3600)).toBeUndefined();
+    expect(fullDurationWords(0)).toBeUndefined();
+    expect(fullDurationWords(Number.NaN)).toBeUndefined();
+  });
+
+  it("keeps a single unit singular", () => {
+    expect(fullDurationWords(3600 + 60 + 1)).toBe("1 hour 1 minute 1 second");
+  });
+
+  it("counts real days of 24 hours for a real-time duration", () => {
+    expect(fullDurationWords(86400 + 5 * 60 + 9, true)).toBe(
+      "1 day 0 hours 5 minutes 9 seconds",
+    );
   });
 });

@@ -147,7 +147,11 @@ function ratioOf(symbol: string): number | undefined {
     : laddersByName[ladder]?.find((r) => r.symbol === symbol)?.per;
 }
 
-import { formatDuration, formatIrlDuration } from "./formatDuration";
+import {
+  formatDuration,
+  formatIrlDuration,
+  fullDurationWords,
+} from "./formatDuration";
 import { NULL_DISPLAY } from "./NullValue";
 
 /*
@@ -671,6 +675,13 @@ const WORD_BY_SYMBOL: Record<string, string> = {
   rep: "reputation",
 };
 
+/** A quantity's magnitude and unit, the one place a quantity of the plain shape is opened. */
+function readQuantity(
+  quantity: { magnitude: number; unit: string } | null | undefined,
+): readonly [number | undefined, string | undefined] {
+  return [quantity?.magnitude, quantity?.unit];
+}
+
 /**
  * What a displayed symbol is called, or undefined for one with no word (the
  * category kinds display as an empty string and have nothing to announce).
@@ -691,7 +702,8 @@ function formatWhole(
   quantity: { magnitude: number; unit: string } | null | undefined,
   opts: FormatQuantityOptions,
 ): FormattedQuantity {
-  return formatQuantity(quantity?.magnitude, quantity?.unit, opts);
+  const [magnitude, unit] = readQuantity(quantity);
+  return formatQuantity(magnitude, unit, opts);
 }
 
 /**
@@ -712,6 +724,29 @@ export function speakQuantity(
   const { value: text, symbol } = formatWhole(quantity, opts);
   if (symbol === "") return text;
   return `${text} ${wordForSymbol(symbol) ?? symbol}`;
+}
+
+/**
+ * A duration spelled whole in words, such as `1 day 0 hours 17 minutes 25
+ * seconds` for 22 645 s, or `undefined` for a quantity that is not a duration
+ * or whose written form already says all of it. Useful for the tip and the
+ * accessible description of a duration, which `writeQuantity` writes as its
+ * largest unit and the one below it. Used by {@link Unit} and
+ * {@link Countdown}.
+ *
+ * @category Unit
+ */
+export function speakFullDuration(
+  quantity: { magnitude: number; unit: string } | null | undefined,
+): string | undefined {
+  if (quantity == null) return undefined;
+  const kind = kindOfUnit(quantity.unit);
+  if (kind !== "time" && kind !== "irlTime") return undefined;
+  const [magnitude] = readQuantity(quantity);
+  return fullDurationWords(
+    (magnitude ?? 0) * (ratioOf(quantity.unit) ?? 1),
+    kind === "irlTime",
+  );
 }
 
 /**

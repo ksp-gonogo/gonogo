@@ -5,7 +5,11 @@ import {
   value,
   vectorMagnitude,
 } from "@ksp-gonogo/sitrep-sdk";
-import { NULL_DISPLAY, writeQuantity } from "@ksp-gonogo/ui-kit";
+import {
+  NULL_DISPLAY,
+  speakFullDuration,
+  writeQuantity,
+} from "@ksp-gonogo/ui-kit";
 import { countOf, quantityOf, textOf } from "./inputs";
 import { type IntentTrigger, MANEUVER, type PlanStep } from "./plan";
 import type { IntentStatus, PlanState, StepStatus } from "./scoring";
@@ -42,6 +46,13 @@ export const controlLossLabel = (loss: {
 export function stepName(step: PlanStep): string {
   if (step.kind === "burn") return FIXED_DV_BURN;
   return stepKind(step.kind)?.name ?? step.kind;
+}
+
+/** A wait's duration spelled whole when its target writes it short, or `undefined` for a step with nothing more to say. */
+export function stepTargetHint(step: PlanStep): string | undefined {
+  const duration =
+    step.kind === "wait-time" ? quantityOf(step, "duration") : undefined;
+  return duration === undefined ? undefined : speakFullDuration(duration);
 }
 
 /** The step's own target, drawn beside its name. */

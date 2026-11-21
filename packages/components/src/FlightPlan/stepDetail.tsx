@@ -6,6 +6,7 @@ import {
   Sparkline,
   Stack,
   Text,
+  Tooltip,
 } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
 import { useFigureSlot } from "./figureSlots";
@@ -150,9 +151,19 @@ export function StepDetail({
                         ? m.valueFor(phase)
                         : undefined
                       : m.value;
+                const hint =
+                  m.hintForStep && step && phase
+                    ? m.hintForStep(step, phase)
+                    : undefined;
                 return text === undefined ? null : (
                   <DataLine key={m.label} label={m.label} tone={m.tone}>
-                    {text}
+                    {hint === undefined ? (
+                      text
+                    ) : (
+                      <Tooltip text={hint} focusable>
+                        <span>{text}</span>
+                      </Tooltip>
+                    )}
                   </DataLine>
                 );
               })}

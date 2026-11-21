@@ -14,6 +14,7 @@ import {
   Stack,
   Tag,
   Text,
+  Tooltip,
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
@@ -22,6 +23,7 @@ import {
   stepBadge,
   stepName,
   stepTarget,
+  stepTargetHint,
   triggerText,
   wholeFigure,
 } from "./format";
@@ -93,6 +95,7 @@ export function StepCard({
       ? { tone: "caution" as const, label: conflictLabel(), figure: undefined }
       : stepBadge(status, scored.runs);
   const target = stepTarget(step);
+  const hint = stepTargetHint(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. */
   const long = (target?.length ?? 0) > LONG_TARGET;
   const failed = status.kind === "short" || status.kind === "likely-to-fail";
@@ -143,7 +146,13 @@ export function StepCard({
           ) : (
             <span>{stepName(step)}</span>
           )}
-          <span>{long ? null : target}</span>
+          {hint && !long ? (
+            <Tooltip text={hint} focusable>
+              <span>{target}</span>
+            </Tooltip>
+          ) : (
+            <span>{long ? null : target}</span>
+          )}
           {step.pinned !== undefined && stepKind(step.kind)?.group ? (
             <Tag label={stepKind(step.kind)?.group ?? ""} />
           ) : current && step.script ? (

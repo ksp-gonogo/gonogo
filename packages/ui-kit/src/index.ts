@@ -838,6 +838,7 @@ export {
   // The locale every quantity is written in; one call at boot changes every readout.
   setQuantityLocale,
   // String formatters for where a node cannot go: `speakQuantity` for an accessible name, `writeQuantity` for measured text.
+  speakFullDuration,
   speakQuantity,
   // What a shared-format pin may be addressed to: a ladder, whose units settle one rung together, or a unit on no ladder, which groups alone.
   type UnitGroupKey,

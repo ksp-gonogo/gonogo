@@ -5,10 +5,12 @@ import {
   IconButton,
   Select,
   Slider,
+  speakFullDuration,
   Tooltip,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import {
+  type ReactElement,
   type ReactNode,
   useId,
   useLayoutEffect,
@@ -30,6 +32,23 @@ const SLIDER_STEP = 0.1;
 
 const duration = (seconds: number) =>
   writeQuantity(value("s", Math.max(0, seconds)));
+
+/** The tip a written clock carries, or the clock as it is when it has nothing more to say. */
+function Whole({
+  text,
+  children,
+}: {
+  text: string | undefined;
+  children: ReactElement<Record<string, unknown>>;
+}) {
+  return text === undefined ? (
+    children
+  ) : (
+    <Tooltip text={text} focusable>
+      {children}
+    </Tooltip>
+  );
+}
 
 /**
  * The mode's Timeline: the moment every tile in the mode shows, moved by
@@ -75,6 +94,9 @@ export function Timeline({
   const zero = launchUt ?? start;
   const clock = (ut: number) =>
     launchUt === undefined ? duration(ut - zero) : `T+${duration(ut - zero)}`;
+  /* A clock is written as its largest unit and the one below it, so its tip, reachable by keyboard, carries it whole. */
+  const whole = (ut: number) =>
+    speakFullDuration(value("s", Math.max(0, ut - zero)));
   const span = Math.max(end - start, 1);
   return (
     <Timeline__Bar data-compact={compact}>
@@ -90,11 +112,15 @@ export function Timeline({
           {playback.playing ? "❚❚" : "▶"}
         </IconButton>
       ) : null}
-      <Timeline__Now aria-live="off">{clock(at)}</Timeline__Now>
+      <Whole text={whole(at)}>
+        <Timeline__Now aria-live="off">{clock(at)}</Timeline__Now>
+      </Whole>
       <Timeline__Track data-track>
         <Events timeline={timeline} span={span} notice={notice} bands={bands} />
       </Timeline__Track>
-      <Timeline__End>{clock(end)}</Timeline__End>
+      <Whole text={whole(end)}>
+        <Timeline__End>{clock(end)}</Timeline__End>
+      </Whole>
       {playback ? (
         <>
           <Timeline__Rate
