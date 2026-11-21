@@ -12,9 +12,14 @@
  * trivially testable.
  */
 
+import {
+  type LambertResult,
+  lambertDeltaV,
+  type StateLike,
+  solveLambert,
+  type Vec3Tuple,
+} from "@ksp-gonogo/prediction";
 import { PerfBudget } from "@ksp-gonogo/sitrep-sdk";
-import type { Vec3Tuple } from "./lambert";
-import { type LambertResult, lambertDeltaV, solveLambert } from "./lambert";
 
 /**
  * Lambert solves per second across every porkchop grid.
@@ -38,11 +43,6 @@ export const PORKCHOP_SOLVE_BUDGET = new PerfBudget({
 });
 
 /** A body's parent-relative state at an instant. Structurally matches sitrep-client's `StateVector`. */
-export interface StateLike {
-  position: Vec3Tuple;
-  velocity: Vec3Tuple;
-}
-
 export interface PorkchopCell {
   depUt: number;
   arrUt: number;

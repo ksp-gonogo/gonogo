@@ -78,7 +78,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   publishedPackages,
   stampTarball,
@@ -975,6 +975,81 @@ must(
   },
 );
 
+/**
+ * A pilot is plain published surface: an entry importing the sdk's `/maths`,
+ * declared under "gonogo.pilots", built by the same `bundle` the release runs.
+ * The built module is then loaded by a worker with no import map, as the
+ * prediction worker loads it.
+ */
+const PILOT_ID = `${ID}.pilot`;
+mkdirSync(join(client, "src/pilot"), { recursive: true });
+writeFileSync(
+  join(client, "src/pilot/entry.ts"),
+  `import type { Pilot } from "@ksp-gonogo/sitrep-sdk";
+import { vecAdd } from "@ksp-gonogo/sitrep-sdk/maths";
+
+export const probePilot: Pilot = {
+  id: "${PILOT_ID}",
+  begin: () => ({
+    reached: new Map(),
+    covers: new Set(),
+    events: [],
+    finished: true,
+    error: undefined,
+    step: () => ({ throttle: vecAdd([0, 0, 0], [1, 0, 0])[0] }),
+  }),
+};
+`,
+);
+writeFileSync(
+  join(client, "src/pilot/register.ts"),
+  `import { registerPilot } from "@ksp-gonogo/sitrep-sdk";
+
+registerPilot({
+  id: "${PILOT_ID}",
+  steps: ["${ID}.step"],
+  module: { export: "probePilot" },
+  deps: [],
+  settings: () => ({}),
+});
+`,
+);
+writeFileSync(
+  join(client, "src/index.ts"),
+  `${readFileSync(join(client, "src/index.ts"), "utf8")}\nimport "./pilot/register.js";\n`,
+);
+const clientPackage = JSON.parse(
+  readFileSync(join(client, "package.json"), "utf8"),
+);
+clientPackage.gonogo = {
+  ...clientPackage.gonogo,
+  pilots: { [PILOT_ID]: "src/pilot/entry.ts" },
+};
+writeFileSync(
+  join(client, "package.json"),
+  `${JSON.stringify(clientPackage, null, 2)}\n`,
+);
+must("npm run typecheck, with a pilot", "npm", ["run", "typecheck"], {
+  cwd: client,
+});
+clientPackage.gonogo.pilots[PILOT_ID] = "src/pilot/missing.ts";
+writeFileSync(
+  join(client, "package.json"),
+  `${JSON.stringify(clientPackage, null, 2)}\n`,
+);
+mustFail(
+  "bundle with a pilot whose file is missing",
+  new RegExp(PILOT_ID.replace(/\./g, "\\.")),
+  "npx",
+  ["uplink-tools", "bundle"],
+  { cwd: client },
+);
+clientPackage.gonogo.pilots[PILOT_ID] = "src/pilot/entry.ts";
+writeFileSync(
+  join(client, "package.json"),
+  `${JSON.stringify(clientPackage, null, 2)}\n`,
+);
+
 console.log("scaffold-probe: npm run release");
 npmRun("release");
 passesOwnCheck(client, join(client, "src/Heartbeat/index.tsx"));
@@ -984,6 +1059,39 @@ const plugin = join(uplink, "mod/bin/Release", `${NS}.dll`);
 const zip = join(uplink, "dist", `${NS}.zip`);
 for (const artifact of [bundle, sidecar, plugin, zip]) {
   if (!existsSync(artifact)) fail(`release did not produce ${artifact}`);
+}
+{
+  const pilotSources = new Function(
+    `${readFileSync(bundle, "utf8").split("\n", 1)[0]}; return globalThis.__GONOGO_PILOT_SOURCES__;`,
+  )();
+  const pilotSource = pilotSources?.[PILOT_ID];
+  if (typeof pilotSource !== "string") {
+    fail(`the released bundle carries no built pilot for ${PILOT_ID}`);
+  }
+  if (/from\s*"@ksp-gonogo/.test(pilotSource)) {
+    fail(
+      "the built pilot still imports a @ksp-gonogo specifier, which a worker cannot resolve",
+    );
+  }
+  const pilotModule = join(work, "built-pilot.mjs");
+  writeFileSync(pilotModule, pilotSource);
+  const loaded = run(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import { Worker } from "node:worker_threads";
+const w = new Worker(${JSON.stringify(
+      `Promise.all([import(${JSON.stringify(pathToFileURL(pilotModule).href)}), import("node:worker_threads")]).then(([m, w]) => w.parentPort.postMessage(m.probePilot.id));`,
+    )}, { eval: true });
+w.once("message", (id) => { console.log(id); process.exit(0); });
+w.once("error", (e) => { console.error(e); process.exit(1); });`,
+  ]);
+  if (!loaded.ok || !loaded.stdout.includes(PILOT_ID)) {
+    console.error(loaded.output);
+    fail("a worker with no import map could not load the built pilot");
+  }
+  console.log(
+    "  ✓ the pilot the bundle built loads in a worker with no import map",
+  );
 }
 const integrity = `sha256-${createHash("sha256").update(readFileSync(bundle)).digest("hex")}`;
 if (JSON.parse(readFileSync(sidecar, "utf8")).integrity !== integrity) {

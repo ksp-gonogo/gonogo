@@ -170,3 +170,13 @@ describe("imports of other packages under the scope", () => {
     );
   });
 });
+
+describe("imports/source, the sdk maths", () => {
+  it("is allowed in any client file, since bundle inlines it", () => {
+    expect(
+      check({
+        "widget.ts": `import { vecAdd } from "@ksp-gonogo/sitrep-sdk/maths";\nexport { vecAdd };\n`,
+      }),
+    ).toEqual([]);
+  });
+});

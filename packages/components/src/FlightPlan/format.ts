@@ -1,9 +1,16 @@
-import { SIMULATED_RUNS, shareOfRuns } from "@ksp-gonogo/core";
-import { type Tone, type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { FIXED_DV_BURN, SIMULATED_RUNS, shareOfRuns } from "@ksp-gonogo/core";
+import {
+  type Tone,
+  type Value,
+  value,
+  vectorMagnitude,
+} from "@ksp-gonogo/sitrep-sdk";
 import { NULL_DISPLAY, writeQuantity } from "@ksp-gonogo/ui-kit";
-import type { IntentTrigger, PlanStep } from "./plan";
+import { countOf, quantityOf, textOf } from "./inputs";
+import { type IntentTrigger, MANEUVER, type PlanStep } from "./plan";
 import type { IntentStatus, PlanState, StepStatus } from "./scoring";
 import { stepKind } from "./stepKinds";
+import { NO_PREDICTION } from "./unsupported";
 
 /** Δv, headings and percentages read in whole units; lengths keep the kit's precision. */
 const WHOLE = { decimals: 0 } as const;
@@ -31,48 +38,71 @@ export const controlLossLabel = (loss: {
 }): string =>
   `Loses control at ${missionClock(value("s", Math.round(loss.at)))} in ${shareOfRuns(loss.runs, loss.of) ?? NULL_DISPLAY} of ${SIMULATED_RUNS}`;
 
+/** A step's name: its kind's, or for a manoeuvre node's burn, which no kind offers, {@link FIXED_DV_BURN}. */
 export function stepName(step: PlanStep): string {
+  if (step.kind === "burn") return FIXED_DV_BURN;
   return stepKind(step.kind)?.name ?? step.kind;
 }
 
 /** The step's own target, drawn beside its name. */
 export function stepTarget(step: PlanStep): string | undefined {
-  const v = (k: string) => step.inputs[k];
+  const quantity = (k: string, options?: typeof WHOLE) => {
+    const v = quantityOf(step, k);
+    return v === undefined ? undefined : writeQuantity(v, options);
+  };
   switch (step.kind) {
     case "launch":
-      return typeof v("heading") === "number"
-        ? writeQuantity(value("°", v("heading") as number), WHOLE)
-        : undefined;
+      return quantity("heading", WHOLE);
+    case "take-off":
+      return quantity("until", WHOLE);
     case "reach-orbit":
-      return typeof v("periapsis") === "number"
-        ? writeQuantity(value("m", v("periapsis") as number))
-        : undefined;
+      return quantity("periapsis");
     case "transfer":
-      return typeof v("to") === "string" ? (v("to") as string) : undefined;
+      return textOf(step, "to");
     case "land":
-      return typeof v("on") === "string" ? (v("on") as string) : undefined;
+      return textOf(step, "on");
     case "wait-time":
-      return typeof v("duration") === "number"
-        ? writeQuantity(value("s", v("duration") as number))
-        : undefined;
-    case "wait-ut":
-      return typeof v("ut") === "number"
-        ? `UT ${Math.round(v("ut") as number)}`
-        : undefined;
+      return quantity("duration");
+    case "wait-ut": {
+      const ut = quantityOf(step, "ut");
+      return ut === undefined ? undefined : writeQuantity(ut);
+    }
     case "wait-orbit":
-      return typeof v("at") === "string" ? (v("at") as string) : undefined;
-    case "wait-node":
-      return typeof v("node") === "number" ? `node ${v("node")}` : undefined;
-    case "wait-altitude":
-      return typeof v("altitude") === "number"
-        ? writeQuantity(value("m", v("altitude") as number))
+      return textOf(step, "at");
+    case "wait-node": {
+      const node = countOf(step, "node");
+      return node === undefined ? undefined : `node ${node}`;
+    }
+    case "wait-altitude": {
+      const height = quantity("altitude");
+      const way = textOf(step, "direction");
+      return height !== undefined && (way === "rising" || way === "falling")
+        ? `${height} ${way}`
+        : height;
+    }
+    case "wait-phase": {
+      const to = textOf(step, "to");
+      const angle = quantity("angle", WHOLE);
+      return angle !== undefined && to !== undefined
+        ? `${angle} to ${to}`
         : undefined;
-    case "wait-phase":
-      return typeof v("angle") === "number" && typeof v("to") === "string"
-        ? `${writeQuantity(value("°", v("angle") as number), WHOLE)} to ${v("to")}`
-        : undefined;
+    }
+    case "target":
+      return textOf(step, "target");
+    case MANEUVER: {
+      const speed = (k: string) =>
+        quantityOf(step, k)?.in("m/s") ?? value("m/s", 0);
+      return writeQuantity(
+        vectorMagnitude({
+          x: speed("prograde"),
+          y: speed("normal"),
+          z: speed("radial"),
+        }),
+        WHOLE,
+      );
+    }
     default:
-      return inputsText(step);
+      return stepKind(step.kind)?.target?.(step.inputs) ?? inputsText(step);
   }
 }
 
@@ -80,23 +110,19 @@ export function stepTarget(step: PlanStep): string | undefined {
 function inputsText(step: PlanStep): string | undefined {
   const def = stepKind(step.kind);
   if (!def) return undefined;
-  const parts = Object.entries(def.inputs).flatMap(([key, input]) => {
+  const parts = Object.keys(def.inputs).flatMap((key) => {
     const set = step.inputs[key];
     if (typeof set === "string") return set ? [set] : [];
-    if (typeof set !== "number") return [];
-    if (input.unit === "km") return [writeQuantity(value("m", set))];
-    if (input.unit === "s") return [writeQuantity(value("s", set))];
-    if (input.unit === "°") return [writeQuantity(value("°", set), WHOLE)];
-    if (input.unit === "%")
-      return [writeQuantity(value("%", set * 100), WHOLE)];
-    return [String(set)];
+    if (typeof set === "number") return [String(set)];
+    const held = quantityOf(step, key);
+    return held === undefined ? [] : [writeQuantity(held)];
   });
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
 export function triggerText(t: IntentTrigger): string {
-  if (t.kind === "time") return missionClock(value("s", t.at));
-  return `${t.op === ">=" ? "≥" : "≤"} ${writeQuantity(value("m", t.value))}`;
+  if (t.kind === "time") return missionClock(t.at.in("s"));
+  return `${t.op === ">=" ? "≥" : "≤"} ${writeQuantity(t.value)}`;
 }
 
 /** The share of a prediction's runs that met a step, such as "92%". Every run meeting it leaves the badge to say so alone. */
@@ -166,7 +192,9 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
 export function planVerdict(
   state: PlanState,
   loss: { runs: number; of: number } | undefined,
+  noPrediction = false,
 ): { label: string; tone: Tone } {
+  if (noPrediction) return { label: NO_PREDICTION, tone: "caution" };
   if (loss)
     return {
       label: "Control loss",
@@ -177,7 +205,7 @@ export function planVerdict(
 
 /** True when some step of the plan needs Δv, so its Need, Left, Margin and Reserve say something. */
 export const needsAnyDv = (steps: readonly { step: PlanStep }[]): boolean =>
-  steps.some((s) => (s.step.needsDv ?? 0) > 0);
+  steps.some((s) => s.step.needsDv?.isPositive() === true);
 
 /** What an intent's right-hand column shows: when it fired, the live value or the time to go, and whether it is late. */
 export function intentResult(
@@ -196,7 +224,7 @@ export function intentResult(
   const late = status.kind === "overdue";
   if (trigger.kind === "time") {
     if (live.missionTime === undefined) return undefined;
-    const to = value("s", trigger.at).minus(live.missionTime);
+    const to = trigger.at.minus(live.missionTime);
     return {
       text: to.isNegative()
         ? `+${writeQuantity(to.abs())}`

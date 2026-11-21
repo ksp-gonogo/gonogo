@@ -1,0 +1,185 @@
+import {
+  type PlanCondition,
+  type PlanConditionResult,
+  type Value,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
+import { satisfies } from "./math";
+import type { PredictionRun } from "./types";
+
+/** What a condition reads of a run: the part of a {@link PredictionRun} that holds its path, samples, end and steps. */
+export interface ConditionRun {
+  samples: ReadonlyArray<{
+    t: number;
+    body: string;
+    flight: { altitudeAsl: number; surfaceSpeed: number; orbitalSpeed: number };
+    orbit: { apoapsis: number; periapsis: number };
+  }>;
+  track: PredictionRun["track"];
+  outcome: PredictionRun["outcome"];
+  error?: string;
+}
+
+/** The craft at one moment of a run, as far as the run knows it: a quantity the run did not record is absent. */
+interface Moment {
+  t: number;
+  body?: string;
+  altitude?: number;
+  apoapsis?: number;
+  periapsis?: number;
+  surfaceSpeed?: number;
+  orbitalSpeed?: number;
+}
+
+/** The moments of a run: its full samples, else its track, which holds the altitude alone. */
+function momentsOf(run: ConditionRun): readonly Moment[] {
+  if (run.samples.length > 0) {
+    return run.samples.map((s) => ({
+      t: s.t,
+      body: s.body,
+      altitude: s.flight.altitudeAsl,
+      apoapsis: s.orbit.apoapsis,
+      periapsis: s.orbit.periapsis,
+      surfaceSpeed: s.flight.surfaceSpeed,
+      orbitalSpeed: s.flight.orbitalSpeed,
+    }));
+  }
+  return run.track.map((p) => ({ t: p.t, body: p.body, altitude: p.altitude }));
+}
+
+/** Compares a recorded height with a target, or `undefined` for one the run did not record. */
+function againstHeight(
+  figure: number | undefined,
+  op: ">=" | "<=",
+  target: Value<"m">,
+): boolean | undefined {
+  if (figure === undefined) return undefined;
+  return satisfies(op, value("m", figure).compare(target));
+}
+
+/** Compares a recorded speed with a target, or `undefined` for one the run did not record. */
+function againstSpeed(
+  figure: number | undefined,
+  op: ">=" | "<=",
+  target: Value<"m/s">,
+): boolean | undefined {
+  if (figure === undefined) return undefined;
+  return satisfies(op, value("m/s", figure).compare(target));
+}
+
+/**
+ * Whether a state condition holds at a moment: `undefined` when the run did
+ * not record what it needs, and `false` for a body the craft is not about.
+ */
+function holds(c: PlanCondition, m: Moment): boolean | undefined {
+  switch (c.kind) {
+    case "value": {
+      if (c.body !== undefined) {
+        if (m.body === undefined) return undefined;
+        if (m.body !== c.body) return false;
+      }
+      switch (c.quantity) {
+        case "altitude":
+          return againstHeight(m.altitude, c.op, c.value);
+        case "apoapsis":
+          return againstHeight(m.apoapsis, c.op, c.value);
+        case "periapsis":
+          return againstHeight(m.periapsis, c.op, c.value);
+        case "surface speed":
+          return againstSpeed(m.surfaceSpeed, c.op, c.value);
+        case "orbital speed":
+          return againstSpeed(m.orbitalSpeed, c.op, c.value);
+      }
+      return undefined;
+    }
+    case "orbit":
+      if (m.body === undefined) return undefined;
+      return m.body === c.body
+        ? againstHeight(m.periapsis, ">=", c.above)
+        : false;
+    case "body":
+      return m.body === undefined ? undefined : m.body === c.body;
+    case "all": {
+      const parts = c.of.map((part) => holds(part, m));
+      if (parts.includes(false)) return false;
+      return parts.includes(undefined) ? undefined : true;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * A landing is met when the run ends on the ground at or under the speed the
+ * craft survives, as the game has it: a part meeting the ground faster than its
+ * crash tolerance is destroyed. Unknown when the run did not work out what the
+ * craft survives, as when the attitude it arrives in is not known.
+ */
+function landing(
+  c: Extract<PlanCondition, { kind: "landed" }>,
+  run: ConditionRun,
+): PlanConditionResult {
+  const end = run.outcome;
+  if (end.kind !== "impact") return run.error ? UNKNOWN : MISSED;
+  const body = end.body ?? momentsOf(run).at(-1)?.body;
+  if (c.body !== undefined) {
+    if (body === undefined) return UNKNOWN;
+    if (body !== c.body) return MISSED;
+  }
+  if (end.touchdownLimit === undefined) return UNKNOWN;
+  return value("m/s", end.speed).lessThanOrEqual(
+    value("m/s", end.touchdownLimit),
+  )
+    ? { kind: "met", at: value("s", end.t) }
+    : MISSED;
+}
+
+const MISSED: PlanConditionResult = { kind: "missed" };
+const UNKNOWN: PlanConditionResult = { kind: "unknown" };
+
+/**
+ * Whether one predicted flight meets a condition: the time it first does, held
+ * for the condition's hold time where it has one, that it never does, or that
+ * the run did not record what the condition reads. An altitude with a
+ * direction counts only a crossing of it that way. A run that stopped on an
+ * error and had not met the condition by then is unknown rather than missed.
+ * A landing is judged by the run's `touchdownLimit`. Used by the Flight Plan's contract objective rows on the main run.
+ */
+export function evaluateCondition(
+  c: PlanCondition,
+  run: ConditionRun,
+): PlanConditionResult {
+  if (c.kind === "landed") return landing(c, run);
+  const hold = "hold" in c && c.hold ? c.hold : value("s", 0);
+  const direction =
+    c.kind === "value" && c.quantity === "altitude" ? c.direction : undefined;
+  let heldFrom: number | undefined;
+  let before: Moment | undefined;
+  let beforeHolds: boolean | undefined;
+  const moments = momentsOf(run);
+  let unsure = moments.length === 0;
+  for (const m of moments) {
+    const now = holds(c, m);
+    if (now === undefined) unsure = true;
+    if (now !== true) heldFrom = undefined;
+    if (now === true && heldFrom === undefined) {
+      const rising =
+        before?.altitude !== undefined &&
+        m.altitude !== undefined &&
+        m.altitude > before.altitude;
+      const crossing =
+        direction === undefined ||
+        (beforeHolds === false && rising === (direction === "rising"));
+      if (crossing) heldFrom = m.t;
+    }
+    if (
+      heldFrom !== undefined &&
+      value("s", m.t - heldFrom).greaterThanOrEqual(hold)
+    ) {
+      return { kind: "met", at: value("s", heldFrom).plus(hold) };
+    }
+    before = m;
+    beforeHolds = now;
+  }
+  return unsure || run.error ? UNKNOWN : MISSED;
+}

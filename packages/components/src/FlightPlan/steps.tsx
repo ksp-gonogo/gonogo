@@ -1,23 +1,41 @@
+import { usePlanningPilotFacts } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
+import { getPilots } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
   Badge,
   Button,
   Card,
+  ChevronDownIcon,
+  ChevronRightIcon,
   Grid,
+  IconButton,
+  Inline,
   Meter,
   Stack,
   Tag,
   Text,
 } from "@ksp-gonogo/ui-kit";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   intentResult,
+  missionClock,
   stepBadge,
   stepName,
   stepTarget,
   triggerText,
   wholeFigure,
 } from "./format";
+import { quantityOf } from "./inputs";
+import type { ObjectiveRow } from "./objectiveChecks";
 import type { PlanLive, ScoredStep } from "./scoring";
+import { stepKind } from "./stepKinds";
+
+/** The badge of a step whose controls a pilot flying alongside the plan takes, named by the group its own steps are listed under, followed by "conflict". */
+function conflictLabel(): string {
+  const kind = getPilots().flatMap((p) => p.steps)[0];
+  const group = kind === undefined ? undefined : stepKind(kind)?.group;
+  return `${group ?? "Pilot"} conflict`;
+}
 
 /** Characters past which a step's target goes on its own line under the name. */
 const LONG_TARGET = 24;
@@ -35,8 +53,17 @@ export function StepCard({
   live,
   onEdit,
   planning = false,
+  detail,
+  trail,
+  objectives,
 }: {
   index: number;
+  /** The contract objectives the prediction meets or misses on this step, one row each. */
+  objectives?: readonly ObjectiveRow[];
+  /** What opens under the step: its figures from every source. Without it the step has no control to open it. */
+  detail?: ReactNode;
+  /** A compact figure at the end of the step's row, shown opened or not. */
+  trail?: ReactNode;
   /** Before flight: an intent shows no live value, since there is no flight to measure. */
   planning?: boolean;
   /** Makes the step's name a control that opens its editor. */
@@ -45,8 +72,26 @@ export function StepCard({
   current: boolean;
   live: PlanLive;
 }) {
-  const { step, status, intents, flagged } = scored;
-  const badge = stepBadge(status, scored.runs);
+  const { step, status, intents } = scored;
+  const [open, setOpen] = useState(false);
+  const detailId = useId();
+  const detailRef = useRef<HTMLDivElement>(null);
+  /* An opened step is brought fully into view, so its figures are never left cut off at the foot of the pane. */
+  useEffect(() => {
+    if (open) detailRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [open]);
+  const facts = usePlanningPilotFacts();
+  const conflicts = planning
+    ? facts.conflicts.filter((c) => c.stepId === step.id)
+    : [];
+  const running = planning
+    ? facts.running.filter((r) => r.stepId === step.id)
+    : [];
+  const flagged = scored.flagged || conflicts.length > 0;
+  const badge =
+    conflicts.length > 0
+      ? { tone: "caution" as const, label: conflictLabel(), figure: undefined }
+      : stepBadge(status, scored.runs);
   const target = stepTarget(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. */
   const long = (target?.length ?? 0) > LONG_TARGET;
@@ -68,11 +113,29 @@ export function StepCard({
     >
       <Stack gap="related-dense">
         <Grid
-          cols="auto auto 1fr auto auto auto"
+          cols={
+            trail
+              ? "auto auto 1fr auto auto auto auto"
+              : "auto auto 1fr auto auto auto"
+          }
           gap="related-compact"
           align="center"
         >
-          <span>{index + 1}</span>
+          <Inline inset>
+            <Grid cols="auto auto" gap="related-packed" align="center">
+              {detail ? (
+                <IconButton
+                  aria-label={`${open ? "Close" : "Open"} step ${index + 1} figures`}
+                  aria-expanded={open}
+                  aria-controls={detailId}
+                  onClick={() => setOpen(!open)}
+                >
+                  {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                </IconButton>
+              ) : null}
+              <span>{index + 1}</span>
+            </Grid>
+          </Inline>
           {onEdit ? (
             <Button variant="text" onClick={onEdit}>
               {stepName(step)}
@@ -81,11 +144,14 @@ export function StepCard({
             <span>{stepName(step)}</span>
           )}
           <span>{long ? null : target}</span>
-          {current && step.script ? (
+          {step.pinned !== undefined && stepKind(step.kind)?.group ? (
+            <Tag label={stepKind(step.kind)?.group ?? ""} />
+          ) : current && step.script ? (
             <Tag label={step.script.name} name />
           ) : (
             <span />
           )}
+          {trail ?? null}
           <span>{badge?.figure}</span>
           {badge ? (
             <Badge size="sm" tone={badge.tone}>
@@ -100,16 +166,41 @@ export function StepCard({
             {target}
           </Text>
         ) : null}
+        {running.map((r) => (
+          <span key={r.source}>{`${r.source} is still running`}</span>
+        ))}
         {current ? <StepProgress step={step} live={live} /> : null}
         {planning && scored.has !== undefined && step.needsDv !== undefined ? (
           <Meter
             label="Δv"
             layout="row"
-            value={scored.has.max(0).min(value("m/s", step.needsDv))}
-            capacity={value("m/s", step.needsDv)}
-            valueLabel={`${wholeFigure(scored.has.max(0))} of ${wholeFigure(value("m/s", step.needsDv))}`}
+            value={scored.has.max(0).min(step.needsDv)}
+            capacity={step.needsDv}
+            valueLabel={`${wholeFigure(scored.has.max(0))} of ${wholeFigure(step.needsDv)}`}
           />
         ) : null}
+        {objectives?.map((o) => (
+          <Grid
+            key={o.key}
+            cols="auto 1fr auto"
+            gap="related-compact"
+            align="center"
+          >
+            <Tag label={o.optional ? "Optional objective" : "Objective"} />
+            <span>{o.title}</span>
+            {o.result.kind === "met" ? (
+              <span>{missionClock(o.result.at)}</span>
+            ) : o.result.kind === "complete" ? (
+              <Badge size="sm" tone="go">
+                Met
+              </Badge>
+            ) : (
+              <Badge size="sm" tone="nogo">
+                {o.result.kind === "failed" ? "Failed" : "Misses"}
+              </Badge>
+            )}
+          </Grid>
+        ))}
         {intents.map(({ intent, status: is }) => {
           const result = planning
             ? undefined
@@ -135,6 +226,11 @@ export function StepCard({
             </Grid>
           );
         })}
+        {detail && open ? (
+          <div id={detailId} ref={detailRef}>
+            {detail}
+          </div>
+        ) : null}
       </Stack>
     </Card>
   );
@@ -148,12 +244,8 @@ function StepProgress({
   live: PlanLive;
 }) {
   if (step.kind !== "reach-orbit") return null;
-  const target =
-    typeof step.inputs.periapsis === "number"
-      ? step.inputs.periapsis
-      : undefined;
-  if (target === undefined) return null;
-  const capacity = value("m", target);
+  const capacity = quantityOf(step, "periapsis");
+  if (capacity === undefined) return null;
   return (
     <Stack gap="related-dense">
       <Meter

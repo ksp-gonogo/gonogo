@@ -117,6 +117,9 @@ export function ModeHost({
         frames: frames ?? [],
         revision,
         ...(runs.length > 0 ? { runs } : {}),
+        ...(output.bands && output.bands.length > 0
+          ? { bands: output.bands }
+          : {}),
       };
       setModeLayer(layer);
       layerNow.current = layer;

@@ -281,7 +281,10 @@ function PlainFrame({
   children?: ReactNode;
 }) {
   return (
-    <div style={{ ...style, display: "flex", flexDirection: "column" }}>
+    <div
+      data-unframed=""
+      style={{ ...style, display: "flex", flexDirection: "column" }}
+    >
       {children}
     </div>
   );
@@ -316,6 +319,110 @@ export function Graph({
   thresholds,
   referenceCurves,
   layers: ownLayers,
+  xKind,
+  xAxisLabel,
+  yAxisLabel,
+  ySecondaryAxisLabel,
+  "aria-label": ariaLabel,
+  hideXAxis,
+  spatial,
+  gridScale,
+  crosshair,
+  legend,
+  density,
+  notice,
+  emptyState,
+  footer,
+  plotReadout,
+  chrome,
+  title,
+  headerActions,
+  height,
+  children,
+}: GraphProps) {
+  return (
+    <GraphBody
+      series={series}
+      xDomain={xDomain}
+      yDomainPrimary={yDomainPrimary}
+      yDomainSecondary={yDomainSecondary}
+      yScalePrimary={yScalePrimary}
+      yScaleSecondary={yScaleSecondary}
+      xTickFormat={xTickFormat}
+      xReadFormat={xReadFormat}
+      yTickFormat={yTickFormat}
+      xUnit={xUnit}
+      yUnit={yUnit}
+      thresholds={thresholds}
+      referenceCurves={referenceCurves}
+      layers={ownLayers}
+      xKind={xKind}
+      xAxisLabel={xAxisLabel}
+      yAxisLabel={yAxisLabel}
+      ySecondaryAxisLabel={ySecondaryAxisLabel}
+      aria-label={ariaLabel}
+      hideXAxis={hideXAxis}
+      spatial={spatial}
+      gridScale={gridScale}
+      crosshair={crosshair}
+      legend={legend}
+      density={density}
+      notice={notice}
+      emptyState={emptyState}
+      footer={footer}
+      plotReadout={plotReadout}
+      chrome={chrome}
+      title={title}
+      headerActions={headerActions}
+      height={height}
+    >
+      {children}
+    </GraphBody>
+  );
+}
+
+/**
+ * The props of {@link UnframedGraph}: those of {@link Graph}, plus the placing
+ * of the y axis that charts stacked in one card share.
+ *
+ * @category Graph
+ */
+export interface UnframedGraphProps extends GraphProps {
+  /** Puts the primary y ticks at exactly these values. Useful for a chart of rows, where each tick names a row through `yTickFormat`. */
+  yTickValues?: readonly number[];
+  /** The least width in pixels of the whole left margin, labels and axis title together. Useful for lining the plots of charts stacked over one time axis up, by giving them all the same figure. */
+  yGutter?: number;
+}
+
+/**
+ * The same chart as {@link Graph} without the frame of a display around the
+ * plot, keeping its axes and legend. Useful for a chart set inside a card that
+ * already frames it, so the operator is not given a second box and the plot
+ * keeps the room. Used by the Flight Plan's figures.
+ *
+ * @category Graph
+ */
+export function UnframedGraph(props: UnframedGraphProps) {
+  return <GraphBody {...props} framed={false} />;
+}
+
+function GraphBody({
+  series,
+  xDomain,
+  yDomainPrimary,
+  yDomainSecondary,
+  yScalePrimary,
+  yScaleSecondary,
+  xTickFormat,
+  xReadFormat,
+  yTickFormat,
+  yTickValues,
+  yGutter,
+  xUnit,
+  yUnit,
+  thresholds,
+  referenceCurves,
+  layers: ownLayers,
   xKind = "time",
   xAxisLabel,
   yAxisLabel,
@@ -332,11 +439,12 @@ export function Graph({
   footer,
   plotReadout,
   chrome = "panel",
+  framed = true,
   title,
   headerActions,
   height,
   children,
-}: GraphProps) {
+}: UnframedGraphProps & { framed?: boolean }) {
   const layers = ownLayers ?? EMPTY_LAYERS;
   const xIsTime = xKind === "time";
 
@@ -450,7 +558,7 @@ export function Graph({
     return { x, y: lead.data.y[last], references };
   })();
   // A compact graph sits in a line of text or a small card, which already frames it.
-  const Frame = density === "compact" ? PlainFrame : FramedDisplay;
+  const Frame = density === "compact" || !framed ? PlainFrame : FramedDisplay;
 
   const chartBody = (
     <div
@@ -474,6 +582,8 @@ export function Graph({
               yScalePrimary={yScalePrimary}
               yScaleSecondary={yScaleSecondary}
               yTickFormat={resolvedYTickFormat}
+              yTickValues={yTickValues}
+              yGutter={yGutter}
               thresholds={thresholdRules}
               layers={layers}
               hideXAxis={hideXAxis}

@@ -20,9 +20,9 @@ plantContribution("flight-plan.steps", {
       name: "flight-plan.steps",
       group: "Stub",
       inputs: {
-        altitude: { label: "Orbit", unit: "km" as const, default: 80_000 },
+        altitude: { label: "Orbit", default: value("km", 80) },
       },
-      needsDv: () => 100,
+      needsDv: () => value("m/s", 100),
     },
   ],
 });

@@ -1,0 +1,92 @@
+import {
+  usePlanningCentre,
+  usePlanningRun,
+  usePlanningStartUt,
+} from "@ksp-gonogo/core";
+import { useMemo } from "react";
+import { stepName } from "./format";
+import type { PlanStep } from "./plan";
+
+/** One step of the plan as the stretch of game time the prediction spends on it. */
+export interface PlanPhase {
+  /** The step's id in the plan. */
+  stepId: string;
+  /** The step kind id, which contributions address. */
+  kind: string;
+  /** The step's name, as the Flight Plan writes it. */
+  label: string;
+  /** The game time the step began. */
+  from: number;
+  /** The game time the step was met. */
+  to: number;
+}
+
+/**
+ * Each step the prediction's centre run met, with the game time it began, which
+ * is when the step before it was met, and the time it was met. A step the run
+ * did not reach has no stretch and is left out.
+ */
+export function planPhases(
+  steps: readonly PlanStep[],
+  reachedAt: ReadonlyMap<string, number | undefined>,
+  startUt: number,
+): PlanPhase[] {
+  const phases: PlanPhase[] = [];
+  let began = 0;
+  for (const step of steps) {
+    const at = reachedAt.get(step.id);
+    if (at === undefined || at <= began) continue;
+    phases.push({
+      stepId: step.id,
+      kind: step.kind,
+      label: stepName(step),
+      from: startUt + began,
+      to: startUt + at,
+    });
+    began = at;
+  }
+  return phases;
+}
+
+/** The parts of a predicted run that say how far it reaches, each stamped in seconds since the run began. */
+export interface RunExtent {
+  resources?: readonly { t: number }[];
+  samples: readonly { t: number }[];
+  track: readonly { t: number }[];
+}
+
+/**
+ * The game time the centre run's last moment is at, from its latest resource
+ * sample, full sample or track point. `undefined` when the run holds none of
+ * them. Reads the run itself, so it holds for a plan whose steps the run never
+ * met, such as a craft that cannot leave the pad.
+ */
+export function runEndUt(
+  run: RunExtent | undefined,
+  startUt: number,
+): number | undefined {
+  if (!run) return undefined;
+  const ends = [
+    run.resources?.[run.resources.length - 1]?.t,
+    run.samples[run.samples.length - 1]?.t,
+    run.track[run.track.length - 1]?.t,
+  ].filter((t): t is number => t !== undefined);
+  return ends.length > 0 ? startUt + Math.max(...ends) : undefined;
+}
+
+/** The plan's steps as stretches of the prediction's centre run. Empty without a ready prediction. */
+export function usePlanPhases(steps: readonly PlanStep[]): PlanPhase[] {
+  const run = usePlanningRun();
+  const centre = usePlanningCentre();
+  const startUt = usePlanningStartUt();
+  return useMemo(() => {
+    if (run.status !== "ready") return [];
+    const main = run.prediction.runs[centre] ?? run.prediction.runs[0];
+    if (!main) return [];
+    return planPhases(
+      steps,
+      new Map(main.steps.map((s) => [s.stepId, s.reachedAt])),
+      startUt,
+    );
+  }, [run, centre, steps, startUt]);
+}

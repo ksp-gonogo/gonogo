@@ -26,5 +26,37 @@ namespace Gonogo.KSP.Tests
             Assert.Contains("ProgressType.REACHSPACE", altitude, StringComparison.Ordinal);
             Assert.Contains("body.atmosphereDepth", altitude, StringComparison.Ordinal);
         }
+
+        [Fact]
+        public void an_objective_publishes_its_type_and_the_target_its_stock_class_names()
+        {
+            var source = CurrencyDelaySourceText.ReadRelative("KspHost.cs");
+            var parameters = CurrencyDelaySourceText.MethodBody(source, "private static Dictionary<string, object?> BuildContractParameter(ContractParameter parameter)");
+            var target = CurrencyDelaySourceText.MethodBody(source, "private static ObjectiveTarget ReadObjectiveTarget(ContractParameter parameter)");
+
+            foreach (var key in new[]
+            {
+                "[\"parameterType\"]", "[\"targetBody\"]", "[\"situation\"]", "[\"reach\"]",
+                "[\"requiredMinAltitude\"]", "[\"requiredMaxAltitude\"]",
+                "[\"requiredMinSpeed\"]", "[\"requiredMaxSpeed\"]",
+            })
+            {
+                Assert.Contains(key, parameters, StringComparison.Ordinal);
+            }
+
+            foreach (var type in new[]
+            {
+                "ReachAltitudeEnvelope", "ReachSpeedEnvelope", "ReachSituation", "ReachDestination",
+                "ReachFlightEnvelope", "EnterOrbit", "EnterSOI", "LandOnBody", "PlantFlag",
+                "VesselDestinationParameter", "KerbalDestinationParameter",
+            })
+            {
+                Assert.Contains(type, target, StringComparison.Ordinal);
+            }
+
+            // A flight envelope's limits count only where the objective switches them on.
+            Assert.Contains("envelope.useAltLimits", target, StringComparison.Ordinal);
+            Assert.Contains("envelope.useSpdLimits", target, StringComparison.Ordinal);
+        }
     }
 }

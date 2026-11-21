@@ -2,26 +2,31 @@ import { coast, type SolarSystem, type State } from "../conic";
 import { cross, DEG, dot, length, normalize } from "../math";
 import type { PilotState } from "../providers";
 import type { PlanStep } from "../types";
+import {
+  CORE_STEPS,
+  type OrbitMoment,
+  quantityInput as qty,
+  stringInput as str,
+} from "./stepVocabulary";
+
+const {
+  waitTime: WAIT_TIME,
+  waitUt: WAIT_UT,
+  waitOrbit: WAIT_ORBIT,
+  waitNode: WAIT_NODE,
+  waitAltitude: WAIT_ALTITUDE,
+  waitPhase: WAIT_PHASE,
+} = CORE_STEPS;
 
 /** The step kinds that hold a craft in flight on its path until a time or a condition. */
 export const WAIT_KINDS: ReadonlySet<string> = new Set([
-  "wait-time",
-  "wait-ut",
-  "wait-orbit",
-  "wait-altitude",
-  "wait-phase",
-  "wait-node",
+  WAIT_TIME.id,
+  WAIT_UT.id,
+  WAIT_ORBIT.id,
+  WAIT_ALTITUDE.id,
+  WAIT_PHASE.id,
+  WAIT_NODE.id,
 ]);
-
-/** What a `wait-orbit` step waits for, as its `at` input names it. */
-export type OrbitMoment =
-  | "apoapsis"
-  | "periapsis"
-  | "ascending node"
-  | "descending node"
-  | "sphere change"
-  | "sunlight"
-  | "shadow";
 
 /** What a wait reads of the run beyond the craft's own state. */
 export interface WaitContext {
@@ -42,15 +47,6 @@ const LONGEST_STEP = 600;
 const STEPS_PER_ORBIT = 120;
 /** Seconds to which a crossing is narrowed. */
 const NARROW = 0.5;
-
-const num = (step: PlanStep, key: string): number | undefined => {
-  const v = step.inputs[key];
-  return typeof v === "number" ? v : undefined;
-};
-const str = (step: PlanStep, key: string): string | undefined => {
-  const v = step.inputs[key];
-  return typeof v === "string" ? v : undefined;
-};
 
 /** The signed angle from `a` to `b` about `axis`, in degrees, from -180 to 180. */
 function angleAbout(a: State["pos"], b: State["pos"], axis: State["pos"]) {
@@ -112,23 +108,40 @@ export function waitEnd(
   s: PilotState,
   ctx: WaitContext,
 ): number | undefined {
-  if (step.kind === "wait-time")
-    return s.t + Math.max(0, num(step, "duration") ?? 0);
-  if (step.kind === "wait-ut") {
-    const ut = num(step, "ut");
+  if (step.kind === WAIT_TIME.id)
+    return s.t + Math.max(0, qty(step, WAIT_TIME, "duration", "s") ?? 0);
+  if (step.kind === WAIT_UT.id) {
+    const ut = qty(step, WAIT_UT, "ut", "ut");
     if (ut === undefined || ctx.startUt === undefined) return undefined;
     return Math.max(s.t, ut - ctx.startUt);
   }
-  if (step.kind === "wait-altitude") {
-    const wanted = num(step, "altitude");
+  if (step.kind === WAIT_ALTITUDE.id) {
+    const wanted = qty(step, WAIT_ALTITUDE, "altitude", "m");
     if (wanted === undefined) return undefined;
-    return firstChange(s, ctx, (state) =>
-      Math.sign(length(state.pos) - ctx.radius - wanted),
-    );
+    const side = (state: State) =>
+      Math.sign(length(state.pos) - ctx.radius - wanted);
+    const direction = str(step, WAIT_ALTITUDE, "direction");
+    if (direction !== "rising" && direction !== "falling")
+      return firstChange(s, ctx, side);
+    /*
+     * With a direction the wait ends at the first crossing that goes that way:
+     * a crossing the other way is passed over and the search goes on from it.
+     */
+    let from: State = { pos: s.position, vel: s.velocity };
+    let t0 = s.t;
+    for (let tries = 0; tries < 4; tries += 1) {
+      const met = changeFrom(from, t0, ctx, side);
+      if (met === undefined) return undefined;
+      const there = coast(from, ctx.mu, met - t0);
+      if (side(there) > 0 === (direction === "rising")) return met;
+      from = there;
+      t0 = met;
+    }
+    return undefined;
   }
-  if (step.kind === "wait-phase") {
-    const target = str(step, "to");
-    const wanted = num(step, "angle");
+  if (step.kind === WAIT_PHASE.id) {
+    const target = str(step, WAIT_PHASE, "to");
+    const wanted = qty(step, WAIT_PHASE, "angle", "°");
     const system = ctx.system;
     const goal = target ? system?.body(target) : undefined;
     if (!system || !goal || wanted === undefined) return undefined;
@@ -168,8 +181,8 @@ export function waitEnd(
     }
     return undefined;
   }
-  if (step.kind === "wait-orbit") {
-    const at = str(step, "at") as OrbitMoment | undefined;
+  if (step.kind === WAIT_ORBIT.id) {
+    const at = str(step, WAIT_ORBIT, "at") as OrbitMoment | undefined;
     if (at === "apoapsis")
       return s.timeToApoapsis === undefined
         ? undefined
@@ -205,4 +218,5 @@ export function waitEnd(
 
 /** True for a wait that ends when the craft passes into another body's sphere of influence. */
 export const waitsForSphere = (step: PlanStep): boolean =>
-  step.kind === "wait-orbit" && str(step, "at") === "sphere change";
+  step.kind === WAIT_ORBIT.id &&
+  str(step, WAIT_ORBIT, "at") === "sphere change";

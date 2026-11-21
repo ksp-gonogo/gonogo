@@ -1,0 +1,62 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
+import { describe, expect, it } from "vitest";
+import { stockAero } from "./aero/stock";
+import { planPilot } from "./pilot/planPilot";
+import { simulate } from "./simulate";
+import { munCraft } from "./test/fixtures";
+import { stockSystem } from "./test/system";
+import type { PlanStep, PredictionInput } from "./types";
+
+const toOrbit: PlanStep[] = [
+  {
+    id: "up",
+    kind: "launch",
+    inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+  },
+  {
+    id: "orbit",
+    kind: "reach-orbit",
+    inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+  },
+];
+
+const flown = (steps: PlanStep[]) => {
+  const input: PredictionInput = {
+    ...munCraft(),
+    system: stockSystem(77_560),
+    plan: { steps },
+  };
+  return simulate(input, {
+    aero: stockAero,
+    pilot: planPilot(input.body, input.system),
+  });
+};
+
+describe("a plan that opens with a wait for a time", () => {
+  it("holds the craft on the pad for the wait, then flies the launch and the orbit as the same plan does without it", async () => {
+    const without = await flown(toOrbit);
+    const run = await flown([
+      { id: "wait", kind: "wait-time", inputs: { duration: value("s", 60) } },
+      ...toOrbit,
+    ]);
+    /* Before the wait ends the craft has not moved. */
+    const before = run.samples.filter((s) => s.t < 59);
+    expect(before.length).toBeGreaterThan(1);
+    expect(Math.max(...before.map((s) => s.flight.altitudeAsl))).toBeCloseTo(
+      before[0].flight.altitudeAsl,
+      3,
+    );
+    const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
+    expect(reached.get("wait")).toBeCloseTo(60, 0);
+    expect(reached.get("up")).toBeGreaterThan(60);
+    expect(reached.get("orbit")).toBeGreaterThan(reached.get("up") ?? 0);
+    /* The flight after the wait is the plan without it, held back by the wait. */
+    const asReached = new Map(
+      without.steps.map((s) => [s.stepId, s.reachedAt]),
+    );
+    expect(
+      (reached.get("orbit") ?? 0) - 60 - (asReached.get("orbit") ?? 0),
+    ).toBeLessThan(2);
+    expect(run.outcome.kind).toBe(without.outcome.kind);
+  }, 60_000);
+});

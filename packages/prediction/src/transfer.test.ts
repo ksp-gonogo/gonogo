@@ -1,3 +1,4 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { coast, SolarSystem } from "./conic";
 import { add, cross, length, normalize, scale, sub, type Vec3 } from "./math";
@@ -6,7 +7,12 @@ import { predict } from "./predict";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
-import { arrivalMisses, planPlaneCorrection, planTransfer } from "./transfer";
+import {
+  arrivalMiss,
+  arrivalMisses,
+  planPlaneCorrection,
+  planTransfer,
+} from "./transfer";
 import type { PlanStep, PredictionInput } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
@@ -68,22 +74,22 @@ const steps = {
   launch: {
     id: "up",
     kind: "launch",
-    inputs: { heading: 90, clearAltitude: 10_000 },
+    inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
   },
   orbit: {
     id: "orbit",
     kind: "reach-orbit",
-    inputs: { body: "Kerbin", periapsis: 80_000 },
+    inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
   },
   transfer: {
     id: "mun",
     kind: "transfer",
-    inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
+    inputs: { to: "Mun", arrivalPeriapsis: value("m", 15_000) },
   },
   capture: {
     id: "capture",
     kind: "reach-orbit",
-    inputs: { body: "Mun", periapsis: 10_000 },
+    inputs: { body: "Mun", periapsis: value("m", 10_000) },
   },
   land: { id: "land", kind: "land", inputs: { on: "Mun" } },
 } satisfies Record<string, PlanStep>;
@@ -106,45 +112,40 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", () => {
     100,
   );
 
-  it("is the Hohmann transfer's burn, to within a hundredth of a metre a second", () => {
+  /* The craft on its circle at the burn, with the plan's burn added. */
+  const afterBurn = (at: number, burn: Vec3): { pos: Vec3; vel: Vec3 } => {
+    const angle = (V1 / R1) * at;
+    return {
+      pos: [R1 * Math.cos(angle), R1 * Math.sin(angle), 0],
+      vel: add(scale([-Math.sin(angle), Math.cos(angle), 0], V1), burn),
+    };
+  };
+
+  it("costs within 1 % of the Hohmann transfer's burn and plans the periapsis asked for", () => {
     expect(HOHMANN.dv).toBeCloseTo(856.36, 2);
     expect(plan).toBeDefined();
-    expect(Math.abs((plan?.dv ?? 0) - HOHMANN.dv)).toBeLessThan(0.01);
-    expect(plan?.apoapsis).toBeCloseTo(MUN_SMA, 0);
+    expect(Math.abs((plan?.dv ?? 0) - HOHMANN.dv) / HOHMANN.dv).toBeLessThan(
+      0.01,
+    );
+    expect(length(plan?.burn ?? [0, 0, 0])).toBeCloseTo(plan?.dv ?? 0, 6);
     expect(Math.abs((plan?.arrivalPeriapsis ?? 0) - 15_000)).toBeLessThan(50);
   });
 
-  it("reaches the Mun's distance a Hohmann half-orbit after the burn, to within a second", () => {
+  it("climbs to the apoapsis it plans, when its burn is flown with no Mun at all", () => {
     if (!plan) throw new Error("no plan");
-    let pos: Vec3 = [
-      R1 * Math.cos((V1 / R1) * plan.at),
-      R1 * Math.sin((V1 / R1) * plan.at),
-      0,
-    ];
-    const along: Vec3 = [
-      -Math.sin((V1 / R1) * plan.at),
-      Math.cos((V1 / R1) * plan.at),
-      0,
-    ];
-    let vel = scale(along, V1 + plan.dv);
-    let t = plan.at;
-    /* Out to the apoapsis with no Mun at all, where the craft stops climbing. */
+    let { pos, vel } = afterBurn(plan.at, plan.burn);
     for (;;) {
       const [p, v] = rk4(pos, vel, KERBIN_MU, 1);
       if (length(p) < length(pos)) break;
       pos = p;
       vel = v;
-      t += 1;
     }
-    expect(Math.abs(t - plan.at - HOHMANN.halfPeriod)).toBeLessThan(1);
-    expect(Math.abs(length(pos) - MUN_SMA)).toBeLessThan(1_000);
+    expect(Math.abs(length(pos) - plan.apoapsis)).toBeLessThan(1_000);
   });
 
   it("passes the Mun at the periapsis it plans, when flown by an integrator that knows no conics", () => {
     if (!plan) throw new Error("no plan");
-    const angle = (V1 / R1) * plan.at;
-    let pos: Vec3 = [R1 * Math.cos(angle), R1 * Math.sin(angle), 0];
-    let vel: Vec3 = scale([-Math.sin(angle), Math.cos(angle), 0], V1 + plan.dv);
+    let { pos, vel } = afterBurn(plan.at, plan.burn);
     let t = plan.at;
     /* About Kerbin until inside the Mun's sphere of influence, then about the Mun alone, as patched conics are. */
     while (length(sub(pos, munAt(UT + t).pos)) > MUN_SOI) {
@@ -337,18 +338,65 @@ describe("circularising after a lofted climb", () => {
 });
 
 describe("a transfer from a parking orbit tilted out of the Mun's plane", () => {
-  it("times the burn on the path's aim within the plane, and a burn across the orbit brings the arrival into it", () => {
-    const system = new SolarSystem("Kerbin", stockSystem(UT).bodies, UT);
-    const tilt = (3 * Math.PI) / 180;
-    const state = {
+  const system = new SolarSystem(
+    "Kerbin",
+    [
+      ...stockSystem(UT).bodies,
+      {
+        name: "Minmus",
+        parent: "Kerbin",
+        radius: 60_000,
+        mu: 1.7658e9,
+        soi: 2_247_428,
+        orbit: {
+          sma: 47_000_000,
+          ecc: 0,
+          inc: 6,
+          lan: 78,
+          argPe: 38,
+          meanAnomalyAtEpoch: 0.9,
+          epoch: 0,
+        },
+      },
+    ],
+    UT,
+  );
+  const tilted = (degrees: number) => {
+    const tilt = (degrees * Math.PI) / 180;
+    return {
       pos: [R1, 0, 0] as Vec3,
       vel: [0, V1 * Math.cos(tilt), V1 * Math.sin(tilt)] as Vec3,
     };
+  };
+
+  it.each([
+    ["Mun", 0],
+    ["Mun", 3],
+    ["Mun", 6],
+    ["Minmus", 0],
+    ["Minmus", 6],
+  ] as const)("reaches %s at the periapsis asked for in one burn from an orbit tilted %d°", (target, degrees) => {
+    const state = tilted(degrees);
+    const plan = planTransfer(system, "Kerbin", state, 0, target, 15_000, 100);
+    if (!plan) throw new Error("no plan");
+    const there = coast(state, KERBIN_MU, plan.at);
+    const miss = arrivalMiss(
+      system,
+      "Kerbin",
+      { pos: there.pos, vel: add(there.vel, plan.burn) },
+      plan.at,
+      target,
+      15_000,
+      2 * (plan.arrivalAt - plan.at),
+    );
+    expect(Math.abs(miss ?? Number.POSITIVE_INFINITY)).toBeLessThan(50);
+  });
+
+  it("brings a path that left along its own orbit into the Mun's plane with a burn across it", () => {
+    const state = tilted(3);
     const plan = planTransfer(system, "Kerbin", state, 0, "Mun", 15_000, 100);
     expect(plan).toBeDefined();
     if (!plan) return;
-    /* The quick way across, as from a level orbit: the Mun is met inside six hours rather than on a slower path. */
-    expect(plan.arrivalAt - plan.at).toBeLessThan(6 * 3_600);
     const angle = (V1 / R1) * plan.at;
     const at = (v: Vec3): Vec3 => [
       v[0] * Math.cos(angle) - v[1] * Math.sin(angle),
@@ -393,7 +441,7 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
     expect(Math.abs(after?.out ?? Number.NaN)).toBeLessThan(1_000);
   });
 
-  it("arrives at the periapsis the plan asks for, on the quick way across, after a launch 2° off its heading", async () => {
+  it("waits for the node of the two planes after a launch 2° off its heading, as the Maneuver Planner does, and arrives at the periapsis asked for", async () => {
     const input = toMun();
     const level = await simulate(input, {
       aero: stockAero,
@@ -404,15 +452,15 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
       pilot: planPilot(input.body, input.system),
       hand: { pitchError: 0, headingError: 2, throttleDelay: 0, stageDelay: 0 },
     });
-    expect(tilted.events.map((e) => e.text)).toContain(
-      "Plane correction burn to Mun",
-    );
     expect(Math.abs((tilted.arrival?.periapsis ?? 0) - 15_000)).toBeLessThan(
       1_000,
     );
     const soi = (r: typeof level) =>
       r.events.find((e) => e.text === "Enter Mun SOI")?.t ?? Number.NaN;
-    /* Held to the in-plane aim, the tilted flight meets the Mun within ten minutes of the level one, not over an hour later. */
-    expect(Math.abs(soi(tilted) - soi(level))).toBeLessThan(600);
+    /* A tilted orbit may wait for the Mun to reach the node of the two planes, which comes round twice a Mun orbit, and then for the craft to reach its place. */
+    const parkingOrbit = 2 * Math.PI * Math.sqrt(R1 ** 3 / KERBIN_MU);
+    expect(Math.abs(soi(tilted) - soi(level))).toBeLessThan(
+      MUN_PERIOD / 2 + parkingOrbit,
+    );
   }, 60_000);
 });

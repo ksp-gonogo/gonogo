@@ -1,4 +1,9 @@
-import { useCrashEnding, useTelemetry } from "@ksp-gonogo/core";
+import {
+  type LandingSolution,
+  solveSuicideBurn,
+  useCrashEnding,
+  useTelemetry,
+} from "@ksp-gonogo/core";
 import {
   DELTA_V_BUDGET,
   type ReadingState,
@@ -37,7 +42,6 @@ import { greatCircle } from "./geo";
 import { isGroundedSituation } from "./grounded";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
 import { orbitImpactSeconds } from "./orbitImpact";
-import { type LandingSolution, solveSuicideBurn } from "./solveLanding";
 import { widenTrendDomain } from "./trendDomain";
 
 const DESCENT_HISTORY_MAX = 60;

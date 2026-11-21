@@ -1,0 +1,98 @@
+import { CORE_UPLINK_CLIENT } from "@ksp-gonogo/core";
+import { render, screen } from "@ksp-gonogo/test-utils";
+import { describe, expect, it } from "vitest";
+import "./coreFigures";
+import { StepDetail } from "./stepDetail";
+
+const phase = {
+  stepId: "s1",
+  kind: "launch",
+  label: "Launch",
+  from: 0,
+  to: 60,
+};
+
+CORE_UPLINK_CLIENT.registerContribution({
+  id: "test-life-support-meters",
+  contributes: "flight-plan.step-meters",
+  compute: () => [
+    {
+      step: ["launch", "transfer"],
+      source: "Life support",
+      label: "Oxygen left",
+      value: "99%",
+    },
+    {
+      step: "land",
+      source: "Life support",
+      label: "Touchdown air",
+      value: "8%",
+    },
+    { step: "*", label: "Reserve", value: "10%" },
+  ],
+});
+
+CORE_UPLINK_CLIENT.registerContribution({
+  id: "test-scan-meters",
+  contributes: "flight-plan.step-meters",
+  compute: () => [
+    {
+      step: "scan",
+      source: "Scanner",
+      label: "Body",
+      value: "",
+      valueForStep: (step, stretch) =>
+        `${String(step.inputs.body)} after ${stretch.to - stretch.from}`,
+    },
+  ],
+});
+
+describe("a reading that depends on the step it is shown on", () => {
+  it("is written from the step's own inputs and its stretch of the prediction", () => {
+    render(
+      <StepDetail
+        kind="scan"
+        step={{ id: "s2", kind: "scan", inputs: { body: "Mun" }, intents: [] }}
+        phase={{ ...phase, kind: "scan" }}
+      />,
+    );
+    expect(screen.getByText("Mun after 60")).not.toBeNull();
+  });
+
+  it("shows nothing for a step the prediction did not reach", () => {
+    render(
+      <StepDetail
+        kind="scan"
+        step={{ id: "s2", kind: "scan", inputs: { body: "Mun" }, intents: [] }}
+        phase={undefined}
+      />,
+    );
+    expect(screen.queryByText(/Mun after/)).toBeNull();
+  });
+});
+
+describe("a step opened to what is contributed to it", () => {
+  it("shows a mod's readings under its name, for the step kinds they are addressed to", () => {
+    render(<StepDetail kind="launch" phase={phase} />);
+    expect(screen.getByText("Life support")).not.toBeNull();
+    expect(screen.getByText("Oxygen left")).not.toBeNull();
+    expect(screen.queryByText("Touchdown air")).toBeNull();
+  });
+
+  it("shows a reading addressed to every step with no heading over it", () => {
+    render(<StepDetail kind="reach-orbit" phase={phase} />);
+    expect(screen.getByText("Reserve")).not.toBeNull();
+    expect(screen.queryByText("Life support")).toBeNull();
+  });
+
+  it("says a step the prediction did not reach was not, and still gives its readings", () => {
+    render(<StepDetail kind="launch" phase={undefined} />);
+    expect(screen.getByText("Not reached in the prediction")).not.toBeNull();
+    expect(screen.getByText("Oxygen left")).not.toBeNull();
+  });
+
+  it("gives a step kind with nothing of its own the readings addressed to every step", () => {
+    render(<StepDetail kind="nothing.here" phase={phase} />);
+    expect(screen.getByText("Reserve")).not.toBeNull();
+  });
+});

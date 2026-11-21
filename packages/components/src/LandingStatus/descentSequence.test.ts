@@ -1,6 +1,6 @@
+import { solveSuicideBurn } from "@ksp-gonogo/core";
 import { describe, expect, it } from "vitest";
 import { integrate, SHALLOW_DESCENT } from "../../scripts/landingDescentModel";
-import { solveSuicideBurn } from "./solveLanding";
 
 const MU = 6.5138398e10;
 const RADIUS = 200_000;

@@ -10,7 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { parseColorTokens } from "../../theme/src/contrast";
+import {
+  CONTRAST_FLOOR,
+  contrastRatio,
+  parseColorTokens,
+} from "../../theme/src/contrast";
 import {
   type Finding,
   judgeTokenUses,
@@ -54,6 +58,10 @@ const AWAITING_RULING: Readonly<Record<string, string>> = {
 const NOT_DRAWN_TOGETHER: Readonly<Record<string, string>> = {
   "components/VesselSchematic/partMeters.tsx <rect>: text-inverse fill on surface-panel":
     "the fuel gauge track is drawn over the part's own colour inside the diagram, and its dark fill is what separates it from that colour",
+  "components/VesselSchematic/balanceOverlay.tsx <circle>: surface-app stroke on surface-panel":
+    "a balance mark's dark edge lies on the diagram's ground and the craft's parts, which the balance mark check below measures",
+  "components/VesselSchematic/balanceOverlay.tsx <polyline>: surface-app stroke on surface-panel":
+    "a balance mark's dark edge lies on the diagram's ground and the craft's parts, which the balance mark check below measures",
 };
 
 /** Token literals the scan cannot follow to what paints them, each with why. */
@@ -61,6 +69,92 @@ const UNTRACED: Readonly<Record<string, string>> = {
   "components/LandingStatus/descentLayers.ts info-mark":
     "the haze tint travels in a plot layer the widget contributes through a registry, not a component it renders",
 };
+
+const BALANCE = join(src("components"), "VesselSchematic/balanceOverlay.tsx");
+const PARTS = join(src("components"), "VesselSchematic/partShape.tsx");
+
+const tokenOf = (text: string) => /var\(--color-([\w-]+)\)/.exec(text)?.[1];
+
+const opaque = (token: string): string => {
+  const value = tokens.get(token);
+  if (!value) throw new Error(`the theme declares no ${token}`);
+  return value;
+};
+
+const channelsOf = (hex: string): number[] => {
+  const h = hex.slice(1);
+  const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
+  return [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16));
+};
+
+/* What `color-mix(in srgb, ...)` makes of a part's colour for one shaded face. */
+const mixed = (hex: string, toward: string, share: number): string => {
+  const end = toward === "white" ? 255 : 0;
+  const parts = channelsOf(hex).map((c) =>
+    Math.round(c + (end - c) * share)
+      .toString(16)
+      .padStart(2, "0"),
+  );
+  return `#${parts.join("")}`;
+};
+
+/** Every colour a part can show: each fill `colorFor` returns, on each shaded face. */
+function partGrounds(source: string): Map<string, string> {
+  const body = source.slice(source.indexOf("export function colorFor"));
+  const end = body.indexOf("\n}\n");
+  const fills = new Set(
+    [...body.slice(0, end).matchAll(/return "(var\(--color-[\w-]+\))"/g)].map(
+      (m) => tokenOf(m[1]) as string,
+    ),
+  );
+  const faces = [
+    ...source.matchAll(/toward: "(black|white)", share: "(\d+)%"/g),
+  ].map((m) => ({ toward: m[1], share: Number(m[2]) / 100 }));
+  const grounds = new Map<string, string>();
+  for (const fill of fills) {
+    grounds.set(fill, opaque(fill));
+    for (const { toward, share } of faces)
+      grounds.set(
+        `${fill} ${share * 100}% ${toward}`,
+        mixed(opaque(fill), toward, share),
+      );
+  }
+  return grounds;
+}
+
+/**
+ * Each balance mark against everything it can lie on. A mark reads where its
+ * colour clears its dark edge, and either that colour or that edge clears the
+ * ground: on the black ground the colour does it, and on a part the same
+ * colour as the mark the edge does.
+ */
+function judgeBalanceMarks(overlay: string, parts: string) {
+  const edge = tokenOf(/const HALO = "([^"]+)"/.exec(overlay)?.[1] ?? "");
+  if (!edge) throw new Error("the overlay names no edge colour");
+  const marks = [...overlay.matchAll(/colour: "(var\(--color-[\w-]+\))"/g)].map(
+    (m) => tokenOf(m[1]) as string,
+  );
+  const grounds = new Map([
+    ["surface-app", opaque("surface-app")],
+    ...partGrounds(parts),
+  ]);
+  const floor = CONTRAST_FLOOR["non-text"];
+  const faults: string[] = [];
+  for (const mark of marks) {
+    const hex = opaque(mark);
+    const onEdge = contrastRatio(hex, opaque(edge));
+    if (onEdge < floor)
+      faults.push(`${mark} on its edge ${edge}, ${onEdge.toFixed(2)}:1`);
+    for (const [name, ground] of grounds) {
+      const best = Math.max(
+        contrastRatio(hex, ground),
+        contrastRatio(opaque(edge), ground),
+      );
+      if (best < floor) faults.push(`${mark} on ${name}, ${best.toFixed(2)}:1`);
+    }
+  }
+  return { marks, grounds: grounds.size, faults };
+}
 
 function judgeAll() {
   const findings: Finding[] = [];
@@ -113,6 +207,44 @@ describe("colour tokens at their call sites in components and ui", () => {
   it("lists no exception that the scan no longer finds", () => {
     const found = new Set(findings.map((f) => f.key));
     expect([...listed].filter((k) => !found.has(k))).toEqual([]);
+  });
+});
+
+describe("the balance marks on the Vessel Schematic", () => {
+  const overlay = readFileSync(BALANCE, "utf8");
+  const parts = readFileSync(PARTS, "utf8");
+
+  it("read on the diagram's ground and on every part colour", () => {
+    const judged = judgeBalanceMarks(overlay, parts);
+    expect(judged.marks).toHaveLength(3);
+    expect(judged.grounds).toBeGreaterThan(20);
+    expect(judged.faults).toEqual([]);
+  });
+
+  it("fails a mark too dim to read on its own edge", () => {
+    const planted = overlay.replace(
+      'colour: "var(--color-info-mark)"',
+      'colour: "var(--color-surface-raised)"',
+    );
+    expect(planted).not.toBe(overlay);
+    expect(judgeBalanceMarks(planted, parts).faults).toContainEqual(
+      expect.stringContaining("surface-raised on its edge surface-app"),
+    );
+  });
+
+  it("fails an edge that a mark and a part both blend into", () => {
+    const planted = overlay.replace(
+      'const HALO = "var(--color-surface-app)"',
+      'const HALO = "var(--color-text-muted)"',
+    );
+    expect(planted).not.toBe(overlay);
+    const { faults } = judgeBalanceMarks(planted, parts);
+    expect(faults).toContainEqual(
+      expect.stringContaining("info-mark on its edge text-muted"),
+    );
+    expect(faults).toContainEqual(
+      expect.stringContaining("info-mark on text-muted"),
+    );
   });
 });
 

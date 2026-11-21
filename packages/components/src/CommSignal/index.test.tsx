@@ -198,7 +198,7 @@ describe("CommSignalComponent", () => {
     expect(visibleText()).toContain(NULL_DISPLAY);
     expect(document.querySelector("[data-elsewhere]")).toBeNull();
     expect(tooltips()).toContain(
-      "The craft's own radio reports 82 %, on the route it was using. The strength of the active route has not arrived yet",
+      "The craft's own radio reports 82\u00a0%, on the route it was using. The strength of the active route has not arrived yet",
     );
 
     // Sent its own route's measured worth, the figure is drawn with no mark at all.

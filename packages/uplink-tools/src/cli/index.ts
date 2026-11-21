@@ -38,6 +38,11 @@ import { parseFlags, wantsHelp } from "./flags";
 import { NEW_USAGE, newUplink } from "./new";
 import { PACKAGE_USAGE, packageCommand } from "./package";
 import { PAGE_USAGE, page } from "./page";
+import {
+  buildPilotSources,
+  readPilotEntries,
+  sdkMathsAlias,
+} from "./pilot-sources";
 import { PREPARE_USAGE, prepareRelease, runCli } from "./prepare";
 import { PUBLISH_USAGE, publish } from "./publish";
 import { RELEASE_USAGE, release } from "./release";
@@ -181,6 +186,9 @@ const BUNDLE_USAGE = `uplink-tools bundle [options]
 
   --client <dir>   the Uplink client package (default: cwd)
   --entry <file>   the module to bundle (default: src/index.ts)
+                   Each entry under "gonogo.pilots" in package.json (pilot id
+                   to file) is bundled with every import inlined and carried
+                   inside the bundle for the prediction worker to load
   --out <dir>      output root (default: <client>/dist); the bundle lands in
                    <out>/<id>/<id>.client.js so each Uplink owns its sidecar
   --watch          keep running: rebuild on every source change, and report
@@ -268,6 +276,7 @@ async function bundle(argv: readonly string[]): Promise<number> {
     target: "es2022",
     jsx: "automatic" as const,
     external: [...UPLINK_BUNDLE_EXTERNALS],
+    alias: sdkMathsAlias(clientDir),
     logLevel: "warning" as const,
   };
   /*
@@ -290,7 +299,18 @@ async function bundle(argv: readonly string[]): Promise<number> {
     },
   };
 
-  const emit = async (bytes: Uint8Array): Promise<string> => {
+  const pilots = readPilotEntries(clientDir);
+
+  const emit = async (built: Uint8Array): Promise<string> => {
+    const prefix = await buildPilotSources(
+      build,
+      clientDir,
+      pilots,
+      options.alias,
+    );
+    const bytes = prefix
+      ? Buffer.concat([Buffer.from(prefix, "utf8"), Buffer.from(built)])
+      : built;
     const integrity = `sha256-${createHash("sha256").update(bytes).digest("hex")}`;
 
     /*

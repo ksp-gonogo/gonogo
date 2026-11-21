@@ -1,0 +1,15 @@
+{
+  "constants:packages/prediction/src/balance.ts#p0": "Sea-level pressure in the lift probe, a second copy of KPA_PER_ATM in body.ts",
+  "constants:packages/prediction/src/body.ts#R-universal": "The gas constant behind air density and sound speed, which has no shared home in the sdk",
+  "constants:packages/prediction/src/body.ts#p0": "KPA_PER_ATM, the prediction's copy of sea-level pressure, which has no shared home in the sdk",
+  "maths:packages/core/src/planning/flightFixture.ts": "Circular speed written inline in the flight fixture, beside the sdk's circularSpeed",
+  "maths:packages/prediction/src/balance.ts": "Listed for the pressure literal in its lift probe",
+  "maths:packages/prediction/src/body.ts": "Listed for the pressure and gas constants it holds",
+  "maths:packages/prediction/src/orbit.ts": "timesToApsides works the apsis times out beside the sdk's Kepler code",
+  "maths:packages/prediction/src/pilot/planPilot.ts": "A Hohmann first guess and orbit periods written inline",
+  "maths:packages/prediction/src/pilot/wait.ts": "An orbit period written inline to size its search step",
+  "maths:packages/prediction/src/simulate.ts": "The closing orbit's period written inline",
+  "maths:packages/prediction/src/transfer.ts": "The craft's and the target's orbit periods written inline",
+  "topics:packages/core/src/planning/editorAdapter.ts": "Casts editor readings by name while adapting them to the prediction's input",
+  "topics:packages/core/src/planning/predictedFrames.ts": "Holds part resource rows as Record<string, unknown>; the frames themselves are checked by FramePayload"
+}

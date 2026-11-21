@@ -808,6 +808,55 @@ export interface CareerContractParameter
 	* `null` when the milestone has no altitude, never 0.
 	*/
 	targetAltitude?: Value<"m"> | null;
+	/**
+	* The game's own class name for this objective (`ReachAltitudeEnvelope`,
+	* `EnterOrbit`, `LandOnBody`, `ProgressTrackingParameter` and so on), which
+	* says what kind of thing it asks for. Useful for telling a flight objective
+	* from one about a crew, a part or a build. `null` when the capture carried
+	* none.
+	*/
+	parameterType?: string | null;
+	/**
+	* The body this objective is about, by name, for the types that name one
+	* (reaching, entering the sphere of influence of, orbiting, landing on or
+	* planting a flag on a body). `null` for an objective that names none.
+	*/
+	targetBody?: string | null;
+	/**
+	* The vessel situation this objective asks for, by the game's own name for it
+	* (`LANDED`, `SPLASHED`, `PRELAUNCH`, `FLYING`, `SUB_ORBITAL`, `ORBITING`,
+	* `ESCAPING`, `DOCKED`). `null` when it asks for none.
+	*/
+	situation?: string | null;
+	/**
+	* What a destination objective asks the vessel to do at
+	* `CareerContractParameter.targetBody`, by the flight log's own name for it
+	* (`Flyby`, `Orbit`, `Land`, `Escape` and so on). `null` for any other
+	* objective.
+	*/
+	reach?: string | null;
+	/**
+	* The lowest altitude above sea level this objective accepts, from the
+	* objective's own limits. `null` when it sets no lower altitude limit, never
+	* 0.
+	*/
+	requiredMinAltitude?: Value<"m"> | null;
+	/**
+	* The highest altitude above sea level this objective accepts. `null` when it
+	* sets no upper altitude limit.
+	*/
+	requiredMaxAltitude?: Value<"m"> | null;
+	/**
+	* The lowest speed this objective accepts, the game's speed over the surface
+	* or through the orbit as the objective measures it. `null` when it sets no
+	* lower speed limit.
+	*/
+	requiredMinSpeed?: Value<"m/s"> | null;
+	/**
+	* The highest speed this objective accepts. `null` when it sets no upper speed
+	* limit.
+	*/
+	requiredMaxSpeed?: Value<"m/s"> | null;
 }
 /**
 * Strategies sub-group of `CareerStatus`. Both lists are always present
@@ -2933,6 +2982,57 @@ export interface CommsDegrade
 	level?: Value<"ratio"> | null;
 }
 /**
+* How far the craft in the editor would reach one node of the network: a
+* ground station, as the comms model in use limits a link between the two by
+* range.
+*
+* @category Comms
+*/
+export interface CommsEditorLinkNode
+{
+	/** The node's join key, the `CommsGroundStation.id` of the station it is. */
+	id: string;
+	/** The node's name as the player reads it in game. */
+	name: string;
+	/**
+	* The greatest separation, in metres, at which the craft and the node carry a
+	* link. `0` means nothing reaches, for a craft with no antenna say. `null`
+	* means the model states no range limit for the pair, and a consumer predicts
+	* from line of sight alone.
+	*/
+	reachMeters?: Value<"m"> | null;
+}
+/**
+* The `comms.editorLinks` payload: how far the craft open in the vehicle
+* editor would reach each ground station, from its antennas and the comms
+* model in use. Absent while no editor is open or no comms model is in use.
+* Useful for predicting when the craft on the pad can and cannot be reached
+* once it flies.
+*
+* Every antenna is taken as extended: a deployable antenna starts retracted in
+* flight, and the figures here are those once it is out.
+*
+* Held at the home command, like the craft it describes, so each command
+* centre reads it after its own delay home.
+*
+* @category Comms
+*/
+export interface CommsEditorLinks
+{
+	/**
+	* The speed signals travel at under the game's delay setting, in metres per
+	* second: the speed of light scaled by the setting. `null` when signal delay
+	* is switched off. One-way delay over a distance is that distance divided by
+	* this.
+	*/
+	signalSpeed?: Value<"m/s"> | null;
+	/**
+	* The craft's reach to every ground station, in a stable order. Empty when the
+	* model reads none, never null.
+	*/
+	nodes: CommsEditorLinkNode[];
+}
+/**
 * One ground station of the comms network: where it stands on its body, under
 * the name the route and the network use for it.
 *
@@ -4213,6 +4313,12 @@ export interface EditorPartPhysics
 	crossfeed: boolean;
 	/** The part's `angularDrag`. */
 	angularDrag: Value<"1">;
+	/**
+	* The speed the part can hit the ground at without being destroyed, the game's
+	* `Part.crashTolerance`. A part that meets the ground faster than this is
+	* lost. `null` when the capture carried none, never 0.
+	*/
+	crashTolerance?: Value<"m/s"> | null;
 	/** The part's `bodyLiftMultiplier`. */
 	bodyLiftMultiplier: Value<"1">;
 	/**
@@ -4261,6 +4367,8 @@ export interface EditorPartPhysics
 	reactionWheel?: EditorReactionWheel | null;
 	/** The part's parachute, or `null` when it has none. */
 	parachute?: EditorParachute | null;
+	/** The part's wheel, or `null` when it has none. */
+	wheel?: EditorWheel | null;
 	/**
 	* What the part draws and makes in electric charge, one entry per module that
 	* does, at the rated figures of its config rather than what it does in the
@@ -4343,6 +4451,30 @@ export interface EditorEngine
 	thrustPosition: Vec3Of<"m">;
 	/** The way the thrust pushes the craft, as a unit vector in the part's frame. */
 	thrustDirection: Vec3Of<"1">;
+	/**
+	* How an air-breathing engine's fuel flow scales with the air's density, as
+	* the game's curve: the keys' `Time` is the density as a fraction of sea-level
+	* air at Kerbin. Empty for an engine whose flow does not follow the air.
+	*/
+	atmCurve: EditorCurveKey[];
+	/**
+	* How an air-breathing engine's fuel flow scales with the craft's speed, as
+	* the game's curve: the keys' `Time` is the Mach number. Empty for an engine
+	* whose flow does not follow speed.
+	*/
+	velCurve: EditorCurveKey[];
+	/**
+	* How fast the engine's thrust follows a rising throttle, as the game's
+	* `engineAccelerationSpeed` (the fraction of full throttle per second). `null`
+	* for an engine that answers the throttle at once.
+	*/
+	accelerationSpeed?: Value<"1"> | null;
+	/**
+	* How fast the engine's thrust follows a falling throttle, the counterpart of
+	* `EditorEngine.accelerationSpeed`. `null` for an engine that answers the
+	* throttle at once.
+	*/
+	decelerationSpeed?: Value<"1"> | null;
 }
 /**
 * One propellant an engine burns.
@@ -4397,6 +4529,35 @@ export interface EditorLiftingSurface
 	* fixed surface.
 	*/
 	ctrlSurfaceRange?: Value<"°"> | null;
+	/**
+	* The share of a control surface's lift that turns with its deflection, 0 to 1
+	* (`ctrlSurfaceArea`). `null` for a fixed surface.
+	*/
+	ctrlSurfaceArea?: Value<"ratio"> | null;
+	/**
+	* Whether a control surface ignores pitch commands. `null` for a fixed
+	* surface.
+	*/
+	ignorePitch?: boolean | null;
+}
+/**
+* A part's wheel: where it meets the ground and what it can brake with.
+*
+* @category Editor
+*/
+export interface EditorWheel
+{
+	/** The wheel's radius (metres). */
+	radius: Value<"m">;
+	/** The wheel's centre, in the part's frame (metres). */
+	centre: Vec3Of<"m">;
+	/** The brake torque at full brakes, or `null` for a wheel with no brake (kN·m). */
+	brakeTorque?: Value<"kN"> | null;
+	/**
+	* Whether the wheel is down in the editor. A retractable wheel that is up
+	* carries no weight.
+	*/
+	deployed: boolean;
 }
 /**
 * A part's reaction wheel and the torque it gives about each axis.
@@ -4546,6 +4707,11 @@ export interface EditorLaunch
 	bodyName: string;
 	/** The body's air, or `null` for a body with none. */
 	atmosphere?: EditorAtmosphere | null;
+	/**
+	* The compass heading a craft placed at the site points along, clockwise from
+	* north (degrees). For a runway, the direction of take-off.
+	*/
+	heading: Value<"°">;
 }
 /**
 * The air over a launch site, in `EditorLaunch.atmosphere`.
@@ -8315,6 +8481,12 @@ export interface StateSeed
 	centreBodyIndex?: number | null;
 	/** The most points to return for this path. Zero takes the request's. */
 	maxPoints: Value<"count">;
+	/**
+	* The engines' force over the path, one window after another, each held
+	* constant from its own start. Null, or empty, is a coast. The path ends where
+	* `StateSeed.toUt` says, which for a burn is where its last window ends.
+	*/
+	burn?: ThrustWindow[] | null;
 	/** Position along the frame's X axis, metres from the body. */
 	x: Value<"m">;
 	/** Position along the frame's Y axis, metres from the body. */
@@ -8339,6 +8511,29 @@ export interface StatePathsReply
 {
 	/** The paths, one for each seed, in the order asked. */
 	paths: PropagatedPath[];
+}
+/**
+* One window of a burn in a `StateSeed`: from its start, the engines' force on
+* the craft, held constant, in the same non-rotating Z-up frame as the seed's
+* state, with the craft's mass at the window's start and the mass it loses
+* each second.
+*
+* @category Command arguments
+*/
+export interface ThrustWindow
+{
+	/** The instant the window starts. */
+	ut: Value<"ut">;
+	/** The force along the frame's X axis. */
+	forceX: Value<"kN">;
+	/** The force along the frame's Y axis. */
+	forceY: Value<"kN">;
+	/** The force along the frame's Z (up) axis. */
+	forceZ: Value<"kN">;
+	/** The craft's mass at the window's start. */
+	mass: Value<"t">;
+	/** The mass the craft loses each second through the window. */
+	massFlow: Value<"kg/s">;
 }
 /**
 * The payload for the `recovery.lastSummary` channel: the most recent vessel

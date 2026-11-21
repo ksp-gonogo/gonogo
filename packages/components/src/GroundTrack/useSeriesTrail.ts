@@ -15,6 +15,35 @@ function num(v: unknown): number | undefined {
 }
 
 /**
+ * A reader of the body the craft orbits at a moment, from the orbit samples in
+ * time order. Asked for moments in ascending order it makes one pass through
+ * the samples between all the questions; a moment earlier than the one before
+ * starts the pass again.
+ */
+export function orbitBodyReader(
+  orbits: readonly {
+    validAt: number;
+    payload?: Record<string, unknown> | null;
+  }[],
+): (ut: number) => number | undefined {
+  let cursor = 0;
+  let body: number | undefined;
+  let last = Number.NEGATIVE_INFINITY;
+  return (ut) => {
+    if (ut < last) {
+      cursor = 0;
+      body = undefined;
+    }
+    last = ut;
+    while (cursor < orbits.length && orbits[cursor].validAt <= ut) {
+      body = num(orbits[cursor].payload?.referenceBodyIndex) ?? body;
+      cursor++;
+    }
+    return body;
+  };
+}
+
+/**
  * The trail as a range read from the store, for a craft whose whole path the
  * dashboard's mode holds at once: a recorded flight, a predicted one. Each
  * point says whether it lies after the moment on screen. `undefined` for the
@@ -66,15 +95,8 @@ export function useSeriesTrail():
         -Infinity,
         Infinity,
       ) ?? [];
-    const bodyAt = (ut: number): number | undefined => {
-      let body: number | undefined;
-      for (const orbit of orbits) {
-        if (orbit.validAt > ut) break;
-        body = num(orbit.payload?.referenceBodyIndex) ?? body;
-      }
-      return body;
-    };
-    const here = bodyAt(atUt + 1);
+    const here = orbitBodyReader(orbits)(atUt + 1);
+    const bodyAt = orbitBodyReader(orbits);
     return (range ?? []).flatMap((point): TrajectoryPoint[] => {
       if (bodyAt(point.validAt) !== here) return [];
       const payload = point.payload ?? {};

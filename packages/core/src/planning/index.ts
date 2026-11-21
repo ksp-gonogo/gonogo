@@ -1,9 +1,48 @@
-export type { CoastAnswer, CoastAsk, PathSource } from "./coastPaths";
+export type {
+  Balance,
+  ConditionRun,
+  PredictionRun,
+} from "@ksp-gonogo/prediction";
+export {
+  CORE_STEPS,
+  defaultQuantity,
+  evaluateCondition,
+  FIXED_DV_BURN,
+  type LandingSolution,
+  type LandingSolutionState,
+  numberInput,
+  ORBIT_MOMENTS,
+  quantityInput,
+  type StepVocabulary,
+  type SuicideBurnInputs,
+  solveSuicideBurn,
+  stringInput,
+} from "@ksp-gonogo/prediction";
+export {
+  type CoastAnswer,
+  type CoastAsk,
+  ONE_BODY_BURNS,
+  type PathSource,
+  unsettledBurnsLabel,
+} from "./coastPaths";
+export type {
+  ContactSpan,
+  ContactState,
+  PlanningContacts,
+} from "./commsContacts";
+export {
+  type BandPoints,
+  type ChartPoints,
+  type ContactSeries,
+  contactSeries,
+  outOfContactBetween,
+} from "./commsContacts";
 export {
   massDisagreement,
   type NoPrediction,
   predictionInput,
 } from "./editorAdapter";
+export type { NoFlightPrediction } from "./flightAdapter";
 export { type FlightWire, flightWire } from "./flightFixture";
 export type {
   ChuteEvents,
@@ -16,7 +55,13 @@ export type {
 export {
   type ControlLoss,
   controlLoss,
+  type PilotConflict,
+  type PilotRunning,
   type PlanningRun,
+  type PlanningTargetNames,
+  pilotConflicts,
+  pilotFacts,
+  planningContactsNow,
   resetPlanningRun,
   setPathSource,
   setPlanningCentre,
@@ -25,15 +70,26 @@ export {
   setPredictionClient,
   setTerrainSource,
   type TerrainSource,
+  usePlanningBalance,
   usePlanningCentre,
+  usePlanningContacts,
   usePlanningControlLoss,
   usePlanningFeasibility,
   usePlanningFrom,
   usePlanningGaps,
   usePlanningLanding,
   usePlanningModelGaps,
+  usePlanningPilotFacts,
   usePlanningRun,
+  usePlanningStartUt,
+  usePlanningTakeoff,
+  usePlanningTargetNames,
 } from "./planningRun";
+export {
+  type Band,
+  type PlanningTakeoff,
+  summariseTakeoff,
+} from "./planningTakeoff";
 export { PLANNING_TOPICS, planningFrames } from "./predictedFrames";
 export {
   closePrediction,

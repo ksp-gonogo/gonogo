@@ -17,3 +17,12 @@ export const TileRegion = styled.div`
   z-index: var(--z-fab);
   pointer-events: none;
 `;
+
+/**
+ * The dashboard's room beside a docked pane: the screen's header runs the full
+ * width above the pane, and only what follows it keeps clear of the pane's
+ * edge `ModePane` publishes.
+ */
+export const ClearOfPane = styled.div`
+  padding-left: var(--mode-side-width, 0px);
+`;

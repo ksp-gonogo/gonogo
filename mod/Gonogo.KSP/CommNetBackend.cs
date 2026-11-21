@@ -23,7 +23,7 @@ namespace Gonogo.KSP
     /// (<see cref="CommsCoreUplink"/>). It is a stateless view over
     /// <see cref="ActiveVesselScope.Current"/>, not a cached snapshot.</para>
     /// </summary>
-    public sealed class CommNetBackend : CommsBackendBase, ICommsPathStrength, ICommsGroundStations
+    public sealed class CommNetBackend : CommsBackendBase, ICommsPathStrength, ICommsGroundStations, ICommsEditorLinks
     {
         public const string Id = "commnet";
 
@@ -57,6 +57,50 @@ namespace Gonogo.KSP
                 });
             }
             return stations;
+        }
+
+        /// <summary>
+        /// How far a craft built from <paramref name="antennas"/> would reach each
+        /// stock home node: its antennas summed as the game sums a vessel's
+        /// (<see cref="CommNetAntennaPower"/>), then the game's own range model
+        /// asked for the pair through <see cref="CommNetReach"/>, exactly as
+        /// <see cref="ReachModel"/> does for a live pair. Null before the range
+        /// model has stood up (main menu).
+        /// </summary>
+        public CommsEditorLinks? EditorLinks(IReadOnlyList<EditorAntenna> antennas, bool hasRelayEnabler)
+        {
+            var rangeModel = CommNetScenario.RangeModel;
+            var parameters = HighLogic.CurrentGame?.Parameters?.CustomParams<CommNetParams>();
+            if (rangeModel == null || parameters == null)
+            {
+                return null;
+            }
+
+            var sum = CommNetAntennaPower.Combine(antennas, hasRelayEnabler, parameters.rangeModifier);
+            var nodes = new List<CommsEditorLinkNode>();
+            foreach (var centre in _homes.Enumerate())
+            {
+                var node = (centre as KspCommandCentre)?.Node;
+                var reach = node == null
+                    ? CommsReachModels.Unknown
+                    : CommNetReach.ModelFor(
+                        null,
+                        node.GetType(),
+                        sum.Relay,
+                        sum.Transmit,
+                        node.antennaRelay?.power ?? 0.0,
+                        node.antennaTransmit?.power ?? 0.0,
+                        node.distanceOffset,
+                        rangeModel.GetMaximumRange);
+                nodes.Add(new CommsEditorLinkNode
+                {
+                    Id = node != null ? NodeId(node) : centre.DisplayName,
+                    Name = centre.DisplayName,
+                    ReachMeters = reach.MaxRangeMeters,
+                });
+            }
+
+            return new CommsEditorLinks { Nodes = nodes };
         }
 
         public override string ProviderId => Id;

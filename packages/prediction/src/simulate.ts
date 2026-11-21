@@ -8,6 +8,8 @@ import {
   sphereAt,
   timeToPeriapsis,
 } from "./conic";
+import { deepCopy, reachable } from "./copy";
+import { type RollGeometry, rollGeometry } from "./ground";
 import { LiveCraft } from "./liveCraft";
 import {
   add,
@@ -36,35 +38,58 @@ import {
 } from "./math";
 import { ModelRun, type ModelStep } from "./models";
 import { orbitOf } from "./orbit";
+import { amount, text } from "./pilot/inputs";
 import type {
   AeroModel,
   HandSlack,
   Pilot,
   PilotAttitude,
   PilotCommand,
+  PilotLink,
+  PilotNode,
   PilotState,
+  PilotTarget,
+  PilotTargetOrbit,
 } from "./providers";
 import { holdAttitude, newHold } from "./steering";
 import { closestOnCoast, coastFor, stateOnCoast } from "./suppliedCoast";
+import { touchdownLimit } from "./touchdown";
 import type {
   Arrival,
+  BurnSeed,
+  BurnWindow,
   CoastSeed,
+  ParachuteMark,
   PilotEvent,
   PredictedSample,
   PredictedStageDv,
   PredictionBody,
   PredictionInput,
   PredictionRun,
+  PredictionVessel,
   RunConditions,
   RunOutcome,
   StageMark,
+  SuppliedBurn,
   SuppliedCoast,
+  SystemBody,
+  Takeoff,
+  TakeoffPoint,
   TrackPoint,
 } from "./types";
+
+/** The air pressure above which a crew can breathe it, in kPa. */
+const BREATHABLE_KPA = 25;
 
 export interface SimulateOptions {
   aero: AeroModel;
   pilot: Pilot;
+  /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
+  pilotSettings?: unknown;
+  /** The way to the page for a pilot whose registration has a relay. */
+  link?: PilotLink;
+  /** The kinds of the plan's steps that a wait-end rule ends, each of which may hold the craft for as long as a coast may go. */
+  waitKinds?: ReadonlySet<string>;
   /** What the run flies at in place of the model's own figures. A multiple left out is 1. */
   conditions?: Partial<RunConditions>;
   /** The pilot's slack at the controls, handed to a pilot that flies by hand. */
@@ -91,10 +116,14 @@ export interface SimulateOptions {
   attitude?: "dynamic" | "commanded";
   /** The run's draw of the ullage error source, from 0 to 1. Absent is the main run, which takes the middle at every light. */
   ullage?: number;
+  /** The burns a provider flew for this run, by their place in it. */
+  burnPaths?: readonly SuppliedBurn[];
 }
 
 /** The most seconds a run from flight goes on past its last burn: 72 hours. */
 export const FLIGHT_COAST_LIMIT = 72 * 3_600;
+/** Seconds of a burn in vacuum gathered into one window for a provider to fly. */
+const BURN_WINDOW = 2;
 /** Seconds between the points of a run's track. */
 const TRACK_INTERVAL = 1;
 /** Seconds between two steps of the models' coast past the end of a flight. */
@@ -112,6 +141,26 @@ const LONGEST_COAST = 60;
  * drawn smoothly.
  */
 const COAST_SAMPLE_LIMIT = 60;
+
+/** The share of a wheel's load that resists the craft's roll, before a run draws its own. */
+const ROLLING_RESISTANCE = 0.015;
+/** Degrees of nose-up turn on the ground that count as rotating. */
+const ROTATED = 1;
+/** Seconds a craft rolls at its lift-off speed without its nose coming up before it is called unable to rotate. */
+const NOT_ROTATING = 3;
+/** Seconds after lift-off for which the pilot eases the nose up to its pitch by hand, in place of the attitude hold. */
+const EASING = 6;
+/** Degrees of nose-up still wanted at which a pilot on the ground has the control fully back. */
+const PULL_RANGE = 4;
+/** Radians a second of nose-up turn at which a pilot on the ground has eased the control off entirely. */
+const PULL_DAMPING = 0.15;
+/** The nose-up angle the speed a wing lifts the craft's weight at is worked out for, in degrees at most. */
+const LIFT_OFF_PITCH = 10;
+/** The speed, in m/s, the lift of the wings is read at to scale it to the lift-off speed. */
+const LIFT_PROBE = 50;
+
+/** Seconds between two points of a take-off's speed and height profile. */
+const PROFILE_INTERVAL = 0.25;
 
 /** Dynamic pressure, in kPa, above which the air is taken to press on the craft for judging whether it holds its path. */
 const PRESSING = 5;
@@ -151,19 +200,64 @@ function rotationBetween(from: Vec3, to: Vec3): Quat {
 
 const quadratic = (m: Mat3, v: Vec3) => dot(v, mulMatVec(m, v));
 
-/**
- * Flies the craft once, from the pad or from `input.start` where it is
- * already flying: a rigid body over a turning, round body,
- * under gravity, its engines, the aero model and the pilot. It stops when the
- * craft comes down to a body's datum, settles into an orbit clear of the air
- * with the pilot done, or `maxTime` passes.
- *
- * With the input's system of bodies, a long coast the pilot asks for is
- * carried along its conic, and the craft passes from one sphere of influence
- * to the next as patched conics do: into a body that orbits the one it is
- * about, and out to the parent of the one it leaves. Only the body the run
- * starts about has air.
- */
+/* The picked target about `to` at run time `t`: a body by its name, and otherwise a craft of `vessels` on its orbit, on rails. */
+function placeOf(
+  system: SolarSystem,
+  picked: string,
+  vessels: readonly PredictionVessel[],
+  to: string,
+  t: number,
+):
+  | { state: State; kind: PilotTarget["kind"]; orbit?: PilotTargetOrbit }
+  | undefined {
+  const body = system.body(picked);
+  if (body) {
+    const parent = body.parent ? system.body(body.parent) : undefined;
+    const orbit = body.orbit && parent && closedOrbit(body.orbit, parent);
+    return {
+      state: system.transform({ pos: ZERO, vel: ZERO }, picked, to, t),
+      kind: "body",
+      ...(orbit ? { orbit } : {}),
+    };
+  }
+  const vessel = vessels.find((v) => v.name === picked);
+  const about = vessel && system.body(vessel.about);
+  const there = vessel && system.craftAbout(vessel.orbit, vessel.about, t);
+  if (!vessel || !about || !there) return undefined;
+  const orbit = closedOrbit(vessel.orbit, about);
+  return {
+    state: system.transform(there, vessel.about, to, t),
+    kind: "vessel",
+    ...(orbit ? { orbit } : {}),
+  };
+}
+
+/* The frame a node's Δv is given in, on an orbit at `s`: prograde, normal and radial out. */
+function nodeFrame(s: State): { prograde: Vec3; normal: Vec3; radial: Vec3 } {
+  const prograde = normalize(s.vel);
+  const normal = normalize(cross(s.pos, s.vel));
+  return { prograde, normal, radial: normalize(cross(prograde, normal)) };
+}
+
+/* An orbit as the game lists it, with its heights above `about` and its period; `undefined` for one that does not close. */
+function closedOrbit(
+  o: NonNullable<SystemBody["orbit"]>,
+  about: SystemBody,
+): PilotTargetOrbit | undefined {
+  if (o.ecc >= 1 || o.sma <= 0) return undefined;
+  return {
+    body: about.name,
+    sma: o.sma,
+    ecc: o.ecc,
+    inc: o.inc,
+    lan: o.lan,
+    argPe: o.argPe,
+    apoapsis: o.sma * (1 + o.ecc) - about.radius,
+    periapsis: o.sma * (1 - o.ecc) - about.radius,
+    period: 2 * Math.PI * Math.sqrt(o.sma ** 3 / about.mu),
+  };
+}
+
 export async function simulate(
   input: PredictionInput,
   options: SimulateOptions,
@@ -176,6 +270,7 @@ export async function simulate(
   const thrustScale = options.conditions?.thrust ?? 1;
   const flowScale = thrustScale / (options.conditions?.isp ?? 1);
   const temperatureScale = options.conditions?.temperature ?? 1;
+  const rollingScale = options.conditions?.rolling ?? 1;
   const full = options.record !== "track";
   const dynamic = (options.attitude ?? "dynamic") === "dynamic";
   const homeSpin = (2 * Math.PI) / home.rotationPeriod;
@@ -199,14 +294,21 @@ export async function simulate(
     spin = [0, 0, spinRate];
   };
 
+  let error: string | undefined;
   const flying = input.start;
   /* The one ground height is the landing place's, so it is the launch body's alone, and a craft climbing past it from a lower pad has not met it. */
   const floor = () => (body === home ? (options.ground ?? 0) : 0);
 
-  const live = new LiveCraft(craft);
+  let live = new LiveCraft(craft);
   if (flying) live.resumeAt(flying.stage);
-  const run = options.pilot.begin(plan.steps, options.hand, !!flying);
-  const models = new ModelRun(
+  let run = options.pilot.begin(
+    plan.steps,
+    options.hand,
+    !!flying,
+    options.pilotSettings,
+    options.link,
+  );
+  let models = new ModelRun(
     input.models ?? [],
     craft.parts,
     options.ullage,
@@ -221,7 +323,7 @@ export async function simulate(
   const transferTime = plan.steps
     .filter((step) => step.kind === "transfer" && run.covers.has(step.id))
     .reduce((most, step) => {
-      const to = system?.body(String(step.inputs.to ?? ""));
+      const to = system?.body(text(step, "to") ?? "");
       const parent = to?.parent ? system?.body(to.parent) : undefined;
       if (!to?.orbit || !parent) return most;
       return Math.max(
@@ -230,26 +332,25 @@ export async function simulate(
       );
     }, 0);
   /* A run from flight lasts past its last burn by as long as the pilot coasts on after it. */
-  const lastBurn = plan.steps.reduce(
-    (latest, step) =>
-      step.kind === "burn" && typeof step.inputs.at === "number"
-        ? Math.max(latest, step.inputs.at)
-        : latest,
-    0,
-  );
+  const lastBurn = plan.steps.reduce((latest, step) => {
+    const at = step.kind === "burn" ? amount(step, "at", "s") : undefined;
+    return at === undefined ? latest : Math.max(latest, at);
+  }, 0);
   /* Each wait of the plan adds the time it holds the craft: its length, its game time, or as long as a coast may go for a condition. */
   const waited = plan.steps.reduce((sum, step) => {
-    const v = step.inputs;
-    if (step.kind === "wait-time" && typeof v.duration === "number")
-      return sum + v.duration;
-    if (step.kind === "wait-ut" && typeof v.ut === "number")
-      return Math.max(sum, v.ut - (input.system?.ut ?? 0));
+    const duration =
+      step.kind === "wait-time" ? amount(step, "duration", "s") : undefined;
+    if (duration !== undefined) return sum + duration;
+    const ut = step.kind === "wait-ut" ? amount(step, "ut", "ut") : undefined;
+    if (ut !== undefined) return Math.max(sum, ut - (input.system?.ut ?? 0));
     return step.kind.startsWith("wait-") ? sum + FLIGHT_COAST_LIMIT : sum;
   }, 0);
+  const ruled = plan.steps.filter((s) => options.waitKinds?.has(s.kind)).length;
   const maxTime =
     options.maxTime ??
     3_600 +
       transferTime +
+      ruled * FLIGHT_COAST_LIMIT +
       (flying ? lastBurn + waited + FLIGHT_COAST_LIMIT : 0);
   let config = options.aero.configure(live.aeroParts());
   let shape = live.shapeVersion;
@@ -257,8 +358,27 @@ export async function simulate(
   const root = craft.parts.find((p) => p.id === craft.rootPartId);
   const rootRotation: Quat = root?.rotation ?? [0, 0, 0, 1];
   const forward = rotate(rootRotation, [0, 1, 0]);
-  const axisA = perpendicular(forward);
+  const runway = flying ? undefined : launch.runway;
+  const geometry: RollGeometry | string | undefined = runway
+    ? rollGeometry(
+        craft.parts,
+        live.massProperties().centreOfMass,
+        forward,
+        rotate(rootRotation, [0, 0, -1]),
+      )
+    : undefined;
+  const roll = typeof geometry === "object" ? geometry : undefined;
+  if (typeof geometry === "string")
+    error =
+      "the craft has no wheels to roll on, fore and aft of its centre of mass";
+  const axisA = roll ? roll.lateral : perpendicular(forward);
   const axisB = cross(forward, axisA);
+  const elevators = craft.parts.some(
+    (p) =>
+      (p.liftingSurface?.controlArea ?? 0) > 0 &&
+      (p.liftingSurface?.controlRange ?? 0) > 0 &&
+      !p.liftingSurface?.ignorePitch,
+  );
 
   const frameAt = (p: Vec3) => {
     const up = normalize(p);
@@ -304,7 +424,127 @@ export async function simulate(
     : padAttitude(pos);
   let rate: Vec3 = ZERO;
   let t = 0;
-  let onPad = !flying;
+  let onPad = !flying && !roll;
+
+  /*
+   * What the craft survives touching down at, from the attitude it arrives in.
+   * A flying craft's own attitude is not read, so its roll is a guess and no
+   * limit is given for it.
+   */
+  const limitAt = (turn: Quat, at: Vec3): { touchdownLimit?: number } => {
+    if (flying) return {};
+    const limit = touchdownLimit(
+      live.aeroParts().map((a) => a.part),
+      turn,
+      normalize(at),
+    );
+    return limit === undefined ? {} : { touchdownLimit: limit };
+  };
+
+  /*
+   * A craft on a runway rolls on its wheels until its lift carries its
+   * weight. Its place is the point its main wheels meet the ground, a
+   * distance along the runway's great circle, and its one turn is nose-up
+   * about those wheels.
+   */
+  let rolling = !!roll;
+  let along = 0;
+  let groundSpeed = 0;
+  let pitchUp = 0;
+  let pitchRate = 0;
+  let pivot: Vec3 = pos;
+  let ahead: Vec3 = ZERO;
+  let rollUp: Vec3 = ZERO;
+  const rollRadius = roll
+    ? length(pos) -
+      (dot(live.massProperties().centreOfMass, roll.up) - roll.ground)
+    : 0;
+  const rollStart = frameAt(pos);
+  const course = runway ? runway.heading * DEG : 0;
+  const rollAhead: Vec3 = normalize(
+    add(
+      scale(rollStart.north, Math.cos(course)),
+      scale(rollStart.east, Math.sin(course)),
+    ),
+  );
+  const rollFrom = normalize(pos);
+  const craftFrame = roll
+    ? quatFromAxes(roll.lateral, roll.up, cross(roll.lateral, roll.up))
+    : ([0, 0, 0, 1] as Quat);
+  /* Puts the craft where the roll state says it is at run time `time`. */
+  const placeRoll = (time: number) => {
+    if (!roll) return;
+    const turn = spinRate * time;
+    const spun = (v: Vec3): Vec3 => [
+      v[0] * Math.cos(turn) - v[1] * Math.sin(turn),
+      v[0] * Math.sin(turn) + v[1] * Math.cos(turn),
+      v[2],
+    ];
+    const angle = along / rollRadius;
+    const there = add(
+      scale(rollFrom, Math.cos(angle)),
+      scale(rollAhead, Math.sin(angle)),
+    );
+    pivot = scale(spun(there), rollRadius);
+    ahead = spun(
+      add(scale(rollFrom, -Math.sin(angle)), scale(rollAhead, Math.cos(angle))),
+    );
+    rollUp = normalize(pivot);
+    const right = normalize(cross(ahead, rollUp));
+    const base = multiply(
+      quatFromAxes(right, rollUp, cross(right, rollUp)),
+      conjugate(craftFrame),
+    );
+    attitude = integrateBodyRate(base, scale(roll.lateral, pitchUp), 1);
+    const centre = live.massProperties().centreOfMass;
+    const offset = add(
+      scale(roll.level, dot(centre, roll.level) - roll.mainAlong),
+      scale(roll.up, dot(centre, roll.up) - roll.ground),
+    );
+    pos = add(pivot, rotate(attitude, offset));
+    rate = scale(roll.lateral, pitchRate);
+    vel = add(
+      add(cross(spin, pos), scale(ahead, groundSpeed)),
+      cross(rotate(attitude, rate), sub(pos, pivot)),
+    );
+  };
+  placeRoll(0);
+  const groundEvents: PilotEvent[] = [];
+  let maxPitchUp = 0;
+  let tailStruck = false;
+  /* Seconds the craft has rolled at or above the speed its wings lift its weight at. */
+  let fastFor = 0;
+  /* Metres the craft has covered along the runway's line, on the ground and after lift-off, and the points of its speed and height against it. */
+  let travelled = 0;
+  let nextProfile = 0;
+  const profile: TakeoffPoint[] = [];
+  let liftedAt: number | undefined;
+  let liftedSpeed: number | undefined;
+  let liftOffSpeed: number | undefined;
+  /* The speed at which the wings lift the craft's weight at the pitch the roll allows, read from the lift at a probe speed since lift grows with its square. */
+  if (roll) {
+    const mass = live.massProperties();
+    const pitch = Math.min(LIFT_OFF_PITCH * DEG, roll.tailStrike * 0.9);
+    const tipped = integrateBodyRate(
+      [0, 0, 0, 1],
+      scale(roll.lateral, pitch),
+      1,
+    );
+    const air = airAt(body, launch.altitude);
+    const loads = config.loads({
+      velocity: rotate(conjugate(tipped), scale(roll.level, LIFT_PROBE)),
+      angularVelocity: ZERO,
+      centreOfMass: mass.centreOfMass,
+      density: air.density,
+      pressure: air.pressure,
+      mach: air.soundSpeed > 0 ? LIFT_PROBE / air.soundSpeed : 0,
+      partMass: mass.partMass,
+    });
+    const lift = loads ? dot(rotate(tipped, loads.force), roll.up) : 0;
+    const weight = mass.mass * (localGravity(body.mu, length(pos)) ?? 0);
+    if (lift > 0 && weight > 0)
+      liftOffSpeed = LIFT_PROBE * Math.sqrt(weight / lift);
+  }
   let command: PilotCommand = { throttle: 0 };
   let nextAsk = 0;
   let nextSample = 0;
@@ -317,13 +557,40 @@ export async function simulate(
   /* Where each coast in vacuum began, and the one under way with the supplied path it rides, if one was given for it. */
   const coastSeeds: CoastSeed[] = [];
   let coast: { seed: CoastSeed; path?: SuppliedCoast } | undefined;
+  /* Each burn in vacuum, with the window being gathered and the supplied path it rides, if one was given for it. */
+  const burnSeeds: BurnSeed[] = [];
+  let burnFlown:
+    | {
+        seed: BurnSeed & { windows: BurnWindow[] };
+        path?: SuppliedCoast;
+        window?: { t: number; impulse: Vec3; span: number; mass: number };
+      }
+    | undefined;
+  /* The craft's mass at the start of the last step flown. */
+  let massNow = 0;
+  const closeWindow = () => {
+    const w = burnFlown?.window;
+    if (!burnFlown || !w || w.span <= 0) return;
+    burnFlown.seed.windows.push({
+      t: w.t,
+      force: scale(w.impulse, 1 / w.span),
+      mass: w.mass,
+      massFlow: Math.max(0, (w.mass - massNow) / w.span),
+    });
+    burnFlown.window = undefined;
+  };
+  const endBurn = () => {
+    closeWindow();
+    burnFlown = undefined;
+  };
   /* The run time of the periapsis the craft is falling to on arriving at a body, until it passes it. */
   let periapsisDue: number | undefined;
-  const hold = newHold();
+  let hold = newHold();
   let control: Vec3 = ZERO;
 
   const samples: PredictedSample[] = [];
   const stages: StageMark[] = [];
+  const parachutes: ParachuteMark[] = [];
   let apex = {
     t: 0,
     altitude: flying ? length(pos) - body.radius : launch.altitude,
@@ -331,7 +598,6 @@ export async function simulate(
   let departedAt: number | undefined;
   let maxAngleOfAttack = 0;
   let outcome: RunOutcome | undefined;
-  let error: string | undefined;
   let dvCache: { key: string; rows: PredictedStageDv[] } | undefined;
 
   const direction = (
@@ -359,7 +625,187 @@ export async function simulate(
     return scale(normalize(along), want.kind === "prograde" ? 1 : -1);
   };
 
-  while (t < maxTime) {
+  /*
+   * A pilot whose answers come from outside the app flies in windows: the
+   * prediction flies ahead on its provisional answers, then asks it how many
+   * of them stand, and goes back to the first that does not. `save` lists
+   * every piece of state the loop changes, so a run that goes back flies on
+   * exactly as it first did.
+   */
+  const inputs = reachable(input, options.aero, options.pilotSettings);
+  const shared = (o: object) => inputs.has(o) || o instanceof SolarSystem;
+  const save = () => ({
+    ...{ t, pos, vel, attitude, rate, onPad, command, control, apex, arrival },
+    ...{ nextAsk, nextSample, nextTrack, body, depth, spinRate, spin },
+    ...{ lastFelt, modelledTo, untilCondition, config, shape, periapsisDue },
+    ...{ departedAt, maxAngleOfAttack, outcome, error, dvCache },
+    ...{
+      rolling,
+      along,
+      groundSpeed,
+      pitchUp,
+      pitchRate,
+      pivot,
+      ahead,
+      rollUp,
+    },
+    ...{ maxPitchUp, tailStruck, fastFor, travelled, nextProfile },
+    ...{ liftedAt, liftedSpeed, liftOffSpeed, massNow },
+    effects: new Set(effects),
+    aims: new Map(aims),
+    thrusting,
+    lengths: [
+      track.length,
+      samples.length,
+      stages.length,
+      encounters.length,
+      groundEvents.length,
+      profile.length,
+      parachutes.length,
+    ],
+    /* Copied together so the burn under way stays the same object as its entry in the list of burns. */
+    state: deepCopy(
+      { live, models, hold, coast, burnFlown, coastSeeds, burnSeeds },
+      shared,
+    ),
+    run: run.snapshot ? run.snapshot() : deepCopy(run, shared),
+  });
+  const restore = (saved: ReturnType<typeof save>) => {
+    ({ t, pos, vel, attitude, rate, onPad, command, control, apex } = saved);
+    ({ arrival, nextAsk, nextSample, nextTrack, body, depth } = saved);
+    ({ spinRate, spin, lastFelt, modelledTo, untilCondition } = saved);
+    ({ config, shape, periapsisDue, departedAt, maxAngleOfAttack } = saved);
+    ({ outcome, error, dvCache, effects, run, thrusting } = saved);
+    aims.clear();
+    for (const [id, aim] of saved.aims) aims.set(id, aim);
+    ({ rolling, along, groundSpeed, pitchUp, pitchRate } = saved);
+    ({ pivot, ahead, rollUp, maxPitchUp, tailStruck } = saved);
+    ({ fastFor, travelled, nextProfile, liftedAt } = saved);
+    ({ liftedSpeed, liftOffSpeed, massNow } = saved);
+    ({ live, models, hold, coast, burnFlown } = saved.state);
+    coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
+    burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
+    const [tracked, sampled, staged, met, grounded, profiled, opened] =
+      saved.lengths;
+    parachutes.length = opened;
+    track.length = tracked;
+    samples.length = sampled;
+    stages.length = staged;
+    encounters.length = met;
+    groundEvents.length = grounded;
+    profile.length = profiled;
+  };
+  let window:
+    | { saved: ReturnType<typeof save>; until: number; asks: number }
+    | undefined;
+  /* Seconds the pilot's last answer may be flown ahead on, or 0 when it is to be asked each step. */
+  let flownAhead = 0;
+  /* Asks the pilot whether the window's answers stand, and goes back if they do not. True when the run went back. */
+  const rewound = async (): Promise<boolean> => {
+    const open = window;
+    window = undefined;
+    if (!open || !run.review) return false;
+    let held: number;
+    try {
+      ({ held } = await run.review());
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+      outcome = { kind: "flying", t };
+      return false;
+    }
+    if (held >= open.asks) return false;
+    restore(open.saved);
+    flownAhead = 0;
+    return true;
+  };
+
+  /* The target the plan picked last, of the steps reached, placed against the craft. */
+  const targetOf = (p: Vec3, v: Vec3): { target?: PilotTarget } => {
+    const picked = plan.steps
+      .filter((s) => s.kind === "target" && run.reached.has(s.id))
+      .at(-1)?.inputs.target;
+    if (typeof picked !== "string" || !system) return {};
+    const there = placeOf(system, picked, input.vessels ?? [], body.name, t);
+    if (!there) return {};
+    const position = sub(there.state.pos, p);
+    return {
+      target: {
+        name: picked,
+        kind: there.kind,
+        position,
+        velocity: sub(there.state.vel, v),
+        distance: length(position),
+        ...(there.orbit ? { orbit: there.orbit } : {}),
+      },
+    };
+  };
+
+  /*
+   * The plan's burns as manoeuvre nodes. A node is made once the plan
+   * reaches its step and the craft coasts on an orbit clear of the air: at
+   * once for flight's own nodes at the head of the plan, and after whatever a
+   * step before it does, such as a script's own burn. It aims for the
+   * velocity the craft would have at its time on that orbit, plus its Δv; made
+   * while an engine still burns, it would aim from an orbit the craft is about
+   * to leave. The aim then stays as planned: as in the game, a burn made
+   * anywhere, by any pilot, changes the Δv the node still asks for, not the
+   * orbit it aims for.
+   */
+  const burnSteps = plan.steps.filter(
+    (step) => step.kind === "burn" && amount(step, "at", "s") !== undefined,
+  );
+  const aims = new Map<string, { body: string; vel: Vec3 }>();
+  /* Whether the plan has reached the step: every step before it is reached. */
+  const planReaches = (id: string) => {
+    const at = plan.steps.findIndex((step) => step.id === id);
+    return plan.steps.slice(0, at).every((step) => run.reached.has(step.id));
+  };
+  /* Whether an engine burned over the last step. */
+  let thrusting = false;
+  const nodesOf = (
+    p: Vec3,
+    v: Vec3,
+    orbiting: boolean,
+  ): { nodes?: PilotNode[] } => {
+    const nodes = burnSteps.flatMap((step): PilotNode[] => {
+      if (run.reached.has(step.id)) return [];
+      const at = amount(step, "at", "s") ?? 0;
+      const there = coastOn({ pos: p, vel: v }, body.mu, at - t);
+      const frame = nodeFrame(there);
+      let aim = aims.get(step.id);
+      if (!aim && (!orbiting || thrusting || !planReaches(step.id))) return [];
+      if (!aim) {
+        const dv = add(
+          scale(frame.prograde, amount(step, "prograde", "m/s") ?? 0),
+          add(
+            scale(frame.normal, amount(step, "normal", "m/s") ?? 0),
+            scale(frame.radial, amount(step, "radial", "m/s") ?? 0),
+          ),
+        );
+        aim = { body: body.name, vel: add(there.vel, dv) };
+        aims.set(step.id, aim);
+      }
+      if (aim.body !== body.name) return [];
+      const burnVector = sub(aim.vel, there.vel);
+      return [
+        {
+          id: step.id,
+          at,
+          burnVector,
+          prograde: dot(burnVector, frame.prograde),
+          normal: dot(burnVector, frame.normal),
+          radial: dot(burnVector, frame.radial),
+        },
+      ];
+    });
+    nodes.sort((a, b) => a.at - b.at);
+    return nodes.length > 0 ? { nodes } : {};
+  };
+
+  while ((t < maxTime && typeof geometry !== "string") || (await rewound())) {
+    if (window && t >= window.until && (await rewound())) continue;
+    if (!window && flownAhead > 0)
+      window = { saved: save(), until: t + flownAhead, asks: 0 };
     const here = geo(pos, t);
     const { up, east, north } = frameAt(pos);
     const air = warmed(airAt(body, here.altitude), temperatureScale);
@@ -376,6 +822,15 @@ export async function simulate(
       (((Math.atan2(dot(nose, east), dot(nose, north)) / DEG) % 360) + 360) %
       360;
     const verticalSpeed = dot(vel, up);
+    if (roll && t >= nextProfile) {
+      nextProfile = t + PROFILE_INTERVAL;
+      profile.push({
+        t,
+        along: rolling ? along : travelled,
+        speed: airSpeed,
+        height: here.altitude - launch.altitude,
+      });
+    }
     const modelStep: ModelStep = {
       t,
       body: body.name,
@@ -384,8 +839,18 @@ export async function simulate(
       attitude,
       steering:
         Math.abs(control[0]) + Math.abs(control[1]) + Math.abs(control[2]),
+      ...(models.followsPlan
+        ? { planKind: plan.steps.find((s) => !run.reached.has(s.id))?.kind }
+        : {}),
       onPad,
+      landed: onPad,
+      zeroG: !onPad && !(depth > here.altitude),
+      breathable:
+        body.atmosphere?.hasOxygen === true && air.pressure > BREATHABLE_KPA,
       felt: lastFelt,
+      up,
+      bodyRadius: body.radius,
+      ...(air.temperature > 0 ? { airTemperature: air.temperature } : {}),
     };
     if (models.any) {
       models.advance(live, modelStep, t - modelledTo);
@@ -393,9 +858,10 @@ export async function simulate(
       effects = models.effects();
       untilCondition = models.untilNextCondition(live, modelStep);
     }
-    const available =
-      live.burns(1, pressureAtm).reduce((s, b) => s + b.thrust, 0) *
-      thrustScale;
+    const intake = { density: air.density, mach };
+    const atFull = live.burns(1, pressureAtm, intake);
+    const available = atFull.reduce((s, b) => s + b.thrust, 0) * thrustScale;
+    const fullFlow = atFull.reduce((s, b) => s + b.massFlow, 0) * flowScale;
 
     /* With no control the pilot has nothing to act with, so the last command stands. */
     const controlled = !effects.has("no-control");
@@ -403,8 +869,15 @@ export async function simulate(
       const state: PilotState = {
         t,
         body: body.name,
+        bodyMu: body.mu,
+        bodyRadius: body.radius,
+        atmosphereDepth: depth,
+        rotationPeriod: Number.isFinite(body.rotationPeriod)
+          ? body.rotationPeriod
+          : undefined,
         position: pos,
         velocity: vel,
+        surfaceVelocity: airVel,
         timeToPeriapsis:
           orbit.timeToPeriapsis ?? timeToPeriapsis({ pos, vel }, body.mu),
         altitude: here.altitude,
@@ -418,6 +891,12 @@ export async function simulate(
         longitude: here.longitude,
         mass: mass.mass,
         availableThrust: available,
+        ...(fullFlow > 0
+          ? {
+              exhaustVelocity: available / fullFlow,
+              burnoutMass: mass.mass - live.litPropellantMass(),
+            }
+          : {}),
         stage: live.stage,
         stageResources: live.stageResources(),
         enginesAhead: live.enginesAhead,
@@ -426,7 +905,15 @@ export async function simulate(
         dynamicPressure: q,
         heading: headingNow,
         pitch: pitchNow,
+        onGround: rolling,
+        liftOffSpeed,
         effects: [...effects],
+        ...targetOf(pos, vel),
+        ...nodesOf(
+          pos,
+          vel,
+          !onPad && here.altitude >= depth && orbit.periapsis > depth,
+        ),
         status: onPad
           ? "prelaunch"
           : here.altitude < depth
@@ -437,7 +924,15 @@ export async function simulate(
       };
       const answer = run.step(state);
       command = answer instanceof Promise ? await answer : answer;
+      if (run.cannotFollow) {
+        error = run.cannotFollow;
+        outcome = { kind: "flying", t };
+        if (await rewound()) continue;
+        break;
+      }
       nextAsk = t + (command.holdFor ?? 0);
+      if (window) window.asks++;
+      flownAhead = run.review ? (command.ahead ?? 0) : 0;
       const staging = effects.has("no-staging") ? 0 : (command.stage ?? 0);
       for (let i = 0; i < staging; i++) {
         const fired = live.fireStage();
@@ -448,15 +943,30 @@ export async function simulate(
     if (run.error && !error) error = run.error;
     const throttle =
       run.error || run.finished ? 0 : clamp(command.throttle, 0, 1);
+    if (runway && (run.finished || run.error)) {
+      outcome = { kind: "flying", t };
+      break;
+    }
 
-    live.updateParachutes(pressureAtm, here.altitude - floor());
+    for (const opened of live.updateParachutes(
+      pressureAtm,
+      here.altitude - floor(),
+    ))
+      parachutes.push({
+        t,
+        ...opened,
+        altitude: here.altitude,
+        speed: airSpeed,
+      });
     if (live.shapeVersion !== shape) {
       shape = live.shapeVersion;
       config = options.aero.configure(live.aeroParts());
     }
 
     if (models.any) models.ignite(live, throttle, modelStep);
-    const burns = live.burns(throttle, pressureAtm);
+    live.spool(throttle, dtFlight);
+    const burns = live.burns(throttle, pressureAtm, intake);
+    thrusting = burns.length > 0;
     if (thrustScale !== 1 || flowScale !== 1) {
       for (const burn of burns) {
         burn.thrust *= thrustScale;
@@ -503,6 +1013,32 @@ export async function simulate(
       wheelB += wheel.yaw;
       wheelRoll += wheel.roll;
     }
+    /* A control surface's pitch authority is the torque a full pitch command adds at the air the craft is in now. */
+    let elevatorA = 0;
+    const airFlow = {
+      velocity: rotate(conjugate(attitude), airVel),
+      angularVelocity: rate,
+      centreOfMass: mass.centreOfMass,
+      density: air.density,
+      pressure: air.pressure,
+      mach,
+      partMass: mass.partMass,
+    };
+    if (elevators && inAir) {
+      const neutral = config.loads({
+        ...airFlow,
+        pitchControl: 0,
+        pitchAxis: axisA,
+      });
+      const full = config.loads({
+        ...airFlow,
+        pitchControl: 1,
+        pitchAxis: axisA,
+      });
+      if (neutral && full)
+        elevatorA =
+          Math.abs(dot(sub(full.torque, neutral.torque), axisA)) * aeroScale;
+    }
     if (dynamic && !onPad && !coasting) {
       control = holdAttitude(
         hold,
@@ -516,10 +1052,38 @@ export async function simulate(
           b: quadratic(mass.inertia, axisB),
           roll: quadratic(mass.inertia, forward),
         },
-        { a: gimbalA + wheelA, b: gimbalB + wheelB, roll: wheelRoll },
+        {
+          a: gimbalA + wheelA + elevatorA,
+          b: gimbalB + wheelB,
+          roll: wheelRoll,
+        },
         dtFlight,
       );
       if (!wanted) control = ZERO;
+      /*
+       * On the wheels the craft turns about its main wheels, which the hold
+       * does not know of, so a pilot who wants the nose up pulls the control
+       * fully back until it is, then eases it as the nose comes up and for a
+       * few seconds after lift-off.
+       */
+      const easing = liftedAt !== undefined && t < liftedAt + EASING;
+      if (roll && (rolling || easing)) {
+        const want = command.attitude;
+        const short = want?.kind === "heading" ? want.pitch - pitchNow : 0;
+        const turning = rolling ? pitchRate : dot(rate, axisA);
+        const pull = clamp(
+          short / PULL_RANGE - turning / PULL_DAMPING,
+          rolling ? 0 : -1,
+          1,
+        );
+        if (rolling)
+          control = [
+            short > ROTATED ? Math.max(control[0], pull) : control[0],
+            0,
+            0,
+          ];
+        else control = [pull, control[1], control[2]];
+      }
     } else {
       control = ZERO;
     }
@@ -556,18 +1120,15 @@ export async function simulate(
         ? Math.acos(clamp(dot(nose, airVel) / airSpeed, -1, 1)) / DEG
         : 0;
     if (inAir) {
-      const loads = config.loads({
-        velocity: rotate(conjugate(attitude), airVel),
-        angularVelocity: rate,
-        centreOfMass: mass.centreOfMass,
-        density: air.density,
-        pressure: air.pressure,
-        mach,
-        partMass: mass.partMass,
-      });
+      const loads = config.loads(
+        elevators
+          ? { ...airFlow, pitchControl: control[0], pitchAxis: axisA }
+          : airFlow,
+      );
       if (!loads) {
         error = "the aero model has no answer for this flight";
         outcome = { kind: "flying", t };
+        if (await rewound()) continue;
         break;
       }
       force = add(force, scale(loads.force, aeroScale));
@@ -580,6 +1141,7 @@ export async function simulate(
     }
 
     const pushedWorld = rotate(attitude, force);
+    massNow = mass.mass;
     const pull = localGravity(body.mu, length(pos)) ?? 0;
     const gravity = scale(up, -pull);
     const felt = scale(pushedWorld, 1 / mass.mass);
@@ -632,7 +1194,7 @@ export async function simulate(
           verticalSpeed,
           surfaceSpeed: airSpeed,
           orbitalSpeed: length(vel),
-          gForce: onPad ? 1 : length(felt) / STANDARD_GRAVITY,
+          gForce: onPad || rolling ? 1 : length(felt) / STANDARD_GRAVITY,
           dynamicPressureKPa: q,
           mach,
           atmDensity: air.density,
@@ -681,6 +1243,69 @@ export async function simulate(
     }
     if (here.altitude > apex.altitude) apex = { t, altitude: here.altitude };
 
+    if (rolling && roll && runway) {
+      const weight = mass.mass * pull;
+      const normal = weight - dot(pushedWorld, rollUp);
+      if (normal <= 0 && groundSpeed > 0) {
+        rolling = false;
+        liftedAt = t;
+        liftedSpeed = airSpeed;
+        travelled = along;
+        groundEvents.push({ t, kind: "condition", text: "Lift-off" });
+      } else {
+        const lateral = rotate(attitude, roll.lateral);
+        const arm = sub(pos, pivot);
+        const moment =
+          dot(rotate(attitude, torque), lateral) +
+          dot(cross(arm, add(pushedWorld, scale(rollUp, -weight))), lateral);
+        const reach2 = dot(arm, arm) - dot(arm, lateral) ** 2;
+        const turning =
+          quadratic(mass.inertia, roll.lateral) + mass.mass * reach2;
+        if (pitchUp <= 0 && moment <= 0) {
+          pitchUp = 0;
+          pitchRate = 0;
+        } else {
+          pitchRate += (moment / turning) * dtFlight;
+          pitchUp += pitchRate * dtFlight;
+          if (pitchUp < 0) {
+            pitchUp = 0;
+            pitchRate = 0;
+          }
+          if (pitchUp >= roll.tailStrike) {
+            pitchUp = roll.tailStrike;
+            pitchRate = Math.min(pitchRate, 0);
+            if (!tailStruck) {
+              tailStruck = true;
+              groundEvents.push({ t, kind: "condition", text: "Tail scrapes" });
+            }
+          }
+        }
+        maxPitchUp = Math.max(maxPitchUp, pitchUp);
+        fastFor =
+          groundSpeed >= (liftOffSpeed ?? Number.POSITIVE_INFINITY)
+            ? fastFor + dtFlight
+            : 0;
+        const drive =
+          dot(pushedWorld, ahead) -
+          ROLLING_RESISTANCE * rollingScale * Math.max(normal, 0);
+        groundSpeed = Math.max(0, groundSpeed + (drive / mass.mass) * dtFlight);
+        along += groundSpeed * dtFlight;
+        live.consume(burns, dtFlight);
+        t += dtFlight;
+        placeRoll(t);
+        if (along > runway.length) {
+          groundEvents.push({
+            t,
+            kind: "condition",
+            text: "Runs out of runway",
+          });
+          outcome = { kind: "off-runway", t, speed: groundSpeed };
+          break;
+        }
+        continue;
+      }
+    }
+
     if (onPad) {
       const lift = dot(pushedWorld, up) / mass.mass;
       if (!live.clamped && lift > pull) {
@@ -698,6 +1323,7 @@ export async function simulate(
         attitude = padAttitude(pos);
         if (run.finished || run.error) {
           outcome = { kind: "flying", t };
+          if (await rewound()) continue;
           break;
         }
         continue;
@@ -713,6 +1339,7 @@ export async function simulate(
         periapsis: orbit.periapsis,
         inclination: orbit.inc,
       };
+      if (await rewound()) continue;
       break;
     }
 
@@ -723,6 +1350,7 @@ export async function simulate(
      * have turned to where the pilot points it while it coasted.
      */
     if (coasting && !onPad && waiting && system) {
+      if (burnFlown) endBurn();
       if (!coast) {
         const seed = { t, body: body.name, pos, vel, until: t };
         coastSeeds.push(seed);
@@ -866,7 +1494,9 @@ export async function simulate(
           longitude: after.longitude,
           speed: length(sub(vel, cross(spin, pos))),
           ...(body === home ? {} : { body: body.name }),
+          ...limitAt(attitude, pos),
         };
+        if (await rewound()) continue;
         break;
       }
       continue;
@@ -875,9 +1505,41 @@ export async function simulate(
     /* A step flown here, burning, in air or with the pilot looking, ends the coast under way. */
     coast = undefined;
     const dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
+    /* A burn in vacuum is gathered into windows for a provider to fly, and rides the path it flew when one was supplied. */
+    const burningInVacuum = burns.length > 0 && !inAir && !!system;
+    if (!burningInVacuum && burnFlown) endBurn();
+    if (burningInVacuum && !burnFlown) {
+      const seed = { t, body: body.name, pos, vel, until: t, windows: [] };
+      burnSeeds.push(seed);
+      const index = burnSeeds.length - 1;
+      burnFlown = {
+        seed,
+        path: coastFor(
+          options.burnPaths?.filter((b) => b.index === index),
+          seed,
+        ),
+      };
+    }
+    if (burnFlown) {
+      burnFlown.window ??= { t, impulse: ZERO, span: 0, mass: mass.mass };
+      burnFlown.window.impulse = add(
+        burnFlown.window.impulse,
+        scale(pushedWorld, dt),
+      );
+      burnFlown.window.span += dt;
+    }
     live.consume(burns, dt);
     vel = add(vel, scale(add(felt, gravity), dt));
     pos = add(pos, scale(vel, dt));
+    const onPath = burnFlown?.path && stateOnCoast(burnFlown.path, t + dt);
+    if (onPath) {
+      pos = onPath.pos;
+      vel = onPath.vel;
+    }
+    if (burnFlown) {
+      burnFlown.seed.until = t + dt;
+      if ((burnFlown.window?.span ?? 0) >= BURN_WINDOW - 1e-9) closeWindow();
+    }
     if (dynamic && !coasting) {
       rate = advanceRate(
         rate,
@@ -895,6 +1557,9 @@ export async function simulate(
       rate = ZERO;
     }
     t += dt;
+    if (roll && !rolling)
+      travelled +=
+        Math.sqrt(Math.max(0, airSpeed ** 2 - verticalSpeed ** 2)) * dt;
 
     const after = geo(pos, t);
     if (
@@ -908,12 +1573,15 @@ export async function simulate(
         longitude: after.longitude,
         speed: length(sub(vel, cross(spin, pos))),
         ...(body === home ? {} : { body: body.name }),
+        ...limitAt(attitude, pos),
       };
+      if (await rewound()) continue;
       break;
     }
   }
 
   /* The arrival is marked where the craft would pass its periapsis on the path it came in on, if the run got that far. */
+  if (burnFlown) endBurn();
   if (arrival && arrival.t <= t)
     encounters.push({
       t: arrival.t,
@@ -921,6 +1589,12 @@ export async function simulate(
       text: `${arrival.body} periapsis`,
       height: arrival.periapsis,
     });
+  const willNotRotate =
+    !!roll &&
+    outcome?.kind === "off-runway" &&
+    !tailStruck &&
+    maxPitchUp < ROTATED * DEG &&
+    fastFor >= NOT_ROTATING;
   const end = geo(pos, t);
   if (track.at(-1)?.t !== t) track.push(point(t, end));
   let attitudeHeldFrom: number | undefined;
@@ -947,7 +1621,12 @@ export async function simulate(
         attitude,
         steering: 0,
         onPad: false,
+        landed: false,
+        zeroG: !(depth > length(state.pos) - body.radius),
+        breathable: false,
         felt: 0,
+        up: normalize(state.pos),
+        bodyRadius: body.radius,
       });
       let state: State = { pos, vel };
       models.advance(live, coastStep(t, state), t - modelledTo, true);
@@ -969,6 +1648,7 @@ export async function simulate(
     track,
     samples,
     stages,
+    ...(parachutes.length > 0 ? { parachutes } : {}),
     apex,
     outcome: outcome ?? { kind: "flying", t },
     steps: plan.steps.map((step) => ({
@@ -976,15 +1656,36 @@ export async function simulate(
       covered: run.covers.has(step.id),
       reachedAt: run.reached.get(step.id),
     })),
-    events: [...run.events, ...encounters, ...models.events].sort(
-      (a, b) => a.t - b.t,
-    ),
+    events: [
+      ...run.events,
+      ...encounters,
+      ...models.events,
+      ...groundEvents,
+      ...(willNotRotate
+        ? [{ t, kind: "condition" as const, text: "Nose won't lift" }]
+        : []),
+    ].sort((a, b) => a.t - b.t),
     ...(arrival ? { arrival } : {}),
     ...(models.series.length > 0 ? { resources: models.series } : {}),
     ...(attitudeHeldFrom !== undefined ? { attitudeHeldFrom } : {}),
     ...(coastSeeds.length > 0 ? { coasts: coastSeeds } : {}),
+    ...(burnSeeds.length > 0 ? { burns: burnSeeds } : {}),
     departedAt,
     maxAngleOfAttack,
     error,
+    ...(roll && runway
+      ? {
+          takeoff: {
+            liftOffAt: liftedAt,
+            distance: along,
+            liftOffSpeed: liftedSpeed,
+            runwayLeft: Math.max(0, runway.length - along),
+            rotated: maxPitchUp >= ROTATED * DEG,
+            willNotRotate,
+            profile,
+            tailStrike: tailStruck,
+          } satisfies Takeoff,
+        }
+      : {}),
   };
 }

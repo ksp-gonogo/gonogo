@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UPLINK_BUNDLE_EXTERNALS } from "@ksp-gonogo/sitrep-sdk/uplink-externals";
 import { bakeUplink, findUplinkDir } from "../../../cli/bake";
+import { sdkMathsAlias } from "../../../cli/pilot-sources";
 import { CheckUnableError } from "../../program";
 import { slotUsesIn, unknownSlotUses } from "../../slots";
 import type { CheckContext, FixableFinding, Rule } from "../../types";
@@ -34,12 +35,13 @@ const BAKED_FILES = [
  * rule answers synchronously; the options are the ones `bundle` passes. esbuild
  * writes each module's path, relative to the working directory, into the output,
  * so the hash depends on where the build runs: from the client directory, as the
- * package scripts do.
+ * package scripts do. Pilots declared under `gonogo.pilots` are built and
+ * prefixed the way `bundle` does it.
  */
 const BUILD_SCRIPT = `
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-const [esbuildEntry, entry, outFile, externalJson] = process.argv.slice(1);
+const [esbuildEntry, entry, outFile, externalJson, aliasJson] = process.argv.slice(1);
 const loaded = await import(pathToFileURL(esbuildEntry).href);
 const esbuild = loaded.default ?? loaded;
 const cssInject = {
@@ -65,10 +67,29 @@ const result = await esbuild.build({
   target: "es2022",
   jsx: "automatic",
   external: JSON.parse(externalJson),
+  alias: JSON.parse(aliasJson),
   logLevel: "silent",
   plugins: [cssInject],
 });
-writeFileSync(outFile, result.outputFiles[0].contents);
+const pilots = JSON.parse(readFileSync("package.json", "utf8")).gonogo?.pilots ?? {};
+const sources = {};
+for (const [id, file] of Object.entries(pilots)) {
+  const built = await esbuild.build({
+    entryPoints: [file],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    legalComments: "none",
+    alias: JSON.parse(aliasJson),
+    logLevel: "silent",
+  });
+  sources[id] = built.outputFiles[0].text;
+}
+const prefix = Object.keys(sources).length === 0 ? "" :
+  "globalThis.__GONOGO_PILOT_SOURCES__ = Object.assign(globalThis.__GONOGO_PILOT_SOURCES__ ?? {}, " + JSON.stringify(sources) + ");\\n";
+writeFileSync(outFile, Buffer.concat([Buffer.from(prefix, "utf8"), Buffer.from(result.outputFiles[0].contents)]));
 `;
 
 function esbuildEntry(clientDir: string): string {
@@ -109,6 +130,7 @@ export const buildClient: BuildClient = (clientDir, outFile) => {
       entry,
       outFile,
       JSON.stringify([...UPLINK_BUNDLE_EXTERNALS]),
+      JSON.stringify(sdkMathsAlias(clientDir)),
     ],
     { encoding: "utf8", cwd: clientDir },
   );

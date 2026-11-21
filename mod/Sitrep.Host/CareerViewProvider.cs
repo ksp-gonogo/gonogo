@@ -451,6 +451,14 @@ namespace Sitrep.Host
                 ["milestone"] = GetString(parameter, "milestone"),
                 ["milestoneBody"] = GetString(parameter, "milestoneBody"),
                 ["targetAltitude"] = GetDouble(parameter, "targetAltitude"),
+                ["parameterType"] = GetString(parameter, "parameterType"),
+                ["targetBody"] = GetString(parameter, "targetBody"),
+                ["situation"] = GetString(parameter, "situation"),
+                ["reach"] = GetString(parameter, "reach"),
+                ["requiredMinAltitude"] = GetDouble(parameter, "requiredMinAltitude"),
+                ["requiredMaxAltitude"] = GetDouble(parameter, "requiredMaxAltitude"),
+                ["requiredMinSpeed"] = GetDouble(parameter, "requiredMinSpeed"),
+                ["requiredMaxSpeed"] = GetDouble(parameter, "requiredMaxSpeed"),
             };
         }
 

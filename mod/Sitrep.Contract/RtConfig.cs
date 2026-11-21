@@ -102,6 +102,7 @@ public static class RtConfig
                 typeof(LastKnownPathReply),
                 typeof(StatePathsRequest),
                 typeof(StateSeed),
+                typeof(ThrustWindow),
                 typeof(StatePathsReply),
                 // vessel.* channels
                 typeof(VesselAttitude),
@@ -194,6 +195,8 @@ public static class RtConfig
                 // comms.groundStations: the elected backend's ground stations, with
                 // their places on their bodies (see CommsGroundStations.cs)
                 typeof(CommsGroundStations),
+                typeof(CommsEditorLinkNode),
+                typeof(CommsEditorLinks),
                 typeof(CommsGroundStation),
                 // comms.degrade: the elected backend's declared 0..1 grading of
                 // the link, with the rule that produced it named (see
@@ -482,6 +485,7 @@ public static class RtConfig
                 typeof(EditorLiftingSurface),
                 typeof(EditorReactionWheel),
                 typeof(EditorParachute),
+                typeof(EditorWheel),
                 typeof(EditorPowerFlow),
                 typeof(EditorSolarPanel),
                 typeof(EditorLaunch),

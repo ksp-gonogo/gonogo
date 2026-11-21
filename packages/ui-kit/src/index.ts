@@ -120,6 +120,8 @@ export {
   IconButton,
   type IconButtonMark,
   type IconButtonProps,
+  MarkedIconButton,
+  type MarkedIconButtonProps,
   TextButton,
 } from "./Button";
 export {
@@ -388,6 +390,8 @@ export {
   type PresentPoint,
   type ReadoutRoom,
   type ReferenceCurve,
+  UnframedGraph,
+  type UnframedGraphProps,
 } from "./graph/Graph";
 export {
   type AxisScale,
@@ -694,6 +698,7 @@ export {
   SubjectHeading,
   type SubjectHeadingProps,
 } from "./SubjectHeading";
+export { SuggestField, type SuggestFieldProps } from "./SuggestField";
 export {
   type CommandedSwitchProps,
   Switch,

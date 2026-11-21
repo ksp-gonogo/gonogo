@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { Button, IconButton, TextButton } from "./Button";
+import { Button, IconButton, MarkedIconButton, TextButton } from "./Button";
 import { CloseIcon, PlusIcon } from "./Icons";
 import { Tooltip } from "./Tooltip";
 import { emittedRuleFor, emittedStateRuleFor } from "./test/emittedRule";
@@ -226,13 +226,13 @@ describe("the button tooltip rule", () => {
 
   it("tips a glyph's shortcut after its name, leaving the name alone", () => {
     render(
-      <IconButton
+      <MarkedIconButton
         aria-label="Plan"
         shortcut="Ctrl+P"
         aria-keyshortcuts="Control+P"
       >
         <CloseIcon />
-      </IconButton>,
+      </MarkedIconButton>,
     );
     expect(tipOf("Plan")).toBe("Plan (Ctrl+P)");
     expect(
@@ -359,31 +359,38 @@ describe("a button showing a held state", () => {
 });
 
 describe("an icon button carrying a mark", () => {
-  it("draws a dot with its count past one, and gives its meaning as the button's description", async () => {
+  it("draws a dot with no number, and gives its meaning in the tip and as the button's description", async () => {
     const { container } = render(
-      <IconButton
+      <MarkedIconButton
         aria-label="Plan"
-        mark={{ kind: "dot", count: 2, label: "Planning on Booster, Lander" }}
+        shortcut="Ctrl+P"
+        mark={{ kind: "dot", label: "Planning on Booster, Lander" }}
       >
         <PlusIcon />
-      </IconButton>,
+      </MarkedIconButton>,
     );
     const button = screen.getByRole("button", { name: "Plan" });
     expect(button).toHaveAccessibleDescription("Planning on Booster, Lander");
-    expect(button.textContent).toContain("2");
+    expect(button.querySelector('[data-kind="dot"]')?.textContent).toBe("");
+    expect(button.getAttribute("data-tooltip")).toBe(
+      "Plan (Ctrl+P): Planning on Booster, Lander",
+    );
     await expectNoA11yViolations(container);
   });
 
-  it("draws a ring with no count", () => {
+  it("draws a ring with no number, and names what it means in the tip", () => {
     render(
-      <IconButton
+      <MarkedIconButton
         aria-label="Plan"
         mark={{ kind: "ring", label: "A Flight Plan is applied to this craft" }}
       >
         <PlusIcon />
-      </IconButton>,
+      </MarkedIconButton>,
     );
     const button = screen.getByRole("button", { name: "Plan" });
     expect(button.querySelector('[data-kind="ring"]')?.textContent).toBe("");
+    expect(button.getAttribute("data-tooltip")).toBe(
+      "Plan: A Flight Plan is applied to this craft",
+    );
   });
 });

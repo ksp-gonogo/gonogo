@@ -57,9 +57,11 @@ describe("VesselSchematic: augment slots (spec §4)", () => {
     clearAugments();
   });
 
-  it("exposes the slot (empty until an augment binds)", () => {
+  it("exposes the slot with only the planning marks bound", () => {
     // The widget's own registration declared the slot.
-    expect(getAugmentsForSlot("vessel-schematic.overlay")).toEqual([]);
+    expect(
+      getAugmentsForSlot("vessel-schematic.overlay").map((a) => a.id),
+    ).toEqual(["vessel-schematic.planning-balance"]);
   });
 
   it("renders the diagram with no augment bound (an empty slot is inert)", async () => {

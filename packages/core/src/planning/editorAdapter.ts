@@ -5,7 +5,10 @@ import {
   type PredictionBody,
   type PredictionInput,
   type PredictionSystem,
+  type PredictionVessel,
   type Quat,
+  type RollGeometry,
+  rollGeometry,
   rotate,
   type Six,
   type Vec3,
@@ -13,6 +16,7 @@ import {
 import {
   type EditorAtmosphere,
   type EditorCraft,
+  type EditorCurveKey,
   type EditorDragCube,
   type EditorLaunch,
   type EditorPartPhysics,
@@ -21,6 +25,7 @@ import {
   isValue,
   KspEditorFacility,
   type SystemBodies,
+  type TrackingStationCatalog,
   type VesselPart,
 } from "@ksp-gonogo/sitrep-sdk";
 
@@ -44,6 +49,14 @@ const six = (a: readonly unknown[]): Six => [
   num(a[4]) ?? 0,
   num(a[5]) ?? 0,
 ];
+const curveKeys = (keys: readonly EditorCurveKey[]) =>
+  keys.map((k) => ({
+    x: num(k.time) ?? 0,
+    y: num(k.value) ?? 0,
+    in: num(k.inTangent),
+    out: num(k.outTangent),
+  }));
+
 const cube = (c: EditorDragCube): DragCube => ({
   area: six(c.area),
   drag: six(c.drag),
@@ -55,6 +68,60 @@ export interface LaunchBodyFigures {
   radius: number;
   mu: number;
   rotationPeriod: number;
+  /** True when the body's air holds oxygen, from `trackingStation.bodies`. */
+  hasOxygen?: boolean;
+}
+
+type Elements = NonNullable<PredictionVessel["orbit"]>;
+
+/* An orbit off a reading as the flight model takes it, or `undefined` when any figure is missing. */
+function orbitOf(
+  o: { [K in keyof Elements]?: unknown } | null | undefined,
+): Elements | undefined {
+  if (!o) return undefined;
+  const elements = {
+    sma: num(o.sma),
+    ecc: num(o.ecc),
+    inc: num(o.inc),
+    lan: num(o.lan),
+    argPe: num(o.argPe),
+    meanAnomalyAtEpoch: num(o.meanAnomalyAtEpoch),
+    epoch: num(o.epoch),
+  };
+  return Object.values(elements).every((v) => v !== undefined)
+    ? (elements as Elements)
+    : undefined;
+}
+
+/**
+ * The other craft the plan's "Pick target" steps name, from
+ * `trackingStation.catalog`, each with the body it is about and its orbit. A
+ * name that is a body's is left to the bodies. A craft whose orbit lacks a
+ * figure, or whose body is not listed, is left out; of several craft with
+ * one name, the first listed is taken.
+ */
+export function targetVesselsOf(
+  catalog: TrackingStationCatalog | undefined,
+  bodies: SystemBodies | undefined,
+  steps: readonly PlanStep[] | undefined,
+): PredictionVessel[] {
+  if (!catalog || !bodies) return [];
+  const bodyNames = new Map(bodies.bodies.map((b) => [b.index, b.name]));
+  const named = new Set(
+    (steps ?? []).flatMap((s) =>
+      s.kind === "target" && typeof s.inputs.target === "string"
+        ? [s.inputs.target]
+        : [],
+    ),
+  );
+  for (const b of bodies.bodies) if (b.name) named.delete(b.name);
+  return [...named].flatMap((name) => {
+    const entry = catalog.entries.find((e) => e.name === name);
+    const about =
+      entry?.bodyIndex == null ? undefined : bodyNames.get(entry.bodyIndex);
+    const orbit = orbitOf(entry?.orbit);
+    return entry && about && orbit ? [{ name, about, orbit }] : [];
+  });
 }
 
 /**
@@ -71,20 +138,7 @@ export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
       const radius = num(b.radius);
       const mu = num(b.gravParameter);
       if (!b.name || radius === undefined || mu === undefined) return [];
-      const o = b.orbit;
-      const elements = o && {
-        sma: num(o.sma),
-        ecc: num(o.ecc),
-        inc: num(o.inc),
-        lan: num(o.lan),
-        argPe: num(o.argPe),
-        meanAnomalyAtEpoch: num(o.meanAnomalyAtEpoch),
-        epoch: num(o.epoch),
-      };
-      const orbit =
-        elements && Object.values(elements).every((v) => v !== undefined)
-          ? (elements as Required<{ [K in keyof typeof elements]: number }>)
-          : undefined;
+      const orbit = orbitOf(b.orbit);
       const parent =
         b.parentIndex == null
           ? undefined
@@ -116,8 +170,14 @@ export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
 export type NoPrediction =
   /** The three editor Topics describe different edits, so the next sample is awaited. */
   | "revisions-differ"
-  /** The craft is in the Spaceplane Hangar, and the model flies a craft from the pad only. */
+  /** The craft is in the Spaceplane Hangar and the plan does not start with a take-off. */
+  | "no-take-off"
+  /** The craft is in the Spaceplane Hangar and the launch site's runway is not one the model knows. */
   | "runway"
+  /** The craft is in the Spaceplane Hangar and has no wheels down to roll on. */
+  | "no-wheels"
+  /** The craft's wheels are not a nose wheel ahead of the centre of mass and main wheels behind it. */
+  | "gear-layout"
   /** A part on the craft has no flight-model figures. */
   | "part-missing"
   | "no-parts";
@@ -138,10 +198,23 @@ export function predictionInput(
   const revision = num(craft.revision);
   if (revision !== num(parts.revision) || revision !== num(physics.revision))
     return "revisions-differ";
-  if (craft.facility === KspEditorFacility.SPH) return "runway";
+  const hangar = craft.facility === KspEditorFacility.SPH;
+  const length = RUNWAY_LENGTHS[launch.siteName];
+  if (hangar && steps[0]?.kind !== "take-off") return "no-take-off";
+  if (hangar && length === undefined) return "runway";
   if (parts.parts.length === 0) return "no-parts";
   const out = craftParts(parts.parts, physics.parts);
   if (out === "part-missing") return out;
+  const root = out.find((p) => p.id === physics.rootPartId) ?? out[0];
+  const roll = hangar
+    ? rollGeometry(
+        out,
+        centreOfMass(out),
+        rotate(root.rotation, [0, 1, 0]),
+        rotate(root.rotation, [0, 0, -1]),
+      )
+    : undefined;
+  if (typeof roll === "string") return roll;
 
   return {
     craft: {
@@ -156,16 +229,86 @@ export function predictionInput(
       mu: body.mu,
       rotationPeriod: body.rotationPeriod,
       atmosphere: launch.atmosphere
-        ? atmosphereOf(launch.atmosphere)
+        ? {
+            ...atmosphereOf(launch.atmosphere),
+            ...(body.hasOxygen !== undefined
+              ? { hasOxygen: body.hasOxygen }
+              : {}),
+          }
         : undefined,
     },
     launch: {
       latitude: num(launch.latitude) ?? 0,
       longitude: num(launch.longitude) ?? 0,
-      altitude: (num(launch.altitude) ?? 0) + standingHeight(out, physics),
+      altitude:
+        (num(launch.altitude) ?? 0) +
+        (roll ? standingOnGround(roll, out) : standingHeight(out, physics)),
+      ...(hangar && length !== undefined
+        ? { runway: { heading: num(launch.heading) ?? 0, length } }
+        : {}),
     },
     plan: { steps },
   };
+}
+
+/**
+ * The length, in metres, of each runway the model can start a take-off from,
+ * by the launch site's name.
+ */
+const RUNWAY_LENGTHS: Readonly<Record<string, number>> = { Runway: 2_500 };
+
+/** The mass of a part as it stands: its own plus what its tanks hold. */
+function weightOf(p: CraftPart): number {
+  return p.dryMass + p.resources.reduce((s, r) => s + r.amount * r.density, 0);
+}
+
+/** Where a part's mass acts in the craft's frame: its position moved by its own centre of mass offset, turned with it. */
+function massPointOf(p: CraftPart): Vec3 {
+  if (!p.centreOfMassOffset) return p.position;
+  const o = rotate(p.rotation, p.centreOfMassOffset);
+  return [p.position[0] + o[0], p.position[1] + o[1], p.position[2] + o[2]];
+}
+
+/** The craft's mass and the centre of mass in its own frame, from its parts. */
+function massOf(parts: readonly CraftPart[]): { mass: number; centre: Vec3 } {
+  let mass = 0;
+  let moment: Vec3 = [0, 0, 0];
+  for (const p of parts) {
+    const m = weightOf(p);
+    const at = massPointOf(p);
+    mass += m;
+    moment = [
+      moment[0] + at[0] * m,
+      moment[1] + at[1] * m,
+      moment[2] + at[2] * m,
+    ];
+  }
+  return {
+    mass,
+    centre:
+      mass > 0
+        ? [moment[0] / mass, moment[1] / mass, moment[2] / mass]
+        : [0, 0, 0],
+  };
+}
+
+/** The craft's centre of mass in its own frame, from its parts. */
+function centreOfMass(parts: readonly CraftPart[]): Vec3 {
+  return massOf(parts).centre;
+}
+
+/** How far the craft's centre of mass stands above the ground its wheels meet. */
+function standingOnGround(
+  roll: RollGeometry,
+  parts: readonly CraftPart[],
+): number {
+  const centre = centreOfMass(parts);
+  return (
+    centre[0] * roll.up[0] +
+    centre[1] * roll.up[1] +
+    centre[2] * roll.up[2] -
+    roll.ground
+  );
 }
 
 /** A body's air as the flight model reads it. */
@@ -228,6 +371,9 @@ export function craftParts(
       })),
       crossfeed: p.crossfeed,
       dragCube: p.dragCube ? cube(p.dragCube) : undefined,
+      ...(num(p.crashTolerance) !== undefined
+        ? { crashTolerance: num(p.crashTolerance) }
+        : {}),
       angularDrag: num(p.angularDrag) ?? 0,
       bodyLiftMultiplier: num(p.bodyLiftMultiplier) ?? 1,
       stackAttachments: p.stackAttachments.map((a) => ({
@@ -239,12 +385,7 @@ export function craftParts(
             maxThrust: num(engine.maxThrust) ?? 0,
             thrustLimiter: (num(engine.thrustPercentage) ?? 100) / 100,
             throttleLocked: engine.throttleLocked,
-            isp: engine.ispCurve.map((k) => ({
-              x: num(k.time) ?? 0,
-              y: num(k.value) ?? 0,
-              in: num(k.inTangent),
-              out: num(k.outTangent),
-            })),
+            isp: curveKeys(engine.ispCurve),
             propellants: engine.propellants.map((x) => ({
               name: x.name,
               ratio: num(x.ratio) ?? 0,
@@ -252,6 +393,18 @@ export function craftParts(
             gimbalRange: num(engine.gimbalRange) ?? 0,
             thrustPosition: vec(engine.thrustPosition),
             thrustDirection: vec(engine.thrustDirection),
+            ...((engine.atmCurve ?? []).length > 0
+              ? { atmCurve: curveKeys(engine.atmCurve) }
+              : {}),
+            ...((engine.velCurve ?? []).length > 0
+              ? { velCurve: curveKeys(engine.velCurve) }
+              : {}),
+            ...(num(engine.accelerationSpeed) !== undefined
+              ? { accelerationSpeed: num(engine.accelerationSpeed) }
+              : {}),
+            ...(num(engine.decelerationSpeed) !== undefined
+              ? { decelerationSpeed: num(engine.decelerationSpeed) }
+              : {}),
           }
         : undefined,
       liftingSurface: wing
@@ -260,6 +413,8 @@ export function craftParts(
             normal: vec(wing.normal),
             internalDrag: wing.useInternalDragModel,
             controlRange: num(wing.ctrlSurfaceRange),
+            controlArea: num(wing.ctrlSurfaceArea),
+            ignorePitch: wing.ignorePitch ?? undefined,
           }
         : undefined,
       reactionWheel: wheel
@@ -267,6 +422,14 @@ export function craftParts(
             pitch: num(wheel.pitchTorque) ?? 0,
             yaw: num(wheel.yawTorque) ?? 0,
             roll: num(wheel.rollTorque) ?? 0,
+          }
+        : undefined,
+      wheel: p.wheel
+        ? {
+            radius: num(p.wheel.radius) ?? 0,
+            centre: vec(p.wheel.centre),
+            brakeTorque: num(p.wheel.brakeTorque),
+            deployed: p.wheel.deployed,
           }
         : undefined,
       decoupler: p.decoupler,
@@ -311,10 +474,9 @@ function standingHeight(
         p.size[2] * Math.abs(along(axes[2]))) /
       2;
     lowest = Math.min(lowest, along(p.position) - half);
-    const m =
-      p.dryMass + p.resources.reduce((s, r) => s + r.amount * r.density, 0);
+    const m = weightOf(p);
     mass += m;
-    moment += along(p.position) * m;
+    moment += along(massPointOf(p)) * m;
   }
   return mass > 0 ? moment / mass - lowest : 0;
 }
@@ -329,21 +491,8 @@ export function massDisagreement(
   craft: EditorCraft,
   input: PredictionInput,
 ): { mass: number; dryMass: number; centre: number | undefined } {
-  let mass = 0;
-  let dry = 0;
-  let moment: Vec3 = [0, 0, 0];
-  for (const p of input.craft.parts) {
-    const m =
-      p.dryMass + p.resources.reduce((s, r) => s + r.amount * r.density, 0);
-    const at = p.position;
-    mass += m;
-    dry += p.dryMass;
-    moment = [
-      moment[0] + at[0] * m,
-      moment[1] + at[1] * m,
-      moment[2] + at[2] * m,
-    ];
-  }
+  const { mass, centre } = massOf(input.craft.parts);
+  const dry = input.craft.parts.reduce((s, p) => s + p.dryMass, 0);
   const game = num(craft.mass) ?? 0;
   const gameDry = num(craft.dryMass) ?? 0;
   const c = craft.centreOfMass ? vec(craft.centreOfMass) : undefined;
@@ -352,11 +501,7 @@ export function massDisagreement(
     dryMass: gameDry > 0 ? Math.abs(dry - gameDry) / gameDry : 0,
     centre:
       c && mass > 0
-        ? Math.hypot(
-            moment[0] / mass - c[0],
-            moment[1] / mass - c[1],
-            moment[2] / mass - c[2],
-          )
+        ? Math.hypot(centre[0] - c[0], centre[1] - c[1], centre[2] - c[2])
         : undefined,
   };
 }

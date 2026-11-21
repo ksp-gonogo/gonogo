@@ -327,6 +327,17 @@ export interface VesselSchematicOverlayContext {
   /** Margin in pixels the diagram leaves around the fitted vessel. */
   padding: number;
   /**
+   * Places a point given in the vessel's own frame, in metres, on the diagram:
+   * the position across the diagram (`lat`) and along the long axis
+   * (`axial`) a part at that point would have, in the same metres as `parts`.
+   * Useful for marking a place that is not a part, such as the centre of
+   * mass. Present whenever the diagram has parts to place it among.
+   */
+  project?: (point: { x: number; y: number; z: number }) => {
+    lat: number;
+    axial: number;
+  };
+  /**
    * The reading each part's live fields (temperatures, resources, electric charge flow and part states) were drawn from, or just its grade. Only a held reading
    * changes anything; while it is held, draw them as held rather than as
    * current. `heldMarking` from `@ksp-gonogo/ui-kit` gives the mark and its

@@ -4,6 +4,7 @@ import { EmptyState } from "./EmptyState";
 import { Inline } from "./Inline";
 import { ScrollArea } from "./Panel";
 import { Stack } from "./Stack";
+import { Tag } from "./Tag";
 import { Text } from "./Text";
 import { FilterRegion, type TermSegment, useRowFilter } from "./useRowFilter";
 
@@ -23,6 +24,8 @@ export interface FilterGroupItem {
   onSelect: () => void;
   /** More words the filter matches the item by, beside its label and its group's. */
   searchText?: string;
+  /** Fixed properties of the item, each drawn as a {@link Tag} after its label, such as "Optional". The filter matches them as well. None when omitted. */
+  tags?: readonly string[];
 }
 
 /**
@@ -37,6 +40,7 @@ export interface FilterGroup {
   id: string;
   /** The heading drawn over the group's choices. */
   label: string;
+  /** The choices listed under the heading, in the order drawn. */
   items: readonly FilterGroupItem[];
 }
 
@@ -86,7 +90,9 @@ export function GroupedFilterList({
   const filter = useRowFilter({ segment, label, placeholder });
   const shown = groups.flatMap((g) => {
     const items = g.items.filter((item) =>
-      filter.matches(`${g.label} ${item.label} ${item.searchText ?? ""}`),
+      filter.matches(
+        `${g.label} ${item.label} ${item.tags?.join(" ") ?? ""} ${item.searchText ?? ""}`,
+      ),
     );
     return items.length > 0 ? [{ ...g, items }] : [];
   });
@@ -109,7 +115,22 @@ export function GroupedFilterList({
                       variant="ghost"
                       onClick={item.onSelect}
                     >
-                      {item.label}
+                      {item.tags && item.tags.length > 0 ? (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "var(--gap-glyph)",
+                          }}
+                        >
+                          {item.label}
+                          {item.tags.map((tag) => (
+                            <Tag key={tag} label={tag} />
+                          ))}
+                        </span>
+                      ) : (
+                        item.label
+                      )}
                     </Button>
                   ))}
                 </Inline>

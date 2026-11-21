@@ -1,0 +1,46 @@
+import type { PlanningContacts } from "@ksp-gonogo/core";
+import { describe, expect, it } from "vitest";
+import { contactsReason, outOfContactLabel } from "./commsSection";
+
+const contacts = (state: PlanningContacts["state"]): PlanningContacts => ({
+  state,
+  body: "Kerbin",
+  spans: [],
+  stations: [],
+  trace: [],
+  uncertain: [],
+  delay: [],
+  coveredSeconds: 0,
+  contactSeconds: 0,
+  lossCount: 0,
+  longestGapSeconds: 0,
+  flightEnds: false,
+});
+
+describe("the Planning Comms section", () => {
+  it("names why it has no figures", () => {
+    expect(contactsReason(undefined)).toBe("No predicted run");
+    expect(contactsReason(contacts("no-antenna"))).toBe("No antenna");
+    expect(contactsReason(contacts("no-model"))).toBe("No comms model");
+    expect(contactsReason(contacts("no-stations"))).toBe("No ground station");
+    expect(contactsReason(contacts("ready"))).toBeUndefined();
+  });
+
+  it("writes how long a step is out of contact, and nothing when it is in contact throughout", () => {
+    const ready: PlanningContacts = {
+      ...contacts("ready"),
+      spans: [
+        { startUt: 0, endUt: 100, inContact: true },
+        { startUt: 100, endUt: 220, inContact: false },
+        { startUt: 220, endUt: 400, inContact: true },
+      ],
+    };
+    expect(outOfContactLabel(ready, { from: 50, to: 400 })).toBe("2min");
+    expect(outOfContactLabel(ready, { from: 150, to: 180 })).toBe("30s");
+    expect(outOfContactLabel(ready, { from: 0, to: 90 })).toBeUndefined();
+    expect(outOfContactLabel(undefined, { from: 0, to: 90 })).toBeUndefined();
+    expect(
+      outOfContactLabel(contacts("no-antenna"), { from: 0, to: 90 }),
+    ).toBeUndefined();
+  });
+});

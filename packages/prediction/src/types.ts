@@ -1,4 +1,10 @@
-import type { PredictionGap, PredictionModel } from "@ksp-gonogo/sitrep-sdk";
+import type {
+  PilotPlanStep,
+  PilotTrigger,
+  PredictionGap,
+  PredictionModel,
+  PilotEvent as SdkPilotEvent,
+} from "@ksp-gonogo/sitrep-sdk";
 import type { CurveKey } from "./curve";
 import type { Quat, Vec3 } from "./math";
 
@@ -40,6 +46,14 @@ export interface PartEngine {
   thrustPosition: Vec3;
   /** The way the thrust pushes the craft, as a unit vector in the part's frame. */
   thrustDirection: Vec3;
+  /** An air-breathing engine's fuel flow against the air's density as a fraction of sea level at Kerbin. Absent for an engine that does not follow the air. */
+  atmCurve?: readonly CurveKey[];
+  /** An air-breathing engine's fuel flow against Mach number. Absent for an engine that does not follow speed. */
+  velCurve?: readonly CurveKey[];
+  /** How fast the thrust follows a rising throttle, as a fraction of full throttle a second. Absent for an engine that answers at once. */
+  accelerationSpeed?: number;
+  /** How fast the thrust follows a falling throttle. Absent for an engine that answers at once. */
+  decelerationSpeed?: number;
 }
 
 export interface PartLiftingSurface {
@@ -51,6 +65,22 @@ export interface PartLiftingSurface {
   internalDrag: boolean;
   /** How far the surface deflects under control, in degrees. Absent for a fixed surface. */
   controlRange?: number;
+  /** The share of a control surface's lift that turns with its deflection, 0 to 1. Absent for a fixed surface. */
+  controlArea?: number;
+  /** True for a control surface that ignores pitch. */
+  ignorePitch?: boolean;
+}
+
+/** A wheel on the craft, with the place it meets the ground. */
+export interface PartWheel {
+  /** Metres. */
+  radius: number;
+  /** The wheel's centre, in the part's frame. */
+  centre: Vec3;
+  /** The brake torque at full brakes, in kN·m. Absent for a wheel with no brake. */
+  brakeTorque?: number;
+  /** False for a retractable wheel that is up. */
+  deployed: boolean;
 }
 
 export interface PartParachute {
@@ -89,6 +119,8 @@ export interface CraftPart {
   crossfeed?: boolean;
   /** The part's drag cube. Absent for a part with no cube drag, such as a fin. */
   dragCube?: DragCube;
+  /** The speed in m/s the part can meet the ground at without being destroyed. Absent when the game did not say. */
+  crashTolerance?: number;
   /** The part's `angularDrag`. */
   angularDrag: number;
   /** The part's `bodyLiftMultiplier`. */
@@ -104,6 +136,7 @@ export interface CraftPart {
   /** True for a part that holds the craft on the pad until its stage fires. */
   launchClamp?: boolean;
   parachute?: PartParachute;
+  wheel?: PartWheel;
 }
 
 /** The craft in the vehicle editor. */
@@ -144,6 +177,8 @@ export interface PredictionBody {
     molarMass: number;
     adiabaticIndex: number;
     table: AtmosphereTable;
+    /** True when the air holds oxygen. Absent when the game did not say. */
+    hasOxygen?: boolean;
   };
 }
 
@@ -153,30 +188,27 @@ export interface LaunchSite {
   longitude: number;
   /** The craft's height above the body's datum as it stands on the pad, in metres. */
   altitude: number;
+  /**
+   * Present for a craft that starts on a runway: the craft is placed level on
+   * its wheels, pointing along `heading`, with `length` metres of runway ahead.
+   * Absent for a craft that stands on a pad.
+   */
+  runway?: Runway;
+}
+
+/** A runway a craft starts on. */
+export interface Runway {
+  /** The compass heading of take-off, in degrees clockwise from north. */
+  heading: number;
+  /** Metres of runway from where the craft stands. */
+  length: number;
 }
 
 /** What fires an action group inside a step: a time from lift-off, or a value crossing a threshold. */
-export type PlanTrigger =
-  | { kind: "time"; at: number }
-  | {
-      kind: "value";
-      quantity: "altitude" | "apoapsis";
-      op: ">=" | "<=";
-      value: number;
-      body?: string;
-    };
+export type PlanTrigger = PilotTrigger;
 
 /** One step of the Flight Plan, as the plan records it. */
-export interface PlanStep {
-  id: string;
-  kind: string;
-  inputs: Readonly<Record<string, number | string>>;
-  intents?: ReadonlyArray<{
-    group: number;
-    label: string;
-    trigger: PlanTrigger;
-  }>;
-}
+export type PlanStep = PilotPlanStep;
 
 /** The Flight Plan the prediction follows. */
 export interface PredictionPlan {
@@ -214,6 +246,15 @@ export interface SystemBody {
   };
 }
 
+/** Another craft a plan can pick as its target: its name, the body it is about and its orbit about that body. */
+export interface PredictionVessel {
+  name: string;
+  /** The body it orbits, by name, one of the system's bodies. */
+  about: string;
+  /** Its orbit, in the units of a body's: the mean anomaly in radians at `epoch`, a UT. */
+  orbit: NonNullable<SystemBody["orbit"]>;
+}
+
 /** The bodies a run can fly among, at the game time the run starts. */
 export interface PredictionSystem {
   /** The game time of the pad, in UT seconds. */
@@ -246,6 +287,8 @@ export interface PredictionInput {
   start?: FlightStart;
   /** The other bodies, for a plan that leaves the launch body. Without them a run flies about the launch body alone. */
   system?: PredictionSystem;
+  /** The other craft the plan picks as a target, by name. A craft is placed on its orbit, so only with `system`. */
+  vessels?: readonly PredictionVessel[];
   /** What core and the Uplinks add to the flight: resource rates, engine limits, conditions and what they leave out. */
   models?: readonly PredictionModel[];
   /**
@@ -261,6 +304,40 @@ export interface PredictionInput {
    * conic. The draws of a prediction are the same with them as without them.
    */
   coasts?: readonly SuppliedCoast[];
+  /**
+   * Burns a propagation provider flew from the windows of a {@link BurnSeed}
+   * of an earlier flight of the same input, each for one run's burn by the
+   * run's number and the burn's place in that run. The burn is carried along
+   * its supplied path while it burns, when it begins at the same time and
+   * place, the run's own engines, fuel and steering going on as before. The
+   * draws of a prediction are the same with them as without them.
+   */
+  burnPaths?: readonly SuppliedBurn[];
+}
+
+/**
+ * One window of a burn in vacuum: from run time `t`, the engines' force in kN
+ * on the run's axes, held constant across the window, with the craft's mass in
+ * tonnes at its start and the mass it loses each second.
+ */
+export interface BurnWindow {
+  t: number;
+  force: Vec3;
+  mass: number;
+  massFlow: number;
+}
+
+/** Where a burn in vacuum begins in a run, as a {@link CoastSeed} does for a coast, with the windows it was flown in. */
+export interface BurnSeed extends CoastSeed {
+  windows: readonly BurnWindow[];
+}
+
+/** A burn a propagation provider flew, for the burn at `index` of the run numbered `run`. */
+export interface SuppliedBurn extends SuppliedCoast {
+  run: number;
+  index: number;
+  /** The windows the provider flew it from. */
+  windows?: readonly BurnWindow[];
 }
 
 /**
@@ -386,6 +463,18 @@ export interface StageMark {
   dropped: readonly string[];
 }
 
+/** A parachute opening further in a run: when, on which part, how far and where the craft was. */
+export interface ParachuteMark {
+  /** Seconds since the run began. */
+  t: number;
+  partId: string;
+  state: "semi-deployed" | "deployed";
+  /** Metres above the datum. */
+  altitude: number;
+  /** Speed through the air, in m/s. */
+  speed: number;
+}
+
 /** How a run ended. */
 export type RunOutcome =
   | {
@@ -398,6 +487,8 @@ export type RunOutcome =
       speed: number;
       /** The body it came down on, by name, when that is not the launch body. */
       body?: string;
+      /** The speed in m/s the craft survives touching down at: the smallest crash tolerance of the parts that meet the ground first. Absent when the game gave a tolerance for none of them or one is missing. */
+      touchdownLimit?: number;
     }
   | {
       kind: "orbit";
@@ -410,7 +501,42 @@ export type RunOutcome =
       /** Degrees. */
       inclination: number;
     }
-  | { kind: "flying"; t: number };
+  | { kind: "flying"; t: number }
+  | {
+      /** The craft rolled past the end of the runway without leaving it. */
+      kind: "off-runway";
+      t: number;
+      /** Speed over the ground at the end, in m/s. */
+      speed: number;
+    };
+
+/** One moment of a take-off: seconds from the start of the roll, metres covered along the runway's line, speed through the air in m/s and height above the runway in metres. */
+export interface TakeoffPoint {
+  t: number;
+  along: number;
+  speed: number;
+  height: number;
+}
+
+/** How a run's take-off went, for a craft that started on a runway. */
+export interface Takeoff {
+  /** Seconds from the start of the roll to lift-off. Absent when the craft never left the ground. */
+  liftOffAt?: number;
+  /** Metres rolled to lift-off, or to the end of the run. */
+  distance: number;
+  /** Speed through the air at lift-off, in m/s. Absent when the craft never left the ground. */
+  liftOffSpeed?: number;
+  /** Metres of runway left at lift-off. Zero when the craft ran off the end. */
+  runwayLeft: number;
+  /** True when the nose came up at all: the craft rotated about its main wheels. */
+  rotated: boolean;
+  /** True when the craft rolled at its lift-off speed for some seconds without its nose coming up. */
+  willNotRotate: boolean;
+  /** True when the tail met the runway during the roll. */
+  tailStrike: boolean;
+  /** A point every quarter second from the start of the roll to the end of the run. */
+  profile: readonly TakeoffPoint[];
+}
 
 /** A step of the plan in one run. `reachedAt` is absent when the run did not reach it. */
 export interface RunStep {
@@ -421,25 +547,7 @@ export interface RunStep {
 }
 
 /** Something a pilot did during a run, at the time it did it. */
-export interface PilotEvent {
-  t: number;
-  kind:
-    | "stage"
-    | "throttle"
-    | "steer"
-    | "action"
-    | "note"
-    | "error"
-    /** The craft entered or left a body's sphere of influence, or passed the periapsis it arrives at. */
-    | "encounter"
-    /** A model's condition began or ended, or is projected to begin past the end of the flight. */
-    | "condition"
-    /** An engine did not light. */
-    | "ignition";
-  text: string;
-  /** A height the mark is about, in metres above the datum, for the label to write after the text in the reader's units. */
-  height?: number;
-}
+export type PilotEvent = SdkPilotEvent;
 
 /**
  * Something about this craft or plan the model leaves out, which makes the
@@ -447,17 +555,21 @@ export interface PilotEvent {
  *
  * - `"aerodynamics-differ"`: the game flies the craft with aerodynamics no
  *   model is registered for, so the stock model flew the runs
- * - `"control-surfaces"`: the craft's control surfaces fly as fixed ones
+ * - `"control-surfaces"`: the craft's control surfaces turn for pitch only, and fly as fixed ones for roll and yaw
  * - `"parachute-safety"`: a parachute opens whatever the airspeed
  * - `"action-groups"`: the plan's action groups are timed and change nothing on the craft
  * - `"parts-without-drag"`: a part came with no drag figures of any kind, and flew as if the air did not touch it
+ * - `"intake-air"`: a jet engine never runs short of intake air
+ * - `"ground-handling"`: the roll is straight along the runway, with no steering, skids or uneven gear
  */
 export type ModelGap =
   | "aerodynamics-differ"
   | "control-surfaces"
   | "parachute-safety"
   | "action-groups"
-  | "parts-without-drag";
+  | "parts-without-drag"
+  | "intake-air"
+  | "ground-handling";
 
 /**
  * What one run flies at in place of the model's own figures, each a multiple
@@ -472,6 +584,8 @@ export interface RunConditions {
   isp: number;
   /** The air's temperature in kelvin at every height, at the same pressure. */
   temperature: number;
+  /** The resistance of the wheels to the craft's roll. */
+  rolling: number;
 }
 
 /** Where a run was at one moment: seconds from the pad, degrees, and metres above the body's datum. */
@@ -518,6 +632,8 @@ export interface PredictionRun {
   /** The run's full samples. Empty for a run flown for its track alone, as the drawn runs of a prediction are. */
   samples: readonly PredictedSample[];
   stages: readonly StageMark[];
+  /** Each parachute opening in the order flown, whatever armed it. Absent for a run in which none opened. */
+  parachutes?: readonly ParachuteMark[];
   /** The highest point of the run. */
   apex: { t: number; altitude: number };
   outcome: RunOutcome;
@@ -546,6 +662,10 @@ export interface PredictionRun {
   attitudeHeldFrom?: number;
   /** Where each coast in vacuum began, in the order flown. Absent for a run with none. */
   coasts?: readonly CoastSeed[];
+  /** Where each burn in vacuum began, with its windows, in the order flown. Absent for a run with none. */
+  burns?: readonly BurnSeed[];
+  /** How the take-off went, for a run that began on a runway. */
+  takeoff?: Takeoff;
 }
 
 /** How many of the runs met a step, of those that could judge it. The drawn runs are counted once any has flown, and the main run alone until then. */

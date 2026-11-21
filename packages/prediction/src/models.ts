@@ -2,9 +2,12 @@ import type {
   PredictionCondition,
   PredictionEffect,
   PredictionEngineRule,
+  PredictionEnvironment,
+  PredictionFactor,
   PredictionGap,
   PredictionModel,
   PredictionPanel,
+  PredictionProcess,
   PredictionResourceRate,
 } from "@ksp-gonogo/sitrep-sdk";
 import type { LiveCraft } from "./liveCraft";
@@ -35,11 +38,31 @@ export interface ModelStep {
   attitude: Quat;
   /** The sum of the steering commands about the three axes, each from 0 to 1. */
   steering: number;
+  /** The kind of the plan's current step, the first not yet reached. Absent when the models name no plan step. */
+  planKind?: string;
   /** True while the craft stands on the pad. */
   onPad: boolean;
+  /** True while the craft stands on the ground. */
+  landed: boolean;
+  /** True while the craft is off the ground and outside the air of its body. */
+  zeroG: boolean;
+  /** True while the craft is in air a crew can breathe. */
+  breathable: boolean;
+  /** The temperature in kelvin of the craft's surroundings. Absent when it is not known, and then worked out from the models' environment when they have one. */
+  temperature?: number;
+  /** The temperature in kelvin of the body's air at the craft's height as the flight model has it, absent in vacuum. Used where the environment gives no temperature curve of its own. */
+  airTemperature?: number;
+  /** A unit vector from the centre of the body the craft is about to the craft. */
+  up?: Vec3;
+  /** The radius in metres of the body the craft is about. */
+  bodyRadius?: number;
   /** The size of the acceleration the craft feels, gravity aside, in m/s². */
   felt: number;
 }
+
+/** The passes a step makes over the processes, and the share below which one is taken as not running. */
+const PROCESS_PASSES = 5;
+const SHARE_EPSILON = 1e-9;
 
 /** Seconds between two entries of the resource series while the craft flies. */
 const SERIES_EVERY = 1;
@@ -60,15 +83,21 @@ function interpolate(
 }
 
 /** Numbers from 0 up to 1, the same every time for the same start. */
-function sequence(start: number): () => number {
-  let state = Math.floor(start * 4294967296) >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let x = state;
+/* A class rather than a closure, so a copy of the run carries where the sequence has got to. */
+class Sequence {
+  private state: number;
+
+  constructor(start: number) {
+    this.state = Math.floor(start * 4294967296) >>> 0;
+  }
+
+  next(): number {
+    this.state = (this.state + 0x6d2b79f5) >>> 0;
+    let x = this.state;
     x = Math.imul(x ^ (x >>> 15), x | 1);
     x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
     return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
+  }
 }
 
 /** The models in force: every model given, less those another stands in for. */
@@ -93,6 +122,8 @@ export function modelGaps(models: readonly PredictionModel[]): PredictionGap[] {
  */
 export class ModelRun {
   private readonly rates: PredictionResourceRate[];
+  private readonly environment: PredictionEnvironment | undefined;
+  private readonly processes: PredictionProcess[];
   private readonly rotations: Map<string, Quat>;
   /* The resources the models change, and the conditions that hold now with whether a part keeps control under each. */
   private readonly tracked: string[];
@@ -107,8 +138,11 @@ export class ModelRun {
   private readonly holding = new Set<string>();
   private readonly settledAt = new Map<string, number>();
   private readonly active = new Set<string>();
+  /* When each condition that holds began, and the conditions whose consequence has been marked. */
+  private readonly since = new Map<string, number>();
+  private readonly consequent = new Set<string>();
   private readonly history: { t: number; amounts: Map<string, number> }[] = [];
-  private readonly roll: () => number;
+  private readonly roll: Sequence;
   private rolled = false;
   readonly events: PilotEvent[] = [];
 
@@ -121,12 +155,18 @@ export class ModelRun {
     private readonly recording = false,
   ) {
     const inForce = modelsInForce(models);
+    this.environment = inForce.find((m) => m.environment)?.environment;
     this.rates = inForce.flatMap((m) => m.resources ?? []);
+    this.processes = inForce.flatMap((m) => m.processes ?? []);
     this.conditions = inForce.flatMap((m) => m.conditions ?? []);
     this.rotations = new Map(parts.map((p) => [p.id, p.rotation]));
     this.tracked = [
       ...new Set([
         ...this.rates.map((r) => r.resource),
+        ...this.processes.flatMap((p) => [
+          ...Object.keys(p.inputs),
+          ...Object.keys(p.outputs),
+        ]),
         ...this.conditions.map((c) => c.resource),
       ]),
     ];
@@ -136,13 +176,21 @@ export class ModelRun {
         if (rule.ignitions !== undefined)
           this.ignitionsLeft.set(rule.partId, rule.ignitions);
       }
-    this.roll = sequence(ullageDraw ?? 0.5);
+    this.roll = new Sequence(ullageDraw ?? 0.5);
+  }
+
+  /** True when a resource rate runs only through a kind of plan step, so the run must say which step it is in. */
+  get followsPlan(): boolean {
+    return this.rates.some((r) => r.when?.kind === "plan-step");
   }
 
   /** True when the models do anything to a run. */
   get any(): boolean {
     return (
-      this.rates.length > 0 || this.rules.size > 0 || this.conditions.length > 0
+      this.rates.length > 0 ||
+      this.processes.length > 0 ||
+      this.rules.size > 0 ||
+      this.conditions.length > 0
     );
   }
 
@@ -167,7 +215,7 @@ export class ModelRun {
       this.rolled = true;
       return this.ullageDraw;
     }
-    return this.roll();
+    return this.roll.next();
   }
 
   /**
@@ -229,7 +277,8 @@ export class ModelRun {
    * begin or end. `force` records the step in the series however soon after
    * the last entry it comes.
    */
-  advance(live: LiveCraft, step: ModelStep, dt: number, force = false): void {
+  advance(live: LiveCraft, stepIn: ModelStep, dt: number, force = false): void {
+    const step = this.withTemperature(stepIn);
     /* Netted per resource, so what one part makes covers what another draws over the same step. */
     const made = new Map<string, number>();
     const drawn = new Map<string, number>();
@@ -244,6 +293,7 @@ export class ModelRun {
       part[rate.resource] = (part[rate.resource] ?? 0) + units;
       byPart[rate.partId] = part;
     }
+    this.executeProcesses(live, step, dt > 0 ? dt : 1, made, drawn, byPart);
     if (dt > 0)
       for (const resource of this.tracked) {
         const units =
@@ -258,13 +308,37 @@ export class ModelRun {
       const holds = short && live.amountOf(c.resource) <= c.atOrBelow + 1e-9;
       if (c.controlKeptBy?.some((id) => live.has(id))) this.kept.add(c.id);
       else this.kept.delete(c.id);
+      const began = this.since.get(c.id);
+      if (
+        c.followedBy &&
+        began !== undefined &&
+        !this.consequent.has(c.id) &&
+        step.t - began >= c.followedBy.afterSeconds
+      ) {
+        this.consequent.add(c.id);
+        this.events.push({
+          t: began + c.followedBy.afterSeconds,
+          kind: "condition",
+          text: c.followedBy.mark,
+          condition: c.id,
+          consequence: true,
+        });
+      }
       if (holds === this.active.has(c.id)) continue;
       if (holds) {
         this.active.add(c.id);
+        this.since.set(c.id, step.t);
         if (c.mark)
-          this.events.push({ t: step.t, kind: "condition", text: c.mark });
+          this.events.push({
+            t: step.t,
+            kind: "condition",
+            text: c.mark,
+            condition: c.id,
+          });
       } else {
         this.active.delete(c.id);
+        this.since.delete(c.id);
+        this.consequent.delete(c.id);
         if (c.restoredMark)
           this.events.push({
             t: step.t,
@@ -300,9 +374,155 @@ export class ModelRun {
       });
   }
 
+  /**
+   * Runs the processes one after another against what the craft holds plus what
+   * the rates and the processes before have made over the next `window`
+   * seconds, in several passes so a process that waits on another's output gets
+   * what is left to run. Adds what they draw and make, a second, to `drawn` and
+   * `made`, and to `byPart` when given.
+   */
+  private executeProcesses(
+    live: LiveCraft,
+    step: ModelStep,
+    window: number,
+    made: Map<string, number>,
+    drawn: Map<string, number>,
+    byPart?: Record<string, Record<string, number>>,
+  ): void {
+    const pool = (resource: string) =>
+      live.amountOf(resource) +
+      ((made.get(resource) ?? 0) - (drawn.get(resource) ?? 0)) * window;
+    const left = this.processes.map((p) =>
+      (p.factors ?? []).reduce(
+        (share, f) => share * this.factorShare(f, step),
+        1,
+      ),
+    );
+    for (let pass = 0; pass < PROCESS_PASSES; pass++) {
+      let progressed = false;
+      this.processes.forEach((p, i) => {
+        if (!live.has(p.partId) || left[i] <= SHARE_EPSILON) return;
+        const inputs = Object.entries(p.inputs);
+        const outputs = Object.entries(p.outputs);
+        let share = left[i];
+        if (outputs.length > 0)
+          for (const [resource, rate] of inputs) {
+            const need = rate * window;
+            if (need > 0) share = Math.min(share, pool(resource) / need);
+          }
+        if (inputs.length > 0)
+          for (const [resource, rate] of outputs) {
+            const make = rate * window;
+            if (make > 0 && !p.dumps?.includes(resource))
+              share = Math.min(
+                share,
+                (live.capacityOf(resource) - pool(resource)) / make,
+              );
+          }
+        share = clamp(share, 0, left[i]);
+        if (share <= SHARE_EPSILON) return;
+        left[i] -= share;
+        progressed = true;
+        let part: Record<string, number> | undefined;
+        if (byPart) {
+          part = byPart[p.partId] ?? {};
+          byPart[p.partId] = part;
+        }
+        for (const [resource, rate] of inputs) {
+          drawn.set(resource, (drawn.get(resource) ?? 0) + rate * share);
+          if (part) part[resource] = (part[resource] ?? 0) - rate * share;
+        }
+        for (const [resource, rate] of outputs) {
+          made.set(resource, (made.get(resource) ?? 0) + rate * share);
+          if (part) part[resource] = (part[resource] ?? 0) + rate * share;
+        }
+      });
+      if (!progressed) break;
+    }
+  }
+
   /** True once a condition with a mark holds. */
   get marked(): boolean {
     return this.conditions.some((c) => c.mark && this.active.has(c.id));
+  }
+
+  /**
+   * The step with the temperature of its surroundings filled in from the
+   * models' environment, as a game's own planner works it out: landed on the
+   * home body the craft's surroundings are at the survival temperature; landed
+   * elsewhere on a body with air they are that air; otherwise a black body in
+   * the star's light, the light the body reflects and the body's own heat,
+   * mixed with the air's temperature by how far up the air the craft is while
+   * it is inside it. A step with no star or no figures for its body stays
+   * without one. The temperature is worked out for each step as it is, with no
+   * smoothing.
+   */
+  private withTemperature(step: ModelStep): ModelStep {
+    const env = this.environment;
+    if (!env || step.temperature !== undefined) return step;
+    if (step.landed && step.body === env.homeBody)
+      return { ...step, temperature: env.survivalTemperature };
+    const body = env.bodies[step.body];
+    if (!body) return step;
+    if (step.landed && body.surfaceTemperature !== undefined)
+      return { ...step, temperature: body.surfaceTemperature };
+    const star = step.star;
+    if (!star || step.up === undefined || step.bodyRadius === undefined)
+      return step;
+    const sun = star.shadowed
+      ? 0
+      : env.starFlux * (env.starFluxDistance / star.distance) ** 2;
+    const reach = Math.min(
+      (step.bodyRadius + body.atmosphereDepth) /
+        (step.bodyRadius + step.altitude),
+      1,
+    );
+    const lit = Math.max(0, dot(step.up, star.direction));
+    const total =
+      sun +
+      sun * body.albedo * lit * reach * reach +
+      body.bodyFlux * reach * reach +
+      env.backgroundFlux;
+    const blackBody = (total / env.stefanBoltzmann) ** 0.25;
+    /* Inside the air the game mixes in the body's own air temperature by the share of the air's depth the craft has climbed. */
+    const air =
+      body.airAltitude && body.airTemperature
+        ? interpolate(
+            body.airAltitude.map((x, i) => ({ x, y: body.airTemperature![i] })),
+            step.altitude,
+          )
+        : step.airTemperature;
+    const climbed =
+      body.atmosphereDepth > 0 && air !== undefined
+        ? clamp(step.altitude / body.atmosphereDepth, 0, 1)
+        : 1;
+    const temperature =
+      air !== undefined && step.altitude < body.atmosphereDepth
+        ? air * (1 - climbed) + blackBody * climbed
+        : blackBody;
+    return { ...step, temperature };
+  }
+
+  /** The multiple of a recipe's rate one factor allows: 0 or 1 for a condition, the kelvin outside the band for a temperature difference. */
+  private factorShare(factor: PredictionFactor, step: ModelStep): number {
+    if (factor.kind !== "temperature-difference")
+      return this.holds(factor, step) ? 1 : 0;
+    if (step.temperature === undefined) return 0;
+    return Math.max(
+      Math.abs(step.temperature - (factor.survival ?? 295)) -
+        (factor.range ?? 5),
+      0,
+    );
+  }
+
+  private holds(factor: PredictionFactor, step: ModelStep): boolean {
+    const state =
+      factor.kind === "landed"
+        ? step.landed
+        : factor.kind === "zero-g"
+          ? step.zeroG
+          : step.breathable;
+    return state !== (factor.invert ?? false);
   }
 
   private factor(rate: PredictionResourceRate, step: ModelStep): number {
@@ -318,6 +538,8 @@ export class ModelRun {
         return this.burning.has(when.partId) ? 1 : 0;
       case "below-altitude":
         return step.body === when.body && step.altitude < when.altitude ? 1 : 0;
+      case "plan-step":
+        return step.planKind === when.stepKind ? 1 : 0;
     }
   }
 
@@ -351,13 +573,21 @@ export class ModelRun {
   }
 
   /** Seconds until a condition would begin at the resources' present rates, for a coast not to step over it. */
-  untilNextCondition(live: LiveCraft, step: ModelStep): number {
+  untilNextCondition(live: LiveCraft, stepIn: ModelStep): number {
+    const step = this.withTemperature(stepIn);
     let soonest = Number.POSITIVE_INFINITY;
     for (const c of this.conditions) {
       if (this.active.has(c.id)) continue;
-      const rate = this.rates
-        .filter((r) => r.resource === c.resource && live.has(r.partId))
-        .reduce((sum, r) => sum + r.perSecond * this.factor(r, step), 0);
+      const made = new Map<string, number>();
+      const drawn = new Map<string, number>();
+      for (const r of this.rates) {
+        if (!live.has(r.partId)) continue;
+        const units = r.perSecond * this.factor(r, step);
+        const into = units > 0 ? made : drawn;
+        into.set(r.resource, (into.get(r.resource) ?? 0) + Math.abs(units));
+      }
+      this.executeProcesses(live, step, 1, made, drawn);
+      const rate = (made.get(c.resource) ?? 0) - (drawn.get(c.resource) ?? 0);
       if (rate >= 0) continue;
       soonest = Math.min(
         soonest,
@@ -381,15 +611,37 @@ export class ModelRun {
     const span = last.t - first.t;
     if (span <= 0) return;
     for (const c of this.conditions) {
+      const began = this.since.get(c.id);
+      if (c.followedBy && began !== undefined && !this.consequent.has(c.id))
+        this.events.push({
+          t: began + c.followedBy.afterSeconds,
+          kind: "condition",
+          text: `${c.followedBy.mark}, projected`,
+          condition: c.id,
+          consequence: true,
+          projected: true,
+        });
       if (this.active.has(c.id) || !c.mark) continue;
       const now = last.amounts.get(c.resource) ?? 0;
       const rate = (now - (first.amounts.get(c.resource) ?? now)) / span;
       if (rate >= 0) continue;
+      const out = end + (now - c.atOrBelow) / -rate;
       this.events.push({
-        t: end + (now - c.atOrBelow) / -rate,
+        t: out,
         kind: "condition",
         text: `${c.mark}, projected`,
+        condition: c.id,
+        projected: true,
       });
+      if (c.followedBy)
+        this.events.push({
+          t: out + c.followedBy.afterSeconds,
+          kind: "condition",
+          text: `${c.followedBy.mark}, projected`,
+          condition: c.id,
+          consequence: true,
+          projected: true,
+        });
     }
   }
 }

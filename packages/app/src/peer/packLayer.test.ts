@@ -15,6 +15,7 @@ import {
   type EditorLaunch,
   type EditorParts,
   type EditorPhysics,
+  value,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -40,12 +41,12 @@ const BUDGET = 200_000;
 const up: PlanStep = {
   id: "up",
   kind: "launch",
-  inputs: { heading: 90, clearAltitude: 10_000 },
+  inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
 };
 const orbit: PlanStep = {
   id: "orbit",
   kind: "reach-orbit",
-  inputs: { body: "Kerbin", periapsis: 80_000 },
+  inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
 };
 
 type Wire = typeof scripted;

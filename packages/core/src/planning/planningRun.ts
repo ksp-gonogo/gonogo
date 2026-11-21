@@ -1,28 +1,42 @@
-import type {
-  CoastSeed,
-  ModelGap,
-  PilotEvent,
-  PlanStep,
-  Prediction,
-  PredictionClient,
-  PredictionInput,
-  PredictionRun,
-  StepFeasibility,
-  SuppliedCoast,
-} from "@ksp-gonogo/prediction";
-import { coastFor, SolarSystem } from "@ksp-gonogo/prediction";
 import {
+  type Balance,
+  balanceOf,
+  type CoastSeed,
+  coastFor,
+  type ModelGap,
+  type PilotEvent,
+  type PlanStep,
+  type Prediction,
+  type PredictionClient,
+  type PredictionInput,
+  type PredictionRun,
+  type ProviderModule,
+  SolarSystem,
+  type StepFeasibility,
+  type SuppliedBurn,
+  type SuppliedCoast,
+  type WaitEndRef,
+} from "@ksp-gonogo/prediction";
+import {
+  type CommsEditorLinks,
+  type CommsGroundStations,
+  type CommsOcclusion,
   type EditorCraft,
   type EditorLaunch,
   type EditorParts,
   type EditorPhysics,
+  KspEditorFacility,
   type ModeRun,
+  type ModeSample,
   type ModeSourceContext,
+  type PlanningResourceMark,
   type PredictionGap,
   type PredictionModel,
   registerModeSource,
   Situation,
   type SystemBodies,
+  type TrackingStationCatalog,
+  unlessLocked,
   type VesselFlightModel,
   type VesselIdentity,
   type VesselManeuver,
@@ -33,34 +47,58 @@ import {
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  getPilots,
   getPredictionModels,
+  getWaitEnds,
+  onPilotsChange,
   onPredictionModelsChange,
+  onWaitEndsChange,
+  setPlanningResources,
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
-import { askCoasts, type PathSource } from "./coastPaths";
+import {
+  askCoasts,
+  ONE_BODY_BURNS,
+  type PathSource,
+  type RunBurn,
+  suppliedFor,
+  unsettledBurns,
+  unsettledBurnsLabel,
+} from "./coastPaths";
+import {
+  type ContactWorld,
+  contactBands,
+  contactMarks,
+  contactsFor,
+  contactWorld,
+  hasAntenna,
+  type PlanningContacts,
+  runDelay,
+  runSpans,
+  uncertainSpans,
+} from "./commsContacts";
 import {
   massDisagreement,
   type NoPrediction,
   num,
   predictionInput,
   systemOf,
+  targetVesselsOf,
 } from "./editorAdapter";
 import {
   burnId,
   type FlightReadings,
   flightPredictionInput,
   type NoFlightPrediction,
-  nodeBurns,
 } from "./flightAdapter";
 import {
-  type LandingBasis,
   type LandingGround,
-  landingBasis,
   type PlanningLanding,
   summariseLanding,
 } from "./planningLanding";
-import { planningFrames } from "./predictedFrames";
+import { type PlanningTakeoff, summariseTakeoff } from "./planningTakeoff";
+import { type ManeuverNodeWire, planningFrames } from "./predictedFrames";
 import {
   closePrediction,
   rememberPrediction,
@@ -84,6 +122,9 @@ export type PlanningRun =
   | { status: "ready"; prediction: Prediction }
   | { status: "failed"; message: string };
 
+/** Seconds between the delay samples of a drawn run. */
+const DRAWN_DELAY_SECONDS = 30;
+
 const NO_GAPS: readonly ModelGap[] = [];
 /** Rounds of asking for the runs' coasts, each for those an earlier round's paths moved. */
 const COAST_ROUNDS = 3;
@@ -106,6 +147,35 @@ interface State {
   coastGaps: readonly PredictionGap[];
   /** The game time a plan in flight starts from, or `undefined` for now. */
   from: number | undefined;
+  /** The game time the prediction's first second is at, which its samples are stamped from. */
+  startUt: number;
+  /** When the craft can and cannot be reached along the run the tiles read. Absent without a ready prediction or in a scene with no comms prediction. */
+  contacts: PlanningContacts | undefined;
+  /** Where the editor craft's mass, thrust and lift act. Absent without the craft's flight-model figures. */
+  balance: Balance | undefined;
+  /** The names a "Pick target" step can be given, as the planning source last heard them. */
+  targetNames: PlanningTargetNames;
+}
+
+/** The bodies and the craft the tracking station lists, by name, for a "Pick target" step. */
+export interface PlanningTargetNames {
+  bodies: readonly string[];
+  craft: readonly string[];
+}
+
+const NO_TARGET_NAMES: PlanningTargetNames = { bodies: [], craft: [] };
+
+/* The names of what the source has heard, set only when they change so the pane does not draw again for nothing. */
+function noteTargetNames(
+  bodies: SystemBodies | undefined,
+  catalog: TrackingStationCatalog | undefined,
+): void {
+  const next: PlanningTargetNames = {
+    bodies: (bodies?.bodies ?? []).flatMap((b) => (b.name ? [b.name] : [])),
+    craft: (catalog?.entries ?? []).flatMap((c) => (c.name ? [c.name] : [])),
+  };
+  if (JSON.stringify(next) === JSON.stringify(state.targetNames)) return;
+  set({ targetNames: next });
 }
 
 const START: State = {
@@ -116,6 +186,10 @@ const START: State = {
   landing: undefined,
   coastGaps: [],
   from: undefined,
+  startUt: 0,
+  contacts: undefined,
+  balance: undefined,
+  targetNames: NO_TARGET_NAMES,
 };
 let state: State = START;
 let client: PredictionClient | undefined;
@@ -149,6 +223,8 @@ const listeners = new Set<() => void>();
 let refresh: (() => void) | undefined;
 /* Set while a prediction is ready: moves the tiles onto another of its runs. */
 let choose: ((run: number) => void) | undefined;
+/* Set while a prediction is ready: says its figures again, for a change the prediction is not flown again for. */
+let resay: (() => void) | undefined;
 
 function set(next: Partial<State>): void {
   state = { ...state, ...next };
@@ -164,6 +240,15 @@ const usePlanningState = (): State =>
     () => state,
     () => state,
   );
+
+/**
+ * The bodies and craft a "Pick target" step can name, from the live game. The
+ * catalog is read here rather than from the pane, since in planning mode a
+ * reading of it is the predicted craft's, which has none.
+ */
+export function usePlanningTargetNames(): PlanningTargetNames {
+  return usePlanningState().targetNames;
+}
 
 /**
  * Gives planning mode the worker its predictions run in, and somewhere to say
@@ -246,6 +331,16 @@ export function usePlanningCentre(): number {
   return usePlanningState().centre;
 }
 
+/**
+ * The game time at which the prediction's first second falls, which every
+ * time it carries counts from. Useful for placing a step's seconds on the
+ * Timeline's own clock. Used by the Flight Plan to cut a step's figures to the
+ * step.
+ */
+export function usePlanningStartUt(): number {
+  return usePlanningState().startUt;
+}
+
 /** Where planning mode's prediction stands. */
 export function usePlanningRun(): PlanningRun {
   return usePlanningState().run;
@@ -304,9 +399,152 @@ export function usePlanningControlLoss(): ControlLoss | undefined {
   );
 }
 
+/**
+ * A stretch of a predicted flight in which a pilot flying beside the plan's
+ * own holds controls while one of the plan's own steps is being flown: the
+ * step's controls are taken by `source`, as a script takes them from a person
+ * at the controls in the game.
+ */
+export interface PilotConflict {
+  /** The plan step whose controls are taken. */
+  stepId: string;
+  /** What holds them, such as a script's file. */
+  source: string;
+  /** Every control held in the stretch. */
+  controls: readonly ("throttle" | "attitude")[];
+  /** Seconds from the run's start. */
+  from: number;
+  to: number;
+}
+
+/** A script still running, holding no control, while one of the plan's own steps is flown. */
+export interface PilotRunning {
+  stepId: string;
+  source: string;
+}
+
+/**
+ * Each plan step flown by the plan's own pilot, against what a pilot flying
+ * alongside it does meanwhile, from the events of `run`: the stretches in
+ * which a source holds controls (`conflicts`), and the sources still running
+ * holding none (`running`). A source runs from its first event until the one
+ * that `ends` it, or the run's end. A step is in flight from the moment the
+ * step before it is reached, or the run's start, until it is reached itself,
+ * or the run's end. Steps of the kinds in `flownBy`, which a registered pilot
+ * flies, are left out.
+ */
+/** The plan steps that are manoeuvre nodes: a flight's own, and a step that makes one. */
+const NODE_STEPS: ReadonlySet<string> = new Set(["burn", "maneuver"]);
+
+export function pilotFacts(
+  run: Pick<PredictionRun, "events" | "steps" | "outcome">,
+  steps: readonly PlanStep[],
+  flownBy: ReadonlySet<string>,
+): { conflicts: PilotConflict[]; running: PilotRunning[] } {
+  const end = run.outcome.t;
+  type Stretch = {
+    source: string;
+    from: number;
+    to: number;
+    holds: readonly ("throttle" | "attitude")[];
+  };
+  const stretches: Stretch[] = [];
+  const open = new Map<string, Stretch>();
+  for (const e of [...run.events].sort((a, b) => a.t - b.t)) {
+    if (e.holds === undefined || e.source === undefined) continue;
+    const current = open.get(e.source);
+    if (current) {
+      current.to = e.t;
+      stretches.push(current);
+      open.delete(e.source);
+    }
+    if (!e.ends)
+      open.set(e.source, {
+        source: e.source,
+        from: e.t,
+        to: end,
+        holds: e.holds,
+      });
+  }
+  stretches.push(...open.values());
+  const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
+  const conflicts: PilotConflict[] = [];
+  const running: PilotRunning[] = [];
+  for (const [i, step] of steps.entries()) {
+    if (flownBy.has(step.kind)) continue;
+    const start = i === 0 ? 0 : reached.get(steps[i - 1].id);
+    if (start === undefined) continue;
+    const stop = reached.get(step.id) ?? end;
+    /* A step reached the moment it began, such as picking a target, is not flown, so nothing is taken from it. */
+    if (stop <= start) continue;
+    const during = stretches.filter((s) => s.from < stop && s.to > start);
+    for (const source of new Set(during.map((s) => s.source))) {
+      const own = during.filter((s) => s.source === source);
+      const holding = own.filter((s) => s.holds.length > 0);
+      /* The plan leaves a node to a pilot that holds the throttle through it, so that pilot flying the node takes nothing from the plan. */
+      const fliesTheNode =
+        NODE_STEPS.has(step.kind) &&
+        holding.every((s) => s.holds.includes("throttle"));
+      if (holding.length > 0 && !fliesTheNode)
+        conflicts.push({
+          stepId: step.id,
+          source,
+          controls: [...new Set(holding.flatMap((s) => s.holds))],
+          from: Math.min(...holding.map((s) => s.from)),
+          to: Math.max(...holding.map((s) => s.to)),
+        });
+      else running.push({ stepId: step.id, source });
+    }
+  }
+  return { conflicts, running };
+}
+
+/** {@link pilotFacts}'s conflicts alone. */
+export function pilotConflicts(
+  run: Pick<PredictionRun, "events" | "steps" | "outcome">,
+  steps: readonly PlanStep[],
+  flownBy: ReadonlySet<string>,
+): PilotConflict[] {
+  return pilotFacts(run, steps, flownBy).conflicts;
+}
+
+/** The {@link pilotFacts} of the run the planning tiles read, for the steps planning mode predicts through. Empty without a ready prediction. */
+export function usePlanningPilotFacts(): {
+  conflicts: readonly PilotConflict[];
+  running: readonly PilotRunning[];
+} {
+  const { run, centre, steps } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready" || !steps) return NO_FACTS;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    if (!reading) return NO_FACTS;
+    const flownBy = new Set(getPilots().flatMap((p) => p.steps));
+    return pilotFacts(reading, steps, flownBy);
+  }, [run, centre, steps]);
+}
+
+const NO_FACTS = { conflicts: [], running: [] } as const;
+
 /** Where, when and how fast the run the planning tiles read comes down, with the spread across the drawn runs. `undefined` without a ready prediction. */
 export function usePlanningLanding(): PlanningLanding | undefined {
   return usePlanningState().landing;
+}
+
+/** How the craft's take-off from a runway went in the main run and across the drawn runs. `undefined` without a prediction, and for a craft that does not start on a runway. */
+export function usePlanningTakeoff(): PlanningTakeoff | undefined {
+  const { run } = usePlanningState();
+  return useMemo(
+    () =>
+      run.status === "ready" ? summariseTakeoff(run.prediction) : undefined,
+    [run],
+  );
+}
+
+/** Where the editor craft's mass, thrust and lift act, and what they say of its balance. `undefined` while the craft's flight-model figures have not arrived. */
+export function usePlanningBalance(): Balance | undefined {
+  return usePlanningState().balance;
 }
 
 /** What the models in a prediction leave out, such as random failures, each with the words to show. Empty without a prediction. */
@@ -320,6 +558,16 @@ export function usePlanningModelGaps(): readonly PredictionGap[] {
 }
 
 const NO_MODEL_GAPS: readonly PredictionGap[] = [];
+
+/** When the craft can and cannot be reached along the predicted flight, or `undefined` while there is no prediction to sweep. */
+export function usePlanningContacts(): PlanningContacts | undefined {
+  return usePlanningState().contacts;
+}
+
+/** When the craft can and cannot be reached, as it stands now, for a reading drawn on demand rather than subscribed to. */
+export function planningContactsNow(): PlanningContacts | undefined {
+  return state.contacts;
+}
 
 /** What the prediction leaves out for this craft and plan. Empty without a prediction. */
 export function usePlanningGaps(): readonly ModelGap[] {
@@ -358,9 +606,11 @@ function gapsFor(
 export function markLabel(event: PilotEvent): string | undefined {
   /* Each stage is marked from the run's own stage list, by number. */
   if (event.kind === "stage" || event.kind === "note") return undefined;
-  if (event.kind === "error") return "Pilot stopped";
+  if (event.kind === "error") return event.text || "Pilot stopped";
   if (event.height !== undefined)
     return `${event.text} ${writeQuantity(value("m", event.height), { decimals: 1 })}`;
+  if (event.quantity !== undefined)
+    return `${event.text} ${writeQuantity(event.quantity, { decimals: 0 })}`;
   if (event.kind !== "steer") return event.text;
   const heading = /^heading\(\s*[\d.]+\s*,\s*(-?[\d.]+)\s*\)$/i.exec(
     event.text,
@@ -378,7 +628,7 @@ function marksOf(
   run: PredictionRun,
   baseUt: number,
   steps: readonly PlanStep[] | undefined,
-): { ut: number; label: string }[] {
+): PlanningResourceMark[] {
   const stepName = new Map(
     (steps ?? []).map((s, i) => [s.id, `Step ${i + 1}`]),
   );
@@ -393,11 +643,21 @@ function marksOf(
     }),
     ...run.events.flatMap((e) => {
       const label = markLabel(e);
-      return label === undefined ? [] : [{ t: e.t, label }];
+      return label === undefined
+        ? []
+        : [
+            {
+              t: e.t,
+              label,
+              ...(e.condition !== undefined ? { condition: e.condition } : {}),
+              ...(e.consequence ? { consequence: true } : {}),
+              ...(e.projected ? { projected: true } : {}),
+            },
+          ];
     }),
   ]
     .sort((a, b) => a.t - b.t)
-    .map((m) => ({ ut: baseUt + m.t, label: m.label }));
+    .map(({ t, ...mark }) => ({ ut: baseUt + t, ...mark }));
 }
 
 /** Mass or centre-of-mass disagreement with the game above which the craft's figures are reported as not adding up. */
@@ -414,6 +674,7 @@ const OWN_TOPICS: readonly string[] = [
   "editor.physics",
   "editor.launch",
   "trackingStation.bodies",
+  "trackingStation.catalog",
 ];
 
 /** What the source has heard of the editor, as it arrived. */
@@ -425,6 +686,11 @@ interface Heard {
   physics?: EditorPhysics;
   launch?: EditorLaunch;
   bodies?: SystemBodies;
+  occlusion?: CommsOcclusion;
+  stations?: CommsGroundStations;
+  links?: CommsEditorLinks;
+  /** The other craft, for a plan that picks one as its target. */
+  catalog?: TrackingStationCatalog;
 }
 
 /** How one round of predictions for a craft and plan is published. */
@@ -437,9 +703,14 @@ interface RoundOf {
   gapsOf: (prediction: Prediction) => readonly ModelGap[];
   /** The game time the Timeline counts T+0 from, for the run the tiles read. */
   launchUtOf: (reading: PredictionRun | undefined) => number | undefined;
-  marksOf: (reading: PredictionRun) => { ut: number; label: string }[];
+  marksOf: (reading: PredictionRun) => PlanningResourceMark[];
   /** Set for a craft in the vehicle editor: each ready prediction is kept for the recorder, under this craft name. */
   keepFor?: string;
+  /** The comms world the craft's contact is swept in, as it stands now. Absent where contact is not predicted. */
+  commsOf?: () => {
+    body: string;
+    world: Parameters<typeof contactsFor>[0];
+  };
 }
 
 /** Wraps a frame builder so each run's frames are built once and published as the same array every time. */
@@ -453,6 +724,78 @@ function framesOnce(
     const { frames } = build(run);
     built.set(run, frames);
     return frames;
+  };
+}
+
+/* The world with the prediction's system, the same object while neither changed. */
+const systemWorlds = new WeakMap<
+  ContactWorld,
+  { system: SolarSystem; world: ContactWorld }
+>();
+function withSystem(world: ContactWorld, system: SolarSystem): ContactWorld {
+  const had = systemWorlds.get(world);
+  if (had && had.system === system) return had.world;
+  const made = { ...world, system };
+  systemWorlds.set(world, { system, world: made });
+  return made;
+}
+
+/* A drawn run's contact spans, swept once for a world and kept. */
+const runSweeps = new WeakMap<
+  PredictionRun,
+  { world: ContactWorld; baseUt: number; spans: ReturnType<typeof runSpans> }
+>();
+function spansOfRun(world: ContactWorld, run: PredictionRun, baseUt: number) {
+  const had = runSweeps.get(run);
+  if (had && had.world === world && had.baseUt === baseUt) return had.spans;
+  const spans = runSpans(world, run.track, baseUt);
+  runSweeps.set(run, { world, baseUt, spans });
+  return spans;
+}
+
+/**
+ * `commsOf` for a source: the comms world from what it has heard, built again
+ * only when something it was built from is a new reading, so the same world is
+ * handed back while nothing changed and what is cached against it holds.
+ */
+function commsMemo(
+  heard: () => {
+    body: string;
+    parts: Parameters<typeof hasAntenna>[0];
+    occlusion: CommsOcclusion | undefined;
+    stations: CommsGroundStations | undefined;
+    links: CommsEditorLinks | undefined;
+  },
+): NonNullable<RoundOf["commsOf"]> {
+  let last:
+    | {
+        args: ReturnType<typeof heard>;
+        out: ReturnType<NonNullable<RoundOf["commsOf"]>>;
+      }
+    | undefined;
+  return () => {
+    const args = heard();
+    if (
+      last &&
+      last.args.body === args.body &&
+      last.args.parts === args.parts &&
+      last.args.occlusion === args.occlusion &&
+      last.args.stations === args.stations &&
+      last.args.links === args.links
+    )
+      return last.out;
+    const out = {
+      body: args.body,
+      world: contactWorld({
+        bodyName: args.body,
+        occlusion: args.occlusion,
+        stations: args.stations,
+        links: args.links,
+        antenna: hasAntenna(args.parts),
+      }),
+    };
+    last = { args, out };
+    return out;
   };
 }
 
@@ -484,7 +827,71 @@ function newRound(of: RoundOf) {
     tracks.set(run, samples);
     return samples;
   };
-  let basis: LandingBasis | undefined;
+  /* A reading's sweep, made once for a world and kept, so the same contacts are handed back while nothing they came from changed. */
+  const sweeps = new WeakMap<
+    PredictionRun,
+    {
+      world: ContactWorld | "no-model" | "no-stations";
+      contacts: PlanningContacts;
+    }
+  >();
+  const sweepOnce = (
+    world: ContactWorld | "no-model" | "no-stations",
+    body: string,
+    reading: PredictionRun,
+  ) => {
+    const had = sweeps.get(reading);
+    if (had && had.world === world) return had.contacts;
+    const contacts = contactsFor(world, body, reading.track, of.baseUt);
+    sweeps.set(reading, { world, contacts });
+    return contacts;
+  };
+  /* The predicted delay of a sweep as the samples of the Topic, one array a sweep. */
+  const delaySamples = new WeakMap<PlanningContacts, ModeSample[]>();
+  const delayOf = (contacts: PlanningContacts): ModeSample[] | undefined => {
+    if (contacts.delay.length === 0) return undefined;
+    const had = delaySamples.get(contacts);
+    if (had) return had;
+    const made = contacts.delay.map((d) => ({
+      topic: "comms.delay",
+      validAt: d.ut,
+      payload: {
+        oneWaySeconds: d.seconds,
+        source: d.seconds === null ? 0 : 1,
+        meta: { source: "planning" },
+      },
+    }));
+    delaySamples.set(contacts, made);
+    return made;
+  };
+  /* A drawn run's samples: its path and, for a world that states a signal speed, its delay. */
+  const withDelay = new WeakMap<
+    PredictionRun,
+    { world: ContactWorld; samples: ModeRun["samples"] }
+  >();
+  const runSamples = (
+    run: PredictionRun,
+    world: ContactWorld | "no-model" | "no-stations",
+  ): ModeRun["samples"] => {
+    if (typeof world === "string") return trackOf(run);
+    const had = withDelay.get(run);
+    if (had && had.world === world) return had.samples;
+    const delay = runDelay(world, run.track, of.baseUt, DRAWN_DELAY_SECONDS);
+    const samples =
+      delay.length === 0
+        ? trackOf(run)
+        : [
+            ...trackOf(run),
+            ...delay.map((d) => ({
+              topic: "comms.delay",
+              validAt: d.ut,
+              payload: { oneWaySeconds: d.seconds },
+            })),
+          ];
+    withDelay.set(run, { world, samples });
+    return samples;
+  };
+  let chuteCount: number | undefined;
   /* The ground under each run by its number, once asked for: `"assumed"` when nothing answered, and absent while the answer is awaited. */
   let ground:
     | { label: string; heights: readonly (number | undefined)[] }
@@ -499,18 +906,63 @@ function newRound(of: RoundOf) {
       ? { altitude: height, basis: "terrain", source: ground.label }
       : { altitude: 0, basis: "sea-level", source: ground.label };
   };
+  /* The solar system the flying prediction places its bodies with, which contact is swept in. */
+  let system: SolarSystem | undefined;
+  /* The run whose resources are published, so a batch of drawn runs does not map the series again. */
+  let published: PredictionRun | undefined;
   const say = (run: PlanningRun, reading?: PredictionRun) => {
     const prediction = run.status === "ready" ? run.prediction : undefined;
     const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
     set({
       run,
+      startUt: of.baseUt,
       centre: reading?.run ?? 0,
       gaps: prediction ? of.gapsOf(prediction) : NO_GAPS,
       landing:
-        prediction && reading && basis
-          ? summariseLanding(reading, drawn, basis, groundOf(reading))
+        prediction && reading && chuteCount !== undefined
+          ? summariseLanding(reading, drawn, chuteCount, groundOf(reading))
           : undefined,
     });
+    const comms = of.commsOf?.();
+    const world =
+      comms && typeof comms.world !== "string" && system
+        ? withSystem(comms.world, system)
+        : comms?.world;
+    const swept =
+      reading && comms && world
+        ? sweepOnce(world, comms.body, reading)
+        : undefined;
+    const contacts =
+      swept && world && typeof world !== "string" && swept.state === "ready"
+        ? {
+            ...swept,
+            uncertain: uncertainSpans([
+              swept.spans,
+              ...drawn
+                .filter((r) => r !== reading)
+                .map((r) => spansOfRun(world, r, of.baseUt)),
+            ]),
+          }
+        : swept;
+    if (state.contacts !== contacts) set({ contacts });
+    const bands = contacts ? contactBands(contacts) : [];
+    if (prediction && reading?.resources) {
+      if (published !== reading) {
+        published = reading;
+        const launch = of.launchUtOf(reading);
+        setPlanningResources({
+          samples: reading.resources.map((r) => ({
+            ut: of.baseUt + r.t,
+            amounts: r.amounts,
+          })),
+          marks: of.marksOf(reading),
+          ...(launch !== undefined ? { launchUt: launch } : {}),
+        });
+      }
+    } else {
+      published = undefined;
+      setPlanningResources(undefined);
+    }
     const share = prediction ? 1 / Math.max(1, prediction.planned - 1) : 1;
     const launchUt = of.launchUtOf(reading);
     if (of.keepFor !== undefined && reading && drawn.length > 0) {
@@ -547,7 +999,7 @@ function newRound(of: RoundOf) {
       endUt:
         of.baseUt +
         Math.max(reading?.outcome.t ?? 0, reading?.resources?.at(-1)?.t ?? 0),
-      samples: NO_SAMPLES,
+      samples: (swept && delayOf(swept)) ?? NO_SAMPLES,
       frames: of.framesOf(reading),
       ...(drawn.length > 0
         ? {
@@ -555,23 +1007,31 @@ function newRound(of: RoundOf) {
               weight: r.weight * share,
               landed:
                 r.outcome.kind === "impact" && r.outcome.body === undefined,
-              samples: trackOf(r),
+              samples: world ? runSamples(r, world) : trackOf(r),
             })),
           }
         : {}),
       ...(reading
         ? {
-            marks: of.marksOf(reading),
+            marks: [
+              ...of.marksOf(reading),
+              ...(contacts ? contactMarks(contacts) : []),
+            ].sort((a, b) => a.ut - b.ut),
+            ...(bands.length > 0 ? { bands } : {}),
             ...(launchUt !== undefined ? { launchUt } : {}),
           }
         : { noTimeline: "No simulated run" }),
     });
   };
 
-  const fly = (input: PredictionInput): (() => void) | undefined => {
+  const fly = (
+    input: PredictionInput,
+    pilot?: ChosenPilot,
+  ): (() => void) | undefined => {
     const flying = client;
     if (!flying) return undefined;
-    basis = landingBasis(input.craft.parts, input.body.atmosphere?.table);
+    chuteCount = input.craft.parts.filter((p) => p.parachute).length;
+    system = SolarSystem.of(input);
     say({ status: "running" });
     let stale = false;
     let latest: Prediction | undefined;
@@ -613,6 +1073,10 @@ function newRound(of: RoundOf) {
       flown.then(settle, () => settle(undefined));
     };
     choose = pick;
+    resay = () => {
+      if (!stale && latest)
+        say({ status: "ready", prediction: latest }, reading);
+    };
     const source = terrain;
     ground = source ? undefined : "assumed";
     set({ coastGaps: [] });
@@ -628,35 +1092,76 @@ function newRound(of: RoundOf) {
       const system = SolarSystem.of(input);
       if (!paths || !system) return input;
       let coasts: SuppliedCoast[] = [];
+      let burnPaths: SuppliedBurn[] = [];
+      let integrated = false;
       let current = first;
-      for (let round = 0; round < COAST_ROUNDS; round++) {
-        /* The main run's coasts first, then each drawn run's by its weight, as far as the budget goes. */
-        const byWeight = [
-          current.runs[current.centre],
-          ...current.runs
-            .filter((r, i) => i !== current.centre && r.weight > 0)
-            .sort((a, b) => b.weight - a.weight),
-        ];
-        const fresh: CoastSeed[] = [];
-        for (const seed of byWeight.flatMap((run) => run?.coasts ?? [])) {
+      /* The main run first, then each drawn run by its weight. */
+      const byWeight = (prediction: Prediction) => [
+        prediction.runs[prediction.centre],
+        ...prediction.runs
+          .filter((r, i) => i !== prediction.centre && r.weight > 0)
+          .sort((a, b) => b.weight - a.weight),
+      ];
+      /* The seeds not yet supplied, each asked for once however many runs share it, as far as the budget goes. */
+      const freshOf = <Seed extends CoastSeed>(
+        seeds: readonly Seed[],
+        supplied: readonly SuppliedCoast[],
+      ): Seed[] => {
+        const fresh: Seed[] = [];
+        for (const seed of seeds) {
           if (fresh.length >= COAST_BUDGET) break;
-          /* A coast already supplied, or one another run begins at the same time and place, is asked for once. */
           const known = [
-            ...coasts,
+            ...supplied,
             ...fresh.map((f) => ({ ...f, states: [f, f] })),
           ];
           if (!coastFor(known, seed)) fresh.push(seed);
         }
-        if (fresh.length === 0) break;
-        const found = await askCoasts(paths, system, fresh, () => stale);
+        return fresh;
+      };
+      const addGaps = (gaps: readonly PredictionGap[]) => {
+        const added = gaps.filter(
+          (g) => !state.coastGaps.some((h) => h.label === g.label),
+        );
+        if (added.length > 0)
+          set({ coastGaps: [...state.coastGaps, ...added] });
+      };
+      for (let round = 0; round < COAST_ROUNDS; round++) {
+        const runs = byWeight(current);
+        const freshCoasts = freshOf(
+          runs.flatMap((run) => run?.coasts ?? []),
+          coasts,
+        );
+        /* Each run's burns are its own closed loop, so a burn is asked for its run alone, unless it rides one already. */
+        const freshBurns = runs
+          .flatMap((run) =>
+            (run?.burns ?? []).map(
+              (seed, index): RunBurn => ({ ...seed, run: run.run, index }),
+            ),
+          )
+          .filter((seed) => !suppliedFor(burnPaths, seed))
+          .slice(0, COAST_BUDGET);
+        if (freshCoasts.length === 0 && freshBurns.length === 0) break;
+        const found = await askCoasts(
+          paths,
+          system,
+          freshCoasts,
+          () => stale,
+          undefined,
+          freshBurns,
+        );
         if (stale) break;
-        if (found.gaps.length > 0)
-          set({ coastGaps: [...state.coastGaps, ...found.gaps] });
-        if (found.coasts.length === 0) break;
+        integrated ||= found.integrated;
+        addGaps(found.gaps);
+        /* A provider that flies its own gravity but will not fly burns leaves them on the one body, and says so. */
+        if (integrated && found.burnRefusal !== undefined)
+          addGaps([{ id: "burns-one-body", label: ONE_BODY_BURNS }]);
+        const burnsFlown = integrated ? found.burns : [];
+        if (found.coasts.length === 0 && burnsFlown.length === 0) break;
         coasts = [...coasts, ...found.coasts];
+        burnPaths = [...burnPaths, ...burnsFlown];
         regrounding = true;
         const next = await flying
-          .predict({ input: { ...input, coasts } })
+          .predict({ input: { ...input, coasts, burnPaths } })
           .catch(() => undefined);
         regrounding = false;
         if (stale || !next) break;
@@ -667,7 +1172,24 @@ function newRound(of: RoundOf) {
         say({ status: "ready", prediction: next }, reading);
         if (asked !== undefined) pick(asked);
       }
-      return coasts.length > 0 ? { ...input, coasts } : input;
+      if (integrated && burnPaths.length > 0 && !stale) {
+        const unsettled = await unsettledBurns(
+          paths,
+          system,
+          byWeight(current),
+          burnPaths,
+          () => stale,
+        );
+        if (!stale && unsettled.runs > 0)
+          addGaps([
+            {
+              id: "burns-unsettled",
+              label: unsettledBurnsLabel(unsettled.runs, unsettled.of),
+            },
+          ]);
+      }
+      if (coasts.length === 0 && burnPaths.length === 0) return input;
+      return { ...input, coasts, burnPaths };
     };
     /*
      * Where a run comes down is not known until it has flown, so the ground
@@ -702,7 +1224,7 @@ function newRound(of: RoundOf) {
       if (!heights.some((h) => (h ?? 0) > 0)) return settled(found);
       regrounding = true;
       const second = await flying
-        .predict({ input: { ...flown, ground: heights } })
+        .predict({ input: { ...flown, ground: heights }, ...pilot })
         .catch(() => undefined);
       if (stale) return;
       regrounding = false;
@@ -714,7 +1236,7 @@ function newRound(of: RoundOf) {
       say({ status: "ready", prediction: second }, reading);
       if (asked !== undefined) pick(asked);
     };
-    flying.predict({ input, onPartial: take }).then(
+    flying.predict({ input, onPartial: take, ...pilot }).then(
       (prediction) => {
         take(prediction);
         if (!prediction || stale) return;
@@ -738,11 +1260,23 @@ function newRound(of: RoundOf) {
   return { say, fly };
 }
 
+/** The pilot a prediction flies its Flight Plan with, and what it begins its runs from. */
+interface ChosenPilot {
+  pilot?: ProviderModule;
+  pilotSettings?: unknown;
+  /** Answers what the pilot's runs and the wait-end rules' runs send, each by the registration it is for. */
+  relay?: (message: unknown) => Promise<unknown>;
+  /** The end rules of the plan's wait steps, which core's own pilot asks. */
+  waitEnds?: WaitEndRef[];
+}
+
 /**
  * Watches the Topics each registered prediction model builds from, beside the
  * `own` Topics a source already watches and hands over with `heard`, and
  * builds the models from what they last said. `onChange` is called when a
- * Topic says something new or the registered models change.
+ * Topic says something new or the registered models change. Nothing is watched
+ * until `start`, since a Topic can answer as soon as it is watched and
+ * `onChange` then runs at once.
  */
 function watchModels(
   watch: ModeSourceContext["watch"],
@@ -752,7 +1286,11 @@ function watchModels(
   const topics = new Map<string, unknown>();
   const watches = new Map<string, () => void>();
   const watchTopics = () => {
-    for (const def of getPredictionModels()) {
+    for (const def of [
+      ...getPredictionModels(),
+      ...getPilots(),
+      ...getWaitEnds(),
+    ]) {
       const wanted = [
         ...def.deps,
         ...(def.requires ? [`${def.requires}.available`] : []),
@@ -798,16 +1336,134 @@ function watchModels(
         return [];
       }
     });
-  watchTopics();
-  const stopRegistry = onPredictionModelsChange(() => {
+  /* A pilot whose settings cannot be read is left out and said once. */
+  const pilotFailed = new Set<string>();
+  const lead = (
+    steps: readonly PlanStep[] | undefined,
+  ): ChosenPilot | undefined => {
+    for (const def of getPilots()) {
+      if (!steps?.some((s) => def.steps.includes(s.kind))) continue;
+      if (def.requires && topics.get(`${def.requires}.available`) !== true)
+        continue;
+      try {
+        const settings = def.settings(
+          Object.fromEntries(
+            def.deps.map((topic) => [topic, topics.get(topic)]),
+          ) as never,
+        );
+        if (settings !== null)
+          return {
+            pilot: def.module,
+            pilotSettings: settings,
+            ...(def.relay ? { relay: def.relay } : {}),
+          };
+      } catch (e) {
+        if (!pilotFailed.has(def.id))
+          warn?.("A pilot could not be set up", {
+            pilot: def.id,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        pilotFailed.add(def.id);
+      }
+    }
+    return undefined;
+  };
+  /* A wait-end rule whose settings cannot be read is left out and said once. */
+  const ruled = (
+    steps: readonly PlanStep[] | undefined,
+  ): {
+    refs: WaitEndRef[];
+    relays: Map<string, (m: unknown) => Promise<unknown>>;
+  } => {
+    const refs: WaitEndRef[] = [];
+    const relays = new Map<string, (m: unknown) => Promise<unknown>>();
+    for (const def of getWaitEnds()) {
+      const kinds = def.steps.filter((k) => steps?.some((s) => s.kind === k));
+      if (kinds.length === 0) continue;
+      if (def.requires && topics.get(`${def.requires}.available`) !== true)
+        continue;
+      try {
+        const settings = def.settings(
+          Object.fromEntries(
+            def.deps.map((topic) => [topic, topics.get(topic)]),
+          ) as never,
+        );
+        if (settings === null) continue;
+        refs.push({
+          id: def.id,
+          steps: kinds,
+          module: def.module,
+          settings,
+          ...(def.relay ? { relayed: true } : {}),
+        });
+        if (def.relay) relays.set(def.id, def.relay);
+      } catch (e) {
+        if (!pilotFailed.has(def.id))
+          warn?.("A wait end could not be set up", {
+            waitEnd: def.id,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        pilotFailed.add(def.id);
+      }
+    }
+    return { refs, relays };
+  };
+  const pilot = (
+    steps: readonly PlanStep[] | undefined,
+  ): ChosenPilot | undefined => {
+    const first = lead(steps);
+    const { refs, relays } = ruled(steps);
+    if (!first && refs.length === 0) return undefined;
+    const own = first?.relay;
+    const relay =
+      own || relays.size > 0
+        ? (message: unknown): Promise<unknown> => {
+            if (
+              typeof message === "object" &&
+              message !== null &&
+              "waitEnd" in message &&
+              typeof message.waitEnd === "string"
+            ) {
+              const answer = relays.get(message.waitEnd);
+              return answer
+                ? answer("message" in message ? message.message : undefined)
+                : Promise.reject(new Error("the wait end has no relay"));
+            }
+            return own
+              ? own(message)
+              : Promise.reject(new Error("the pilot has no relay"));
+          }
+        : undefined;
+    return {
+      ...(first
+        ? { pilot: first.pilot, pilotSettings: first.pilotSettings }
+        : {}),
+      ...(relay ? { relay } : {}),
+      ...(refs.length > 0 ? { waitEnds: refs } : {}),
+    };
+  };
+  const onRegistry = () => {
     watchTopics();
     onChange();
-  });
+  };
+  let stopRegistry: (() => void) | undefined;
   return {
     build,
+    pilot,
     heard: (topic: string, value: unknown) => topics.set(topic, value),
+    start: () => {
+      const stopModels = onPredictionModelsChange(onRegistry);
+      const stopPilots = onPilotsChange(onRegistry);
+      const stopWaitEnds = onWaitEndsChange(onRegistry);
+      stopRegistry = () => {
+        stopModels();
+        stopPilots();
+        stopWaitEnds();
+      };
+      watchTopics();
+    },
     stop: () => {
-      stopRegistry();
+      stopRegistry?.();
       for (const release of watches.values()) release();
     },
   };
@@ -846,11 +1502,14 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       radius: num(found?.radius),
       mu: num(found?.gravParameter),
       rotationPeriod: num(found?.rotationPeriod),
+      hasOxygen: found?.atmosphere?.hasOxygen ?? undefined,
     };
     const stock = physics
       ? stockPowerModel(parts, physics, heard.bodies !== undefined)
       : undefined;
     const flown = [...(stock ? [stock] : []), ...models.build()];
+    const chosen = models.pilot(state.steps);
+    const vessels = targetVesselsOf(heard.catalog, heard.bodies, steps);
     const next = JSON.stringify([
       flown,
       num(craft.revision),
@@ -858,9 +1517,12 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       craft.dvReady,
       steps ?? null,
       launch?.siteName,
+      num(launch?.heading),
       launch?.bodyName,
       body?.index,
       figures,
+      chosen ?? null,
+      vessels,
       clientCount,
     ]);
     if (next === key) return;
@@ -893,6 +1555,17 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       launchUtOf: (reading) => baseUt + (reading?.stages[0]?.t ?? 0),
       marksOf: (reading) => marksOf(reading, baseUt, steps),
       keepFor: craft.name,
+      ...(launch
+        ? {
+            commsOf: commsMemo(() => ({
+              body: launch.bodyName,
+              parts: parts.parts,
+              occlusion: heard.occlusion,
+              stations: heard.stations,
+              links: heard.links,
+            })),
+          }
+        : {}),
     });
     const say = round.say;
 
@@ -918,6 +1591,9 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
         radius: figures.radius,
         mu: figures.mu,
         rotationPeriod: figures.rotationPeriod,
+        ...(figures.hasOxygen !== undefined
+          ? { hasOxygen: figures.hasOxygen }
+          : {}),
       },
       planned,
     );
@@ -928,6 +1604,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
         : {
             ...made,
             ...(heard.bodies ? { system: systemOf(heard.bodies, baseUt) } : {}),
+            ...(vessels.length > 0 ? { vessels } : {}),
             ...(flown.length > 0 ? { models: flown } : {}),
           };
     if (typeof input === "string") {
@@ -951,7 +1628,14 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       });
     }
 
-    endRound = round.fly(input);
+    set({
+      balance: balanceOf(
+        input.craft,
+        undefined,
+        craft.facility === KspEditorFacility.SPH,
+      ),
+    });
+    endRound = round.fly(input, chosen);
   };
 
   /*
@@ -967,6 +1651,8 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
           ? undefined
           : (wrapTopicPayload(topic as never, payload as never) as Heard[K]);
       models.heard(topic, heard[field]);
+      if (field === "bodies" || field === "catalog")
+        noteTargetNames(heard.bodies, heard.catalog);
       if (field === "craft") heard.craftAt = validAt;
       if (field === "craft" && payload == null) {
         key = undefined;
@@ -978,6 +1664,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
           gaps: NO_GAPS,
           centre: 0,
           landing: undefined,
+          balance: undefined,
         });
         publish({
           startUt: 0,
@@ -989,12 +1676,41 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       }
       look();
     };
+  models.start();
   const releases = [
     watch("editor.craft", hear("editor.craft", "craft")),
     watch("editor.parts", hear("editor.parts", "parts")),
     watch("editor.physics", hear("editor.physics", "physics")),
     watch("editor.launch", hear("editor.launch", "launch")),
     watch("trackingStation.bodies", hear("trackingStation.bodies", "bodies")),
+    watch("comms.occlusion", (payload, _validAt, current) => {
+      if (!current) return;
+      heard.occlusion =
+        payload == null
+          ? undefined
+          : wrapTopicPayload("comms.occlusion", payload as never);
+      resay?.();
+    }),
+    watch("comms.editorLinks", (payload, _validAt, current) => {
+      if (!current) return;
+      heard.links =
+        payload == null
+          ? undefined
+          : wrapTopicPayload("comms.editorLinks", payload as never);
+      resay?.();
+    }),
+    watch("comms.groundStations", (payload, _validAt, current) => {
+      if (!current) return;
+      heard.stations =
+        payload == null
+          ? undefined
+          : wrapTopicPayload("comms.groundStations", payload as never);
+      resay?.();
+    }),
+    watch(
+      "trackingStation.catalog",
+      hear("trackingStation.catalog", "catalog"),
+    ),
   ];
   refresh = look;
 
@@ -1011,6 +1727,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       gaps: NO_GAPS,
       centre: 0,
       landing: undefined,
+      balance: undefined,
     });
   };
 }
@@ -1027,6 +1744,7 @@ const FLIGHT_TOPICS: readonly string[] = [
   "vessel.structure",
   "vessel.identity",
   "trackingStation.bodies",
+  "trackingStation.catalog",
 ];
 
 /** What the flight source has heard of the craft, as it arrived. */
@@ -1038,10 +1756,15 @@ interface FlightHeard {
   model?: VesselFlightModel;
   maneuver?: VesselManeuver;
   /** `vessel.maneuver` as the wire carried it, for the predicted frames to carry on. */
-  maneuverWire?: { nodes?: unknown; planner?: string | null };
+  maneuverWire?: {
+    nodes?: readonly ManeuverNodeWire[];
+    planner?: string | null;
+  };
   structure?: VesselStructure;
   identity?: VesselIdentity;
   bodies?: SystemBodies;
+  /** The other craft, for a plan that picks one as its target. */
+  catalog?: TrackingStationCatalog;
 }
 
 /**
@@ -1069,7 +1792,13 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     /* A start later than now is a wait the Flight Plan is flown after. */
     const steps: readonly PlanStep[] = [
       ...(from !== undefined
-        ? [{ id: PLAN_FROM, kind: "wait-ut", inputs: { ut: from } }]
+        ? [
+            {
+              id: PLAN_FROM,
+              kind: "wait-ut",
+              inputs: { ut: value("ut", from) },
+            },
+          ]
         : []),
       ...(state.steps ?? []),
     ];
@@ -1077,6 +1806,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       return;
     /* The craft's identity names it in the predicted frames, and a plan applied to it is found by that name. */
     if (!bodies || !identity) return;
+    const vessels = targetVesselsOf(heard.catalog, bodies, steps);
     const next = JSON.stringify([
       identity.vesselId,
       [...parts.parts.map((p) => p.id)].sort(),
@@ -1084,10 +1814,14 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       model.bodyName,
       orbit.referenceBodyIndex,
       structure.currentStage,
-      /* Each node by its own game time, which does not move as the craft does. */
-      nodeBurns(heard.maneuver, 0),
+      /* Each node in any basis by what the run reads of it, none of which moves as the craft does. */
+      nodesRead(heard.maneuver),
       steps,
+      /* The craft the frames name, and the launch a plan's burns are timed from. */
+      identity?.vesselId,
+      num(identity?.launchUt),
       getPredictionModels().map((d) => d.id),
+      vessels,
       clientCount,
     ]);
     if (next === key) return;
@@ -1104,6 +1838,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       stage: structure.currentStage,
       bodies,
       maneuver: heard.maneuver,
+      launchUt: num(identity?.launchUt),
     };
     const made = flightPredictionInput(readings, baseUt, steps);
     /* The next reading of the parts brings the two Topics back to one list. */
@@ -1125,7 +1860,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       dryMass,
     );
     const wireNodes = Array.isArray(heard.maneuverWire?.nodes)
-      ? (heard.maneuverWire?.nodes as unknown[])
+      ? heard.maneuverWire.nodes
       : [];
     const framesOf = framesOnce((run) =>
       planningFrames({
@@ -1153,7 +1888,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
           launchUt: num(identity?.launchUt) ?? null,
           situation: identity?.situation ?? Situation.Orbiting,
           nodes: wireNodes.map((wire, i) => ({
-            burn: burnId(wireNodeId(wire), i),
+            burn:
+              ownerOf(steps, wireNodeId(wire)) ?? burnId(wireNodeId(wire), i),
             wire,
           })),
           planner: heard.maneuverWire?.planner ?? null,
@@ -1190,6 +1926,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     endRound = round.fly({
       ...made.input,
       craft: { ...made.input.craft, name: identity?.name ?? "" },
+      ...(vessels.length > 0 ? { vessels } : {}),
       ...(flown.length > 0 ? { models: flown } : {}),
     });
   };
@@ -1206,12 +1943,15 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
               payload as never,
             ) as FlightHeard[K]);
       models.heard(topic, heard[field]);
+      if (field === "bodies" || field === "catalog")
+        noteTargetNames(heard.bodies, heard.catalog);
       if (field === "orbit") heard.orbitAt = validAt;
       if (field === "maneuver")
         heard.maneuverWire = (payload ??
           undefined) as FlightHeard["maneuverWire"];
       look();
     };
+  models.start();
   const releases = [
     watch("vessel.orbit", hear("vessel.orbit", "orbit")),
     watch("vessel.parts", hear("vessel.parts", "parts")),
@@ -1220,6 +1960,10 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     watch("vessel.structure", hear("vessel.structure", "structure")),
     watch("vessel.identity", hear("vessel.identity", "identity")),
     watch("trackingStation.bodies", hear("trackingStation.bodies", "bodies")),
+    watch(
+      "trackingStation.catalog",
+      hear("trackingStation.catalog", "catalog"),
+    ),
   ];
   refresh = look;
 
@@ -1228,6 +1972,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     models.stop();
     if (refresh === look) refresh = undefined;
     choose = undefined;
+    resay = undefined;
     endRound?.();
     for (const release of releases) release();
     set({
@@ -1236,6 +1981,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       centre: 0,
       landing: undefined,
       from: undefined,
+      contacts: undefined,
+      balance: undefined,
     });
   };
 }
@@ -1289,5 +2036,30 @@ export function resetPlanningRun(): void {
   terrain = undefined;
   pathSource = undefined;
   warn = undefined;
+  setPlanningResources(undefined);
   set(START);
+}
+
+/** The plan step that flies the game's node with this id, by the step's id: a node a plan placed is done when its step is. */
+function ownerOf(
+  steps: readonly PlanStep[] | undefined,
+  nodeId: string,
+): string | undefined {
+  if (!nodeId) return undefined;
+  return steps?.find((s) => s.kind === "burn" && s.inputs.node === nodeId)?.id;
+}
+
+/** Every node by what the run reads of it, for telling when one moved or arrived. */
+function nodesRead(maneuver: VesselManeuver | undefined): unknown[] {
+  const nodes = maneuver ? (unlessLocked(maneuver.nodes) ?? []) : [];
+  return nodes.map((n) => [
+    n.id,
+    num(n.ut),
+    num(n.ignitionUt),
+    n.frame,
+    n.patches.length,
+    num(n.dvRadial),
+    num(n.dvNormal),
+    num(n.dvPrograde),
+  ]);
 }

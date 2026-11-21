@@ -1,4 +1,10 @@
+import {
+  PlanFiguresTab,
+  usePlanFigureCategories,
+} from "@ksp-gonogo/components";
+import { getModeLayer, onModeLayerChange } from "@ksp-gonogo/sitrep-client";
 import type {
+  ModeBand,
   ModeDefinition,
   ModeTimeline,
   SectionStatus,
@@ -9,6 +15,7 @@ import {
   getAugmentsForSlot,
   LiveRegion,
   onAugmentsChange,
+  ScrollArea,
   Tabs,
   TONE_MARK,
   useAugmentAvailable,
@@ -70,6 +77,7 @@ function useIsSheet(): boolean {
 }
 
 const NO_TIMELINE = (): ModeTimeline | undefined => undefined;
+const NO_CATEGORIES: readonly string[] = [];
 const EMPTY: AnyAugment[] = [];
 
 /* Each slot's list is memoised until the registry changes, since `useSyncExternalStore` needs a stable snapshot. */
@@ -130,6 +138,7 @@ export function ModePane({
     [mode.tone],
   );
   const sections = useSections(`mode-sections.${mode.id}`);
+  const categories = usePlanFigureCategories();
   // The pane is there for its sections: a mode with none contributed has no pane.
   const pane = sections.length > 0;
   const timeline = (mode.useTimeline ?? NO_TIMELINE)();
@@ -171,6 +180,9 @@ export function ModePane({
   // A docked pane slides out to its rule at the screen's left edge; a sheet minimises to its own smallest height.
   const minimised = pane && !sheet && collapsed;
   const showBar = showTimeline;
+  const layer = useSyncExternalStore(onModeLayerChange, getModeLayer);
+  const bands: readonly ModeBand[] | undefined =
+    layer?.mode === mode.id ? layer.bands : undefined;
 
   /*
    * The region the tiles have: the screen less the docked pane on the left and
@@ -193,6 +205,7 @@ export function ModePane({
         : 0;
   const side =
     pane && !sheet ? (minimised ? `${RULE_PX}px` : SIDE_WIDTH) : "0px";
+  useHeaderClearance(pane && !sheet);
   useEffect(() => {
     const root = globalThis.document?.documentElement;
     root?.style.setProperty("--mode-foot-height", `${clearance}px`);
@@ -233,6 +246,7 @@ export function ModePane({
             subject={subject}
             trailing={timelineTrailing}
             notice={noticeBadge}
+            bands={bands}
           />
         </ModePane__BarFoot>
       </ModePane__Bar>
@@ -244,6 +258,7 @@ export function ModePane({
     <LedSections
       leading={leading}
       rest={sections.filter((s) => s !== leading)}
+      categories={mode.id === "planning" ? categories : NO_CATEGORIES}
       report={report}
     />
   ) : (
@@ -274,6 +289,7 @@ export function ModePane({
       subject={subject}
       trailing={timelineTrailing}
       notice={noticeBadge}
+      bands={bands}
     />
   ) : null;
 
@@ -355,10 +371,13 @@ function SectionAvailability({
 function LedSections({
   leading,
   rest,
+  categories,
   report,
 }: {
   leading: AnyAugment;
   rest: readonly AnyAugment[];
+  /** The categories of whole-plan figures contributed, a tab each after the other sections. */
+  categories: readonly string[];
   report: (id: string, status: SectionStatus | undefined) => void;
 }) {
   const [available, setAvailable] = useState<Readonly<Record<string, boolean>>>(
@@ -368,24 +387,35 @@ function LedSections({
     setAvailable((prev) => (prev[id] === on ? prev : { ...prev, [id]: on }));
   }, []);
   const shown = rest.filter((s) => available[s.id] !== false);
+  const tabs = [
+    ...shown.map((s) => ({
+      id: s.id,
+      label: s.label ?? s.id,
+      content: <PaneSection augment={s} report={report} tabbed />,
+    })),
+    ...categories
+      .filter((category) => !shown.some((s) => s.label === category))
+      .map((category) => ({
+        id: `plan-figures:${category}`,
+        label: category,
+        content: (
+          <ModePane__Figures>
+            <PlanFiguresTab category={category} />
+          </ModePane__Figures>
+        ),
+      })),
+  ];
   return (
-    <ModePane__Led data-grouped={shown.length > 0}>
+    <ModePane__Led data-grouped={tabs.length > 0}>
       {rest.map((s) => (
         <SectionAvailability key={s.id} augment={s} onAvailable={onAvailable} />
       ))}
       <ModePane__Lead>
         <PaneSection augment={leading} report={report} lead />
       </ModePane__Lead>
-      {shown.length > 0 ? (
+      {tabs.length > 0 ? (
         <ModePane__Group>
-          <Tabs
-            aria-label="More sections"
-            tabs={shown.map((s) => ({
-              id: s.id,
-              label: s.label ?? s.id,
-              content: <PaneSection augment={s} report={report} tabbed />,
-            }))}
-          />
+          <Tabs aria-label="More sections" tabs={tabs} />
         </ModePane__Group>
       ) : null}
     </ModePane__Led>
@@ -565,6 +595,47 @@ const ModePane__ModeBar = styled.div`
 `;
 
 const SIDE_WIDTH = "clamp(320px, 28vw, 400px)";
+
+/** Where the docked pane starts: under the app header while it is in view, at the screen's top once it has scrolled away. */
+const PANE_TOP = "var(--mode-top, 0px)";
+
+/**
+ * Publishes the app header's lower edge as `--mode-top`, so the docked pane
+ * sits under the header, which keeps the screen's full width above it. The
+ * edge follows the header as the page scrolls and as the header wraps.
+ */
+function useHeaderClearance(docked: boolean): void {
+  useEffect(() => {
+    const doc = globalThis.document;
+    const header = doc?.querySelector("[data-app-header]");
+    if (!docked || !doc || !header) return;
+    const root = doc.documentElement;
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const bottom = Math.max(0, header.getBoundingClientRect().bottom);
+      root.style.setProperty("--mode-top", `${bottom}px`);
+    };
+    const queue = () => {
+      if (frame === 0) frame = requestAnimationFrame(place);
+    };
+    place();
+    globalThis.addEventListener("scroll", queue, { passive: true });
+    globalThis.addEventListener("resize", queue);
+    const resized =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(queue);
+    resized?.observe(header);
+    return () => {
+      if (frame !== 0) cancelAnimationFrame(frame);
+      globalThis.removeEventListener("scroll", queue);
+      globalThis.removeEventListener("resize", queue);
+      resized?.disconnect();
+      root.style.removeProperty("--mode-top");
+    };
+  }, [docked]);
+}
 const RULE_PX = 3;
 const BEND_PX = 10;
 
@@ -586,7 +657,7 @@ const ModePane__Frame = styled.div`
 
 const ModePane__Side = styled.aside`
   position: fixed;
-  top: 0;
+  top: ${PANE_TOP};
   bottom: 0;
   left: 0;
   z-index: var(--z-sticky);
@@ -634,7 +705,7 @@ const RulePiece = styled.div`
  */
 const ModePane__Arrow = styled.button`
   position: fixed;
-  top: ${BEND_PX + 2}px;
+  top: calc(${PANE_TOP} + ${BEND_PX + 2}px);
   left: var(--mode-pane-width);
   z-index: calc(var(--z-sticky) + 2);
   width: calc(var(--gutter-screen) - 4px);
@@ -664,7 +735,7 @@ const ModePane__Arrow = styled.button`
 `;
 
 const ModePane__RuleTop = styled(RulePiece)`
-  top: 0;
+  top: ${PANE_TOP};
   left: 0;
   width: max(0px, calc(var(--mode-pane-width) - ${BEND_PX}px));
   height: ${RULE_PX}px;
@@ -672,7 +743,7 @@ const ModePane__RuleTop = styled(RulePiece)`
 `;
 
 const ModePane__RuleBend = styled(RulePiece)`
-  top: 0;
+  top: ${PANE_TOP};
   left: calc(var(--mode-pane-width) - ${BEND_PX}px);
   width: ${BEND_PX}px;
   height: ${BEND_PX}px;
@@ -682,7 +753,7 @@ const ModePane__RuleBend = styled(RulePiece)`
 `;
 
 const ModePane__RuleSide = styled(RulePiece)`
-  top: ${BEND_PX}px;
+  top: calc(${PANE_TOP} + ${BEND_PX}px);
   bottom: 0;
   left: calc(var(--mode-pane-width) - ${RULE_PX}px);
   width: ${RULE_PX}px;
@@ -812,21 +883,21 @@ const ModePane__Led = styled.div`
 `;
 
 /* The lead takes the room its content needs, scrolling past its share; the group sits straight under it and keeps at most 40% of the pane. */
-const ModePane__Lead = styled.div`
-  display: flex;
-  flex-direction: column;
+const ModePane__Lead = styled(ScrollArea)`
+  --bleed-inline: 0px;
   flex: 0 1 auto;
-  min-height: 0;
-  overflow: auto;
 `;
 
-const ModePane__Group = styled.div`
-  flex: 0 0 auto;
+const ModePane__Group = styled(ScrollArea)`
+  --bleed-inline: 0px;
+  flex: 0 1 auto;
   max-height: 40%;
-  min-height: 0;
-  overflow: auto;
   border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--gap-related-compact);
+`;
+
+/* A category's charts take the same inset as a section's content. */
+const ModePane__Figures = styled.div`
+  padding: var(--inset-frame-panel);
 `;
 
 const ModePane__Section = styled.section`
@@ -835,6 +906,12 @@ const ModePane__Section = styled.section`
   gap: var(--gap-related-compact);
   padding: var(--inset-frame-panel);
   border-bottom: 1px solid var(--color-border-subtle);
+  /* The section at the pane's foot that scrolls in the kit's scroller gives up its bottom inset and rule, so the scroller and its edge glow reach the foot. */
+  [data-grouped="true"] &[data-tabbed="true"]:has([data-scroll-area-inner]),
+  [data-grouped="false"] &:has([data-scroll-area-inner]) {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
 `;
 
 const ModePane__SectionHeading = styled.h2`

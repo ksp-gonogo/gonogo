@@ -1,5 +1,6 @@
 import {
   enumerateTopicFields,
+  type ModeBand,
   type ModeRun,
   type ModeSample,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -32,6 +33,8 @@ export interface ModeLayer {
   revision?: number;
   /** Alternative runs of the craft beside the one in `frames`. See `ModeSourceOutput.runs`. */
   runs?: readonly LayerRun[];
+  /** Stretches of the timeline the Timeline shades. See `ModeSourceOutput.bands`. */
+  bands?: readonly ModeBand[];
 }
 
 /** One alternative run on a layer: its weight and its samples, as plain values a station is sent. */
@@ -311,6 +314,33 @@ function bandsAcross(
   return bands;
 }
 
+/** For each store a layer was built into, how its runs bound a field of a Topic it holds. */
+const bandReaders = new WeakMap<
+  TimelineStore,
+  (
+    topic: string,
+    fromUt: number,
+    toUt: number,
+  ) => Map<number, { lo: number; hi: number }> | undefined
+>();
+
+/**
+ * The least and greatest of a record field across the alternative runs a
+ * layer's store was built with, for each point of the field read over
+ * `fromUt` to `toUt`, by the point's time. `undefined` where the store is not a
+ * mode layer's, the Topic is not a field of one the layer holds, or no run
+ * bounds a point. Read by the series hook behind a chart that shades the
+ * spread.
+ */
+export function sampleModeBands(
+  store: TimelineStore,
+  topic: string,
+  fromUt: number,
+  toUt: number,
+): Map<number, { lo: number; hi: number }> | undefined {
+  return bandReaders.get(store)?.(topic, fromUt, toUt);
+}
+
 /** For each store a layer was built into, how its runs are replaced. */
 const runSetters = new WeakMap<
   TimelineStore,
@@ -382,6 +412,27 @@ export function buildModeLayer(
   runSetters.set(built.store, (next) => {
     runs = runsByTopic(next);
     runsVersion += 1;
+    /* A new frame tells every reader of the store to read again, which is how a chart shading the bands learns they changed. */
+    built.store.beginFrame();
+  });
+  bandReaders.set(built.store, (topic, fromUt, toUt) => {
+    /* The field's own Topic is the longest layer Topic it is under, the rest of its name being the path into the payload. */
+    const parent = topics
+      .filter((t) => topic.startsWith(`${t}.`))
+      .sort((a, b) => b.length - a.length)[0];
+    if (!parent) return undefined;
+    const path = topic.slice(parent.length + 1);
+    const out = new Map<number, { lo: number; hi: number }>();
+    for (const point of built.store.sampleRange<Record<string, unknown>>(
+      parent,
+      fromUt,
+      toUt,
+    ) ?? []) {
+      if (point.payload === null) continue;
+      const band = bandsAcross(runsOf(parent), point.validAt)?.[path];
+      if (band) out.set(point.validAt, band);
+    }
+    return out.size > 0 ? out : undefined;
   });
   return {
     mode: layer.mode as TelemetryOverlay["mode"],

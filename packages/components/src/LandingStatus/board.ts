@@ -9,7 +9,7 @@
  * - `vacuum-solved`: the full-vector suicide-burn solution is valid
  */
 
-import type { LandingSolutionState } from "./solveLanding";
+import type { LandingSolutionState } from "@ksp-gonogo/core";
 
 export type LandingBoard =
   | "not-descending"

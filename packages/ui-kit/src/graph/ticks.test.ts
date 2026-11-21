@@ -5,10 +5,10 @@ describe("an axis tick in a unit", () => {
   it("writes every tick exactly, with the fewest decimals its unit's ticks need", () => {
     const ticks = [0, 500, 1000, 1500];
     expect(ticks.map((t) => unitTick("m", t, ticks))).toEqual([
-      "0 m",
-      "500 m",
-      "1.0 km",
-      "1.5 km",
+      "0\u00a0m",
+      "500\u00a0m",
+      "1.0\u00a0km",
+      "1.5\u00a0km",
     ]);
   });
 
@@ -16,29 +16,29 @@ describe("an axis tick in a unit", () => {
     const ticks = [1000, 1050, 1100, 1150];
     const labels = ticks.map((t) => unitTick("m", t, ticks));
     expect(new Set(labels).size).toBe(labels.length);
-    expect(labels).toContain("1.05 km");
+    expect(labels).toContain("1.05\u00a0km");
   });
 
   it("writes a figure alone at no decimals, as before", () => {
-    expect(unitTick("m", 1500)).toBe("2 km");
+    expect(unitTick("m", 1500)).toBe("2\u00a0km");
   });
 
   it("writes a tick at zero as 0, never -0, and one below zero as its real value", () => {
     const ticks = [-500, -1e-13, 500];
     expect(ticks.map((t) => unitTick("m", t, ticks))).toEqual([
-      "-500 m",
-      "0 m",
-      "500 m",
+      "-500\u00a0m",
+      "0\u00a0m",
+      "500\u00a0m",
     ]);
   });
 
   it("writes each tick of a log axis with the digits it needs, not the finest tick's", () => {
     const ticks = [100, 1, 0.01, 0.0001];
     expect(ticks.map((t) => unitTick("Pa", t, ticks, "log"))).toEqual([
-      "100 Pa",
-      "1 Pa",
-      "10 mPa",
-      "0.1 mPa",
+      "100\u00a0Pa",
+      "1\u00a0Pa",
+      "10\u00a0mPa",
+      "0.1\u00a0mPa",
     ]);
   });
 });
@@ -72,11 +72,11 @@ describe("a narrow range", () => {
   it("is written in the axis's own unit, not the unit the kit climbed to", () => {
     const ticks = [4152, 4152.25, 4152.5, 4152.75, 4153];
     expect(ticks.map((t) => unitTick("m", t, ticks))).toEqual([
-      "4152.00 m",
-      "4152.25 m",
-      "4152.50 m",
-      "4152.75 m",
-      "4153.00 m",
+      "4152.00\u00a0m",
+      "4152.25\u00a0m",
+      "4152.50\u00a0m",
+      "4152.75\u00a0m",
+      "4153.00\u00a0m",
     ]);
   });
 

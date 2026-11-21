@@ -423,6 +423,34 @@ describe("LineChart uncertainty band", () => {
     expect(Number(drawn[0].getAttribute("fill-opacity"))).toBeLessThan(1);
   });
 
+  it("shades the spread across runs behind a line that has no reckoned run", () => {
+    const { container } = render(
+      <LineChart
+        series={[
+          {
+            id: "alt",
+            label: "Altitude",
+            axis: "primary",
+            color: "#00ff88",
+            data: {
+              x: [0, 1000, 2000],
+              y: [0, 100, 200],
+              spread: { lo: [0, 80, 150], hi: [0, 130, 260] },
+            },
+          },
+        ]}
+        xDomain={[0, 2000]}
+        width={400}
+        height={200}
+      />,
+    );
+    const drawn = regions(container);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0].getAttribute("data-band-kind")).toBe("spread");
+    expect(drawn[0].getAttribute("fill")).toBe("#00ff88");
+    expect(drawn[0].getAttribute("stroke")).toBe("none");
+  });
+
   it("draws no region for a reckoned run whose model would not say", () => {
     const bandless: ChartSeries[] = [
       {

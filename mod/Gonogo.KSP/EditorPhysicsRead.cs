@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using ModuleWheels;
 using UnityEngine;
 
 namespace Gonogo.KSP
@@ -77,12 +78,12 @@ namespace Gonogo.KSP
             }
 
             CelestialBody? body;
-            double latitude, longitude, altitude;
+            double latitude, longitude, altitude, heading;
             var facility = setup.GetSpaceCenterFacility(site);
             if (facility != null)
             {
                 body = facility.hostBody;
-                if (!SpawnPoint(facility.spawnPoints, out latitude, out longitude, out altitude))
+                if (!SpawnPoint(facility.spawnPoints, out latitude, out longitude, out altitude, out heading))
                 {
                     return null;
                 }
@@ -96,7 +97,7 @@ namespace Gonogo.KSP
                 }
 
                 body = launchSite.Body;
-                if (!SpawnPoint(launchSite.spawnPoints, out latitude, out longitude, out altitude))
+                if (!SpawnPoint(launchSite.spawnPoints, out latitude, out longitude, out altitude, out heading))
                 {
                     return null;
                 }
@@ -115,12 +116,13 @@ namespace Gonogo.KSP
                 ["altitude"] = altitude,
                 ["bodyName"] = body.bodyName,
                 ["atmosphere"] = body.atmosphere ? Atmosphere(body, latitude, longitude) : null,
+                ["heading"] = heading,
             };
         }
 
-        private static bool SpawnPoint(Array? points, out double latitude, out double longitude, out double altitude)
+        private static bool SpawnPoint(Array? points, out double latitude, out double longitude, out double altitude, out double heading)
         {
-            latitude = longitude = altitude = 0.0;
+            latitude = longitude = altitude = heading = 0.0;
             if (points == null)
             {
                 return false;
@@ -133,6 +135,7 @@ namespace Gonogo.KSP
                     latitude = facilityPoint.latitude;
                     longitude = facilityPoint.longitude;
                     altitude = facilityPoint.altitude;
+                    heading = HeadingOf(facilityPoint.GetSpawnPointTransform(), latitude, longitude);
                     return true;
                 }
 
@@ -141,11 +144,30 @@ namespace Gonogo.KSP
                     latitude = sitePoint.latitude;
                     longitude = sitePoint.longitude;
                     altitude = sitePoint.altitude;
+                    heading = HeadingOf(sitePoint.GetSpawnPointTransform(), latitude, longitude);
                     return true;
                 }
             }
 
             return false;
+        }
+
+        /* The spawn point's forward axis laid flat on the ground at the site, as a compass bearing, or 0 when the point has no transform to read. */
+        private static double HeadingOf(Transform? spawn, double latitude, double longitude)
+        {
+            if (spawn == null)
+            {
+                return 0.0;
+            }
+
+            var phi = latitude * Math.PI / 180.0;
+            var lambda = longitude * Math.PI / 180.0;
+            var up = new Vector3d(Math.Cos(phi) * Math.Cos(lambda), Math.Sin(phi), Math.Cos(phi) * Math.Sin(lambda));
+            var forward = (Vector3d)spawn.forward;
+            var east = Vector3d.Cross(Vector3d.up, up).normalized;
+            var north = Vector3d.Cross(up, east);
+            var bearing = Math.Atan2(Vector3d.Dot(forward, east), Vector3d.Dot(forward, north)) * 180.0 / Math.PI;
+            return (bearing % 360.0 + 360.0) % 360.0;
         }
 
         private static bool Resolved(PSystemSetup.SpaceCenterFacility.SpawnPoint point)
@@ -295,6 +317,7 @@ namespace Gonogo.KSP
                 ["rotation"] = new double[] { turn.x, turn.y, turn.z, turn.w },
                 ["crossfeed"] = part.fuelCrossFeed,
                 ["angularDrag"] = (double)part.angularDrag,
+                ["crashTolerance"] = (double)part.crashTolerance,
                 ["bodyLiftMultiplier"] = (double)part.bodyLiftMultiplier,
                 ["centreOfMassOffset"] = Vec(part.CoMOffset),
                 ["centreOfPressureOffset"] = Vec(part.CoPOffset),
@@ -307,6 +330,7 @@ namespace Gonogo.KSP
                 ["liftingSurface"] = LiftingSurface(part),
                 ["reactionWheel"] = ReactionWheel(part),
                 ["parachute"] = Parachute(part),
+                ["wheel"] = Wheel(part),
                 ["power"] = EditorPowerRead.Rows(part),
                 ["decoupler"] = part.Modules.GetModules<ModuleDecouplerBase>().Count > 0,
                 ["launchClamp"] = part.isLaunchClamp(),
@@ -423,6 +447,10 @@ namespace Gonogo.KSP
             var gimbal = part.FindModuleImplementing<ModuleGimbal>();
             return new Dictionary<string, object?>
             {
+                ["atmCurve"] = engine.useAtmCurve ? CurveKeys(engine.atmCurve) : new List<object?>(),
+                ["velCurve"] = engine.useVelCurve ? CurveKeys(engine.velCurve) : new List<object?>(),
+                ["accelerationSpeed"] = engine.useEngineResponseTime ? (double)engine.engineAccelerationSpeed : (double?)null,
+                ["decelerationSpeed"] = engine.useEngineResponseTime ? (double)engine.engineDecelerationSpeed : (double?)null,
                 ["maxThrust"] = (double)engine.maxThrust,
                 ["thrustPercentage"] = (double)engine.thrustPercentage,
                 ["throttleLocked"] = engine.throttleLocked,
@@ -432,6 +460,23 @@ namespace Gonogo.KSP
                 ["thrustPosition"] = Vec(position),
                 ["thrustDirection"] = Vec(direction),
             };
+        }
+
+        private static List<object?> CurveKeys(FloatCurve curve)
+        {
+            var keys = new List<object?>();
+            foreach (var key in curve.Curve.keys)
+            {
+                keys.Add(new Dictionary<string, object?>
+                {
+                    ["time"] = (double)key.time,
+                    ["value"] = (double)key.value,
+                    ["inTangent"] = (double)key.inTangent,
+                    ["outTangent"] = (double)key.outTangent,
+                });
+            }
+
+            return keys;
         }
 
         /* The normal is the module's axis and sign applied to its base transform, which is the part's own unless the module names another, then turned into the part's frame. */
@@ -467,6 +512,8 @@ namespace Gonogo.KSP
                 ["normal"] = Vec(normal),
                 ["useInternalDragModel"] = surface.useInternalDragModel,
                 ["ctrlSurfaceRange"] = surface is ModuleControlSurface control ? (double)control.ctrlSurfaceRange : (double?)null,
+                ["ctrlSurfaceArea"] = surface is ModuleControlSurface area ? (double)area.ctrlSurfaceArea : (double?)null,
+                ["ignorePitch"] = surface is ModuleControlSurface pitch ? pitch.ignorePitch : (bool?)null,
             };
         }
 
@@ -481,6 +528,25 @@ namespace Gonogo.KSP
                     ["yawTorque"] = (double)wheel.YawTorque,
                     ["rollTorque"] = (double)wheel.RollTorque,
                 };
+        }
+
+        private static Dictionary<string, object?>? Wheel(Part part)
+        {
+            var wheel = part.FindModuleImplementing<ModuleWheelBase>();
+            if (wheel == null)
+            {
+                return null;
+            }
+
+            var brakes = part.FindModuleImplementing<ModuleWheelBrakes>();
+            var deployment = part.FindModuleImplementing<ModuleWheelDeployment>();
+            return new Dictionary<string, object?>
+            {
+                ["radius"] = (double)wheel.radius,
+                ["centre"] = Vec(wheel.wheelColliderHost != null ? part.transform.InverseTransformPoint(wheel.wheelColliderHost.position) : Vector3.zero),
+                ["brakeTorque"] = brakes != null ? (double)brakes.maxBrakeTorque : (double?)null,
+                ["deployed"] = deployment == null || deployment.stateString == "Deployed",
+            };
         }
 
         private static Dictionary<string, object?>? Parachute(Part part)

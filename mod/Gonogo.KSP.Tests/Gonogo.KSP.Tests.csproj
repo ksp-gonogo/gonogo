@@ -106,6 +106,7 @@
          antenna-power pairings, KSP-free, with the live reads (the two nodes'
          powers, the game's own range model) left in CommNetBackend.cs. -->
     <Compile Include="..\Gonogo.KSP\CommNetReach.cs" />
+    <Compile Include="..\Gonogo.KSP\CommNetAntennaPower.cs" />
     <Compile Include="..\Gonogo.KSP\CommNetStrength.cs" />
     <Compile Include="..\Gonogo.KSP\VesselListStanding.cs" />
     <Compile Include="..\Gonogo.KSP\VesselListWatch.cs" />

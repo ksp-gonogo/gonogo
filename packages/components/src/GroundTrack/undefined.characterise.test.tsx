@@ -134,7 +134,7 @@ describe("GroundTrack: what undefined telemetry means today", () => {
     renderMap({}, { w: 14, h: 14 });
     await flushFrames();
 
-    // An unresolved body returns no imaging chip before altitude is consulted, so "NO DATA" is unreachable from a cold start.
+    // The toolbar carries no imaging verdict at all.
     expect(screen.queryByText("NO DATA")).toBeNull();
     expect(screen.queryByText("IMAGING")).toBeNull();
     expect(screen.queryByText("TOO LOW")).toBeNull();
@@ -191,7 +191,7 @@ describe("GroundTrack: what undefined telemetry means today", () => {
     // The body is a join of identity and trackingStation.bodies, neither of which is flight data, so the label and map stand without vessel.flight and only the position is missing.
     expect(screen.getByText(/Kerbin/)).toBeInTheDocument();
     expect(visibleText(container)).toBe(
-      "GROUND TRACKKerbinNO DATAFollowLANDEDNo position data",
+      "GROUND TRACKKerbinFollowLANDEDNo position data",
     );
   });
 
@@ -269,11 +269,11 @@ describe("GroundTrack: what undefined telemetry means today", () => {
     // Position fields go through `flight?.x`, so a tombstone and a cold start render alike for position; the body still resolves.
     expect(screen.getByText("No position data")).toBeInTheDocument();
     expect(visibleText(container)).toBe(
-      "GROUND TRACKKerbinNO DATAFollowLANDEDNo position data",
+      "GROUND TRACKKerbinFollowLANDEDNo position data",
     );
   });
 
-  it("a vessel.flight WITHOUT altitudeAsl reports NO DATA, because the missing field now arrives as null", async () => {
+  it("a vessel.flight WITHOUT altitudeAsl draws no imaging verdict either way", async () => {
     const { fixture } = renderMap({}, { w: 14, h: 14 });
     emitBodyOnly(fixture);
     act(() => {
@@ -282,8 +282,8 @@ describe("GroundTrack: what undefined telemetry means today", () => {
     await flushFrames();
 
     expect(screen.getByText("Kerbin")).toBeInTheDocument();
-    // An unreported `altitudeAsl` is absent, not NaN, which would pass both window comparisons and claim the craft was imaging.
-    expect(screen.getByText("NO DATA")).toBeInTheDocument();
+    // An unreported `altitudeAsl` is absent, and no verdict is drawn for it.
+    expect(screen.queryByText("NO DATA")).toBeNull();
     expect(screen.queryByText("IMAGING")).toBeNull();
   });
 

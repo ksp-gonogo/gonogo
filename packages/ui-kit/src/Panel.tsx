@@ -602,6 +602,9 @@ export const PanelToolbar = styled.div`
 /** How far the scroll glow reaches in from the edge of a scroller. */
 const SCROLL_GLOW_REACH = "44px";
 
+/** How far the glow's tint tapers in from each side, so it never ends in a hard edge against a border or a bend. */
+const SCROLL_GLOW_TAPER = "32px";
+
 /*
  * A scroller keeps its glow's reach clear at both ends when it brings a
  * control into view, so a button reached by focus, find or a scripted click
@@ -984,9 +987,23 @@ const ScrollOverflowGlow = styled.div<{
   pointer-events: none;
   opacity: ${({ $visible }) => ($visible ? 1 : 0)};
   transition: opacity var(--duration-base) var(--ease-standard);
-  /* A light affordance tint over a fully opaque panel-colour mask; only an opaque mask keeps scrolled content from ghosting through the sticky title. */
-  background:
-    linear-gradient(
+  /*
+   * A fully opaque panel-colour mask, full width, since only an opaque mask
+   * keeps scrolled content from ghosting through the sticky title. The light
+   * affordance tint over it is a layer of its own, so it alone can taper at
+   * the sides.
+   */
+  background: linear-gradient(
+    ${({ $position }) => ($position === "top" ? "to bottom" : "to top")},
+    var(--color-surface-panel) 0%,
+    var(--color-surface-panel) 27%,
+    transparent 50%
+  );
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
       ${({ $position }) => ($position === "top" ? "to bottom" : "to top")},
       color-mix(
         in srgb,
@@ -994,13 +1011,15 @@ const ScrollOverflowGlow = styled.div<{
         transparent
       ),
       transparent 40%
-    ),
-    linear-gradient(
-      ${({ $position }) => ($position === "top" ? "to bottom" : "to top")},
-      var(--color-surface-panel) 0%,
-      var(--color-surface-panel) 27%,
-      transparent 50%
     );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black ${SCROLL_GLOW_TAPER},
+      black calc(100% - ${SCROLL_GLOW_TAPER}),
+      transparent
+    );
+  }
   /* Widget-internal stacking, off the app-global z ladder so it never lifts over dashboard chrome. */
   z-index: 1;
 

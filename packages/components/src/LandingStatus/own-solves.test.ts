@@ -1,7 +1,7 @@
+import { type SuicideBurnInputs, solveSuicideBurn } from "@ksp-gonogo/core";
 import { isTopicId, projectDescent } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { deriveDelayClocks } from "./clocks";
-import { type SuicideBurnInputs, solveSuicideBurn } from "./solveLanding";
 
 /**
  * The facts the "Not a reckoner" reasons in `solveLanding.ts`, `clocks.ts`,

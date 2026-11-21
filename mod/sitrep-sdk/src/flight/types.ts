@@ -249,6 +249,15 @@ export interface SeriesRange<Payload = unknown> {
    * now shows.
    */
   windowEndAt?: number;
+
+  /**
+   * The least and greatest the value takes across the alternative runs of the
+   * same flight that a mode holds, one pair for each point of `t`, in the unit
+   * `v` is in. `NaN` for a point no run bounds. Absent when the series has no
+   * runs to spread over. Useful for shading how far a predicted value may
+   * stray from its line.
+   */
+  spread?: { lo: number[]; hi: number[] };
 }
 
 /**
@@ -316,6 +325,8 @@ export interface ReadingSeriesRange<Payload = unknown> {
   windowEndAt?: number;
   /** What is drawn between two readings. See {@link SeriesRange.interpolation}. */
   interpolation?: SeriesInterpolation;
+  /** The spread of the value across a mode's alternative runs, one pair per time. See {@link SeriesRange.spread}. */
+  spread?: { lo: number[]; hi: number[] };
 }
 
 /**

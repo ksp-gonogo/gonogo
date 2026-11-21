@@ -1,4 +1,6 @@
+import { hydrate } from "@ksp-gonogo/sitrep-sdk";
 import { useSyncExternalStore } from "react";
+import { hydrateInputs } from "./inputs";
 import type { FlightPlan } from "./plan";
 
 /*
@@ -10,15 +12,37 @@ import type { FlightPlan } from "./plan";
 const KEY = "gonogo.flightPlans";
 const APPLIED_KEY = "gonogo.flightPlans.applied";
 const APPLIED_AT_KEY = "gonogo.flightPlans.editorAppliedAt";
+const CARRIED_KEY = "gonogo.flightPlans.editorCarried";
 const listeners = new Set<() => void>();
 let cache: readonly FlightPlan[] | undefined;
+
+/** A plan read back from JSON, with each quantity in it given its methods again. */
+function hydratePlan(plan: FlightPlan): FlightPlan {
+  return {
+    ...plan,
+    steps: plan.steps.map((s) => ({
+      ...s,
+      inputs: hydrateInputs(s.inputs),
+      ...(s.needsDv ? { needsDv: hydrate(s.needsDv) } : {}),
+      intents: s.intents.map((i) => ({
+        ...i,
+        trigger:
+          i.trigger.kind === "time"
+            ? { ...i.trigger, at: hydrate(i.trigger.at) }
+            : { ...i.trigger, value: hydrate(i.trigger.value) },
+      })),
+    })),
+  };
+}
 
 function read(): readonly FlightPlan[] {
   if (cache) return cache;
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    cache = Array.isArray(parsed) ? (parsed as FlightPlan[]) : [];
+    cache = Array.isArray(parsed)
+      ? (parsed as FlightPlan[]).map(hydratePlan)
+      : [];
   } catch {
     cache = [];
   }
@@ -40,6 +64,15 @@ export function savePlan(plan: FlightPlan): void {
   write([...read().filter((p) => p.id !== plan.id), plan]);
 }
 
+/** Saves the plan with this id as `change` makes it from the plan as it stands now, or does nothing when there is none. */
+export function updatePlan(
+  id: string,
+  change: (plan: FlightPlan) => FlightPlan,
+): void {
+  const plan = read().find((p) => p.id === id);
+  if (plan) savePlan(change(plan));
+}
+
 export function removePlan(id: string): void {
   write(read().filter((p) => p.id !== id));
 }
@@ -49,6 +82,7 @@ export function resetPlanStoreCache(): void {
   cache = undefined;
   appliedCache = undefined;
   editorAppliedAtCache = undefined;
+  editorCarriedCache = undefined;
 }
 
 function subscribe(cb: () => void): () => void {
@@ -99,6 +133,7 @@ export function applyPlan(
   if (planId === undefined) delete next[craft];
   else next[craft] = planId;
   if (craft === EDITOR) {
+    writeEditorCarried(false);
     writeEditorAppliedAt(
       planId !== undefined && atUt !== undefined && Number.isFinite(atUt)
         ? atUt
@@ -117,15 +152,20 @@ export interface LaunchedCraft {
 }
 
 /**
- * Moves the plan applied in the editor to the craft launched from it: a
- * vessel on the pad, or one that left the pad at or after the plan was
- * applied. A vessel that already has a plan keeps it. Returns whether it
- * moved one.
+ * Gives the craft launched from the editor the plan applied there: a vessel
+ * on the pad, or one that left the pad at or after the plan was applied. A
+ * vessel that already has a plan keeps it. The editor keeps its own plan, so
+ * a craft reverted to the editor still has it, and it is given once until the
+ * editor is reopened (`reopenEditorPlan`): a later vessel does not take it. Returns whether it gave one.
  */
 export function carryEditorPlan(craft: LaunchedCraft): boolean {
   const applied = readApplied();
   const planId = applied[EDITOR];
-  if (planId === undefined || applied[craft.vesselId] !== undefined) {
+  if (
+    planId === undefined ||
+    applied[craft.vesselId] !== undefined ||
+    readEditorCarried()
+  ) {
     return false;
   }
   const appliedAt = readEditorAppliedAt();
@@ -134,10 +174,14 @@ export function carryEditorPlan(craft: LaunchedCraft): boolean {
     appliedAt !== undefined &&
     craft.launchUt >= appliedAt;
   if (!craft.onPad && !launchedSince) return false;
-  const { [EDITOR]: _, ...rest } = applied;
-  writeEditorAppliedAt(undefined);
-  writeApplied({ ...rest, [craft.vesselId]: planId });
+  writeEditorCarried(true);
+  writeApplied({ ...applied, [craft.vesselId]: planId });
   return true;
+}
+
+/** Makes the plan applied in the editor available to the next craft launched from it, as when the craft is back in the editor after a flight. */
+export function reopenEditorPlan(): void {
+  if (readEditorCarried()) writeEditorCarried(false);
 }
 
 /** The key a plan applied in the editor is kept under. */
@@ -157,6 +201,28 @@ function readEditorAppliedAt(): number | undefined {
   }
   editorAppliedAtCache = { ut };
   return ut;
+}
+
+let editorCarriedCache: boolean | undefined;
+
+function readEditorCarried(): boolean {
+  if (editorCarriedCache !== undefined) return editorCarriedCache;
+  try {
+    editorCarriedCache = globalThis.localStorage?.getItem(CARRIED_KEY) === "1";
+  } catch {
+    editorCarriedCache = false;
+  }
+  return editorCarriedCache;
+}
+
+function writeEditorCarried(carried: boolean): void {
+  editorCarriedCache = carried;
+  try {
+    if (carried) globalThis.localStorage?.setItem(CARRIED_KEY, "1");
+    else globalThis.localStorage?.removeItem(CARRIED_KEY);
+  } catch {
+    // Kept for this session only.
+  }
 }
 
 function writeEditorAppliedAt(ut: number | undefined): void {

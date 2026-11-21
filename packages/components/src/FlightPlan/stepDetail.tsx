@@ -1,0 +1,235 @@
+import { usePlanningStartUt } from "@ksp-gonogo/core";
+import type { StepMeterEntry } from "@ksp-gonogo/sitrep-sdk";
+import {
+  DataLine,
+  DataLineGroup,
+  Sparkline,
+  Stack,
+  Text,
+} from "@ksp-gonogo/ui-kit";
+import { useMemo } from "react";
+import { useFigureSlot } from "./figureSlots";
+import {
+  FigureChart,
+  figureSamples,
+  type MergedFigure,
+  mergeFigures,
+  useFigureFeed,
+} from "./figures";
+import type { PlanPhase } from "./phases";
+import type { PlanStep } from "./plan";
+
+/** Whether an entry addressed to `step` is for a step of this kind. */
+function addressedTo(step: string | readonly string[], kind: string): boolean {
+  return (
+    step === "*" ||
+    (typeof step === "string" ? step === kind : step.includes(kind))
+  );
+}
+
+/** The figures contributed to a step kind, merged by subject, core's own first and then each mod's in the order they registered. */
+export function useStepFigures(kind: string): readonly MergedFigure[] {
+  const entries = useFigureSlot("flight-plan.step-figures");
+  return useMemo(() => {
+    const mine = entries.filter((e) => addressedTo(e.step, kind));
+    const merged = mergeFigures(mine);
+    return [...merged].sort(
+      (a, b) => Number(a.source !== undefined) - Number(b.source !== undefined),
+    );
+  }, [entries, kind]);
+}
+
+/** The readings contributed to a step kind, core's own first. */
+function useStepMeters(kind: string): readonly StepMeterEntry[] {
+  const entries = useFigureSlot("flight-plan.step-meters");
+  return useMemo(
+    () =>
+      entries
+        .filter((e) => addressedTo(e.step, kind))
+        .sort(
+          (a, b) =>
+            Number(a.source !== undefined) - Number(b.source !== undefined),
+        ),
+    [entries, kind],
+  );
+}
+
+/** What is added to the figures under a mod's name: its charts and readings together. */
+interface Group {
+  source: string | undefined;
+  figures: MergedFigure[];
+  meters: StepMeterEntry[];
+}
+
+function groupBySource(
+  figures: readonly MergedFigure[],
+  meters: readonly StepMeterEntry[],
+): Group[] {
+  const groups = new Map<string | undefined, Group>();
+  const of = (source: string | undefined) => {
+    let g = groups.get(source);
+    if (!g) {
+      g = { source, figures: [], meters: [] };
+      groups.set(source, g);
+    }
+    return g;
+  };
+  for (const f of figures) of(f.source).figures.push(f);
+  for (const m of meters) of(m.source).meters.push(m);
+  return [...groups.values()].sort(
+    (a, b) => Number(a.source !== undefined) - Number(b.source !== undefined),
+  );
+}
+
+/**
+ * Everything contributed to a step, drawn over the step's own stretch of the
+ * prediction: core's charts first, then each mod's under its name, with charts
+ * of one subject sharing a plot. Shown under a step's intents when the step is
+ * opened.
+ */
+export function StepDetail({
+  kind,
+  step,
+  phase,
+}: {
+  kind: string;
+  step?: PlanStep;
+  phase: PlanPhase | undefined;
+}) {
+  const figures = useStepFigures(kind);
+  const meters = useStepMeters(kind);
+  const startUt = usePlanningStartUt();
+  const groups = useMemo(
+    () => groupBySource(figures, meters),
+    [figures, meters],
+  );
+  if (groups.length === 0) {
+    return (
+      <Text size="sm" level="muted">
+        Nothing is drawn for this step
+      </Text>
+    );
+  }
+  return (
+    <Stack gap="related">
+      {phase ? null : (
+        <Text size="sm" level="muted">
+          Not reached in the prediction
+        </Text>
+      )}
+      {groups.map((group) => (
+        <Stack key={group.source ?? "core"} gap="related-compact">
+          {group.source ? (
+            <Text size="xs" level="muted">
+              {group.source}
+            </Text>
+          ) : null}
+          {phase
+            ? group.figures
+                .filter((figure) => !figure.row?.only)
+                .map((figure) => (
+                  <FigureChart
+                    key={figure.subject}
+                    figure={figure}
+                    from={phase.from}
+                    to={phase.to}
+                    startUt={startUt}
+                  />
+                ))
+            : null}
+          {group.meters.length > 0 ? (
+            <DataLineGroup>
+              {group.meters.map((m) => {
+                const text =
+                  m.valueForStep && step
+                    ? phase
+                      ? m.valueForStep(step, phase)
+                      : undefined
+                    : m.valueFor
+                      ? phase
+                        ? m.valueFor(phase)
+                        : undefined
+                      : m.value;
+                return text === undefined ? null : (
+                  <DataLine key={m.label} label={m.label} tone={m.tone}>
+                    {text}
+                  </DataLine>
+                );
+              })}
+            </DataLineGroup>
+          ) : null}
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+const ROW_TREND = { w: 56, h: 18 } as const;
+
+/** Writes a figure with the decimals asked for. */
+function readoutOf(
+  y: readonly number[],
+  readout: "first" | "last" | "min" | "max",
+  decimals: number,
+): string | undefined {
+  const finite = y.filter(Number.isFinite);
+  if (finite.length === 0) return undefined;
+  const figure =
+    readout === "first"
+      ? (finite.find((v) => v > 0) ?? finite[0])
+      : readout === "last"
+        ? finite[finite.length - 1]
+        : readout === "min"
+          ? Math.min(...finite)
+          : Math.max(...finite);
+  return figure.toFixed(decimals);
+}
+
+/**
+ * The compact figure a step's contribution asks for at the end of its row: a
+ * label, one figure of the step and a small trend, such as thrust-to-weight on
+ * Launch. Shown whether or not the step is opened. Draws nothing for a step
+ * with no such figure or no prediction.
+ */
+export function StepRowFigure({
+  kind,
+  phase,
+}: {
+  kind: string;
+  phase: PlanPhase | undefined;
+}) {
+  const figures = useStepFigures(kind);
+  const startUt = usePlanningStartUt();
+  const entry = figures.find((f) => f.row !== undefined);
+  const feedFor = entry ?? { series: [] };
+  const { data, feeds } = useFigureFeed(
+    feedFor,
+    phase?.from ?? 0,
+    phase?.to ?? 0,
+  );
+  if (!entry?.row || !phase) return null;
+  const first = entry.series[0];
+  const samples = first ? figureSamples(first, data, startUt) : undefined;
+  const text = samples
+    ? readoutOf(samples.y, entry.row.readout, entry.row.decimals ?? 1)
+    : undefined;
+  return (
+    <span
+      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+      data-step-row-figure=""
+    >
+      {feeds}
+      <Text size="xs" level="muted">
+        {entry.row.label}
+      </Text>
+      <Text size="sm">{text ?? "-"}</Text>
+      {samples && samples.y.length > 1 ? (
+        <Sparkline
+          values={samples.y.filter(Number.isFinite)}
+          width={ROW_TREND.w}
+          height={ROW_TREND.h}
+        />
+      ) : null}
+    </span>
+  );
+}

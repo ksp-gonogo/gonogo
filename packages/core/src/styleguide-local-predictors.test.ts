@@ -52,7 +52,6 @@ const PREDICTING_FILES = [
   "mod/sitrep-sdk/src/descent.ts",
   "packages/components/src/LandingStatus/clocks.ts",
   "packages/components/src/LandingStatus/descentLayers.ts",
-  "packages/components/src/LandingStatus/solveLanding.ts",
   "packages/components/src/GroundTrack/useGroundTrackPrediction.ts",
   "packages/components/src/GroundTrack/modelledSpread.ts",
   "packages/components/src/GroundTrack/useModelledPosition.ts",

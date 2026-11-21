@@ -4,14 +4,19 @@ import {
   type PredictionInput,
 } from "@ksp-gonogo/prediction";
 import {
+  hydrate,
+  isValue,
   ManeuverFrame,
   type ManeuverNode,
+  type PlanStepValue,
   type SystemBodies,
   unlessLocked,
+  type Value,
   type VesselFlightModel,
   type VesselManeuver,
   type VesselOrbit,
   type VesselParts,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { atmosphereOf, craftParts, num, systemOf } from "./editorAdapter";
 
@@ -24,6 +29,8 @@ export interface FlightReadings {
   stage: number;
   bodies: SystemBodies;
   maneuver?: VesselManeuver;
+  /** The game time the craft launched at, which a plan burn's time counts from. Absent counts it from `ut`. */
+  launchUt?: number;
 }
 
 /** Why a flying craft cannot be predicted, when it cannot. */
@@ -42,14 +49,17 @@ export const burnId = (nodeId: string, index: number): string =>
  * The craft's manoeuvre nodes still ahead of `ut` as burns of the plan, in
  * the order the game flies them. A node whose Δv is in a basis this model
  * does not know, or carries a figure the game could not give, is left out,
- * and so are the nodes the game holds no plan for.
+ * and so are the nodes the game holds no plan for and those in `owned`, by
+ * id, which a plan step flies.
  */
 export function nodeBurns(
   maneuver: VesselManeuver | undefined,
   ut: number,
+  owned: ReadonlySet<string> = new Set(),
 ): PlanStep[] {
   const nodes = maneuver ? unlessLocked(maneuver.nodes) : undefined;
   return (nodes ?? []).flatMap((node: ManeuverNode, i) => {
+    if (owned.has(node.id)) return [];
     const at = num(node.ut);
     const prograde = num(node.dvPrograde);
     const normal = num(node.dvNormal);
@@ -67,10 +77,29 @@ export function nodeBurns(
       {
         id: burnId(node.id, i),
         kind: "burn",
-        inputs: { at: at - ut, prograde, normal, radial },
+        inputs: {
+          at: value("s", at - ut),
+          prograde: value("m/s", prograde),
+          normal: value("m/s", normal),
+          radial: value("m/s", radial),
+          ...lit(node, ut),
+        },
       },
     ];
   });
+}
+
+/**
+ * How a node its planner integrates is flown, on top of its time and Δv: lit
+ * at the ignition the planner states, aimed where the craft is then, at full
+ * thrust. A planner that integrates states no patch chain, as the node's
+ * `patches` says; a stock node keeps being centred on its time.
+ */
+function lit(node: ManeuverNode, ut: number): Record<string, PlanStepValue> {
+  const ignition = num(node.ignitionUt);
+  return node.patches.length === 0 && ignition !== undefined
+    ? { ignition: value("s", ignition - ut), constant: 1 }
+    : {};
 }
 
 /**
@@ -113,7 +142,42 @@ export function flightPredictionInput(
     body,
     ut,
   );
-  const burns = nodeBurns(readings.maneuver, ut);
+  const owned = new Set(
+    steps.flatMap((s) => {
+      const id = nodeOf(s);
+      return id ? [id] : [];
+    }),
+  );
+  const listed = new Map(
+    (readings.maneuver
+      ? (unlessLocked(readings.maneuver.nodes) ?? [])
+      : []
+    ).map((n: ManeuverNode) => [n.id, n] as const),
+  );
+  const burns = nodeBurns(readings.maneuver, ut, owned);
+  /* A plan's burn is timed from launch, as the mission clock is; the run counts from `ut`. */
+  const fromLaunch = (readings.launchUt ?? ut) - ut;
+  /* A plan burn whose time has passed was flown already, whether or not its node is still listed, so it is not flown again. */
+  const planSteps = steps.flatMap((step) => {
+    if (step.kind !== "burn" || !isValue(step.inputs.at)) return [step];
+    const flown = flownBurn(
+      step,
+      listed.get(nodeOf(step) ?? ""),
+      ut,
+      fromLaunch,
+    );
+    return atOf(flown).isNegative() ? [] : [flown];
+  });
+  /* The craft flies its burns after the steps that got it to orbit, in time order, then the rest of the plan. */
+  const lead = planSteps.findIndex(
+    (s) => s.kind !== "launch" && s.kind !== "reach-orbit",
+  );
+  const head = lead < 0 ? planSteps : planSteps.slice(0, lead);
+  const tail = lead < 0 ? [] : planSteps.slice(lead);
+  const timed = [...burns, ...tail.filter((s) => s.kind === "burn")].sort(
+    (a, b) => atOf(a).compare(atOf(b)),
+  );
+  const ordered = [...head, ...timed, ...tail.filter((s) => s.kind !== "burn")];
   return {
     burns,
     input: {
@@ -134,9 +198,71 @@ export function flightPredictionInput(
             : undefined,
       },
       launch: { latitude: 0, longitude: 0, altitude: 0 },
-      plan: { steps: [...burns, ...steps] },
+      plan: { steps: ordered },
       system,
       start: { ...start, stage: readings.stage },
     },
   };
+}
+
+/** A plan burn's time from the start of the run. */
+const atOf = (step: PlanStep): Value<"s"> => {
+  const at = step.inputs.at;
+  return isValue(at) ? hydrate(at).in("s") : value("s", 0);
+};
+
+/** The id of the game's node a plan burn is, or `undefined` before one is placed. */
+const nodeOf = (step: PlanStep): string | undefined =>
+  typeof step.inputs.node === "string" && step.inputs.node
+    ? step.inputs.node
+    : undefined;
+
+/**
+ * A plan burn as the run flies it, timed from `ut`. While its node is listed,
+ * the node's own time stands, and its Δv too when it is in the basis this
+ * model knows, so an edit made to the node elsewhere is flown; a node its
+ * planner integrates is lit as {@link lit} says. Otherwise the step's own time
+ * from launch stands.
+ */
+function flownBurn(
+  step: PlanStep,
+  node: ManeuverNode | undefined,
+  ut: number,
+  fromLaunch: number,
+): PlanStep {
+  const own = {
+    ...step,
+    inputs: { ...step.inputs, at: atOf(step).plus(value("s", fromLaunch)) },
+  };
+
+  if (!node) return own;
+  const t = num(node.ut);
+  const prograde = num(node.dvPrograde);
+  const normal = num(node.dvNormal);
+  const radial = num(node.dvRadial);
+  if (
+    node.frame === ManeuverFrame.RadialNormalPrograde &&
+    t !== undefined &&
+    prograde !== undefined &&
+    normal !== undefined &&
+    radial !== undefined
+  ) {
+    return {
+      ...step,
+      inputs: {
+        ...step.inputs,
+        at: value("s", t - ut),
+        prograde: value("m/s", prograde),
+        normal: value("m/s", normal),
+        radial: value("m/s", radial),
+        ...lit(node, ut),
+      },
+    };
+  }
+  return t === undefined
+    ? own
+    : {
+        ...step,
+        inputs: { ...step.inputs, at: value("s", t - ut), ...lit(node, ut) },
+      };
 }

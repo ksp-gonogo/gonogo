@@ -182,6 +182,8 @@ function nextApsis(
  * of an orbit. Used by the orbit view widget. An open orbit
  * has no apoapsis. `referenceBodyRadius` follows {@link solveOrbit}'s rule, and
  * only the altitudes read it.
+ *
+ * @category Orbit and vector maths
  */
 export function conicApsides(
   orbit: Pick<WireOrbitElements, "sma" | "ecc">,

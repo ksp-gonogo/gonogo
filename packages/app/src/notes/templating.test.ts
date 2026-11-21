@@ -12,7 +12,7 @@ describe("renderTemplate", () => {
       resolve,
     );
 
-    expect(text).toBe("Throttle 75 %");
+    expect(text).toBe("Throttle 75\u00a0%");
     expect(text).not.toContain("magnitude");
   });
 
@@ -20,7 +20,7 @@ describe("renderTemplate", () => {
     const resolve = () => value("m", 12_400);
 
     expect(renderTemplate("Alt {{vessel.flight.altitude}}", resolve)).toBe(
-      "Alt 12.4 km",
+      "Alt 12.4\u00a0km",
     );
   });
 

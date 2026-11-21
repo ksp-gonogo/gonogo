@@ -10,17 +10,22 @@ import {
 import {
   clearPredictionModels,
   getModeSource,
+  ManeuverFrame,
   type ModeSourceOutput,
   registerPredictionModel,
   Situation,
+  usePlanningResources,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CoastAnswer, CoastAsk } from "./coastPaths";
 import { editorWire } from "./editorFixture";
 import { flightWire } from "./flightFixture";
 import {
   markLabel,
+  pilotConflicts,
+  pilotFacts,
   resetPlanningRun,
   setPathSource,
   setPlanningCentre,
@@ -29,10 +34,12 @@ import {
   setPredictionClient,
   setTerrainSource,
   usePlanningCentre,
+  usePlanningContacts,
   usePlanningFeasibility,
   usePlanningLanding,
   usePlanningModelGaps,
   usePlanningRun,
+  usePlanningTargetNames,
 } from "./planningRun";
 
 const PAD_UT = 50_000;
@@ -88,13 +95,13 @@ const plan: PlanStep[] = [
   {
     id: "up",
     kind: "launch",
-    inputs: { heading: 180, clearAltitude: 5_000 },
+    inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
     intents: [],
   },
   {
     id: "orbit",
     kind: "reach-orbit",
-    inputs: { body: "Kerbin", periapsis: 80_000 },
+    inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
     intents: [],
   },
 ];
@@ -169,6 +176,7 @@ const framesOf = (output: ModeSourceOutput | undefined, topic: string) =>
     .filter((f) => f.topic === topic);
 
 function Screen() {
+  const contacts = usePlanningContacts();
   const run = usePlanningRun();
   const feasibility = usePlanningFeasibility();
   const centre = usePlanningCentre();
@@ -176,6 +184,11 @@ function Screen() {
     <>
       <output data-testid="status">{run.status}</output>
       <output data-testid="centre">{centre}</output>
+      <output data-testid="contacts">
+        {contacts
+          ? `${contacts.state}:${contacts.spans.map((s) => (s.inContact ? "in" : "out")).join(",")}`
+          : "none"}
+      </output>
       <output data-testid="feasibility">
         {[...(feasibility?.values() ?? [])]
           .map((f) => `${f.stepId}:${f.met}/${f.of}`)
@@ -194,15 +207,44 @@ describe("the planning mode's source", () => {
     resetPlanningRun();
   });
 
+  it("gives a Pick target step the bodies and the craft it has heard, by name", () => {
+    function Names() {
+      const { bodies, craft } = usePlanningTargetNames();
+      return <output>{[...bodies, "|", ...craft].join(",")}</output>;
+    }
+    render(<Names />);
+    host = started();
+    act(() => {
+      host?.say("trackingStation.bodies", kerbin());
+      host?.say("trackingStation.catalog", {
+        entries: [
+          {
+            vesselId: "a",
+            name: "Kerbin Station",
+            vesselType: 7,
+            situation: 32,
+          },
+        ],
+      });
+    });
+    expect(screen.getByRole("status").textContent).toBe(
+      "Kerbin,|,Kerbin Station",
+    );
+  });
+
   it("publishes the editor's craft on the pad, with no timeline, before anything is predicted", () => {
     host = started();
     expect([...host.watchers.keys()].sort()).toEqual([
+      "comms.editorLinks",
+      "comms.groundStations",
+      "comms.occlusion",
       "editor.craft",
       "editor.launch",
       "editor.parts",
       "editor.physics",
       "spaceCenter.scene",
       "trackingStation.bodies",
+      "trackingStation.catalog",
     ]);
     editorOpen(host, { physics: false });
     const last = host.published.at(-1);
@@ -275,6 +317,93 @@ describe("the planning mode's source", () => {
     });
     /* A run already published is the same object in the next publish. */
     expect(later[1].runs?.[0].samples).toBe(later[0].runs?.[0].samples);
+    await act(async () => {});
+  });
+
+  it("predicts again when the game goes to flight and comes back to the editor with a new revision", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    await flown(client, () => editorOpen(host as never));
+    expect(screen.getByTestId("status").textContent).toBe("ready");
+
+    await act(async () => {
+      host?.say("spaceCenter.scene", { scene: "Flight" });
+    });
+    expect(host.watchers.has("editor.craft")).toBe(false);
+
+    const published = host.published.length;
+    const asked = client.asked;
+    await flown(client, () => {
+      host?.say("spaceCenter.scene", { scene: "Editor" });
+      const wire = editorWire();
+      host?.say("trackingStation.bodies", kerbin());
+      host?.say("editor.craft", { ...wire.craft, revision: 2 });
+      host?.say("editor.parts", { ...wire.parts, revision: 2 });
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", { ...wire.physics, revision: 2 });
+    });
+    expect(host.published.length).toBeGreaterThan(published);
+    expect(client.asked).toBeGreaterThan(asked);
+    expect(screen.getByTestId("status").textContent).toBe("ready");
+    await act(async () => {});
+  });
+
+  it("sweeps the flight for contact once the comms Topics are heard, even after the prediction was flown", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    const wire = editorWire();
+    wire.parts.parts[0].modules = [
+      ...wire.parts.parts[0].modules,
+      "ModuleDataTransmitter",
+    ];
+    const open = () => {
+      host?.say("trackingStation.bodies", kerbin());
+      host?.say("editor.craft", wire.craft);
+      host?.say("editor.parts", wire.parts);
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", wire.physics);
+    };
+    await flown(client, open);
+    expect(screen.getByTestId("contacts").textContent).toBe("no-model:");
+    const radius = Number(kerbin().bodies[0].radius);
+    await act(async () => {
+      host?.say("comms.occlusion", {
+        modelId: "commnet",
+        modelName: "CommNet",
+        bodies: [
+          {
+            index: 1,
+            name: "Kerbin",
+            radiusMeters: radius,
+            hasAtmosphere: true,
+            occludingRadiusMeters: radius * 0.75,
+          },
+        ],
+      });
+    });
+    expect(screen.getByTestId("contacts").textContent).toBe("no-stations:");
+    await act(async () => {
+      host?.say("comms.groundStations", {
+        stations: [
+          {
+            id: "ksc",
+            name: "KSC",
+            bodyName: wire.launch.bodyName,
+            latitude: -0.1,
+            longitude: -74.5,
+          },
+        ],
+      });
+    });
+    /* A hop from the pad stays in sight of the station beside it. */
+    expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
+    expect(client.asked).toBe(1);
     await act(async () => {});
   });
 
@@ -395,6 +524,17 @@ describe("a pilot's events as Timeline marks", () => {
     expect(at("note", "wait 1")).toBeUndefined();
   });
 
+  it("says why the pilot stopped, in its own words", () => {
+    expect(
+      markLabel({
+        t: 1,
+        kind: "error",
+        text: "rendezvous.ks, line 6: TARGET is not in the prediction",
+      }),
+    ).toBe("rendezvous.ks, line 6: TARGET is not in the prediction");
+    expect(markLabel({ t: 1, kind: "error", text: "" })).toBe("Pilot stopped");
+  });
+
   it("writes the height an arrival mark carries in the reader's units", () => {
     expect(
       markLabel({
@@ -403,7 +543,206 @@ describe("a pilot's events as Timeline marks", () => {
         text: "Mun periapsis",
         height: 15_012,
       }),
-    ).toBe("Mun periapsis 15.0 km");
+    ).toBe("Mun periapsis 15.0\u00a0km");
+  });
+});
+
+describe("controls a pilot flying alongside takes from the plan's own steps", () => {
+  const steps = [
+    { id: "boot", kind: "kos.boot-file", inputs: {} },
+    { id: "up", kind: "launch", inputs: {} },
+    { id: "orbit", kind: "reach-orbit", inputs: {} },
+  ];
+  const run = (
+    events: { t: number; holds: ("throttle" | "attitude")[] }[],
+    reached: Record<string, number>,
+  ) => ({
+    events: events.map((e) => ({
+      ...e,
+      kind: "throttle" as const,
+      text: "",
+      source: "boot/launch.ks",
+    })),
+    steps: steps.map((s) => ({
+      stepId: s.id,
+      covered: true,
+      reachedAt: reached[s.id],
+    })),
+    outcome: {
+      kind: "impact" as const,
+      t: 300,
+      latitude: 0,
+      longitude: 0,
+      speed: 0,
+    },
+  });
+
+  it("puts each stretch a script holds controls on the plan steps flying then, with every control it held", () => {
+    const conflicts = pilotConflicts(
+      run(
+        [
+          { t: 0, holds: ["throttle"] },
+          { t: 14, holds: ["throttle", "attitude"] },
+          { t: 151, holds: [] },
+        ],
+        { boot: 0, up: 40, orbit: 200 },
+      ),
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+
+    expect(conflicts).toEqual([
+      {
+        stepId: "up",
+        source: "boot/launch.ks",
+        controls: ["throttle", "attitude"],
+        from: 0,
+        to: 151,
+      },
+      {
+        stepId: "orbit",
+        source: "boot/launch.ks",
+        controls: ["throttle", "attitude"],
+        from: 14,
+        to: 151,
+      },
+    ]);
+  });
+
+  it("leaves a node to a script that holds the throttle through it, as running rather than a conflict", () => {
+    const nodeSteps = [
+      { id: "script", kind: "kos.script", inputs: {}, intents: [] },
+      { id: "node", kind: "maneuver", inputs: {}, intents: [] },
+      { id: "after", kind: "reach-orbit", inputs: {}, intents: [] },
+    ] as never;
+    const facts = pilotFacts(
+      {
+        steps: [
+          { stepId: "script", covered: true, reachedAt: 300 },
+          { stepId: "node", covered: true, reachedAt: 1505 },
+          { stepId: "after", covered: true, reachedAt: 1600 },
+        ],
+        outcome: { kind: "flying" as const, t: 3600 },
+        events: [
+          {
+            t: 10,
+            kind: "throttle",
+            text: "",
+            source: "node-exec.ks",
+            holds: ["throttle", "attitude"],
+          },
+          {
+            t: 1550,
+            kind: "throttle",
+            text: "",
+            source: "node-exec.ks",
+            holds: ["throttle", "attitude"],
+          },
+          {
+            t: 1590,
+            kind: "throttle",
+            text: "",
+            source: "node-exec.ks",
+            holds: [],
+            ends: true,
+          },
+        ],
+      },
+      nodeSteps,
+      new Set(["kos.script"]),
+    );
+    expect(facts.running).toEqual([{ stepId: "node", source: "node-exec.ks" }]);
+    /* Holding the throttle through a step that is not a node is still a conflict. */
+    expect(facts.conflicts.map((c) => c.stepId)).toEqual(["after"]);
+  });
+
+  it("says a script is still running, holding nothing, through the steps after it lets go, until it ends", () => {
+    const facts = pilotFacts(
+      {
+        ...run([], { boot: 30, up: 40, orbit: 200 }),
+        events: [
+          {
+            t: 0,
+            kind: "throttle",
+            text: "",
+            source: "boot/launch.ks",
+            holds: ["throttle"],
+          },
+          {
+            t: 30,
+            kind: "throttle",
+            text: "",
+            source: "boot/launch.ks",
+            holds: [],
+          },
+          {
+            t: 120,
+            kind: "note",
+            text: "",
+            source: "boot/launch.ks",
+            holds: [],
+            ends: true,
+          },
+        ],
+      },
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+    expect(facts.conflicts).toEqual([]);
+    expect(facts.running).toEqual([
+      { stepId: "up", source: "boot/launch.ks" },
+      { stepId: "orbit", source: "boot/launch.ks" },
+    ]);
+  });
+
+  it("says nothing of a step reached the moment it began, such as picking a target", () => {
+    const facts = pilotFacts(
+      {
+        ...run([], { boot: 30, up: 30, orbit: 200 }),
+        events: [{ t: 10, kind: "note", text: "", source: "a.ks", holds: [] }],
+      },
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+    expect(facts.running.map((r) => r.stepId)).toEqual(["orbit"]);
+  });
+
+  it("finds none once the script has let go before the step, and holds a stretch still open to the end of the run", () => {
+    expect(
+      pilotConflicts(
+        run(
+          [
+            { t: 0, holds: ["throttle"] },
+            { t: 30, holds: [] },
+          ],
+          { boot: 0, up: 40, orbit: 200 },
+        ),
+        steps,
+        new Set(["kos.boot-file"]),
+      ).map((c) => c.stepId),
+    ).toEqual(["up"]);
+    expect(
+      pilotConflicts(
+        run([{ t: 250, holds: ["attitude"] }], { boot: 0, up: 40, orbit: 200 }),
+        steps,
+        new Set(["kos.boot-file"]),
+      ),
+    ).toEqual([]);
+    expect(
+      pilotConflicts(
+        run([{ t: 50, holds: ["attitude"] }], { boot: 0, up: 40 }),
+        steps,
+        new Set(["kos.boot-file"]),
+      ),
+    ).toEqual([
+      {
+        stepId: "orbit",
+        source: "boot/launch.ks",
+        controls: ["attitude"],
+        from: 50,
+        to: 300,
+      },
+    ]);
   });
 });
 
@@ -448,6 +787,52 @@ describe("an Uplink's prediction model", () => {
     const before = asked.length;
     host.say("test.available", true);
     expect(asked).toHaveLength(before);
+    host.stop();
+  });
+
+  it("hands the resources it changes, and the marks it makes, to the sections of the pane, and takes them back when planning is reset", async () => {
+    registerPredictionModel({
+      id: "test.charge",
+      deps: ["editor.parts"],
+      build: (topics) => ({
+        id: "test.charge",
+        resources: (topics["editor.parts"]?.parts ?? [])
+          .slice(0, 1)
+          .map((p) => ({
+            partId: p.id,
+            resource: "ElectricCharge",
+            perSecond: -1,
+          })),
+        conditions: [
+          {
+            id: "dry",
+            resource: "ElectricCharge",
+            atOrBelow: 1e9,
+            effects: [],
+            mark: "Charge low",
+          },
+        ],
+      }),
+    });
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    const seen: (ReturnType<typeof usePlanningResources> | undefined)[] = [];
+    function Reader() {
+      seen.push(usePlanningResources());
+      return null;
+    }
+    render(<Reader />);
+    const host = started();
+    await flown(client, () => editorOpen(host));
+    const series = seen.at(-1);
+    expect(series?.samples.length).toBeGreaterThan(10);
+    expect(Object.keys(series?.samples[0].amounts ?? {})).toEqual([
+      "ElectricCharge",
+    ]);
+    expect(series?.marks.map((m) => m.label)).toContain("Charge low");
+    await act(async () => resetPlanningRun());
+    expect(seen.at(-1)).toBeUndefined();
     host.stop();
   });
 
@@ -530,6 +915,80 @@ const kerbinAndMun = () => ({
   ],
 });
 
+describe("a model Topic that answers as soon as it is watched", () => {
+  beforeEach(() => {
+    resetPlanningRun();
+    clearPredictionModels();
+  });
+  afterEach(() => clearPredictionModels());
+
+  const craftInFlight = () =>
+    flightWire(
+      editorWire("editor-two-stage"),
+      kerbinAndMun() as never,
+      PAD_UT,
+      {
+        node: true,
+      },
+    );
+  const editorCraft = () => {
+    const wire = editorWire();
+    return {
+      "trackingStation.bodies": kerbin(),
+      "editor.craft": wire.craft,
+      "editor.parts": wire.parts,
+      "editor.launch": wire.launch,
+      "editor.physics": wire.physics,
+    };
+  };
+
+  it.each([
+    ["Editor", editorCraft],
+    [
+      "Flight",
+      () => ({
+        "trackingStation.bodies": kerbinAndMun(),
+        ...craftInFlight(),
+      }),
+    ],
+  ] as const)("starts in %s and flies the craft with that model", (scene, craft) => {
+    const asked: PredictionInput[] = [];
+    setPredictionClient({
+      predict: ({ input }) => {
+        asked.push(input);
+        return new Promise(() => {});
+      },
+      full: () => Promise.resolve(undefined),
+      cancel: () => {},
+      dispose: () => {},
+    });
+    registerPredictionModel({
+      id: "test.replayed",
+      requires: "test",
+      deps: [],
+      build: () => ({ id: "test.replayed" }),
+    });
+    setPlanningSteps(plan);
+    const held: Record<string, unknown> = {
+      "spaceCenter.scene": { scene },
+      "test.available": true,
+      ...craft(),
+    };
+    const source = getModeSource("planning");
+    if (!source) throw new Error("planning has no source");
+    const stop = source.start({
+      inputs: {},
+      watch: (topic, onValue) => {
+        if (topic in held) onValue(held[topic], PAD_UT, true);
+        return () => {};
+      },
+      publish: () => undefined,
+    });
+    expect(asked[0]?.models?.map((m) => m.id)).toEqual(["test.replayed"]);
+    stop();
+  });
+});
+
 describe("the planning mode's source in flight", () => {
   let host: ReturnType<typeof started> | undefined;
   beforeEach(() => {
@@ -557,6 +1016,7 @@ describe("the planning mode's source in flight", () => {
     expect([...host.watchers.keys()].sort()).toEqual([
       "spaceCenter.scene",
       "trackingStation.bodies",
+      "trackingStation.catalog",
       "vessel.flightModel",
       "vessel.identity",
       "vessel.maneuver",
@@ -564,6 +1024,268 @@ describe("the planning mode's source in flight", () => {
       "vessel.parts",
       "vessel.structure",
     ]);
+  });
+
+  it("lights a plan's constant-thrust burn at its mission time, counted from the craft's launch", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps([
+      {
+        id: "plan-burn",
+        kind: "burn",
+        /* Launch was 1,800 s before the reading, so T+2,400 is 600 s on from it. */
+        inputs: {
+          at: value("s", 2_400),
+          prograde: value("m/s", 100),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+          constant: 1,
+          fixed: 1,
+        },
+        intents: [],
+      },
+    ]);
+    render(<Screen />);
+    await flown(client, () => flying(host as never, craftInOrbit(false)));
+    const lit = host.published
+      .at(-1)
+      ?.marks?.find((m) => m.label === "Fixed Δv burn 1");
+    expect(lit?.ut).toBeGreaterThanOrEqual(PAD_UT + 600);
+    expect(lit?.ut).toBeLessThan(PAD_UT + 602);
+  });
+
+  it("flies a plan step's node once, with the node's own time and Δv", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps([
+      {
+        id: "maneuver-3",
+        kind: "burn",
+        /* The step's own figures are stale: the node was moved since, and the node's stand. */
+        inputs: {
+          at: value("s", 0),
+          prograde: value("m/s", 1),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+          node: "fixture-node-1",
+        },
+        intents: [],
+      },
+    ]);
+    render(<Screen />);
+    await flown(client, () => flying(host as never));
+    const labels = host.published.at(-1)?.marks?.map((m) => m.label) ?? [];
+    expect(labels.filter((l) => l === "Fixed Δv burn 1")).toHaveLength(1);
+    expect(labels).not.toContain("Fixed Δv burn 2");
+    expect(labels).toContain("Enter Mun SOI");
+  });
+
+  it("lights a step's node at the ignition its planner states, when the planner gives its Δv in another basis", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps([
+      {
+        id: "maneuver-3",
+        kind: "burn",
+        inputs: {
+          at: value("s", 0),
+          prograde: value("m/s", 100),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+          node: "integrated:0",
+        },
+        intents: [],
+      },
+    ]);
+    const wire = craftInOrbit(false);
+    const integrated = {
+      ...wire,
+      "vessel.maneuver": {
+        ...wire["vessel.maneuver"],
+        planner: "integrated",
+        nodes: [
+          {
+            id: "integrated:0",
+            ut: PAD_UT + 610,
+            ignitionUt: PAD_UT + 600,
+            cutoffUt: PAD_UT + 620,
+            frame: ManeuverFrame.Unknown,
+            dvRadial: 100,
+            dvNormal: 0,
+            dvPrograde: 0,
+            dvTotal: 100,
+            patches: [],
+          },
+        ],
+      },
+    };
+    render(<Screen />);
+    await flown(client, () => flying(host as never, integrated));
+    const lit = host.published
+      .at(-1)
+      ?.marks?.find((m) => m.label === "Fixed Δv burn 1");
+    expect(lit?.ut).toBeGreaterThanOrEqual(PAD_UT + 600);
+    expect(lit?.ut).toBeLessThan(PAD_UT + 602);
+  });
+
+  it("flies a node its planner integrates, lit at the ignition it states, and names the craft and the node in its frames", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    const wire = craftInOrbit(false);
+    const integrated = {
+      ...wire,
+      "vessel.maneuver": {
+        ...wire["vessel.maneuver"],
+        planner: "integrated",
+        nodes: [
+          {
+            id: "integrated:0",
+            ut: PAD_UT + 610,
+            ignitionUt: PAD_UT + 600,
+            cutoffUt: PAD_UT + 620,
+            frame: ManeuverFrame.RadialNormalPrograde,
+            dvRadial: 0,
+            dvNormal: 0,
+            dvPrograde: 100,
+            dvTotal: 100,
+            /* A planner that integrates states no patch chain. */
+            patches: [],
+          },
+        ],
+      },
+    };
+    render(<Screen />);
+    await flown(client, () => flying(host as never, integrated));
+    const last = host.published.at(-1);
+    const lit = last?.marks?.find((m) => m.label === "Fixed Δv burn 1");
+    expect(lit?.ut).toBeGreaterThanOrEqual(PAD_UT + 600);
+    expect(lit?.ut).toBeLessThan(PAD_UT + 602);
+    const [identity] = framesOf(last, "vessel.identity");
+    expect(identity.payload).toMatchObject({ vesselId: "fixture" });
+    const [maneuver] = framesOf(last, "vessel.maneuver");
+    expect(
+      (maneuver.payload as { nodes: { id: string }[] }).nodes.map((n) => n.id),
+    ).toEqual(["integrated:0"]);
+  });
+
+  /*
+   * The node as a game running an n-body planner sent it before that planner's
+   * Uplink published burns in stock's basis: the 860 m/s tangent burn in the first slot under
+   * an unnamed frame, lit 0.42 s before its half-Δv instant, no patch chain.
+   * Moved to this craft's clock, 600 s ahead.
+   */
+  const recordedIntegratedNode = (stock: boolean) => ({
+    id: "nbody:0",
+    ut: PAD_UT + 600.42070901475,
+    ignitionUt: PAD_UT + 600,
+    cutoffUt: PAD_UT + 600.8233694528,
+    frame: stock ? ManeuverFrame.RadialNormalPrograde : ManeuverFrame.Unknown,
+    dvRadial: stock ? 0 : 860,
+    dvNormal: 0,
+    dvPrograde: stock ? 860 : 0,
+    dvTotal: 860,
+    patches: [],
+  });
+  const withNode = (node: ReturnType<typeof recordedIntegratedNode>) => {
+    const wire = craftInOrbit(false);
+    return {
+      ...wire,
+      "vessel.maneuver": {
+        ...wire["vessel.maneuver"],
+        planner: "nbody",
+        nodes: [node],
+      },
+    };
+  };
+
+  it("names the craft and keeps a recorded n-body node in its frames, and flies no burn whose basis it cannot read", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    render(<Screen />);
+    await flown(client, () =>
+      flying(host as never, withNode(recordedIntegratedNode(false))),
+    );
+    const last = host.published.at(-1);
+    expect(last?.marks?.map((m) => m.label)).not.toContain("Fixed Δv burn 1");
+    expect(framesOf(last, "vessel.identity")[0]?.payload).toMatchObject({
+      vesselId: "fixture",
+    });
+    const [maneuver] = framesOf(last, "vessel.maneuver");
+    expect(
+      (maneuver.payload as { nodes: { id: string }[] }).nodes.map((n) => n.id),
+    ).toEqual(["nbody:0"]);
+  });
+
+  it("flies the recorded n-body node once its Uplink gives it in stock's basis, lit at the planner's ignition", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    render(<Screen />);
+    await flown(client, () =>
+      flying(host as never, withNode(recordedIntegratedNode(true))),
+    );
+    const last = host.published.at(-1);
+    const lit = last?.marks?.find((m) => m.label === "Fixed Δv burn 1");
+    expect(lit?.ut).toBeGreaterThanOrEqual(PAD_UT + 600);
+    expect(lit?.ut).toBeLessThan(PAD_UT + 602);
+    expect(last?.marks?.map((m) => m.label)).toContain("Fixed Δv burn 1 done");
+  });
+
+  it("does not fly a step's burn again once its time has passed, whether its node was removed or is still listed", async () => {
+    /* Launch was 1,800 s before the reading, so T+1,000 is 800 s ago. */
+    const done = {
+      id: "maneuver-3",
+      kind: "burn",
+      inputs: {
+        at: value("s", 1_000),
+        prograde: value("m/s", 100),
+        normal: value("m/s", 0),
+        radial: value("m/s", 0),
+        node: "flown",
+      },
+      intents: [],
+    };
+    for (const listed of [false, true]) {
+      host?.stop();
+      resetPlanningRun();
+      host = started("Flight");
+      const client = inThread();
+      setPredictionClient(client);
+      setPlanningSteps([done]);
+      const wire = craftInOrbit(false);
+      const flight = listed
+        ? {
+            ...wire,
+            "vessel.maneuver": {
+              ...wire["vessel.maneuver"],
+              nodes: [
+                {
+                  id: "flown",
+                  ut: PAD_UT - 800,
+                  ignitionUt: null,
+                  cutoffUt: null,
+                  frame: ManeuverFrame.RadialNormalPrograde,
+                  dvRadial: 0,
+                  dvNormal: 0,
+                  dvPrograde: 100,
+                  dvTotal: 100,
+                  patches: [],
+                },
+              ],
+            },
+          }
+        : wire;
+      render(<Screen />);
+      await flown(client, () => flying(host as never, flight));
+      expect(host.published.at(-1)?.marks?.map((m) => m.label)).not.toContain(
+        "Fixed Δv burn 1",
+      );
+    }
   });
 
   it("predicts from where the craft is now, burns its manoeuvre node and passes into the Mun's sphere of influence", async () => {
@@ -579,7 +1301,11 @@ describe("the planning mode's source in flight", () => {
     /* T+ counts from the craft's own launch, not from where the prediction starts. */
     expect(last?.launchUt).toBe(PAD_UT - 1_800);
     expect(last?.marks?.map((m) => m.label)).toEqual(
-      expect.arrayContaining(["Burn 1", "Burn 1 done", "Enter Mun SOI"]),
+      expect.arrayContaining([
+        "Fixed Δv burn 1",
+        "Fixed Δv burn 1 done",
+        "Enter Mun SOI",
+      ]),
     );
     const [identity] = framesOf(last, "vessel.identity");
     expect(identity.payload).toMatchObject({
@@ -783,25 +1509,34 @@ describe("a planned flight's coasts, from the propagation provider", () => {
   });
 
   const KERBIN_MU = 3_531_599_999_999.9995;
-  const inOrbit = () =>
+  const inOrbit = (node = false) =>
     flightWire(
       editorWire("editor-two-stage"),
       kerbinAndMun() as never,
       PAD_UT,
-      { node: false },
+      { node },
     );
 
   /* A provider that integrates under a pull 1 % stronger than Kerbin's own, by fourth-order Runge-Kutta, as an integrator that feels more than one body would answer. */
   const stronger = (
     ask: CoastAsk,
+    share = 1.01,
   ): Extract<CoastAnswer, { kind: "integrated" | "analytic" }> => {
-    const mu = KERBIN_MU * 1.01;
-    const pull = (p: Vec3): Vec3 => {
+    const mu = KERBIN_MU * share;
+    /* The window in force at `at`, its thrust over the mass then, or none outside a burn. */
+    const thrust = (at: number): Vec3 => {
+      const w = [...(ask.burn ?? [])].reverse().find((x) => x.ut <= at + 1e-9);
+      if (!w) return [0, 0, 0];
+      const m = w.mass - (w.massFlow / 1_000) * (at - w.ut);
+      return [w.force[0] / m, w.force[1] / m, w.force[2] / m];
+    };
+    const pull = (p: Vec3, at: number): Vec3 => {
       const r = Math.hypot(...p);
+      const a = thrust(at);
       return [
-        (-mu * p[0]) / r ** 3,
-        (-mu * p[1]) / r ** 3,
-        (-mu * p[2]) / r ** 3,
+        (-mu * p[0]) / r ** 3 + a[0],
+        (-mu * p[1]) / r ** 3 + a[1],
+        (-mu * p[2]) / r ** 3 + a[2],
       ];
     };
     const plus = (a: Vec3, b: Vec3, k: number): Vec3 => [
@@ -818,12 +1553,12 @@ describe("a planned flight's coasts, from the propagation provider", () => {
       const end = Math.min(ask.toUt, ask.ut + (k + 1) * every);
       while (t < end - 1e-9) {
         const h = Math.min(1, end - t);
-        const a1 = pull(pos);
-        const a2 = pull(plus(pos, vel, h / 2));
+        const a1 = pull(pos, t);
+        const a2 = pull(plus(pos, vel, h / 2), t + h / 2);
         const v2 = plus(vel, a1, h / 2);
-        const a3 = pull(plus(pos, v2, h / 2));
+        const a3 = pull(plus(pos, v2, h / 2), t + h / 2);
         const v3 = plus(vel, a2, h / 2);
-        const a4 = pull(plus(pos, v3, h));
+        const a4 = pull(plus(pos, v3, h), t + h);
         const v4 = plus(vel, a3, h);
         pos = plus(pos, plus(plus(vel, v2, 2), plus(v3, v4, 1), 2), h / 6);
         vel = plus(vel, plus(plus(a1, a2, 2), plus(a3, a4, 1), 2), h / 6);
@@ -850,12 +1585,15 @@ describe("a planned flight's coasts, from the propagation provider", () => {
     );
   }
 
-  const flyInOrbit = async (client: ReturnType<typeof inThread>) => {
+  const flyInOrbit = async (
+    client: ReturnType<typeof inThread>,
+    node = false,
+  ) => {
     host = started("Flight");
     const view = render(<Coasting />);
     await flownToGround(client, () => {
       host?.say("trackingStation.bodies", kerbinAndMun());
-      for (const [topic, payload] of Object.entries(inOrbit()))
+      for (const [topic, payload] of Object.entries(inOrbit(node)))
         host?.say(topic, payload);
     });
     return view;
@@ -917,6 +1655,119 @@ describe("a planned flight's coasts, from the propagation provider", () => {
     expect(client.asked).toBe(1);
     expect(screen.getByTestId("gaps").textContent).toContain(
       "This install cannot integrate from a given state.",
+    );
+  });
+
+  it("flies a node's burn again on the provider's path under its own gravity, and says nothing when the burns settle", async () => {
+    const client = inThread();
+    setPredictionClient(client);
+    const burnAsks: CoastAsk[] = [];
+    setPathSource({
+      paths: async (all) =>
+        all.map((ask) => {
+          if (ask.burn) burnAsks.push(ask);
+          return stronger(ask);
+        }),
+    });
+    await flyInOrbit(client, true);
+    expect(burnAsks.length).toBeGreaterThan(0);
+    expect(burnAsks[0].burn?.length).toBeGreaterThan(3);
+    expect(client.asked).toBeGreaterThan(1);
+    expect(screen.getByTestId("gaps").textContent).not.toContain("not settled");
+    expect(screen.getByTestId("gaps").textContent).not.toContain("one body");
+  });
+
+  it("asks the provider for a plan's constant-thrust burn, held inertially fixed, as one window", async () => {
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps([
+      {
+        id: "plan-burn",
+        kind: "burn",
+        inputs: {
+          at: value("s", 2_400),
+          prograde: value("m/s", 100),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+          constant: 1,
+          fixed: 1,
+        },
+        intents: [],
+      },
+    ]);
+    const burnAsks: CoastAsk[] = [];
+    setPathSource({
+      paths: async (all) =>
+        all.map((ask) => {
+          if (ask.burn) burnAsks.push(ask);
+          return stronger(ask);
+        }),
+    });
+    await flyInOrbit(client);
+    expect(burnAsks.length).toBeGreaterThan(0);
+    expect(burnAsks[0].burn).toHaveLength(1);
+  });
+
+  it("says burns are on the one body when the provider flies its own gravity for coasts and refuses burns", async () => {
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource({
+      paths: async (all) =>
+        all.map(
+          (ask): CoastAnswer =>
+            ask.burn
+              ? {
+                  kind: "refused",
+                  refusal:
+                    "The elected propagation provider cannot fly a burn.",
+                  stillWorking: false,
+                }
+              : stronger(ask),
+        ),
+    });
+    await flyInOrbit(client, true);
+    expect(screen.getByTestId("gaps").textContent).toContain(
+      "Gravity during burns is the one body the craft orbits",
+    );
+  });
+
+  it("says nothing of burns when the provider's answers are the conic", async () => {
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource({
+      paths: async (all) =>
+        all.map(
+          (ask): CoastAnswer =>
+            ask.burn
+              ? {
+                  kind: "refused",
+                  refusal:
+                    "The elected propagation provider cannot fly a burn.",
+                  stillWorking: false,
+                }
+              : { ...stronger(ask), kind: "analytic" },
+        ),
+    });
+    await flyInOrbit(client, true);
+    expect(screen.getByTestId("gaps").textContent).not.toContain("one body");
+  });
+
+  it("says a run's burn did not settle when the provider's gravity differs between its flights of the same windows", async () => {
+    const client = inThread();
+    setPredictionClient(client);
+    let burnFlights = 0;
+    setPathSource({
+      paths: async (all) => {
+        if (all.some((ask) => ask.burn)) burnFlights += 1;
+        /* Each request flies its burns under a pull 1 % stronger than the last. */
+        return all.map((ask) =>
+          ask.burn ? stronger(ask, 1 + 0.01 * burnFlights) : stronger(ask),
+        );
+      },
+    });
+    await flyInOrbit(client, true);
+    expect(screen.getByTestId("gaps").textContent).toMatch(
+      /Burns not settled under the provider's gravity in \d+\s% of simulated runs/,
     );
   });
 });

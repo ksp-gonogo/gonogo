@@ -14,6 +14,31 @@
     "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. Nothing should integrate it here: every state in a reply is SOLVED at an instant the caller named, by the elected propagation provider, so a reading taken between two of them is a straight line drawn across a conic. Asking for another instant costs one more entry in a list that is already batched, which is cheaper than the error.",
     "verdict": "real-but-unmodelled"
   },
+  "CareerContractParameter.maxAltitude": {
+    "rates": ["requiredMaxSpeed", "requiredMinSpeed"],
+    "reason": "A fixed limit a contract objective sets, which the objective's own parameter has no motion for. The speed limits beside it bound the craft's speed at the time and are not the rate of change of an altitude.",
+    "verdict": "coincidence"
+  },
+  "CareerContractParameter.minAltitude": {
+    "rates": ["requiredMaxSpeed", "requiredMinSpeed"],
+    "reason": "A fixed limit a contract objective sets, which the objective's own parameter has no motion for. The speed limits beside it bound the craft's speed at the time and are not the rate of change of an altitude.",
+    "verdict": "coincidence"
+  },
+  "CareerContractParameter.requiredMaxAltitude": {
+    "rates": ["requiredMaxSpeed", "requiredMinSpeed"],
+    "reason": "A fixed limit a contract objective sets, which the objective's own parameter has no motion for. The speed limits beside it bound the craft's speed at the time and are not the rate of change of an altitude.",
+    "verdict": "coincidence"
+  },
+  "CareerContractParameter.requiredMinAltitude": {
+    "rates": ["requiredMaxSpeed", "requiredMinSpeed"],
+    "reason": "A fixed limit a contract objective sets, which the objective's own parameter has no motion for. The speed limits beside it bound the craft's speed at the time and are not the rate of change of an altitude.",
+    "verdict": "coincidence"
+  },
+  "CareerContractParameter.targetAltitude": {
+    "rates": ["requiredMaxSpeed", "requiredMinSpeed"],
+    "reason": "A fixed limit a contract objective sets, which the objective's own parameter has no motion for. The speed limits beside it bound the craft's speed at the time and are not the rate of change of an altitude.",
+    "verdict": "coincidence"
+  },
   "CareerStrategy.dateActivated": {
     "rates": ["factor", "factorSliderDefault"],
     "reason": "Dimensional degeneracy, not a pairing: `divide({s:1},{s:1})` is `{}` and `1`/`ratio`/`%` are all dimensionless, so EVERY dimensionless field is the dimensional rate of EVERY time field in its own type. `ecc` is not the rate of an epoch. This is what the algebra says and no vocabulary work fixes it; it is the single strongest argument against deriving a class from units.",
@@ -85,6 +110,51 @@
     "rates": ["relativeVelocity.x", "relativeVelocity.y", "relativeVelocity.z"],
     "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. First-order only: relative motion between an orbiting pair is curved, so it is honest for seconds and wrong for minutes, and it assumes nothing has thrusted, which a craft out of contact is exactly what we cannot know.",
     "verdict": "real-but-unmodelled"
+  },
+  "EditorPartPhysics.centreOfLiftOffset.x": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfLiftOffset.y": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfLiftOffset.z": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfMassOffset.x": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfMassOffset.y": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfMassOffset.z": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfPressureOffset.x": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfPressureOffset.y": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
+  },
+  "EditorPartPhysics.centreOfPressureOffset.z": {
+    "rates": ["crashTolerance"],
+    "reason": "A fixed offset inside one part's own frame. The part's crash tolerance beside it is a speed limit, not the rate of change of a position.",
+    "verdict": "coincidence"
   },
   "LabEntry.scienceCap": {
     "rates": ["scienceRate"],
@@ -195,6 +265,26 @@
     "rates": ["twrActual", "twrAsl", "twrVac"],
     "reason": "A TWR is not the rate of a burn time. Both fall out of the same stage figures, which is why they sit together.",
     "verdict": "coincidence"
+  },
+  "StateSeed.x": {
+    "rates": ["vx", "vy", "vz"],
+    "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. Nothing should integrate it here: a seed is a state the caller sends to start a path from, an argument and never a reading to project.",
+    "verdict": "real-but-unmodelled"
+  },
+  "StateSeed.y": {
+    "rates": ["vx", "vy", "vz"],
+    "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. Nothing should integrate it here: a seed is a state the caller sends to start a path from, an argument and never a reading to project.",
+    "verdict": "real-but-unmodelled"
+  },
+  "StateSeed.z": {
+    "rates": ["vx", "vy", "vz"],
+    "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. Nothing should integrate it here: a seed is a state the caller sends to start a path from, an argument and never a reading to project.",
+    "verdict": "real-but-unmodelled"
+  },
+  "ThrustWindow.mass": {
+    "rates": ["massFlow"],
+    "reason": "The mass flow IS the rate the mass falls at through the window, so this pairing is real. Nothing should integrate it here: a window is an argument the caller sends with a burn, and the provider that flies it already lowers the mass by the flow.",
+    "verdict": "real-but-unmodelled"
   },
   "VesselFlight.altitudeAsl": {
     "rates": ["orbitalSpeed", "surfaceSpeed", "verticalSpeed"],
@@ -623,21 +713,6 @@
   "vessel.target.relativePosition.z": {
     "rates": ["relativeVelocity.x", "relativeVelocity.y", "relativeVelocity.z"],
     "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. First-order only: relative motion between an orbiting pair is curved, so it is honest for seconds and wrong for minutes, and it assumes nothing has thrusted, which a craft out of contact is exactly what we cannot know.",
-    "verdict": "real-but-unmodelled"
-  },
-  "StateSeed.x": {
-    "rates": ["vx", "vy", "vz"],
-    "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. Nothing should integrate it here: a seed is a state the caller sends to start a path from, an argument and never a reading to project.",
-    "verdict": "real-but-unmodelled"
-  },
-  "StateSeed.y": {
-    "rates": ["vx", "vy", "vz"],
-    "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. Nothing should integrate it here: a seed is a state the caller sends to start a path from, an argument and never a reading to project.",
-    "verdict": "real-but-unmodelled"
-  },
-  "StateSeed.z": {
-    "rates": ["vx", "vy", "vz"],
-    "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. Nothing should integrate it here: a seed is a state the caller sends to start a path from, an argument and never a reading to project.",
     "verdict": "real-but-unmodelled"
   }
 }

@@ -204,3 +204,7 @@ export function perpendicular(a: Vec3): Vec3 {
   const other: Vec3 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1];
   return normalize(cross(a, other));
 }
+
+/** Whether a figure that compares to its target as `order` (negative below, positive above) satisfies `op`. */
+export const satisfies = (op: ">=" | "<=", order: number): boolean =>
+  op === ">=" ? order >= 0 : order <= 0;

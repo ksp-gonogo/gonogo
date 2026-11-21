@@ -367,6 +367,12 @@ jobs:
         if: matrix.leg == 'rest'
         run: pnpm published-packages-probe
 
+      # Fails on a calculation repeated in the prediction or core planning that
+      # its debt list does not name, and on an entry whose finding has gone.
+      - name: No new repeated calculations in Planning
+        if: matrix.leg == 'rest'
+        run: pnpm one-home-ratchet
+
       - run: pnpm test ${{ matrix.turbo-scope }}
 
       # Station parity gate: every stream-fed widget fixture rendered on the

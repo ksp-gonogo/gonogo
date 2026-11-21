@@ -146,11 +146,11 @@ const RUNTIME_ABSENT_SUBPATHS: Record<string, string> = {
   // file resolve it at BUILD time, so no shipped bundle carries the specifier.
   "uplink-manifest": "build tooling, reads the filesystem",
   /*
-   * Orbit, gravity and vector arithmetic for the app's own prediction worker
-   * and for core, both resolved inside the app's build. An Uplink may not
-   * import it, and `uplink-isolation.test.ts` fails one that does.
+   * Open to authors, and deliberately absent from the import map: a pilot module
+   * runs in a worker, which sees no import map, so `uplink-tools bundle` inlines
+   * this subpath into the pilot's own bundle instead of leaving it external.
    */
-  maths: "first-party arithmetic, resolved in the app's own build",
+  maths: "inlined into a pilot's worker bundle at build time",
   /* A host's loader reads this, never a widget under test. */
   "uplink-load": "host loader gates, never in a shipped bundle",
 };

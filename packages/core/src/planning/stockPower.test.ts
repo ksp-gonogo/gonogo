@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { type PlanStep, predict } from "@ksp-gonogo/prediction";
 import type { EditorParts, EditorPhysics } from "@ksp-gonogo/sitrep-sdk";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { predictionInput } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
@@ -162,7 +163,7 @@ describe("the craft's electric charge as a prediction model", () => {
       {
         id: "up",
         kind: "launch",
-        inputs: { heading: 90, clearAltitude: 10_000 },
+        inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
       },
     ];
     const {

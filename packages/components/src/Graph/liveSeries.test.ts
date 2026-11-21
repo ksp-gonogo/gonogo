@@ -83,3 +83,28 @@ describe("a Graph series that stopped emitting", () => {
     expect(data.x).toEqual([1, 5]);
   });
 });
+
+describe("a Graph series on a time axis", () => {
+  it("carries the spread of its window to the chart as the area behind the line", () => {
+    const cfg: GraphSeries = {
+      id: "s",
+      source: { topic: "vessel.flight", field: "altitudeAsl" },
+      axis: "auto",
+    };
+    const spread = { lo: [0, 80], hi: [0, 130] };
+    const [series] = buildLiveSeries(
+      [cfg],
+      new Map(),
+      new Map([
+        [
+          "vessel.flight.altitudeAsl",
+          { t: [1, 2], v: [0, 100], spread } as SeriesRange<number>,
+        ],
+      ]),
+      ["primary"],
+      true,
+      { t: [], v: [] },
+    );
+    expect(series.data.spread).toEqual(spread);
+  });
+});

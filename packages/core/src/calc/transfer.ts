@@ -18,6 +18,9 @@
  * lives alongside in `./lambert` and consumes 3D state from the same body
  * elements: it is a separate, richer computation than this coplanar model.
  */
+import { hohmannTransferTime } from "@ksp-gonogo/prediction";
+
+export { hohmannTransferTime };
 
 import type { Severity } from "@ksp-gonogo/ui-kit";
 
@@ -100,21 +103,6 @@ export function synodicPeriod(t1: number, t2: number): number {
   const denom = Math.abs(t1 - t2);
   if (denom === 0) return Number.POSITIVE_INFINITY;
   return (t1 * t2) / denom;
-}
-
-/**
- * Time of flight (seconds) for a coplanar Hohmann transfer between circular
- * radii `r1` and `r2` around a parent of gravitational parameter `muParent`:
- * half the period of the transfer ellipse, `π·√(a_t³/μ)` with
- * `a_t = (r1 + r2)/2`. Earth→Mars ≈ 259 days.
- */
-export function hohmannTransferTime(
-  muParent: number,
-  r1: number,
-  r2: number,
-): number {
-  const aT = (r1 + r2) / 2;
-  return Math.PI * Math.sqrt((aT * aT * aT) / muParent);
 }
 
 export interface EjectionInput {

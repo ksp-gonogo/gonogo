@@ -1,6 +1,6 @@
+import type { StateLike, Vec3Tuple } from "@ksp-gonogo/prediction";
 import { describe, expect, it } from "vitest";
-import type { Vec3Tuple } from "./lambert";
-import { buildPorkchop, type StateLike } from "./porkchop";
+import { buildPorkchop } from "./porkchop";
 
 // A circular coplanar orbit propagator (analytic): enough to drive the grid builder end-to-end without the streaming Kepler propagator.
 function circularBody(radius: number, mu: number, theta0: number) {

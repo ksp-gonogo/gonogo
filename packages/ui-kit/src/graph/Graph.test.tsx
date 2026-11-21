@@ -5,7 +5,7 @@ import {
   expectNoA11yViolations,
   installFixedSizeResizeObserver,
 } from "../testing";
-import { Graph } from "./Graph";
+import { Graph, UnframedGraph } from "./Graph";
 import type { ChartSeries } from "./LineChart";
 
 const LINE: ChartSeries = {
@@ -22,6 +22,23 @@ describe("Graph", () => {
     uninstall = installFixedSizeResizeObserver({ width: 400, height: 200 });
   });
   afterEach(() => uninstall());
+
+  it("leaves out the display frame when asked, and keeps the axes", () => {
+    const framed = render(
+      <Graph chrome="bare" series={[LINE]} xKind="value" xDomain={[0, 3]} />,
+    ).container;
+    const plain = render(
+      <UnframedGraph
+        chrome="bare"
+        series={[LINE]}
+        xKind="value"
+        xDomain={[0, 3]}
+      />,
+    ).container;
+    expect(framed.querySelector("[data-unframed]")).toBeNull();
+    expect(plain.querySelector("[data-unframed]")).not.toBeNull();
+    expect(plain.querySelector("svg")).not.toBeNull();
+  });
 
   it("draws the chart at the size of the region it measures", () => {
     const { container } = render(
@@ -82,7 +99,7 @@ describe("Graph", () => {
         ]}
       />,
     );
-    expect(container.textContent).toContain("Ceiling: 30.0 m");
+    expect(container.textContent).toContain("Ceiling: 30.0\u00a0m");
   });
 
   it("says so when there is nothing to draw", () => {
@@ -199,7 +216,7 @@ describe("Graph", () => {
       const x1 = Number(tick?.getAttribute("x1"));
       const x2 = Number(tick?.getAttribute("x2"));
       expect(x2 - x1).toBe(24);
-      expect(container.textContent).toContain("Safe threshold: 2.00 m");
+      expect(container.textContent).toContain("Safe threshold: 2.00\u00a0m");
     });
 
     it("keeps a limit threshold as a rule across the plot", () => {

@@ -41,8 +41,6 @@ export const FLIGHT_MATHS_DEBT: Debt = {
     "Picks and maxes the stage Δv the mod reports (pickDeltaV, maxStageDeltaV); selection over contract values, no Δv is computed",
   "packages/components/src/KeplerPeriod/index.tsx":
     "Computes the period from sma and mu inline, a second copy of the sdk's orbit period",
-  "packages/components/src/LandingStatus/solveLanding.ts":
-    "Its own suicide-burn solve (rocketEquationBurn) with the rocket equation inline; the sdk has no landing maths",
   "packages/components/src/ManeuverPlanner/burnWindow.ts":
     "Burn duration from the two instants the wire ships; subtraction, not rocket maths",
   "packages/components/src/ManeuverPlanner/planning.ts":

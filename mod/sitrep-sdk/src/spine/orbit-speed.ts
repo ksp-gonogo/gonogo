@@ -3,6 +3,8 @@
  * whose gravitational parameter is `mu`, in m/s: `sqrt(mu / radius)`. Returns
  * `undefined` when either is not a positive finite number. Useful for showing
  * the operator the speed an ascent has to reach at its altitude.
+ *
+ * @category Orbit and vector maths
  */
 export function circularSpeed(mu: number, radius: number): number | undefined {
   return orbitSpeedAt(mu, radius, radius);
@@ -14,6 +16,8 @@ export function circularSpeed(mu: number, radius: number): number | undefined {
  * Returns `undefined` when `mu` or `radius` is not a positive finite number,
  * or when the orbit does not reach that radius. Useful for working out the
  * burn that circularises an orbit at its apoapsis.
+ *
+ * @category Orbit and vector maths
  */
 export function orbitSpeedAt(
   mu: number,

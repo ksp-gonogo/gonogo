@@ -7,6 +7,7 @@ import {
   type PlanProgress,
   scorePlan,
   stepReached,
+  triggerPassed,
 } from "./scoring";
 
 const plan: FlightPlan = {
@@ -14,12 +15,17 @@ const plan: FlightPlan = {
   name: "Mun landing, east",
   reserve: 0.1,
   steps: [
-    { id: "s1", kind: "launch", inputs: { heading: 90 }, intents: [] },
+    {
+      id: "s1",
+      kind: "launch",
+      inputs: { heading: value("°", 90) },
+      intents: [],
+    },
     {
       id: "s2",
       kind: "reach-orbit",
-      inputs: { body: "Kerbin", periapsis: 80_000 },
-      needsDv: 3_400,
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+      needsDv: value("m/s", 3_400),
       script: { name: "ascent.ks", cpu: "main" },
       intents: [
         {
@@ -29,13 +35,13 @@ const plan: FlightPlan = {
             kind: "value",
             quantity: "altitude",
             op: ">=",
-            value: 55_000,
+            value: value("m", 55_000),
           },
         },
         {
           group: 4,
           label: "Thermometer report",
-          trigger: { kind: "time", at: 330 },
+          trigger: { kind: "time", at: value("s", 330) },
         },
       ],
     },
@@ -43,14 +49,14 @@ const plan: FlightPlan = {
       id: "s3",
       kind: "transfer",
       inputs: { to: "Mun" },
-      needsDv: 860,
+      needsDv: value("m/s", 860),
       intents: [],
     },
     {
       id: "s4",
       kind: "land",
       inputs: { on: "Mun" },
-      needsDv: 890,
+      needsDv: value("m/s", 890),
       intents: [
         {
           group: 1,
@@ -59,7 +65,7 @@ const plan: FlightPlan = {
             kind: "value",
             quantity: "altitude",
             op: "<=",
-            value: 2_000,
+            value: value("m", 2_000),
             body: "Mun",
           },
         },
@@ -179,6 +185,44 @@ describe("scorePlan", () => {
       progress,
     );
     expect(scored.steps[3]?.flagged).toBe(false);
+  });
+
+  describe("a plan that starts with a take-off", () => {
+    const takeoff: FlightPlan = {
+      id: "takeoff",
+      name: "Take off",
+      reserve: 0.1,
+      steps: [{ id: "t1", kind: "take-off", inputs: {}, intents: [] }],
+    };
+    const state = (met: number, of: number) =>
+      scorePlan(
+        takeoff,
+        live({ dvLeft: 33_000 }),
+        progress,
+        new Map([["t1", { met, of }]]),
+        true,
+      );
+
+    it("is on plan when every run gets off the ground, whatever the Δv says", () => {
+      expect(state(9, 9).steps[0]?.status).toEqual({ kind: "met" });
+      expect(state(9, 9).state).toEqual({ kind: "on-plan" });
+    });
+
+    it("is marginal when some runs do not, and expected to fail when fewer than half do", () => {
+      expect(state(6, 9).state).toEqual({ kind: "marginal" });
+      expect(state(2, 9).state).toEqual({ kind: "fails-at", step: 1 });
+    });
+
+    it("has no result before a prediction has flown it", () => {
+      const scored = scorePlan(
+        takeoff,
+        live({ dvLeft: 33_000 }),
+        progress,
+        undefined,
+        true,
+      );
+      expect(scored.steps[0]?.status.kind).toBe("unscored");
+    });
   });
 
   it("marks a step likely to fail when under half the runs met it", () => {
@@ -342,7 +386,7 @@ describe("stepReached", () => {
   it("does not reach orbit with its periapsis in the air, however near the target", () => {
     const step = {
       ...plan.steps[1],
-      inputs: { body: "Kerbin", periapsis: 72_000 },
+      inputs: { body: "Kerbin", periapsis: value("m", 72_000) },
     };
     if (!step.id) throw new Error("fixture");
     const over = (periapsis: number): PlanLive => ({
@@ -362,7 +406,7 @@ describe("stepReached", () => {
   it("does not reach orbit on a path that does not close, such as a pass of the Mun", () => {
     const step = {
       ...plan.steps[1],
-      inputs: { body: "Mun", periapsis: 10_000 },
+      inputs: { body: "Mun", periapsis: value("m", 10_000) },
     } as PlanStep;
     const pass = live({ body: "Mun", periapsis: 15_000, apoapsis: undefined });
     expect(stepReached(step, pass)).toBe(false);
@@ -377,5 +421,26 @@ describe("stepReached", () => {
     expect(stepReached(step, live({ body: "Kerbin", landed: true }))).toBe(
       false,
     );
+  });
+});
+
+describe("triggerPassed", () => {
+  it("compares an altitude threshold given in kilometres with the flight's metres", () => {
+    const intent = {
+      group: 1,
+      label: "Fairing",
+      trigger: {
+        kind: "value" as const,
+        quantity: "altitude" as const,
+        op: ">=" as const,
+        value: value("km", 55),
+      },
+    };
+    expect(
+      triggerPassed(intent, { ...live(), altitude: value("m", 54_000) }),
+    ).toBe(false);
+    expect(
+      triggerPassed(intent, { ...live(), altitude: value("m", 56_000) }),
+    ).toBe(true);
   });
 });

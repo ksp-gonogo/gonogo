@@ -1,5 +1,10 @@
 import type { Prediction, PredictionInput, PredictionRun } from "./types";
-import type { ProviderModule, WorkerRequest, WorkerResponse } from "./worker";
+import type {
+  ProviderModule,
+  WaitEndRef,
+  WorkerRequest,
+  WorkerResponse,
+} from "./worker";
 
 /** The part of a web worker the client uses. */
 export interface WorkerLike {
@@ -15,6 +20,12 @@ export interface PredictionRequest {
   input: PredictionInput;
   aeroModels?: readonly ProviderModule[];
   pilot?: ProviderModule;
+  /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
+  pilotSettings?: unknown;
+  /** The relay that answers what the runs of the pilot and of the wait-end rules send. */
+  relay?: (message: unknown) => Promise<unknown>;
+  /** The wait-end rules of the plan's steps. */
+  waitEnds?: readonly WaitEndRef[];
   onProgress?: (done: number, of: number) => void;
   /** Called with the prediction so far: after its main run, then after each batch of drawn runs. */
   onPartial?: (prediction: Prediction) => void;
@@ -59,6 +70,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         };
         onProgress?: (done: number, of: number) => void;
         onPartial?: (prediction: Prediction) => void;
+        relay?: (message: unknown) => Promise<unknown>;
         latest: Prediction | undefined;
         fulls: Map<
           number,
@@ -80,6 +92,25 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
 
   worker.addEventListener("message", ({ data }) => {
     if (!current || data.id !== current.id) return;
+    if (data.type === "pilot-send") {
+      const { id, ask } = data;
+      const relay = current.relay;
+      const answer = relay
+        ? relay(data.message)
+        : Promise.reject(new Error("the pilot has no relay"));
+      answer.then(
+        (value) =>
+          worker.postMessage({ type: "pilot-answer", id, ask, answer: value }),
+        (e: unknown) =>
+          worker.postMessage({
+            type: "pilot-answer",
+            id,
+            ask,
+            error: e instanceof Error ? e.message : String(e),
+          }),
+      );
+      return;
+    }
     if (data.type === "progress") {
       current.onProgress?.(data.done, data.of);
       return;
@@ -115,7 +146,16 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
   };
 
   return {
-    predict({ input, aeroModels, pilot, onProgress, onPartial }) {
+    predict({
+      input,
+      aeroModels,
+      pilot,
+      pilotSettings,
+      relay,
+      waitEnds,
+      onProgress,
+      onPartial,
+    }) {
       cancel();
       const id = nextId++;
       return new Promise((resolve, reject) => {
@@ -124,10 +164,20 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           settle: { resolve, reject },
           onProgress,
           onPartial,
+          relay,
           latest: undefined,
           fulls: new Map(),
         };
-        worker.postMessage({ type: "predict", id, input, aeroModels, pilot });
+        worker.postMessage({
+          type: "predict",
+          id,
+          input,
+          aeroModels,
+          pilot,
+          pilotSettings,
+          ...(relay ? { relayed: true } : {}),
+          ...(waitEnds?.length ? { waitEnds } : {}),
+        });
       });
     },
     full(run) {

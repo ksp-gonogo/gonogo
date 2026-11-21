@@ -81,6 +81,13 @@ export interface ChartSeriesData {
   reckoned?: readonly SeriesReckonedSpan[];
   /** A model's path through an unobserved gap; drawn instead of the chord when the chord departs from it by more than a pixel. */
   bridges?: readonly SeriesBridge[];
+  /**
+   * The least and greatest the line's value takes across a set of runs of the
+   * same flight, one pair for each sample in `x`. Drawn as a shaded area behind
+   * the line in its colour. Useful for showing the operator how far a
+   * predicted figure may stray from the line.
+   */
+  spread?: { lo: readonly number[]; hi: readonly number[] };
 }
 
 const HEAD_MARK_RADIUS = 4;
@@ -269,6 +276,10 @@ export interface LineChartProps {
   ) => string;
   /** Tick label formatter for both y-axes. Defaults to k/M-suffixed numeric. Writing a tick, it is handed that axis's every tick too; any other figure is written alone. */
   yTickFormat?: (value: number, ticks?: readonly number[]) => string;
+  /** Puts the primary y ticks at exactly these values, instead of at round figures. Useful for a chart of rows, where each tick names a row through `yTickFormat`. */
+  yTickValues?: readonly number[];
+  /** The least width in pixels of the whole left margin, labels and axis title together. Useful for lining the plots of charts stacked over one time axis up, by giving them all the same figure. */
+  yGutter?: number;
   /** Linear (default) or log10 scale on each Y axis. */
   yScalePrimary?: AxisScale;
   /** Linear or log10 scale of the secondary y axis; linear when absent. */
@@ -447,6 +458,9 @@ const CAPTION_MIN_PLOT_W = 120;
 const CAPTION_MIN_PLOT_H = 90;
 const PX_PER_X_TICK = 70;
 const PX_PER_Y_TICK = 35;
+
+/** How near zero, as a share of the span, the lowest value may start and still be drawn from zero. */
+const ZERO_FLOOR_SHARE = 0.02;
 const SCATTER_RADIUS = 2;
 /** What a card's figure line is sized for: a figure of this many characters and a currency word after it. */
 const CARD_FIGURE_CHARS = 14;
@@ -477,6 +491,8 @@ const RECKONED_STROKE_OPACITY = 0.6;
 const RECKONED_DASHARRAY = "5 3";
 /** An uncertainty region takes its own series' colour so a two-series chart still says whose it is. */
 const RECKONED_BAND_OPACITY = 0.15;
+/** The area between the least and greatest of a set of runs, stronger than a reckoned band since it is the figure itself. */
+const SPREAD_OPACITY = 0.25;
 const RECKONED_BAND_EDGE_OPACITY = 0.45;
 
 const BAND_CLAIM = "the value is inside the shaded region";
@@ -491,6 +507,7 @@ function seriesYValues(s: ChartSeries): number[] {
   for (const run of s.data.reckoned ?? []) {
     if (run.bandLo && run.bandHi) out.push(...run.bandLo, ...run.bandHi);
   }
+  if (s.data.spread) out.push(...s.data.spread.lo, ...s.data.spread.hi);
   for (const bridge of s.data.bridges ?? []) out.push(...bridge.v);
   return out.filter(Number.isFinite);
 }
@@ -570,6 +587,8 @@ export function LineChart({
   xDomain,
   yDomainPrimary,
   yDomainSecondary,
+  yTickValues,
+  yGutter,
   xTickFormat = timeXTickFormat,
   yTickFormat = formatYTick,
   yScalePrimary = "linear",
@@ -803,12 +822,14 @@ export function LineChart({
     }
     return [lo, hi];
   };
-  const yTicksPrimary = axisTicks(
-    primaryDomain[0],
-    primaryDomain[1],
-    yTickCount,
-    yScalePrimary === "log" ? "log" : "linear",
-  );
+  const yTicksPrimary = yTickValues
+    ? [...yTickValues]
+    : axisTicks(
+        primaryDomain[0],
+        primaryDomain[1],
+        yTickCount,
+        yScalePrimary === "log" ? "log" : "linear",
+      );
   const yTicksSecondary = !hasSecondary
     ? []
     : axisTicks(
@@ -834,9 +855,11 @@ export function LineChart({
     ? fitted
     : {
         ...fitted,
-        left:
+        left: Math.max(
           labelGutter(yTicksPrimary, fitted.left) +
-          (titledY ? AXIS_TITLE_PX : 0),
+            (titledY ? AXIS_TITLE_PX : 0),
+          yGutter ?? 0,
+        ),
         right:
           (hasSecondary
             ? labelGutter(yTicksSecondary, fitted.right)
@@ -922,7 +945,11 @@ export function LineChart({
     return out;
   }, [xTicks, xDomain, scaleX, xTickFormat]);
 
-  const yLabelKeep = (ticks: number[], pos: (t: number) => number) => {
+  const yLabelKeep = (
+    ticks: number[],
+    pos: (t: number) => number,
+    log: boolean,
+  ) => {
     const keep = new Set<number>();
     const n = ticks.length;
     if (n === 0) return keep;
@@ -931,21 +958,39 @@ export function LineChart({
     const MIN = 16; // min center-to-center px so 11px labels never touch
     const p0 = pos(ticks[0]);
     const pLast = pos(ticks[n - 1]);
-    if (Math.abs(pLast - p0) >= MIN) {
-      let prev = p0;
-      for (let i = 1; i < n - 1; i++) {
-        const p = pos(ticks[i]);
-        if (Math.abs(p - prev) >= MIN && Math.abs(pLast - p) >= MIN) {
-          keep.add(i);
-          prev = p;
-        }
-      }
-      keep.add(n - 1);
+    if (Math.abs(pLast - p0) < MIN) return keep;
+    if (!log) {
+      /*
+       * Even ticks are labelled at an even stride from the floor, so the
+       * labels the operator reads are evenly spaced and are the same rungs
+       * wherever the chart's height puts the squeeze.
+       */
+      const gap = Math.abs(pos(ticks[1]) - p0);
+      const stride = Math.max(1, Math.ceil(MIN / Math.max(gap, 1e-6)));
+      for (let i = stride; i < n; i += stride) keep.add(i);
+      return keep;
     }
+    let prev = p0;
+    for (let i = 1; i < n - 1; i++) {
+      const p = pos(ticks[i]);
+      if (Math.abs(p - prev) >= MIN && Math.abs(pLast - p) >= MIN) {
+        keep.add(i);
+        prev = p;
+      }
+    }
+    keep.add(n - 1);
     return keep;
   };
-  const yKeepPrimary = yLabelKeep(yTicksPrimary, scaleYPrimary);
-  const yKeepSecondary = yLabelKeep(yTicksSecondary, scaleYSecondary);
+  const yKeepPrimary = yLabelKeep(
+    yTicksPrimary,
+    scaleYPrimary,
+    yScalePrimary === "log",
+  );
+  const yKeepSecondary = yLabelKeep(
+    yTicksSecondary,
+    scaleYSecondary,
+    yScaleSecondary === "log",
+  );
 
   const drawables = useMemo(() => {
     return series
@@ -995,12 +1040,28 @@ export function LineChart({
           kind: "stroked" as const,
           color: s.color,
           dashed: s.dashed ?? false,
-          uncertainty: buildUncertaintyRegions(
-            s.data.x,
-            s.data.reckoned ?? [],
-            scaleX,
-            scaleY,
-          ),
+          uncertainty: [
+            ...(s.data.spread
+              ? [
+                  {
+                    d: buildBandPath(
+                      s.data.x,
+                      [...s.data.spread.lo],
+                      [...s.data.spread.hi],
+                      scaleX,
+                      scaleY,
+                    ),
+                    kind: "spread" as const,
+                  },
+                ].filter((region) => region.d !== "")
+              : []),
+            ...buildUncertaintyRegions(
+              s.data.x,
+              s.data.reckoned ?? [],
+              scaleX,
+              scaleY,
+            ),
+          ],
           segments: buildSegmentedPath(
             s.data.x,
             s.data.y,
@@ -1644,6 +1705,7 @@ export function LineChart({
       {/* A hover only where a mark needs one: a held or modelled figure says why, and a chart with nothing to say draws no native tooltip. */}
       {stateClauses.length > 0 && <title>{stateClauses.join("; ")}</title>}
       <rect
+        data-plot-area=""
         x={plotX0}
         y={plotY0}
         width={plotW}
@@ -1859,7 +1921,11 @@ export function LineChart({
                 d={region.d}
                 data-band-kind={region.kind}
                 fill={d.color}
-                fillOpacity={RECKONED_BAND_OPACITY}
+                fillOpacity={
+                  region.kind === "spread"
+                    ? SPREAD_OPACITY
+                    : RECKONED_BAND_OPACITY
+                }
                 stroke={region.kind === "bound" ? d.color : "none"}
                 strokeOpacity={
                   region.kind === "bound"
@@ -2233,6 +2299,8 @@ function computeYDomain(
     MIN_ABSOLUTE_SPAN,
   );
   if (scale === "linear" || scale === undefined) {
+    // Values that begin a hair above zero are drawn from zero, so the floor carries its 0 tick and reads alike beside a chart whose values reach it.
+    if (lo > 0 && lo < (hi - lo) * ZERO_FLOOR_SHARE) lo = 0;
     // A constant series is centred in a band around its value, so the axis reads as constant rather than as a collapsed scale.
     if (hi === lo) {
       const pad = Math.abs(lo) > 0 ? Math.abs(lo) * 0.1 : 1;

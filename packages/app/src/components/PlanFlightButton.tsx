@@ -2,7 +2,7 @@ import { useCraftPlanId } from "@ksp-gonogo/components";
 import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
 import { stillTrue, useModes } from "@ksp-gonogo/sitrep-sdk";
 import { exitScreenMode, useScreenMode } from "@ksp-gonogo/sitrep-sdk/spine";
-import { IconButton, PlanIcon } from "@ksp-gonogo/ui-kit";
+import { MarkedIconButton, PlanIcon } from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef } from "react";
 import { useOtherPlanners, usePlannerLink } from "../modes/planners";
 import {
@@ -88,7 +88,7 @@ export function PlanFlightButton() {
   const words = markWords(others, applied);
   const shortcut = shortcutWords(mode);
   return (
-    <IconButton
+    <MarkedIconButton
       aria-label="Plan"
       pressed={planning}
       {...(shortcut
@@ -103,7 +103,6 @@ export function PlanFlightButton() {
         ? {
             mark: {
               kind: others.length > 0 ? "dot" : "ring",
-              count: others.length,
               label: words,
             },
           }
@@ -111,6 +110,6 @@ export function PlanFlightButton() {
       onClick={() => (planning ? exitScreenMode() : enterModeHere(mode))}
     >
       <PlanIcon />
-    </IconButton>
+    </MarkedIconButton>
   );
 }

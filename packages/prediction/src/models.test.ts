@@ -1,4 +1,5 @@
 import type { PredictionModel, PredictionPanel } from "@ksp-gonogo/sitrep-sdk";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { SolarSystem } from "./conic";
 import { LiveCraft } from "./liveCraft";
@@ -17,11 +18,15 @@ const TERRIER_TITLE = 'LV-909 "Terrier" Liquid Fuel Engine';
 const CHARGE = 9.999088372113436 + 4.999544186056718 + 2 * 99.99088372113418;
 
 const toOrbit: PlanStep[] = [
-  { id: "up", kind: "launch", inputs: { heading: 90, clearAltitude: 10_000 } },
+  {
+    id: "up",
+    kind: "launch",
+    inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+  },
   {
     id: "orbit",
     kind: "reach-orbit",
-    inputs: { body: "Kerbin", periapsis: 80_000 },
+    inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
   },
 ];
 
@@ -63,6 +68,9 @@ const step = (over: Partial<ModelStep> = {}): ModelStep => ({
   attitude: [0, 0, 0, 1],
   steering: 0,
   onPad: false,
+  landed: false,
+  zeroG: true,
+  breathable: false,
   felt: 0,
   ...over,
 });
@@ -425,5 +433,452 @@ describe("a solar panel's output and the supply a module needs", () => {
     expect(supply(0.6, 0.5)).toEqual([false, true]);
     expect(supply(0.6, 0.9)).toEqual([true, true]);
     expect(supply(0.95, 0.9)).toEqual([false, true]);
+  });
+});
+
+describe("a model's processes and consequences", () => {
+  const scrubber: PredictionModel = {
+    id: "test.scrubber",
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: 1 },
+        outputs: { Oxygen: 2 },
+        dumps: ["Oxygen"],
+      },
+    ],
+    conditions: [
+      {
+        id: "dry",
+        resource: "ElectricCharge",
+        atOrBelow: 0,
+        effects: [],
+        mark: "Charge out",
+        followedBy: { afterSeconds: 30, mark: "Later" },
+      },
+    ],
+  };
+  const flown = () => {
+    const run = new ModelRun(
+      [scrubber],
+      munCraft().craft.parts,
+      undefined,
+      true,
+    );
+    const live = new LiveCraft(munCraft().craft);
+    run.advance(live, step(), 0);
+    return { run, live };
+  };
+
+  it("runs at the share of its rate its stored inputs allow, and makes nothing once an input is gone", () => {
+    const { run, live } = flown();
+    let t = 0;
+    for (let i = 0; i < 6; i++) {
+      t += 50;
+      run.advance(live, step({ t }), 50);
+    }
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(0, 9);
+    const rates = run.series.map((s) => s.parts[PROBE]?.Oxygen ?? 0);
+    expect(rates[1]).toBe(2);
+    expect(rates.at(-1)).toBeCloseTo(0, 9);
+  });
+
+  it("marks a consequence the stated time after its condition begins, once", () => {
+    const { run, live } = flown();
+    let t = 0;
+    for (let i = 0; i < 10; i++) {
+      t += 50;
+      run.advance(live, step({ t }), 50);
+    }
+    const marks = run.events.filter((e) => e.text === "Later");
+    expect(marks).toHaveLength(1);
+    const began = run.events.find((e) => e.text === "Charge out");
+    expect(marks[0].t).toBe((began?.t ?? 0) + 30);
+  });
+
+  it("projects a consequence past the end of the flight along with the condition", () => {
+    const { run, live } = flown();
+    run.advance(live, step({ t: 10 }), 10);
+    run.advance(live, step({ t: 20 }), 10);
+    run.project(20, 20);
+    const texts = run.events.map((e) => e.text);
+    expect(texts).toEqual(["Charge out, projected", "Later, projected"]);
+  });
+
+  it("says which condition an event is about, whether it is a consequence and whether it is projected, apart from its words", () => {
+    const { run, live } = flown();
+    let t = 0;
+    for (let i = 0; i < 10; i++) {
+      t += 50;
+      run.advance(live, step({ t }), 50);
+    }
+    const flown_ = run.events.filter((e) => e.kind === "condition");
+    expect(
+      flown_.map((e) => [
+        e.condition === undefined,
+        e.consequence,
+        e.projected,
+      ]),
+    ).toEqual([
+      [false, undefined, undefined],
+      [false, true, undefined],
+    ]);
+    const again = flown();
+    again.run.advance(again.live, step({ t: 10 }), 10);
+    again.run.advance(again.live, step({ t: 20 }), 10);
+    again.run.project(20, 20);
+    expect(again.run.events.map((e) => [e.consequence, e.projected])).toEqual([
+      [undefined, true],
+      [true, true],
+    ]);
+  });
+
+  const runOf = (models: PredictionModel[]) => {
+    const run = new ModelRun(models, munCraft().craft.parts, undefined, true);
+    const live = new LiveCraft(munCraft().craft);
+    run.advance(live, step(), 0);
+    run.advance(live, step({ t: 10 }), 10);
+    return { run, live, rates: run.series.at(-1)?.parts[PROBE] ?? {} };
+  };
+
+  it("does not run a recipe that makes something while an input is one the craft holds none of", () => {
+    const { rates } = runOf([
+      {
+        id: "t",
+        processes: [
+          {
+            partId: PROBE,
+            inputs: { ElectricCharge: 1, Mystery: 1 },
+            outputs: { Oxygen: 2 },
+            dumps: ["Oxygen"],
+          },
+        ],
+      },
+    ]);
+    expect(rates.ElectricCharge ?? 0).toBe(0);
+  });
+
+  it("lets a recipe use what an earlier one made in the same step, though the craft stores none of it", () => {
+    const { rates } = runOf([
+      {
+        id: "t",
+        processes: [
+          {
+            partId: PROBE,
+            inputs: { ElectricCharge: 0.5 },
+            outputs: { Waste: 1 },
+            dumps: ["Waste"],
+          },
+          {
+            partId: PROBE,
+            inputs: { Waste: 1, ElectricCharge: 0.5 },
+            outputs: { Gas: 1 },
+            dumps: ["Gas"],
+          },
+        ],
+      },
+    ]);
+    expect(rates.Waste).toBeCloseTo(0, 9);
+    expect(rates.Gas).toBeCloseTo(1, 9);
+    expect(rates.ElectricCharge).toBeCloseTo(-1, 9);
+  });
+
+  it("holds a recipe back by room for an output that is not dumped, and not by one that is", () => {
+    const stopped = runOf([
+      {
+        id: "t",
+        processes: [
+          { partId: PROBE, inputs: { ElectricCharge: 1 }, outputs: { Gas: 1 } },
+        ],
+      },
+    ]);
+    expect(stopped.rates.ElectricCharge ?? 0).toBe(0);
+    const dumped = runOf([
+      {
+        id: "t",
+        processes: [
+          {
+            partId: PROBE,
+            inputs: { ElectricCharge: 1 },
+            outputs: { Gas: 1 },
+            dumps: ["Gas"],
+          },
+        ],
+      },
+    ]);
+    expect(dumped.rates.ElectricCharge).toBeCloseTo(-1, 9);
+  });
+
+  it("holds a recipe that only draws, or only makes, back by neither", () => {
+    const draws = runOf([
+      {
+        id: "t",
+        processes: [
+          { partId: PROBE, inputs: { Mystery: 1 }, outputs: {} },
+          { partId: PROBE, inputs: {}, outputs: { Gas: 3 } },
+        ],
+      },
+    ]);
+    expect(draws.rates.Mystery).toBeCloseTo(-1, 9);
+    expect(draws.rates.Gas).toBeCloseTo(3, 9);
+  });
+
+  it("runs a recipe under its factors only, and inverted ones where the condition does not hold", () => {
+    const breathing: PredictionModel = {
+      id: "t",
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { Oxygen: 1 },
+          outputs: {},
+          factors: [{ kind: "breathable", invert: true }],
+        },
+        {
+          partId: PROBE,
+          inputs: { Ground: 1 },
+          outputs: {},
+          factors: [{ kind: "landed" }, { kind: "zero-g", invert: true }],
+        },
+      ],
+    };
+    const at = (over: Partial<ModelStep>) => {
+      const run = new ModelRun(
+        [breathing],
+        munCraft().craft.parts,
+        undefined,
+        true,
+      );
+      const live = new LiveCraft(munCraft().craft);
+      run.advance(live, step(over), 0);
+      run.advance(live, step({ ...over, t: 10 }), 10);
+      return run.series.at(-1)?.parts[PROBE] ?? {};
+    };
+    const orbit = at({});
+    expect(orbit.Oxygen).toBeCloseTo(-1, 9);
+    expect(orbit.Ground).toBeUndefined();
+    const pad = at({ landed: true, zeroG: false, breathable: true });
+    expect(pad.Oxygen).toBeUndefined();
+    expect(pad.Ground).toBeCloseTo(-1, 9);
+  });
+
+  it("scales a recipe by the kelvin its surroundings are outside the survival band, and stops it where the temperature is unknown", () => {
+    const climate: PredictionModel = {
+      id: "t",
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { Charge: 0.01 },
+          outputs: {},
+          factors: [{ kind: "temperature-difference" }],
+        },
+      ],
+    };
+    const draw = (temperature: number | undefined) => {
+      const run = new ModelRun(
+        [climate],
+        munCraft().craft.parts,
+        undefined,
+        true,
+      );
+      const live = new LiveCraft(munCraft().craft);
+      run.advance(live, step({ temperature }), 0);
+      run.advance(live, step({ temperature, t: 10 }), 10);
+      return run.series.at(-1)?.parts[PROBE]?.Charge;
+    };
+    expect(draw(145)).toBeCloseTo(-0.01 * 145, 9);
+    expect(draw(445)).toBeCloseTo(-0.01 * 145, 9);
+    expect(draw(297)).toBeUndefined();
+    expect(draw(undefined)).toBeUndefined();
+  });
+
+  describe("the temperature of the surroundings from the environment", () => {
+    const SIGMA = 5.670373e-8;
+    const environment = {
+      survivalTemperature: 295,
+      homeBody: "Kerbin",
+      starFlux: 1360,
+      starFluxDistance: 1.36e10,
+      backgroundFlux: 3.14e-6,
+      stefanBoltzmann: SIGMA,
+      bodies: {
+        Kerbin: {
+          albedo: 0.4,
+          atmosphereDepth: 70_000,
+          bodyFlux: 30,
+          surfaceTemperature: 288,
+        },
+        Mun: { albedo: 0.1, atmosphereDepth: 0, bodyFlux: 2 },
+      },
+    };
+    const climate: PredictionModel = {
+      id: "t",
+      environment,
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { Charge: 0.01 },
+          outputs: {},
+          factors: [
+            { kind: "temperature-difference", survival: 295, range: 5 },
+          ],
+        },
+      ],
+    };
+    const draw = (over: Partial<ModelStep>) => {
+      const run = new ModelRun(
+        [climate],
+        munCraft().craft.parts,
+        undefined,
+        true,
+      );
+      const live = new LiveCraft(munCraft().craft);
+      const at = step({ landed: false, zeroG: true, ...over });
+      run.advance(live, at, 0);
+      run.advance(live, { ...at, t: at.t + 10 }, 10);
+      return run.series.at(-1)?.parts[PROBE]?.Charge;
+    };
+    const star = (shadowed: boolean) => ({
+      direction: [1, 0, 0] as [number, number, number],
+      distance: 1.36e10,
+      shadowed,
+      light: 1,
+    });
+
+    it("works a sunlit orbit out as the climate rule's own formula does, to within 1 %", () => {
+      /* The climate rule: total = solar + albedo flux + body flux + background, T = (total / sigma)^0.25, difference = max(|T - 295| - 5, 0). */
+      const altitude = 100_000;
+      const radius = 600_000;
+      const reach = Math.min((radius + 70_000) / (radius + altitude), 1);
+      const solar = 1360;
+      const total =
+        solar + solar * 0.4 * 1 * reach * reach + 30 * reach * reach + 3.14e-6;
+      const difference = Math.abs((total / SIGMA) ** 0.25 - 295) - 5;
+      const got = draw({
+        body: "Kerbin",
+        altitude,
+        bodyRadius: radius,
+        up: [1, 0, 0],
+        star: star(false),
+      });
+      expect(got).toBeDefined();
+      expect(Math.abs((got as number) / (-0.01 * difference) - 1)).toBeLessThan(
+        0.01,
+      );
+    });
+
+    it("works a pass through the body's shadow out with only the body's heat and the background", () => {
+      const altitude = 100_000;
+      const radius = 600_000;
+      const reach = Math.min((radius + 70_000) / (radius + altitude), 1);
+      const total = 30 * reach * reach + 3.14e-6;
+      const difference = Math.abs((total / SIGMA) ** 0.25 - 295) - 5;
+      const got = draw({
+        body: "Kerbin",
+        altitude,
+        bodyRadius: radius,
+        up: [-1, 0, 0],
+        star: star(true),
+      });
+      expect(Math.abs((got as number) / (-0.01 * difference) - 1)).toBeLessThan(
+        0.01,
+      );
+    });
+
+    it("mixes in the air's temperature by how far up the air the craft has climbed, as the game's own temperature does", () => {
+      /* The climate rule: T = air * (1 - k) + blackbody * k, with k = altitude / the air's depth, inside the air. */
+      const altitude = 1000;
+      const radius = 600_000;
+      const reach = Math.min((radius + 70_000) / (radius + altitude), 1);
+      const total =
+        1360 + 1360 * 0.4 * 1 * reach * reach + 30 * reach * reach + 3.14e-6;
+      const k = altitude / 70_000;
+      const air = 288;
+      const temperature = air * (1 - k) + (total / SIGMA) ** 0.25 * k;
+      const difference = Math.abs(temperature - 295) - 5;
+      const lowDown = {
+        body: "Kerbin",
+        altitude,
+        bodyRadius: radius,
+        up: [1, 0, 0] as [number, number, number],
+        star: star(false),
+        airTemperature: air,
+      };
+      /* A metre off the pad the surroundings are the air's, so there is next to no draw, where the star's light alone would call for the full orbital one. */
+      expect(difference).toBeLessThan(0);
+      expect(draw(lowDown)).toBeUndefined();
+      const higher = draw({ ...lowDown, altitude: 30_000 });
+      const k30 = 30_000 / 70_000;
+      const reach30 = Math.min((radius + 70_000) / (radius + 30_000), 1);
+      const total30 =
+        1360 +
+        1360 * 0.4 * reach30 * reach30 +
+        30 * reach30 * reach30 +
+        3.14e-6;
+      const want =
+        Math.abs(air * (1 - k30) + (total30 / SIGMA) ** 0.25 * k30 - 295) - 5;
+      expect(Math.abs((higher as number) / (-0.01 * want) - 1)).toBeLessThan(
+        0.01,
+      );
+    });
+
+    it("takes the air's temperature from the environment's own curve, not the launch site's air as the flight model has it", () => {
+      /* The flight model's air at the site is a warm afternoon (313 K); the game's temperature curve for the body reads 288.15 K at the ground. */
+      const withCurve: PredictionModel = {
+        ...climate,
+        environment: {
+          ...environment,
+          bodies: {
+            ...environment.bodies,
+            Kerbin: {
+              ...environment.bodies.Kerbin,
+              airAltitude: [0, 35_000, 70_000],
+              airTemperature: [288.15, 220, 190],
+            },
+          },
+        },
+      };
+      const at = (altitude: number) => {
+        const run = new ModelRun(
+          [withCurve],
+          munCraft().craft.parts,
+          undefined,
+          true,
+        );
+        const live = new LiveCraft(munCraft().craft);
+        const s = step({
+          landed: false,
+          zeroG: false,
+          body: "Kerbin",
+          altitude,
+          bodyRadius: 600_000,
+          up: [1, 0, 0],
+          star: star(false),
+          airTemperature: 313,
+        });
+        run.advance(live, s, 0);
+        run.advance(live, { ...s, t: 10 }, 10);
+        return run.series.at(-1)?.parts[PROBE]?.Charge;
+      };
+      /* 288.15 K is 6.85 K from survivable, 1.85 K outside the band; 313 K would be 18 K, 13 K outside it. */
+      const want = (Math.abs(288.15 - 295) - 5) * 0.01;
+      expect(Math.abs((at(0) as number) / -want - 1)).toBeLessThan(0.01);
+    });
+
+    it("draws nothing landed on the home body, and takes the surface air landed elsewhere with air", () => {
+      expect(
+        draw({ body: "Kerbin", landed: true, zeroG: false, star: star(false) }),
+      ).toBeUndefined();
+    });
+
+    it("stays without a temperature, and draws nothing, for a body it has no figures for", () => {
+      expect(
+        draw({
+          body: "Eeloo",
+          bodyRadius: 210_000,
+          up: [1, 0, 0],
+          star: star(false),
+        }),
+      ).toBeUndefined();
+    });
   });
 });

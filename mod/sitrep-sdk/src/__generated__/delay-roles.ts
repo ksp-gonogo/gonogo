@@ -64,6 +64,7 @@ export const GENERATED_HELD_AT_HOME_TOPICS = [
   "career.facilities",
   "career.mode",
   "career.status",
+  "comms.editorLinks",
   "editor.craft",
   "editor.launch",
   "editor.parts",

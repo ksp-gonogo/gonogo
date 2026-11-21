@@ -61,7 +61,7 @@ export function MissionBanner({
   const phone = usePhoneBanner();
   const controlsBelow = phone && centreControls;
   return (
-    <Banner role="group" aria-label="Mission status">
+    <Banner role="group" aria-label="Mission status" data-app-header>
       <Fields>
         <BannerField label="UT">
           <BannerDate />

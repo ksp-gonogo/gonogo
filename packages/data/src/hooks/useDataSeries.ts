@@ -3,7 +3,7 @@ import type {
   TimelinePoint,
   TimelineStore,
 } from "@ksp-gonogo/sitrep-client";
-import { subscribeTopicRead } from "@ksp-gonogo/sitrep-client";
+import { sampleModeBands, subscribeTopicRead } from "@ksp-gonogo/sitrep-client";
 import type { StreamStatusValue, Value } from "@ksp-gonogo/sitrep-sdk";
 import { Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetrySourceFor } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -173,6 +173,18 @@ function reckonedEqual(
   );
 }
 
+function spreadEqual(
+  a: SeriesRange["spread"],
+  b: SeriesRange["spread"],
+): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return (
+    a.lo.length === b.lo.length &&
+    a.lo.every((v, i) => Object.is(v, b.lo[i])) &&
+    a.hi.every((v, i) => Object.is(v, b.hi[i]))
+  );
+}
+
 /** The two ends of a band as the magnitudes a chart shades between. */
 export function bandEnds(
   lo: Value | undefined,
@@ -235,6 +247,19 @@ export function plotValue(payload: unknown): unknown {
  * edge while live, so a sample past it does not appear in the history early.
  */
 export function useDataSeries(key: string, windowSec: number): SeriesRange {
+  return useSeriesWindow(key, windowSec, undefined);
+}
+
+/**
+ * The window {@link useDataSeries} reads, closed at `endUt` when one is given
+ * and at the view time otherwise. Used by `useSeriesReadings` for a figure cut
+ * to one stretch of a flight.
+ */
+export function useSeriesWindow(
+  key: string,
+  windowSec: number,
+  endUt: number | undefined,
+): SeriesRange {
   /*
    * The last `SeriesRange` built, so an unchanged read reuses the same object
    * identity instead of handing `useSyncExternalStore` a fresh one every call.
@@ -278,19 +303,20 @@ export function useDataSeries(key: string, windowSec: number): SeriesRange {
       return EMPTY;
     }
     const frame = store.currentFrame();
-    const builtFor = `${topic}\0${windowSec}\0${frame.viewUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
+    const toUt = endUt ?? frame.viewUt;
+    const builtFor = `${topic}\0${windowSec}\0${toUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
     if (builtForRef.current === builtFor) return lastSnapshotRef.current;
     const snapshot = buildSeries(
       store,
       topic,
       windowSec,
-      frame.viewUt,
+      toUt,
       lastSnapshotRef.current,
     );
     builtForRef.current = builtFor;
     lastSnapshotRef.current = snapshot;
     return snapshot;
-  }, [store, topic, windowSec]);
+  }, [store, topic, windowSec, endUt]);
 
   return useSyncExternalStore(subscribeStream, getStreamSnapshot);
 }
@@ -346,6 +372,10 @@ function buildSeries(
   if (observed.length === 0 && tail.length === 0) return EMPTY;
 
   const nextT = observed.map((p) => p.validAt);
+  const bandsAt =
+    tags.kind === "event"
+      ? undefined
+      : sampleModeBands(store, topic, fromUt, toUt);
   // Known holes, carried out of the store instead of discarded at this
   // boundary. `meta.gapSinceUt` is the server saying "there is no data
   // between that UT and this sample's own", and until this line it reached
@@ -472,6 +502,25 @@ function buildSeries(
     nextReckoned.push({ from: i, to: i, basis: sample.basis });
   }
 
+  /*
+   * The spread across a mode's alternative runs, one pair per point. The
+   * figure itself is inside its own spread, so each end is taken with it; the
+   * reckoned tail has no run behind it.
+   */
+  let nextSpread: { lo: number[]; hi: number[] } | undefined;
+  if (bandsAt) {
+    const lo: number[] = [];
+    const hi: number[] = [];
+    for (let i = 0; i < nextT.length; i++) {
+      const band = i < observed.length ? bandsAt.get(nextT[i]) : undefined;
+      const v = nextV[i];
+      const measured = i < observed.length && typeof v === "number";
+      lo.push(measured ? Math.min(band?.lo ?? v, v) : Number.NaN);
+      hi.push(measured ? Math.max(band?.hi ?? v, v) : Number.NaN);
+    }
+    nextSpread = { lo, hi };
+  }
+
   // `sampleRange` builds a fresh filtered array (and, for a raw
   // field-subtopic, fresh wrapper `TimelinePoint`s: see its own doc
   // comment) on EVERY call; it is deliberately not frame-memoized like
@@ -528,6 +577,7 @@ function buildSeries(
     bridgesEqual(prev.bridges ?? [], nextBridges) &&
     spansEqual(prev.spans ?? [], nextSpans) &&
     reckonedEqual(prev.reckoned ?? [], nextReckoned) &&
+    spreadEqual(prev.spread, nextSpread) &&
     /*
      * Only ever set alongside a tail (see below), and there it MUST be
      * compared: a model that has already declined leaves `t` and every run
@@ -548,6 +598,7 @@ function buildSeries(
     bridges: nextBridges,
     spans: nextSpans,
     reckoned: nextReckoned,
+    ...(nextSpread ? { spread: nextSpread } : {}),
     interpolation,
     /*
      * The exact view time where a model answered for part of the window, a

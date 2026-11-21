@@ -285,6 +285,14 @@ public class EditorPartPhysics
     [SitrepUnit(Units.Dimensionless)]
     public double AngularDrag { get; set; }
 
+    /// <summary>
+    /// The speed the part can hit the ground at without being destroyed, the game's
+    /// <c>Part.crashTolerance</c>. A part that meets the ground faster than this is
+    /// lost. <c>null</c> when the capture carried none, never 0.
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? CrashTolerance { get; set; }
+
     /// <summary>The part's <c>bodyLiftMultiplier</c>.</summary>
     [SitrepUnit(Units.Dimensionless)]
     public double BodyLiftMultiplier { get; set; }
@@ -343,6 +351,9 @@ public class EditorPartPhysics
 
     /// <summary>The part's parachute, or <c>null</c> when it has none.</summary>
     public EditorParachute? Parachute { get; set; }
+
+    /// <summary>The part's wheel, or <c>null</c> when it has none.</summary>
+    public EditorWheel? Wheel { get; set; }
 
     /// <summary>
     /// What the part draws and makes in electric charge, one entry per module that
@@ -455,6 +466,35 @@ public class EditorEngine
     [SitrepUnit(Units.Dimensionless)]
     [SitrepFrame(Frames.PartLocal)]
     public Vec3 ThrustDirection { get; set; } = new();
+
+    /// <summary>
+    /// How an air-breathing engine's fuel flow scales with the air's density, as
+    /// the game's curve: the keys' <c>Time</c> is the density as a fraction of
+    /// sea-level air at Kerbin. Empty for an engine whose flow does not follow the air.
+    /// </summary>
+    public List<EditorCurveKey> AtmCurve { get; set; } = new();
+
+    /// <summary>
+    /// How an air-breathing engine's fuel flow scales with the craft's speed, as
+    /// the game's curve: the keys' <c>Time</c> is the Mach number. Empty for an
+    /// engine whose flow does not follow speed.
+    /// </summary>
+    public List<EditorCurveKey> VelCurve { get; set; } = new();
+
+    /// <summary>
+    /// How fast the engine's thrust follows a rising throttle, as the game's
+    /// <c>engineAccelerationSpeed</c> (the fraction of full throttle per second).
+    /// <c>null</c> for an engine that answers the throttle at once.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? AccelerationSpeed { get; set; }
+
+    /// <summary>
+    /// How fast the engine's thrust follows a falling throttle, the counterpart of
+    /// <see cref="AccelerationSpeed"/>. <c>null</c> for an engine that answers the throttle at once.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? DecelerationSpeed { get; set; }
 }
 
 /// <summary>One propellant an engine burns.</summary>
@@ -523,6 +563,43 @@ public class EditorLiftingSurface
     /// <summary>How far a control surface deflects under control (degrees). <c>null</c> for a fixed surface.</summary>
     [SitrepUnit(Units.Degrees)]
     public double? CtrlSurfaceRange { get; set; }
+
+    /// <summary>
+    /// The share of a control surface's lift that turns with its deflection, 0 to 1
+    /// (<c>ctrlSurfaceArea</c>). <c>null</c> for a fixed surface.
+    /// </summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? CtrlSurfaceArea { get; set; }
+
+    /// <summary>Whether a control surface ignores pitch commands. <c>null</c> for a fixed surface.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? IgnorePitch { get; set; }
+}
+
+/// <summary>A part's wheel: where it meets the ground and what it can brake with.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorWheel
+{
+    /// <summary>The wheel's radius (metres).</summary>
+    [SitrepUnit(Units.Metres)]
+    public double Radius { get; set; }
+
+    /// <summary>The wheel's centre, in the part's frame (metres).</summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 Centre { get; set; } = new();
+
+    /// <summary>The brake torque at full brakes, or <c>null</c> for a wheel with no brake (kN·m).</summary>
+    [SitrepUnit(Units.Kilonewtons)]
+    public double? BrakeTorque { get; set; }
+
+    /// <summary>Whether the wheel is down in the editor. A retractable wheel that is up carries no weight.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool Deployed { get; set; }
 }
 
 /// <summary>A part's reaction wheel and the torque it gives about each axis.</summary>
@@ -705,6 +782,13 @@ public class EditorLaunch
 
     /// <summary>The body's air, or <c>null</c> for a body with none.</summary>
     public EditorAtmosphere? Atmosphere { get; set; }
+
+    /// <summary>
+    /// The compass heading a craft placed at the site points along, clockwise from
+    /// north (degrees). For a runway, the direction of take-off.
+    /// </summary>
+    [SitrepUnit(Units.Degrees)]
+    public double Heading { get; set; }
 }
 
 /// <summary>The air over a launch site, in <see cref="EditorLaunch.Atmosphere"/>.</summary>

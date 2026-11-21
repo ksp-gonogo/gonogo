@@ -22,7 +22,7 @@ export const UPLINK_TOOLS_SUBPATHS = [
 ];
 
 /** The sdk subpaths an author may import; `/spine` and `/registry` resolve at runtime for first-party code only. */
-const SDK_AUTHOR_SUBPATHS = ["frames", "media", "testing"];
+const SDK_AUTHOR_SUBPATHS = ["frames", "maths", "media", "testing"];
 
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -110,6 +110,8 @@ export function importFault(
       fix: "Import from @ksp-gonogo/sitrep-sdk, or one of the permitted subpaths.",
     };
   }
+  /* `bundle` inlines the maths, so it needs no import-map entry. */
+  if (pkg === "sitrep-sdk" && subpath === "maths") return undefined;
   if (!isTest && !UPLINK_BUNDLE_EXTERNALS.includes(specifier)) {
     return {
       rule: "imports/not-in-import-map",

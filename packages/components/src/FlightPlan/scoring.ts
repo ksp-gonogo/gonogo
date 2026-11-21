@@ -1,6 +1,7 @@
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { quantityOf, textOf } from "./inputs";
 import type { FlightPlan, PlanIntent, PlanStep } from "./plan";
-import { reserveDv } from "./plan";
+import { MANEUVER, reserveDv } from "./plan";
 
 /** The flight as the plan reads it. Every field is `undefined` when the stream has not given it; none of them defaults to zero. */
 export interface PlanLive {
@@ -81,8 +82,7 @@ export interface ScoredPlan {
   reserve: Value<"m/s">;
 }
 
-const ms = (n: number) => value("m/s", n);
-const ZERO = ms(0);
+const ZERO = value("m/s", 0);
 
 /**
  * The Δv the craft has left, as a plan is scored from it: its vacuum Δv, the
@@ -95,22 +95,17 @@ export function dvInHand(live: PlanLive): Value<"m/s"> | undefined {
 
 /** Whether a step's own goal is reached in the live flight. */
 export function stepReached(step: PlanStep, live: PlanLive): boolean {
-  const num = (k: string) => {
-    const v = step.inputs[k];
-    return typeof v === "number" ? v : undefined;
-  };
-  const str = (k: string) => {
-    const v = step.inputs[k];
-    return typeof v === "string" ? v : undefined;
-  };
+  const length = (k: string) => quantityOf(step, k)?.in("m");
+  const str = (k: string) => textOf(step, k);
   switch (step.kind) {
     case "launch":
       return (
         live.altitude !== undefined &&
-        live.altitude.compare(num("clearAltitude") ?? 10_000) >= 0
+        live.altitude.compare(length("clearAltitude") ?? value("m", 10_000)) >=
+          0
       );
     case "reach-orbit": {
-      const target = num("periapsis");
+      const target = length("periapsis");
       if (target === undefined || live.periapsis === undefined) return false;
       const body = str("body");
       if (body !== undefined && live.body !== body) return false;
@@ -123,7 +118,7 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
       ) {
         return false;
       }
-      return live.periapsis.compare(target * 0.95) >= 0;
+      return live.periapsis.compare(target.times(0.95)) >= 0;
     }
     case "transfer":
       return live.body !== undefined && live.body === str("to");
@@ -133,6 +128,14 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
         live.body === str("on") &&
         live.landed === true
       );
+    case MANEUVER: {
+      const at = quantityOf(step, "at")?.in("s");
+      return (
+        at !== undefined &&
+        live.missionTime !== undefined &&
+        live.missionTime.compare(at) >= 0
+      );
+    }
     default:
       return false;
   }
@@ -192,7 +195,7 @@ export function scorePlan(
   planning = false,
 ): ScoredPlan {
   const current = planning ? undefined : currentStepIndex(plan, progress);
-  const reserve = ms(reserveDv(plan));
+  const reserve = reserveDv(plan);
   const left = dvInHand(live);
 
   const start = startingCarry(plan, progress, live, current, planning);
@@ -219,7 +222,7 @@ export function scorePlan(
       step.needsDv !== undefined
     ) {
       const stepNeed = planning
-        ? ms(step.needsDv)
+        ? step.needsDv
         : stepRemaining(plan, progress, live, i);
       has = carry;
       need = need.plus(stepNeed);
@@ -235,6 +238,24 @@ export function scorePlan(
       (status.kind === "met" || status.kind === "marginal")
     ) {
       status = { kind: "likely-to-fail", met: p.met, of: p.of };
+    }
+    /*
+     * A take-off has no Δv of its own, so its state is the prediction's: met
+     * when every run got off the ground and climbed, likely to fail when
+     * fewer than half did, marginal between.
+     */
+    if (
+      step.kind === "take-off" &&
+      status.kind === "unscored" &&
+      p !== undefined &&
+      p.of > 0
+    ) {
+      status =
+        p.met === p.of
+          ? { kind: "met" }
+          : p.met / p.of < 0.5
+            ? { kind: "likely-to-fail", met: p.met, of: p.of }
+            : { kind: "marginal" };
     }
     // Enough Δv is not a step met: with a prediction in hand, a step none of its runs flew has no result.
     if (predicted !== undefined && p === undefined && status.kind === "met") {
@@ -325,12 +346,12 @@ function stepRemaining(
   live: PlanLive,
   current: number,
 ): Value<"m/s"> {
-  const own = ms(plan.steps[current]?.needsDv ?? 0);
+  const own = plan.steps[current]?.needsDv ?? ZERO;
   const atLaunch = progress.vacuumDvAtLaunch;
   if (atLaunch === undefined || live.dvVacuum === undefined) return own;
   const through = plan.steps
     .slice(0, current + 1)
-    .reduce((sum, s) => sum.plus(ms(s.needsDv ?? 0)), ZERO);
+    .reduce((sum, s) => sum.plus(s.needsDv ?? ZERO), ZERO);
   /*
    * Spent is read from vacuum Δv because it depends only on the propellant
    * burnt. The Δv at the air pressure the craft is in rises through the climb

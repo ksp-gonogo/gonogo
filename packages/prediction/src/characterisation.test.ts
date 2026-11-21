@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { planPilot } from "./pilot/planPilot";
 import type { Pilot } from "./providers";
@@ -68,11 +69,15 @@ function rows(run: PredictionRun): Rows {
 
 const orbitPlan: PredictionPlan = {
   steps: [
-    { id: "a", kind: "launch", inputs: { heading: 90, clearAltitude: 10_000 } },
+    {
+      id: "a",
+      kind: "launch",
+      inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+    },
     {
       id: "b",
       kind: "reach-orbit",
-      inputs: { body: "Kerbin", periapsis: 80_000 },
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
     },
   ],
 };

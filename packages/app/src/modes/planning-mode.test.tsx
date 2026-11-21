@@ -18,7 +18,7 @@ import {
   type ModeLayer,
   setModeLayer,
 } from "@ksp-gonogo/sitrep-client";
-import { readingSource, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import { readingSource, stillTrue, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   resetModeViewForTests,
   useModeState,
@@ -169,7 +169,7 @@ describe("planning mode in the vehicle editor", () => {
       {
         id: "up",
         kind: "launch",
-        inputs: { heading: 180, clearAltitude: 5_000 },
+        inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
         intents: [],
       },
     ]);
@@ -288,10 +288,10 @@ describe("planning mode in the vehicle editor", () => {
     /* The tiles move onto another run when the host picks one, and the screen keeps its place on the Timeline. */
     const before = Number(screen.getByLabelText("altitude").textContent);
     await act(async () => {
-      setPlanningCentre(5);
-      await client.full(5);
+      setPlanningCentre(7);
+      await client.full(7);
     });
-    expect(screen.getByLabelText("centre").textContent).toBe("5");
+    expect(screen.getByLabelText("centre").textContent).toBe("7");
     await waitFor(() =>
       expect(Number(screen.getByLabelText("altitude").textContent)).not.toBe(
         before,
@@ -314,7 +314,7 @@ describe("planning mode in the vehicle editor", () => {
       {
         id: "up",
         kind: "launch",
-        inputs: { heading: 180, clearAltitude: 5_000 },
+        inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
         intents: [],
       },
     ]);
@@ -392,7 +392,7 @@ describe("planning mode in the vehicle editor", () => {
       {
         id: "up",
         kind: "launch",
-        inputs: { heading: 180, clearAltitude: 5_000 },
+        inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
         intents: [],
       },
     ]);

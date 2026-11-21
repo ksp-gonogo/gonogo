@@ -38,7 +38,7 @@ export function visibleText(container: HTMLElement = document.body): string {
   )) {
     hidden.remove();
   }
-  return (clone.textContent ?? "").replace(/ /g, " ");
+  return (clone.textContent ?? "").replace(/[\u2009\u00a0]/g, " ");
 }
 
 /** The shape a matcher reports back to its test framework. */
@@ -78,7 +78,7 @@ export const unitMatchers = {
     quantity: { magnitude: number; unit: string } | null | undefined,
     opts: FormatQuantityOptions = {},
   ): MatcherResult {
-    const expected = writeQuantity(quantity, opts);
+    const expected = writeQuantity(quantity, opts).replace(/\u00a0/g, " ");
     const actual = visibleText(received ?? document.body);
     const pass = actual.includes(expected);
     return {

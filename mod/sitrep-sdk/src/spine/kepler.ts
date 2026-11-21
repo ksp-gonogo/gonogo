@@ -364,6 +364,8 @@ export function solveAnomalies(orbit: OrbitElements, ut: number): Anomalies {
  * `meanMotion`: `M0 + n·(ut − epoch)`. Useful for advancing a vessel along its
  * orbit to a view time. Takes the instant, the interval and the rate as
  * quantities and returns the sum as a bare number for the Kepler solve.
+ *
+ * @category Orbit and vector maths
  */
 export function meanAnomalyAt(
   meanAnomalyAtEpoch: Value<"rad">,

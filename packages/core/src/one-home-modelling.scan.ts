@@ -31,7 +31,7 @@ const SOURCE_ROOTS = ["packages", "mod/sitrep-sdk/src"];
 const IN_SCOPE = /^(?:packages\/[^/]+\/src|mod\/sitrep-sdk\/src)\/.*\.tsx?$/;
 
 const SKIPPED_PATH =
-  /\.test\.|\.test-d\.|\.spec\.|\.stories\.|\/__tests__\/|\/__fixtures__\/|\/__generated__\/|^packages\/storybook\//;
+  /\.test\.|\.test-d\.|\.spec\.|\.stories\.|\/__tests__\/|\/__fixtures__\/|\/__generated__\/|^packages\/storybook\/|^packages\/core\/src\/one-home-reports\.ts$/;
 
 /** Directories of test-only support code, skipped by the constants and maths reports but not by the Topic-value report. */
 const TEST_SUPPORT_PATH = /\/test\/|\/testing\/|\/fixtureBuilders\//;

@@ -4,10 +4,23 @@ import { add, type Mat3, rotate, scale, sub, type Vec3, ZERO } from "./math";
 import type { AeroPartState } from "./providers";
 import type {
   CraftPart,
+  ParachuteMark,
   PredictedStageDv,
   PredictionCraft,
   StageMark,
 } from "./types";
+
+/** The air at a jet engine's intake: density in kg/m³ and Mach number. */
+export interface IntakeAir {
+  density: number;
+  mach: number;
+}
+
+/** Density of sea-level air at Kerbin, in kg/m³, against which a jet's flow curve is read. */
+const SEA_LEVEL_DENSITY = 1.225;
+
+/** The propellant a jet draws from its intakes, which the craft never runs out of. */
+const INTAKE_AIR = "IntakeAir";
 
 export type ChuteState = "stowed" | "armed" | "semi-deployed" | "deployed";
 
@@ -20,6 +33,11 @@ interface LivePart {
   /** The stage this part leaves the craft at, or -1. */
   dropStage: number;
   isp: Curve | undefined;
+  /** A jet's fuel flow against air density, and against Mach number. */
+  atm: Curve | undefined;
+  vel: Curve | undefined;
+  /** The fraction of full throttle a spooling engine is at, from 0 to 1. */
+  response: number;
   /** The parts this one shares propellant with, itself included. */
   pool: LivePart[];
 }
@@ -79,6 +97,9 @@ export class LiveCraft {
       chute: "stowed" as ChuteState,
       dropStage: -1,
       isp: part.engine ? makeCurve(part.engine.isp) : undefined,
+      atm: part.engine?.atmCurve ? makeCurve(part.engine.atmCurve) : undefined,
+      vel: part.engine?.velCurve ? makeCurve(part.engine.velCurve) : undefined,
+      response: 0,
       pool: [],
     }));
     this.density = new Map();
@@ -279,7 +300,9 @@ export class LiveCraft {
       !!e &&
       l.attached &&
       l.lit &&
-      e.propellants.every((p) => this.reach(l, p.name) > 1e-9)
+      e.propellants.every(
+        (p) => p.name === INTAKE_AIR || this.reach(l, p.name) > 1e-9,
+      )
     );
   }
 
@@ -353,6 +376,27 @@ export class LiveCraft {
     return out;
   }
 
+  /** Tonnes of propellant the lit engines can still draw, each tank counted once however many engines share it. */
+  litPropellantMass(): number {
+    const counted = new Set<string>();
+    let tonnes = 0;
+    for (const l of this.parts) {
+      if (!l.attached || !l.lit || !l.part.engine) continue;
+      for (const p of l.part.engine.propellants) {
+        if (p.name === INTAKE_AIR) continue;
+        for (const tank of l.pool) {
+          const key = `${tank.part.id}:${p.name}`;
+          if (counted.has(key)) continue;
+          counted.add(key);
+          const i = tank.part.resources.findIndex((r) => r.name === p.name);
+          if (i >= 0)
+            tonnes += tank.amounts[i] * tank.part.resources[i].density;
+        }
+      }
+    }
+    return tonnes;
+  }
+
   /** Units of each resource on the craft now, and how many it could hold, by resource name. */
   resourceTotals(): Record<string, { current: number; max: number }> {
     const out: Record<string, { current: number; max: number }> = {};
@@ -380,18 +424,54 @@ export class LiveCraft {
     return out;
   }
 
-  /** Each lit engine's thrust and mass flow at this throttle and air pressure in atmospheres, without burning anything. */
-  burns(throttle: number, pressureAtm: number): EngineBurn[] {
+  /**
+   * Moves each spooling engine's thrust toward the throttle over `dt`
+   * seconds, at the rate the engine gains or loses it. An engine with no
+   * response rate follows the throttle at once.
+   */
+  spool(throttle: number, dt: number): void {
+    for (const l of this.parts) {
+      const e = l.part.engine;
+      if (!e || e.accelerationSpeed === undefined) continue;
+      const target = l.lit ? (e.throttleLocked ? 1 : throttle) : 0;
+      const rate =
+        target > l.response
+          ? e.accelerationSpeed
+          : (e.decelerationSpeed ?? e.accelerationSpeed);
+      const move = rate * dt;
+      l.response =
+        target > l.response
+          ? Math.min(target, l.response + move)
+          : Math.max(target, l.response - move);
+    }
+  }
+
+  /**
+   * Each lit engine's thrust and mass flow at this throttle and air pressure
+   * in atmospheres, without burning anything. With `air`, a jet's fuel flow
+   * follows the air's density and the craft's Mach number as the game's does.
+   */
+  burns(throttle: number, pressureAtm: number, air?: IntakeAir): EngineBurn[] {
     const out: EngineBurn[] = [];
     for (const l of this.parts) {
       const e = l.part.engine;
       if (!e || !l.isp || !this.canBurn(l)) continue;
-      const level = e.throttleLocked ? 1 : throttle;
+      const level =
+        e.accelerationSpeed !== undefined
+          ? l.response
+          : e.throttleLocked
+            ? 1
+            : throttle;
       if (level <= 0) continue;
       const ispVac = evaluate(l.isp, 0);
       if (ispVac <= 0) continue;
+      const flowMultiplier = air
+        ? (l.atm ? evaluate(l.atm, air.density / SEA_LEVEL_DENSITY) : 1) *
+          (l.vel ? evaluate(l.vel, air.mach) : 1)
+        : 1;
       const massFlow =
-        (e.maxThrust * e.thrustLimiter * level) / (ispVac * STANDARD_GRAVITY);
+        (e.maxThrust * e.thrustLimiter * level * flowMultiplier) /
+        (ispVac * STANDARD_GRAVITY);
       out.push({
         part: l.part,
         massFlow,
@@ -413,6 +493,7 @@ export class LiveCraft {
       );
       if (mixture <= 0) continue;
       for (const p of e.propellants) {
+        if (p.name === INTAKE_AIR) continue;
         const need = ((burn.massFlow * p.ratio) / mixture) * dt;
         const have = this.reach(l, p.name);
         if (have <= 0) continue;
@@ -476,18 +557,27 @@ export class LiveCraft {
         l.chute = "armed";
   }
 
-  /** Opens each armed parachute as the air and the height allow. */
-  updateParachutes(pressureAtm: number, altitude: number): void {
+  /** Opens each armed parachute as the air and the height allow, and answers with each opening this made, in the order it happened. */
+  updateParachutes(
+    pressureAtm: number,
+    altitude: number,
+  ): { partId: string; state: ParachuteMark["state"] }[] {
+    const opened: { partId: string; state: ParachuteMark["state"] }[] = [];
     for (const l of this.parts) {
       const chute = l.part.parachute;
       if (!chute || !l.attached || l.chute === "stowed") continue;
       const before = l.chute;
-      if (l.chute === "armed" && pressureAtm >= chute.minPressure)
+      if (l.chute === "armed" && pressureAtm >= chute.minPressure) {
         l.chute = "semi-deployed";
-      if (l.chute === "semi-deployed" && altitude <= chute.deployAltitude)
+        opened.push({ partId: l.part.id, state: "semi-deployed" });
+      }
+      if (l.chute === "semi-deployed" && altitude <= chute.deployAltitude) {
         l.chute = "deployed";
+        opened.push({ partId: l.part.id, state: "deployed" });
+      }
       if (l.chute !== before) this.shapeVersion += 1;
     }
+    return opened;
   }
 
   /**

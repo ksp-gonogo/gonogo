@@ -1,5 +1,3 @@
-import { type OrbitElements, solve } from "@ksp-gonogo/sitrep-client";
-import { describe, expect, it } from "vitest";
 import {
   type BodyTransferPlan,
   ejectionVelocity,
@@ -11,9 +9,11 @@ import {
   planMoonTransfer,
   planParentReturn,
   planPlanetTransfer,
-} from "./bodyTransfer";
-import type { Vec3Tuple } from "./lambert";
-import type { StateLike } from "./porkchop";
+  type StateLike,
+  type Vec3Tuple,
+} from "@ksp-gonogo/prediction";
+import { type OrbitElements, solve } from "@ksp-gonogo/sitrep-client";
+import { describe, expect, it } from "vitest";
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 

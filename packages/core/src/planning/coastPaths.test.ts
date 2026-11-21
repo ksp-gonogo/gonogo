@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { SolarSystem, type Vec3 } from "@ksp-gonogo/prediction";
 import { describe, expect, it } from "vitest";
-import { askCoasts, type CoastAnswer, type CoastAsk } from "./coastPaths";
+import {
+  askCoasts,
+  type CoastAnswer,
+  type CoastAsk,
+  merged,
+  unsettledBurns,
+} from "./coastPaths";
 
 /* Kerbin turned a quarter at UT 0, so the run's axes and the game's differ. */
 const system = new SolarSystem(
@@ -164,5 +170,162 @@ describe("asking a provider for a run's coasts", () => {
       () => false,
     );
     expect(asked).toBe(0);
+  });
+});
+
+describe("asking a provider to fly a run's burns", () => {
+  const burn = {
+    ...seed,
+    until: 16,
+    windows: [
+      { t: 10, force: [0, 60, 0] as Vec3, mass: 4, massFlow: 0.017 },
+      { t: 12, force: [0, 58, 0] as Vec3, mass: 3.966, massFlow: 0.017 },
+      { t: 14, force: [0, 56, 0] as Vec3, mass: 3.932, massFlow: 0.017 },
+    ],
+  };
+
+  it("asks each burn with its windows on the game's axes and time, its mass flow in kg/s, and a point a second", async () => {
+    const asked = { ...burn, run: 0, index: 0 };
+    const asks: CoastAsk[] = [];
+    const found = await askCoasts(
+      {
+        paths: async (all) => {
+          asks.push(...all);
+          return all.map(still);
+        },
+      },
+      system,
+      [],
+      () => false,
+      undefined,
+      [asked],
+    );
+    expect(asks).toHaveLength(1);
+    const [ask] = asks;
+    expect(ask.burn?.map((w) => w.ut)).toEqual([10, 12, 14]);
+    expect(ask.burn?.[0].massFlow).toBeCloseTo(17, 9);
+    expect(Math.hypot(...(ask.burn?.[0].force ?? [0, 0, 0]))).toBeCloseTo(
+      60,
+      9,
+    );
+    expect(ask.burn?.[0].force[1]).not.toBeCloseTo(60, 3);
+    expect(ask.maxPoints).toBe(7);
+    expect(found.burns).toHaveLength(1);
+    expect(found.burnBySeed.get(asked)).toBe(found.burns[0]);
+  });
+
+  it("reports why the provider would not fly a burn, apart from the coasts' gaps", async () => {
+    const found = await askCoasts(
+      {
+        paths: async (all) =>
+          all.map(
+            (): CoastAnswer => ({
+              kind: "refused",
+              refusal: "The elected propagation provider cannot fly a burn.",
+              stillWorking: false,
+            }),
+          ),
+      },
+      system,
+      [],
+      () => false,
+      undefined,
+      [{ ...burn, run: 0, index: 0 }],
+    );
+    expect(found.burns).toEqual([]);
+    expect(found.burnRefusal).toBe(
+      "The elected propagation provider cannot fly a burn.",
+    );
+  });
+});
+
+describe("whether a run's burns settled under the provider's gravity", () => {
+  const burn = {
+    ...seed,
+    until: 16,
+    windows: [{ t: 10, force: [0, 60, 0] as Vec3, mass: 4, massFlow: 0.017 }],
+  };
+  /* The paths the runs rode: the seed's own state at both ends, for runs 0 and 1. */
+  const rode = (run: number) => ({
+    run,
+    index: 0,
+    t: burn.t,
+    body: "Kerbin",
+    states: [
+      { t: 10, pos: seed.pos, vel: seed.vel },
+      { t: 16, pos: seed.pos, vel: seed.vel },
+    ],
+  });
+  const ridden = [rode(0), rode(1)];
+  /* A provider that flies the final windows to an end `off` metres and m/s from where the run rode. */
+  const flying = (off: number) => ({
+    paths: async (all: readonly CoastAsk[]) =>
+      all.map((ask): CoastAnswer => {
+        const end: Vec3 = [ask.pos[0] + off, ask.pos[1], ask.pos[2]];
+        const endVel: Vec3 = [ask.vel[0] + off / 1_000, ask.vel[1], ask.vel[2]];
+        return {
+          kind: "integrated",
+          centreBodyIndex: ask.bodyIndex,
+          states: [
+            { ut: ask.ut, pos: ask.pos, vel: ask.vel },
+            { ut: ask.toUt, pos: end, vel: endVel },
+          ],
+        };
+      }),
+  });
+
+  it("counts no run when the provider flies the final windows to where the run rode", async () => {
+    const checked = await unsettledBurns(
+      flying(0),
+      system,
+      [
+        { run: 0, burns: [burn] },
+        { run: 1, burns: [burn] },
+      ],
+      ridden,
+      () => false,
+    );
+    expect(checked.runs).toBe(0);
+    expect(checked.of).toBe(2);
+    expect(checked.residuals[0].position).toBeCloseTo(0, 6);
+  });
+
+  it("counts a run whose burn the provider's gravity carries elsewhere, and one with no path to ride", async () => {
+    const elsewhere = await unsettledBurns(
+      flying(500),
+      system,
+      [{ run: 0, burns: [burn] }],
+      ridden,
+      () => false,
+    );
+    expect(elsewhere.runs).toBe(1);
+    expect(elsewhere.residuals[0].position).toBeCloseTo(500, 3);
+    const unridden = await unsettledBurns(
+      flying(0),
+      system,
+      [{ run: 0, burns: [{ ...burn, t: 11 }] }],
+      ridden,
+      () => false,
+    );
+    expect(unridden.runs).toBe(1);
+  });
+});
+
+describe("a burn's windows as they are asked", () => {
+  it("joins windows that push the same way while the mass falls as the first one's flow says, so a constant-thrust burn is one window", () => {
+    const steady = [0, 2, 4].map((t) => ({
+      t,
+      force: [0, 60, 0] as Vec3,
+      mass: 4 - 0.017 * t,
+      massFlow: 0.017,
+    }));
+    expect(merged(steady)).toEqual([steady[0]]);
+    const turning = steady.map((w, i) => ({
+      ...w,
+      force: [i * 5, 60, 0] as Vec3,
+    }));
+    expect(merged(turning)).toHaveLength(3);
+    const throttled = [steady[0], { ...steady[1], mass: 3.99 }];
+    expect(merged(throttled)).toHaveLength(2);
   });
 });

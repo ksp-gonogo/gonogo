@@ -3,14 +3,12 @@ import {
   AugmentSlot,
   defineTopicManifest,
   getAugmentsForSlot,
-  getImagingWindow,
   latLonToMap,
   registerComponent,
 } from "@ksp-gonogo/core";
 import { useBodyTextureUrl } from "@ksp-gonogo/data";
 import { Switch } from "@ksp-gonogo/ui";
 import {
-  Badge,
   declinedState,
   derivedMarking,
   Panel,
@@ -297,27 +295,11 @@ function GroundTrackComponent({
 
   const displayName = body?.name ?? targetBodyId;
 
-  // "NO SIGNAL" belongs to the global SignalLossIndicator banner, not this chip.
-  const altSeaReadout = telemetry.altSeaReadout;
-  const imagingStatus = useMemo<{
-    label: string;
-    variant: "on" | "off" | "warn";
-  } | null>(() => {
-    if (!body) return null;
-    /* The readout altitude, not the trail's: "IMAGING" is a verdict about now. */
-    if (altSeaReadout === undefined)
-      return { label: "NO DATA", variant: "off" };
-    const { min, max } = getImagingWindow(body);
-    if (altSeaReadout < min) return { label: "TOO LOW", variant: "warn" };
-    if (altSeaReadout > max) return { label: "TOO HIGH", variant: "warn" };
-    return { label: "IMAGING", variant: "on" };
-  }, [body, altSeaReadout]);
-
   // Too small to read the canvas: collapse to a lat/lon readout.
   const cols = w ?? 12;
   const rows = h ?? 18;
   const showMap = rows >= 6 && cols >= 6;
-  const showImagingChip = showMap && cols >= 8;
+  const showToolbarChips = showMap && cols >= 8;
   const showFollowToggle = showMap && cols >= 9;
   const showBodyLabel = cols >= 5;
 
@@ -344,7 +326,8 @@ function GroundTrackComponent({
           lat={telemetry.latitudeReading}
           lon={telemetry.longitudeReading}
           altitude={
-            (altSeaReadout !== undefined || telemetry.altSea !== undefined) &&
+            (telemetry.altSeaReadout !== undefined ||
+              telemetry.altSea !== undefined) &&
             rows >= 5
               ? telemetry.altitudeReading
               : undefined
@@ -401,29 +384,13 @@ function GroundTrackComponent({
 
   // The augment badges stay beside the title; state and controls get their own row. No floating header: this much chrome would cover the map.
   const toolbar =
-    (showBodyLabel && displayName) ||
-    (showImagingChip && vesselOnThisBody && imagingStatus) ||
-    (showFollowToggle && vesselOnThisBody) ? (
+    (showBodyLabel && displayName) || (showFollowToggle && vesselOnThisBody) ? (
       <ToolbarRow>
         {showBodyLabel && displayName && (
           <BodyLabel>
             {displayName}
             {bodyOverride ? " (pinned)" : ""}
           </BodyLabel>
-        )}
-        {showImagingChip && vesselOnThisBody && imagingStatus && (
-          <Badge
-            size="sm"
-            tone={
-              imagingStatus.variant === "on"
-                ? "go"
-                : imagingStatus.variant === "warn"
-                  ? "caution"
-                  : "neutral"
-            }
-          >
-            {imagingStatus.label}
-          </Badge>
         )}
         {showFollowToggle && vesselOnThisBody && (
           <Switch
@@ -432,7 +399,7 @@ function GroundTrackComponent({
             label="Follow"
           />
         )}
-        {showImagingChip && vesselOnThisBody && <OrbitalEventChips />}
+        {showToolbarChips && vesselOnThisBody && <OrbitalEventChips />}
       </ToolbarRow>
     ) : undefined;
 

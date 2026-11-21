@@ -4,13 +4,7 @@ import type {
   StageMark,
 } from "@ksp-gonogo/prediction";
 import { describe, expect, it } from "vitest";
-import { landingBasis, summariseLanding } from "./planningLanding";
-
-const air = {
-  altitude: [0, 5_000, 10_000, 70_000],
-  pressure: [101.325, 50, 25, 0],
-  temperature: [288, 250, 220, 0],
-};
+import { summariseLanding } from "./planningLanding";
 
 /** A moment of a flight over Kerbin at a height and a speed, with nothing else about it of note. */
 const sample = (
@@ -101,7 +95,7 @@ function run(over: Partial<PredictionRun> = {}): PredictionRun {
   };
 }
 
-const NO_CHUTES = landingBasis([], air);
+const NO_CHUTES = 0;
 
 describe("summariseLanding", () => {
   it("places the touchdown in seconds from lift-off, with the speed it came down at", () => {
@@ -151,39 +145,49 @@ describe("summariseLanding", () => {
   });
 
   describe("parachutes", () => {
-    const chute = {
-      id: "c1",
-      minPressure: 0.3,
-      deployAltitude: 1_000,
-    };
-    const basis = { chutes: [chute], air };
-
     it("has none for a craft that carries none", () => {
       expect(summariseLanding(run(), [], NO_CHUTES).chutes).toBeUndefined();
     });
 
-    it("opens a canopy partly where the air is thick enough and fully below its deploy height, after its stage fires", () => {
+    it("reads the first canopy to reach each state off the run, in seconds from lift-off", () => {
       const landing = summariseLanding(
-        run({ stages: [stage(2), stage(25, ["c1"])] }),
+        run({
+          parachutes: [
+            {
+              t: 30,
+              partId: "c1",
+              state: "semi-deployed",
+              altitude: 6_000,
+              speed: 120,
+            },
+            {
+              t: 35,
+              partId: "c2",
+              state: "semi-deployed",
+              altitude: 5_000,
+              speed: 110,
+            },
+            {
+              t: 50,
+              partId: "c1",
+              state: "deployed",
+              altitude: 800,
+              speed: 20,
+            },
+          ],
+        }),
         [],
-        basis,
+        2,
       );
-      expect(landing.chutes?.count).toBe(1);
-      // 0.3 atm is 30.4 kPa: past the stage at 25 s the first sample thick enough is 6 000 m.
-      expect(landing.chutes?.semiDeployed).toEqual({
-        t: 28,
-        altitude: 6_000,
-        speed: 120,
-      });
-      expect(landing.chutes?.deployed).toEqual({
-        t: 48,
-        altitude: 800,
-        speed: 20,
+      expect(landing.chutes).toEqual({
+        count: 2,
+        semiDeployed: { t: 28, altitude: 6_000, speed: 120 },
+        deployed: { t: 48, altitude: 800, speed: 20 },
       });
     });
 
-    it("leaves a canopy shut when no stage arms it", () => {
-      const landing = summariseLanding(run(), [], basis);
+    it("leaves a canopy shut when the run opened none", () => {
+      const landing = summariseLanding(run(), [], 1);
       expect(landing.chutes).toEqual({ count: 1 });
     });
   });

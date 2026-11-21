@@ -12,6 +12,7 @@ import {
   type ModeLayer,
   modeFrames,
   modeRuns,
+  sampleModeBands,
   withModeRuns,
 } from "./mode-layer";
 
@@ -328,6 +329,22 @@ describe("a mode that holds several runs of the craft", () => {
     // A figure every run agrees on has no band.
     const now = reading(1012);
     expect(readingSource(now)?.bands?.longitude).toBeUndefined();
+  });
+
+  it("gives a field's series the least and greatest of the runs at each point, by the point's time", () => {
+    const spread = sampleModeBands(
+      overlay.store,
+      "vessel.flight.latitude",
+      0,
+      2000,
+    );
+    expect(spread?.get(1000)).toEqual({ lo: -1.1, hi: -0.9 });
+    // The ends are the other runs' own: the main run's figure joins them where the chart draws.
+    expect(spread?.get(1010)).toEqual({ lo: -1.6, hi: -1.3 });
+    // A whole Topic has none.
+    expect(
+      sampleModeBands(overlay.store, "vessel.flight", 0, 2000),
+    ).toBeUndefined();
   });
 
   it("takes more runs as they arrive over the same store, and the bands follow", () => {

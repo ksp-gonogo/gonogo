@@ -1,4 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -24,7 +25,12 @@ const plan: FlightPlan = {
   name: "Splash south",
   reserve: 0.1,
   steps: [
-    { id: "s1", kind: "launch", inputs: { heading: 180 }, intents: [] },
+    {
+      id: "s1",
+      kind: "launch",
+      inputs: { heading: value("°", 180) },
+      intents: [],
+    },
     { id: "s2", kind: "land", inputs: { on: "Kerbin" }, intents: [] },
   ],
 };

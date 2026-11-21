@@ -5,6 +5,7 @@
  * Not a reckoner: the plan solves a burn that nobody has flown against body positions at instants that have not happened, so there is no observed value being carried and no Topic it belongs to. Bodies are advanced with the same two-body propagation the Transfer Window falls back to.
  */
 import {
+  BODY_TRANSFER_SOLVE_BUDGET,
   type BodyTransferPlan,
   type ManeuverPlan,
   planMoonTransfer,
@@ -139,6 +140,8 @@ export function planBodyTransfer(ctx: TransferContext): ManeuverPlan | null {
     return null;
   }
   const craftPeriod = periodOf(craft);
+  const onSolves = (solves: number) =>
+    BODY_TRANSFER_SOLVE_BUDGET.record(solves);
   const craftState = (ut: number) => solve(craft, ut);
 
   let plan: BodyTransferPlan | null = null;
@@ -158,6 +161,7 @@ export function planBodyTransfer(ctx: TransferContext): ManeuverPlan | null {
       craftPeriod,
       nowUt,
       periapsisAltitude: ctx.periapsisAltitude,
+      onSolves,
     });
   }
   if (kind === "moon") {
@@ -175,6 +179,7 @@ export function planBodyTransfer(ctx: TransferContext): ManeuverPlan | null {
         soi: target.soi,
       },
       periapsisAltitude: ctx.periapsisAltitude,
+      onSolves,
     });
   }
   if (kind === "planet") {
@@ -201,6 +206,7 @@ export function planBodyTransfer(ctx: TransferContext): ManeuverPlan | null {
       craftPeriod,
       nowUt,
       periapsisAltitude: ctx.periapsisAltitude,
+      onSolves,
     });
   }
   if (!plan || target.name === null) return null;

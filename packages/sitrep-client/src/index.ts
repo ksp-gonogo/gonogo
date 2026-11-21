@@ -318,6 +318,7 @@ export {
   modeRuns,
   onModeLayerChange,
   recordedModeFrames,
+  sampleModeBands,
   setModeLayer,
   withModeRuns,
 } from "./mode-layer";

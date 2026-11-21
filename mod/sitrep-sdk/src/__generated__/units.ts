@@ -222,9 +222,17 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     minAltitude: "m",
     notes: "text",
     optional: "flag",
+    parameterType: "text",
+    reach: "text",
+    requiredMaxAltitude: "m",
+    requiredMaxSpeed: "m/s",
+    requiredMinAltitude: "m",
+    requiredMinSpeed: "m/s",
+    situation: "text",
     state: "text",
     stateOrdinal: "enum",
     targetAltitude: "m",
+    targetBody: "text",
     title: "text",
   },
   "CareerFacility": {
@@ -542,6 +550,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     oneWaySeconds: "s",
     source: "enum",
   },
+  "CommsEditorLinkNode": {
+    id: "id",
+    name: "text",
+    reachMeters: "m",
+  },
+  "CommsEditorLinks": {
+    signalSpeed: "m/s",
+  },
   "CommsGroundStation": {
     bodyName: "text",
     id: "id",
@@ -824,6 +840,8 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     drag: "1",
   },
   "EditorEngine": {
+    accelerationSpeed: "1",
+    decelerationSpeed: "1",
     gimbalRange: "°",
     maxThrust: "kN",
     throttleLocked: "flag",
@@ -842,13 +860,16 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "EditorLaunch": {
     altitude: "m",
     bodyName: "text",
+    heading: "°",
     latitude: "°",
     longitude: "°",
     siteName: "text",
   },
   "EditorLiftingSurface": {
+    ctrlSurfaceArea: "ratio",
     ctrlSurfaceRange: "°",
     deflectionLiftCoeff: "1",
+    ignorePitch: "flag",
     "normal.x": "1",
     "normal.y": "1",
     "normal.z": "1",
@@ -870,6 +891,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "centreOfPressureOffset.x": "m",
     "centreOfPressureOffset.y": "m",
     "centreOfPressureOffset.z": "m",
+    crashTolerance: "m/s",
     crossfeed: "flag",
     decoupler: "flag",
     dragModel: "enum",
@@ -917,6 +939,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "direction.y": "1",
     "direction.z": "1",
     partId: "id",
+  },
+  "EditorWheel": {
+    brakeTorque: "kN",
+    "centre.x": "m",
+    "centre.y": "m",
+    "centre.z": "m",
+    deployed: "flag",
+    radius: "m",
   },
   "ErrorMsg": {
     code: "id",
@@ -2118,6 +2148,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     skinMaxTemp: "K",
     skinTemp: "K",
   },
+  "ThrustWindow": {
+    forceX: "kN",
+    forceY: "kN",
+    forceZ: "kN",
+    mass: "t",
+    massFlow: "kg/s",
+    ut: "ut",
+  },
   "TimeCalendar": {
     daySeconds: "s",
     epoch: "text",
@@ -2518,6 +2556,9 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     oneWaySeconds: "s",
     source: "enum",
   },
+  "comms.editorLinks": {
+    signalSpeed: "m/s",
+  },
   "comms.journey": {
     epoch: "count",
   },
@@ -2602,6 +2643,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   "editor.launch": {
     altitude: "m",
     bodyName: "text",
+    heading: "°",
     latitude: "°",
     longitude: "°",
     siteName: "text",
@@ -3313,6 +3355,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "CommsDelay": {
     meta: "PayloadMeta",
   },
+  "CommsEditorLinks": {
+    nodes: "CommsEditorLinkNode[]",
+  },
   "CommsGroundStations": {
     stations: "CommsGroundStation[]",
   },
@@ -3410,8 +3455,10 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     stages: "StageDeltaVEntry[]",
   },
   "EditorEngine": {
+    atmCurve: "EditorCurveKey[]",
     ispCurve: "EditorCurveKey[]",
     propellants: "EditorPropellant[]",
+    velCurve: "EditorCurveKey[]",
   },
   "EditorLaunch": {
     atmosphere: "EditorAtmosphere",
@@ -3429,6 +3476,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     reactionWheel: "EditorReactionWheel",
     resources: "EditorResourceDensity[]",
     stackAttachments: "EditorStackAttachment[]",
+    wheel: "EditorWheel",
   },
   "EditorParts": {
     parts: "VesselPart[]",
@@ -3612,6 +3660,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "StatePathsRequest": {
     seeds: "StateSeed[]",
   },
+  "StateSeed": {
+    burn: "ThrustWindow[]",
+  },
   "StreamBinary": {
     meta: "Meta",
   },
@@ -3786,6 +3837,9 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "comms.delay": {
     meta: "PayloadMeta",
+  },
+  "comms.editorLinks": {
+    nodes: "CommsEditorLinkNode[]",
   },
   "comms.groundStations": {
     stations: "CommsGroundStation[]",
@@ -4800,6 +4854,7 @@ export const GENERATED_CONTRACT_TAGS = {
     "comms.control": "Comms control",
     "comms.degrade": "Comms degradation",
     "comms.delay": "Signal delay",
+    "comms.editorLinks": "Editor craft links",
     "comms.groundStations": "Ground stations",
     "comms.journey": "Comms journey",
     "comms.link": "Comms link",

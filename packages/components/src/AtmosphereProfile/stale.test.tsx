@@ -128,7 +128,7 @@ describe("AtmosphereProfile when the flight reading is held", () => {
     expect(visibleText(container)).not.toContain("Skin");
     // The line stays on the last altitude, and a screen reader hears that it is held.
     expect(visibleText(container)).toMatch(PRESSURE_LINE);
-    expect(chartName(container)).toMatch(/At 6 km: [\d.]+ kilopascals, .+/);
+    expect(chartName(container)).toMatch(/At 6\skm: [\d.]+\skilopascals, .+/);
   });
 
   it("draws no widget-level sentence about currency, the marked line says it", async () => {

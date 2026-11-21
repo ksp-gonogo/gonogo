@@ -997,3 +997,106 @@ describe("uplink-tools bundle --watch", () => {
     expect(existsSync(statusPath(dir))).toBe(true);
   }, 30_000);
 });
+
+describe("uplink-tools bundle, a pilot declared under gonogo.pilots", () => {
+  /* A stand-in for the sdk's /maths subpath, which the pilot imports as an author would. */
+  const withMaths = (dir: string) => {
+    const pkg = join(dir, "node_modules", "@ksp-gonogo", "sitrep-sdk");
+    mkdirSync(join(pkg, "maths"), { recursive: true });
+    writeFileSync(
+      join(pkg, "package.json"),
+      JSON.stringify({
+        name: "@ksp-gonogo/sitrep-sdk",
+        type: "module",
+        exports: { "./maths": "./maths/index.js" },
+      }),
+    );
+    mkdirSync(join(pkg, "dist"));
+    writeFileSync(
+      join(pkg, "dist", "compat-versions.js"),
+      'export const EXTENSION_API_VERSION = "1.0.0";\nexport const CONTRACT_MAJOR = 1;\nexport const CONTRACT_MINOR = 0;\n',
+    );
+    writeFileSync(
+      join(pkg, "maths", "index.js"),
+      "export const vecAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];\n",
+    );
+  };
+  const declare = (dir: string, pilots: Record<string, string>) =>
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "fixture-client",
+        version: "1.2.3",
+        gonogo: { pilots },
+      }),
+    );
+
+  it("loads in a worker that has no import map, with the sdk maths inlined", async () => {
+    const dir = bundleClient("export const marker = 1;\n", {
+      "pilot.ts":
+        'import { vecAdd } from "@ksp-gonogo/sitrep-sdk/maths";\nexport const fly = () => vecAdd([1, 2, 3], [1, 1, 1]);\n',
+    });
+    withMaths(dir);
+    declare(dir, { "fixture.pilot": "src/pilot.ts" });
+
+    execFileSync(process.execPath, [BIN, "bundle"], {
+      cwd: dir,
+      stdio: "pipe",
+    });
+
+    const bundle = readFileSync(
+      join(dir, "dist", "fixture", "fixture.client.js"),
+      "utf8",
+    );
+    const sandbox: { __GONOGO_PILOT_SOURCES__?: Record<string, string> } = {};
+    new Function("globalThis", bundle.split("\n", 1)[0])(sandbox);
+    const source = sandbox.__GONOGO_PILOT_SOURCES__?.["fixture.pilot"] ?? "";
+    expect(source).not.toMatch(/from\s*"@ksp-gonogo/);
+
+    const { Worker } = await import("node:worker_threads");
+    const url = `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}`;
+    const worker = new Worker(
+      `Promise.all([import(${JSON.stringify(url)}), import("node:worker_threads")]).then(([m, w]) => w.parentPort.postMessage(m.fly()));`,
+      { eval: true },
+    );
+    const answer = await new Promise((done, fail) => {
+      worker.once("message", done);
+      worker.once("error", fail);
+    });
+    await worker.terminate();
+    expect(answer).toEqual([2, 3, 4]);
+  });
+
+  it("inlines the sdk maths into the page bundle too, where esbuild would keep it external", () => {
+    const dir = bundleClient(
+      'import { vecAdd } from "@ksp-gonogo/sitrep-sdk/maths";\nexport const sum = vecAdd([1, 1, 1], [1, 1, 1]);\n',
+    );
+    withMaths(dir);
+    execFileSync(process.execPath, [BIN, "bundle"], {
+      cwd: dir,
+      stdio: "pipe",
+    });
+    expect(
+      readFileSync(join(dir, "dist", "fixture", "fixture.client.js"), "utf8"),
+    ).not.toMatch(/from\s*"@ksp-gonogo/);
+  });
+
+  it("names a declared pilot whose file does not exist", () => {
+    const dir = bundleClient("export const marker = 1;\n");
+    declare(dir, { "fixture.pilot": "src/missing.ts" });
+    const { code, out } = runBin(["bundle", "--client", dir], dir);
+    expect(code).toBe(1);
+    expect(out).toContain("fixture.pilot");
+  });
+
+  it("leaves no pilot table in a bundle that declares none", () => {
+    const dir = bundleClient("export const marker = 1;\n");
+    execFileSync(process.execPath, [BIN, "bundle"], {
+      cwd: dir,
+      stdio: "pipe",
+    });
+    expect(
+      readFileSync(join(dir, "dist", "fixture", "fixture.client.js"), "utf8"),
+    ).not.toContain("__GONOGO_PILOT_SOURCES__");
+  });
+});

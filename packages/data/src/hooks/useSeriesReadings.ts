@@ -16,7 +16,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { useMemo } from "react";
 import { windowSourceOf } from "./seriesWindowSource";
-import { bandEnds, plotValue, useDataSeries } from "./useDataSeries";
+import { bandEnds, plotValue, useSeriesWindow } from "./useDataSeries";
 
 const NO_MODEL = Object.freeze({ status: "none" }) satisfies {
   status: "none";
@@ -102,6 +102,7 @@ function readingSeriesOf(range: SeriesRange): ReadingSeriesRange {
     bridges: range.bridges,
     windowEndAt: range.windowEndAt,
     interpolation: range.interpolation,
+    ...(range.spread ? { spread: range.spread } : {}),
   };
 }
 
@@ -111,13 +112,15 @@ function readingSeriesOf(range: SeriesRange): ReadingSeriesRange {
  * model supplied it. Empty when no `TelemetryProvider` is mounted.
  *
  * The same window `useDataSeries` reads, so the two never disagree about what
- * is in it.
+ * is in it. `endUt` ends the window at a fixed game time instead of at the
+ * view time, for a figure cut to one stretch of a flight.
  */
 export function useSeriesReadings(
   handle: TopicFieldHandle,
   windowSec: number,
+  endUt?: number,
 ): ReadingSeriesRange {
-  const range = useDataSeries(seriesKeyOf(handle), windowSec);
+  const range = useSeriesWindow(seriesKeyOf(handle), windowSec, endUt);
   return useMemo(() => readingSeriesOf(range), [range]);
 }
 
@@ -200,6 +203,7 @@ function plottedBand(
 export function plotColumnsOf(series: ReadingSeriesRange): SeriesRange<number> {
   const spans: SeriesStatusSpan[] = [];
   const reckoned: SeriesReckonedSpan[] = [];
+  let spread: { lo: number[]; hi: number[] } | undefined;
   const numeric: SeriesRange<number> & {
     breaks: number[];
     bridges: NonNullable<SeriesRange["bridges"]>;
@@ -244,6 +248,11 @@ export function plotColumnsOf(series: ReadingSeriesRange): SeriesRange<number> {
     }
     numeric.t.push(series.t[i]);
     numeric.v.push(n);
+    if (series.spread) {
+      spread ??= { lo: [], hi: [] };
+      spread.lo.push(series.spread.lo[i]);
+      spread.hi.push(series.spread.hi[i]);
+    }
     const late =
       model === undefined && reading.state === "held"
         ? lateGrade(reading.grade)
@@ -257,5 +266,6 @@ export function plotColumnsOf(series: ReadingSeriesRange): SeriesRange<number> {
       plottedBand(model?.band),
     );
   }
+  if (spread) numeric.spread = spread;
   return numeric;
 }

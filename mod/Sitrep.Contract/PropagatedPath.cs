@@ -264,6 +264,13 @@ namespace Sitrep.Contract
         [SitrepUnit(Units.Count)]
         public int MaxPoints { get; set; }
 
+        /// <summary>
+        /// The engines' force over the path, one window after another, each held
+        /// constant from its own start. Null, or empty, is a coast. The path ends where
+        /// <see cref="ToUt"/> says, which for a burn is where its last window ends.
+        /// </summary>
+        public List<ThrustWindow>? Burn { get; set; }
+
         /// <summary>Position along the frame's X axis, metres from the body.</summary>
         [SitrepUnit(Units.Metres)]
         public double X { get; set; }
@@ -303,5 +310,43 @@ namespace Sitrep.Contract
     {
         /// <summary>The paths, one for each seed, in the order asked.</summary>
         public List<PropagatedPath> Paths { get; set; } = new();
+    }
+
+    /// <summary>
+    /// One window of a burn in a <see cref="StateSeed"/>: from its start, the engines'
+    /// force on the craft, held constant, in the same non-rotating Z-up frame as the
+    /// seed's state, with the craft's mass at the window's start and the mass it loses
+    /// each second.
+    /// </summary>
+    /// <category>Command arguments</category>
+    [SitrepContract]
+#if SITREP_CODEGEN
+    [TsInterface]
+#endif
+    public class ThrustWindow
+    {
+        /// <summary>The instant the window starts.</summary>
+        [SitrepUnit(Units.UniversalTime)]
+        public double Ut { get; set; }
+
+        /// <summary>The force along the frame's X axis.</summary>
+        [SitrepUnit(Units.Kilonewtons)]
+        public double ForceX { get; set; }
+
+        /// <summary>The force along the frame's Y axis.</summary>
+        [SitrepUnit(Units.Kilonewtons)]
+        public double ForceY { get; set; }
+
+        /// <summary>The force along the frame's Z (up) axis.</summary>
+        [SitrepUnit(Units.Kilonewtons)]
+        public double ForceZ { get; set; }
+
+        /// <summary>The craft's mass at the window's start.</summary>
+        [SitrepUnit(Units.Tonnes)]
+        public double Mass { get; set; }
+
+        /// <summary>The mass the craft loses each second through the window.</summary>
+        [SitrepUnit(Units.KilogramsPerSecond)]
+        public double MassFlow { get; set; }
     }
 }

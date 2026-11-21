@@ -74,7 +74,7 @@ describe("RotorTachometer: a rotor list that has stopped arriving", () => {
     const gauge = await screen.findByRole("meter", { name: /EM-32S/ });
     await waitFor(() => expect(gauge).toHaveAttribute("data-held"));
     expect(gauge).toHaveAccessibleName(
-      /^EM-32S Standard Rotor: 130 rpm, cap 200 rpm, \S/,
+      /^EM-32S Standard Rotor: 130\srpm, cap 200\srpm, \S/,
     );
     expect(visibleText(container)).toContain("130");
     expect(visibleText(container)).toContain("200");

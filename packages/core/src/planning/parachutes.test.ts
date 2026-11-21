@@ -1,12 +1,42 @@
 // @vitest-environment node
-import { type PlanStep, predict } from "@ksp-gonogo/prediction";
+import { type Pilot, type PlanStep, predict } from "@ksp-gonogo/prediction";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { predictionInput } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
+import { summariseLanding } from "./planningLanding";
 
 const steps: PlanStep[] = [
-  { id: "up", kind: "launch", inputs: { heading: 90, clearAltitude: 10_000 } },
+  {
+    id: "up",
+    kind: "launch",
+    inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+  },
 ];
+
+/** Lights the first stage, burns for 25 s and arms every parachute from `at`, as a script's `CHUTES ON` does. */
+const armsParachutesAt = (at: number): Pilot => ({
+  id: "arms-parachutes",
+  begin() {
+    let staged = false;
+    return {
+      step(s) {
+        const stage = staged ? {} : { stage: 1 };
+        staged = true;
+        return {
+          throttle: s.t < 25 ? 1 : 0,
+          ...stage,
+          ...(s.t >= at ? { parachutes: true } : {}),
+        };
+      },
+      reached: new Map(),
+      covers: new Set(),
+      events: [],
+      finished: false,
+      error: undefined,
+    };
+  },
+});
 
 async function flown(name: "editor-scripted-launch" | "editor-two-stage") {
   const { craft, parts, physics, launch, body } = editorReadings(name);
@@ -37,5 +67,29 @@ describe("a plan flown from the vehicle editor, on the way down", () => {
     expect(chutes).toHaveLength(0);
     expect(run.stages.filter((m) => m.t > run.apex.t)).toHaveLength(0);
     expect(run.outcome.kind).toBe("impact");
+  }, 60_000);
+
+  it("reports the opening of a parachute a pilot armed with no stage firing", async () => {
+    const { craft, parts, physics, launch, body } = editorReadings(
+      "editor-scripted-launch",
+    );
+    const input = predictionInput(craft, parts, physics, launch, body, []);
+    if (typeof input === "string") throw new Error(input);
+    const prediction = await predict(input, {
+      batches: 0,
+      pilot: armsParachutesAt(30),
+    });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    expect(run.stages.filter((m) => m.t > 1)).toHaveLength(0);
+    if (run.outcome.kind !== "impact") throw new Error(run.outcome.kind);
+    expect(run.outcome.speed).toBeGreaterThan(10);
+    expect(run.outcome.speed).toBeLessThan(20);
+
+    const chutes = summariseLanding(run, [], 1).chutes;
+    expect(chutes?.count).toBe(1);
+    expect(chutes?.semiDeployed?.t).toBeGreaterThanOrEqual(29);
+    expect(chutes?.deployed?.t).toBeGreaterThan(chutes?.semiDeployed?.t ?? 0);
+    expect(chutes?.deployed?.altitude).toBeLessThan(1_500);
   }, 60_000);
 });

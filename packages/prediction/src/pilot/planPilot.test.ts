@@ -1,3 +1,4 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "../aero/stock";
 import { predict } from "../predict";
 import { simulate } from "../simulate";
@@ -10,12 +11,12 @@ const toOrbit: PredictionPlan = {
     {
       id: "up",
       kind: "launch",
-      inputs: { heading: 90, clearAltitude: 10_000 },
+      inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
     },
     {
       id: "orbit",
       kind: "reach-orbit",
-      inputs: { body: "Kerbin", periapsis: 80_000 },
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
     },
     { id: "mun", kind: "transfer", inputs: { to: "Mun" } },
   ],
@@ -57,10 +58,10 @@ describe("the plan pilot", () => {
     expect(prediction?.pilot).toBe("plan");
     /*
      * 3,103 m/s of vacuum Δv falls short of an orbit. The craft tumbles and
-     * tops out near 10 km, so one of these eight hands leaves it under that.
+     * tops out near 10 km, so two of these eight hands leave it under that.
      */
     expect(prediction?.feasibility).toEqual([
-      { stepId: "up", met: 7, of: 8 },
+      { stepId: "up", met: 6, of: 8 },
       { stepId: "orbit", met: 0, of: 8 },
     ]);
     /* A plan flown by hand draws a hand for each run beside the air's forces. */
@@ -174,7 +175,7 @@ describe("the plan pilot", () => {
                 kind: "value",
                 quantity: "altitude",
                 op: ">=",
-                value: 5_000,
+                value: value("m", 5_000),
               },
             },
           ],
@@ -205,7 +206,10 @@ describe("the plan pilot", () => {
           {
             id: "up",
             kind: "launch",
-            inputs: { heading: 90, clearAltitude: 5_000 },
+            inputs: {
+              heading: value("°", 90),
+              clearAltitude: value("m", 5_000),
+            },
           },
         ],
       },

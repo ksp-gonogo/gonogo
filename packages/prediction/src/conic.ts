@@ -77,6 +77,23 @@ function turned(s: State, angle: number): State {
   return { pos: spin(s.pos), vel: spin(s.vel) };
 }
 
+/** An orbit as the game lists it, angles in degrees, as the elements a conic is worked from about a body of `mu`. */
+function elementsOf(
+  orbit: NonNullable<SystemBody["orbit"]>,
+  mu: number,
+): OrbitElements {
+  return {
+    sma: orbit.sma,
+    ecc: orbit.ecc,
+    inc: orbit.inc * DEG,
+    lan: orbit.lan * DEG,
+    argPe: orbit.argPe * DEG,
+    meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch,
+    epoch: orbit.epoch,
+    mu,
+  };
+}
+
 /**
  * The bodies a run can fly among, on the run's own axes: centred on the launch
  * body, +Z along its pole, and +X through its prime meridian at the moment the
@@ -102,16 +119,7 @@ export class SolarSystem {
       if (!b.orbit || !b.parent) continue;
       const parent = this.byName.get(b.parent);
       if (!parent) continue;
-      this.orbits.set(b.name, {
-        sma: b.orbit.sma,
-        ecc: b.orbit.ecc,
-        inc: b.orbit.inc * DEG,
-        lan: b.orbit.lan * DEG,
-        argPe: b.orbit.argPe * DEG,
-        meanAnomalyAtEpoch: b.orbit.meanAnomalyAtEpoch,
-        epoch: b.orbit.epoch,
-        mu: parent.mu,
-      });
+      this.orbits.set(b.name, elementsOf(b.orbit, parent.mu));
     }
   }
 
@@ -152,16 +160,18 @@ export class SolarSystem {
   /** The body's position and velocity about its parent at run time `t`, on the run's axes. */
   stateAbout(name: string, t: number): State | undefined {
     const orbit = this.orbits.get(name);
-    if (!orbit) return undefined;
-    const s = stateOn(orbit, this.ut + t);
-    const c = Math.cos(-this.frameAngle);
-    const sn = Math.sin(-this.frameAngle);
-    const spin = (v: Vec3): Vec3 => [
-      v[0] * c - v[1] * sn,
-      v[0] * sn + v[1] * c,
-      v[2],
-    ];
-    return { pos: spin(s.pos), vel: spin(s.vel) };
+    return orbit ? this.fromGame(stateOn(orbit, this.ut + t)) : undefined;
+  }
+
+  /** A craft's position and velocity about the body `about` at run time `t`, on the run's axes, from its orbit as the game lists a body's. */
+  craftAbout(
+    orbit: NonNullable<SystemBody["orbit"]>,
+    about: string,
+    t: number,
+  ): State | undefined {
+    const body = this.byName.get(about);
+    if (!body) return undefined;
+    return this.fromGame(stateOn(elementsOf(orbit, body.mu), this.ut + t));
   }
 
   /** A state on the run's axes as it reads on the game's own non-rotating axes, which differ by a turn about +Z. */

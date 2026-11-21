@@ -80,6 +80,18 @@ function useGamePaths(): void {
             ...(ask.centreBodyIndex !== undefined
               ? { centreBodyIndex: ask.centreBodyIndex }
               : {}),
+            ...(ask.burn
+              ? {
+                  burn: ask.burn.map((w) => ({
+                    ut: value("ut", w.ut),
+                    forceX: value("kN", w.force[0]),
+                    forceY: value("kN", w.force[1]),
+                    forceZ: value("kN", w.force[2]),
+                    mass: value("t", w.mass),
+                    massFlow: value("kg/s", w.massFlow),
+                  })),
+                }
+              : {}),
           })),
           maxPoints: value(
             "count",

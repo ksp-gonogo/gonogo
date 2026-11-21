@@ -1,3 +1,4 @@
+import type { ManeuverPlan } from "@ksp-gonogo/core";
 import { useTelemetry } from "@ksp-gonogo/core";
 import { type ParsedManeuverNode, useTimelineEpoch } from "@ksp-gonogo/data";
 import { useCommand } from "@ksp-gonogo/sitrep-client";
@@ -34,11 +35,20 @@ const REMOVE_NODE = "vessel.maneuver.remove";
 const UNADDRESSABLE =
   "This node arrived without an id, so there is nothing to address the command to.";
 
+/** What a caller of {@link useNodeCommands} hears about, and whether its tracker removes flown nodes. */
+export interface NodeCommandOptions {
+  /** Runs with each burn of the plan the game took as a node, and the id the node was given. */
+  onAdded?: (burn: ManeuverPlan, nodeId: string) => void;
+  /** Whether nodes whose burn has been flown are removed. Only one mounted set of node commands should remove them. */
+  removesFlownNodes?: boolean;
+}
+
 /** The node commands, the burn-completion tracker that auto-removes flown nodes, and the error line both report into. */
 export function useNodeCommands(
   nodes: readonly ParsedManeuverNode[],
   plan: PlanResult | null,
   burnContext: BurnContext,
+  { onAdded, removesFlownNodes = true }: NodeCommandOptions = {},
 ) {
   const [committing, setCommitting] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -122,7 +132,7 @@ export function useNodeCommands(
   // Must stay referentially stable: the tracker's hold timers depend on it and would reset every sample.
   const removeNode = useCallback(
     (nodeId: string) => {
-      if (removalSentRef.current.has(nodeId)) return;
+      if (!removesFlownNodes || removalSentRef.current.has(nodeId)) return;
       removalSentRef.current.add(nodeId);
       removeNodeCmd
         .dangerouslySendWithoutInput(
@@ -133,7 +143,7 @@ export function useNodeCommands(
           removalSentRef.current.delete(nodeId);
         });
     },
-    [removeNodeCmd.dangerouslySendWithoutInput],
+    [removeNodeCmd.dangerouslySendWithoutInput, removesFlownNodes],
   );
   const { completedNodes, watches } = useBurnCompletionTracker(
     nodes,
@@ -166,6 +176,10 @@ export function useNodeCommands(
                 if (index > 0) return;
                 setCommitting(true);
                 setError(null);
+              },
+              onConfirmed: (reply) => {
+                const nodeId = reply?.payload;
+                if (typeof nodeId === "string" && nodeId) onAdded?.(b, nodeId);
               },
               onRejected: (err) => {
                 // Only here are both counts known: what KSP confirmed and what the plan asked for.

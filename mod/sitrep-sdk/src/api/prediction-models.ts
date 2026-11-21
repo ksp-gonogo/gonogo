@@ -14,6 +14,8 @@ import type { TopicId, TopicPayload } from "../topics";
  *   datum of the body named `body`
  * - `"steering"`: the rate times how hard the craft is being turned, the sum of
  *   its steering commands about its three axes, each from 0 to 1
+ * - `"plan-step"`: while the Flight Plan's step the craft is flying is of one
+ *   named kind, such as a scanner that draws charge only through a scan step
  *
  * Useful for saying when a part draws or makes a resource. Used by
  * {@link PredictionResourceRate}.
@@ -46,6 +48,12 @@ export type PredictionWhen =
   | {
       /** Runs as hard as the craft is being turned. */
       kind: "steering";
+    }
+  | {
+      /** Runs while the plan's current step is of one kind. */
+      kind: "plan-step";
+      /** The id of the {@link PlanStepKind}. The current step is the first of the plan not yet reached. */
+      stepKind: string;
     };
 
 /**
@@ -150,6 +158,8 @@ export interface PredictionEngineRule {
  * - `"no-staging"`: the next stage does not fire
  * - `"no-relight"`: no engine lights
  * - `"no-transmit"`: antennas send nothing
+ * - `"no-scan"`: scanners take no data, and a step that waits for coverage
+ *   gains none
  *
  * Useful for saying what running out of a resource costs the craft. Used by
  * {@link PredictionCondition}.
@@ -162,7 +172,8 @@ export type PredictionEffect =
   | "no-sas"
   | "no-staging"
   | "no-relight"
-  | "no-transmit";
+  | "no-transmit"
+  | "no-scan";
 
 /**
  * A state of the craft in a predicted flight that takes something away from
@@ -198,6 +209,84 @@ export interface PredictionCondition {
   restoredMark?: string;
   /** Parts, by their ids in `editor.parts`, that keep the craft under control while the condition holds. */
   controlKeptBy?: readonly string[];
+  /** A consequence that follows once the condition has held for a time. Absent has none. */
+  followedBy?: PredictionConsequence;
+}
+
+/**
+ * What follows a {@link PredictionCondition} that keeps holding: once it has
+ * held for `afterSeconds`, the flight shows `mark` on the Timeline. Useful for
+ * predicting a consequence that takes time to arrive, such as a crew member
+ * dying some time after their supply of oxygen runs out. A flight that ends
+ * before it shows the mark where the resource's rate over the last of the
+ * flight would bring it on, with ", projected" after it. Used by
+ * {@link PredictionCondition}.
+ *
+ * @category Prediction
+ */
+export interface PredictionConsequence {
+  /** Seconds the condition has held for when the consequence arrives. */
+  afterSeconds: number;
+  /** The Timeline's mark where it arrives, such as "Crew lost, no Oxygen". */
+  mark: string;
+}
+
+/**
+ * A condition of the craft's surroundings a {@link PredictionProcess} runs
+ * only while it holds, or only while it does not with `invert`:
+ *
+ * - `"landed"`: the craft stands on the ground
+ * - `"zero-g"`: the craft is off the ground and outside the air of the body it is about
+ * - `"breathable"`: the craft is in air a crew can breathe, which is the air of a body that holds oxygen, where it presses on the craft with more than 25 kPa
+ * - `"temperature-difference"`: not a condition but a multiplier. The recipe runs at a share of its rate equal to how many kelvin the temperature of the craft's surroundings is outside the band of `range` kelvin either side of `survival`, and not at all while the surroundings' temperature is not known. `invert` does not apply
+ *
+ * Useful for predicting a recipe that depends on where the craft is, such as a
+ * crew's breathing, which draws oxygen only where the air is not breathable,
+ * or a habitat's climate control, which draws more the further the
+ * surroundings are from a temperature a crew survives.
+ * Used by {@link PredictionProcess}.
+ *
+ * @category Prediction
+ */
+export interface PredictionFactor {
+  /** The condition, or the multiplier for `"temperature-difference"`. */
+  kind: "landed" | "zero-g" | "breathable" | "temperature-difference";
+  /** True runs the recipe while the condition does not hold. */
+  invert?: boolean;
+  /** For `"temperature-difference"`: the temperature in kelvin a crew survives at, from which the difference is measured. */
+  survival?: number;
+  /** For `"temperature-difference"`: the kelvin either side of `survival` that count as no difference. */
+  range?: number;
+}
+
+/**
+ * A recipe a part of the craft runs in a predicted flight, such as a life
+ * support scrubber, a crew member's need for food or a fuel cell: each of
+ * `inputs` it draws and each of `outputs` it makes, in units a second, while
+ * it runs at full rate. The recipes of a craft run one after another within
+ * each step, and what one makes is there for the ones after it, whether or
+ * not the craft has room to store it. A recipe that makes something runs at
+ * the share of its rate its inputs allow: with an input the craft holds none
+ * of it does not run, and its outputs stop with it. A recipe that draws
+ * something runs at the share the room for its outputs allows, except for
+ * outputs in `dumps`, which are thrown overboard and never hold it back. A
+ * recipe that only draws, or only makes, is held back by neither. A part that
+ * has left the craft stops. Useful for predicting a craft's life support or
+ * power conversion through a flight. Used by {@link PredictionModel}.
+ *
+ * @category Prediction
+ */
+export interface PredictionProcess {
+  /** The part, by its id in `editor.parts`. */
+  partId: string;
+  /** What it draws at full rate, by resource name, in units a second. */
+  inputs: Readonly<Record<string, number>>;
+  /** What it makes at full rate, by resource name, in units a second. */
+  outputs: Readonly<Record<string, number>>;
+  /** The outputs thrown overboard, which never hold the recipe back. Absent dumps none. */
+  dumps?: readonly string[];
+  /** Conditions it runs under, all of which must hold. Absent runs it everywhere. */
+  factors?: readonly PredictionFactor[];
 }
 
 /**
@@ -232,12 +321,67 @@ export interface PredictionModel {
   replaces?: readonly string[];
   /** What each part draws and makes. */
   resources?: readonly PredictionResourceRate[];
+  /** Recipes parts run, limited by what they are fed. */
+  processes?: readonly PredictionProcess[];
   /** When each engine can light. */
   engines?: readonly PredictionEngineRule[];
   /** States that take something away from the craft. */
   conditions?: readonly PredictionCondition[];
   /** What the model leaves out. */
   gaps?: readonly PredictionGap[];
+  /** What the prediction needs to work out the temperature of the craft's surroundings, for a recipe under a `"temperature-difference"` factor. */
+  environment?: PredictionEnvironment;
+}
+
+/**
+ * The figures that give the temperature of a craft's surroundings along a
+ * predicted flight, as a game's own life support works it out: the star's flux
+ * at a distance, the cosmic background, and for each body its albedo, the height
+ * of its air and the heat it gives off. The surroundings are a black body in
+ * the sum of the star's light, the light the body reflects and the body's heat,
+ * where the star's light and the reflected light stop in the body's shadow.
+ * Landed on the home body the temperature difference is none, and landed on a
+ * body with air the surroundings are that body's surface air. Useful for
+ * predicting a habitat's climate control. Used by {@link PredictionModel}.
+ *
+ * @category Prediction
+ */
+export interface PredictionEnvironment {
+  /** The temperature in kelvin a crew survives at, taken as the surroundings' temperature landed on the home body. */
+  survivalTemperature: number;
+  /** The body where a landed craft has no temperature difference. */
+  homeBody: string;
+  /** The star's flux in W/m² at `starFluxDistance` from its centre. It falls with the square of the distance. */
+  starFlux: number;
+  /** The distance in metres from the star's centre that `starFlux` is given at. */
+  starFluxDistance: number;
+  /** The cosmic background's flux in W/m². */
+  backgroundFlux: number;
+  /** The Stefan-Boltzmann constant in W/m²/K⁴. */
+  stefanBoltzmann: number;
+  /** Each body's figures, by name. A body with none is taken to have no known surroundings. */
+  bodies: Readonly<Record<string, PredictionBodyThermal>>;
+}
+
+/**
+ * One body's figures for the temperature of a craft about it. Used by
+ * {@link PredictionEnvironment}.
+ *
+ * @category Prediction
+ */
+export interface PredictionBodyThermal {
+  /** The share of sunlight the body reflects, 0 to 1. */
+  albedo: number;
+  /** The height of the body's air in metres, 0 for none. */
+  atmosphereDepth: number;
+  /** The heat the body gives off at its surface in W/m², falling with the square of the distance from the centre past the air. */
+  bodyFlux: number;
+  /** The air's temperature at the surface in kelvin, absent for a body with no air. */
+  surfaceTemperature?: number;
+  /** The heights in metres, lowest first, that `airTemperature` is given at. Absent for a body with no air. */
+  airAltitude?: readonly number[];
+  /** The air's temperature in kelvin at each of `airAltitude`, as the game's own temperature curve for the body gives it, with no time of day or latitude in it. A craft inside the air has its surroundings' temperature mixed toward this. */
+  airTemperature?: readonly number[];
 }
 
 /**

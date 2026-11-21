@@ -1,13 +1,19 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { coast as coastOn, SolarSystem } from "./conic";
-import { add, length, sub, type Vec3, ZERO } from "./math";
+import { add, length, scale as scaleV, sub, type Vec3, ZERO } from "./math";
 import { planPilot } from "./pilot/planPilot";
-import { simulate } from "./simulate";
+import { type SimulateOptions, simulate } from "./simulate";
 import { stateOnCoast } from "./suppliedCoast";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { planTransfer } from "./transfer";
-import type { PlanStep, PredictionInput, SuppliedCoast } from "./types";
+import type {
+  BurnSeed,
+  PlanStep,
+  PredictionInput,
+  SuppliedCoast,
+} from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
 const UT = 77_560;
@@ -44,10 +50,14 @@ function inOrbit(steps: readonly PlanStep[]): PredictionInput {
   };
 }
 
-const fly = (input: PredictionInput) =>
+const fly = (
+  input: PredictionInput,
+  burnPaths?: SimulateOptions["burnPaths"],
+) =>
   simulate(input, {
     aero: stockAero,
     pilot: planPilot(input.body, input.system),
+    burnPaths,
   });
 
 describe("a run from a craft already flying", () => {
@@ -84,7 +94,12 @@ describe("a run from a craft already flying", () => {
         {
           id: "node-1",
           kind: "burn",
-          inputs: { at: plan.at, prograde: plan.dv, normal: 0, radial: 0 },
+          inputs: {
+            at: value("s", plan.at),
+            prograde: value("m/s", plan.dv),
+            normal: value("m/s", 0),
+            radial: value("m/s", 0),
+          },
         },
       ]),
     );
@@ -92,11 +107,11 @@ describe("a run from a craft already flying", () => {
     expect(burn?.covered).toBe(true);
     expect(burn?.reachedAt).toBeGreaterThan(plan.at);
     const labels = run.events.map((e) => e.text);
-    expect(labels).toContain("Burn 1");
-    expect(labels).toContain("Burn 1 done");
+    expect(labels).toContain("Fixed Δv burn 1");
+    expect(labels).toContain("Fixed Δv burn 1 done");
     expect(labels).toContain("Enter Mun SOI");
     /* The burn is centred on the node: lit before it and done after it. */
-    const lit = run.events.find((e) => e.text === "Burn 1")?.t ?? 0;
+    const lit = run.events.find((e) => e.text === "Fixed Δv burn 1")?.t ?? 0;
     expect(lit).toBeLessThan(plan.at);
     expect(run.arrival?.body).toBe("Mun");
     /* The craft gained the node's Δv along its path, give or take the spread a finite burn has. */
@@ -115,16 +130,16 @@ describe("a run from a craft already flying", () => {
   it("flies a Flight Plan transfer from the orbit it is already in, past a launch the craft has flown", async () => {
     const run = await fly(
       inOrbit([
-        { id: "up", kind: "launch", inputs: { heading: 90 } },
+        { id: "up", kind: "launch", inputs: { heading: value("°", 90) } },
         {
           id: "orbit",
           kind: "reach-orbit",
-          inputs: { body: "Kerbin", periapsis: 80_000 },
+          inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
         },
         {
           id: "mun",
           kind: "transfer",
-          inputs: { to: "Mun", arrivalPeriapsis: 20_000 },
+          inputs: { to: "Mun", arrivalPeriapsis: value("m", 20_000) },
         },
       ]),
     );
@@ -136,11 +151,15 @@ describe("a run from a craft already flying", () => {
   it("waits a time before the Flight Plan's transfer, and flies it from there", async () => {
     const run = await fly(
       inOrbit([
-        { id: "hold", kind: "wait-time", inputs: { duration: 3_000 } },
+        {
+          id: "hold",
+          kind: "wait-time",
+          inputs: { duration: value("s", 3_000) },
+        },
         {
           id: "mun",
           kind: "transfer",
-          inputs: { to: "Mun", arrivalPeriapsis: 20_000 },
+          inputs: { to: "Mun", arrivalPeriapsis: value("m", 20_000) },
         },
       ]),
     );
@@ -154,7 +173,13 @@ describe("a run from a craft already flying", () => {
 
   it("waits until a game time, counted from the moment the run starts", async () => {
     const run = await fly(
-      inOrbit([{ id: "hold", kind: "wait-ut", inputs: { ut: UT + 1_234 } }]),
+      inOrbit([
+        {
+          id: "hold",
+          kind: "wait-ut",
+          inputs: { ut: value("ut", UT + 1_234) },
+        },
+      ]),
     );
     expect(run.steps.find((s) => s.stepId === "hold")?.reachedAt).toBeCloseTo(
       1_234,
@@ -164,7 +189,11 @@ describe("a run from a craft already flying", () => {
 
   it("waits until the phase angle to the Mun the plan names", async () => {
     const input = inOrbit([
-      { id: "phase", kind: "wait-phase", inputs: { to: "Mun", angle: 110 } },
+      {
+        id: "phase",
+        kind: "wait-phase",
+        inputs: { to: "Mun", angle: value("°", 110) },
+      },
     ]);
     const run = await fly(input);
     const at = run.steps.find((s) => s.stepId === "phase")?.reachedAt;
@@ -188,6 +217,38 @@ describe("a run from a craft already flying", () => {
         180) /
       Math.PI;
     expect(Math.abs(angle - 110)).toBeLessThan(1.5);
+  });
+
+  it("waits until an altitude crossed in the direction the step names", async () => {
+    const speed = Math.sqrt(KERBIN_MU / ORBIT_RADIUS);
+    /* Started at the periapsis of an orbit that climbs past 150 km and comes back down through it. */
+    const through = (direction?: string) => {
+      const base = inOrbit([
+        {
+          id: "cross",
+          kind: "wait-altitude",
+          inputs: direction
+            ? { altitude: value("m", 150_000), direction }
+            : { altitude: value("m", 150_000) },
+        },
+      ]);
+      return fly({
+        ...base,
+        start: {
+          position: [ORBIT_RADIUS, 0, 0],
+          velocity: [0, speed * 1.08, 0],
+          stage: 1,
+        },
+      });
+    };
+    const at = (run: Awaited<ReturnType<typeof through>>) =>
+      run.steps.find((s) => s.stepId === "cross")?.reachedAt;
+    const either = at(await through());
+    const rising = at(await through("rising"));
+    const falling = at(await through("falling"));
+    expect(rising).toBeDefined();
+    expect(rising).toBeCloseTo(either ?? 0, 0);
+    expect(falling).toBeGreaterThan((rising ?? 0) + 60);
   });
 
   it("waits until the ascending node of an inclined orbit, where the craft crosses the equator going north", async () => {
@@ -312,9 +373,18 @@ describe("a run's coasts and the paths a provider supplies for them", () => {
         {
           id: "node-1",
           kind: "burn",
-          inputs: { at: plan.at, prograde: plan.dv, normal: 0, radial: 0 },
+          inputs: {
+            at: value("s", plan.at),
+            prograde: value("m/s", plan.dv),
+            normal: value("m/s", 0),
+            radial: value("m/s", 0),
+          },
         },
-        { id: "long", kind: "wait-time", inputs: { duration: plan.at + 600 } },
+        {
+          id: "long",
+          kind: "wait-time",
+          inputs: { duration: value("s", plan.at + 600) },
+        },
         { id: "after", kind: "wait-node", inputs: { node: 1 } },
       ]),
     );
@@ -332,7 +402,7 @@ describe("a run's coasts and the paths a provider supplies for them", () => {
     const run = await fly(
       inOrbit([{ id: "w", kind: "wait-node", inputs: { node: 2 } }]),
     );
-    expect(run.events.map((e) => e.text)).toContain("No manoeuvre node 2");
+    expect(run.events.map((e) => e.text)).toContain("No maneuver node 2");
   });
 });
 
@@ -358,7 +428,12 @@ describe("a supplied coast into another body's sphere", () => {
         {
           id: "node-1",
           kind: "burn",
-          inputs: { at: plan.at, prograde: plan.dv, normal: 0, radial: 0 },
+          inputs: {
+            at: value("s", plan.at),
+            prograde: value("m/s", plan.dv),
+            normal: value("m/s", 0),
+            radial: value("m/s", 0),
+          },
         },
       ]),
     };
@@ -427,5 +502,156 @@ describe("a supplied coast into another body's sphere", () => {
     expect(
       Math.abs((ridden.arrival?.t ?? 0) - (conic.arrival?.t ?? 0)),
     ).toBeLessThan(5);
+  });
+});
+
+describe("a run's burns in vacuum and the paths a provider flies for them", () => {
+  /* The 100 km orbit with a 300 m/s prograde node ten minutes on. */
+  const withNode = () =>
+    inOrbit([
+      {
+        id: "node-1",
+        kind: "burn",
+        inputs: {
+          at: value("s", 600),
+          prograde: value("m/s", 300),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+        },
+      },
+    ]);
+
+  /* Flies a burn's windows by fourth-order Runge-Kutta under Kerbin's pull, a point every second, as a provider would. */
+  const flown = (seed: BurnSeed): SuppliedCoast["states"] => {
+    const states: { t: number; pos: Vec3; vel: Vec3 }[] = [];
+    let pos = seed.pos;
+    let vel = seed.vel;
+    let t = seed.t;
+    const accel = (p: Vec3, at: number): Vec3 => {
+      const w =
+        [...seed.windows].reverse().find((x) => x.t <= at + 1e-9) ??
+        seed.windows[0];
+      const m = w.mass - w.massFlow * (at - w.t);
+      const r = Math.hypot(...p);
+      return [
+        (-KERBIN_MU * p[0]) / r ** 3 + w.force[0] / m,
+        (-KERBIN_MU * p[1]) / r ** 3 + w.force[1] / m,
+        (-KERBIN_MU * p[2]) / r ** 3 + w.force[2] / m,
+      ];
+    };
+    const step = (h: number) => {
+      const k1v = accel(pos, t);
+      const k1p = vel;
+      const p2 = add(pos, scaleV(k1p, h / 2));
+      const v2 = add(vel, scaleV(k1v, h / 2));
+      const k2v = accel(p2, t + h / 2);
+      const p3 = add(pos, scaleV(v2, h / 2));
+      const v3 = add(vel, scaleV(k2v, h / 2));
+      const k3v = accel(p3, t + h / 2);
+      const p4 = add(pos, scaleV(v3, h));
+      const v4 = add(vel, scaleV(k3v, h));
+      const k4v = accel(p4, t + h);
+      pos = add(
+        pos,
+        scaleV(add(add(k1p, scaleV(v2, 2)), add(scaleV(v3, 2), v4)), h / 6),
+      );
+      vel = add(
+        vel,
+        scaleV(add(add(k1v, scaleV(k2v, 2)), add(scaleV(k3v, 2), k4v)), h / 6),
+      );
+      t += h;
+    };
+    states.push({ t, pos, vel });
+    while (t < seed.until - 1e-9) {
+      for (let k = 0; k < 50 && t < seed.until - 1e-9; k++)
+        step(Math.min(0.02, seed.until - t));
+      states.push({ t, pos, vel });
+    }
+    return states;
+  };
+
+  it("lights a constant-thrust burn at its own time and holds full thrust and its direction to the end", async () => {
+    const run = await fly(
+      inOrbit([
+        {
+          id: "plan-burn",
+          kind: "burn",
+          inputs: {
+            at: value("s", 600),
+            prograde: value("m/s", 300),
+            normal: value("m/s", 0),
+            radial: value("m/s", 0),
+            constant: 1,
+            fixed: 1,
+          },
+        },
+      ]),
+    );
+    const lit = run.events.find((e) => e.text === "Fixed Δv burn 1")?.t ?? 0;
+    expect(lit).toBeGreaterThanOrEqual(600);
+    expect(lit).toBeLessThan(602);
+    const [burn] = run.burns ?? [];
+    const first = burn.windows[0].force;
+    for (const w of burn.windows.slice(0, -1)) {
+      expect(Math.hypot(...w.force)).toBeCloseTo(Math.hypot(...first), 3);
+      const cos =
+        (w.force[0] * first[0] +
+          w.force[1] * first[1] +
+          w.force[2] * first[2]) /
+        (Math.hypot(...w.force) * Math.hypot(...first));
+      expect(cos).toBeGreaterThan(1 - 1e-9);
+    }
+  });
+
+  it("records a burn's start and its windows, a couple of seconds each, with the mass falling", async () => {
+    const run = await fly(withNode());
+    const [burn] = run.burns ?? [];
+    expect(burn).toBeDefined();
+    expect(burn.body).toBe("Kerbin");
+    expect(burn.windows.length).toBeGreaterThan(3);
+    for (const [i, w] of burn.windows.entries()) {
+      expect(Math.hypot(...w.force)).toBeGreaterThan(1);
+      if (i > 0) {
+        expect(w.t - burn.windows[i - 1].t).toBeCloseTo(2, 1);
+        expect(w.mass).toBeLessThan(burn.windows[i - 1].mass);
+      }
+    }
+    expect(burn.until).toBeGreaterThan(burn.windows.at(-1)?.t ?? 0);
+  });
+
+  it("rides a supplied burn path, and one flown from its own windows ends where the run's own burn does", async () => {
+    const plain = await fly(withNode());
+    const [burn] = plain.burns ?? [];
+    const states = flown(burn);
+    const ridden = await fly(withNode(), [
+      { t: burn.t, body: "Kerbin", states, run: 0, index: 0 },
+    ]);
+    const pastBurn = (run: typeof plain) =>
+      run.samples.find((s) => s.t >= burn.until + 1);
+    const a = pastBurn(plain);
+    const b = pastBurn(ridden);
+    expect(a && b).toBeTruthy();
+    expect(
+      Math.abs((b?.orbit.apoapsis ?? 0) - (a?.orbit.apoapsis ?? 0)),
+    ).toBeLessThan(2_000);
+  });
+
+  it("follows the supplied burn path where it differs from the run's own", async () => {
+    const plain = await fly(withNode());
+    const [burn] = plain.burns ?? [];
+    /* The same burn flown with 5 % more force, as a provider with a stronger pull along the burn would differ. */
+    const states = flown({
+      ...burn,
+      windows: burn.windows.map((w) => ({
+        ...w,
+        force: scaleV(w.force, 1.05),
+      })),
+    });
+    const ridden = await fly(withNode(), [
+      { t: burn.t, body: "Kerbin", states, run: 0, index: 0 },
+    ]);
+    const at = (run: typeof plain) =>
+      run.samples.find((s) => s.t >= burn.until + 1)?.orbit.apoapsis ?? 0;
+    expect(at(ridden)).toBeGreaterThan(at(plain) + 10_000);
   });
 });

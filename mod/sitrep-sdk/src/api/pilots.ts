@@ -1,0 +1,655 @@
+import type { TopicId, TopicPayload } from "../topics";
+import type { Value } from "../value";
+import type { PlanStepValue } from "./modes";
+import type { PredictionEffect } from "./prediction-models";
+
+/**
+ * A place or velocity in a predicted flight, as `[x, y, z]` in metres or m/s on
+ * axes that do not turn with the body, with z toward its north pole. Used by
+ * {@link PilotState}.
+ *
+ * @category Prediction
+ */
+export type PilotVector = readonly [x: number, y: number, z: number];
+
+/**
+ * What fires an action group inside a Flight Plan step: a time from lift-off,
+ * or a value crossing a threshold. Used by {@link PilotPlanStep}.
+ *
+ * @category Prediction
+ */
+export type PilotTrigger =
+  | {
+      /** Fires at a time from lift-off. */
+      kind: "time";
+      /** The time from lift-off. */
+      at: Value<"s" | "min">;
+    }
+  | {
+      /** Fires when a value crosses a threshold. */
+      kind: "value";
+      /** The value watched, in metres. */
+      quantity: "altitude" | "apoapsis";
+      /** The side of `value` that fires the trigger. */
+      op: ">=" | "<=";
+      /** The threshold, a length above the body's datum. */
+      value: Value<"m" | "km">;
+      /** The body the threshold was set for, by name. */
+      body?: string;
+    };
+
+/**
+ * One step of the Flight Plan as a pilot is handed it: its id, its kind, the
+ * values its inputs hold and the action groups it fires. Useful for a pilot
+ * reading the plan it flies. Used by {@link Pilot.begin}.
+ *
+ * @category Prediction
+ */
+export interface PilotPlanStep {
+  /** The step's id, unique within the plan. */
+  id: string;
+  /** The id of the step's kind. */
+  kind: string;
+  /** The values the step's inputs hold, by input id. */
+  inputs: Readonly<Record<string, PlanStepValue>>;
+  /** The action groups the step fires, each with what fires it. */
+  intents?: ReadonlyArray<{
+    group: number;
+    label: string;
+    trigger: PilotTrigger;
+  }>;
+}
+
+/**
+ * Something a pilot did during a predicted run, at the time it did it. The
+ * Timeline shows each as a mark. Used by {@link PilotRun.events}.
+ *
+ * @category Prediction
+ */
+export interface PilotEvent {
+  /** Seconds since the run began. */
+  t: number;
+  /** What sort of thing the pilot did. */
+  kind:
+    | "stage"
+    | "throttle"
+    | "steer"
+    | "action"
+    | "note"
+    | "error"
+    /** The craft entered or left a body's sphere of influence, or passed the periapsis it arrives at. */
+    | "encounter"
+    /** A model's condition began or ended, or is projected to begin past the end of the flight. */
+    | "condition"
+    /** An engine did not light. */
+    | "ignition";
+  /** The words the Timeline shows for the mark. */
+  text: string;
+  /** For a `"condition"` event: the id of the model condition it is about. */
+  condition?: string;
+  /** For a `"condition"` event: true when it is the consequence that follows a condition, such as the crew lost after a supply runs out. */
+  consequence?: boolean;
+  /** For a `"condition"` event: true when it is projected past the end of the flight rather than flown. */
+  projected?: boolean;
+  /** A height the mark is about, in metres above the datum, for the label to write after the text in the reader's units. */
+  height?: number;
+  /** A reading the mark is about, such as a coverage in `"%"`, for the label to write after the text in the reader's units. */
+  quantity?: { magnitude: number; unit: string };
+  /**
+   * For a pilot flying {@link Pilot.alongside} the plan's own: the controls
+   * `source` holds from this moment until its next event that says, so the
+   * Flight Plan can say which of its own steps those controls are taken from.
+   * Empty when it holds none.
+   */
+  holds?: ReadonlyArray<"throttle" | "attitude">;
+  /** What in the pilot did it, such as the file of a script, named in the Flight Plan's facts. */
+  source?: string;
+  /** True at the moment `source` stops running, such as a script's program ending. */
+  ends?: boolean;
+}
+
+/**
+ * The predicted craft at one step, as a pilot reads it to decide what to do.
+ * Distances are in metres, speeds in m/s, mass in tonnes, thrust in kN,
+ * pressure in kPa and angles in degrees. Useful for a pilot that flies the
+ * craft as a mod's autopilot does. Passed to {@link PilotRun.step}.
+ *
+ * @category Prediction
+ */
+export interface PilotState {
+  /** Seconds since the run began. */
+  t: number;
+  /** The body the craft is about, by name. */
+  body: string;
+  /** The body's gravitational parameter, in m³/s². */
+  bodyMu: number;
+  /** The body's radius, in metres. */
+  bodyRadius: number;
+  /** The depth of the body's air in metres above its datum, or 0 for a body with none. */
+  atmosphereDepth: number;
+  /** Seconds the body takes to turn once, or `undefined` for one that does not turn. */
+  rotationPeriod: number | undefined;
+  /** The craft's place and velocity relative to that body's centre, on axes that do not turn with it, in metres and m/s. */
+  position: PilotVector;
+  /** The craft's velocity relative to that body's centre, on the axes of `position`, in m/s. */
+  velocity: PilotVector;
+  /** The craft's velocity through the air at its place, which turns with the body, on the same axes as `position`. */
+  surfaceVelocity: PilotVector;
+  /** Seconds until the craft reaches its periapsis, or `undefined` on a path that has passed it for good. */
+  timeToPeriapsis: number | undefined;
+  /** What the craft cannot do now, from the conditions the models hold it to. */
+  effects: readonly PredictionEffect[];
+  /** Height above the body's datum, in metres. */
+  altitude: number;
+  /** Height of the apoapsis above the datum, in metres, or infinity on a path that does not close. */
+  /** The apoapsis radius from the body's centre, in metres. */
+  apoapsis: number;
+  /** Height of the periapsis above the datum, in metres. */
+  /** The periapsis radius from the body's centre, in metres. */
+  periapsis: number;
+  /** Seconds until the craft reaches its apoapsis, or `undefined` on a path with none ahead. */
+  timeToApoapsis: number | undefined;
+  /** Speed away from the body's centre, in m/s, negative while descending. */
+  verticalSpeed: number;
+  /** Speed through the air at the craft's place, in m/s. */
+  surfaceSpeed: number;
+  /** Speed relative to the body's centre, in m/s. */
+  orbitalSpeed: number;
+  /** Latitude under the craft, in degrees. */
+  latitude: number;
+  /** Longitude under the craft, in degrees. */
+  longitude: number;
+  /** The craft's mass, in tonnes. */
+  mass: number;
+  /** Thrust of every lit engine with propellant at full throttle, at this air pressure. */
+  availableThrust: number;
+  /** The lit engines' thrust over their propellant flow at this air pressure, in m/s. Absent while no engine can burn. */
+  exhaustVelocity?: number;
+  /** The craft's mass once the lit engines have burned all the propellant they can reach, in tonnes. Absent while no engine can burn. */
+  burnoutMass?: number;
+  /** The next stage to fire is this number minus one, as in the game's staging list. */
+  stage: number;
+  /** Units of each propellant the lit engines can still draw, by resource name. */
+  stageResources: Readonly<Record<string, number>>;
+  /** True while a stage still to fire lights an engine. */
+  enginesAhead: boolean;
+  /** True while a stage still to fire holds a stowed parachute. */
+  parachutesAhead: boolean;
+  /** Air pressure at the craft, in kPa. */
+  pressure: number;
+  /** Dynamic pressure on the craft, in kPa. */
+  dynamicPressure: number;
+  /** Where the craft points: compass heading and degrees above the horizon. */
+  heading: number;
+  /** Degrees the nose points above the horizon. */
+  pitch: number;
+  /** True while the craft rolls on its wheels. */
+  onGround?: boolean;
+  /** For a craft on a runway: the speed through the air, in m/s, at which its wings lift its weight at the nose-up pitch the roll allows. */
+  liftOffSpeed?: number;
+  /** Where the craft is in its flight. */
+  status: "prelaunch" | "flying" | "sub-orbital" | "orbiting";
+  /**
+   * The id of the plan step this pilot is flying now, given while the plan is
+   * in a step the pilot covers. Absent through the other steps, which a pilot
+   * that flies {@link Pilot.alongside} is also asked through.
+   */
+  step?: string;
+  /**
+   * The target the plan has picked, where it is from the craft and how fast
+   * it moves against it, on the axes of `position`. Absent before the plan
+   * picks one, and for a target the prediction cannot place.
+   */
+  target?: PilotTarget;
+  /**
+   * The plan's manoeuvre nodes the craft has still to fly, soonest first.
+   * Absent when there are none.
+   */
+  nodes?: readonly PilotNode[];
+}
+
+/**
+ * A manoeuvre node of the plan as a pilot reads it: when it is and the Δv
+ * still to burn there, in m/s. The orbit a node aims for stays as it was
+ * planned, so the Δv shrinks as the craft burns toward it, wherever that burn
+ * is made. Used by {@link PilotState}.
+ *
+ * @category Prediction
+ */
+export interface PilotNode {
+  /** The id of the plan step the node is. */
+  id: string;
+  /** When the node is, in seconds since the run began. */
+  at: number;
+  /** The Δv still to burn, on the run's axes: the planned orbit's velocity at the node less the craft's own orbit's velocity there. */
+  burnVector: PilotVector;
+  /** That Δv along the craft's own orbit at the node: prograde, normal and radial out. */
+  prograde: number;
+  /** The part of that Δv along the orbit's normal, in metres per second. */
+  normal: number;
+  /** The part of that Δv along the orbit's radial direction, in metres per second. */
+  radial: number;
+}
+
+/**
+ * The plan's picked target as a pilot reads it, relative to the craft:
+ * distances in metres, speeds in m/s. Used by {@link PilotState}.
+ *
+ * @category Prediction
+ */
+export interface PilotTarget {
+  /** The target's name. */
+  name: string;
+  /** "body" for a planet or moon, "vessel" for another craft. */
+  kind: "body" | "vessel";
+  /** Where the target is from the craft. */
+  position: PilotVector;
+  /** The target's velocity less the craft's. */
+  velocity: PilotVector;
+  /** How far the target is from the craft. */
+  distance: number;
+  /** The target's own orbit about the body it is about. Absent for the star and for an orbit that does not close. */
+  orbit?: PilotTargetOrbit;
+}
+
+/**
+ * The orbit of a picked target about its own body, in the game's terms:
+ * metres, degrees and seconds, apoapsis and periapsis as heights above that
+ * body's surface. Used by {@link PilotTarget}.
+ *
+ * @category Prediction
+ */
+export interface PilotTargetOrbit {
+  /** The body the target is about, by name. */
+  body: string;
+  /** The semi-major axis, in metres. */
+  sma: number;
+  /** The eccentricity. */
+  ecc: number;
+  /** The inclination, in degrees. */
+  inc: number;
+  /** The longitude of the ascending node, in degrees. */
+  lan: number;
+  /** The argument of periapsis, in degrees. */
+  argPe: number;
+  /** The apoapsis, as a height above the body's surface in metres. */
+  apoapsis: number;
+  /** The periapsis, as a height above the body's surface in metres. */
+  periapsis: number;
+  /** Seconds for one turn of the orbit. */
+  period: number;
+}
+
+/**
+ * Where a pilot wants the craft pointed. Used by {@link PilotCommand}.
+ *
+ * @category Prediction
+ */
+export type PilotAttitude =
+  | {
+      /** Points at a compass heading and a pitch. */
+      kind: "heading";
+      /** Compass heading, in degrees. */
+      heading: number;
+      /** Degrees above the horizon. */
+      pitch: number;
+    }
+  | {
+      /** Points along the direction of travel. */
+      kind: "prograde";
+      /** Whether travel is measured against the surface or the orbit. */
+      frame: "surface" | "orbit";
+    }
+  | {
+      /** Points against the direction of travel. */
+      kind: "retrograde";
+      /** Whether travel is measured against the surface or the orbit. */
+      frame: "surface" | "orbit";
+    }
+  | {
+      /** A direction fixed against the stars, as a manoeuvre node's burn is held. */
+      kind: "direction";
+      /** The direction, on the run's axes. */
+      direction: PilotVector;
+    };
+
+/**
+ * What a pilot asks of the craft for the coming step. Returned by
+ * {@link PilotRun.step}.
+ *
+ * @category Prediction
+ */
+export interface PilotCommand {
+  /** 0 to 1. */
+  throttle: number;
+  /** Absent leaves the craft with no steering input. */
+  attitude?: PilotAttitude;
+  /** How many times to stage now. */
+  stage?: number;
+  /** True arms every parachute on the craft. */
+  parachutes?: boolean;
+  /** Action groups to fire now, by number. */
+  actionGroups?: readonly number[];
+  /** Seconds the craft can fly on this command before the pilot needs asking again. Absent asks every step. */
+  holdFor?: number;
+  /**
+   * The controls a pilot that flies {@link Pilot.alongside} the plan's own
+   * leaves to it for this step, as a script that has not taken the throttle
+   * leaves it to the person at the controls. Absent takes every control.
+   */
+  leaves?: ReadonlyArray<"throttle" | "attitude">;
+  /**
+   * Seconds the prediction may fly ahead on this pilot's answers before it
+   * asks {@link PilotRun.review} whether they stand. Every step in that time
+   * is still asked, and the run answers at once from what it already knows.
+   * Set by a pilot whose decisions are made outside the app, so that it is
+   * asked once for many steps rather than once a step.
+   */
+  ahead?: number;
+}
+
+/**
+ * How many of the steps flown ahead a pilot's answers stood for. Returned by
+ * {@link PilotRun.review}.
+ *
+ * @category Prediction
+ */
+export interface PilotReview {
+  /**
+   * The steps, counted from the first asked after the command that set
+   * {@link PilotCommand.ahead}, whose answers stand. Fewer than were asked
+   * takes the prediction back to the first that does not, and asks it again.
+   */
+  held: number;
+}
+
+/**
+ * One predicted flight under a pilot, from the pad. Made by
+ * {@link Pilot.begin}.
+ *
+ * @category Prediction
+ */
+export interface PilotRun {
+  /** The command for the coming step. A pilot that asks something outside the app for it may answer with a promise. */
+  step(state: PilotState): PilotCommand | Promise<PilotCommand>;
+  /** The steps of the plan this pilot has reached, by step id, with the time of each. */
+  readonly reached: ReadonlyMap<string, number>;
+  /** The ids of the plan's steps this pilot flies. */
+  readonly covers: ReadonlySet<string>;
+  /** What the pilot has done so far in this run, in order. */
+  readonly events: readonly PilotEvent[];
+  /** True once the pilot has nothing more to command. */
+  readonly finished: boolean;
+  /** Why the pilot stopped, when it reached something it cannot fly. */
+  readonly error: string | undefined;
+  /**
+   * Why the prediction cannot say what the craft does after now, when the
+   * pilot can no longer tell: the run ends at the step this is first set, with
+   * it as the run's error, rather than flying on without the pilot.
+   */
+  readonly cannotFollow?: string;
+  /**
+   * Says how many of the steps asked since the last command that set
+   * {@link PilotCommand.ahead} its answers stood for. After a review that
+   * holds fewer than were asked, the run is asked those steps again and gives
+   * the same answers, then answers the next step anew.
+   */
+  review?(): Promise<PilotReview>;
+  /**
+   * A copy of the run as it stands, which the prediction keeps to go back to
+   * after a {@link PilotRun.review}. Absent copies every field. A run whose
+   * state is kept outside the app returns itself.
+   */
+  snapshot?(): PilotRun;
+}
+
+/**
+ * A person's slack at the controls over one flight, as a pilot that flies by
+ * hand applies it. Passed to {@link Pilot.begin}.
+ *
+ * @category Prediction
+ */
+export interface PilotHandSlack {
+  /** Seconds between the lit engines running dry and the press that stages on. */
+  stageDelay: number;
+  /** Seconds between the craft reaching a cutoff and the throttle closing. */
+  throttleDelay: number;
+  /** Degrees the nose is held above the pitch the pilot aims for. */
+  pitchError: number;
+  /** Degrees the nose is held clockwise of the heading the pilot aims for. */
+  headingError: number;
+  /** Metres a second above the planned speed at which the pilot starts to rotate on a runway. */
+  rotationError?: number;
+}
+
+/**
+ * A pilot run's way to the page that started its prediction, for a pilot
+ * whose decisions are made outside the app. What it sends is answered by the
+ * registration's {@link PilotDefinition.relay}. Passed to {@link Pilot.begin}.
+ *
+ * @category Prediction
+ */
+export interface PilotLink {
+  /** Sends `message` to the page and answers with what the relay answered, or rejects with why it could not. */
+  send(message: unknown): Promise<unknown>;
+}
+
+/**
+ * Who flies a predicted craft. Core's own follows the Flight Plan's steps the
+ * way a player flying by hand would. A mod that flies craft is modelled by
+ * registering one with {@link registerPilot}, which then flies the steps it
+ * covers in every run of the prediction. Useful for predicting a flight the
+ * way a mod's autopilot would fly it. Runs inside the prediction, away from
+ * the page.
+ *
+ * @category Prediction
+ */
+export interface Pilot {
+  /** Stable id of the pilot. */
+  id: string;
+  /**
+   * True for a pilot that flies as a person at the controls does. Each drawn
+   * run of a prediction then hands it a different {@link PilotHandSlack}. A
+   * pilot that runs a script leaves this out and flies every run the same.
+   */
+  flownByHand?: boolean;
+  /**
+   * True for a pilot that flies beside the plan's own from the pad, as a
+   * script on the craft's computer runs while a person flies, rather than
+   * only through the steps it covers. It is asked at every step, and flies
+   * each control its command does not {@link PilotCommand.leaves | leave}.
+   */
+  alongside?: boolean;
+  /**
+   * A fresh run. Each run of a prediction gets its own. `hand` is given only
+   * to a pilot that is {@link Pilot.flownByHand}. `flying` is true for a run
+   * that starts from a craft already in flight rather than on the pad.
+   * `settings` is what the registration's `settings` read built from the
+   * Topics it names, or `undefined` when it built none. `link` reaches the
+   * registration's {@link PilotDefinition.relay}, and is given only when it
+   * has one.
+   */
+  begin(
+    plan: readonly PilotPlanStep[],
+    hand?: PilotHandSlack,
+    flying?: boolean,
+    settings?: unknown,
+    link?: PilotLink,
+  ): PilotRun;
+}
+
+/**
+ * The address of a module the prediction worker loads for itself: the name of
+ * the export that holds the provider and, optionally, its URL. The module runs
+ * inside the worker, so it reaches no page state and can import nothing the
+ * page's import map names. Used by {@link PilotDefinition}.
+ *
+ * @category Prediction
+ */
+export interface PilotModule {
+  /**
+   * The URL the prediction worker imports the module from. Left out, it is the
+   * module `uplink-tools bundle` built for this pilot's id from the
+   * `gonogo.pilots` entry of the Uplink's package.json, with every import
+   * inlined.
+   */
+  url?: string;
+  /** The name of the export that holds the provider. */
+  export: string;
+}
+
+/**
+ * Maps each Topic in `Deps` to its newest payload, or `undefined` before it
+ * has said one. Passed to {@link PilotDefinition.settings}.
+ *
+ * @category Prediction
+ */
+export type PilotSettingsTopics<Deps extends readonly TopicId[]> = {
+  [Topic in Deps[number]]: TopicPayload<Topic> | undefined;
+};
+
+/**
+ * A pilot an Uplink adds to the prediction of a flight from the vehicle
+ * editor. It flies the Flight Plan steps of the kinds in `steps`, from the
+ * start of the plan, and core's own pilot flies the rest from the craft in
+ * flight. `module` is loaded by the prediction worker; `settings`, called on
+ * the page with the newest payload of each Topic in `deps` whenever one
+ * changes, builds the plain data the pilot's runs begin with. Useful for
+ * predicting a flight the way a mod's autopilot, set up on this craft, would
+ * fly it. Registered with {@link registerPilot}.
+ *
+ * `settings` must return directly, not through a promise, and with `requires`
+ * is called only once that Domain's `<domain>.available` Topic has said true.
+ *
+ * @category Prediction
+ */
+export interface PilotDefinition<
+  Deps extends readonly TopicId[] = readonly TopicId[],
+> {
+  /** Stable id, unique across every Uplink. */
+  id: string;
+  /** A Domain id: the pilot flies only while that Domain is present. */
+  requires?: string;
+  /** The ids of the Flight Plan step kinds this pilot flies. */
+  steps: readonly string[];
+  /** Where the prediction worker finds the pilot. */
+  module: PilotModule;
+  /** The Topics `settings` reads. */
+  deps: Deps;
+  /** The data each run begins with, or `null` when these Topics give the pilot nothing to fly by. */
+  settings: (topics: PilotSettingsTopics<Deps>) => unknown | null;
+  /**
+   * Answers, on the page, what the pilot's runs send through their
+   * {@link PilotLink}, such as a request to a mod that decides what the pilot
+   * does. A prediction whose pilot has one flies a batch's runs together, so
+   * the answers can overlap.
+   */
+  relay?: (message: unknown) => Promise<unknown>;
+}
+
+const PILOTS_KEY = "__GONOGO_PILOTS__" as const;
+const PILOT_SOURCES_KEY = "__GONOGO_PILOT_SOURCES__" as const;
+
+/*
+ * `uplink-tools bundle` writes the self-contained source of each declared pilot
+ * into this table, keyed by pilot id, ahead of the client's own code. The
+ * source becomes a Blob URL, or a data URL where Blob URLs cannot be made.
+ */
+export function builtPilotUrl(id: string): string {
+  const slot = globalThis as typeof globalThis & {
+    [PILOT_SOURCES_KEY]?: Record<string, string | undefined>;
+  };
+  const source = slot[PILOT_SOURCES_KEY]?.[id];
+  const text =
+    source ??
+    `throw new Error(${JSON.stringify(
+      `Pilot "${id}" gives no module url and has no entry under "gonogo.pilots" in the Uplink's package.json, so no pilot module was built for it`,
+    )});`;
+  if (typeof URL.createObjectURL === "function")
+    return URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+  return `data:text/javascript;charset=utf-8,${encodeURIComponent(text)}`;
+}
+
+type RegisteredPilot = Omit<PilotDefinition, "module"> & {
+  module: Required<PilotModule>;
+};
+
+interface PilotRegistry {
+  entries: Map<string, { def: object; pilot: RegisteredPilot }>;
+  listeners: Set<() => void>;
+}
+
+/* One global slot, so two copies of this package still share one registry. */
+function state(): PilotRegistry {
+  const slot = globalThis as typeof globalThis & {
+    [PILOTS_KEY]?: PilotRegistry;
+  };
+  slot[PILOTS_KEY] ??= { entries: new Map(), listeners: new Set() };
+  return slot[PILOTS_KEY];
+}
+
+function changed(): void {
+  for (const cb of state().listeners) cb();
+}
+
+/**
+ * Adds a pilot to the prediction of a flight from the vehicle editor, so the
+ * predicted flight is flown by what an Uplink's mod would fly. Useful for
+ * predicting a mod's autopilot against the craft as set up. Used by Uplinks
+ * whose mod flies craft, such as an ascent autopilot.
+ *
+ * An id already registered throws, unless the same definition is registering
+ * again, which is ignored.
+ *
+ * @category Prediction
+ */
+export function registerPilot<const Deps extends readonly TopicId[]>(
+  def: PilotDefinition<Deps>,
+): void {
+  const entries = state().entries;
+  const had = entries.get(def.id);
+  if (had?.def === def) return;
+  if (had) throw new Error(`Pilot "${def.id}" is already registered`);
+  entries.set(def.id, {
+    def,
+    pilot: {
+      ...(def.requires ? { requires: def.requires } : {}),
+      id: def.id,
+      steps: def.steps,
+      module: {
+        url: def.module.url ?? builtPilotUrl(def.id),
+        export: def.module.export,
+      },
+      deps: def.deps,
+      settings: (topics) => def.settings(topics),
+      ...(def.relay ? { relay: def.relay } : {}),
+    },
+  });
+  changed();
+}
+
+/**
+ * Removes every registered pilot, so a test starts with none.
+ *
+ * @category Prediction
+ */
+export function clearPilots(): void {
+  state().entries.clear();
+  changed();
+}
+
+/** Every registered pilot, in the order registered. */
+export function getPilots(): readonly (Omit<PilotDefinition, "module"> & {
+  module: Required<PilotModule>;
+})[] {
+  return [...state().entries.values()].map((e) => e.pilot);
+}
+
+/** Calls `cb` whenever a pilot is registered or they are cleared, and returns the function that stops it. */
+export function onPilotsChange(cb: () => void): () => void {
+  const listeners = state().listeners;
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}

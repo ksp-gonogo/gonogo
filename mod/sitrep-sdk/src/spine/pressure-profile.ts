@@ -6,6 +6,8 @@
  * Pressure is in pascals here, which is the unit the atmosphere functions
  * beside it take; the wire carries kPa and the caller converts through the
  * unit registry on the way in.
+ *
+ * @category Orbit and vector maths
  */
 export interface PressureProfile {
   /** Metres above sea level, ascending from 0. */
@@ -30,6 +32,8 @@ export interface PressureProfile {
  * stops where the air stops carrying anything worth stating, which is below
  * the body's formal ceiling, so "past the end of the table" is not the same
  * claim as "vacuum" and must not be dressed as one.
+ *
+ * @category Orbit and vector maths
  */
 export function pressureFromProfile(
   profile: PressureProfile,

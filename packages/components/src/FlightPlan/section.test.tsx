@@ -1,4 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   act,
@@ -23,26 +24,31 @@ const plan: FlightPlan = {
   name: "Mun landing, east",
   reserve: 0.1,
   steps: [
-    { id: "s1", kind: "launch", inputs: { heading: 90 }, intents: [] },
+    {
+      id: "s1",
+      kind: "launch",
+      inputs: { heading: value("°", 90) },
+      intents: [],
+    },
     {
       id: "s2",
       kind: "reach-orbit",
-      inputs: { body: "Kerbin", periapsis: 80_000 },
-      needsDv: 3_400,
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+      needsDv: value("m/s", 3_400),
       intents: [],
     },
     {
       id: "s3",
       kind: "transfer",
       inputs: { to: "Mun" },
-      needsDv: 860,
+      needsDv: value("m/s", 860),
       intents: [],
     },
     {
       id: "s4",
       kind: "land",
       inputs: { on: "Mun" },
-      needsDv: 890,
+      needsDv: value("m/s", 890),
       intents: [],
     },
   ],
@@ -191,7 +197,7 @@ describe("FlightPlanSection in the editor", () => {
     fireEvent.change(within(dialog).getByLabelText("Action"), {
       target: { value: "Jettison fairing" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Kilometres"), {
+    fireEvent.change(within(dialog).getByLabelText("Altitude"), {
       target: { value: "55" },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -201,6 +207,36 @@ describe("FlightPlanSection in the editor", () => {
     fireEvent.click(within(step).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(visibleText()).toContain("Jettison fairing"));
     expect(visibleText()).toContain("≥ 55.0 km");
+    await act(async () => {});
+  });
+
+  it("edits a quantity input in the unit its kind declares and saves it with that unit", async () => {
+    savePlan(plan);
+    applyPlan("editor", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <ModalProvider>
+          <FlightPlanSection />
+        </ModalProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture, 5_030);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Reach orbit" }));
+    const step = await screen.findByRole("dialog", { name: "Reach orbit" });
+    const periapsis = within(step).getByLabelText("Periapsis");
+    expect(periapsis).toHaveValue(80);
+    fireEvent.change(periapsis, { target: { value: "90" } });
+    fireEvent.click(within(step).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(
+        JSON.parse(localStorage.getItem("gonogo.flightPlans") ?? "[]")[0]
+          .steps[1].inputs.periapsis,
+      ).toEqual({ magnitude: 90, unit: "km" }),
+    );
     await act(async () => {});
   });
 
@@ -258,7 +294,7 @@ describe("FlightPlanSection after a launch from the editor", () => {
   const applied = () =>
     JSON.parse(localStorage.getItem("gonogo.flightPlans.applied") ?? "{}");
 
-  it("carries the plan applied in the editor to the vessel on the pad", async () => {
+  it("gives the vessel on the pad the plan applied in the editor, which the editor keeps", async () => {
     savePlan(plan);
     applyPlan("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
@@ -266,7 +302,7 @@ describe("FlightPlanSection after a launch from the editor", () => {
     act(() => emitVessel(fixture, "pad-1", 2));
     await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
     expect(applied()["pad-1"]).toBe(plan.id);
-    expect(applied().editor).toBeUndefined();
+    expect(applied().editor).toBe(plan.id);
   });
 
   it("leaves the editor's plan alone for a vessel already flying", async () => {
@@ -363,6 +399,44 @@ describe("a plan applied in the VAB, after launch", () => {
     await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
   });
 
+  it("stays on the editor's craft after it has flown and been reverted, across a reload, and is given to no later craft", async () => {
+    await applyInTheVab();
+    const flight = setupStreamFixture({ suspendFrames: true });
+    const tile = renderTile(flight);
+    act(() => launched(flight, "pad-1", 2, null));
+    await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
+    tile.unmount();
+
+    /* The page is loaded again in the editor with the craft reverted to it. */
+    resetPlanStoreCache();
+    const vab = setupStreamFixture({ suspendFrames: true });
+    renderTile(vab);
+    act(() => inTheVab(vab));
+    await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
+    expect(visibleText()).toContain("Launch");
+  });
+
+  it("is given again to the craft launched a second time after a revert to the editor", async () => {
+    await applyInTheVab();
+    const first = setupStreamFixture({ suspendFrames: true });
+    const one = renderTile(first);
+    act(() => launched(first, "pad-1", 2, null));
+    await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
+    one.unmount();
+
+    const vab = setupStreamFixture({ suspendFrames: true });
+    const reverted = renderTile(vab);
+    act(() => inTheVab(vab));
+    await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
+    reverted.unmount();
+
+    const second = setupStreamFixture({ suspendFrames: true });
+    renderTile(second);
+    act(() => launched(second, "pad-2", 2, null));
+    await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
+    expect(visibleText()).toContain("Launch");
+  });
+
   it("is not given to a craft that left the pad before the plan was applied", async () => {
     await applyInTheVab();
     const flight = setupStreamFixture({ suspendFrames: true });
@@ -433,7 +507,7 @@ describe("the plan's verdict in the vehicle editor, part-way through a predicted
       expect(reported).toHaveBeenLastCalledWith(
         expect.objectContaining({
           label: "Exp. fail at step 4",
-          detail: "margin -120 m/s on the pad",
+          detail: "margin -120\u00a0m/s on the pad",
         }),
       ),
     );

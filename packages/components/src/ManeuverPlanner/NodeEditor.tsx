@@ -1,7 +1,8 @@
 import type { ParsedManeuverNode } from "@ksp-gonogo/data";
-import { maneuverBasisLabels, type Value, value } from "@ksp-gonogo/sitrep-sdk";
-import { Countdown, UnitInput } from "@ksp-gonogo/ui-kit";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { Countdown } from "@ksp-gonogo/ui-kit";
 import { useState } from "react";
+import { type NodeDraft, NodeFields } from "./NodeFields";
 import type { NodeEditPatch } from "./NodeRow";
 import {
   CompactPrimaryButton,
@@ -30,54 +31,37 @@ export function NodeEditor({
   onSave,
   onCancel,
 }: NodeEditorProps) {
-  const [ut, setUt] = useState(node.UT);
-  const [radial, setRadial] = useState(node.deltaV[0]);
-  const [normal, setNormal] = useState(node.deltaV[1]);
-  const [prograde, setProgade] = useState(node.deltaV[2]);
-  const [slot0, slot1, slot2] = maneuverBasisLabels(node.frame);
-  const timeTo = currentUT && value("ut", ut).minus(currentUT);
+  const [draft, setDraft] = useState<NodeDraft>({
+    time: value("ut", node.UT),
+    radial: value("m/s", node.deltaV[0]),
+    normal: value("m/s", node.deltaV[1]),
+    prograde: value("m/s", node.deltaV[2]),
+  });
+  const timeTo = currentUT && draft.time.minus(currentUT);
   const dirty =
-    ut !== node.UT ||
-    radial !== node.deltaV[0] ||
-    normal !== node.deltaV[1] ||
-    prograde !== node.deltaV[2];
+    !draft.time.equals(node.UT) ||
+    !draft.radial.equals(node.deltaV[0]) ||
+    !draft.normal.equals(node.deltaV[1]) ||
+    !draft.prograde.equals(node.deltaV[2]);
   return (
     <EditGrid>
-      <UnitInput
-        label="UT"
-        unit="ut"
-        value={value("ut", ut)}
-        onChange={(next) => setUt(next.magnitude)}
-      />
-      <EditHint>
-        {timeTo?.isNegative() ? (
-          <>
-            burn was <Countdown value={timeTo.abs()} /> ago
-          </>
-        ) : (
-          <>
-            burn in <Countdown value={timeTo} />
-          </>
-        )}
-      </EditHint>
-      {/* Labelled from the burn's own basis, so an unstated one is not given stock's names. */}
-      <UnitInput
-        label={slot2}
-        unit="m/s"
-        value={value("m/s", prograde)}
-        onChange={(next) => setProgade(next.magnitude)}
-      />
-      <UnitInput
-        label={slot1}
-        unit="m/s"
-        value={value("m/s", normal)}
-        onChange={(next) => setNormal(next.magnitude)}
-      />
-      <UnitInput
-        label={slot0}
-        unit="m/s"
-        value={value("m/s", radial)}
-        onChange={(next) => setRadial(next.magnitude)}
+      <NodeFields
+        draft={draft}
+        onChange={setDraft}
+        frame={node.frame}
+        hint={
+          <EditHint>
+            {timeTo?.isNegative() ? (
+              <>
+                burn was <Countdown value={timeTo.abs()} /> ago
+              </>
+            ) : (
+              <>
+                burn in <Countdown value={timeTo} />
+              </>
+            )}
+          </EditHint>
+        }
       />
       <EditActions>
         <SecondaryButton
@@ -92,7 +76,12 @@ export function NodeEditor({
           type="button"
           onClick={() =>
             // The rejection is drawn by the planner's error line and the delay rail.
-            onSave({ ut, radial, normal, prograde }).catch(() => undefined)
+            onSave({
+              ut: draft.time.magnitude,
+              radial: draft.radial.magnitude,
+              normal: draft.normal.magnitude,
+              prograde: draft.prograde.magnitude,
+            }).catch(() => undefined)
           }
           disabled={saving || landing || !dirty}
           disabledReason={

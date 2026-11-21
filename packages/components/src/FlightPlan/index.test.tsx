@@ -1,5 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
-import { Situation } from "@ksp-gonogo/sitrep-sdk";
+import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import {
@@ -18,12 +18,17 @@ const plan: FlightPlan = {
   name: "Mun landing, east",
   reserve: 0.1,
   steps: [
-    { id: "s1", kind: "launch", inputs: { heading: 90 }, intents: [] },
+    {
+      id: "s1",
+      kind: "launch",
+      inputs: { heading: value("°", 90) },
+      intents: [],
+    },
     {
       id: "s2",
       kind: "reach-orbit",
-      inputs: { body: "Kerbin", periapsis: 80_000 },
-      needsDv: 3_400,
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+      needsDv: value("m/s", 3_400),
       intents: [
         {
           group: 2,
@@ -32,7 +37,7 @@ const plan: FlightPlan = {
             kind: "value",
             quantity: "altitude",
             op: ">=",
-            value: 55_000,
+            value: value("m", 55_000),
           },
         },
       ],
@@ -41,14 +46,14 @@ const plan: FlightPlan = {
       id: "s3",
       kind: "transfer",
       inputs: { to: "Mun" },
-      needsDv: 860,
+      needsDv: value("m/s", 860),
       intents: [],
     },
     {
       id: "s4",
       kind: "land",
       inputs: { on: "Mun" },
-      needsDv: 890,
+      needsDv: value("m/s", 890),
       intents: [],
     },
   ],

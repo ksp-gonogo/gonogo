@@ -1,7 +1,8 @@
 import {
-  elementsFromState,
-  type OrbitElements,
-} from "@ksp-gonogo/sitrep-sdk/maths";
+  planMoonTransfer,
+  type StateLike,
+  velocityAfterBurn,
+} from "./bodyTransfer";
 import {
   periapsisRadius,
   type SolarSystem,
@@ -9,6 +10,12 @@ import {
   stateOn,
   timeToPeriapsis,
 } from "./conic";
+import {
+  conicOf,
+  type Encounter,
+  encounterWith,
+  signedPeriapsis,
+} from "./encounter";
 import {
   add,
   cross,
@@ -21,14 +28,6 @@ import {
 } from "./math";
 
 /** Where a coasting craft enters a body's sphere of influence: when, and its state about that body there. */
-export interface Encounter {
-  t: number;
-  state: State;
-}
-
-const conicOf = (s: State, mu: number, t: number): OrbitElements =>
-  elementsFromState({ position: s.pos, velocity: s.vel }, mu, t);
-
 /**
  * When a craft coasting about `from` from state `s` at run time `t` first
  * enters `target`'s sphere of influence, looking no further than `within`
@@ -45,53 +44,13 @@ export function findEncounter(
   const soi = system.body(target)?.soi;
   const mu = system.body(from)?.mu;
   if (!soi || !mu) return undefined;
-  const orbit = conicOf(s, mu, t);
-  const gap = (at: number) => {
-    const craft = stateOn(orbit, at);
-    const body = system.stateAbout(target, at);
-    if (!body) return undefined;
-    return {
-      distance: length(sub(craft.pos, body.pos)),
-      closing: length(sub(craft.vel, body.vel)),
-    };
-  };
-  let at = t;
-  let before = t;
-  for (let steps = 0; steps < 5_000 && at <= t + within; steps++) {
-    const g = gap(at);
-    if (!g) return undefined;
-    if (g.distance < soi) {
-      /* Narrows the crossing down to a tenth of a second between the last time outside and the first inside. */
-      let lo = before;
-      let hi = at;
-      while (hi - lo > 0.1) {
-        const mid = (lo + hi) / 2;
-        if ((gap(mid)?.distance ?? Number.POSITIVE_INFINITY) < soi) hi = mid;
-        else lo = mid;
-      }
-      const craft = stateOn(orbit, hi);
-      const body = system.stateAbout(target, hi);
-      if (!body) return undefined;
-      return {
-        t: hi,
-        state: { pos: sub(craft.pos, body.pos), vel: sub(craft.vel, body.vel) },
-      };
-    }
-    before = at;
-    /* A step the craft cannot close the gap in, even at twice its present closing speed. */
-    at += Math.max(5, (g.distance - soi) / (2 * g.closing + 100));
-  }
-  return undefined;
-}
-
-/**
- * The periapsis radius of an encounter, negative where the craft passes the
- * body clockwise seen from the pole: zero is a path through the body's
- * centre, and the value moves smoothly from one side to the other.
- */
-export function signedPeriapsis(e: Encounter, mu: number): number {
-  const turn = cross(e.state.pos, e.state.vel)[2];
-  return periapsisRadius(e.state, mu) * (turn >= 0 ? 1 : -1);
+  return encounterWith(
+    { soi, state: (at) => system.stateAbout(target, at) },
+    mu,
+    s,
+    t,
+    within,
+  );
 }
 
 /** A burn along the craft's path that sends it from its orbit to a body that orbits the same parent. */
@@ -102,6 +61,8 @@ export interface TransferPlan {
   apoapsis: number;
   /** The burn's Δv, in m/s, as if it were instant. */
   dv: number;
+  /** The burn's Δv as a vector on the run's axes, in m/s. */
+  burn: Vec3;
   /** The run time of the periapsis at the target the burn leads to. */
   arrivalAt: number;
   /** The height of that periapsis above the target's datum, in metres. */
@@ -109,14 +70,11 @@ export interface TransferPlan {
 }
 
 /**
- * The prograde burn that takes a craft on a near-circular orbit about `from`
- * up to `target`'s orbit, timed so that it passes `target` at
- * `arrivalAltitude` above its datum, anticlockwise seen from the pole as a
- * craft that goes on to orbit it does. The craft's apoapsis is raised to the
- * target's distance, as in a Hohmann transfer, and the departure is moved
- * within one turn of the two around each other until the encounter's
- * periapsis is the one asked for. The burn is reckoned as instant. Answers
- * `undefined` when no departure in that turn meets the target at all.
+ * The burn that sends a craft on an orbit about `from` to `target`, a moon of
+ * `from`, passing it at `arrivalAltitude` above its datum: the one solve the
+ * Maneuver Planner uses, {@link planMoonTransfer}, for this run's craft and
+ * bodies. The burn is reckoned as instant. Answers `undefined` when no
+ * departure meets the target.
  */
 export function planTransfer(
   system: SolarSystem,
@@ -131,104 +89,42 @@ export function planTransfer(
   const mu = system.body(from)?.mu;
   const goal = system.body(target);
   const targetAt = system.stateAbout(target, t);
-  if (!mu || !goal || !targetAt) return undefined;
+  if (!mu || !goal?.soi || !goal.orbit || goal.parent !== from || !targetAt)
+    return undefined;
   const orbit = conicOf(s, mu, t);
-  const apoapsis = length(targetAt.pos);
-  const ownPeriod = 2 * Math.PI * Math.sqrt(Math.abs(orbit.sma) ** 3 / mu);
-  const theirPeriod = 2 * Math.PI * Math.sqrt(apoapsis ** 3 / mu);
-  const synodic = 1 / Math.abs(1 / ownPeriod - 1 / theirPeriod);
-  const transferTime =
-    Math.PI * Math.sqrt(((length(s.pos) + apoapsis) / 2) ** 3 / mu);
-  const wanted = goal.radius + arrivalAltitude;
-
-  const departAt = (at: number) => {
-    const craft = stateOn(orbit, at);
-    const r = length(craft.pos);
-    const speed = Math.sqrt(mu * (2 / r - 2 / (r + apoapsis)));
-    return {
-      craft,
-      burned: { pos: craft.pos, vel: scale(normalize(craft.vel), speed) },
-      dv: speed - length(craft.vel),
-    };
+  if (!(orbit.ecc < 1) || !(orbit.sma > 0)) return undefined;
+  const asState = (state: State): StateLike => ({
+    position: state.pos,
+    velocity: state.vel,
+  });
+  const craft = (at: number) => asState(stateOn(orbit, at));
+  const plan = planMoonTransfer({
+    mu,
+    craft,
+    craftPeriod: 2 * Math.PI * Math.sqrt(orbit.sma ** 3 / mu),
+    nowUt: t,
+    leadSeconds: earliest - t,
+    periapsisAltitude: arrivalAltitude,
+    moon: {
+      mu: goal.mu,
+      radius: goal.radius,
+      soi: goal.soi,
+      period: 2 * Math.PI * Math.sqrt(goal.orbit.sma ** 3 / mu),
+      state: (at) => asState(system.stateAbout(target, at) ?? targetAt),
+    },
+  });
+  if (!plan) return undefined;
+  const at = craft(plan.burnUt);
+  const velocity = velocityAfterBurn(at, plan);
+  const after = conicOf({ pos: at.position, vel: velocity }, mu, plan.burnUt);
+  return {
+    at: plan.burnUt,
+    apoapsis: after.sma * (1 + after.ecc),
+    dv: plan.deltaV,
+    burn: sub(velocity, at.velocity),
+    arrivalAt: plan.arrivalUt,
+    arrivalPeriapsis: plan.periapsisAltitude,
   };
-  const attempt = (at: number) => {
-    const { burned, dv } = departAt(at);
-    const e = findEncounter(
-      system,
-      from,
-      burned,
-      at,
-      target,
-      transferTime * 1.5,
-    );
-    if (!e) return undefined;
-    return {
-      encounter: e,
-      value: signedPeriapsis(e, goal.mu),
-      inPlane: inPlanePeriapsis(e, goal.mu),
-      dv,
-    };
-  };
-  /*
-   * The departure is found on the periapsis the path would have in the
-   * target's plane, and then on its true periapsis where that too passes the
-   * one wanted. From a parking orbit tilted out of that plane the true
-   * periapsis may come nowhere near it on the quick way across, and the plane
-   * is put right by a correction once under way.
-   */
-  const refine = (
-    lo: number,
-    hi: number,
-    of: (a: NonNullable<ReturnType<typeof attempt>>) => number,
-  ): number | undefined => {
-    let loValue = attempt(lo);
-    if (!loValue) return undefined;
-    let low = of(loValue) - wanted;
-    for (let k = 0; k < 40 && hi - lo > 1e-3; k++) {
-      const mid = (lo + hi) / 2;
-      const tried = attempt(mid);
-      if (!tried) return undefined;
-      const v = of(tried) - wanted;
-      if (low * v <= 0) hi = mid;
-      else {
-        lo = mid;
-        loValue = tried;
-        low = v;
-      }
-    }
-    return hi;
-  };
-
-  const STEPS = 240;
-  let last: { at: number; value: number; inPlane: number } | undefined;
-  for (let i = 0; i <= STEPS; i++) {
-    const at = earliest + (synodic * i) / STEPS;
-    const tried = attempt(at);
-    if (!tried) {
-      last = undefined;
-      continue;
-    }
-    if (last && (last.inPlane - wanted) * (tried.inPlane - wanted) <= 0) {
-      const trueStraddles = (last.value - wanted) * (tried.value - wanted) <= 0;
-      const hi = trueStraddles
-        ? refine(last.at, at, (a) => a.value)
-        : refine(last.at, at, (a) => a.inPlane);
-      if (hi === undefined) return undefined;
-      const found = attempt(hi);
-      if (!found) return undefined;
-      const tPe = timeToPeriapsis(found.encounter.state, goal.mu);
-      return {
-        at: hi,
-        apoapsis,
-        dv: found.dv,
-        arrivalAt: found.encounter.t + (tPe ?? 0),
-        arrivalPeriapsis:
-          periapsisRadius(found.encounter.state, goal.mu) - goal.radius,
-      };
-    }
-    last = { at, value: tried.value, inPlane: tried.inPlane };
-  }
-  return undefined;
 }
 
 /**

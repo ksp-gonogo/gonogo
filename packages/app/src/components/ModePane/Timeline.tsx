@@ -1,4 +1,4 @@
-import type { ModeTimeline } from "@ksp-gonogo/sitrep-sdk";
+import type { ModeBand, ModeTimeline } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { useEvents } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
@@ -45,6 +45,7 @@ export function Timeline({
   leading,
   trailing,
   notice,
+  bands,
 }: {
   timeline: ModeTimeline | undefined;
   empty?: string;
@@ -58,6 +59,8 @@ export function Timeline({
   trailing?: ReactNode;
   /** A word on the mode's state, drawn under the track at its right end, where it takes no width from the slider. */
   notice?: ReactNode;
+  /** Stretches shaded along the track, such as the time the craft is out of contact. */
+  bands?: readonly ModeBand[];
 }) {
   if (!timeline) {
     return (
@@ -89,7 +92,7 @@ export function Timeline({
       ) : null}
       <Timeline__Now aria-live="off">{clock(at)}</Timeline__Now>
       <Timeline__Track data-track>
-        <Events timeline={timeline} span={span} notice={notice} />
+        <Events timeline={timeline} span={span} notice={notice} bands={bands} />
       </Timeline__Track>
       <Timeline__End>{clock(end)}</Timeline__End>
       {playback ? (
@@ -141,10 +144,12 @@ function Events({
   timeline,
   span,
   notice,
+  bands,
 }: {
   timeline: ModeTimeline;
   span: number;
   notice?: ReactNode;
+  bands?: readonly ModeBand[];
 }) {
   const { start, end, at, marks } = timeline;
   const id = useId();
@@ -244,6 +249,23 @@ function Events({
   return (
     <>
       <Timeline__Slider>
+        {(bands ?? []).map((band) => {
+          const from = Math.max(band.startUt, start);
+          const to = Math.min(band.endUt, end);
+          if (to <= from) return null;
+          return (
+            <Timeline__Band
+              key={`${band.startUt}:${band.endUt}:${band.label}`}
+              role="img"
+              aria-label={band.label}
+              data-tone={band.tone}
+              style={{
+                left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(from - start) / span})`,
+                width: `calc((100% - ${THUMB_PX}px) * ${(to - from) / span})`,
+              }}
+            />
+          );
+        })}
         <Slider
           aria-label="Timeline"
           min={start}
@@ -383,6 +405,21 @@ const Timeline__Track = styled.div`
 const Timeline__Slider = styled.div`
   position: relative;
   display: flex;
+`;
+
+/* A stretch of the track the mode shades, drawn along the foot of the slider and never pressed. */
+const Timeline__Band = styled.span`
+  position: absolute;
+  bottom: 0;
+  height: 4px;
+  border-radius: var(--radius-regular);
+  pointer-events: none;
+  &[data-tone="no-go"] {
+    background: var(--color-nogo-mark);
+  }
+  &[data-tone="caution"] {
+    background: var(--color-caution-mark);
+  }
 `;
 
 /* The bar is drawn inside a target wide enough to press, and stands across the slider's track. */

@@ -310,34 +310,32 @@ describe("GroundTrackComponent", () => {
     });
   });
 
-  /**
-   * The imaging window comes from the body's radius and atmosphere off the
-   * stream, not a stock table keyed by name. 100 km is inside Kerbin's window
-   * and well below Earth's, so a Kerbin-sized window wearing Earth's name fails.
+  /*
+   * The toolbar carries no imaging verdict: what a craft can image depends on
+   * its scanners, which this widget does not know, so an Uplink with scanners
+   * supplies the badge through `ground-track.badges`.
    */
-  describe("a body the stock table has never heard of", () => {
-    const EARTH = {
-      body: "Earth",
-      bodyRadius: 6_371_000,
-      atmosphere: { depth: 140_000 },
-    };
+  describe("the imaging verdict", () => {
+    const VERDICTS = ["IMAGING", "TOO LOW", "TOO HIGH", "NO DATA"];
 
-    it("calls 100 km too low for an Earth-sized body", async () => {
+    it.each([
+      ["Kerbin at 100 km", { body: "Kerbin", altitude: 100_000 }],
+      ["Kerbin at 20 km", { body: "Kerbin", altitude: 20_000 }],
+      [
+        "an Earth-sized body at 1000 km",
+        {
+          body: "Earth",
+          bodyRadius: 6_371_000,
+          atmosphere: { depth: 140_000 },
+          altitude: 1_000_000,
+        },
+      ],
+    ])("is not drawn in the toolbar for %s", async (_name, vessel) => {
       const { fixture } = renderMap({}, { w: 14, h: 14 });
-      await emitVessel(fixture, { ...EARTH, altitude: 100_000 });
-      expect(await screen.findByText("TOO LOW")).toBeInTheDocument();
-    });
-
-    it("calls the same altitude imaging on Kerbin", async () => {
-      const { fixture } = renderMap({}, { w: 14, h: 14 });
-      await emitVessel(fixture, { body: "Kerbin", altitude: 100_000 });
-      expect(await screen.findByText("IMAGING")).toBeInTheDocument();
-    });
-
-    it("images from an altitude that suits the body it actually reported", async () => {
-      const { fixture } = renderMap({}, { w: 14, h: 14 });
-      await emitVessel(fixture, { ...EARTH, altitude: 1_000_000 });
-      expect(await screen.findByText("IMAGING")).toBeInTheDocument();
+      await emitVessel(fixture, vessel);
+      await screen.findByText(/Kerbin|Earth/);
+      for (const verdict of VERDICTS)
+        expect(screen.queryByText(verdict)).toBeNull();
     });
   });
 

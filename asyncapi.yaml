@@ -3,7 +3,7 @@ info:
   title: Gonogo WebSocket API
   version: 52.5.0
   description: |-
-    The WebSocket API of the Gonogo mod: 106 telemetry channels a client
+    The WebSocket API of the Gonogo mod: 107 telemetry channels a client
     subscribes to and 100 commands it sends, each with its payload and what it
     means, all over one socket.
 
@@ -1075,6 +1075,33 @@ channels:
     messages:
       streamData:
         $ref: "#/components/messages/streamData.comms.delay"
+      event:
+        $ref: "#/components/messages/event"
+  comms.editorLinks:
+    address: comms.editorLinks
+    title: Editor craft links
+    description: |-
+      The `comms.editorLinks` payload: how far the craft open in the vehicle
+      editor would reach each ground station, from its antennas and the comms
+      model in use. Absent while no editor is open or no comms model is in use.
+      Useful for predicting when the craft on the pad can and cannot be reached
+      once it flies.
+
+      Every antenna is taken as extended: a deployable antenna starts retracted in
+      flight, and the figures here are those once it is out.
+
+      Held at the home command, like the craft it describes, so each command
+      centre reads it after its own delay home.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delivery: lossy-latest
+    x-sitrep-delay-role: delayed
+    x-sitrep-sample-kind: discrete
+    x-sitrep-keyframe-interval-ut: 30
+    x-sitrep-held-at-home: true
+    messages:
+      streamData:
+        $ref: "#/components/messages/streamData.comms.editorLinks"
       event:
         $ref: "#/components/messages/event"
   comms.groundStations:
@@ -6451,6 +6478,17 @@ operations:
     messages:
       - $ref: "#/channels/comms.delay/messages/streamData"
       - $ref: "#/channels/comms.delay/messages/event"
+  read:comms.editorLinks:
+    action: receive
+    channel:
+      $ref: "#/channels/comms.editorLinks"
+    title: Read comms.editorLinks
+    description: Delivered only after `subscribe` names `comms.editorLinks` on the session channel, which the mod answers here with an `event` named `subscribed`.
+    tags:
+      - name: comms
+    messages:
+      - $ref: "#/channels/comms.editorLinks/messages/streamData"
+      - $ref: "#/channels/comms.editorLinks/messages/event"
   read:comms.groundStations:
     action: receive
     channel:
@@ -10753,6 +10791,19 @@ components:
                 const: comms.delay
               payload:
                 $ref: "#/components/schemas/CommsDelay"
+    streamData.comms.editorLinks:
+      name: stream-data
+      title: A frame on comms.editorLinks
+      contentType: application/json
+      payload:
+        description: The `stream-data` envelope carrying `comms.editorLinks`.
+        allOf:
+          - $ref: "#/components/schemas/StreamData"
+          - properties:
+              topic:
+                const: comms.editorLinks
+              payload:
+                $ref: "#/components/schemas/CommsEditorLinks"
     streamData.comms.groundStations:
       name: stream-data
       title: A frame on comms.groundStations
@@ -13049,6 +13100,79 @@ components:
             The altitude above sea level the `CareerContractParameter.milestone` is
             reached at, where it has one: the top of the atmosphere for reaching space.
             `null` when the milestone has no altitude, never 0.
+        parameterType:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The game's own class name for this objective (`ReachAltitudeEnvelope`,
+            `EnterOrbit`, `LandOnBody`, `ProgressTrackingParameter` and so on), which
+            says what kind of thing it asks for. Useful for telling a flight objective
+            from one about a crew, a part or a build. `null` when the capture carried
+            none.
+        targetBody:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The body this objective is about, by name, for the types that name one
+            (reaching, entering the sphere of influence of, orbiting, landing on or
+            planting a flag on a body). `null` for an objective that names none.
+        situation:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The vessel situation this objective asks for, by the game's own name for it
+            (`LANDED`, `SPLASHED`, `PRELAUNCH`, `FLYING`, `SUB_ORBITAL`, `ORBITING`,
+            `ESCAPING`, `DOCKED`). `null` when it asks for none.
+        reach:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            What a destination objective asks the vessel to do at
+            `CareerContractParameter.targetBody`, by the flight log's own name for it
+            (`Flyby`, `Orbit`, `Land`, `Escape` and so on). `null` for any other
+            objective.
+        requiredMinAltitude:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The lowest altitude above sea level this objective accepts, from the
+            objective's own limits. `null` when it sets no lower altitude limit, never
+            0.
+        requiredMaxAltitude:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The highest altitude above sea level this objective accepts. `null` when it
+            sets no upper altitude limit.
+        requiredMinSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: |-
+            The lowest speed this objective accepts, the game's speed over the surface
+            or through the orbit as the objective measures it. `null` when it sets no
+            lower speed limit.
+        requiredMaxSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: |-
+            The highest speed this objective accepts. `null` when it sets no upper speed
+            limit.
     CareerContracts:
       type: object
       description: |-
@@ -15981,6 +16105,68 @@ components:
             comms model and it can measure nothing right now: a blackout. A save with no
             comms model reports this alongside `connected:true`, and its channels keep
             arriving with nothing held back; a blackout reports null and they stop.
+    CommsEditorLinkNode:
+      type: object
+      description: |-
+        How far the craft in the editor would reach one node of the network: a
+        ground station, as the comms model in use limits a link between the two by
+        range.
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          x-sitrep-unit: id
+          description: The node's join key, the `CommsGroundStation.id` of the station it is.
+        name:
+          type: string
+          x-sitrep-unit: text
+          description: The node's name as the player reads it in game.
+        reachMeters:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The greatest separation, in metres, at which the craft and the node carry a
+            link. `0` means nothing reaches, for a craft with no antenna say. `null`
+            means the model states no range limit for the pair, and a consumer predicts
+            from line of sight alone.
+    CommsEditorLinks:
+      type: object
+      description: |-
+        The `comms.editorLinks` payload: how far the craft open in the vehicle
+        editor would reach each ground station, from its antennas and the comms
+        model in use. Absent while no editor is open or no comms model is in use.
+        Useful for predicting when the craft on the pad can and cannot be reached
+        once it flies.
+
+        Every antenna is taken as extended: a deployable antenna starts retracted in
+        flight, and the figures here are those once it is out.
+
+        Held at the home command, like the craft it describes, so each command
+        centre reads it after its own delay home.
+      required:
+        - nodes
+      properties:
+        signalSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: |-
+            The speed signals travel at under the game's delay setting, in metres per
+            second: the speed of light scaled by the setting. `null` when signal delay
+            is switched off. One-way delay over a distance is that distance divided by
+            this.
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommsEditorLinkNode"
+          description: |-
+            The craft's reach to every ground station, in a stable order. Empty when the
+            model reads none, never null.
     CommsGroundStation:
       type: object
       description: |-
@@ -18245,6 +18431,8 @@ components:
         - gimbalRange
         - thrustPosition
         - thrustDirection
+        - atmCurve
+        - velCurve
       properties:
         maxThrust:
           type: number
@@ -18304,6 +18492,40 @@ components:
               x-sitrep-unit: "1"
             y: *a5
             z: *a5
+        atmCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorCurveKey"
+          description: |-
+            How an air-breathing engine's fuel flow scales with the air's density, as
+            the game's curve: the keys' `Time` is the density as a fraction of sea-level
+            air at Kerbin. Empty for an engine whose flow does not follow the air.
+        velCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorCurveKey"
+          description: |-
+            How an air-breathing engine's fuel flow scales with the craft's speed, as
+            the game's curve: the keys' `Time` is the Mach number. Empty for an engine
+            whose flow does not follow speed.
+        accelerationSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: "1"
+          description: |-
+            How fast the engine's thrust follows a rising throttle, as the game's
+            `engineAccelerationSpeed` (the fraction of full throttle per second). `null`
+            for an engine that answers the throttle at once.
+        decelerationSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: "1"
+          description: |-
+            How fast the engine's thrust follows a falling throttle, the counterpart of
+            `EditorEngine.accelerationSpeed`. `null` for an engine that answers the
+            throttle at once.
     EditorGroupAction:
       type: object
       description: One part action bound to an `EditorActionGroup`.
@@ -18339,6 +18561,7 @@ components:
         - longitude
         - altitude
         - bodyName
+        - heading
       properties:
         siteName:
           type: string
@@ -18365,6 +18588,12 @@ components:
           anyOf:
             - $ref: "#/components/schemas/EditorAtmosphere"
             - type: "null"
+        heading:
+          type: number
+          x-sitrep-unit: °
+          description: |-
+            The compass heading a craft placed at the site points along, clockwise from
+            north (degrees). For a runway, the direction of take-off.
     EditorLiftingSurface:
       type: object
       description: A part's lifting surface, a wing or a control surface.
@@ -18404,6 +18633,22 @@ components:
           description: |-
             How far a control surface deflects under control (degrees). `null` for a
             fixed surface.
+        ctrlSurfaceArea:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ratio
+          description: |-
+            The share of a control surface's lift that turns with its deflection, 0 to 1
+            (`ctrlSurfaceArea`). `null` for a fixed surface.
+        ignorePitch:
+          type:
+            - boolean
+            - "null"
+          x-sitrep-unit: flag
+          description: |-
+            Whether a control surface ignores pitch commands. `null` for a fixed
+            surface.
     EditorParachute:
       type: object
       description: A part's parachute.
@@ -18479,6 +18724,15 @@ components:
           type: number
           x-sitrep-unit: "1"
           description: The part's `angularDrag`.
+        crashTolerance:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: |-
+            The speed the part can hit the ground at without being destroyed, the game's
+            `Part.crashTolerance`. A part that meets the ground faster than this is
+            lost. `null` when the capture carried none, never 0.
         bodyLiftMultiplier:
           type: number
           x-sitrep-unit: "1"
@@ -18578,6 +18832,11 @@ components:
           description: The part's parachute, or `null` when it has none.
           anyOf:
             - $ref: "#/components/schemas/EditorParachute"
+            - type: "null"
+        wheel:
+          description: The part's wheel, or `null` when it has none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorWheel"
             - type: "null"
         power:
           type: array
@@ -18854,6 +19113,43 @@ components:
               x-sitrep-unit: "1"
             y: *a11
             z: *a11
+    EditorWheel:
+      type: object
+      description: "A part's wheel: where it meets the ground and what it can brake with."
+      required:
+        - radius
+        - centre
+        - deployed
+      properties:
+        radius:
+          type: number
+          x-sitrep-unit: m
+          description: The wheel's radius (metres).
+        centre:
+          type: object
+          description: The wheel's centre, in the part's frame (metres).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a12
+              type: number
+              x-sitrep-unit: m
+            y: *a12
+            z: *a12
+        brakeTorque:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: kN
+          description: The brake torque at full brakes, or `null` for a wheel with no brake (kN·m).
+        deployed:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the wheel is down in the editor. A retractable wheel that is up
+            carries no weight.
     ErrorMsg:
       type: object
       description: |-
@@ -19337,11 +19633,11 @@ components:
             - y
             - z
           properties:
-            x: &a12
+            x: &a13
               type: number
               x-sitrep-unit: m
-            y: *a12
-            z: *a12
+            y: *a13
+            z: *a13
         axis:
           type: object
           description: |-
@@ -19352,11 +19648,11 @@ components:
             - y
             - z
           properties:
-            x: &a13
+            x: &a14
               type: number
               x-sitrep-unit: "1"
-            y: *a13
-            z: *a13
+            y: *a14
+            z: *a14
         rings:
           type: array
           items:
@@ -23317,11 +23613,11 @@ components:
             - y
             - z
           properties:
-            x: &a14
+            x: &a15
               type: number
               x-sitrep-unit: m
-            y: *a14
-            z: *a14
+            y: *a15
+            z: *a15
         center:
           type:
             - object
@@ -23335,11 +23631,11 @@ components:
             - y
             - z
           properties:
-            x: &a15
+            x: &a16
               type: number
               x-sitrep-unit: m
-            y: *a15
-            z: *a15
+            y: *a16
+            z: *a16
     PartModuleState:
       type: object
       description: |-
@@ -27401,6 +27697,16 @@ components:
           type: number
           x-sitrep-unit: count
           description: The most points to return for this path. Zero takes the request's.
+        burn:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/ThrustWindow"
+          description: |-
+            The engines' force over the path, one window after another, each held
+            constant from its own start. Null, or empty, is a coast. The path ends where
+            `StateSeed.toUt` says, which for a burn is where its last window ends.
         x:
           type: number
           x-sitrep-unit: m
@@ -28026,6 +28332,45 @@ components:
             a client can tell which part is hottest where several share
             `ThermalHottestPart.name` (a symmetric craft). `null` when the part has no
             live flight id yet.
+    ThrustWindow:
+      type: object
+      description: |-
+        One window of a burn in a `StateSeed`: from its start, the engines' force on
+        the craft, held constant, in the same non-rotating Z-up frame as the seed's
+        state, with the craft's mass at the window's start and the mass it loses
+        each second.
+      required:
+        - ut
+        - forceX
+        - forceY
+        - forceZ
+        - mass
+        - massFlow
+      properties:
+        ut:
+          type: number
+          x-sitrep-unit: ut
+          description: The instant the window starts.
+        forceX:
+          type: number
+          x-sitrep-unit: kN
+          description: The force along the frame's X axis.
+        forceY:
+          type: number
+          x-sitrep-unit: kN
+          description: The force along the frame's Y axis.
+        forceZ:
+          type: number
+          x-sitrep-unit: kN
+          description: The force along the frame's Z (up) axis.
+        mass:
+          type: number
+          x-sitrep-unit: t
+          description: The craft's mass at the window's start.
+        massFlow:
+          type: number
+          x-sitrep-unit: kg/s
+          description: The mass the craft loses each second through the window.
     TimeCalendar:
       type: object
       description: |-
@@ -29807,11 +30152,11 @@ components:
             - y
             - z
           properties:
-            x: &a16
+            x: &a17
               type: number
               x-sitrep-unit: m
-            y: *a16
-            z: *a16
+            y: *a17
+            z: *a17
         velocity:
           type: object
           description: |-
@@ -29822,11 +30167,11 @@ components:
             - y
             - z
           properties:
-            x: &a17
+            x: &a18
               type: number
               x-sitrep-unit: m/s
-            y: *a17
-            z: *a17
+            y: *a18
+            z: *a18
         frameRotating:
           type: boolean
           x-sitrep-unit: flag
@@ -29900,11 +30245,11 @@ components:
             - y
             - z
           properties:
-            x: &a18
+            x: &a19
               type: number
               x-sitrep-unit: m
-            y: *a18
-            z: *a18
+            y: *a19
+            z: *a19
         up:
           type:
             - object
@@ -29917,11 +30262,11 @@ components:
             - y
             - z
           properties:
-            x: &a19
+            x: &a20
               type: number
               x-sitrep-unit: "1"
-            y: *a19
-            z: *a19
+            y: *a20
+            z: *a20
         forward:
           type:
             - object
@@ -29936,11 +30281,11 @@ components:
             - y
             - z
           properties:
-            x: &a20
+            x: &a21
               type: number
               x-sitrep-unit: "1"
-            y: *a20
-            z: *a20
+            y: *a21
+            z: *a21
         bounds:
           description: The part's bounding box, in the part's own frame. Always present.
           allOf:
@@ -30466,11 +30811,11 @@ components:
             - y
             - z
           properties:
-            x: &a21
+            x: &a22
               type: number
               x-sitrep-unit: m
-            y: *a21
-            z: *a21
+            y: *a22
+            z: *a22
         relativeVelocity:
           type:
             - object
@@ -30484,11 +30829,11 @@ components:
             - y
             - z
           properties:
-            x: &a22
+            x: &a23
               type: number
               x-sitrep-unit: m/s
-            y: *a22
-            z: *a22
+            y: *a23
+            z: *a23
         orbitRelativePosition:
           type:
             - object
@@ -30505,11 +30850,11 @@ components:
             - y
             - z
           properties:
-            x: &a23
+            x: &a24
               type: number
               x-sitrep-unit: m
-            y: *a23
-            z: *a23
+            y: *a24
+            z: *a24
         orbitRelativeVelocity:
           type:
             - object
@@ -30525,11 +30870,11 @@ components:
             - y
             - z
           properties:
-            x: &a24
+            x: &a25
               type: number
               x-sitrep-unit: m/s
-            y: *a24
-            z: *a24
+            y: *a25
+            z: *a25
         orbit:
           description: |-
             The target's orbit. Null when the target has no orbit (it is landed, say, or

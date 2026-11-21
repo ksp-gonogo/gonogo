@@ -5,13 +5,17 @@ import {
   simulate,
   stockAero,
 } from "@ksp-gonogo/prediction";
-import { KspEditorFacility } from "@ksp-gonogo/sitrep-sdk";
+import { KspEditorFacility, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { massDisagreement, predictionInput } from "./editorAdapter";
+import { craftParts, massDisagreement, predictionInput } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
 
 const steps = [
-  { id: "up", kind: "launch", inputs: { heading: 180, clearAltitude: 10_000 } },
+  {
+    id: "up",
+    kind: "launch",
+    inputs: { heading: value("°", 180), clearAltitude: value("m", 10_000) },
+  },
 ];
 
 /** The flight model's own fixture for the same craft, built from the game's files rather than through the editor Topics. */
@@ -106,7 +110,7 @@ describe("the editor Topics as the flight model's input", () => {
     ).toBe("revisions-differ");
   });
 
-  it("predicts nothing for a craft in the Spaceplane Hangar", () => {
+  it("predicts nothing for a craft in the Spaceplane Hangar whose plan does not start with a take-off", () => {
     const { craft, parts, physics, launch, body } = editorReadings();
     expect(
       predictionInput(
@@ -117,7 +121,92 @@ describe("the editor Topics as the flight model's input", () => {
         body,
         steps,
       ),
+    ).toBe("no-take-off");
+  });
+
+  it("predicts nothing for a take-off from a launch site whose runway the model does not know", () => {
+    const { craft, parts, physics, launch, body } = editorReadings();
+    expect(
+      predictionInput(
+        { ...craft, facility: KspEditorFacility.SPH },
+        parts,
+        physics,
+        { ...launch, siteName: "Island Airfield" },
+        body,
+        [{ id: "up", kind: "take-off", inputs: {} }],
+      ),
     ).toBe("runway");
+  });
+
+  it("says a hangar craft with a take-off but no wheels has none to roll on", () => {
+    const { craft, parts, physics, launch, body } = editorReadings();
+    expect(
+      predictionInput(
+        { ...craft, facility: KspEditorFacility.SPH },
+        parts,
+        physics,
+        { ...launch, siteName: "Runway" },
+        body,
+        [{ id: "up", kind: "take-off", inputs: {} }],
+      ),
+    ).toBe("no-wheels");
+  });
+
+  it("reads a part's wheel, and a jet's curves and spool, off the physics Topic", () => {
+    const { parts, physics } = editorReadings();
+    const [first, ...rest] = physics.parts;
+    const curve = [
+      { time: 0, value: 0.2, inTangent: 0, outTangent: 1 },
+      { time: 1, value: 1, inTangent: 1, outTangent: 0 },
+    ] as never;
+    const edited = {
+      ...first,
+      wheel: {
+        radius: 0.3,
+        centre: { x: 0, y: -0.2, z: 0 },
+        brakeTorque: 12,
+        deployed: true,
+      },
+      engines: [
+        {
+          ...(first.engines[0] ??
+            physics.parts.find((p) => p.engines[0])?.engines[0]),
+          atmCurve: curve,
+          velCurve: [],
+          accelerationSpeed: 0.4,
+          decelerationSpeed: null,
+        },
+      ],
+    } as never;
+    const out = craftParts(parts.parts, [edited, ...rest]);
+    if (out === "part-missing") throw new Error(out);
+    expect(out[0].wheel).toEqual({
+      radius: 0.3,
+      centre: [0, -0.2, 0],
+      brakeTorque: 12,
+      deployed: true,
+    });
+    expect(out[0].engine?.atmCurve).toEqual([
+      { x: 0, y: 0.2, in: 0, out: 1 },
+      { x: 1, y: 1, in: 1, out: 0 },
+    ]);
+    expect(out[0].engine?.velCurve).toBeUndefined();
+    expect(out[0].engine?.accelerationSpeed).toBe(0.4);
+    expect(out[0].engine?.decelerationSpeed).toBeUndefined();
+  });
+
+  it("carries a part's crash tolerance, and none for a part the game gave none", () => {
+    const { parts, physics } = editorReadings();
+    const [first, second, ...rest] = physics.parts;
+    const out = craftParts(parts.parts, [
+      { ...first, crashTolerance: 45 },
+      { ...second, crashTolerance: null },
+      ...rest,
+    ] as never);
+    if (out === "part-missing") throw new Error(out);
+    expect(out[0].crashTolerance).toBe(45);
+    expect(out[1].crashTolerance).toBeUndefined();
+    expect("crashTolerance" in out[1]).toBe(false);
   });
 
   it("predicts nothing while a part has no flight-model figures", () => {

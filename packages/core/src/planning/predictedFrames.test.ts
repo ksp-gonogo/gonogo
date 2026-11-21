@@ -9,6 +9,7 @@ import {
   Situation,
   type SystemBodies,
   TrajectoryKind,
+  value,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
@@ -17,11 +18,15 @@ import { editorReadings } from "./editorFixture";
 import { planningFrames } from "./predictedFrames";
 
 const steps: PlanStep[] = [
-  { id: "up", kind: "launch", inputs: { heading: 90, clearAltitude: 10_000 } },
+  {
+    id: "up",
+    kind: "launch",
+    inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+  },
   {
     id: "orbit",
     kind: "reach-orbit",
-    inputs: { body: "Kerbin", periapsis: 80_000 },
+    inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
   },
 ];
 
@@ -82,6 +87,26 @@ describe("a predicted flight as Topic frames", () => {
     expect(fuel(before[before.length - 1])).toBeLessThan(fuel(before[0]) / 2);
     expect(fuel(after[after.length - 1])).toBeCloseTo(0, 3);
   });
+
+  it("leaves the reference body out of vessel.orbit while it is not known, as the contract has no null for it", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof input === "string") throw new Error(input);
+    const prediction = await predict(input, { batches: 0 });
+    if (!prediction) throw new Error("cancelled");
+    const orbits = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      run: prediction.runs[prediction.centre],
+      steps,
+    })
+      .frames.map((f): Frame => JSON.parse(f))
+      .filter((f) => f.topic === "vessel.orbit");
+    expect(orbits.length).toBeGreaterThan(0);
+    expect(orbits.some((f) => "referenceBodyIndex" in f.payload)).toBe(false);
+  }, 60_000);
 
   it("gives each moment's orbit the time its elements were taken at, and says they are a conic", async () => {
     const { craft, parts, physics, launch, body } =
@@ -221,7 +246,7 @@ describe("a predicted transfer as Topic frames", () => {
       {
         id: "mun",
         kind: "transfer",
-        inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
+        inputs: { to: "Mun", arrivalPeriapsis: value("m", 15_000) },
       },
     ];
     const made = predictionInput(craft, parts, physics, launch, body, plan);
@@ -270,12 +295,12 @@ describe("a predicted transfer as Topic frames", () => {
       {
         id: "mun",
         kind: "transfer",
-        inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
+        inputs: { to: "Mun", arrivalPeriapsis: value("m", 15_000) },
       },
       {
         id: "capture",
         kind: "reach-orbit",
-        inputs: { body: "Mun", periapsis: 10_000 },
+        inputs: { body: "Mun", periapsis: value("m", 10_000) },
       },
       { id: "land", kind: "land", inputs: { on: "Mun" } },
     ];

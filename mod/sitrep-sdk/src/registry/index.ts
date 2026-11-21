@@ -22,6 +22,8 @@
  * The planning source's half of `registerPredictionModel`: the read that builds
  * each model into a prediction, for the same reason as the reads above.
  */
+export { getPilots, onPilotsChange } from "../api/pilots";
+export { setPlanningResources } from "../api/planning-resources";
 export {
   getPredictionModels,
   onPredictionModelsChange,
@@ -36,9 +38,9 @@ export {
   getThemes,
   type ReplacementConflict,
 } from "../api/registry";
-
 /**
  * The station screen's half of `registerStationBroker`: the orchestration read
  * that hands each registration a broker, for the same reason as the reads above.
  */
 export { watchStationBrokers } from "../api/station-brokers";
+export { getWaitEnds, onWaitEndsChange } from "../api/wait-ends";

@@ -38,6 +38,7 @@ import type {
   CommsControl,
   CommsDegrade,
   CommsDelay,
+  CommsEditorLinks,
   CommsGroundStations,
   CommsJourney,
   CommsLink,
@@ -169,6 +170,8 @@ export interface GeneratedTopicPayloadMap {
   "comms.degrade": CommsDegrade;
   /** The `comms.delay` payload: the one-way signal delay to the active vessel, gated by the `SIGNAL_DELAY/enabled` setting. */
   "comms.delay": CommsDelay;
+  /** The `comms.editorLinks` payload: how far the craft open in the vehicle editor would reach each ground station, from its antennas and the comms model in use. */
+  "comms.editorLinks": CommsEditorLinks;
   /** The `comms.groundStations` payload: every ground station the game has, as the comms mod in use reads them, with the body each stands on and its latitude and longitude. */
   "comms.groundStations": CommsGroundStations;
   /** Journey reports for this vantage's commands in the current timeline: where each was held, sent on, stopped or run, as reports from those nodes arrive back here. */
@@ -364,6 +367,7 @@ export const GENERATED_TOPIC_IDS = [
   "comms.control",
   "comms.degrade",
   "comms.delay",
+  "comms.editorLinks",
   "comms.groundStations",
   "comms.journey",
   "comms.link",

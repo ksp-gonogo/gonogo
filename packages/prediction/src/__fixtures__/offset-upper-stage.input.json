@@ -999,7 +999,10 @@
       {
         "id": "up",
         "kind": "launch",
-        "inputs": { "heading": 90, "clearAltitude": 10000 }
+        "inputs": {
+          "heading": { "magnitude": 90, "unit": "°" },
+          "clearAltitude": { "magnitude": 10000, "unit": "m" }
+        }
       }
     ]
   }

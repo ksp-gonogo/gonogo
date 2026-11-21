@@ -1,47 +1,4 @@
-import type {
-  AtmosphereTable,
-  CraftPart,
-  PredictedSample,
-  PredictionRun,
-} from "@ksp-gonogo/prediction";
-
-/** kPa in one atmosphere, the unit a parachute's opening pressure is given in. */
-const KPA_PER_ATM = 101.325;
-
-/** What a run's parachutes need from the craft and the body to be placed in it. */
-export interface LandingBasis {
-  /** The parachutes on the craft, by part id. */
-  chutes: readonly {
-    id: string;
-    /** The lowest air pressure the canopy opens in, in atmospheres. */
-    minPressure: number;
-    /** The height above the ground the canopy opens fully at, in metres. */
-    deployAltitude: number;
-  }[];
-  /** The body's air by height, when it has any. */
-  air?: AtmosphereTable;
-}
-
-/** The parachutes and the air a landing is worked out from, off the craft and the body the prediction flew. */
-export function landingBasis(
-  parts: readonly CraftPart[],
-  air: AtmosphereTable | undefined,
-): LandingBasis {
-  return {
-    chutes: parts.flatMap((p) =>
-      p.parachute
-        ? [
-            {
-              id: p.id,
-              minPressure: p.parachute.minPressure,
-              deployAltitude: p.parachute.deployAltitude,
-            },
-          ]
-        : [],
-    ),
-    air,
-  };
-}
+import type { ParachuteMark, PredictionRun } from "@ksp-gonogo/prediction";
 
 /** One moment of a run's descent, in seconds from lift-off and metres above the datum. */
 export interface DescentMoment {
@@ -108,67 +65,37 @@ export interface PlanningLanding {
   ground?: LandingGround;
   /** The centre run's speed on the way down, from its highest point to touchdown, one figure a sample. Empty for a run flown without samples. */
   descent: readonly { altitude: number; speed: number }[];
-  /** Absent when the craft carries no parachute, or the run has no samples to place them in. */
+  /** Absent when the craft carries no parachute. */
   chutes?: ChuteEvents;
-}
-
-function pressureAt(air: AtmosphereTable, altitude: number): number {
-  const xs = air.altitude;
-  if (xs.length === 0) return 0;
-  if (altitude <= xs[0]) return air.pressure[0];
-  const last = xs.length - 1;
-  if (altitude >= xs[last]) return air.pressure[last];
-  let i = 1;
-  while (xs[i] < altitude) i += 1;
-  const f = (altitude - xs[i - 1]) / (xs[i] - xs[i - 1]);
-  return air.pressure[i - 1] + f * (air.pressure[i] - air.pressure[i - 1]);
-}
-
-/*
- * A canopy is armed when the stage that carries it fires, opens partly once
- * the air is thick enough, and opens fully below its deploy height, as the
- * model flies it.
- */
-function chuteEvents(
-  run: PredictionRun,
-  basis: LandingBasis,
-  ground: number,
-): ChuteEvents | undefined {
-  if (basis.chutes.length === 0) return undefined;
-  const events: ChuteEvents = { count: basis.chutes.length };
-  const liftOff = run.stages[0]?.t ?? 0;
-  if (run.samples.length === 0 || !basis.air) return events;
-  const air = basis.air;
-  const at = (m: PredictedSample): DescentMoment => ({
-    t: m.t - liftOff,
-    altitude: m.flight.altitudeAsl,
-    speed: m.flight.surfaceSpeed,
-  });
-  const earlier = (a: DescentMoment | undefined, b: DescentMoment) =>
-    a && a.t <= b.t ? a : b;
-  for (const chute of basis.chutes) {
-    const armedAt = run.stages.find((m) => m.activated.includes(chute.id))?.t;
-    if (armedAt === undefined) continue;
-    const semi = run.samples.find(
-      (s) =>
-        s.t >= armedAt &&
-        pressureAt(air, s.flight.altitudeAsl) / KPA_PER_ATM >=
-          chute.minPressure,
-    );
-    if (!semi) continue;
-    events.semiDeployed = earlier(events.semiDeployed, at(semi));
-    const full = run.samples.find(
-      (s) =>
-        s.t >= semi.t && s.flight.altitudeAsl - ground <= chute.deployAltitude,
-    );
-    if (full) events.deployed = earlier(events.deployed, at(full));
-  }
-  return events;
 }
 
 /** Seconds from the run's first stage firing, or from the pad when none has fired. */
 const sinceLiftOff = (run: PredictionRun, t: number) =>
   t - (run.stages[0]?.t ?? 0);
+
+function chuteEvents(
+  run: PredictionRun,
+  count: number,
+): ChuteEvents | undefined {
+  if (count === 0) return undefined;
+  const first = (state: ParachuteMark["state"]) => {
+    const mark = run.parachutes?.find((m) => m.state === state);
+    return mark
+      ? {
+          t: sinceLiftOff(run, mark.t),
+          altitude: mark.altitude,
+          speed: mark.speed,
+        }
+      : undefined;
+  };
+  const semiDeployed = first("semi-deployed");
+  const deployed = first("deployed");
+  return {
+    count,
+    ...(semiDeployed ? { semiDeployed } : {}),
+    ...(deployed ? { deployed } : {}),
+  };
+}
 
 function spread(values: readonly number[]): Spread | undefined {
   return values.length === 0
@@ -179,13 +106,14 @@ function spread(values: readonly number[]): Spread | undefined {
 /**
  * Where, when and how fast the craft comes down in the run the tiles read,
  * with the spread across the drawn runs, the speed it falls at on the way and
- * when its parachutes open. `ground` is the ground the run was flown down
- * to, when that is settled.
+ * when its parachutes open. `chuteCount` is how many parachutes the craft
+ * carries. `ground` is the ground the run was flown down to, when that is
+ * settled.
  */
 export function summariseLanding(
   reading: PredictionRun,
   drawn: readonly PredictionRun[],
-  basis: LandingBasis,
+  chuteCount: number,
   ground?: LandingGround,
 ): PlanningLanding {
   const down = drawn.flatMap((r) =>
@@ -224,7 +152,7 @@ export function summariseLanding(
             speed: s.flight.surfaceSpeed,
           }))
         : [],
-    chutes: chuteEvents(reading, basis, ground?.altitude ?? 0),
+    chutes: chuteEvents(reading, chuteCount),
     ...(ground ? { ground } : {}),
   };
 }

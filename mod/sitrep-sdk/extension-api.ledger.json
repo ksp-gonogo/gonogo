@@ -41005,16 +41005,31 @@
     }
   ],
   "pending": {
-    "breaks": [
-      {
-        "key": "ui-kit . ~PlainIconButtonProps",
-        "note": "IconButton takes a mark: a dot, a count or a ring on the glyph's corner"
-      }
-    ],
+    "breaks": [],
     "additions": [
       {
         "key": "sitrep-sdk . ComponentDefinition#expandable?",
         "note": "New: a widget opts in to an Expand button that shows it, as the same instance, in a near-fullscreen dialog"
+      },
+      {
+        "key": "sitrep-sdk . ContributionRegistry#\"flight-plan.objectives\"",
+        "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . ContributionRegistry#\"flight-plan.pinned-steps\"",
+        "note": "New contribution slot: steps an Uplink pins to the head of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ContributionRegistry#\"flight-plan.plan-figures\"",
+        "note": "New contribution slot: charts over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ContributionRegistry#\"flight-plan.step-figures\"",
+        "note": "New contribution slot: charts in a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . ContributionRegistry#\"flight-plan.step-meters\"",
+        "note": "New contribution slot: labelled readings in a Flight Plan step's detail"
       },
       {
         "key": "sitrep-sdk . ContributionRegistry#\"flight-plan.steps\"",
@@ -41027,6 +41042,34 @@
       {
         "key": "sitrep-sdk . DeclaredDelayRoles#keptAtHomePrefixes?",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
+      },
+      {
+        "key": "sitrep-sdk . FigureEntry",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk . FigureEntry#row?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk . FigureEntry#secondaryUnit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk . FigureEntry#series",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk . FigureEntry#source?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk . FigureEntry#subject",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk . FigureEntry#unit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
       },
       {
         "key": "sitrep-sdk . FlightRecord#tags?",
@@ -41067,6 +41110,26 @@
       {
         "key": "sitrep-sdk . MissionMeta#tags?",
         "note": "New optional: what the recorder labelled a stored flight as, such as a simulation"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand",
+        "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand#endUt",
+        "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand#label",
+        "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand#startUt",
+        "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand#tone",
+        "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
       },
       {
         "key": "sitrep-sdk . ModeDefinition",
@@ -41257,6 +41320,10 @@
         "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
       },
       {
+        "key": "sitrep-sdk . ModeSourceOutput#bands?",
+        "note": "New: a mode source can publish labelled bands for its timeline"
+      },
+      {
         "key": "sitrep-sdk . ModeSourceOutput#endUt",
         "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
       },
@@ -41325,24 +41392,764 @@
         "note": "The stretch of time a mode covers, shown by the Timeline"
       },
       {
+        "key": "sitrep-sdk . ObjectiveMapper",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ObjectiveMapper#map",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ObjectiveMapper#types",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ObjectiveMapping",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ObjectiveMapping#condition",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ObjectiveMapping#step?",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . Pilot",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . Pilot#alongside?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . Pilot#begin",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . Pilot#flownByHand?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . Pilot#id",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotAttitude",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#actionGroups?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#ahead?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#attitude?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#holdFor?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#leaves?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#parachutes?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#stage?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#throttle",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#deps",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#id",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#module",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#relay?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#requires?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#settings",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#steps",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#condition?",
+        "note": "A condition mark of a pilot's run says which condition it is about, whether it is a consequence and whether it is projected"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#consequence?",
+        "note": "A condition mark of a pilot's run says which condition it is about, whether it is a consequence and whether it is projected"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#ends?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#height?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#holds?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#kind",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#projected?",
+        "note": "A condition mark of a pilot's run says which condition it is about, whether it is a consequence and whether it is projected"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#quantity?",
+        "note": "New: a mark can carry a reading the label writes after its text in the reader's units"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#source?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#t",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#text",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotHandSlack",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotHandSlack#headingError",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotHandSlack#pitchError",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotHandSlack#rotationError?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotHandSlack#stageDelay",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotHandSlack#throttleDelay",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotLink",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotLink#send",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotModule",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotModule#export",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotModule#url?",
+        "note": "New: the pilot module's url is left out and `uplink-tools bundle` builds the pilot declared under gonogo.pilots"
+      },
+      {
+        "key": "sitrep-sdk . PilotNode",
+        "note": "New: a manoeuvre node of the plan as a pilot reads it"
+      },
+      {
+        "key": "sitrep-sdk . PilotNode#at",
+        "note": "New: when the node is, in run time"
+      },
+      {
+        "key": "sitrep-sdk . PilotNode#burnVector",
+        "note": "New: the Δv still to burn, on the run's axes"
+      },
+      {
+        "key": "sitrep-sdk . PilotNode#id",
+        "note": "New: the id of the plan step the node is"
+      },
+      {
+        "key": "sitrep-sdk . PilotNode#normal",
+        "note": "New: the Δv still to burn along the orbit normal"
+      },
+      {
+        "key": "sitrep-sdk . PilotNode#prograde",
+        "note": "New: the Δv still to burn along prograde"
+      },
+      {
+        "key": "sitrep-sdk . PilotNode#radial",
+        "note": "New: the Δv still to burn radially out"
+      },
+      {
+        "key": "sitrep-sdk . PilotPlanStep",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotPlanStep#id",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotPlanStep#inputs",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotPlanStep#intents?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotPlanStep#kind",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotReview",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotReview#held",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#cannotFollow?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#covers",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#error",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#events",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#finished",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#reached",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#review?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#snapshot?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotRun#step",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotSettingsTopics",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#altitude",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#apoapsis",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#atmosphereDepth",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#availableThrust",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#body",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#bodyMu",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#bodyRadius",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#burnoutMass?",
+        "note": "What a pilot needs to solve a rocket-equation landing burn from the lit engines"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#dynamicPressure",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#effects",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#enginesAhead",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#exhaustVelocity?",
+        "note": "What a pilot needs to solve a rocket-equation landing burn from the lit engines"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#heading",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#latitude",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#liftOffSpeed?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#longitude",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#mass",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#nodes?",
+        "note": "New: the plan's manoeuvre nodes still to fly"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#onGround?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#orbitalSpeed",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#parachutesAhead",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#periapsis",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#pitch",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#position",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#pressure",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#rotationPeriod",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#stage",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#stageResources",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#status",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#step?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#surfaceSpeed",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#surfaceVelocity",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#t",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#target?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#timeToApoapsis",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#timeToPeriapsis",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#velocity",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#verticalSpeed",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotTarget",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotTarget#distance",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotTarget#kind",
+        "note": "New: whether the target is a body or another craft"
+      },
+      {
+        "key": "sitrep-sdk . PilotTarget#name",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotTarget#orbit?",
+        "note": "New: the target's own orbit about its body"
+      },
+      {
+        "key": "sitrep-sdk . PilotTarget#position",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotTarget#velocity",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit",
+        "note": "New: a picked target's orbit in the game's terms"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#apoapsis",
+        "note": "New: the apoapsis height above the target's body"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#argPe",
+        "note": "New: the argument of periapsis, in degrees"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#body",
+        "note": "New: the body the target is about"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#ecc",
+        "note": "New: the eccentricity"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#inc",
+        "note": "New: the inclination, in degrees"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#lan",
+        "note": "New: the longitude of the ascending node, in degrees"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#periapsis",
+        "note": "New: the periapsis height above the target's body"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#period",
+        "note": "New: seconds for one turn of the orbit"
+      },
+      {
+        "key": "sitrep-sdk . PilotTargetOrbit#sma",
+        "note": "New: the semi-major axis, in metres"
+      },
+      {
+        "key": "sitrep-sdk . PilotTrigger",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotVector",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PinnedPlanStep",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk . PinnedPlanStep#id",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk . PinnedPlanStep#inputs",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk . PinnedPlanStep#kind",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk . PinnedPlanStep#reason",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk . PlanAllCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanAllCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanAllCondition#of",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanBodyCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanBodyCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanBodyCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionHold",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionHold#hold?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionMet",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionMet#at",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionMet#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionNotMet",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionNotMet#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanConditionResult",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureEntry",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureEntry#category",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries#axis?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries#color?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries#dashed?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries#derive?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries#id",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries#label",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFigureSeries#source",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanHeightCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanHeightCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanHeightCondition#direction?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanHeightCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanHeightCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanHeightCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanHeightCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanLandedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanLandedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanLandedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanOrbitCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanOrbitCondition#above",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanOrbitCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanOrbitCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanSpeedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanSpeedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanSpeedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanSpeedCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanSpeedCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanSpeedCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepConcept",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
         "key": "sitrep-sdk . PlanStepInput",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk . PlanStepInput#default",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk . PlanStepInput#label",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk . PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
-      },
-      {
-        "key": "sitrep-sdk . PlanStepInput#unit?",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
         "key": "sitrep-sdk . PlanStepKind",
@@ -41373,6 +42180,102 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk . PlanStepKind#pinned?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepKind#represents?",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepKind#target?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepValue",
+        "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark#condition?",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark#consequence?",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark#label",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark#projected?",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark#ut",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceSample",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceSample#amounts",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceSample#ut",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResources",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResources#launchUt?",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResources#marks",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResources#samples",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PredictionBodyThermal",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk . PredictionBodyThermal#airAltitude?",
+        "note": "The heights an air temperature curve is given at, for the air temperature a craft inside the air is mixed toward"
+      },
+      {
+        "key": "sitrep-sdk . PredictionBodyThermal#airTemperature?",
+        "note": "The air's temperature at each height as the game's own curve for the body gives it, for a craft inside the air"
+      },
+      {
+        "key": "sitrep-sdk . PredictionBodyThermal#albedo",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk . PredictionBodyThermal#atmosphereDepth",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk . PredictionBodyThermal#bodyFlux",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk . PredictionBodyThermal#surfaceTemperature?",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
         "key": "sitrep-sdk . PredictionCondition",
         "note": "New: a resource level below which effects hold, with Timeline marks"
       },
@@ -41387,6 +42290,10 @@
       {
         "key": "sitrep-sdk . PredictionCondition#effects",
         "note": "What the craft cannot do while it holds"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#followedBy?",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
         "key": "sitrep-sdk . PredictionCondition#id",
@@ -41407,6 +42314,18 @@
       {
         "key": "sitrep-sdk . PredictionCondition#supplyBelow?",
         "note": "The share of what is drawn the craft must make for the condition not to hold once the resource is gone"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#afterSeconds",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#mark",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
         "key": "sitrep-sdk . PredictionEffect",
@@ -41433,6 +42352,58 @@
         "note": "How its propellant settles, for a relight that can fail"
       },
       {
+        "key": "sitrep-sdk . PredictionEnvironment",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#backgroundFlux",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#bodies",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#homeBody",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#starFlux",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#starFluxDistance",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#stefanBoltzmann",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#survivalTemperature",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#invert?",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#kind",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#range?",
+        "note": "Kelvin either side of survival that count as no temperature difference, for the temperature-difference factor"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#survival?",
+        "note": "Temperature in kelvin a crew survives at, from which the temperature-difference factor measures"
+      },
+      {
         "key": "sitrep-sdk . PredictionGap",
         "note": "New: something a model leaves out, with the words shown"
       },
@@ -41457,12 +42428,20 @@
         "note": "Ignition, ground-only and ullage limits per engine"
       },
       {
+        "key": "sitrep-sdk . PredictionModel#environment?",
+        "note": "What the prediction needs to work out the surroundings temperature for a temperature-difference recipe"
+      },
+      {
         "key": "sitrep-sdk . PredictionModel#gaps?",
         "note": "What the model leaves out, listed beside the prediction's own gaps"
       },
       {
         "key": "sitrep-sdk . PredictionModel#id",
         "note": "The model id; the prediction's own electric charge model is stock.electric"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#processes?",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
         "key": "sitrep-sdk . PredictionModel#replaces?",
@@ -41515,6 +42494,30 @@
       {
         "key": "sitrep-sdk . PredictionPanel#tracking",
         "note": "True for a panel that turns to face the star"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#dumps?",
+        "note": "New: the outputs of a prediction process that are thrown overboard and never hold it back"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#factors?",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#inputs",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#outputs",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#partId",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
         "key": "sitrep-sdk . PredictionResourceRate",
@@ -41577,6 +42580,10 @@
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
       {
+        "key": "sitrep-sdk . ReadingSeriesRange#spread?",
+        "note": "New: a read series range can carry the spread across predicted runs"
+      },
+      {
         "key": "sitrep-sdk . SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -41593,6 +42600,10 @@
         "note": "A mode section's state, shown beside its heading"
       },
       {
+        "key": "sitrep-sdk . SeriesRange#spread?",
+        "note": "New: a series range can carry the spread across predicted runs"
+      },
+      {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.live\"",
         "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
       },
@@ -41603,6 +42614,46 @@
       {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.replay\"",
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
+      },
+      {
+        "key": "sitrep-sdk . StepFigureEntry",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepFigureEntry#step",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry#label",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry#source?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry#step",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry#tone?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry#value",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry#valueFor?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk . StepMeterEntry#valueForStep?",
+        "note": "New: a step meter can read the step it is shown on as well as its stretch"
       },
       {
         "key": "sitrep-sdk . ThemeAlarmColors",
@@ -42165,8 +43216,136 @@
         "note": "Optional space value on UiKitTheme"
       },
       {
+        "key": "sitrep-sdk . VesselSchematicOverlayContext#project?",
+        "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
+      },
+      {
+        "key": "sitrep-sdk . WaitEnd",
+        "note": "New: the end rule a mod registers for a Flight Plan step that holds the craft on its path"
+      },
+      {
+        "key": "sitrep-sdk . WaitEnd#begin",
+        "note": "New: begin on WaitEnd"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndAnswer",
+        "note": "New: what the rule answers at one ask, done or how long to coast"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndAnswer#cannotEnd?",
+        "note": "New: cannotEnd on WaitEndAnswer"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndAnswer#done",
+        "note": "New: done on WaitEndAnswer"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndAnswer#holdFor?",
+        "note": "New: holdFor on WaitEndAnswer"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndAnswer#notes?",
+        "note": "New: notes on WaitEndAnswer"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext",
+        "note": "New: the body, spin and star the rule reads beside the craft"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext#horizon",
+        "note": "New: horizon on WaitEndContext"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext#mu",
+        "note": "New: mu on WaitEndContext"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext#radius",
+        "note": "New: radius on WaitEndContext"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext#rotationPeriod",
+        "note": "New: rotationPeriod on WaitEndContext"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext#soiRadius",
+        "note": "New: soiRadius on WaitEndContext"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext#sunDirection",
+        "note": "New: sunDirection on WaitEndContext"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition",
+        "note": "New: the registration of a wait-end rule, shaped like a pilot registration"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#deps",
+        "note": "New: deps on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#id",
+        "note": "New: id on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#module",
+        "note": "New: module on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#relay?",
+        "note": "New: relay on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#requires?",
+        "note": "New: requires on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#settings",
+        "note": "New: settings on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#steps",
+        "note": "New: steps on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndRun",
+        "note": "New: one wait step as a rule flies it"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndRun#step",
+        "note": "New: step on WaitEndRun"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndSettingsTopics",
+        "note": "New: the Topics a rule registration reads"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndStep",
+        "note": "New: the step a rule is flying"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndStep#id",
+        "note": "New: id on WaitEndStep"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndStep#inputs",
+        "note": "New: inputs on WaitEndStep"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndStep#kind",
+        "note": "New: kind on WaitEndStep"
+      },
+      {
+        "key": "sitrep-sdk . clearPilots",
+        "note": "New: clears the registered pilots"
+      },
+      {
         "key": "sitrep-sdk . clearPredictionModels",
         "note": "New: removes every registered prediction model, for a test"
+      },
+      {
+        "key": "sitrep-sdk . clearWaitEnds",
+        "note": "New: removes every registered wait-end rule for a test"
       },
       {
         "key": "sitrep-sdk . getFlightTagSources",
@@ -42213,12 +43392,24 @@
         "note": "Registers the source that answers a mode's Topics"
       },
       {
+        "key": "sitrep-sdk . registerPilot",
+        "note": "New: an Uplink registers a pilot that flies Flight Plan steps in predicted runs"
+      },
+      {
         "key": "sitrep-sdk . registerPredictionModel",
         "note": "New: adds a model to the prediction of a flight from the editor"
       },
       {
+        "key": "sitrep-sdk . registerWaitEnd",
+        "note": "New: adds the end rule of a wait step to the prediction"
+      },
+      {
         "key": "sitrep-sdk . useModes",
         "note": "Every registered mode, read again when one registers"
+      },
+      {
+        "key": "sitrep-sdk . usePlanningResources",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
       },
       {
         "key": "sitrep-sdk . useScreenName",
@@ -42933,20 +44124,88 @@
         "note": "Carried by the new ./maths entry through a type it exports"
       },
       {
+        "key": "sitrep-sdk ./registry getPilots",
+        "note": "New: lists the registered pilots"
+      },
+      {
         "key": "sitrep-sdk ./registry getPredictionModels",
         "note": "New on /registry: the planning source reads every registered prediction model"
+      },
+      {
+        "key": "sitrep-sdk ./registry getWaitEnds",
+        "note": "New: every registered wait-end rule, read by core"
+      },
+      {
+        "key": "sitrep-sdk ./registry onPilotsChange",
+        "note": "New: tells a listener when the registered pilots change"
       },
       {
         "key": "sitrep-sdk ./registry onPredictionModelsChange",
         "note": "New on /registry: the planning source hears a model registered later"
       },
       {
+        "key": "sitrep-sdk ./registry onWaitEndsChange",
+        "note": "New: calls back when a wait-end rule is registered, read by core"
+      },
+      {
+        "key": "sitrep-sdk ./registry setPlanningResources",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
         "key": "sitrep-sdk ./registry ~ComponentDefinition#expandable?",
         "note": "New: the registry copy of the same opt-in"
       },
       {
+        "key": "sitrep-sdk ./registry ~ContributionRegistry#\"flight-plan.objectives\"",
+        "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ContributionRegistry#\"flight-plan.pinned-steps\"",
+        "note": "New contribution slot: steps an Uplink pins to the head of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ContributionRegistry#\"flight-plan.plan-figures\"",
+        "note": "New contribution slot: charts over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ContributionRegistry#\"flight-plan.step-figures\"",
+        "note": "New contribution slot: charts in a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ContributionRegistry#\"flight-plan.step-meters\"",
+        "note": "New contribution slot: labelled readings in a Flight Plan step's detail"
+      },
+      {
         "key": "sitrep-sdk ./registry ~ContributionRegistry#\"flight-plan.steps\"",
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FigureEntry",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FigureEntry#row?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FigureEntry#secondaryUnit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FigureEntry#series",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FigureEntry#source?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FigureEntry#subject",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FigureEntry#unit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
       },
       {
         "key": "sitrep-sdk ./registry ~ModeSectionProps",
@@ -42957,24 +44216,272 @@
         "note": "The props a mode's section is given, to report its state"
       },
       {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapper",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapper#map",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapper#types",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapping",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapping#condition",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapping#step?",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#deps",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#id",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#module",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#relay?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#requires?",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#settings",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#steps",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotModule",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotModule#export",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotModule#url?",
+        "note": "New: the pilot module's url is left out and `uplink-tools bundle` builds the pilot declared under gonogo.pilots"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotSettingsTopics",
+        "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PinnedPlanStep",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PinnedPlanStep#id",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PinnedPlanStep#inputs",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PinnedPlanStep#kind",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PinnedPlanStep#reason",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanAllCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanAllCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanAllCondition#of",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanBodyCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanBodyCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanBodyCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanConditionHold",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanConditionHold#hold?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureEntry",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureEntry#category",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries#axis?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries#color?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries#dashed?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries#derive?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries#id",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries#label",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanFigureSeries#source",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanHeightCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanHeightCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanHeightCondition#direction?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanHeightCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanHeightCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanHeightCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanHeightCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanLandedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanLandedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanLandedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanOrbitCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanOrbitCondition#above",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanOrbitCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanOrbitCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanSpeedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanSpeedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanSpeedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanSpeedCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanSpeedCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanSpeedCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepConcept",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanStepInput",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepInput#default",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepInput#label",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PlanStepInput#unit?",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepKind",
@@ -43005,6 +44512,102 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanStepKind#pinned?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepKind#represents?",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepKind#target?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepValue",
+        "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#condition?",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#consequence?",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#label",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#projected?",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#ut",
+        "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceSample",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceSample#amounts",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceSample#ut",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResources",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResources#launchUt?",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResources#marks",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResources#samples",
+        "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#airAltitude?",
+        "note": "The heights an air temperature curve is given at, for the air temperature a craft inside the air is mixed toward"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#airTemperature?",
+        "note": "The air's temperature at each height as the game's own curve for the body gives it, for a craft inside the air"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#albedo",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#atmosphereDepth",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#bodyFlux",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#surfaceTemperature?",
+        "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionCondition",
         "note": "Reached from getPredictionModels on /registry: new: a resource level below which effects hold, with Timeline marks"
       },
@@ -43019,6 +44622,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionCondition#effects",
         "note": "Reached from getPredictionModels on /registry: what the craft cannot do while it holds"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#followedBy?",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionCondition#id",
@@ -43039,6 +44646,18 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionCondition#supplyBelow?",
         "note": "Reached from getPredictionModels on /registry: the share of what is drawn the craft must make for the condition not to hold once the resource is gone"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#afterSeconds",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#mark",
+        "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionEffect",
@@ -43065,6 +44684,58 @@
         "note": "Reached from getPredictionModels on /registry: how its propellant settles, for a relight that can fail"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#backgroundFlux",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#bodies",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#homeBody",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#starFlux",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#starFluxDistance",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#stefanBoltzmann",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#survivalTemperature",
+        "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#invert?",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#kind",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#range?",
+        "note": "Kelvin either side of survival that count as no temperature difference, for the temperature-difference factor"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#survival?",
+        "note": "Temperature in kelvin a crew survives at, from which the temperature-difference factor measures"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionGap",
         "note": "Reached from getPredictionModels on /registry: new: something a model leaves out, with the words shown"
       },
@@ -43089,12 +44760,20 @@
         "note": "Reached from getPredictionModels on /registry: ignition, ground-only and ullage limits per engine"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionModel#environment?",
+        "note": "What the prediction needs to work out the surroundings temperature for a temperature-difference recipe"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel#gaps?",
         "note": "Reached from getPredictionModels on /registry: what the model leaves out, listed beside the prediction's own gaps"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#id",
         "note": "Reached from getPredictionModels on /registry: the model id; the prediction's own electric charge model is stock.electric"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#processes?",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#replaces?",
@@ -43147,6 +44826,30 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionPanel#tracking",
         "note": "Reached from getPredictionModels on /registry: true for a panel that turns to face the star"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#dumps?",
+        "note": "New: the outputs of a prediction process that are thrown overboard and never hold it back"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#factors?",
+        "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#inputs",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#outputs",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#partId",
+        "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate",
@@ -43219,6 +44922,46 @@
       {
         "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.replay\"",
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepFigureEntry",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepFigureEntry#step",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#label",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#source?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#step",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#tone?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#value",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#valueFor?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~StepMeterEntry#valueForStep?",
+        "note": "New: a step meter can read the step it is shown on as well as its stretch"
       },
       {
         "key": "sitrep-sdk ./registry ~ThemeAlarmColors",
@@ -43749,6 +45492,18 @@
         "note": "ThemeTypography.weight: a new optional theme member; a theme that leaves it out keeps the default"
       },
       {
+        "key": "sitrep-sdk ./registry ~TopicFieldHandle",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TopicFieldHandle#field?",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TopicFieldHandle#topic",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
         "key": "sitrep-sdk ./registry ~UiKitTheme#borderWidth?",
         "note": "UiKitTheme.borderWidth: a new optional theme member; a theme that leaves it out keeps the default"
       },
@@ -43779,6 +45534,46 @@
       {
         "key": "sitrep-sdk ./registry ~UiKitTheme#space?",
         "note": "New optional foundation value ~UiKitTheme#space?"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~VesselSchematicOverlayContext#project?",
+        "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition",
+        "note": "New: the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#deps",
+        "note": "New: deps on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#id",
+        "note": "New: id on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#module",
+        "note": "New: module on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#relay?",
+        "note": "New: relay on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#requires?",
+        "note": "New: requires on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#settings",
+        "note": "New: settings on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#steps",
+        "note": "New: steps on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndSettingsTopics",
+        "note": "New: the registry copy of WaitEndDefinition"
       },
       {
         "key": "sitrep-sdk ./spine ClaimObserverContext",
@@ -44025,6 +45820,26 @@
         "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
       },
       {
+        "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.objectives\"",
+        "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.pinned-steps\"",
+        "note": "New contribution slot: steps an Uplink pins to the head of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.plan-figures\"",
+        "note": "New contribution slot: charts over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.step-figures\"",
+        "note": "New contribution slot: charts in a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.step-meters\"",
+        "note": "New contribution slot: labelled readings in a Flight Plan step's detail"
+      },
+      {
         "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.steps\"",
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
       },
@@ -44035,6 +45850,34 @@
       {
         "key": "sitrep-sdk ./spine ~DeclaredDelayRoles#keptAtHomePrefixes?",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~FigureEntry",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~FigureEntry#row?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~FigureEntry#secondaryUnit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~FigureEntry#series",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~FigureEntry#source?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~FigureEntry#subject",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~FigureEntry#unit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
       },
       {
         "key": "sitrep-sdk ./spine ~ModeId",
@@ -44121,24 +45964,224 @@
         "note": "Reached through the spine now that the mode timeline hook returns it"
       },
       {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapper",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapper#map",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapper#types",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapping",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapping#condition",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapping#step?",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PinnedPlanStep",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PinnedPlanStep#id",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PinnedPlanStep#inputs",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PinnedPlanStep#kind",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PinnedPlanStep#reason",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanAllCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanAllCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanAllCondition#of",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanBodyCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanBodyCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanBodyCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanConditionHold",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanConditionHold#hold?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureEntry",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureEntry#category",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries#axis?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries#color?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries#dashed?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries#derive?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries#id",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries#label",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFigureSeries#source",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanHeightCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanHeightCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanHeightCondition#direction?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanHeightCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanHeightCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanHeightCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanHeightCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanLandedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanLandedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanLandedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanOrbitCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanOrbitCondition#above",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanOrbitCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanOrbitCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSpeedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSpeedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSpeedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSpeedCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSpeedCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSpeedCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepConcept",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepInput",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepInput#default",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepInput#label",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
-      },
-      {
-        "key": "sitrep-sdk ./spine ~PlanStepInput#unit?",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepKind",
@@ -44169,6 +46212,22 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepKind#pinned?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepKind#represents?",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepKind#target?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepValue",
+        "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
         "key": "sitrep-sdk ./spine ~ReadingFrom",
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
@@ -44185,8 +46244,80 @@
         "note": "The mode a reading was supplied by, and whether its value is modelled"
       },
       {
+        "key": "sitrep-sdk ./spine ~StepFigureEntry",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepFigureEntry#step",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#label",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#source?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#step",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#tone?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#value",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#valueFor?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~StepMeterEntry#valueForStep?",
+        "note": "New: a step meter can read the step it is shown on as well as its stretch"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~TopicFieldHandle",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~TopicFieldHandle#field?",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~TopicFieldHandle#topic",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
         "key": "sitrep-sdk ./testing harnessThemeFull",
         "note": "New: the whole generated test theme, beside harnessTheme which keeps its original shape"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.objectives\"",
+        "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.pinned-steps\"",
+        "note": "New contribution slot: steps an Uplink pins to the head of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.plan-figures\"",
+        "note": "New contribution slot: charts over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.step-figures\"",
+        "note": "New contribution slot: charts in a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.step-meters\"",
+        "note": "New contribution slot: labelled readings in a Flight Plan step's detail"
       },
       {
         "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.steps\"",
@@ -44201,6 +46332,34 @@
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
       },
       {
+        "key": "sitrep-sdk ./testing ~FigureEntry",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FigureEntry#row?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FigureEntry#secondaryUnit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FigureEntry#series",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FigureEntry#source?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FigureEntry#subject",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FigureEntry#unit?",
+        "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
         "key": "sitrep-sdk ./testing ~ModeSectionProps",
         "note": "The props a mode's section is given, to report its state"
       },
@@ -44209,24 +46368,224 @@
         "note": "The props a mode's section is given, to report its state"
       },
       {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapper",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapper#map",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapper#types",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapping",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapping#condition",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapping#step?",
+        "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PinnedPlanStep",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PinnedPlanStep#id",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PinnedPlanStep#inputs",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PinnedPlanStep#kind",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PinnedPlanStep#reason",
+        "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanAllCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanAllCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanAllCondition#of",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanBodyCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanBodyCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanBodyCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanConditionHold",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanConditionHold#hold?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureEntry",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureEntry#category",
+        "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries#axis?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries#color?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries#dashed?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries#derive?",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries#id",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries#label",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFigureSeries#source",
+        "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanHeightCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanHeightCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanHeightCondition#direction?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanHeightCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanHeightCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanHeightCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanHeightCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanLandedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanLandedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanLandedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanOrbitCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanOrbitCondition#above",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanOrbitCondition#body",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanOrbitCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSpeedCondition",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSpeedCondition#body?",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSpeedCondition#kind",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSpeedCondition#op",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSpeedCondition#quantity",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSpeedCondition#value",
+        "note": "New: part of the plan condition API for contract objectives"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepConcept",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanStepInput",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepInput#default",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepInput#label",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
+        "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~PlanStepInput#unit?",
-        "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepKind",
@@ -44257,6 +46616,22 @@
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanStepKind#pinned?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepKind#represents?",
+        "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepKind#target?",
+        "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepValue",
+        "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
         "key": "sitrep-sdk ./testing ~SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -44285,8 +46660,64 @@
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
       },
       {
+        "key": "sitrep-sdk ./testing ~StepFigureEntry",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepFigureEntry#step",
+        "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#label",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#source?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#step",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#tone?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#value",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#valueFor?",
+        "note": "New: a labelled reading an Uplink adds to a Flight Plan step's detail"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StepMeterEntry#valueForStep?",
+        "note": "New: a step meter can read the step it is shown on as well as its stretch"
+      },
+      {
         "key": "sitrep-sdk ./testing ~TimelineStoreOptions#mode?",
         "note": "Marks a store as holding a mode's values, so its readings carry from and follow the mode's reckoning switch"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TopicFieldHandle",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TopicFieldHandle#field?",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TopicFieldHandle#topic",
+        "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicOverlayContext#project?",
+        "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
       },
       {
         "key": "sitrep-sdk ./uplink-load GonogoUplinkManifest#widgets?",
@@ -44303,6 +46734,30 @@
       {
         "key": "sitrep-sdk ./uplink-manifest UplinkManifest#widgets?",
         "note": "New: gonogo-uplink.json lists the ids of the widgets the client registers"
+      },
+      {
+        "key": "ui-kit . ChartSeriesData#spread?",
+        "note": "New: a chart line can carry the spread across predicted runs, shaded behind it"
+      },
+      {
+        "key": "ui-kit . ContributionRegistry#\"flight-plan.objectives\"",
+        "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
+      },
+      {
+        "key": "ui-kit . ContributionRegistry#\"flight-plan.pinned-steps\"",
+        "note": "New contribution slot: steps an Uplink pins to the head of the Flight Plan"
+      },
+      {
+        "key": "ui-kit . ContributionRegistry#\"flight-plan.plan-figures\"",
+        "note": "New contribution slot: charts over the whole Flight Plan"
+      },
+      {
+        "key": "ui-kit . ContributionRegistry#\"flight-plan.step-figures\"",
+        "note": "New contribution slot: charts in a Flight Plan step's detail"
+      },
+      {
+        "key": "ui-kit . ContributionRegistry#\"flight-plan.step-meters\"",
+        "note": "New contribution slot: labelled readings in a Flight Plan step's detail"
       },
       {
         "key": "ui-kit . ContributionRegistry#\"flight-plan.steps\"",
@@ -44349,6 +46804,10 @@
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
       },
       {
+        "key": "ui-kit . FilterGroupItem#tags?",
+        "note": "New: an item of a grouped filter list can carry fixed-property tags drawn after its label"
+      },
+      {
         "key": "ui-kit . GridProps#justify?",
         "note": "Grid can keep each cell at its own width at its column's start, so controls line up on their left edges"
       },
@@ -44389,16 +46848,20 @@
         "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
       },
       {
-        "key": "ui-kit . IconButtonMark#count?",
-        "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
-      },
-      {
         "key": "ui-kit . IconButtonMark#kind",
         "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
       },
       {
         "key": "ui-kit . IconButtonMark#label",
         "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
+      },
+      {
+        "key": "ui-kit . MarkedIconButton",
+        "note": "New: an IconButton that can carry a mark on its glyph's corner and name its shortcut in its tip"
+      },
+      {
+        "key": "ui-kit . MarkedIconButtonProps",
+        "note": "New: an IconButton that can carry a mark on its glyph's corner and name its shortcut in its tip"
       },
       {
         "key": "ui-kit . ModalOpenOptions#expanded?",
@@ -44435,6 +46898,38 @@
       {
         "key": "ui-kit . SlotRegistry#\"mode-sections.replay\"",
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
+      },
+      {
+        "key": "ui-kit . SuggestField",
+        "note": "New: a free-text field with a list of values to pick from"
+      },
+      {
+        "key": "ui-kit . SuggestFieldProps",
+        "note": "New: the props of SuggestField"
+      },
+      {
+        "key": "ui-kit . SuggestFieldProps#invalid?",
+        "note": "New: why the text is refused"
+      },
+      {
+        "key": "ui-kit . SuggestFieldProps#label",
+        "note": "New: the field's label"
+      },
+      {
+        "key": "ui-kit . SuggestFieldProps#onChange",
+        "note": "New: called with each edit and each pick"
+      },
+      {
+        "key": "ui-kit . SuggestFieldProps#placeholder?",
+        "note": "New: shown faint in the empty field"
+      },
+      {
+        "key": "ui-kit . SuggestFieldProps#suggestions",
+        "note": "New: the values offered, by group"
+      },
+      {
+        "key": "ui-kit . SuggestFieldProps#value",
+        "note": "New: the text in the field"
       },
       {
         "key": "ui-kit . ThemeAlarmColors",
@@ -44995,6 +47490,22 @@
       {
         "key": "ui-kit . UiKitTheme#space?",
         "note": "Optional space value on UiKitTheme"
+      },
+      {
+        "key": "ui-kit . UnframedGraph",
+        "note": "New: the chart without the frame of a display, for a chart set inside a card"
+      },
+      {
+        "key": "ui-kit . UnframedGraphProps",
+        "note": "New: the props of the unframed chart, with the y axis placing stacked charts share"
+      },
+      {
+        "key": "ui-kit . UnframedGraphProps#yGutter?",
+        "note": "New: the props of the unframed chart, with the y axis placing stacked charts share"
+      },
+      {
+        "key": "ui-kit . UnframedGraphProps#yTickValues?",
+        "note": "New: the props of the unframed chart, with the y axis placing stacked charts share"
       },
       {
         "key": "ui-kit . rangePart",

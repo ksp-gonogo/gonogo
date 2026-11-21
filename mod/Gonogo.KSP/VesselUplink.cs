@@ -337,6 +337,10 @@ namespace Gonogo.KSP
         /// channel uplink is Healthy once it has registered without error.</summary>
         public UplinkHealth Health() => UplinkHealth.Healthy;
 
+        /// <summary>The elected plan provider when it takes authored burns, so a node command writes into its plan; null writes the game's nodes.</summary>
+        private IManeuverPlanAuthor? PlanAuthor() =>
+            _kernel == null ? null : ManeuverPlanElection.Elected(_kernel) as IManeuverPlanAuthor;
+
         public void Register(IUplinkHost host)
         {
             _kernel = host.Kernel;
@@ -419,9 +423,9 @@ namespace Gonogo.KSP
             host.AddCommandHandler<SetFlyByWireArgs, CommandResult>(VesselCommandProvider.SetFlyByWireCommand, args => VesselCommandProvider.HandleSetFlyByWire(_actuator, args));
             host.AddCommandHandler<object?, CommandResult>(VesselCommandProvider.HoldFlyByWireCommand, args => VesselCommandProvider.HandleHoldFlyByWire(_actuator, args));
             host.AddCommandHandler<SetControlAxesArgs, CommandResult>(VesselCommandProvider.SetControlAxesCommand, args => VesselCommandProvider.HandleSetControlAxes(_actuator, args));
-            host.AddCommandHandler<AddManeuverNodeArgs, CommandResult<string>>(VesselCommandProvider.ManeuverAddCommand, args => VesselCommandProvider.HandleManeuverAdd(_actuator, args));
-            host.AddCommandHandler<UpdateManeuverNodeArgs, CommandResult>(VesselCommandProvider.ManeuverUpdateCommand, args => VesselCommandProvider.HandleManeuverUpdate(_actuator, args));
-            host.AddCommandHandler<RemoveManeuverNodeArgs, CommandResult>(VesselCommandProvider.ManeuverRemoveCommand, args => VesselCommandProvider.HandleManeuverRemove(_actuator, args));
+            host.AddCommandHandler<AddManeuverNodeArgs, CommandResult<string>>(VesselCommandProvider.ManeuverAddCommand, args => VesselCommandProvider.HandleManeuverAdd(_actuator, args, PlanAuthor()));
+            host.AddCommandHandler<UpdateManeuverNodeArgs, CommandResult>(VesselCommandProvider.ManeuverUpdateCommand, args => VesselCommandProvider.HandleManeuverUpdate(_actuator, args, PlanAuthor()));
+            host.AddCommandHandler<RemoveManeuverNodeArgs, CommandResult>(VesselCommandProvider.ManeuverRemoveCommand, args => VesselCommandProvider.HandleManeuverRemove(_actuator, args, PlanAuthor()));
             host.AddCommandHandler<SetTargetArgs, CommandResult>(VesselCommandProvider.TargetSetCommand, args => VesselCommandProvider.HandleTargetSet(_actuator, args));
             host.AddCommandHandler<object?, CommandResult>(VesselCommandProvider.TargetClearCommand, args => VesselCommandProvider.HandleTargetClear(_actuator, args));
             host.AddCommandHandler<SetWarpIndexArgs, CommandResult>(VesselCommandProvider.SetWarpIndexCommand, args => VesselCommandProvider.HandleSetWarpIndex(_actuator, args));

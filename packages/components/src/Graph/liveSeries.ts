@@ -56,6 +56,7 @@ export function buildLiveSeries(
           spans: raw.spans,
           reckoned: raw.reckoned,
           bridges: raw.bridges,
+          spread: raw.spread,
         }
       : alignXY(raw as SeriesRange<number>, xData);
 

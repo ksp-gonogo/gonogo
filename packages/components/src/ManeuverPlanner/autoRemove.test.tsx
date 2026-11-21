@@ -90,3 +90,42 @@ describe("a flown burn's node under signal delay", () => {
     expect(removes).toHaveLength(1);
   });
 });
+
+describe("a flown burn's node from a planner that integrates its burns", () => {
+  it("is left in that planner's plan, which keeps its flown burns", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fixture = setupStreamFixture({ suspendFrames: true });
+    /* No patch chain, as such a planner's node has, so there is no orbit to tell the burn flown by. */
+    const nodes = [{ ...NODE, orbitPatches: [] }];
+    const view = renderHook(
+      ({ c }: { c: BurnContext }) => useNodeCommands(nodes, null, c),
+      { wrapper: fixture.Provider, initialProps: { c: ctx({}) } },
+    );
+    act(() => {
+      view.rerender({
+        c: ctx({
+          nowUt: 995,
+          thrust: { thrusting: true, lastThrustEndUt: null },
+        }),
+      });
+    });
+    act(() => {
+      view.rerender({
+        c: ctx({
+          nowUt: 1012,
+          current: AFTER,
+          thrust: { thrusting: false, lastThrustEndUt: 1009 },
+        }),
+      });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(COMPLETED_HOLD_MS + 1);
+    });
+
+    expect(
+      fixture.transport.sentCommands.filter(
+        (c) => c.command === "vessel.maneuver.remove",
+      ),
+    ).toEqual([]);
+  });
+});

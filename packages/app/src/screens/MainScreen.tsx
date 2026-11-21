@@ -67,7 +67,7 @@ import { HomeFallbackNotice } from "../components/HomeFallbackNotice";
 import { InviteFab } from "../components/InviteFab";
 import { MissionBanner } from "../components/MissionBanner";
 import { ModeFrame } from "../components/ModePane/ModeFrame";
-import { TileRegion } from "../components/ModePane/TileRegion";
+import { ClearOfPane, TileRegion } from "../components/ModePane/TileRegion";
 import { ModVersionBanner } from "../components/ModVersionBanner";
 import { PlanFlightButton } from "../components/PlanFlightButton";
 import { QuickloadBanner } from "../components/QuickloadBanner";
@@ -617,25 +617,27 @@ function MainDashboard({
                   </>
                 }
               />
-              {screen === "pilot" && !inFlight ? (
-                <NoActiveVessel hasGameSignal={hasGameSignal} scene={scene} />
-              ) : null}
-              <ProfileDashboardProvider value={controller}>
-                <Dashboard
-                  items={dashboard.items}
-                  layout={dashboard.layout}
-                  onLayoutChange={dashboard.handleLayoutChange}
-                  updateItemConfig={dashboard.updateItemConfig}
-                  updateItemMappings={dashboard.updateItemMappings}
-                  updateItemMobileWidth={dashboard.updateItemMobileWidth}
-                  updateItemMobileHeight={dashboard.updateItemMobileHeight}
-                  removeItem={dashboard.removeItem}
-                  moveItemUp={dashboard.moveItemUp}
-                  moveItemDown={dashboard.moveItemDown}
-                  lastAddedId={dashboard.lastAddedId}
-                  clearLastAdded={dashboard.clearLastAdded}
-                />
-              </ProfileDashboardProvider>
+              <ClearOfPane>
+                {screen === "pilot" && !inFlight ? (
+                  <NoActiveVessel hasGameSignal={hasGameSignal} scene={scene} />
+                ) : null}
+                <ProfileDashboardProvider value={controller}>
+                  <Dashboard
+                    items={dashboard.items}
+                    layout={dashboard.layout}
+                    onLayoutChange={dashboard.handleLayoutChange}
+                    updateItemConfig={dashboard.updateItemConfig}
+                    updateItemMappings={dashboard.updateItemMappings}
+                    updateItemMobileWidth={dashboard.updateItemMobileWidth}
+                    updateItemMobileHeight={dashboard.updateItemMobileHeight}
+                    removeItem={dashboard.removeItem}
+                    moveItemUp={dashboard.moveItemUp}
+                    moveItemDown={dashboard.moveItemDown}
+                    lastAddedId={dashboard.lastAddedId}
+                    clearLastAdded={dashboard.clearLastAdded}
+                  />
+                </ProfileDashboardProvider>
+              </ClearOfPane>
             </ModeFrame>
             <TileRegion>
               <FabClusterProvider>
@@ -861,8 +863,7 @@ const Layout = styled.div`
       var(--mode-foot-height, 0px) + env(safe-area-inset-bottom, 0px)
   );
   padding-left: calc(
-    var(--gutter-screen) + var(--mode-side-width, 0px) +
-      env(safe-area-inset-left, 0px)
+    var(--gutter-screen) + env(safe-area-inset-left, 0px)
   );
   padding-right: calc(var(--gutter-screen) + env(safe-area-inset-right, 0px));
   background: var(--color-surface-app);

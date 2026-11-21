@@ -4,6 +4,7 @@ import {
   flightWire,
   getComponent,
   getModes,
+  ONE_BODY_BURNS,
   registerAugment,
   registerDataSource,
   registerStockBodies,
@@ -11,11 +12,15 @@ import {
   setPlanningFrom,
   setPredictionClient,
   setTerrainSource,
+  unsettledBurnsLabel,
 } from "@ksp-gonogo/core";
 import {
   flyRun,
+  type Pilot,
+  type PilotLink,
   type PredictionClient,
   type PredictionInput,
+  type PredictionRequest,
   predict,
 } from "@ksp-gonogo/prediction";
 import { SerialDeviceProvider, SerialDeviceService } from "@ksp-gonogo/serial";
@@ -24,6 +29,7 @@ import {
   type PredictionEngineRule,
   registerMode,
   registerPredictionModel,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { getPredictionModels } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
@@ -39,16 +45,18 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ReplaySessionProvider } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
-import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
+import { ScrollArea, setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
 import highlandEditor from "../../../core/src/planning/__fixtures__/editor-highland-launch.json";
+import planeWire from "../../../core/src/planning/__fixtures__/editor-plane.json";
 import chuteEditor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import editor from "../../../core/src/planning/__fixtures__/editor-two-stage.json";
 import { WidgetShell } from "../../src/components/Dashboard/TileWidget";
 import { MissionBanner } from "../../src/components/MissionBanner";
 import { ModeFrame } from "../../src/components/ModePane/ModeFrame";
+import { ClearOfPane } from "../../src/components/ModePane/TileRegion";
 import { PlanFlightButton } from "../../src/components/PlanFlightButton";
 import { MissionProfilesProvider } from "../../src/missionProfiles/MissionProfilesContext";
 import { MissionProfilesModal } from "../../src/missionProfiles/MissionProfilesModal";
@@ -114,6 +122,8 @@ interface Tile {
   w: number;
   h: number;
   config?: Record<string, unknown>;
+  /** The tile's size in grid units, where a phone's dashboard gives a full-width tile more columns than its pixels at 75 a column. */
+  units?: { w: number; h: number };
 }
 
 interface Scene {
@@ -126,9 +136,39 @@ interface Scene {
   /** Seconds after the pad the Timeline's cursor is moved to. */
   cursor: number;
   /** The plan applied to the craft. */
-  plan: "to-10km" | "to-orbit" | "to-mun" | "to-mun-landing" | "none";
+  plan:
+    | "to-10km"
+    | "to-orbit"
+    | "to-orbit-and-a-module-step"
+    | "to-orbit-and-a-maneuver"
+    | "to-mun"
+    | "to-mun-landing"
+    | "take-off"
+    | "none";
+  /** A jet plane in the Spaceplane Hangar, on the Space Center's runway, in place of the two-stage craft. */
+  plane?: "plain" | "late-gear" | "aft-gear" | "no-wheels" | "island";
+  /** The comms Topics the game sends: ground stations and occlusion with an antenna on the craft, with no antenna, or with no ground station. Absent sends none. */
+  comms?: "ksc" | "no-antenna" | "no-station" | "two-stations";
   /** A mark on the Timeline to press, by its label, in place of moving the cursor to a time. `cursor` is then seconds past that mark. */
   mark?: string;
+  /**
+   * In a flight scene, the to-orbit-and-a-maneuver plan's Maneuver step is
+   * the craft's manoeuvre node, placed from the plan, when this is set.
+   */
+  placedManeuver?: boolean;
+  /**
+   * In a flight scene, the craft's manoeuvre node as a planner that integrates
+   * finite burns publishes it: under this planner's name, its id this prefix
+   * and its index, lit `ignitionLead` seconds before its half-Δv instant and
+   * cut as long after it, with no patch chain.
+   */
+  integratedPlanner?: {
+    planner: string;
+    idPrefix: string;
+    ignitionLead: number;
+  };
+  /** The step the to-orbit-and-a-module-step plan ends with, of a kind a loaded module contributes. */
+  moduleStep?: { kind: string; inputs: Record<string, number | string> };
   /**
    * Multiplies the propellant in each named part, by the part's internal
    * name. The craft is then not the one the game sent: its mass is added up
@@ -152,7 +192,13 @@ interface Scene {
    */
   power?: "drain" | "panels";
   /** Gaps-only models, registered as an Uplink for an n-body mod or a failure mod registers its own. */
-  gapModels?: ("nbody" | "nbody-integrated" | "failures")[];
+  gapModels?: (
+    | "nbody"
+    | "nbody-integrated"
+    | "failures"
+    | "burns-one-body"
+    | "burns-unsettled"
+  )[];
   /** Domains whose `<id>.available` Topic reads true, so a model an extra module registers for that domain is built. */
   available?: readonly string[];
   /** Wraps the tiles in a whole-craft overlay of this mode, as a recording's layer is, so controls read it. */
@@ -183,8 +229,14 @@ interface Scene {
   waitPlan?: boolean;
   /** Seconds after now the plan in flight starts from, as the Timeline's control sets it. */
   planFrom?: number;
+  /** An Uplink's step kind added to the end of the plan. */
+  uplinkStepInPlan?: boolean;
+  /** Contributions an Uplink would add to a step's figures and to the plan's, drawn from the attitude the prediction carries. */
+  figures?: boolean;
   /** Two sections an Uplink would add to the planning pane, beside the Flight Plan. */
   sections?: boolean;
+  /** A third stand-in section, listed first, whose list scrolls in the kit's scroller. */
+  longSection?: boolean;
   /** Step kinds an Uplink's guidance would add to the Flight Plan, under its own heading. */
   uplinkSteps?: boolean;
   /**
@@ -203,6 +255,14 @@ interface Scene {
   standInMode?: boolean;
   /** How far up a phone's sheet is lifted. */
   detent?: "peek" | "half" | "full";
+  /** Steps for the plan applied to the craft, in place of the named one, such as an Uplink's own step kind. */
+  steps?: {
+    id: string;
+    kind: string;
+    inputs: Record<string, number | string>;
+  }[];
+  /** Payloads sent on Topics beside the editor's, by Topic id, as an Uplink's mod sends its own. */
+  extraTopics?: Record<string, unknown>;
   /** Seconds after the manoeuvre node the Timeline's cursor is moved to, in a flight scene. */
   cursorFromNode?: number;
   /** The craft whose finless upper stage tumbles, on a launch site 736 m up, in place of the two-stage craft. */
@@ -240,7 +300,7 @@ const WAIT_PLAN = {
 };
 
 /* Two sections of the kind an Uplink adds to the planning pane, with enough in them to take room. */
-function registerStandInSections(): void {
+function registerStandInSections(long = false): void {
   const rows = (figures: [string, string][]) => () => (
     <div style={{ display: "grid", gap: 6 }}>
       {figures.map(([name, figure]) => (
@@ -254,6 +314,25 @@ function registerStandInSections(): void {
       ))}
     </div>
   );
+  if (long)
+    registerAugment({
+      id: "probe.resources",
+      augments: "mode-sections.planning",
+      label: "Resources",
+      /* A list longer than the tab group holds, in the kit's scroller, so its edge glow shows. */
+      component: () => (
+        <div style={{ height: 200, display: "flex", flexDirection: "column" }}>
+          <ScrollArea>
+            {rows(
+              Array.from({ length: 24 }, (_, i) => [
+                `Tank ${i + 1}`,
+                `${(97 - i * 3).toFixed(0)} %`,
+              ]),
+            )()}
+          </ScrollArea>
+        </div>
+      ),
+    } as never);
   registerAugment({
     id: "probe.burn-timing",
     augments: "mode-sections.planning",
@@ -295,6 +374,71 @@ function registerStandInSteps(): void {
         name: "Landing guidance",
         group: "Guidance",
         inputs: { on: { label: "On", default: "Mun" } },
+      },
+    ],
+  } as never);
+}
+
+/*
+ * What a guidance Uplink and a life-support Uplink would add to a step and to
+ * the plan. The prediction carries no Topic of theirs, so the guidance figures
+ * read the attitude it does carry and the life-support readings are fixed text.
+ */
+function registerStandInFigures(): void {
+  const pitch = { topic: "vessel.attitude", field: "pitch" } as const;
+  const heading = { topic: "vessel.attitude", field: "heading" } as const;
+  CORE_UPLINK_CLIENT.registerContribution({
+    id: "probe.guidance-step-figures",
+    contributes: "flight-plan.step-figures",
+    compute: () => [
+      {
+        step: "probe.ascent",
+        subject: "attitude",
+        source: "Guidance (stand-in)",
+        series: [
+          { id: "pitch", label: "Pitch", source: pitch },
+          { id: "heading", label: "Heading", source: heading, dashed: true },
+        ],
+        unit: "°",
+      },
+    ],
+  } as never);
+  CORE_UPLINK_CLIENT.registerContribution({
+    id: "probe.life-support-step-meters",
+    contributes: "flight-plan.step-meters",
+    compute: () => [
+      {
+        step: "launch",
+        source: "Life support (stand-in)",
+        label: "Oxygen left",
+        value: "99%",
+      },
+      {
+        step: "launch",
+        source: "Life support (stand-in)",
+        label: "Radiation dose",
+        value: "0.4 rad",
+      },
+      {
+        step: "probe.ascent",
+        source: "Guidance (stand-in)",
+        label: "Target orbit",
+        value: "80 km",
+      },
+    ],
+  } as never);
+  CORE_UPLINK_CLIENT.registerContribution({
+    id: "probe.guidance-plan-figures",
+    contributes: "flight-plan.plan-figures",
+    compute: () => [
+      {
+        category: "Guidance (stand-in)",
+        subject: "attitude",
+        series: [
+          { id: "pitch", label: "Pitch", source: pitch },
+          { id: "heading", label: "Heading", source: heading, dashed: true },
+        ],
+        unit: "°",
       },
     ],
   } as never);
@@ -431,6 +575,19 @@ const PLANS = {
 const TO_ORBIT = PLANS["to-orbit"];
 const ALL_PLANS = {
   ...PLANS,
+  "take-off": {
+    id: "take-off",
+    name: "Take off",
+    reserve: 0.1,
+    steps: [
+      {
+        id: "s1",
+        kind: "take-off",
+        inputs: { pitch: 12, until: 150 },
+        intents: [],
+      },
+    ],
+  },
   "to-mun": {
     id: "mun",
     name: "Mun transfer",
@@ -569,30 +726,65 @@ function withPower(
   return wire;
 }
 
+/** The plane's editor payloads, with the main wheels moved to `mainAt` along the craft when given. */
+function planeWith(
+  mainAt: number | undefined,
+  fault?: "no-wheels" | "island",
+): typeof editor {
+  const wire = structuredClone(planeWire) as unknown as typeof editor;
+  if (fault === "no-wheels")
+    for (const part of wire.physics.parts)
+      (part as { wheel?: unknown }).wheel = null;
+  if (fault === "island") wire.launch.siteName = "Island Airfield";
+  if (mainAt !== undefined)
+    for (const part of wire.parts.parts)
+      if (part.name.startsWith("main-")) part.position.z = mainAt;
+  return wire;
+}
+
 let flownByScript = false;
 let wanted = 0;
 let newest: PredictionInput | undefined;
 const pilotNow = () => (flownByScript ? twoStagePilot : undefined);
 /* The newest prediction asked for, which settles once every one of its runs has flown. */
 let flying: Promise<unknown> | undefined;
+/* The pilot the newest prediction asked for, as the worker would be asked to load it. */
+let asked: Pick<PredictionRequest, "pilot" | "pilotSettings" | "relay"> = {};
+async function registered(
+  request: Pick<PredictionRequest, "pilot" | "pilotSettings" | "relay">,
+): Promise<{
+  pilot: Pilot | undefined;
+  pilotSettings?: unknown;
+  link?: PilotLink;
+}> {
+  if (!request.pilot) return { pilot: pilotNow() };
+  const loaded = (await import(/* @vite-ignore */ request.pilot.url)) as Record<
+    string,
+    Pilot
+  >;
+  const relay = request.relay;
+  return {
+    pilot: loaded[request.pilot.export],
+    pilotSettings: request.pilotSettings,
+    ...(relay ? { link: { send: relay } } : {}),
+  };
+}
 const inThread: PredictionClient = {
-  predict: ({ input, onPartial }) => {
+  predict: ({ input, onPartial, pilot, pilotSettings, relay }) => {
     const mine = ++wanted;
     newest = input;
-    const flight = predict(input, {
-      pilot: pilotNow(),
-      onPartial,
-      cancelled: () => mine !== wanted,
-    });
+    asked = { pilot, pilotSettings, relay };
+    const flight = (async () =>
+      predict(input, {
+        ...(await registered(asked)),
+        onPartial,
+        cancelled: () => mine !== wanted,
+      }))();
     flying = flight;
     return flight;
   },
-  full: (run) =>
-    newest
-      ? flyRun(newest, run, {
-          pilot: pilotNow(),
-        })
-      : Promise.resolve(undefined),
+  full: async (run) =>
+    newest ? flyRun(newest, run, await registered(asked)) : undefined,
   cancel: () => {
     wanted += 1;
   },
@@ -653,6 +845,133 @@ let nodeAt: number | undefined;
 
 let root: Root | undefined;
 
+/** Stores the plan a scene opens with, so the Flight Plan reads it as it would a saved one. */
+/** The to-orbit plan ending with a Maneuver step, on the flight's node when the scene places it. */
+function maneuverPlan(
+  scene: Scene,
+  aloftWire: ReturnType<typeof flightWire> | undefined,
+) {
+  const node = aloftWire?.["vessel.maneuver"].nodes[0];
+  const launchUt = (aloftWire?.["vessel.identity"] as { launchUt?: number })
+    ?.launchUt;
+  return {
+    ...TO_ORBIT,
+    id: "orbit-and-maneuver",
+    steps: [
+      ...TO_ORBIT.steps,
+      {
+        id: "s3",
+        kind: "maneuver",
+        inputs:
+          scene.placedManeuver && node && launchUt !== undefined
+            ? {
+                at: value("s", Number(node.ut) - launchUt),
+                prograde: value("m/s", Number(node.dvPrograde)),
+                normal: value("m/s", 0),
+                radial: value("m/s", 0),
+                node: String(node.id),
+              }
+            : {
+                at: value("s", 2_400),
+                prograde: value("m/s", 860),
+                normal: value("m/s", 0),
+                radial: value("m/s", 0),
+              },
+        needsDv: value("m/s", 860),
+        intents: [],
+      },
+    ],
+  };
+}
+
+function storeScenePlan(
+  scene: Scene,
+  aloftWire?: ReturnType<typeof flightWire>,
+): void {
+  if (scene.steps) {
+    const plan = {
+      id: "custom",
+      name: "Custom",
+      reserve: 0.1,
+      steps: scene.steps,
+    };
+    localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
+    localStorage.setItem(
+      "gonogo.flightPlans.applied",
+      JSON.stringify({ editor: plan.id }),
+    );
+    return;
+  }
+  if (scene.waitPlan) {
+    localStorage.setItem("gonogo.flightPlans", JSON.stringify([WAIT_PLAN]));
+    localStorage.setItem(
+      "gonogo.flightPlans.applied",
+      JSON.stringify({ fixture: WAIT_PLAN.id }),
+    );
+    return;
+  }
+  if (scene.plan !== "none") {
+    const chosen =
+      scene.plan === "to-orbit-and-a-maneuver"
+        ? maneuverPlan(scene, aloftWire)
+        : scene.plan === "to-orbit-and-a-module-step"
+          ? {
+              ...TO_ORBIT,
+              id: "orbit-and-module-step",
+              steps: [
+                ...TO_ORBIT.steps,
+                {
+                  id: "s3",
+                  kind: scene.moduleStep?.kind ?? "",
+                  inputs: scene.moduleStep?.inputs ?? {},
+                  intents: [],
+                },
+              ],
+            }
+          : ALL_PLANS[scene.plan];
+    const plan = scene.mockPlaceStep
+      ? {
+          ...chosen,
+          steps: [
+            ...chosen.steps.slice(0, 2),
+            {
+              id: "place",
+              kind: "mock.wait-place",
+              inputs: {
+                at: "an angle from the ascending node",
+                angle: 90,
+                pass: "the next that reaches the target",
+                to: "Mun",
+              },
+              intents: [],
+            },
+            ...chosen.steps.slice(2),
+          ],
+        }
+      : scene.uplinkStepInPlan
+        ? {
+            ...chosen,
+            steps: [
+              ...chosen.steps,
+              {
+                id: "s9",
+                kind: "probe.ascent",
+                inputs: { altitude: 80_000 },
+                intents: [],
+              },
+            ],
+          }
+        : chosen;
+    localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
+    localStorage.setItem(
+      "gonogo.flightPlans.applied",
+      JSON.stringify(
+        aloftWire ? { editor: plan.id, fixture: plan.id } : { editor: plan.id },
+      ),
+    );
+  }
+}
+
 async function render(scene: Scene): Promise<void> {
   const host = document.getElementById("root");
   if (!host) throw new Error("#root missing");
@@ -701,20 +1020,24 @@ async function render(scene: Scene): Promise<void> {
               label: "Orbits are patched conics; the n-body orbits drift",
             },
           ]
-        : gap === "nbody-integrated"
-          ? [
-              {
-                id: "nbody-burns",
-                label:
-                  "Burns are flown by the pilot, not as constant-thrust burns",
-              },
-            ]
-          : [
-              {
-                id: "random-failures",
-                label: "Random failures are not modelled",
-              },
-            ];
+        : gap === "burns-one-body"
+          ? [{ id: "burns-one-body", label: ONE_BODY_BURNS }]
+          : gap === "burns-unsettled"
+            ? [{ id: "burns-unsettled", label: unsettledBurnsLabel(31, 97) }]
+            : gap === "nbody-integrated"
+              ? [
+                  {
+                    id: "nbody-burns",
+                    label:
+                      "Burns are flown by the pilot, not as constant-thrust burns",
+                  },
+                ]
+              : [
+                  {
+                    id: "random-failures",
+                    label: "Random failures are not modelled",
+                  },
+                ];
     registerPredictionModel({
       id: `probe.gaps.${gap}`,
       deps: [],
@@ -723,8 +1046,9 @@ async function render(scene: Scene): Promise<void> {
   }
   if (scene.detent)
     localStorage.setItem("gonogo.modePane.detent", scene.detent);
-  if (scene.sections) registerStandInSections();
+  if (scene.sections) registerStandInSections(scene.longSection);
   if (scene.uplinkSteps) registerStandInSteps();
+  if (scene.figures) registerStandInFigures();
   if (scene.mockPlaceStep) registerMockPlaceStep();
   realTrack = scene.realTrack ?? [];
   flownByScript = scene.realTrack !== undefined;
@@ -741,40 +1065,18 @@ async function render(scene: Scene): Promise<void> {
         }
       : undefined,
   );
-  if (scene.waitPlan) {
-    localStorage.setItem("gonogo.flightPlans", JSON.stringify([WAIT_PLAN]));
-    localStorage.setItem(
-      "gonogo.flightPlans.applied",
-      JSON.stringify({ fixture: WAIT_PLAN.id }),
-    );
-  } else if (scene.plan !== "none") {
-    const chosen = ALL_PLANS[scene.plan];
-    const plan = scene.mockPlaceStep
-      ? {
-          ...chosen,
-          steps: [
-            ...chosen.steps.slice(0, 2),
-            {
-              id: "place",
-              kind: "mock.wait-place",
-              inputs: {
-                at: "an angle from the ascending node",
-                angle: 90,
-                pass: "the next that reaches the target",
-                to: "Mun",
-              },
-              intents: [],
-            },
-            ...chosen.steps.slice(2),
-          ],
-        }
-      : chosen;
-    localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
-    localStorage.setItem(
-      "gonogo.flightPlans.applied",
-      JSON.stringify({ editor: plan.id }),
-    );
-  }
+  const aloftWire = scene.flight
+    ? integrated(
+        flightWire(
+          structuredClone(editor) as never,
+          structuredClone(world["trackingStation.bodies"]) as never,
+          NOW_UT,
+          { node: scene.flight.node },
+        ),
+        scene.integratedPlanner,
+      )
+    : undefined;
+  storeScenePlan(scene, aloftWire);
   if (!getModes().some((m) => m.id === "planning")) {
     throw new Error("planning mode is not registered");
   }
@@ -820,8 +1122,8 @@ async function render(scene: Scene): Promise<void> {
         >
           <Body
             id={tile.id}
-            w={Math.round(tile.w / 75)}
-            h={Math.round(tile.h / 40)}
+            w={tile.units?.w ?? Math.round(tile.w / 75)}
+            h={tile.units?.h ?? Math.round(tile.h / 40)}
             config={config}
           />
         </WidgetShell>
@@ -847,14 +1149,18 @@ async function render(scene: Scene): Promise<void> {
                   // Anchors the pane and the Timeline, which are fixed to the screen, to this box.
                   transform: "translateZ(0)",
                   overflow: "hidden",
-                  // The screen's own layout keeps clear of the docked pane and the Timeline, as the main screen's does.
-                  padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) calc(8px + var(--mode-side-width, 0px))`,
+                  // The screen's own layout keeps clear of the Timeline, and its tiles of the docked pane, as the main screen's do.
+                  padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) 8px`,
                   boxSizing: "border-box",
                 }}
               >
                 <ModeFrame
                   titleFor={() =>
-                    scene.flight ? "Two Stage" : editor.craft.name
+                    scene.flight
+                      ? "Two Stage"
+                      : scene.plane
+                        ? "Test plane"
+                        : editor.craft.name
                   }
                 >
                   {scene.flight ? (
@@ -868,18 +1174,20 @@ async function render(scene: Scene): Promise<void> {
                       />
                     </PlannerLinkProvider>
                   ) : null}
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: 8,
-                      alignContent: "flex-start",
-                    }}
-                  >
-                    <OverlayAs mode={scene.overlayMode}>
-                      {layouts ?? tiles}
-                    </OverlayAs>
-                  </div>
+                  <ClearOfPane>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 8,
+                        alignContent: "flex-start",
+                      }}
+                    >
+                      <OverlayAs mode={scene.overlayMode}>
+                        {layouts ?? tiles}
+                      </OverlayAs>
+                    </div>
+                  </ClearOfPane>
                 </ModeFrame>
               </div>
             </ReplaySessionProvider>
@@ -941,13 +1249,8 @@ async function render(scene: Scene): Promise<void> {
     live.subscribe(`${domain}.available` as never);
     live.emit(`${domain}.available` as never, true as never);
   }
-  if (aloft) {
-    const wire = flightWire(
-      structuredClone(editor) as never,
-      world["trackingStation.bodies"] as never,
-      NOW_UT,
-      { node: aloft.node },
-    );
+  if (aloft && aloftWire) {
+    const wire = aloftWire;
     for (const [topic, payload] of Object.entries(wire)) {
       live.subscribe(topic as never);
       live.emit(topic as never, payload as never, { validAt: NOW_UT });
@@ -957,14 +1260,101 @@ async function render(scene: Scene): Promise<void> {
   }
   const staged = scene.propellant
     ? withPropellant(structuredClone(editor), scene.propellant, scene.thrust)
-    : structuredClone(
-        scene.highland
-          ? (highlandEditor as unknown as typeof editor)
-          : scene.chute
-            ? (chuteEditor as unknown as typeof editor)
-            : editor,
-      );
+    : scene.plane
+      ? planeWith(
+          scene.plane === "aft-gear"
+            ? -2.8
+            : scene.plane === "late-gear"
+              ? -2.4
+              : undefined,
+          scene.plane === "no-wheels" || scene.plane === "island"
+            ? scene.plane
+            : undefined,
+        )
+      : structuredClone(
+          scene.highland
+            ? (highlandEditor as unknown as typeof editor)
+            : scene.chute
+              ? (chuteEditor as unknown as typeof editor)
+              : editor,
+        );
   const wire = scene.power ? withPower(staged, scene.power) : staged;
+  if (scene.comms && !aloft) {
+    const isAntenna = (m: string) =>
+      m === "ModuleDataTransmitter" ||
+      (m.includes("Antenna") && m !== "ModuleDeployableAntenna");
+    for (const part of wire.parts.parts) {
+      part.modules = part.modules.filter((m) => !isAntenna(m));
+    }
+    if (scene.comms !== "no-antenna") {
+      wire.parts.parts[0].modules = [
+        ...wire.parts.parts[0].modules,
+        "ModuleDataTransmitter",
+      ];
+    }
+    live.subscribe("comms.occlusion" as never);
+    live.subscribe("comms.groundStations" as never);
+    live.subscribe("comms.editorLinks" as never);
+    live.emit(
+      "comms.occlusion" as never,
+      {
+        modelId: "commnet",
+        modelName: "CommNet",
+        bodies: (
+          world["trackingStation.bodies"] as {
+            bodies: { name: string; index: number; radius: number }[];
+          }
+        ).bodies.map((b) => ({
+          index: b.index,
+          name: b.name,
+          radiusMeters: b.radius,
+          hasAtmosphere: b.name === "Kerbin",
+          occludingRadiusMeters: b.radius * 0.75,
+        })),
+      } as never,
+    );
+    live.emit(
+      "comms.groundStations" as never,
+      {
+        stations:
+          scene.comms === "no-station"
+            ? []
+            : [
+                {
+                  id: "ksc",
+                  name: "Kerbal Space Center",
+                  bodyName: "Kerbin",
+                  latitude: -0.1,
+                  longitude: -74.5,
+                },
+                ...(scene.comms === "two-stations"
+                  ? [
+                      {
+                        id: "woomerang",
+                        name: "Woomerang",
+                        bodyName: "Kerbin",
+                        latitude: 45.3,
+                        longitude: 136.1,
+                      },
+                    ]
+                  : []),
+              ],
+      } as never,
+    );
+    if (scene.comms === "two-stations") {
+      /* Signals at a tenth of a percent of the speed of light, so the delay to the Mun's side of Kerbin passes a second. */
+      live.emit(
+        "comms.editorLinks" as never,
+        {
+          signalSpeed: 3e5,
+          nodes: [
+            { id: "ksc", name: "Kerbal Space Center", reachMeters: null },
+            { id: "woomerang", name: "Woomerang", reachMeters: null },
+          ],
+        } as never,
+      );
+    }
+  }
   if (!aloft) {
     live.subscribe("editor.craft");
     live.subscribe("editor.parts");
@@ -973,6 +1363,10 @@ async function render(scene: Scene): Promise<void> {
     live.emit("editor.craft", wire.craft as never);
     live.emit("editor.parts", wire.parts as never);
     live.emit("editor.launch", wire.launch as never);
+  }
+  for (const [topic, payload] of Object.entries(scene.extraTopics ?? {})) {
+    live.subscribe(topic as never);
+    live.emit(topic as never, structuredClone(payload) as never);
   }
   if (scene.physics && !aloft) {
     live.emit("editor.physics", {
@@ -1039,3 +1433,32 @@ async function render(scene: Scene): Promise<void> {
 
 (window as unknown as { __renderPlanning: typeof render }).__renderPlanning =
   render;
+
+/**
+ * The flight's manoeuvre node as a planner that integrates finite burns
+ * publishes it, or the flight as it is with no such planner: under its own
+ * name and ids, stating when its engines light and cut, with no patch chain.
+ * Its burn is in a frame centred on the body the craft orbits, so its Δv is in
+ * stock's basis.
+ */
+function integrated(
+  wire: ReturnType<typeof flightWire>,
+  as: Scene["integratedPlanner"],
+): ReturnType<typeof flightWire> {
+  if (!as) return wire;
+  const maneuver = wire["vessel.maneuver"];
+  return {
+    ...wire,
+    "vessel.maneuver": {
+      ...maneuver,
+      planner: as.planner,
+      nodes: maneuver.nodes.map((n, i) => ({
+        ...n,
+        id: `${as.idPrefix}${i}`,
+        ignitionUt: Number(n.ut) - as.ignitionLead,
+        cutoffUt: Number(n.ut) + as.ignitionLead,
+        patches: [],
+      })),
+    },
+  };
+}

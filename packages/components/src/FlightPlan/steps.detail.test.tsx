@@ -1,0 +1,73 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
+import { fireEvent, render, screen } from "@ksp-gonogo/test-utils";
+import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
+import { describe, expect, it } from "vitest";
+import type { PlanStep } from "./plan";
+import type { PlanLive } from "./scoring";
+import { StepCard } from "./steps";
+
+const step: PlanStep = {
+  id: "s1",
+  kind: "launch",
+  inputs: { heading: value("°", 90) },
+  intents: [],
+};
+const scored = {
+  step,
+  status: { kind: "unscored" } as const,
+  intents: [],
+  flagged: false,
+};
+
+function card(extra: Partial<Parameters<typeof StepCard>[0]> = {}) {
+  return render(
+    <StepCard
+      index={0}
+      scored={scored}
+      current={false}
+      live={{} as PlanLive}
+      planning
+      {...extra}
+    />,
+  );
+}
+
+describe("a step that opens to its figures", () => {
+  it("has no control to open it when nothing is given to show under it", () => {
+    card();
+    expect(screen.queryByRole("button", { name: /figures/ })).toBeNull();
+  });
+
+  it("opens and closes under its row, and says which it is", async () => {
+    const { container } = card({ detail: <p>Altitude chart</p> });
+    const control = screen.getByRole("button", {
+      name: "Open step 1 figures",
+    });
+    expect(control.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Altitude chart")).toBeNull();
+
+    fireEvent.click(control);
+    const opened = screen.getByRole("button", { name: "Close step 1 figures" });
+    expect(opened.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Altitude chart")).not.toBeNull();
+    expect(opened.getAttribute("aria-controls")).toBe(
+      screen.getByText("Altitude chart").parentElement?.id,
+    );
+    await expectNoA11yViolations(container);
+
+    fireEvent.click(opened);
+    expect(screen.queryByText("Altitude chart")).toBeNull();
+  });
+
+  it("shows a compact figure at the end of its row, opened or not", () => {
+    card({
+      detail: <p>Altitude chart</p>,
+      trail: <span>TWR 1.21</span>,
+    });
+    expect(screen.getByText("TWR 1.21")).not.toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open step 1 figures" }),
+    );
+    expect(screen.getByText("TWR 1.21")).not.toBeNull();
+  });
+});

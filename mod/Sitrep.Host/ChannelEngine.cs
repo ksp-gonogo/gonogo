@@ -7273,6 +7273,14 @@ namespace Sitrep.Host
                     seed.Mu);
                 var centre = seed.CentreBodyIndex ?? seed.BodyIndex;
                 var points = seed.MaxPoints > 0 ? seed.MaxPoints : request.MaxPoints;
+                if (seed.Burn is { Count: > 0 } burn)
+                {
+                    reply.Paths.Add(provider is IPropagationUnderThrust thrust
+                        ? thrust.PropagateUnderThrust(from, centre, burn, seed.ToUt, points)
+                        : PropagatedPath.Refused("The elected propagation provider cannot fly a burn."));
+                    continue;
+                }
+
                 reply.Paths.Add(centre == seed.BodyIndex
                     && !(provider is IPropagationFromStateAbout)
                     ? FromState(provider, electedIntegrates, from, seed.ToUt, points, request.Certification)

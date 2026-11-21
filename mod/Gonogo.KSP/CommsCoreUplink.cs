@@ -73,6 +73,12 @@ namespace Gonogo.KSP
         public const string GroundStationsTopic = "comms.groundStations";
 
         /// <summary>
+        /// The elected backend's reach for the craft open in the editor
+        /// (<see cref="Sitrep.Contract.CommsEditorLinks"/>).
+        /// </summary>
+        public const string EditorLinksTopic = "comms.editorLinks";
+
+        /// <summary>
         /// The elected backend's declared grading of the active vessel's link:
         /// one 0..1 rating with the rule that produced it named alongside (see
         /// <see cref="Sitrep.Contract.CommsDegrade"/>). Sourced the same way as
@@ -459,6 +465,7 @@ namespace Gonogo.KSP
         private IChannelPublisher? _link;
         private IChannelPublisher? _occlusion;
         private IChannelPublisher? _groundStations;
+        private IChannelPublisher? _editorLinks;
 
         private Kernel? _kernel;
 
@@ -477,6 +484,9 @@ namespace Gonogo.KSP
         // not changed republishes the same instance, so the emitter's change-gate
         // suppresses it.
         private CommsGroundStations? _lastGroundStations;
+
+        // Held so an unchanged reach republishes the instance the emitter's change-gate already sent.
+        private CommsEditorLinks? _lastEditorLinks;
 
         private static ChannelDeclaration TrueNow(string topic) => new ChannelDeclaration
         {
@@ -531,6 +541,19 @@ namespace Gonogo.KSP
                 // stations are fixed places in the universe, not an observation
                 // of any craft.
                 TrueNow(GroundStationsTopic),
+                // comms.editorLinks describes the craft on the editor floor, which
+                // is the home command's own record, so it is held there like the
+                // editor topics it is read beside.
+                new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Topic = EditorLinksTopic,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                },
                 // comms.link: Delayed (rides the normal light-time horizon) but
                 // the ENGINE special-cases it as freeze-EXEMPT by topic identity
                 // (ChannelEngine.ConnectivityMetaTopic), because it is the
@@ -605,6 +628,7 @@ namespace Gonogo.KSP
             _link = host.Publisher(LinkTopic);
             _occlusion = host.Publisher(OcclusionTopic);
             _groundStations = host.Publisher(GroundStationsTopic);
+            _editorLinks = host.Publisher(EditorLinksTopic);
 
             host.AddSampledSource(
                 CaptureOnMain,
@@ -613,7 +637,8 @@ namespace Gonogo.KSP
                 ControlTopic,
                 LinkTopic,
                 OcclusionTopic,
-                GroundStationsTopic);
+                GroundStationsTopic,
+                EditorLinksTopic);
             _linkLanes.RegisterInto(host, _link);
 
             // Advertise comms.delay to the engine's server-side reveal gate as
@@ -983,6 +1008,7 @@ namespace Gonogo.KSP
                         HasCraft = false,
                         Occlusion = OcclusionFor(backend, snapshot),
                         GroundStations = GroundStationsFor(backend),
+                        EditorLinks = EditorLinksFor(backend),
                     };
                 }
 
@@ -1122,6 +1148,73 @@ namespace Gonogo.KSP
             return built;
         }
 
+        /// <summary>
+        /// MAIN-THREAD: how far the craft on the editor floor would reach each
+        /// ground station under the elected backend, or null with no editor
+        /// open, no craft on its floor or a backend that does not say. An
+        /// unchanged reach keeps the previous instance.
+        /// </summary>
+        internal CommsEditorLinks? EditorLinksFor(ICommsBackend backend)
+        {
+            if (backend is not ICommsEditorLinks source || !HighLogic.LoadedSceneIsEditor)
+            {
+                return null;
+            }
+
+            try
+            {
+                var ship = EditorLogic.fetch?.ship;
+                if (ship == null)
+                {
+                    return null;
+                }
+
+                var antennas = new List<EditorAntenna>();
+                var relayEnabler = false;
+                foreach (var part in ship.Parts)
+                {
+                    foreach (var module in part.Modules)
+                    {
+                        if (module is ICommAntenna antenna)
+                        {
+                            antennas.Add(new EditorAntenna
+                            {
+                                Power = antenna.CommPower,
+                                Relay = antenna.CommType == AntennaType.RELAY,
+                                Combinable = antenna.CommCombinable,
+                                CombinableExponent = antenna.CommCombinableExponent,
+                            });
+                        }
+                        else if (module is CommNet.IRelayEnabler enabler && enabler.CanRelay())
+                        {
+                            relayEnabler = true;
+                        }
+                    }
+                }
+
+                var built = source.EditorLinks(antennas, relayEnabler);
+                if (built == null)
+                {
+                    return null;
+                }
+
+                built.SignalSpeed = SignalDelayConfig.Enabled ? SignalDelay.EffectiveC(SignalDelayConfig) : null;
+
+                if (_lastEditorLinks != null && EditorLinkLists.Same(_lastEditorLinks, built))
+                {
+                    return _lastEditorLinks;
+                }
+
+                _lastEditorLinks = built;
+                return built;
+            }
+            catch (Exception ex)
+            {
+                FleetCommsReader.ReportIfSkew(backend, ex);
+                return _lastEditorLinks;
+            }
+        }
+
         private CommsOcclusion OcclusionFor(ICommsBackend backend, KspSnapshot? snapshot)
         {
             var built = CommsOcclusionBuilder.Build(backend.OcclusionModel(), snapshot);
@@ -1143,6 +1236,10 @@ namespace Gonogo.KSP
             }
             _occlusion?.Publish(capture.Occlusion, capture.Ut);
             _groundStations?.Publish(capture.GroundStations, capture.Ut);
+            if (capture.EditorLinks != null)
+            {
+                _editorLinks?.Publish(capture.EditorLinks, capture.Ut);
+            }
             if (!capture.HasCraft || capture.Settling)
             {
                 // Nothing is reported, which a client must not read as the last craft's link or as a lost one.
@@ -1216,6 +1313,7 @@ namespace Gonogo.KSP
             public CommsDelay Delay = new();
             public CommsOcclusion Occlusion = new();
             public CommsGroundStations GroundStations = new();
+            public CommsEditorLinks? EditorLinks;
             public CommsDegrade Degrade = new();
         }
     }

@@ -227,6 +227,16 @@ describe("plotColumnsOf", () => {
     ]);
   });
 
+  it("keeps each plotted point's spread, and drops that of a point it drops", () => {
+    const withSpread = {
+      ...series([observed(1, 0), observed(Number.NaN, 1), observed(3, 2)]),
+      spread: { lo: [0, 0, 2], hi: [2, 9, 6] },
+    };
+    const out = plotColumnsOf(withSpread);
+    expect(out.v).toEqual([1, 3]);
+    expect(out.spread).toEqual({ lo: [0, 2], hi: [2, 6] });
+  });
+
   it("names a run that arrived late and draws it from its own value", () => {
     const late: Reading<unknown> = {
       state: "held",

@@ -2,15 +2,13 @@ import { describe, expect, it } from "vitest";
 import { TOPIC_VALUE_DEBT } from "./one-home-modelling.debt";
 import {
   contractTypeNames,
-  type Finding,
   gradeAgainstDebt,
-  importedNames,
   listSources,
   printReport,
   type SourceFile,
   scanRoot,
-  stripComments,
 } from "./one-home-modelling.scan";
+import { scanTopicValues } from "./one-home-reports";
 import { ratchetRepoRoot } from "./ratchetBaseRef";
 
 /**
@@ -52,66 +50,6 @@ import { ratchetRepoRoot } from "./ratchetBaseRef";
  * producer. `*.test.*` files and JSON fixtures are skipped. Report only: a
  * finding never fails; the test fails as `BLIND` or on a broken scan.
  */
-
-const PRODUCER_PATH =
-  /(Feeder|predictedFrames|editorAdapter|Synthetic|fixtureBuilders|stream-fixture|stub-transport)/;
-
-/** The store and client are the pipeline the producers write into, not producers. */
-const PIPELINE = new Set([
-  "mod/sitrep-sdk/src/spine/client.ts",
-  "mod/sitrep-sdk/src/spine/timeline-store.ts",
-]);
-
-const LOOSE: readonly { readonly label: string; readonly pattern: RegExp }[] = [
-  { label: "Partial<...>", pattern: /\bPartial</ },
-  { label: "as unknown as", pattern: /\bas\s+unknown\s+as\b/ },
-  { label: "as any / : any", pattern: /\bas\s+any\b|:\s*any\b/ },
-  {
-    label: "Record<string, unknown>",
-    pattern: /Record<\s*string\s*,\s*unknown\s*>/,
-  },
-  {
-    label: "`as Name` cast",
-    pattern: /\bas\s+(?!const\b|unknown\b|any\b)[A-Z]\w*/,
-  },
-];
-
-function producerSignals(path: string, code: string): string[] {
-  const out: string[] = [];
-  if (/\btype:\s*"stream-data"(?!\s*\|)/.test(code))
-    out.push("builds a stream-data frame");
-  if (/\.ingest\s*(?:<[^>]*>)?\s*\(/.test(code)) out.push("calls store.ingest");
-  if (PRODUCER_PATH.test(path)) out.push("producer-named path");
-  return out;
-}
-
-function scanTopicValues(
-  sources: readonly SourceFile[],
-  contract: ReadonlySet<string>,
-): Finding[] {
-  const out: Finding[] = [];
-  for (const file of sources) {
-    if (PIPELINE.has(file.path)) continue;
-    const code = stripComments(file.text);
-    const signals = producerSignals(file.path, code);
-    if (signals.length === 0) continue;
-    const problems: string[] = [];
-    const imported = importedNames(code);
-    if (![...imported].some((n) => contract.has(n))) {
-      problems.push("imports no contract type");
-    }
-    for (const loose of LOOSE) {
-      if (loose.pattern.test(code)) problems.push(loose.label);
-    }
-    if (problems.length === 0) continue;
-    out.push({
-      key: file.path,
-      where: file.path,
-      detail: `[${signals.join(", ")}] ${problems.join(", ")}`,
-    });
-  }
-  return out;
-}
 
 const root = scanRoot(ratchetRepoRoot());
 const sources = listSources(root, { includeTestSupport: true });

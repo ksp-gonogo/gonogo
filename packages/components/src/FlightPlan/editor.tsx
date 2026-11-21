@@ -1,52 +1,66 @@
-import type { PlanStepKind } from "@ksp-gonogo/sitrep-sdk";
+import {
+  hydrate,
+  isValue,
+  type PlanStepInput,
+  type PlanStepKind,
+  type PlanStepValue,
+  type Value,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
+  type ComboboxOption,
+  DataLine,
+  DataLineGroup,
   Field,
   FieldLabel,
+  type FilterGroup,
   Grid,
   GroupedFilterList,
   Inline,
   Select,
   Stack,
+  SuggestField,
   Tag,
   TextField,
   ToggleButton,
+  UnitInput,
   useModal,
+  writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useId, useState } from "react";
-import { triggerText } from "./format";
-import type { FlightPlan, PlanIntent, PlanStep } from "./plan";
+import { stepName, triggerText } from "./format";
+import { EditManeuver } from "./maneuver";
+import { useContractObjectives, useObjectiveChecks } from "./objectiveChecks";
+import { manualStepFor, type PlanObjective } from "./objectives";
+import { usePlanPhases } from "./phases";
+import {
+  type FlightPlan,
+  MANEUVER,
+  type PlanIntent,
+  type PlanStep,
+} from "./plan";
+import { PlannedStepCard } from "./plannedStep";
 import { savePlan } from "./planStore";
 import type { PlanLive, ScoredPlan } from "./scoring";
 import { stepKind, useStepKinds } from "./stepKinds";
-import { StepCard } from "./steps";
+import { useTargetChoices } from "./targetChoices";
 
-const SCALE: Record<string, number> = { km: 1000, "%": 0.01 };
+/** Whether an input is a quantity, which carries its unit in its default. */
+const isQuantity = (
+  input: PlanStepInput,
+): input is PlanStepInput & {
+  default: Value;
+} => isValue(input.default);
 
-/** An input's value as the operator types it: kilometres, percent, or as kept. */
-function shown(
-  def: PlanStepKind,
-  key: string,
-  v: number | string | undefined,
-): string {
-  if (typeof v !== "number") return v ?? "";
-  const unit = def.inputs[key]?.unit;
-  const scale = unit ? (SCALE[unit] ?? 1) : 1;
-  return String(+(v / scale).toFixed(3));
-}
-
-function parsed(
-  def: PlanStepKind,
-  key: string,
+/** What the operator typed for an input that is not a quantity: a count, or a name. */
+function parsedText(
+  input: PlanStepInput,
   text: string,
-): number | string | undefined {
-  const input = def.inputs[key];
-  if (!input) return undefined;
+): PlanStepValue | undefined {
   if (typeof input.default === "string") return text.trim();
   const n = Number(text);
-  if (!Number.isFinite(n)) return undefined;
-  const scale = input.unit ? (SCALE[input.unit] ?? 1) : 1;
-  return n * scale;
+  return text.trim() !== "" && Number.isFinite(n) ? n : undefined;
 }
 
 /** An id not yet used by any step of the plan. */
@@ -84,55 +98,122 @@ export function PlanEditor({
   scored: ScoredPlan;
   live: PlanLive;
 }) {
-  const kinds = useStepKinds();
+  const kinds = useStepKinds().filter((k) => !k.pinned);
+  const targets = useTargetChoices();
   const { open, close } = useModal();
   const replace = (steps: PlanStep[]) => savePlan({ ...plan, steps });
+  const phases = usePlanPhases(plan.steps);
+  const checks = useObjectiveChecks(plan);
+  const objectives = useContractObjectives()
+    .filter(
+      (o) =>
+        o.state === "incomplete" &&
+        !plan.steps.some((s) => s.objective === o.key),
+    )
+    .flatMap((o) => {
+      if (o.mapping) {
+        return o.mapping.step
+          ? [{ objective: o, step: o.mapping.step, manual: false }]
+          : [];
+      }
+      const step = manualStepFor(o.objective);
+      return step ? [{ objective: o, step, manual: true }] : [];
+    });
   return (
     <Stack gap="related-compact">
       {scored.steps.map((s, i) => {
         const def = stepKind(s.step.kind);
         return (
-          <StepCard
+          <PlannedStepCard
             key={s.step.id}
+            phase={phases.find((p) => p.stepId === s.step.id)}
             index={i}
             scored={s}
             current={false}
             live={live}
             planning
+            objectives={checks.rows.get(s.step.id)}
             onEdit={
-              def
+              def && s.step.pinned !== undefined
                 ? () => {
-                    const id = open(
-                      <EditStep
+                    open(
+                      <PinnedStep
                         def={def}
                         step={s.step}
-                        onSave={(step) => {
-                          replace(
-                            plan.steps.map((x) =>
-                              x.id === step.id ? step : x,
-                            ),
-                          );
-                          close(id);
-                        }}
-                        onRemove={() => {
-                          replace(plan.steps.filter((x) => x.id !== s.step.id));
-                          close(id);
-                        }}
-                        onCancel={() => close(id)}
+                        reason={s.step.pinned ?? ""}
                       />,
                       { title: def.name },
                     );
                   }
-                : undefined
+                : s.step.kind === MANEUVER
+                  ? () => {
+                      const id = open(
+                        <EditManeuver
+                          plan={plan}
+                          step={s.step}
+                          onDone={() => close(id)}
+                          onRemove={() => {
+                            replace(
+                              plan.steps.filter((x) => x.id !== s.step.id),
+                            );
+                            close(id);
+                          }}
+                        />,
+                        { title: stepName(s.step) },
+                      );
+                    }
+                  : def
+                    ? () => {
+                        const id = open(
+                          <EditStep
+                            def={def}
+                            step={s.step}
+                            targets={targets}
+                            onSave={(step) => {
+                              replace(
+                                plan.steps.map((x) =>
+                                  x.id === step.id ? step : x,
+                                ),
+                              );
+                              close(id);
+                            }}
+                            onRemove={() => {
+                              replace(
+                                plan.steps.filter((x) => x.id !== s.step.id),
+                              );
+                              close(id);
+                            }}
+                            onCancel={() => close(id)}
+                          />,
+                          { title: def.name },
+                        );
+                      }
+                    : undefined
             }
           />
         );
       })}
       <AddStep
         kinds={kinds}
+        objectives={objectives}
         onAdd={(k) =>
           replace([...plan.steps, newStep(k, freshStepId(plan, k.id))])
         }
+        onAddObjective={(o, step) => {
+          const def = stepKind(step.kind);
+          if (!def) return;
+          replace([
+            ...plan.steps,
+            {
+              id: freshStepId(plan, def.id),
+              kind: def.id,
+              inputs: { ...step.inputs },
+              needsDv: def.needsDv?.(step.inputs),
+              intents: [],
+              objective: o.key,
+            },
+          ]);
+        }}
       />
     </Stack>
   );
@@ -143,24 +224,54 @@ export function PlanEditor({
  * source it comes from (core's steps, the waits, then each Uplink's group),
  * narrowed by the filter above it.
  */
-function AddStep({
+export function AddStep({
   kinds,
+  objectives,
   onAdd,
+  onAddObjective,
 }: {
   kinds: readonly PlanStepKind[];
+  /** The active contracts' objectives that have a step to add, each with that step. */
+  objectives: ReadonlyArray<{
+    objective: PlanObjective;
+    step: { kind: string; inputs: Readonly<Record<string, number | string>> };
+    /** Whether Planning cannot predict the objective, so the step is a manual one the operator marks done. */
+    manual: boolean;
+  }>;
   onAdd: (kind: PlanStepKind) => void;
+  onAddObjective: (
+    objective: PlanObjective,
+    step: { kind: string; inputs: Readonly<Record<string, number | string>> },
+  ) => void;
 }) {
-  const groups = [...new Set(kinds.map((k) => k.group))].map((g) => ({
-    id: g ?? "core",
-    label: g ?? "Steps",
-    items: kinds
-      .filter((k) => k.group === g)
-      .map((k) => ({
-        id: k.id,
-        label: `+ ${k.name}`,
-        onSelect: () => onAdd(k),
+  const groups: FilterGroup[] = [...new Set(kinds.map((k) => k.group))].map(
+    (g) => ({
+      id: g ?? "core",
+      label: g ?? "Steps",
+      items: kinds
+        .filter((k) => k.group === g)
+        .map((k) => ({
+          id: k.id,
+          label: `+ ${k.name}`,
+          onSelect: () => onAdd(k),
+        })),
+    }),
+  );
+  if (objectives.length > 0) {
+    groups.push({
+      id: "contract-objectives",
+      label: "Contract objectives",
+      items: objectives.map(({ objective, step, manual }) => ({
+        id: objective.key,
+        label: `+ ${objective.contract}: ${objective.objective.title ?? ""}`,
+        tags: [
+          ...(manual ? ["Objective"] : []),
+          ...(objective.optional ? ["Optional"] : []),
+        ],
+        onSelect: () => onAddObjective(objective, step),
       })),
-  }));
+    });
+  }
   return (
     <GroupedFilterList
       groups={groups}
@@ -171,15 +282,52 @@ function AddStep({
   );
 }
 
+/** A pinned step opened from the plan: its inputs as they are set where it comes from, which the plan cannot change or remove. */
+function PinnedStep({
+  def,
+  step,
+  reason,
+}: {
+  def: PlanStepKind;
+  step: PlanStep;
+  reason: string;
+}) {
+  return (
+    <Stack gap="related">
+      <DataLineGroup>
+        {Object.entries(def.inputs).map(([k, input]) => (
+          <DataLine key={k} label={input.label}>
+            {shownInput(step.inputs[k])}
+          </DataLine>
+        ))}
+      </DataLineGroup>
+      <Inline gap="related-compact">
+        <Button variant="ghost" disabled disabledReason={reason}>
+          Remove step
+        </Button>
+      </Inline>
+    </Stack>
+  );
+}
+
+/** A step's input as a line of text: a quantity with its unit, or a name or count as it is. */
+function shownInput(v: PlanStepValue | undefined): string {
+  if (v === undefined) return "";
+  return isValue(v) ? writeQuantity(hydrate(v)) : String(v);
+}
+
 function EditStep({
   def,
   step,
+  targets,
   onSave,
   onRemove,
   onCancel,
 }: {
   def: PlanStepKind;
   step: PlanStep;
+  /** The names a "Pick target" step offers, read where the editor opens it, since a modal is drawn outside the stream's reach. */
+  targets: readonly ComboboxOption[];
   onSave: (step: PlanStep) => void;
   onRemove: () => void;
   onCancel: () => void;
@@ -187,21 +335,51 @@ function EditStep({
   const { open, close } = useModal();
   const idBase = useId();
   const [intents, setIntents] = useState<readonly PlanIntent[]>(step.intents);
+  const [quantities, setQuantities] = useState<Record<string, Value>>(() =>
+    Object.fromEntries(
+      Object.entries(def.inputs).flatMap(([k, input]) => {
+        if (!isQuantity(input)) return [];
+        const set = step.inputs[k];
+        return [
+          [
+            k,
+            isValue(set)
+              ? hydrate(set).in(input.default.unit as never)
+              : input.default,
+          ],
+        ];
+      }),
+    ),
+  );
   const [text, setText] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      Object.keys(def.inputs).map((k) => [k, shown(def, k, step.inputs[k])]),
+      Object.entries(def.inputs)
+        .filter(([, input]) => !isQuantity(input))
+        .map(([k]) => [k, String(step.inputs[k] ?? "")]),
     ),
   );
   const values = Object.fromEntries(
-    Object.keys(def.inputs).map((k) => [k, parsed(def, k, text[k] ?? "")]),
+    Object.entries(def.inputs).map(([k, input]) => [
+      k,
+      isQuantity(input) ? quantities[k] : parsedText(input, text[k] ?? ""),
+    ]),
   );
   const invalid = Object.values(values).some(
-    (v) => v === undefined || v === "",
+    (v) =>
+      v === undefined || v === "" || (isValue(v) && !hydrate(v).isFinite()),
   );
   return (
     <Stack gap="related">
       {Object.entries(def.inputs).map(([k, input]) =>
-        input.options ? (
+        isQuantity(input) ? (
+          <UnitInput
+            key={k}
+            label={input.label}
+            unit={input.default.unit}
+            value={quantities[k]}
+            onChange={(next) => setQuantities((q) => ({ ...q, [k]: next }))}
+          />
+        ) : input.options ? (
           <Field key={k}>
             <FieldLabel htmlFor={`${idBase}-${k}`}>{input.label}</FieldLabel>
             <Select
@@ -219,13 +397,25 @@ function EditStep({
               ))}
             </Select>
           </Field>
+        ) : def.id === "target" && k === "target" ? (
+          <SuggestField
+            key={k}
+            label={input.label}
+            value={text[k] ?? ""}
+            onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
+            suggestions={targets}
+          />
         ) : (
           <TextField
             key={k}
-            label={input.unit ? `${input.label} (${input.unit})` : input.label}
+            label={input.label}
             value={text[k] ?? ""}
             onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
-            invalid={values[k] === undefined ? "Not a number" : undefined}
+            invalid={
+              values[k] === undefined && typeof input.default === "number"
+                ? "Not a number"
+                : undefined
+            }
           />
         ),
       )}
@@ -280,7 +470,7 @@ function EditStep({
           disabled={invalid}
           disabledReason="Every input needs a value"
           onClick={() => {
-            const inputs = values as Record<string, number | string>;
+            const inputs = values as Record<string, PlanStepValue>;
             onSave({
               ...step,
               inputs,
@@ -316,14 +506,13 @@ function EditIntent({
   const [group, setGroup] = useState("1");
   const [label, setLabel] = useState("");
   const [when, setWhen] = useState<When>("altitude-above");
-  const [at, setAt] = useState("");
+  const [after, setAfter] = useState<Value<"s"> | undefined>();
+  const [height, setHeight] = useState<Value<"km"> | undefined>();
   const g = Number(group);
-  const n = Number(at);
   const ok =
     Number.isInteger(g) &&
     g >= 1 &&
-    Number.isFinite(n) &&
-    at.trim() !== "" &&
+    (when === "time" ? after : height)?.isFinite() === true &&
     label.trim() !== "";
   return (
     <Stack gap="related">
@@ -336,11 +525,21 @@ function EditIntent({
           </ToggleButton>
         ))}
       </Inline>
-      <TextField
-        label={when === "time" ? "Seconds after lift-off" : "Kilometres"}
-        value={at}
-        onChange={setAt}
-      />
+      {when === "time" ? (
+        <UnitInput
+          label="After lift-off"
+          unit="s"
+          value={after}
+          onChange={setAfter}
+        />
+      ) : (
+        <UnitInput
+          label={when === "apoapsis-above" ? "Apoapsis" : "Altitude"}
+          unit="km"
+          value={height}
+          onChange={setHeight}
+        />
+      )}
       <Inline gap="related-compact">
         <Button variant="ghost" onClick={onCancel}>
           Cancel
@@ -354,14 +553,14 @@ function EditIntent({
               group: g,
               label: label.trim(),
               trigger:
-                when === "time"
-                  ? { kind: "time", at: n }
+                when === "time" && after
+                  ? { kind: "time", at: after }
                   : {
                       kind: "value",
                       quantity:
                         when === "apoapsis-above" ? "apoapsis" : "altitude",
                       op: when === "altitude-below" ? "<=" : ">=",
-                      value: n * 1000,
+                      value: (height ?? value("km", 0)).in("m"),
                     },
             })
           }

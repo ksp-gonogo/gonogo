@@ -1677,7 +1677,10 @@ export class TimelineStore {
    * behind charts and sparklines.
    */
   dataRevision(): number {
-    let revision = reckonerGeneration() + this.publishedRegistrations;
+    let revision =
+      reckonerGeneration() +
+      this.publishedRegistrations +
+      (this.options.mode?.bandsVersion?.() ?? 0);
     for (const timeline of this.timelines.values()) {
       revision += timeline.revision;
     }

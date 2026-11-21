@@ -1,3 +1,4 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { createPredictionClient, type WorkerLike } from "./client";
 import { predict } from "./predict";
@@ -17,7 +18,7 @@ const input = (): PredictionInput => ({
       {
         id: "up",
         kind: "launch",
-        inputs: { heading: 90, clearAltitude: 2_000 },
+        inputs: { heading: value("°", 90), clearAltitude: value("m", 2_000) },
       },
     ],
   },
@@ -140,6 +141,44 @@ describe("the worker", () => {
     expect(first.filter((a) => a.type === "progress")).toHaveLength(1);
   });
 
+  it("starts the next request when one is cancelled while its pilot waits on a message the page will not answer", async () => {
+    const linked = `export const pilot = {
+      id: "linked",
+      begin: (plan, hand, flying, settings, link) => ({
+        covers: new Set(plan.map((s) => s.id)), reached: new Map(), events: [], finished: false,
+        step: () => link.send({}).then(() => ({ throttle: 0 })),
+      }),
+    };`;
+    const answers: WorkerResponse[] = [];
+    let handle: (request: WorkerRequest) => void = () => {};
+    const settled = new Promise<void>((resolve) => {
+      handle = createRequestHandler(
+        (response) => {
+          answers.push(response);
+          if (response.type === "pilot-send" && response.id === 1)
+            handle({ type: "cancel", id: 1 });
+          if (response.type === "result" && response.id === 2) resolve();
+        },
+        { batches: 0 },
+      );
+      handle({
+        type: "predict",
+        id: 1,
+        input: input(),
+        pilot: {
+          url: `data:text/javascript,${encodeURIComponent(linked)}`,
+          export: "pilot",
+        },
+        relayed: true,
+      });
+      handle({ type: "predict", id: 2, input: input() });
+    });
+    await settled;
+    expect(answers.filter((a) => a.id === 1).map((a) => a.type)).toEqual([
+      "pilot-send",
+    ]);
+  });
+
   it("gives a cancelled request no result", async () => {
     const answers: WorkerResponse[] = [];
     const settled = new Promise<void>((resolve) => {
@@ -221,6 +260,45 @@ describe("the client", () => {
     ]);
     expect(progress).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(grown).toEqual([1, 9]);
+  });
+
+  it("hands a linked pilot's messages to the relay, with a batch's runs asking together", async () => {
+    /* A pilot that asks the page for its throttle at its first step and flies that throughout. */
+    const source = `export const linked = {
+      id: "linked",
+      begin(plan, hand, flying, settings, link) {
+        let command;
+        return {
+          reached: new Map(), covers: new Set(plan.map((s) => s.id)), events: [],
+          finished: false, error: undefined,
+          step(s) {
+            if (command) return command;
+            return link.send({ t: s.t }).then((a) => (command = a));
+          },
+        };
+      },
+    };`;
+    let inFlight = 0;
+    let most = 0;
+    const asked: unknown[] = [];
+    const client = createPredictionClient(fakeWorker());
+    const prediction = await client.predict({
+      input: input(),
+      pilot: {
+        url: `data:text/javascript,${encodeURIComponent(source)}`,
+        export: "linked",
+      },
+      relay: async (message) => {
+        asked.push(message);
+        most = Math.max(most, ++inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight--;
+        return { throttle: 0 };
+      },
+    });
+    expect(prediction?.runs).toHaveLength(9);
+    expect(asked).toEqual(Array.from({ length: 9 }, () => ({ t: 0 })));
+    expect(most).toBe(8);
   });
 
   it("flies a run again in full when asked, during the prediction and after it, and answers the same object each time", async () => {

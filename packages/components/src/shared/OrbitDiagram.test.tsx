@@ -596,7 +596,7 @@ describe("OrbitDiagram geometry of a stretched closed orbit", () => {
     const labels = Array.from(container.querySelectorAll("[aria-label]")).map(
       (el) => el.getAttribute("aria-label"),
     );
-    expect(labels).toContain("Apoapsis altitude 6.4 Mm");
-    expect(labels).toContain("Periapsis altitude 80.0 km");
+    expect(labels).toContain("Apoapsis altitude 6.4\u00a0Mm");
+    expect(labels).toContain("Periapsis altitude 80.0\u00a0km");
   });
 });

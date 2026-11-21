@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Sitrep.Contract;
 using Sitrep.Host;
 using Xunit;
@@ -248,6 +249,50 @@ namespace Sitrep.Host.Tests
             Assert.Equal(7.0, actuator.LastManeuverUpdatePrograde);
             Assert.Equal(8.0, actuator.LastManeuverUpdateNormal);
             Assert.Equal(9.0, actuator.LastManeuverUpdateRadialOut);
+        }
+
+        [Fact]
+        public void NodeCommandsWriteIntoAPlanProviderThatTakesAuthoredBurnsAndLeaveTheGameNodesAlone()
+        {
+            var actuator = new FakeVesselActuator();
+            var author = new RecordingAuthor();
+
+            var added = VesselCommandProvider.HandleManeuverAdd(
+                actuator, new AddManeuverNodeArgs { Ut = 500, Prograde = 1, Normal = 2, RadialOut = 3 }, author);
+            VesselCommandProvider.HandleManeuverUpdate(
+                actuator,
+                new UpdateManeuverNodeArgs { NodeId = "plan:0", Ut = 600, Prograde = 4, Normal = 5, RadialOut = 6 },
+                author);
+            VesselCommandProvider.HandleManeuverRemove(actuator, new RemoveManeuverNodeArgs { NodeId = "plan:0" }, author);
+
+            Assert.Equal("plan:0", added.Payload);
+            Assert.Equal(new[] { "add 500 1 2 3", "update plan:0 600 4 5 6", "remove plan:0" }, author.Calls);
+            Assert.Null(actuator.LastManeuverAddUt);
+            Assert.Null(actuator.LastManeuverUpdateNodeId);
+            Assert.Null(actuator.LastManeuverRemoveNodeId);
+        }
+
+        private sealed class RecordingAuthor : IManeuverPlanAuthor
+        {
+            public readonly List<string> Calls = new();
+
+            public CommandResult<string> AddBurn(double ut, double prograde, double normal, double radialOut)
+            {
+                Calls.Add($"add {ut} {prograde} {normal} {radialOut}");
+                return CommandResult<string>.Ok("plan:0");
+            }
+
+            public CommandResult UpdateBurn(string burnId, double ut, double prograde, double normal, double radialOut)
+            {
+                Calls.Add($"update {burnId} {ut} {prograde} {normal} {radialOut}");
+                return CommandResult.Ok();
+            }
+
+            public CommandResult RemoveBurn(string burnId)
+            {
+                Calls.Add($"remove {burnId}");
+                return CommandResult.Ok();
+            }
         }
 
         [Fact]

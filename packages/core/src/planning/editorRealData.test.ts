@@ -1,11 +1,16 @@
 // @vitest-environment node
 import { predict } from "@ksp-gonogo/prediction";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { massDisagreement, predictionInput } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
 
 const steps = [
-  { id: "up", kind: "launch", inputs: { heading: 90, clearAltitude: 10_000 } },
+  {
+    id: "up",
+    kind: "launch",
+    inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+  },
 ];
 
 /*

@@ -8,8 +8,10 @@ import {
   usePlanningModelGaps,
   useTelemetry,
 } from "@ksp-gonogo/core";
+import { useManeuverNodes } from "@ksp-gonogo/data";
 import { useViewClockOptional } from "@ksp-gonogo/sitrep-client";
 import {
+  KspEditorFacility,
   type ModeSectionProps,
   Situation,
   stillTrue,
@@ -19,11 +21,13 @@ import {
 import {
   Badge,
   Button,
+  ContributionsProvider,
   DataLine,
   DataLineGroup,
   EmptyState,
   Grid,
   Inline,
+  ModalProvider,
   Row,
   Stack,
   Text,
@@ -43,14 +47,25 @@ import {
   stepTarget,
   wholeFigure,
 } from "./format";
-import type { FlightPlan } from "./plan";
-import { totalNeed } from "./plan";
+import { quantityOf } from "./inputs";
+import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
+import type { FlightPlan, PlanStep } from "./plan";
+import { MANEUVER, totalNeed } from "./plan";
+import "./coreFigures";
 import "./coreSteps";
 import { PlanEditor } from "./editor";
+import {
+  EditManeuver,
+  EditPlacedManeuver,
+  NewManeuver,
+  nodeOf,
+  useManeuversFollowNodes,
+} from "./maneuver";
 import {
   applyPlan,
   carryEditorPlan,
   EDITOR,
+  reopenEditorPlan,
   savePlan,
   useAppliedPlanId,
   useFlightPlan,
@@ -58,6 +73,8 @@ import {
 } from "./planStore";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
 import { StepCard } from "./steps";
+import { TakeoffReadout } from "./takeoff";
+import { UnsupportedRun, useNoPredictionReason } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
 
 /** The craft a plan is applied to: the craft in the editor, or the active vessel in flight. */
@@ -84,6 +101,9 @@ function useEditorPlanCarry(): void {
   const launchUt =
     identity?.launchUt == null ? undefined : Number(identity.launchUt);
   useEffect(() => {
+    if (scene === "Editor") reopenEditorPlan();
+  }, [scene]);
+  useEffect(() => {
     if (scene === "Flight" && vesselId) {
       carryEditorPlan({ vesselId, onPad, launchUt });
     }
@@ -102,6 +122,27 @@ function useApplyUt(): () => number | undefined {
   return () => clock?.confirmedEdgeUt();
 }
 
+/**
+ * A step as the prediction flies it. A Maneuver step is a burn of its
+ * `at`, `prograde`, `normal` and `radial`, naming its node by `node` once one
+ * is placed, so the prediction flies the step and its node once.
+ */
+export function asFlown(step: PlanStep): PlanStep {
+  if (step.kind !== MANEUVER) return step;
+  const { node } = step.inputs;
+  return {
+    ...step,
+    kind: "burn",
+    inputs: {
+      at: quantityOf(step, "at") ?? value("s", 0),
+      prograde: quantityOf(step, "prograde") ?? value("m/s", 0),
+      normal: quantityOf(step, "normal") ?? value("m/s", 0),
+      radial: quantityOf(step, "radial") ?? value("m/s", 0),
+      ...(typeof node === "string" && node ? { node } : {}),
+    },
+  };
+}
+
 /** The plan applied to the craft, scored against it: before flight for the whole flight ahead, in flight against the live flight. */
 export function useAppliedPlan(): {
   plan: FlightPlan | undefined;
@@ -110,13 +151,14 @@ export function useAppliedPlan(): {
   live: PlanLive;
 } {
   const plan = useFlightPlan(useCraftPlanId());
-  const score = usePlanScore(plan, true);
+  const shown = withPinned(plan, usePinnedSteps());
+  const score = usePlanScore(shown, true);
   const { planning } = score;
-  const steps = plan?.steps;
+  const steps = shown?.steps;
   /* The plan applied to the craft is the one its flight is predicted through, in the editor and in planning mode in flight. */
   const predicting = usePlanningActive();
   useEffect(() => {
-    if (planning || predicting) setPlanningSteps(steps);
+    if (planning || predicting) setPlanningSteps(steps?.map(asFlown));
   }, [planning, predicting, steps]);
   return {
     plan,
@@ -132,8 +174,11 @@ function useReportStatus(
   report: ModeSectionProps["reportStatus"] | undefined,
   planning: boolean,
   loss: { runs: number; of: number } | undefined,
+  noPrediction: boolean,
 ): void {
-  const badge = scored ? planVerdict(scored.state, loss) : undefined;
+  const badge = scored
+    ? planVerdict(scored.state, loss, noPrediction)
+    : undefined;
   const label = badge?.label;
   const tone: Tone | undefined = badge?.tone;
   // Before a flight the margin is the craft's on the pad, which a tile moved through a predicted flight will not repeat.
@@ -151,7 +196,10 @@ function useReportStatus(
 }
 
 /** A plan built from the four core steps, to start from. */
-function starterPlan(taken: readonly FlightPlan[]): FlightPlan {
+function starterPlan(
+  taken: readonly FlightPlan[],
+  hangar: boolean,
+): FlightPlan {
   const ids = new Set(taken.map((p) => p.id));
   let n = taken.length + 1;
   while (ids.has(`plan-${n}`)) n += 1;
@@ -159,16 +207,30 @@ function starterPlan(taken: readonly FlightPlan[]): FlightPlan {
     id: `plan-${n}`,
     name: "New plan",
     reserve: 0.1,
-    steps: [
-      { id: "s1", kind: "launch", inputs: { heading: 90 }, intents: [] },
-      {
-        id: "s2",
-        kind: "reach-orbit",
-        inputs: { body: "Kerbin", periapsis: 80_000 },
-        needsDv: 3_400,
-        intents: [],
-      },
-    ],
+    steps: hangar
+      ? [
+          {
+            id: "s1",
+            kind: "take-off",
+            inputs: { pitch: value("°", 12), until: value("m", 150) },
+            intents: [],
+          },
+        ]
+      : [
+          {
+            id: "s1",
+            kind: "launch",
+            inputs: { heading: value("°", 90) },
+            intents: [],
+          },
+          {
+            id: "s2",
+            kind: "reach-orbit",
+            inputs: { body: "Kerbin", periapsis: value("km", 80) },
+            needsDv: value("m/s", 3_400),
+            intents: [],
+          },
+        ],
   };
 }
 
@@ -177,15 +239,39 @@ function starterPlan(taken: readonly FlightPlan[]): FlightPlan {
  * row per step with its state, and the controls that save, change and apply
  * plans.
  */
-function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
+/* The pane is not a widget, so it aggregates the pinned steps slot for itself, and it hosts its own dialogs so a step's dialog reads the flight and sends commands as the section does. */
+function FlightPlanSection(props: Partial<ModeSectionProps> = {}) {
+  return (
+    <ContributionsProvider slots={[PINNED_SLOT]}>
+      <ModalProvider>
+        <FlightPlanSectionBody {...props} />
+      </ModalProvider>
+    </ContributionsProvider>
+  );
+}
+
+function FlightPlanSectionBody({
+  reportStatus,
+}: Partial<ModeSectionProps> = {}) {
   const craft = useCraftKey();
   const plans = useFlightPlans();
   const { plan, scored, planning, live } = useAppliedPlan();
   const applyUt = useApplyUt();
+  const hangar =
+    stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
+    KspEditorFacility.SPH;
   const modded = usePlanningGaps().includes("aerodynamics-differ");
   const modelGaps = usePlanningModelGaps();
   const loss = usePlanningControlLoss();
-  useReportStatus(scored, reportStatus, planning, planning ? loss : undefined);
+  useReportStatus(
+    scored,
+    reportStatus,
+    planning,
+    planning ? loss : undefined,
+    useNoPredictionReason() !== undefined,
+  );
+  useManeuversFollowNodes(plan);
+  const nodes = useManeuverNodes();
   const { open, close } = useModal();
   const openApply = () => {
     const id = open(<ApplySheet craft={craft} onDone={() => close(id)} />, {
@@ -200,7 +286,7 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
           <Button
             variant="primary"
             onClick={() => {
-              const p = starterPlan(plans);
+              const p = starterPlan(plans, hangar);
               savePlan(p);
               if (craft) applyPlan(craft, p.id, applyUt());
             }}
@@ -245,7 +331,42 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
                 }
               >
                 <span>{i + 1}</span>
-                <span>{stepName(s.step)}</span>
+                {s.step.kind === MANEUVER ? (
+                  <Button
+                    variant="text"
+                    onClick={() => {
+                      const placed = nodes.find((n) => n.id === nodeOf(s.step));
+                      const id = open(
+                        placed ? (
+                          <EditPlacedManeuver
+                            node={placed}
+                            onDone={() => close(id)}
+                          />
+                        ) : (
+                          <EditManeuver
+                            plan={plan}
+                            step={s.step}
+                            onDone={() => close(id)}
+                            onRemove={() => {
+                              savePlan({
+                                ...plan,
+                                steps: plan.steps.filter(
+                                  (x) => x.id !== s.step.id,
+                                ),
+                              });
+                              close(id);
+                            }}
+                          />
+                        ),
+                        { title: stepName(s.step) },
+                      );
+                    }}
+                  >
+                    {stepName(s.step)}
+                  </Button>
+                ) : (
+                  <span>{stepName(s.step)}</span>
+                )}
                 <span>{stepTarget(s.step)}</span>
                 <span>
                   {s.status.kind === "done" ? undefined : badge?.figure}
@@ -260,6 +381,19 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
               </Grid>
             );
           })}
+          <Stack gap="related-dense">
+            <span>Add step</span>
+            <Inline gap="related-dense" wrap>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  open(<NewManeuver plan={plan} />, { title: "Maneuver" })
+                }
+              >
+                + Maneuver
+              </Button>
+            </Inline>
+          </Stack>
         </Stack>
       )}
       <Inline gap="related-compact">
@@ -271,6 +405,8 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
           </Badge>
         ) : undefined}
       </Inline>
+      <UnsupportedRun />
+      {planning ? <TakeoffReadout /> : undefined}
       {planning && modelGaps.length > 0 ? (
         <Stack gap="related-dense">
           {modelGaps.map((gap) => (
@@ -389,9 +525,7 @@ function ApplySheet({
             ))}
           </Stack>
           <DataLineGroup>
-            <DataLine label="Needs">
-              {wholeFigure(value("m/s", totalNeed(plan)))}
-            </DataLine>
+            <DataLine label="Needs">{wholeFigure(totalNeed(plan))}</DataLine>
             <DataLine label="Has">{wholeFigure(dvInHand(live))}</DataLine>
           </DataLineGroup>
         </>

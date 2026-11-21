@@ -6522,6 +6522,7 @@ namespace Gonogo.KSP
         {
             var envelope = FindAltitudeEnvelope(parameter);
             var milestone = FindMilestone(parameter);
+            var target = ReadObjectiveTarget(parameter);
             var children = new List<object?>();
             for (var i = 0; i < parameter.ParameterCount; i++)
             {
@@ -6547,7 +6548,72 @@ namespace Gonogo.KSP
                 ["milestone"] = milestone?.type.ToString(),
                 ["milestoneBody"] = milestone == null ? null : MilestoneBody(milestone)?.bodyName,
                 ["targetAltitude"] = milestone == null ? null : MilestoneTargetAltitude(milestone),
+                ["parameterType"] = parameter.GetType().Name,
+                ["targetBody"] = target.Body,
+                ["situation"] = target.Situation,
+                ["reach"] = target.Reach,
+                ["requiredMinAltitude"] = target.MinAltitude,
+                ["requiredMaxAltitude"] = target.MaxAltitude,
+                ["requiredMinSpeed"] = target.MinSpeed,
+                ["requiredMaxSpeed"] = target.MaxSpeed,
             };
+        }
+
+        /// <summary>What a flight objective asks for, read from the parameter itself and never from its children.</summary>
+        private struct ObjectiveTarget
+        {
+            public string? Body { get; set; }
+            public string? Situation { get; set; }
+            public string? Reach { get; set; }
+            public double? MinAltitude { get; set; }
+            public double? MaxAltitude { get; set; }
+            public double? MinSpeed { get; set; }
+            public double? MaxSpeed { get; set; }
+        }
+
+        /// <summary>
+        /// The target a stock or FinePrint flight objective names: its body, situation and the
+        /// altitude and speed band it accepts. An objective of any other type has none, and a
+        /// band the objective switches off (a flight envelope with its limits unused) is absent
+        /// rather than the unused field's zero.
+        /// </summary>
+        private static ObjectiveTarget ReadObjectiveTarget(ContractParameter parameter)
+        {
+            switch (parameter)
+            {
+                case Contracts.Parameters.ReachAltitudeEnvelope altitude:
+                    return new ObjectiveTarget { MinAltitude = altitude.minAltitude, MaxAltitude = altitude.maxAltitude };
+                case Contracts.Parameters.ReachSpeedEnvelope speed:
+                    return new ObjectiveTarget { MinSpeed = speed.minSpeed, MaxSpeed = speed.maxSpeed };
+                case Contracts.Parameters.ReachSituation situation:
+                    return new ObjectiveTarget { Situation = situation.Situation.ToString() };
+                case Contracts.Parameters.ReachDestination destination:
+                    return new ObjectiveTarget { Body = destination.Destination?.bodyName };
+                case Contracts.Parameters.ReachFlightEnvelope envelope:
+                    return new ObjectiveTarget
+                    {
+                        Body = envelope.Destination?.bodyName,
+                        Situation = envelope.Situation.ToString(),
+                        MinAltitude = envelope.useAltLimits ? envelope.minAltitude : (double?)null,
+                        MaxAltitude = envelope.useAltLimits ? envelope.maxAltitude : (double?)null,
+                        MinSpeed = envelope.useSpdLimits ? envelope.minSpeed : (double?)null,
+                        MaxSpeed = envelope.useSpdLimits ? envelope.maxSpeed : (double?)null,
+                    };
+                case Contracts.Parameters.EnterOrbit orbit:
+                    return new ObjectiveTarget { Body = orbit.TargetBody?.bodyName };
+                case Contracts.Parameters.EnterSOI sphere:
+                    return new ObjectiveTarget { Body = sphere.TargetBody?.bodyName };
+                case Contracts.Parameters.LandOnBody land:
+                    return new ObjectiveTarget { Body = land.TargetBody?.bodyName };
+                case Contracts.Parameters.PlantFlag flag:
+                    return new ObjectiveTarget { Body = flag.TargetBody?.bodyName };
+                case FinePrint.Contracts.Parameters.VesselDestinationParameter vessel:
+                    return new ObjectiveTarget { Body = vessel.targetBody?.bodyName, Reach = vessel.targetType.ToString() };
+                case FinePrint.Contracts.Parameters.KerbalDestinationParameter kerbal:
+                    return new ObjectiveTarget { Body = kerbal.targetBody?.bodyName, Reach = kerbal.targetType.ToString() };
+                default:
+                    return default;
+            }
         }
 
         /// <summary>

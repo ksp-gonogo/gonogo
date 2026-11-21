@@ -1,0 +1,122 @@
+{
+  "_meta": {
+    "shows": "A craft in flight with no plan applied, while the active contracts carry objectives the Flight Plan can predict: an altitude band, a flight envelope with a speed band and a progress milestone.",
+    "scenario": "contract-objectives",
+    "notes": "The Flight Plan reads each objective's type, target body, situation and altitude and speed limits to offer and judge them in planning."
+  },
+  "_stream": {
+    "emits": [
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "v1",
+          "name": "Mun Hopper",
+          "vesselType": 0,
+          "situation": 6,
+          "parentBodyIndex": 1,
+          "launchUt": 0
+        }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 631000,
+          "ecc": 0.0,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 0,
+          "meanAnomalyAtEpoch": 0,
+          "epoch": 112,
+          "mu": 3531600000000.0,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1
+          }
+        }
+      },
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "surfaceGravity": 1,
+              "orbit": null
+            }
+          ]
+        }
+      },
+      {
+        "channel": "career.status",
+        "value": {
+          "balances": null,
+          "contracts": {
+            "active": [
+              {
+                "id": "7",
+                "title": "Reach space",
+                "agent": "Kerbin Space Program",
+                "state": "Active",
+                "parameters": [
+                  {
+                    "title": "Reach an altitude of 70 km",
+                    "state": "Incomplete",
+                    "stateOrdinal": 0,
+                    "optional": false,
+                    "children": [],
+                    "parameterType": "ReachAltitudeEnvelope",
+                    "minAltitude": 70000,
+                    "maxAltitude": 100000,
+                    "requiredMinAltitude": 70000,
+                    "requiredMaxAltitude": 100000
+                  },
+                  {
+                    "title": "Fly between 300 and 900 m/s",
+                    "state": "Incomplete",
+                    "stateOrdinal": 0,
+                    "optional": true,
+                    "children": [],
+                    "parameterType": "ReachFlightEnvelope",
+                    "targetBody": "Kerbin",
+                    "situation": "FLYING",
+                    "requiredMinSpeed": 300,
+                    "requiredMaxSpeed": 900
+                  },
+                  {
+                    "title": "Achieve goal",
+                    "state": "Incomplete",
+                    "stateOrdinal": 0,
+                    "optional": false,
+                    "children": [],
+                    "parameterType": "ProgressTrackingParameter",
+                    "milestone": "REACHSPACE",
+                    "milestoneBody": "Kerbin",
+                    "targetAltitude": 70000
+                  },
+                  {
+                    "title": "Fly by Duna",
+                    "state": "Incomplete",
+                    "stateOrdinal": 0,
+                    "optional": false,
+                    "children": [],
+                    "parameterType": "VesselDestinationParameter",
+                    "targetBody": "Duna",
+                    "reach": "Flyby"
+                  }
+                ]
+              }
+            ],
+            "offered": [],
+            "completedRecent": [],
+            "failedRecent": []
+          }
+        }
+      }
+    ],
+    "pinnedUt": 112
+  }
+}

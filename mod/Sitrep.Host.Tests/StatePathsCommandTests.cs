@@ -117,6 +117,39 @@ namespace Sitrep.Host.Tests
             Assert.True(reply.Paths[1].Solved, reply.Paths[1].Refusal);
         }
 
+        /// <summary>A provider that flies burns, recording the windows each one was asked with.</summary>
+        private sealed class ThrustProvider : KeplerProvider, IPropagationUnderThrust
+        {
+            public List<int> WindowCounts { get; } = new List<int>();
+
+            PropagatedPath IPropagationUnderThrust.PropagateUnderThrust(
+                PropagationSeed seed, int centreBodyIndex, IReadOnlyList<ThrustWindow> burn, double toUt, int maxPoints)
+            {
+                WindowCounts.Add(burn.Count);
+                return new PropagatedPath { Solved = true, Kind = TrajectoryKind.Integrated, CentreBodyIndex = centreBodyIndex, ReachedUt = toUt };
+            }
+        }
+
+        [Fact]
+        public void ASeedWithABurnIsFlownByAProviderThatTakesThrustAndRefusedByOneThatDoesNot()
+        {
+            var burning = Seed(100.0, 104.0);
+            burning.Burn = new List<ThrustWindow>
+            {
+                new ThrustWindow { Ut = 100.0, ForceY = 60.0, Mass = 4.0, MassFlow = 17.0 },
+                new ThrustWindow { Ut = 102.0, ForceY = 60.0, Mass = 3.966, MassFlow = 17.0 },
+            };
+            var provider = new ThrustProvider();
+
+            var flown = ChannelEngine.StatePathsFrom(provider, true, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
+            var refused = ChannelEngine.StatePathsFrom(new KeplerProvider(), false, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
+
+            Assert.Equal(new[] { 2 }, provider.WindowCounts);
+            Assert.True(flown.Paths.Single().Solved, flown.Paths.Single().Refusal);
+            Assert.False(refused.Paths.Single().Solved);
+            Assert.Equal("The elected propagation provider cannot fly a burn.", refused.Paths.Single().Refusal);
+        }
+
         [Fact]
         public void WithNoProviderEverySeedIsRefused()
         {

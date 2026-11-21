@@ -661,11 +661,11 @@ describe("the attach rule is one rule", () => {
   it("writeQuantity attaches exactly what <Unit> attaches", () => {
     // Anything in ATTACHED_SYMBOLS goes hard against the number, as `<Unit>` writes it.
     expect(writeQuantity(value("°", 8), { decimals: 1 })).toBe("8.0°");
-    // Everything else keeps SI's space, including the degree-Celsius pair.
+    // Everything else keeps SI's space, as a no-break space, including the degree-Celsius pair.
     expect(writeQuantity(dynamicValue("°C", 20), { decimals: 0 })).toBe(
-      "20 °C",
+      "20\u00a0°C",
     );
-    expect(writeQuantity(value("m/s", 5), { decimals: 0 })).toBe("5 m/s");
+    expect(writeQuantity(value("m/s", 5), { decimals: 0 })).toBe("5\u00a0m/s");
   });
 
   it("attaches a currency mark, which SI does not govern", () => {
@@ -1068,5 +1068,16 @@ describe("separatingDecimals", () => {
 
   it("still widens for ends that a finer precision does separate", () => {
     expect(separatingDecimals(metres(65_286.8, 65_287.1))).toBe(4);
+  });
+});
+
+describe("a quantity written as text", () => {
+  it("joins the value and its symbol with a no-break space, so a wrap never strands the unit", () => {
+    expect(writeQuantity({ magnitude: 32, unit: "%" }, { decimals: 0 })).toBe(
+      "32\u00a0%",
+    );
+    expect(writeQuantity({ magnitude: 22, unit: "°" }, { decimals: 0 })).toBe(
+      "22°",
+    );
   });
 });

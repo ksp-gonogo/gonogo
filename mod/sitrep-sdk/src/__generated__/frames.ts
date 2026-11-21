@@ -59,6 +59,9 @@ export const GENERATED_TYPE_FRAMES = {
   "EditorStackAttachment": {
     direction: { frame: "part-local" },
   },
+  "EditorWheel": {
+    centre: { frame: "part-local" },
+  },
   "FairingShell": {
     axis: { frame: "part-local" },
     pivot: { frame: "part-local" },

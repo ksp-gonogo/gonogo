@@ -44,7 +44,27 @@ const extraModules = (process.env.RENDER_EXTRA_MODULES ?? "")
 const available = (process.env.RENDER_AVAILABLE ?? "")
   .split(",")
   .filter(Boolean);
+/**
+ * RENDER_MODULE_STEP: a JSON step, `{"kind", "name", "inputs"}`, of a kind a
+ * module in RENDER_EXTRA_MODULES contributes. The to-orbit-and-a-module-step
+ * plan ends with it, and the edit scene opens it by its name.
+ */
+const moduleStep = process.env.RENDER_MODULE_STEP
+  ? (JSON.parse(process.env.RENDER_MODULE_STEP) as {
+      kind: string;
+      name: string;
+      inputs: Record<string, number | string>;
+    })
+  : undefined;
 
+/**
+ * RENDER_INTEGRATED_PLANNER: a JSON `{"planner", "idPrefix", "ignitionLead"}`
+ * that the maneuver scenes in flight publish the craft's node as, the way a
+ * planner that integrates finite burns does.
+ */
+const integratedPlanner = process.env.RENDER_INTEGRATED_PLANNER
+  ? JSON.parse(process.env.RENDER_INTEGRATED_PLANNER)
+  : undefined;
 const uplinkTiles = (process.env.RENDER_UPLINK_TILES ?? "")
   .split(",")
   .filter(Boolean)
@@ -188,8 +208,44 @@ const realTrack = flown.samples
 const KEY_FUEL = JSON.parse(
   process.env.KEY_FUEL ?? '{"fuelTankSmallFlat":2.5,"fuelTank.long":1.8}',
 ) as Record<string, number>;
+const planeTiles = [
+  { id: "flight-plan", w: 380, h: 400 },
+  { id: "graph", w: 520, h: 300 },
+];
+const takeoff = {
+  ...base,
+  plan: "take-off",
+  plane: "plain",
+  tiles: planeTiles,
+};
+
+const balanceTiles = [
+  { id: "vessel-schematic", w: 760, h: 360, config: { turn: 2 } },
+  { id: "flight-plan", w: 380, h: 360 },
+];
+
+/** A scroller's lower edge glow, the last of its layers after the inner scroll element. */
+const GLOW = "[data-scroll-area-inner] ~ div:last-child";
 
 const SCENES: Record<string, Record<string, unknown>> = {
+  "balance-good-plane": { ...takeoff, tiles: balanceTiles },
+  "balance-aft-gear-plane": {
+    ...takeoff,
+    plane: "aft-gear",
+    tiles: balanceTiles,
+  },
+  "takeoff-pad": takeoff,
+  "takeoff-t8-lift-off": { ...takeoff, cursor: 8 },
+  "takeoff-late-gear-lifts-off-late": {
+    ...takeoff,
+    plane: "late-gear",
+    cursor: 26,
+  },
+  "takeoff-aft-gear-runs-out-of-runway": {
+    ...takeoff,
+    plane: "aft-gear",
+    cursor: 20,
+  },
   "before-nothing-predicts": { ...base, wired: false },
   "after-pad": base,
   "after-t30-before-mach-1": { ...base, cursor: 30 },
@@ -213,6 +269,20 @@ const SCENES: Record<string, Record<string, unknown>> = {
           }
         : t,
     ),
+  },
+  "graph-planned-altitude": {
+    ...base,
+    cursor: 10_000,
+    tiles: [
+      {
+        id: "graph",
+        w: 640,
+        h: 360,
+        config: {
+          series: [{ id: "altitude", key: "vessel.flight.altitudeAsl" }],
+        },
+      },
+    ],
   },
   "landing-pad": { ...base, plan: "to-10km" },
   "landing-t40-climbing": {
@@ -470,6 +540,8 @@ const SCENES: Record<string, Record<string, unknown>> = {
         ["nbody-and-failures", ["nbody", "failures"]],
         ["nbody-integrated", ["nbody-integrated"]],
         ["nbody-integrated-and-failures", ["nbody-integrated", "failures"]],
+        ["burns-one-body", ["burns-one-body"]],
+        ["burns-unsettled", ["burns-unsettled"]],
       ] as const
     ).map(([name, gapModels]) => [
       `gaps-${name}`,
@@ -482,6 +554,64 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  "steps-from-modules": {
+    ...base,
+    plan: "to-orbit-and-a-module-step",
+    moduleStep,
+    cursor: 10_000,
+    available,
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "steps-from-modules-edit": {
+    ...base,
+    plan: "to-orbit-and-a-module-step",
+    moduleStep,
+    cursor: 10_000,
+    available,
+    click: moduleStep?.name,
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "maneuver-add-step": {
+    ...base,
+    plan: "to-orbit",
+    cursor: 10_000,
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "maneuver-edit": {
+    ...base,
+    plan: "to-orbit-and-a-maneuver",
+    cursor: 10_000,
+    click: "Maneuver",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "maneuver-flight-new": {
+    ...base,
+    plan: "to-orbit-and-a-maneuver",
+    placedManeuver: true,
+    flight: { planning: true, node: true },
+    click: "+ Maneuver",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "maneuver-flight-placed": {
+    ...base,
+    plan: "to-orbit-and-a-maneuver",
+    placedManeuver: true,
+    integratedPlanner,
+    flight: { planning: true, node: true },
+    tiles: [
+      { id: "flight-plan", w: 380, h: 400 },
+      { id: "maneuver-planner", w: 760, h: 560 },
+    ],
+  },
+  "maneuver-flight-placed-edit": {
+    ...base,
+    plan: "to-orbit-and-a-maneuver",
+    placedManeuver: true,
+    integratedPlanner,
+    flight: { planning: true, node: true },
+    click: "Maneuver",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
   "gaps-from-modules": {
     ...base,
     plan: "to-orbit",
@@ -529,29 +659,30 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
-  /* Ground Track's key as it reads, beside a candidate that names no intent for where the runs end. */
+  /* Ground Track's key on its own, at a desktop's and a phone's width. */
   ...Object.fromEntries(
     (
       [
-        ["now", undefined],
-        [
-          "runs-end",
-          {
-            "Fewer landings": "Fewer runs end here",
-            "More landings": "More runs end here",
-          },
-        ],
+        ["wide", screen, 520],
+        ["phone", phone, 374],
       ] as const
-    ).map(([name, relabel]) => [
-      `legend-${name}`,
+    ).map(([at, size, w]) => [
+      `legend-${at}`,
       {
         ...base,
+        screen: size,
         plan: "to-10km",
         highland: true,
         terrain: "terrain",
         cursor: 10_000,
-        relabel,
-        tiles: [{ id: "ground-track", w: 520, h: 400 }],
+        tiles: [
+          {
+            id: "ground-track",
+            w,
+            h: 400,
+            ...(at === "phone" ? { units: { w: 8, h: 10 } } : {}),
+          },
+        ],
       },
     ]),
   ),
@@ -643,6 +774,71 @@ const SCENES: Record<string, Record<string, unknown>> = {
     clickButton: "Wait until a place on the orbit",
     tiles: [{ id: "ground-track", w: 520, h: 300 }],
   },
+  /*
+   * The pane on a short screen, so its first section scrolls and its edge glow
+   * shows beside the Timeline: as it is, and three ways the pane's foot could
+   * meet the Timeline, each drawn by a style laid over the page.
+   */
+  ...Object.fromEntries(
+    (
+      [
+        ["now", undefined],
+        [
+          "curved-ends",
+          /* The glow's lower corners turn on the rule's own bend radius. */
+          `${GLOW} { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }`,
+        ],
+        [
+          "faded-ends",
+          /* The glow fades out over its last 32 px at each end, so no edge of it is drawn. */
+          `${GLOW} { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }`,
+        ],
+        [
+          "shared-edge",
+          /* The pane stops at the Timeline's top rule, and the Timeline and its rule run the screen's full width under it, with no bend. */
+          `aside { bottom: 64px !important; }
+          [data-timeline="true"] { bottom: 61px !important; }
+          [data-timeline] ~ button + div, [data-timeline] ~ button + div + div { display: none !important; }
+          div:has(+ [aria-label="Timeline"]) { left: 0 !important; }
+          [aria-label="Timeline"] { left: 0 !important; }`,
+        ],
+      ] as const
+    ).map(([name, css]) => [
+      `glow-${name}`,
+      {
+        ...base,
+        sections: true,
+        longSection: true,
+        screen: { w: 1560, h: 720 },
+        cursor: 10_000,
+        css,
+        tiles: [{ id: "ground-track", w: 520, h: 300 }],
+      },
+    ]),
+  ),
+  /* Landing Status in a short tile, so its readouts scroll and its edge glow shows: with the glow's taper, and with it turned off as the glow was drawn before. */
+  ...Object.fromEntries(
+    (
+      [
+        ["tapered", undefined],
+        [
+          "straight",
+          `${GLOW}::before { mask-image: none !important; -webkit-mask-image: none !important; }`,
+        ],
+      ] as const
+    ).map(([name, css]) => [
+      `glow-landing-${name}`,
+      {
+        ...base,
+        plan: "to-10km",
+        highland: true,
+        terrain: "terrain",
+        cursor: 10_000,
+        css,
+        tiles: [{ id: "landing-status", w: 380, h: 170 }],
+      },
+    ]),
+  ),
   "pane-wide-add-step-list": {
     ...base,
     sections: true,
@@ -652,6 +848,68 @@ const SCENES: Record<string, Record<string, unknown>> = {
     tiles: [{ id: "ground-track", w: 520, h: 300 }],
   },
   /* The vehicle editor with and without this screen entering Planning, and the layouts window that sets it. */
+  /* A step opened to its figures, and the whole-plan tabs, from the real pane. */
+  ...Object.fromEntries(
+    (
+      [
+        ["launch", "to-orbit", "Open step 1 figures"],
+        ["transfer", "to-mun", "Open step 3 figures"],
+      ] as const
+    ).map(([name, plan, open]) => [
+      `figures-${name}-open`,
+      {
+        ...base,
+        plan,
+        cursor: 10_000,
+        figures: true,
+        uplinkSteps: true,
+        propellant:
+          plan === "to-mun"
+            ? { fuelTankSmallFlat: 6, "fuelTank.long": 3 }
+            : { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+        thrust: plan === "to-mun" ? { "liquidEngine2.v2": 2 } : undefined,
+        clickButtons: [open],
+        tiles: [{ id: "ground-track", w: 520, h: 300 }],
+      },
+    ]),
+  ),
+  "figures-uplink-step-open": {
+    ...base,
+    cursor: 10_000,
+    figures: true,
+    uplinkSteps: true,
+    uplinkStepInPlan: true,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    clickButtons: ["Open step 3 figures"],
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "figures-plan-tabs-resources": {
+    ...base,
+    cursor: 10_000,
+    figures: true,
+    power: "drain",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    clickTabs: ["Resources"],
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "figures-plan-tabs": {
+    ...base,
+    cursor: 10_000,
+    figures: true,
+    power: "drain",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "figures-phone-launch-open": {
+    ...base,
+    cursor: 10_000,
+    figures: true,
+    screen: phone,
+    detent: "full",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    clickButtons: ["Open step 1 figures"],
+    tiles: phoneTiles,
+  },
   "vab-planning": { ...base, cursor: 0 },
   "vab-live": { ...base, cursor: 0, editorLive: true },
   "layouts-window-enter-planning": {
@@ -694,6 +952,33 @@ const SCENES: Record<string, Record<string, unknown>> = {
         },
       ]),
     ),
+  ),
+  ...Object.fromEntries(
+    (
+      [
+        ["ksc", "ksc"],
+        ["no-antenna", "no-antenna"],
+        ["no-station", "no-station"],
+        ["two-stations", "two-stations"],
+        ["two-stations-tall", "two-stations"],
+      ] as const
+    ).map(([name, comms]) => [
+      `comms-${name}`,
+      {
+        ...base,
+        plan: "to-mun",
+        cursor: 100_000,
+        /* The craft made able to reach the Mun, so its parking orbit passes behind Kerbin. */
+        propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+        thrust: { "liquidEngine2.v2": 2 },
+        comms,
+        ...(name.endsWith("tall") ? { screen: { w: 1560, h: 1800 } } : {}),
+        tiles: [
+          { id: "ground-track", w: 520, h: 400 },
+          { id: "flight-plan", w: 380, h: 400 },
+        ],
+      },
+    ]),
   ),
   "comparison-real-flight-overlaid": {
     ...base,
@@ -744,6 +1029,16 @@ async function relabel(
       if (next !== undefined) el.textContent = next;
     }
   })()`);
+}
+
+/* RENDER_SCENES_FILE: a JSON file of scenes, by name, drawn beside the ones above, such as a scene for an Uplink's own step kind. */
+if (process.env.RENDER_SCENES_FILE) {
+  const extra = JSON.parse(
+    await readFile(resolve(process.env.RENDER_SCENES_FILE), "utf8"),
+  ) as Record<string, Record<string, unknown>>;
+  for (const [name, scene] of Object.entries(extra)) {
+    SCENES[name] = { ...base, ...scene };
+  }
 }
 
 const only = process.argv.slice(2);
@@ -811,24 +1106,45 @@ try {
           cause: e,
         });
       });
-    await tab.evaluate(
-      (s) =>
-        (
-          window as unknown as {
-            __renderPlanning: (s: unknown) => Promise<void>;
-          }
-        ).__renderPlanning(s),
-      { ...scene, bodies: `${origin}/bodies`, maps: MAPS },
-    );
+    await tab
+      .evaluate(
+        (s) =>
+          (
+            window as unknown as {
+              __renderPlanning: (s: unknown) => Promise<void>;
+            }
+          ).__renderPlanning(s),
+        { ...scene, bodies: `${origin}/bodies`, maps: MAPS },
+      )
+      .catch((e: unknown) => {
+        throw new Error(
+          `${name} did not draw: ${errors.slice(0, 3).join(" | ")}`,
+          {
+            cause: e,
+          },
+        );
+      });
     if (typeof scene.hover === "string") {
       await tab.locator(scene.hover).first().hover();
       await tab.waitForTimeout(1200);
     }
     if (scene.term && scene.term !== "now")
       await swapTerm(tab, String(scene.term));
+    if (typeof scene.css === "string") {
+      await tab.addStyleTag({ content: scene.css });
+      await tab.waitForTimeout(300);
+    }
     if (scene.relabel)
       await relabel(tab, scene.relabel as Record<string, string>);
     /* Opens a step's editor by its name on the card, as a press does. */
+    for (const name of (scene.clickTabs as string[] | undefined) ?? []) {
+      await tab.getByRole("tab", { name }).first().click();
+      await tab.waitForTimeout(300);
+    }
+    for (const name of (scene.clickButtons as string[] | undefined) ?? []) {
+      await tab.getByRole("button", { name }).first().click();
+      await tab.waitForTimeout(300);
+    }
     if (typeof scene.clickButton === "string") {
       await tab
         .getByRole("button", { name: scene.clickButton })
@@ -843,18 +1159,83 @@ try {
       );
       await tab.waitForTimeout(100);
     }
+    /* RENDER_MEASURE: a selector whose matches have the vertical centre of each text-bearing child printed in pixels, for lining a row up. */
+    if (process.env.RENDER_MEASURE) {
+      console.log(
+        name,
+        await tab.evaluate((selector) => {
+          const out: string[] = [];
+          for (const el of document.querySelectorAll(selector)) {
+            const row =
+              el.closest("[data-step-row]") ?? el.parentElement?.parentElement;
+            for (const child of row?.querySelectorAll("button, span") ?? []) {
+              if (child.children.length > 1) continue;
+              const text = (child.textContent ?? "").trim();
+              if (!text && child.tagName !== "BUTTON") continue;
+              const box = child.getBoundingClientRect();
+              out.push(
+                `${child.tagName} "${text.slice(0, 14)}" left=${box.left.toFixed(1)} top=${box.top.toFixed(1)} centre=${(box.top + box.height / 2).toFixed(1)}`,
+              );
+            }
+          }
+          const button = document.querySelector(selector);
+          let card = button?.parentElement ?? null;
+          while (
+            card &&
+            Number.parseFloat(getComputedStyle(card).borderLeftWidth) === 0
+          )
+            card = card.parentElement;
+          const gap =
+            button && card
+              ? button.getBoundingClientRect().left -
+                card.getBoundingClientRect().left
+              : 0;
+          return `${out.join(" | ")} | button-from-card-edge=${gap.toFixed(1)}`;
+        }, process.env.RENDER_MEASURE),
+      );
+    }
     if (errors.length > 0 && !(await tab.locator("[data-screen]").count()))
       console.log(name, "page errors:", errors.slice(0, 3).join(" | "));
-    await tab.locator("[data-screen]").screenshot({
-      path: join(OUT, `${name}--screen.png`),
-    });
+    /* A scene that opens a dialog is taken whole, since the dialog sits outside the screen. */
+    if (typeof scene.click === "string") {
+      await tab.getByRole("button", { name: scene.click }).first().click();
+      await tab.waitForTimeout(800);
+      await tab.screenshot({ path: join(OUT, `${name}--page.png`) });
+    } else {
+      await tab
+        .locator("[data-screen]")
+        .screenshot({ path: join(OUT, `${name}--screen.png`) })
+        .catch((e) => {
+          throw new Error(`${name} drew no screen: ${errors.join(" | ")}`, {
+            cause: e,
+          });
+        });
+    }
     const button = tab.locator("[data-plan-button]");
     if ((await button.count()) > 0)
       await button.screenshot({ path: join(OUT, `${name}--plan-button.png`) });
-    for (const tile of (scene.tiles as typeof tiles | undefined) ?? tiles) {
+    for (const tile of typeof scene.click === "string"
+      ? []
+      : ((scene.tiles as typeof tiles | undefined) ?? tiles)) {
       await tab.locator(`[data-tile="${tile.id}"]`).screenshot({
         path: join(OUT, `${name}--${tile.id}.png`),
       });
+    }
+    if (process.env.RENDER_PLOTS) {
+      /* The edges of every plot the screen draws, in CSS pixels from the screen's left, so stacked charts can be checked to line up. */
+      console.log(
+        await tab.evaluate(() => {
+          const screenBox = document
+            .querySelector("[data-screen]")
+            ?.getBoundingClientRect();
+          return [...document.querySelectorAll("[data-plot-area]")].map(
+            (el) => {
+              const box = el.getBoundingClientRect();
+              return `plot left ${Math.round(box.left - (screenBox?.left ?? 0))} right ${Math.round(box.right - (screenBox?.left ?? 0))} top ${Math.round(box.top - (screenBox?.top ?? 0))}`;
+            },
+          );
+        }),
+      );
     }
     if (process.env.RENDER_DUMP) {
       console.log(

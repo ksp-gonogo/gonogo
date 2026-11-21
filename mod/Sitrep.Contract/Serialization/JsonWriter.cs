@@ -375,6 +375,12 @@ namespace Sitrep.Contract.Serialization
                 case Sitrep.Contract.CommsGroundStations groundStations:
                     AppendCommsGroundStations(sb, groundStations);
                     break;
+                case Sitrep.Contract.CommsEditorLinks editorLinks:
+                    AppendCommsEditorLinks(sb, editorLinks);
+                    break;
+                case Sitrep.Contract.CommsEditorLinkNode editorLinkNode:
+                    AppendCommsEditorLinkNode(sb, editorLinkNode);
+                    break;
                 case Sitrep.Contract.CommsGroundStation groundStation:
                     AppendCommsGroundStation(sb, groundStation);
                     break;
@@ -3455,6 +3461,65 @@ namespace Sitrep.Contract.Serialization
             AppendNullableNumber(sb, g.Longitude);
             // Omitted entirely when no provider filled a bag (see AppendProviderExtensions).
             AppendProviderExtensions(sb, g.Extensions);
+            sb.Append('}');
+        }
+
+        /* reachMeters is an explicit JSON null when the model states no range limit: absent and 0 are opposite instructions. */
+        private static void AppendCommsEditorLinkNode(StringBuilder sb, Sitrep.Contract.CommsEditorLinkNode n)
+        {
+            sb.Append('{');
+            AppendString(sb, "id");
+            sb.Append(':');
+            AppendString(sb, n.Id ?? "");
+            sb.Append(',');
+            AppendString(sb, "name");
+            sb.Append(':');
+            AppendString(sb, n.Name ?? "");
+            sb.Append(',');
+            AppendString(sb, "reachMeters");
+            sb.Append(':');
+            if (n.ReachMeters.HasValue)
+            {
+                AppendNumber(sb, n.ReachMeters.Value);
+            }
+            else
+            {
+                sb.Append("null");
+            }
+            sb.Append('}');
+        }
+
+        private static void AppendCommsEditorLinks(StringBuilder sb, Sitrep.Contract.CommsEditorLinks l)
+        {
+            sb.Append('{');
+            AppendString(sb, "signalSpeed");
+            sb.Append(':');
+            if (l.SignalSpeed.HasValue)
+            {
+                AppendNumber(sb, l.SignalSpeed.Value);
+            }
+            else
+            {
+                sb.Append("null");
+            }
+            sb.Append(',');
+            AppendString(sb, "nodes");
+            sb.Append(':');
+            sb.Append('[');
+            if (l.Nodes != null)
+            {
+                var first = true;
+                foreach (var node in l.Nodes)
+                {
+                    if (!first)
+                    {
+                        sb.Append(',');
+                    }
+                    first = false;
+                    AppendCommsEditorLinkNode(sb, node);
+                }
+            }
+            sb.Append(']');
             sb.Append('}');
         }
 

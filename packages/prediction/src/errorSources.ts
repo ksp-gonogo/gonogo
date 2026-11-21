@@ -97,6 +97,40 @@ export const ULLAGE_SOURCE: ErrorSource = {
   applies: "every-run",
 };
 
+/**
+ * What a take-off from a runway adds to {@link ERROR_SOURCES}. They are
+ * drawn only for such a prediction, from a sequence of their own, so the
+ * sources of every other prediction keep the values they draw without them.
+ */
+export const RUNWAY_SOURCES: readonly ErrorSource[] = [
+  {
+    id: "rolling",
+    measures:
+      "The wheels' resistance to the roll, as a multiple of the model's",
+    reason:
+      "The resistance of the wheels on the runway is not published, and the model's figure is an estimate",
+    distribution: { kind: "log-normal", median: 1, factor: 1.4 },
+    applies: "every-run",
+  },
+  {
+    id: "thrust",
+    measures: "Every engine's thrust, as a multiple of the model's",
+    reason:
+      "A jet's thrust follows the air and the speed through curves the model reads from the game, and the spool is approximated",
+    distribution: { kind: "normal", mean: 1, sd: 0.03 },
+    applies: "every-run",
+  },
+  {
+    id: "rotation-speed",
+    measures:
+      "Metres a second above the planned speed at which the pilot raises the nose",
+    reason:
+      "A person watching the airspeed starts to rotate a moment after the speed they planned",
+    distribution: { kind: "normal", mean: 0, sd: 2 },
+    applies: "flown-by-hand",
+  },
+];
+
 /** The standard normal's cumulative probability at `z`. */
 function normalCdf(z: number): number {
   const t = 1 / (1 + 0.2316419 * Math.abs(z));

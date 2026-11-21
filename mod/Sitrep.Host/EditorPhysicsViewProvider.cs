@@ -71,6 +71,7 @@ namespace Sitrep.Host
                 Altitude = SnapshotDict.GetDouble(raw, "altitude") ?? 0.0,
                 BodyName = SnapshotDict.GetString(raw, "bodyName") ?? "",
                 Atmosphere = Row(raw, "atmosphere") is { } air ? ReadAtmosphere(air) : null,
+                Heading = SnapshotDict.GetDouble(raw, "heading") ?? 0.0,
             };
         }
 
@@ -86,6 +87,7 @@ namespace Sitrep.Host
             Rotation = SnapshotDict.GetDoubleArray(raw, "rotation")?.ToList() ?? new List<double>(),
             Crossfeed = SnapshotDict.GetBool(raw, "crossfeed") ?? true,
             AngularDrag = SnapshotDict.GetDouble(raw, "angularDrag") ?? 0.0,
+            CrashTolerance = SnapshotDict.GetDouble(raw, "crashTolerance"),
             BodyLiftMultiplier = SnapshotDict.GetDouble(raw, "bodyLiftMultiplier") ?? 0.0,
             CentreOfMassOffset = SnapshotDict.GetVec3(raw, "centreOfMassOffset") ?? new Vec3(),
             CentreOfPressureOffset = SnapshotDict.GetVec3(raw, "centreOfPressureOffset") ?? new Vec3(),
@@ -106,6 +108,7 @@ namespace Sitrep.Host
             LiftingSurface = Row(raw, "liftingSurface") is { } lift ? ReadLift(lift) : null,
             ReactionWheel = Row(raw, "reactionWheel") is { } wheel ? ReadWheel(wheel) : null,
             Parachute = Row(raw, "parachute") is { } chute ? ReadParachute(chute) : null,
+            Wheel = Row(raw, "wheel") is { } ground ? ReadGroundWheel(ground) : null,
             Power = Rows(raw, "power").Select(ReadPowerFlow).ToList(),
             Decoupler = SnapshotDict.GetBool(raw, "decoupler") ?? false,
             LaunchClamp = SnapshotDict.GetBool(raw, "launchClamp") ?? false,
@@ -139,6 +142,10 @@ namespace Sitrep.Host
             GimbalRange = SnapshotDict.GetDouble(raw, "gimbalRange") ?? 0.0,
             ThrustPosition = SnapshotDict.GetVec3(raw, "thrustPosition") ?? new Vec3(),
             ThrustDirection = SnapshotDict.GetVec3(raw, "thrustDirection") ?? new Vec3(),
+            AtmCurve = Rows(raw, "atmCurve").Select(ReadCurveKey).ToList(),
+            VelCurve = Rows(raw, "velCurve").Select(ReadCurveKey).ToList(),
+            AccelerationSpeed = SnapshotDict.GetDouble(raw, "accelerationSpeed"),
+            DecelerationSpeed = SnapshotDict.GetDouble(raw, "decelerationSpeed"),
         };
 
         private static EditorCurveKey ReadCurveKey(IDictionary<string, object?> raw) => new EditorCurveKey
@@ -155,6 +162,16 @@ namespace Sitrep.Host
             Normal = SnapshotDict.GetVec3(raw, "normal") ?? new Vec3(),
             UseInternalDragModel = SnapshotDict.GetBool(raw, "useInternalDragModel") ?? false,
             CtrlSurfaceRange = SnapshotDict.GetDouble(raw, "ctrlSurfaceRange"),
+            CtrlSurfaceArea = SnapshotDict.GetDouble(raw, "ctrlSurfaceArea"),
+            IgnorePitch = SnapshotDict.GetBool(raw, "ignorePitch"),
+        };
+
+        private static EditorWheel ReadGroundWheel(IDictionary<string, object?> raw) => new EditorWheel
+        {
+            Radius = SnapshotDict.GetDouble(raw, "radius") ?? 0.0,
+            Centre = SnapshotDict.GetVec3(raw, "centre") ?? new Vec3(),
+            BrakeTorque = SnapshotDict.GetDouble(raw, "brakeTorque"),
+            Deployed = SnapshotDict.GetBool(raw, "deployed") ?? true,
         };
 
         private static EditorReactionWheel ReadWheel(IDictionary<string, object?> raw) => new EditorReactionWheel
@@ -252,6 +269,7 @@ namespace Sitrep.Host
             ["rotation"] = new List<double>(part.Rotation),
             ["crossfeed"] = part.Crossfeed,
             ["angularDrag"] = part.AngularDrag,
+            ["crashTolerance"] = part.CrashTolerance,
             ["bodyLiftMultiplier"] = part.BodyLiftMultiplier,
             ["centreOfMassOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfMassOffset),
             ["centreOfPressureOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfPressureOffset),
@@ -264,6 +282,7 @@ namespace Sitrep.Host
             ["liftingSurface"] = part.LiftingSurface != null ? ToWire(part.LiftingSurface) : null,
             ["reactionWheel"] = part.ReactionWheel != null ? ToWire(part.ReactionWheel) : null,
             ["parachute"] = part.Parachute != null ? ToWire(part.Parachute) : null,
+            ["wheel"] = part.Wheel != null ? ToWire(part.Wheel) : null,
             ["power"] = part.Power.Select(p => (object?)ToWire(p)).ToList(),
             ["decoupler"] = part.Decoupler,
             ["launchClamp"] = part.LaunchClamp,
@@ -298,6 +317,10 @@ namespace Sitrep.Host
             ["gimbalRange"] = engine.GimbalRange,
             ["thrustPosition"] = VesselPartsViewProvider.ToWire(engine.ThrustPosition),
             ["thrustDirection"] = VesselPartsViewProvider.ToWire(engine.ThrustDirection),
+            ["atmCurve"] = engine.AtmCurve.Select(k => (object?)ToWire(k)).ToList(),
+            ["velCurve"] = engine.VelCurve.Select(k => (object?)ToWire(k)).ToList(),
+            ["accelerationSpeed"] = engine.AccelerationSpeed,
+            ["decelerationSpeed"] = engine.DecelerationSpeed,
         };
 
         private static Dictionary<string, object?> ToWire(EditorPropellant propellant) => new Dictionary<string, object?>
@@ -320,6 +343,8 @@ namespace Sitrep.Host
             ["normal"] = VesselPartsViewProvider.ToWire(surface.Normal),
             ["useInternalDragModel"] = surface.UseInternalDragModel,
             ["ctrlSurfaceRange"] = surface.CtrlSurfaceRange,
+            ["ctrlSurfaceArea"] = surface.CtrlSurfaceArea,
+            ["ignorePitch"] = surface.IgnorePitch,
         };
 
         private static Dictionary<string, object?> ToWire(EditorPowerFlow flow) => new Dictionary<string, object?>
@@ -338,6 +363,14 @@ namespace Sitrep.Host
             ["tracking"] = panel.Tracking,
             ["normal"] = VesselPartsViewProvider.ToWire(panel.Normal),
             ["sunCurve"] = panel.SunCurve.Select(k => (object?)ToWire(k)).ToList(),
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorWheel wheel) => new Dictionary<string, object?>
+        {
+            ["radius"] = wheel.Radius,
+            ["centre"] = VesselPartsViewProvider.ToWire(wheel.Centre),
+            ["brakeTorque"] = wheel.BrakeTorque,
+            ["deployed"] = wheel.Deployed,
         };
 
         private static Dictionary<string, object?> ToWire(EditorReactionWheel wheel) => new Dictionary<string, object?>
@@ -363,6 +396,7 @@ namespace Sitrep.Host
             ["altitude"] = launch.Altitude,
             ["bodyName"] = launch.BodyName,
             ["atmosphere"] = launch.Atmosphere != null ? ToWire(launch.Atmosphere) : null,
+            ["heading"] = launch.Heading,
         };
 
         private static Dictionary<string, object?> ToWire(EditorAtmosphere air) => new Dictionary<string, object?>

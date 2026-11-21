@@ -17,6 +17,7 @@ import { Panel } from "@ksp-gonogo/ui-kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // Side-effect import: registers the built-in `vessel-schematic.part-meters` contribution.
 import "./partMetersContribution";
+import "./balanceOverlay";
 import { magnitudeOf, magnitudeOr } from "../shared/magnitude";
 import { externalTempTint } from "./ambientTint";
 import { groupByPart } from "./groupByPart";
@@ -27,6 +28,7 @@ import { StageColumn, showsStagesOnly } from "./StageColumn";
 import { computeShipLayout } from "./shipLayout";
 import {
   buildVesselSchematicPart,
+  lateralOf,
   type VesselSchematicPart,
   type VesselSchematicPartActionEntry,
   type VesselSchematicPartMetaEntry,
@@ -327,6 +329,7 @@ function VesselSchematicComponent({
     [externalTemperature],
   );
 
+  const view = turnedView(baseView, turn);
   // `overlay` is null until parts resolve.
   const overlayContext: VesselSchematicOverlayContext | null = useMemo(() => {
     if (parts.length === 0) return null;
@@ -342,9 +345,10 @@ function VesselSchematicComponent({
       bounds,
       baseScale,
       padding,
+      project: (point) => ({ lat: lateralOf(point, view), axial: point.y }),
       held: withoutReckoning(partsReading),
     };
-  }, [parts, size, partsReading]);
+  }, [parts, size, partsReading, view]);
 
   return (
     <>

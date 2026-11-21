@@ -21,11 +21,14 @@ import {
   triggerText,
   wholeFigure,
 } from "./format";
+import "./commsSection";
+import { usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan } from "./plan";
 import { useFlightPlan } from "./planStore";
 import type { ScoredPlan } from "./scoring";
 import { useCraftPlanId } from "./section";
 import { StepCard } from "./steps";
+import { UnsupportedRun, useNoPredictionReason } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
 
 interface FlightPlanConfig {
@@ -41,11 +44,16 @@ function FlightPlanComponent({
   h,
 }: Readonly<ComponentProps<FlightPlanConfig>>) {
   const applied = useCraftPlanId();
-  const plan = useFlightPlan(config?.planId ?? applied);
+  const stored = useFlightPlan(config?.planId ?? applied);
+  const pinned = usePinnedSteps();
+  /* Pinned steps follow the craft, so only the plan applied to it carries them. */
+  const plan = stored?.id === applied ? withPinned(stored, pinned) : stored;
   const { live, scored, planning } = usePlanScore(plan, plan?.id === applied);
   const predicted = usePlanningControlLoss();
   /* The prediction is of the plan applied to the craft, so a tile following another plan says nothing of it. */
   const loss = plan?.id === applied ? predicted : undefined;
+  const reason = useNoPredictionReason();
+  const noPrediction = plan?.id === applied && reason !== undefined;
   if (!plan || !scored) {
     return (
       <Panel
@@ -58,7 +66,7 @@ function FlightPlanComponent({
       />
     );
   }
-  const badge = planVerdict(scored.state, loss);
+  const badge = planVerdict(scored.state, loss, noPrediction);
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
   return (
     <Panel
@@ -66,9 +74,16 @@ function FlightPlanComponent({
       panelBadges={[{ id: "state", label: badge.label, tone: badge.tone }]}
       sections={
         small ? (
-          <Section fill>
-            <SmallPlan plan={plan} scored={scored} />
-          </Section>
+          <>
+            <Section fill>
+              <SmallPlan plan={plan} scored={scored} />
+            </Section>
+            {noPrediction ? (
+              <Section>
+                <UnsupportedRun />
+              </Section>
+            ) : null}
+          </>
         ) : (
           <>
             <Section fill>
@@ -88,6 +103,11 @@ function FlightPlanComponent({
             {!planning || needsAnyDv(scored.steps) ? (
               <Section>
                 <DvFigures scored={scored} time={live.missionTime} />
+              </Section>
+            ) : null}
+            {noPrediction ? (
+              <Section>
+                <UnsupportedRun />
               </Section>
             ) : null}
             {loss ? (
@@ -157,7 +177,14 @@ registerComponent<FlightPlanConfig>({
   id: "flight-plan",
   // The scene and career reads pick the craft the plan follows, not a ground control, so the pilot keeps the plan.
   seats: ["mission-control", "pilot"],
-  contributionSlots: ["flight-plan.steps"],
+  contributionSlots: [
+    "flight-plan.steps",
+    "flight-plan.pinned-steps",
+    "flight-plan.objectives",
+    "flight-plan.step-figures",
+    "flight-plan.step-meters",
+    "flight-plan.plan-figures",
+  ],
   name: "Flight Plan",
   description:
     "Your vessel's flight against the plan applied to it: the current step, its intents, and the Δv the remaining steps need.",
@@ -177,5 +204,6 @@ registerComponent<FlightPlanConfig>({
   pushable: true,
 });
 
+export { PlanFiguresTab, usePlanFigureCategories } from "./planFigures";
 export { useCraftPlanId } from "./section";
 export { FlightPlanComponent };

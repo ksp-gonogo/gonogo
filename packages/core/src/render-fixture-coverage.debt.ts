@@ -93,6 +93,17 @@ export const COINCIDENTAL: readonly string[] = [
    */
   "packages/components/src/TransferWindow#period",
   "packages/components/src/TransferWindow#referenceBody",
+  /*
+   * Flight Plan locals that share a name with a career.status field now that its
+   * fixture emits that Topic: `all.filter((k) => !k.group)` is the step kinds
+   * list, `held.key === key` and `o.key` are cache and React keys,
+   * `e.category` is a plan figure's tab, and `editorAppliedAtCache.ut` is the
+   * plan store's own apply time. None dereferences a payload.
+   */
+  "packages/components/src/FlightPlan#all",
+  "packages/components/src/FlightPlan#category",
+  "packages/components/src/FlightPlan#key",
+  "packages/components/src/FlightPlan#ut",
 ];
 
 /**

@@ -22,6 +22,31 @@ const groups = [
 ];
 
 describe("a grouped filter list", () => {
+  it("draws an item's tags after its label, and the filter matches the tags", () => {
+    const tagged = [
+      {
+        id: "g",
+        label: "Contract objectives",
+        items: [
+          {
+            id: "a",
+            label: "+ Reach space",
+            tags: ["Optional"],
+            onSelect: vi.fn(),
+          },
+          { id: "b", label: "+ Land", onSelect: vi.fn() },
+        ],
+      },
+    ];
+    render(<GroupedFilterList groups={tagged} label="Add step" />);
+    expect(screen.getByText("Optional")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Add step" }), {
+      target: { value: "optional" },
+    });
+    expect(screen.queryByRole("button", { name: /Land/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Reach space/ })).toBeTruthy();
+  });
+
   it("shows every choice under its group's heading, and presses one", async () => {
     const { container } = render(
       <GroupedFilterList groups={groups} label="Add step" />,

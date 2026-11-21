@@ -666,6 +666,66 @@ public class CareerContractParameter
     /// </summary>
     [SitrepUnit(Units.Metres)]
     public double? TargetAltitude { get; set; }
+
+    /// <summary>
+    /// The game's own class name for this objective (<c>ReachAltitudeEnvelope</c>,
+    /// <c>EnterOrbit</c>, <c>LandOnBody</c>, <c>ProgressTrackingParameter</c> and so on), which says
+    /// what kind of thing it asks for. Useful for telling a flight objective from one about a
+    /// crew, a part or a build. <c>null</c> when the capture carried none.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? ParameterType { get; set; }
+
+    /// <summary>
+    /// The body this objective is about, by name, for the types that name one (reaching, entering
+    /// the sphere of influence of, orbiting, landing on or planting a flag on a body). <c>null</c>
+    /// for an objective that names none.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? TargetBody { get; set; }
+
+    /// <summary>
+    /// The vessel situation this objective asks for, by the game's own name for it
+    /// (<c>LANDED</c>, <c>SPLASHED</c>, <c>PRELAUNCH</c>, <c>FLYING</c>, <c>SUB_ORBITAL</c>,
+    /// <c>ORBITING</c>, <c>ESCAPING</c>, <c>DOCKED</c>). <c>null</c> when it asks for none.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? Situation { get; set; }
+
+    /// <summary>
+    /// What a destination objective asks the vessel to do at <see cref="TargetBody"/>, by the
+    /// flight log's own name for it (<c>Flyby</c>, <c>Orbit</c>, <c>Land</c>, <c>Escape</c> and so
+    /// on). <c>null</c> for any other objective.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? Reach { get; set; }
+
+    /// <summary>
+    /// The lowest altitude above sea level this objective accepts, from the objective's own limits.
+    /// <c>null</c> when it sets no lower altitude limit, never 0.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    public double? RequiredMinAltitude { get; set; }
+
+    /// <summary>
+    /// The highest altitude above sea level this objective accepts. <c>null</c> when it sets no
+    /// upper altitude limit.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    public double? RequiredMaxAltitude { get; set; }
+
+    /// <summary>
+    /// The lowest speed this objective accepts, the game's speed over the surface or through the
+    /// orbit as the objective measures it. <c>null</c> when it sets no lower speed limit.
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? RequiredMinSpeed { get; set; }
+
+    /// <summary>
+    /// The highest speed this objective accepts. <c>null</c> when it sets no upper speed limit.
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? RequiredMaxSpeed { get; set; }
 }
 
 /// <summary>

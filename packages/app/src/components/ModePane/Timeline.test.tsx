@@ -33,6 +33,37 @@ describe("Timeline", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("shades each band along the track, named for a screen reader, and clips one that runs past the end", async () => {
+    const timeline: ModeTimeline = {
+      start: 1_000,
+      end: 1_400,
+      at: 1_000,
+      seek: vi.fn(),
+    };
+    const { container } = render(
+      <Timeline
+        timeline={timeline}
+        bands={[
+          { startUt: 1_100, endUt: 1_200, label: "No contact", tone: "no-go" },
+          { startUt: 1_300, endUt: 1_900, label: "Care", tone: "caution" },
+          {
+            startUt: 2_000,
+            endUt: 2_100,
+            label: "Past the end",
+            tone: "no-go",
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("img", { name: "No contact" })).toHaveAttribute(
+      "data-tone",
+      "no-go",
+    );
+    expect(screen.getByRole("img", { name: "Care" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Past the end" })).toBeNull();
+    await expectNoA11yViolations(container);
+  });
+
   it("reaches the end when dragged to the slider's last step, which can fall short of it", () => {
     const seek = vi.fn();
     render(

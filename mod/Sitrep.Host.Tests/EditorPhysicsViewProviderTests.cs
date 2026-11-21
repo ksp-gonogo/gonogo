@@ -22,6 +22,7 @@ namespace Sitrep.Host.Tests
             ["rotation"] = new double[] { 0, 0, 0, 1 },
             ["crossfeed"] = false,
             ["angularDrag"] = 2.0,
+            ["crashTolerance"] = 12.0,
             ["bodyLiftMultiplier"] = 1.0,
             ["centreOfMassOffset"] = new double[] { 0, 0.1, 0 },
             ["centreOfPressureOffset"] = new double[] { 0, 0, 0 },
@@ -41,6 +42,10 @@ namespace Sitrep.Host.Tests
                     ["gimbalRange"] = 3.0,
                     ["thrustPosition"] = new double[] { 0, -1, 0 },
                     ["thrustDirection"] = new double[] { 0, 1, 0 },
+                    ["atmCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 0.0, ["inTangent"] = 0.0, ["outTangent"] = 1.0 } },
+                    ["velCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 0.5, ["inTangent"] = 0.0, ["outTangent"] = 1.0 } },
+                    ["accelerationSpeed"] = 0.3,
+                    ["decelerationSpeed"] = 0.6,
                 },
             },
             ["liftingSurface"] = new Dictionary<string, object?>
@@ -49,6 +54,15 @@ namespace Sitrep.Host.Tests
                 ["normal"] = new double[] { 0, 0, 1 },
                 ["useInternalDragModel"] = true,
                 ["ctrlSurfaceRange"] = 15.0,
+                ["ctrlSurfaceArea"] = 1.0,
+                ["ignorePitch"] = false,
+            },
+            ["wheel"] = new Dictionary<string, object?>
+            {
+                ["radius"] = 0.3,
+                ["centre"] = new double[] { 0, -0.5, 0 },
+                ["brakeTorque"] = 20.0,
+                ["deployed"] = true,
             },
             ["reactionWheel"] = new Dictionary<string, object?> { ["pitchTorque"] = 5.0, ["yawTorque"] = 5.0, ["rollTorque"] = 5.0 },
             ["parachute"] = new Dictionary<string, object?>
@@ -88,6 +102,7 @@ namespace Sitrep.Host.Tests
             ["longitude"] = -74.5575,
             ["altitude"] = 70.0,
             ["bodyName"] = "Kerbin",
+            ["heading"] = 90.0,
             ["atmosphere"] = air
                 ? new Dictionary<string, object?>
                 {
@@ -124,6 +139,9 @@ namespace Sitrep.Host.Tests
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["ispCurve"]!)));
             AssertKeys(typeof(EditorLiftingSurface), Dict(part["liftingSurface"]));
             AssertKeys(typeof(EditorReactionWheel), Dict(part["reactionWheel"]));
+            AssertKeys(typeof(EditorWheel), Dict(part["wheel"]));
+            AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["atmCurve"]!)));
+            AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["velCurve"]!)));
             var flows = (List<object?>)part["power"]!;
             var solar = Dict(flows[0]);
             AssertKeys(typeof(EditorPowerFlow), solar);
@@ -191,6 +209,8 @@ namespace Sitrep.Host.Tests
             Assert.Equal(9, built.Revision);
             Assert.Equal("stock", built.Aerodynamics);
             Assert.Equal(new[] { "11", "12" }, built.Parts.Select(p => p.Id).ToArray());
+            // A part the capture gave no tolerance for has none, never 0.
+            Assert.Equal(new double?[] { 12.0, null }, built.Parts.Select(p => p.CrashTolerance).ToArray());
             Assert.Equal(new[] { -1.0, -2.0 }, new[] { built.Parts[0].Engines[0].IspCurve[0].InTangent, built.Parts[0].Engines[0].IspCurve[0].OutTangent });
         }
 

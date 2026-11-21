@@ -13,36 +13,42 @@
  * departure velocity.
  *
  * Every transfer is aimed at a point beside the target rather than its centre,
- * so the encounter has the periapsis asked for instead of an impact. The
- * transfer arc is two-body about the shared parent, so an answer here is an
- * estimate that the game's own patched conics confirm or correct.
+ * so the encounter has the periapsis asked for instead of an impact. A moon's
+ * aim is then settled against the patched-conic encounter, where the craft
+ * enters the moon's sphere of influence. The other cases' arcs are two-body
+ * about the shared parent, so their answers are estimates that the game's own
+ * patched conics confirm or correct.
  *
  * Pure and deterministic; positions and velocities are plain metre and
  * metre-per-second triples in one inertial frame per solve.
  */
-import { PerfBudget } from "@ksp-gonogo/sitrep-sdk";
+import { timeToPeriapsis } from "./conic";
+import { encounterWith, signedPeriapsis } from "./encounter";
 import {
   type LambertResult,
   solveLambert,
   type Vec3Tuple as Vec3,
 } from "./lambert";
-import type { StateLike } from "./porkchop";
-import { hohmannTransferTime } from "./transfer";
+
+/** A craft's or a body's place and velocity in one inertial frame, in metres and m/s. */
+export interface StateLike {
+  position: Vec3;
+  velocity: Vec3;
+}
 
 /**
- * Lambert solves per second across every body-transfer plan.
- *
- * A moon plan costs about fifteen hundred solves and a planet plan about two thousand, so a
- * plan fits inside a frame. The budget is there to catch a plan rebuilt on every render,
- * which burns a core for an answer that has not changed. Threshold is four full planet
- * plans per second.
+ * Time of flight in seconds for a coplanar Hohmann transfer between circular
+ * radii `r1` and `r2` about a parent of gravitational parameter `muParent`:
+ * half the period of the transfer ellipse.
  */
-export const BODY_TRANSFER_SOLVE_BUDGET = new PerfBudget({
-  name: "Body transfer Lambert solves/sec",
-  threshold: 8000,
-  windowMs: 1000,
-  unit: "solves",
-});
+export function hohmannTransferTime(
+  muParent: number,
+  r1: number,
+  r2: number,
+): number {
+  const aT = (r1 + r2) / 2;
+  return Math.PI * Math.sqrt((aT * aT * aT) / muParent);
+}
 
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -122,6 +128,8 @@ export interface MoonTransferInput {
   };
   /** The periapsis altitude to aim for at the moon, metres. */
   periapsisAltitude: number;
+  /** Told how many Lambert solves the plan took. */
+  onSolves?: (solves: number) => void;
 }
 
 export interface PlanetTransferInput {
@@ -143,6 +151,8 @@ export interface PlanetTransferInput {
   nowUt: number;
   leadSeconds?: number;
   periapsisAltitude: number;
+  /** Told how many Lambert solves the plan took. */
+  onSolves?: (solves: number) => void;
 }
 
 const arcFrame = (hRef: Vec3) => {
@@ -463,18 +473,133 @@ export function planMoonTransfer(
     evaluate,
     { rounds: 3, size: 9, shrink: 0.35 },
   );
-  BODY_TRANSFER_SOLVE_BUDGET.record(
-    (found?.solves ?? 0) * (AIM_REFINEMENTS + 2),
-  );
+  input.onSolves?.((found?.solves ?? 0) * (AIM_REFINEMENTS + 2));
   if (!found) return null;
 
   const { burnVector, arc, offset, moonAt, from } = found.result;
+  const flown = aimThroughSphere(
+    mu,
+    moon,
+    from,
+    found.x,
+    found.y,
+    add(moonAt.position, offset),
+    moonAt.position,
+    periapsisRadius,
+  );
+  if (flown) {
+    return {
+      ...burnFrom(found.x, from, flown.burnVector),
+      transferTime: flown.arrivalUt - found.x,
+      arrivalUt: flown.arrivalUt,
+      periapsisAltitude: flown.periapsis - moon.radius,
+    };
+  }
   return {
     ...burnFrom(found.x, from, burnVector),
     transferTime: found.y,
     arrivalUt: found.x + found.y,
     periapsisAltitude: passAltitude(moon, moonAt, arc.v2, offset),
   };
+}
+
+/** Times the aim's offset can grow or shrink by while the pass is bracketed. */
+const AIM_BRACKET_STEPS = 16;
+const AIM_BRACKET_RATIO = 1.25;
+const AIM_NARROWING_STEPS = 32;
+
+/**
+ * The burn from `from` at `burnUt` whose path, coasting to the moon's sphere
+ * of influence and on about the moon from there, passes it anticlockwise at
+ * `wanted` metres from its centre. The aim point is moved along its offset
+ * from the moon, keeping the time of flight. `null` when no aim along that
+ * line brackets the pass.
+ */
+function aimThroughSphere(
+  mu: number,
+  moon: TargetBody & { soi: number },
+  from: StateLike,
+  burnUt: number,
+  tof: number,
+  aimPoint: Vec3,
+  moonCentre: Vec3,
+  wanted: number,
+): { burnVector: Vec3; periapsis: number; arrivalUt: number } | null {
+  const offset = sub(aimPoint, moonCentre);
+  const hRef = cross(from.position, from.velocity);
+  const body = {
+    soi: moon.soi,
+    state: (t: number) => {
+      const at = moon.state(t);
+      return { pos: at.position, vel: at.velocity };
+    },
+  };
+  const pass = (k: number) => {
+    const flownArc = solveArc(
+      from.position,
+      add(moonCentre, scale(offset, k)),
+      tof,
+      mu,
+      hRef,
+      true,
+    );
+    if (!flownArc) return null;
+    const met = encounterWith(
+      body,
+      mu,
+      { pos: from.position, vel: flownArc.v1 },
+      burnUt,
+      tof * 1.5,
+    );
+    if (!met) return null;
+    const signed = signedPeriapsis(met, moon.mu);
+    return {
+      k,
+      miss: signed - wanted,
+      burnVector: sub(flownArc.v1, from.velocity),
+      periapsis: Math.abs(signed),
+      arrivalUt: met.t + (timeToPeriapsis(met.state, moon.mu) ?? 0),
+    };
+  };
+  const first = pass(1);
+  if (!first) return null;
+  const ratio = first.miss < 0 ? AIM_BRACKET_RATIO : 1 / AIM_BRACKET_RATIO;
+  let near = first;
+  let far = null;
+  for (let i = 1; i <= AIM_BRACKET_STEPS; i++) {
+    const next = pass(near.k * ratio);
+    if (!next) return null;
+    if (next.miss * near.miss <= 0) {
+      far = next;
+      break;
+    }
+    near = next;
+  }
+  if (!far) return null;
+  for (let i = 0; i < AIM_NARROWING_STEPS; i++) {
+    const mid = pass((near.k + far.k) / 2);
+    if (!mid) break;
+    if (mid.miss * near.miss <= 0) far = mid;
+    else near = mid;
+  }
+  return Math.abs(near.miss) <= Math.abs(far.miss) ? near : far;
+}
+
+/** The craft's velocity once a burn in its prograde, normal and radial basis has been made. */
+export function velocityAfterBurn(
+  craft: StateLike,
+  burn: Pick<BodyTransferBurn, "prograde" | "normal" | "radial">,
+): Vec3 {
+  const prograde = unit(craft.velocity);
+  const normal = unit(cross(craft.position, craft.velocity));
+  const radial = cross(prograde, normal);
+  return add(
+    craft.velocity,
+    add(
+      scale(prograde, burn.prograde),
+      add(scale(normal, burn.normal), scale(radial, burn.radial)),
+    ),
+  );
 }
 
 /**
@@ -725,9 +850,7 @@ export function planPlanetTransfer(
     middle = placed.x;
     half *= 0.2;
   }
-  BODY_TRANSFER_SOLVE_BUDGET.record(
-    PLANET_GRID * PLANET_GRID + refined.solves + 4 * SAMPLES,
-  );
+  input.onSolves?.(PLANET_GRID * PLANET_GRID + refined.solves + 4 * SAMPLES);
   if (!placed) return null;
   const { burnVector, arc, state } = placed.result;
   return {
@@ -759,6 +882,8 @@ export interface ParentReturnInput {
   leadSeconds?: number;
   /** The periapsis altitude to aim for at the parent, metres. */
   periapsisAltitude: number;
+  /** Told how many Lambert solves the plan took. */
+  onSolves?: (solves: number) => void;
 }
 
 /** Periapsis radius and seconds to periapsis of the orbit a state describes about a body, or null on an escape. */
@@ -1003,7 +1128,7 @@ export function planParentReturn(
     half *= 0.3;
   }
   if (!best) return null;
-  BODY_TRANSFER_SOLVE_BUDGET.record(samples.length + 36);
+  input.onSolves?.(samples.length + 36);
   const peri = periapsisOf(best.parent, muParent);
   if (!peri) return null;
   const arrivalUt = best.exitUt + peri.secondsTo;

@@ -182,14 +182,27 @@ namespace Sitrep.Host
             return actuator.SetActionGroup(args.Group, args.State);
         }
 
-        public static CommandResult<string> HandleManeuverAdd(IVesselActuator actuator, AddManeuverNodeArgs args) =>
-            actuator.AddManeuverNode(args.Ut, args.Prograde, args.Normal, args.RadialOut);
+        /// <summary>
+        /// Adds a burn: into the elected plan provider's own plan when it takes
+        /// authored burns (<paramref name="author"/>), otherwise as a game node.
+        /// </summary>
+        public static CommandResult<string> HandleManeuverAdd(
+            IVesselActuator actuator, AddManeuverNodeArgs args, IManeuverPlanAuthor? author = null) =>
+            author != null
+                ? author.AddBurn(args.Ut, args.Prograde, args.Normal, args.RadialOut)
+                : actuator.AddManeuverNode(args.Ut, args.Prograde, args.Normal, args.RadialOut);
 
-        public static CommandResult HandleManeuverUpdate(IVesselActuator actuator, UpdateManeuverNodeArgs args) =>
-            actuator.UpdateManeuverNode(args.NodeId, args.Ut, args.Prograde, args.Normal, args.RadialOut);
+        /// <summary>Updates a burn, through <paramref name="author"/> on the same terms as <see cref="HandleManeuverAdd"/>.</summary>
+        public static CommandResult HandleManeuverUpdate(
+            IVesselActuator actuator, UpdateManeuverNodeArgs args, IManeuverPlanAuthor? author = null) =>
+            author != null
+                ? author.UpdateBurn(args.NodeId, args.Ut, args.Prograde, args.Normal, args.RadialOut)
+                : actuator.UpdateManeuverNode(args.NodeId, args.Ut, args.Prograde, args.Normal, args.RadialOut);
 
-        public static CommandResult HandleManeuverRemove(IVesselActuator actuator, RemoveManeuverNodeArgs args) =>
-            actuator.RemoveManeuverNode(args.NodeId);
+        /// <summary>Removes a burn, through <paramref name="author"/> on the same terms as <see cref="HandleManeuverAdd"/>.</summary>
+        public static CommandResult HandleManeuverRemove(
+            IVesselActuator actuator, RemoveManeuverNodeArgs args, IManeuverPlanAuthor? author = null) =>
+            author != null ? author.RemoveBurn(args.NodeId) : actuator.RemoveManeuverNode(args.NodeId);
 
         /// <summary>
         /// Structurally-invalid args (the discriminated union's "wrong field

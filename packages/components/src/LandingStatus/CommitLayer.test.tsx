@@ -123,7 +123,7 @@ describe("CommitLayer", () => {
           />,
         );
         expect(container.querySelector("[role=status]")?.textContent).toContain(
-          "CHUTE ARMED UNSAFE TO OPEN · FULL AT 1 km",
+          "CHUTE ARMED UNSAFE TO OPEN · FULL AT 1\u00a0km",
         );
       });
 

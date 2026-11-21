@@ -1174,3 +1174,98 @@ describe("uplink-tools/widgets is a render-time module, not an import", () => {
     ).toEqual([]);
   });
 });
+
+/*
+ * A pilot module runs in a worker, which sees no import map, so it has to be
+ * self-contained. `uplink-tools bundle` builds it from the pilot's entry named
+ * under "gonogo.pilots" in the client's package.json, and that is the only way
+ * an outside author can. An Uplink that runs esbuild itself, or commits the
+ * built module as a string, has a step nobody outside this repo can copy.
+ */
+const PILOT_BUILD_RULES: ReadonlyArray<{
+  name: string;
+  applies: RegExp;
+  pattern: RegExp;
+}> = [
+  {
+    name: "runs esbuild itself",
+    applies: /\.(?:[cm]?[jt]sx?)$/,
+    pattern: /(?:from\s*|import\s*\(?\s*|require\s*\(\s*)["']esbuild["']/,
+  },
+  {
+    name: "runs esbuild from a package script",
+    applies: /(?:^|\/)package\.json$/,
+    pattern: /"[^"]*"\s*:\s*"[^"]*\besbuild\b[^"]*"/,
+  },
+  {
+    name: "carries a module as a string for a worker to load",
+    applies: /\.(?:[cm]?[jt]sx?)$/,
+    pattern:
+      /data:text\/javascript|type:\s*["'](?:text|application)\/javascript["']/,
+  },
+];
+
+function pilotBuildViolations(
+  files: ReadonlyArray<{ rel: string; text: string }>,
+): string[] {
+  return files.flatMap(({ rel, text }) =>
+    PILOT_BUILD_RULES.filter(
+      (rule) => rule.applies.test(rel) && rule.pattern.test(text),
+    ).map((rule) => `${rel} ${rule.name}`),
+  );
+}
+
+function clientFilesOf(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    if (entry === "node_modules" || entry === "dist") continue;
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) clientFilesOf(full, out);
+    else out.push(full);
+  }
+  return out;
+}
+
+describe("uplink pilots are built by the normal bundle", () => {
+  it("can see each way of building a pilot by hand", () => {
+    const planted = pilotBuildViolations([
+      {
+        rel: "client/scripts/embed-pilot.mjs",
+        text: 'import { build } from "esbuild";\n',
+      },
+      {
+        rel: "client/package.json",
+        text: '{ "scripts": { "pilot": "esbuild src/pilot.ts --bundle" } }',
+      },
+      {
+        rel: "client/src/pilotSource.g.ts",
+        text: 'export const PILOT_SOURCE = "";\nconst u = `data:text/javascript;charset=utf-8,${PILOT_SOURCE}`;\n',
+      },
+      {
+        rel: "client/src/register.ts",
+        text: 'new Blob([PILOT_SOURCE], { type: "text/javascript" });\n',
+      },
+    ]);
+    expect(planted).toHaveLength(4);
+    expect(
+      pilotBuildViolations([
+        {
+          rel: "client/src/index.ts",
+          text: 'import { registerPilot } from "@ksp-gonogo/sitrep-sdk";\n',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("no Uplink client builds a pilot module by hand", () => {
+    const files = uplinkManifests().flatMap((manifest) =>
+      clientFilesOf(dirname(manifest)).map((file) => ({
+        rel: relative(REPO_ROOT, file).split("\\").join("/"),
+        text: readFileSync(file, "utf8"),
+      })),
+    );
+    expect(
+      pilotBuildViolations(files),
+      'Declare the pilot under "gonogo.pilots" in the client package.json and let `uplink-tools bundle` build it.',
+    ).toEqual([]);
+  });
+});

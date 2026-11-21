@@ -1,5 +1,10 @@
 import { useMemo, useSyncExternalStore } from "react";
-import type { Quality } from "../__generated__/contract";
+import type {
+  CareerContractParameter,
+  Quality,
+} from "../__generated__/contract";
+import type { TopicFieldHandle } from "../flight/types";
+import type { Value } from "../value";
 import type { Tone } from "./tone";
 
 /*
@@ -196,22 +201,53 @@ export interface ModeSectionProps {
 }
 
 /**
- * One input a Flight Plan step kind takes, such as an orbit's periapsis.
- * Values are kept in SI (metres, seconds, degrees, a fraction for percent)
- * and shown in `unit`. Used in a {@link PlanStepKind}'s `inputs`.
+ * What a Flight Plan step input holds: a {@link Value} with its unit for a
+ * quantity such as a periapsis or a burn's Δv, a name for a choice such as a
+ * body, or a plain number for a count such as a manoeuvre node's number. Used
+ * by {@link PlanStepInput} and in a {@link PlanStepKind}'s `needsDv`.
+ *
+ * @category Flight plan
+ */
+export type PlanStepValue = Value | number | string;
+
+/**
+ * One input a Flight Plan step kind takes, such as an orbit's periapsis. An
+ * input that is a quantity has a {@link Value} as its default, and the unit of
+ * that default is the unit the operator reads and types it in. Used in a
+ * {@link PlanStepKind}'s `inputs`.
  *
  * @category Flight plan
  */
 export interface PlanStepInput {
   /** The input's name in the step's editor, such as "Periapsis". */
   label: string;
-  /** The unit the operator reads and types the value in. Absent for a name, such as a body. */
-  unit?: "km" | "°" | "%" | "s";
-  /** The value a new step starts with. A string input takes a name, such as a body. */
-  default: number | string;
+  /** The value a new step starts with. Its unit, for a quantity, is the unit the input is edited in. A string input takes a name, such as a body, and a plain number a count. */
+  default: PlanStepValue;
   /** The names a string input is picked from, such as the moments of an orbit. Absent takes any name. */
   options?: readonly string[];
 }
+
+/**
+ * What a Flight Plan step is a plan of: a concept a widget handles, named by
+ * the concept's id and the widget's registered id, or no owning widget at all
+ * with the reason why. Useful for keeping a step and the widget that handles
+ * the same thing on one implementation. Used by {@link PlanStepKind}.
+ *
+ * @category Flight plan
+ */
+export type PlanStepConcept =
+  | {
+      /** The concept's id, such as `"transfer"`. */
+      concept: string;
+      /** The id the owning widget is registered under. */
+      widget: string;
+    }
+  | {
+      /** No widget owns what this step does. */
+      widget: null;
+      /** Why no widget owns it. */
+      reason: string;
+    };
 
 /**
  * A kind of step the Flight Plan offers under Add step: its inputs and how
@@ -230,12 +266,377 @@ export interface PlanStepKind {
   group?: string;
   /** The step's inputs by key, in the order the step's editor lists them. */
   inputs: Readonly<Record<string, PlanStepInput>>;
-  /** The step's Δv need in m/s from its inputs, or `undefined` when there is no rule for them. */
+  /** The step's Δv need from its inputs, or `undefined` when there is no rule for them. */
   needsDv?: (
-    inputs: Readonly<Record<string, number | string>>,
-  ) => number | undefined;
-  /** Core step kinds this kind does the work of, such as `["reach-orbit"]`. Recorded with the plan, not yet acted on. */
+    inputs: Readonly<Record<string, PlanStepValue>>,
+  ) => Value<"m/s"> | undefined;
+  /**
+   * Core step kinds this kind does the work of, such as `["reach-orbit"]`.
+   * Recorded with the plan. A kind that covers `"burn"` is flown as a
+   * constant-thrust burn from its inputs `at` (seconds of mission time),
+   * `prograde`, `normal` and `radial` (m/s), held inertially fixed unless its
+   * `inertiallyFixed` is `"No"`, when it turns with the orbit. A kind that
+   * covers `"wait"` holds the craft on its path with no commands, as core's
+   * waits do, until the end rule registered for it with
+   * {@link registerWaitEnd} says the step is done.
+   */
   covers?: readonly string[];
+  /** The step's target, drawn beside its name on its card, from its inputs. Absent draws none. */
+  target?: (
+    inputs: Readonly<Record<string, PlanStepValue>>,
+  ) => string | undefined;
+  /**
+   * True for a kind placed only by the Flight Plan's pinned steps
+   * contribution, such as one that follows the craft's own set-up. Add step
+   * does not list it.
+   */
+  pinned?: boolean;
+  /** The concept this step is a plan of and the widget that owns it, or that no widget does. */
+  represents?: PlanStepConcept;
+}
+
+/**
+ * A step placed at the head of the craft's Flight Plan by a source other
+ * than the operator, which the plan cannot move or remove: it is there for
+ * as long as the source places it. The entry of the Flight Plan's pinned
+ * steps contribution slot. Useful for a plan step that follows how the
+ * craft is set up in the editor, such as a script the craft runs from
+ * launch.
+ *
+ * @category Flight plan
+ */
+export interface PinnedPlanStep {
+  /** Stable id, unique across every Uplink. */
+  id: string;
+  /** The step's kind, one contributed to the Flight Plan's step kinds with {@link PlanStepKind.pinned} set. */
+  kind: string;
+  /** The step's inputs by key, as its kind names them. */
+  inputs: Readonly<Record<string, PlanStepValue>>;
+  /** Where the operator removes the step instead, shown on the plan's disabled Remove step. */
+  reason: string;
+}
+
+/**
+ * One line of a Flight Plan figure: a field of a Topic plotted over the
+ * plan's time, or a figure worked out from fields of one Topic. Useful for
+ * showing the operator how a reading changes through a step or through the
+ * whole plan. Listed in the `series` of a {@link PlanFigureEntry}.
+ *
+ * @category Flight plan
+ */
+export interface PlanFigureSeries {
+  /** Unique within its chart, which merges every entry of one subject. */
+  id: string;
+  /** Names the line in the legend. */
+  label: string;
+  /** The field plotted. For a derived line, the first of its inputs. */
+  source: TopicFieldHandle;
+  /** The y axis the line is read against. The primary axis when omitted. */
+  axis?: "primary" | "secondary";
+  /** Draws the line dashed, for a reference or a limit. */
+  dashed?: boolean;
+  /** CSS colour of the line. A palette colour when omitted. */
+  color?: string;
+  /**
+   * Works the plotted figure out from two fields of the same Topic: `ratio`
+   * is the first over the second, `difference` the first less the second,
+   * each multiplied by `scale`. For example thrust-to-weight is `ratio` of
+   * available thrust over mass, scaled by one over standard gravity.
+   */
+  derive?: {
+    op: "ratio" | "difference";
+    inputs: readonly [TopicFieldHandle, TopicFieldHandle];
+    scale?: number;
+  };
+}
+
+/**
+ * One chart's lines for the Flight Plan. Useful for adding a reading to the
+ * chart another source draws, since entries naming the same `subject` draw
+ * one chart. The common part of {@link StepFigureEntry} and
+ * {@link PlanFigureEntry}.
+ *
+ * @category Flight plan
+ */
+export interface FigureEntry {
+  /** What the chart is of, which also identifies it. Entries with the same subject draw one chart: their lines share its axes. */
+  subject: string;
+  /** The lines. */
+  series: readonly PlanFigureSeries[];
+  /** Unit token for the primary axis, such as `"m"`. Read from the first entry of the subject that gives one. */
+  unit?: string;
+  /** Unit token for the secondary axis. Read from the first entry of the subject that gives one. */
+  secondaryUnit?: string;
+  /** The mod's name, shown over the figures it adds that core does not draw. Leave it out for a figure that needs no heading. */
+  source?: string;
+  /**
+   * Also shows the chart's first line as a compact readout and trend at the
+   * end of the step's row, collapsed or not. Used by a step entry. Whole-plan
+   * entries ignore it.
+   */
+  row?: {
+    /** What the readout is, in a word or two, such as `"TWR"`. */
+    label: string;
+    /** Which figure of the step the readout writes: the first above zero, the last, the least or the greatest. */
+    readout: "first" | "last" | "min" | "max";
+    /** Decimal places of the readout. One when omitted. */
+    decimals?: number;
+    /** Draws the figure only in the row and leaves it out of the opened step, for one a chart would add nothing to. */
+    only?: boolean;
+  };
+}
+
+/**
+ * A chart in one step's detail view, drawn over the step's own time. Useful
+ * for letting a mod show what it knows about a step, such as supplies over an
+ * ascent. Returned by a contribution to the Flight Plan's step figures slot.
+ *
+ * @category Flight plan
+ */
+export interface StepFigureEntry extends FigureEntry {
+  /** The step kind id the chart belongs to, a list of ids, or `"*"` for every step. Ids are those of {@link PlanStepKind}, an Uplink's included. */
+  step: string | readonly string[];
+}
+
+/**
+ * A chart over the whole plan, in the tab of its category. Useful for
+ * showing figures that cover the flight rather than one step, such as signal
+ * to the command centre. Returned by a contribution to the Flight Plan's
+ * plan figures slot.
+ *
+ * @category Flight plan
+ */
+export interface PlanFigureEntry extends FigureEntry {
+  /** The tab the chart is drawn in, such as `"Comms"`. Entries naming the same category share a tab. */
+  category: string;
+}
+
+/**
+ * What a condition on a predicted flight holds when it is also held for a time.
+ * Useful for an objective that must stay true for a stretch, such as staying in
+ * orbit for a period.
+ *
+ * @category Flight plan
+ */
+export interface PlanConditionHold {
+  /** How long the condition has to stay true without a break before it counts as met. Met the moment it first holds when omitted. */
+  hold?: Value<"s">;
+}
+
+/**
+ * A comparison of a height above the body's datum with a value, as a
+ * {@link PlanCondition}: true while the craft's height satisfies it.
+ *
+ * @category Flight plan
+ */
+export interface PlanHeightCondition extends PlanConditionHold {
+  /** Names this as a comparison of a height. */
+  kind: "value";
+  /** The height compared: the craft's altitude, its apoapsis or its periapsis. */
+  quantity: "altitude" | "apoapsis" | "periapsis";
+  /** Whether the height has to be at least, or at most, `value`. */
+  op: ">=" | "<=";
+  /** The height compared against. */
+  value: Value<"m">;
+  /** Narrows the comparison to the time the craft is about this body. Any body when omitted. */
+  body?: string;
+  /** For an altitude: counts only the moments the craft crosses `value` this way. Any moment it holds when omitted. */
+  direction?: "rising" | "falling";
+}
+
+/**
+ * A comparison of the craft's speed with a value, as a {@link PlanCondition}.
+ *
+ * @category Flight plan
+ */
+export interface PlanSpeedCondition extends PlanConditionHold {
+  /** Names this as a comparison of a speed. */
+  kind: "value";
+  /** The speed compared: through the air at the craft's place, or relative to the body's centre. */
+  quantity: "surface speed" | "orbital speed";
+  /** Whether the speed has to be at least, or at most, `value`. */
+  op: ">=" | "<=";
+  /** The speed compared against. */
+  value: Value<"m/s">;
+  /** Narrows the comparison to the time the craft is about this body. Any body when omitted. */
+  body?: string;
+}
+
+/**
+ * Holds while the craft is about a body with its periapsis above a height, as
+ * a {@link PlanCondition}: an orbit that clears the body's air.
+ *
+ * @category Flight plan
+ */
+export interface PlanOrbitCondition extends PlanConditionHold {
+  /** Names this as an orbit about a body. */
+  kind: "orbit";
+  /** The body the orbit is about. */
+  body: string;
+  /** The height the periapsis has to reach, above the body's datum. */
+  above: Value<"m">;
+}
+
+/**
+ * Holds while the craft is about a body, as a {@link PlanCondition}: it has
+ * entered the body's sphere of influence.
+ *
+ * @category Flight plan
+ */
+export interface PlanBodyCondition extends PlanConditionHold {
+  /** Names this as the craft being about a body. */
+  kind: "body";
+  /** The body the craft is about. */
+  body: string;
+}
+
+/**
+ * Met when the flight ends on the ground, as a
+ * {@link PlanCondition}.
+ *
+ * @category Flight plan
+ */
+export interface PlanLandedCondition {
+  /** Names this as a landing. */
+  kind: "landed";
+  /** The body landed on. Any body when omitted. */
+  body?: string;
+}
+
+/**
+ * Holds while every condition in `of` does, as a {@link PlanCondition}.
+ *
+ * @category Flight plan
+ */
+export interface PlanAllCondition extends PlanConditionHold {
+  /** Names this as a set of conditions that hold together. */
+  kind: "all";
+  /** The conditions that have to hold together. */
+  of: readonly PlanCondition[];
+}
+
+/**
+ * A condition on one predicted flight that is true or false at each moment, or
+ * once over the whole flight. Useful for saying when a flight meets a contract
+ * objective: the prediction reports the first time the condition has held, or
+ * that it never does. Returned in an {@link ObjectiveMapping} by a contribution
+ * to the Flight Plan's objectives slot.
+ *
+ * @category Flight plan
+ */
+export type PlanCondition =
+  | PlanHeightCondition
+  | PlanSpeedCondition
+  | PlanOrbitCondition
+  | PlanBodyCondition
+  | PlanLandedCondition
+  | PlanAllCondition;
+
+/**
+ * A condition a predicted flight meets, at a time since the flight began.
+ *
+ * @category Flight plan
+ */
+export interface PlanConditionMet {
+  /** Names this as a condition that was met. */
+  kind: "met";
+  /** When the condition was met, or finished being held. */
+  at: Value<"s">;
+}
+
+/**
+ * A condition the predicted flight never meets, or that the prediction cannot
+ * judge.
+ *
+ * @category Flight plan
+ */
+export interface PlanConditionNotMet {
+  /** `missed` when the flight runs its course without meeting the condition, `unknown` when the prediction did not record what the condition reads or stopped on an error. */
+  kind: "missed" | "unknown";
+}
+
+/**
+ * The result of checking a {@link PlanCondition} over one predicted flight: the
+ * time it is met, that the flight never meets it, or that the prediction cannot
+ * say. Useful for showing the operator whether a plan reaches a contract
+ * objective. Used by the Flight Plan's step cards and its header count.
+ *
+ * @category Flight plan
+ */
+export type PlanConditionResult = PlanConditionMet | PlanConditionNotMet;
+
+/**
+ * What a plan does about one contract objective: the condition that says when a
+ * flight meets it and, where one exists, the plan step that does the work of
+ * it. The result of an {@link ObjectiveMapper}.
+ *
+ * @category Flight plan
+ */
+export interface ObjectiveMapping {
+  /** The condition a predicted flight meets when it reaches the objective. */
+  condition: PlanCondition;
+  /** The step Add step offers for the objective, a kind of {@link PlanStepKind} with its inputs filled in. Absent when no step kind does the work. */
+  step?: {
+    kind: string;
+    inputs: Readonly<Record<string, number | string>>;
+  };
+}
+
+/**
+ * Turns one contract objective into an {@link ObjectiveMapping}, or `undefined`
+ * for an objective the Flight Plan cannot predict. Useful for an Uplink that
+ * teaches the plan the objective types of its own mod. The entry of the Flight
+ * Plan's objectives contribution slot.
+ *
+ * @category Flight plan
+ */
+export interface ObjectiveMapper {
+  /** The game's class names of the objectives the mapper answers for, as `ParameterType` on the objective. */
+  types: readonly string[];
+  /** The mapping for an objective whose type is one of `types`, or `undefined` when this objective cannot be predicted. */
+  map(objective: CareerContractParameter): ObjectiveMapping | undefined;
+}
+
+/**
+ * One labelled reading in a step's detail view. Useful for a figure that is
+ * a state rather than a curve, such as how long a step is out of contact.
+ * Returned by a contribution to the Flight Plan's step meters slot.
+ *
+ * @category Flight plan
+ */
+export interface StepMeterEntry {
+  /** The step kind id the reading belongs to, a list of ids, or `"*"` for every step. */
+  step: string | readonly string[];
+  /** What the reading is, in a word or two. */
+  label: string;
+  /** The reading as written for the operator, unit included. */
+  value: string;
+  /**
+   * Writes the reading for the step it is shown on, from the stretch of game
+   * time the prediction spends on that step, in place of `value`. Returns
+   * `undefined` for a step with nothing to say, which then shows no reading.
+   * Called each time the step's detail is drawn, so it may read what has
+   * changed since the entry was registered.
+   */
+  valueFor?: (stretch: { from: number; to: number }) => string | undefined;
+  /**
+   * Writes the reading from the step it is shown on as well as its stretch,
+   * for a reading that depends on what the step's inputs hold, such as the
+   * body a scan step is for. Takes the place of `valueFor` when both are given.
+   * Returns `undefined` for a step with nothing to say.
+   */
+  valueForStep?: (
+    step: {
+      id: string;
+      kind: string;
+      inputs: Readonly<Record<string, PlanStepValue>>;
+    },
+    stretch: { from: number; to: number },
+  ) => string | undefined;
+  /** How alarming the reading is. Neutral when omitted. */
+  tone?: Tone;
+  /** The mod's name, as for {@link FigureEntry.source}. */
+  source?: string;
 }
 
 declare module "./types" {
@@ -262,6 +663,25 @@ declare module "./types" {
   interface ContributionRegistry {
     /** Step kinds for the Flight Plan's Add step list, each a {@link PlanStepKind}. Name no `deps`: a kind does not change with the flight. */
     "flight-plan.steps": { entry: PlanStepKind };
+    /** Charts in a step's detail view, each a {@link StepFigureEntry}. Core draws the chart over the step and shades the spread across a prediction's runs. Name no `deps`: an entry names its Topics, which core reads. */
+    "flight-plan.step-figures": { entry: StepFigureEntry };
+    /** Labelled readings in a step's detail view, each a {@link StepMeterEntry}. */
+    "flight-plan.step-meters": { entry: StepMeterEntry };
+    /** Charts over the whole plan, in a tab each category, each a {@link PlanFigureEntry}. */
+    "flight-plan.plan-figures": { entry: PlanFigureEntry };
+    /**
+     * Steps placed at the head of the Flight Plan, each a
+     * {@link PinnedPlanStep}, in the order contributed. Name the Topics the
+     * steps follow in `deps`.
+     */
+    "flight-plan.pinned-steps": { entry: PinnedPlanStep };
+    /**
+     * Mappers from a contract objective to the condition that says when a
+     * flight meets it, each an {@link ObjectiveMapper}. Core answers for the
+     * stock and FinePrint objective types. Name no `deps`: a mapper reads the
+     * objective it is given.
+     */
+    "flight-plan.objectives": { entry: ObjectiveMapper };
   }
 }
 
@@ -382,6 +802,23 @@ export interface ModeRun {
 }
 
 /**
+ * A stretch of a mode's timeline the Timeline shades, such as the time a craft
+ * cannot be reached. Part of a {@link ModeSourceOutput}.
+ *
+ * @category Modes
+ */
+export interface ModeBand {
+  /** The first moment of the stretch, in UT seconds. */
+  startUt: number;
+  /** The last moment of the stretch. */
+  endUt: number;
+  /** What the stretch is, shown on hover and read by a screen reader, such as "No contact". */
+  label: string;
+  /** How the stretch is coloured: `no-go` for a stretch the operator cannot work in, `caution` for one that needs care. */
+  tone: "no-go" | "caution";
+}
+
+/**
  * Everything a mode's source supplies for the stretch of time it covers: the
  * samples, and the timeline they lie on. Passed to
  * {@link ModeSourceContext.publish}.
@@ -416,6 +853,8 @@ export interface ModeSourceOutput {
   rates?: readonly number[];
   /** Moments the operator can jump to, such as each stage of a recorded flight. */
   marks?: readonly { ut: number; label: string }[];
+  /** Stretches of the timeline the Timeline shades, such as the time the craft is out of contact. */
+  bands?: readonly ModeBand[];
   /** The moment that counts as T+0, so times read as mission time. */
   launchUt?: number;
   /** Why there is nothing to show, such as "No recording chosen". */

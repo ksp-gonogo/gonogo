@@ -264,6 +264,17 @@ export type PlainIconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   pressed?: boolean;
   /** Why the button is disabled, shown as its tip. As for {@link Button}. */
   disabledReason?: string;
+};
+
+/**
+ * Props for {@link MarkedIconButton}: everything {@link IconButton} takes, plus
+ * a mark on the glyph's corner and the keys that do what the button does.
+ * Useful for a glyph button that also says something has changed, or names its
+ * keyboard shortcut. Taken by {@link MarkedIconButton}.
+ *
+ * @category Button
+ */
+export type MarkedIconButtonProps = IconButtonProps & {
   /** A small mark on the glyph's corner, such as a dot that says something elsewhere needs a look. See {@link IconButtonMark}. */
   mark?: IconButtonMark;
   /**
@@ -275,50 +286,21 @@ export type PlainIconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 /**
- * A small mark on the corner of an {@link IconButton}'s glyph: a filled dot,
- * with a count beside one when there is more than one of what it counts, or a
- * ring. Useful for telling the operator, without words on screen, that
+ * A small mark on the corner of an {@link IconButton}'s glyph: a filled dot or
+ * a ring. Useful for telling the operator, without words on screen, that
  * something the control leads to has changed. Taken by the `mark` prop of
- * {@link IconButton}.
+ * {@link MarkedIconButton}.
  *
  * @category Button
  */
 export interface IconButtonMark {
   /** `"dot"` for something to look at now, `"ring"` for something standing that needs no look. */
   kind: "dot" | "ring";
-  /** How many there are, drawn in the dot past one. */
-  count?: number;
-  /** What the mark means, read by assistive technology as the button's description. */
+  /** What the mark means, shown in the button's tip after its name and read by assistive technology as its description. */
   label: string;
 }
 
-/**
- * An icon-only `button`: the glyph alone at rest, with a fill and an edge
- * drawn around it under the pointer. Useful for compact controls whose meaning
- * an icon carries, such as closing a panel. Used by the
- * maneuver node rows and the connection settings. Give it an `aria-label`,
- * since the icon inside is decorative; the name is also its tip, so a glyph is
- * never unexplained. As a toggle, with `pressed`, it sets
- * `aria-pressed` and takes the filled pressed look while pressed. The ref
- * reaches the `button` element. Under a coarse pointer it grows to a 44px touch
- * target.
- *
- * @example
- * ```tsx
- * import { CloseIcon, IconButton } from "@ksp-gonogo/ui-kit";
- *
- * function CloseButton(props: { onClose: () => void }) {
- *   return (
- *     <IconButton aria-label="Close" onClick={props.onClose}>
- *       <CloseIcon />
- *     </IconButton>
- *   );
- * }
- * ```
- *
- * @category Button
- */
-export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
+const IconButtonBody = forwardRef<HTMLButtonElement, MarkedIconButtonProps>(
   function IconButton(props, ref) {
     const markId = useId();
     if (props.command !== undefined) {
@@ -349,10 +331,12 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
       children: rest.children,
       disabledReason: reasoned ? disabledReason : undefined,
     });
-    const tip =
+    const keyed =
       named !== null && shortcut !== undefined && !reasoned
         ? `${named} (${shortcut})`
         : named;
+    const tip =
+      keyed !== null && mark && !reasoned ? `${keyed}: ${mark.label}` : keyed;
     const { disabled, onClick, children, ...passed } = rest;
     return withButtonTip(
       <IconButton__Body
@@ -367,9 +351,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         {children}
         {mark ? (
           <>
-            <IconButton__Mark data-kind={mark.kind} aria-hidden="true">
-              {mark.kind === "dot" && (mark.count ?? 0) > 1 ? mark.count : null}
-            </IconButton__Mark>
+            <IconButton__Mark data-kind={mark.kind} aria-hidden="true" />
             <IconButton__MarkWords id={markId}>
               {mark.label}
             </IconButton__MarkWords>
@@ -382,32 +364,62 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
   },
 );
 
-/* A filled dot, carrying its count past one, or a ring, on the glyph's top right corner. */
+/**
+ * An icon-only `button`: the glyph alone at rest, with a fill and an edge
+ * drawn around it under the pointer. Useful for compact controls whose meaning
+ * an icon carries, such as closing a panel. Used by the
+ * maneuver node rows and the connection settings. Give it an `aria-label`,
+ * since the icon inside is decorative; the name is also its tip, so a glyph is
+ * never unexplained. As a toggle, with `pressed`, it sets
+ * `aria-pressed` and takes the filled pressed look while pressed. The ref
+ * reaches the `button` element. Under a coarse pointer it grows to a 44px touch
+ * target.
+ *
+ * @example
+ * ```tsx
+ * import { CloseIcon, IconButton } from "@ksp-gonogo/ui-kit";
+ *
+ * function CloseButton(props: { onClose: () => void }) {
+ *   return (
+ *     <IconButton aria-label="Close" onClick={props.onClose}>
+ *       <CloseIcon />
+ *     </IconButton>
+ *   );
+ * }
+ * ```
+ *
+ * @category Button
+ */
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
+  function IconButton(props, ref) {
+    return <IconButtonBody ref={ref} {...props} />;
+  },
+);
+
+/**
+ * An {@link IconButton} that can also carry a mark on its glyph's corner and
+ * name its keyboard shortcut in its tip. Useful for a control that leads
+ * somewhere whose state the operator should notice without opening it, such
+ * as a dot when another screen is busy there. Used by the dashboard header's
+ * Plan button.
+ *
+ * @category Button
+ */
+export const MarkedIconButton = IconButtonBody;
+
+/* A filled dot or a ring on the glyph's top right corner. */
 const IconButton__Mark = styled.span`
   position: absolute;
   top: 1px;
   right: 1px;
-  min-width: 8px;
+  width: 8px;
   height: 8px;
-  padding: 0 2px;
-  box-sizing: border-box;
-  border-radius: 999px;
-  font-size: 8px;
-  line-height: 8px;
-  text-align: center;
+  border-radius: var(--radius-pill);
   pointer-events: none;
-  color: var(--color-surface-app);
   background: ${TONE_MARK.info};
   &[data-kind="ring"] {
     background: transparent;
     border: 1.5px solid ${TONE_MARK.info};
-  }
-  &:not(:empty) {
-    min-width: 12px;
-    height: 12px;
-    line-height: 12px;
-    top: -1px;
-    right: -1px;
   }
 `;
 

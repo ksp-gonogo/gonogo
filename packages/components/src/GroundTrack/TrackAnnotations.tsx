@@ -240,9 +240,11 @@ export function TrackAnnotations({
           ) : null}
           {landings ? (
             <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span>Fewer landings</span>
+              {/* The ramp carries the key's whole name, so the words beside it are not read twice. */}
+              <span aria-hidden="true">Prediction density</span>
               <span
-                aria-hidden="true"
+                role="img"
+                aria-label="Prediction density, low to high"
                 style={{
                   width: 72,
                   height: 8,
@@ -250,7 +252,6 @@ export function TrackAnnotations({
                   background: LEGEND,
                 }}
               />
-              <span>More landings</span>
             </span>
           ) : null}
         </div>

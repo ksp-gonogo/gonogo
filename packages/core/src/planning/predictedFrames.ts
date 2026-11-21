@@ -8,10 +8,14 @@ import {
   type EditorCraft,
   type EditorParts,
   isValue,
+  type ManeuverNode,
   PropagationHorizonKind,
   Situation,
+  type TopicId,
+  type TopicPayload,
   TrajectoryKind,
   VesselType,
+  type WireOf,
 } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "./editorAdapter";
 
@@ -51,16 +55,42 @@ const TWO_BODY = {
 /** The id the editor's craft goes by as a vessel. */
 export const PLANNING_VESSEL_ID = "editor";
 
+/**
+ * `Payload`, kept only if every field it names exists on `Shape` with a value
+ * `Shape` allows. It may leave fields out, as a predicted frame carries only
+ * what the model knows, but a field the contract does not have is `never`.
+ */
+type ContractFields<Payload, Shape> = Payload extends readonly (infer Item)[]
+  ? [Extract<NonNullable<Shape>, readonly unknown[]>] extends [never]
+    ? never
+    : Extract<
+          NonNullable<Shape>,
+          readonly unknown[]
+        > extends readonly (infer ShapeItem)[]
+      ? readonly ContractFields<Item, ShapeItem>[]
+      : never
+  : Payload extends object
+    ? NonNullable<Shape> extends object
+      ? {
+          [Key in keyof Payload]: Key extends keyof NonNullable<Shape>
+            ? ContractFields<Payload[Key], NonNullable<Shape>[Key]>
+            : never;
+        }
+      : never
+    : [Payload] extends [Shape | undefined]
+      ? Payload
+      : never;
+
+/** A payload for `Topic` as the wire carries it, holding any of the contract's fields and no others. */
+export type FramePayload<Topic extends TopicId, Payload> = Payload &
+  ContractFields<Payload, WireOf<NonNullable<TopicPayload<Topic>>>>;
+
 /** A decoded reading as the plain figures the wire carries. */
+function toWire<Reading>(reading: Reading): WireOf<Reading>;
 function toWire(v: unknown): unknown {
   if (isValue(v)) return Number(v);
-  if (Array.isArray(v)) return v.map(toWire);
+  if (Array.isArray(v)) return v.map((item) => toWire(item));
   if (v === null || typeof v !== "object") return v;
-  return wireObject(v);
-}
-
-/** An object off a decoded reading, field by field, as the wire carries it. */
-function wireObject(v: object): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(v).map(([key, inner]) => [key, toWire(inner)]),
   );
@@ -74,6 +104,9 @@ const withActive = (
     Object.entries(totals).map(([name, r]) => [name, { ...r, active: true }]),
   );
 
+/** A manoeuvre node as `vessel.maneuver` carries it on the wire. */
+export type ManeuverNodeWire = WireOf<ManeuverNode>;
+
 /** A craft already flying, as its predicted frames name it. */
 export interface FlyingCraft {
   vesselId: string;
@@ -82,7 +115,7 @@ export interface FlyingCraft {
   /** Its situation as the game reported it at the start. */
   situation: Situation;
   /** Its manoeuvre nodes as `vessel.maneuver` carried them, each with the id of the burn of the plan it is, so a node is dropped once its burn is done. */
-  nodes: readonly { burn: string; wire: unknown }[];
+  nodes: readonly { burn: string; wire: ManeuverNodeWire }[];
   /** The id of the plan the game holds the nodes in, as `vessel.maneuver` names it. */
   planner: string | null;
 }
@@ -134,7 +167,11 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
   const { baseUt, craft, parts, body, run, flying } = input;
   const frames: string[] = [];
   let seq = 0;
-  const emit = (topic: string, t: number, payload: unknown) => {
+  const emit = <Topic extends TopicId, Payload>(
+    topic: Topic,
+    t: number,
+    payload: FramePayload<Topic, Payload>,
+  ) => {
     seq += 1;
     const at = baseUt + t;
     frames.push(
@@ -210,7 +247,7 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     return true;
   };
 
-  const rows = parts.parts.map((part) => ({ part, wire: wireObject(part) }));
+  const rows = parts.parts.map((part) => ({ part, wire: toWire(part) }));
   emit("vessel.parts", 0, { parts: rows.map((row) => row.wire) });
 
   const topics = flying
@@ -298,7 +335,7 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
           > = Object.fromEntries(
             Object.entries(part.resources ?? {}).map(([name, r]) => [
               name,
-              { ...wireObject(r), amount: held?.[name] ?? num(r.amount) },
+              { ...toWire(r), amount: held?.[name] ?? num(r.amount) },
             ]),
           );
           for (const [name, rate] of Object.entries(flow ?? {}))
@@ -346,7 +383,7 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     }
     emit("vessel.flight", s.t, s.flight);
     emit("vessel.orbit", s.t, {
-      referenceBodyIndex: bodyIndex,
+      ...(bodyIndex === null ? {} : { referenceBodyIndex: bodyIndex }),
       sma: s.orbit.sma,
       ecc: s.orbit.ecc,
       inc: s.orbit.inc,

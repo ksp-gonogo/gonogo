@@ -1,0 +1,350 @@
+import { clearAugments, registerAugment } from "@ksp-gonogo/core";
+import { ManeuverFrame, Situation, value } from "@ksp-gonogo/sitrep-sdk";
+import { commandArgs } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@ksp-gonogo/test-utils";
+import { ModalProvider } from "@ksp-gonogo/ui-kit";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
+import { setupStreamFixture } from "../test/setupStreamFixture";
+import { quantityOf, textOf } from "./inputs";
+import { type FlightPlan, MANEUVER } from "./plan";
+import { applyPlan, resetPlanStoreCache, savePlan } from "./planStore";
+import { FlightPlanSection } from "./section";
+
+const NOW = 1_000_000;
+const LAUNCH = NOW - 1_000;
+const VESSEL = "mun-hopper";
+
+/* A Maneuver step's figures as plain numbers, in seconds from lift-off and m/s, for a fixture to state and a test to read back. */
+type Figures = {
+  at: number;
+  prograde: number;
+  normal: number;
+  radial: number;
+  node?: string;
+};
+
+const withManeuver = ({
+  at,
+  prograde,
+  normal,
+  radial,
+  node,
+}: Figures): FlightPlan => ({
+  id: "with-maneuver",
+  name: "With a maneuver",
+  reserve: 0.1,
+  steps: [
+    {
+      id: "s1",
+      kind: "launch",
+      inputs: { heading: value("°", 90) },
+      intents: [],
+    },
+    {
+      id: "maneuver-2",
+      kind: MANEUVER,
+      inputs: {
+        at: value("s", at),
+        prograde: value("m/s", prograde),
+        normal: value("m/s", normal),
+        radial: value("m/s", radial),
+        ...(node ? { node } : {}),
+      },
+      intents: [],
+    },
+  ],
+});
+
+const stored = (): FlightPlan[] =>
+  JSON.parse(localStorage.getItem("gonogo.flightPlans") ?? "[]");
+
+/* The plan's Maneuver step as saved, its quantities read back as numbers in the units the fixtures state them in. */
+const storedStep = (index = 1): Partial<Figures> => {
+  const step = stored()[0]?.steps[index];
+  if (!step) return {};
+  const read = (k: string, unit: "s" | "m/s") =>
+    quantityOf(step, k)?.in(unit).magnitude;
+  const node = textOf(step, "node");
+  return {
+    at: read("at", "s"),
+    prograde: read("prograde", "m/s"),
+    normal: read("normal", "m/s"),
+    radial: read("radial", "m/s"),
+    ...(node ? { node } : {}),
+  };
+};
+
+/* The app's own modal host sits above the telemetry provider, as here. */
+function mount(fixture: ReturnType<typeof setupStreamFixture>) {
+  return render(
+    <ModalProvider>
+      <fixture.Provider>
+        <FlightPlanSection />
+      </fixture.Provider>
+    </ModalProvider>,
+  );
+}
+
+function inFlight(fixture: ReturnType<typeof setupStreamFixture>) {
+  fixture.emit("spaceCenter.scene", { scene: "Flight" });
+  fixture.emit("vessel.identity", {
+    vesselId: VESSEL,
+    name: "Mun Hopper",
+    vesselType: 0,
+    situation: Situation.Orbiting,
+    parentBodyIndex: 1,
+    launchUt: LAUNCH,
+  });
+  fixture.emit("vessel.orbit", {
+    referenceBodyIndex: 1,
+    sma: 700_000,
+    ecc: 0.01,
+    inc: 0,
+    lan: 0,
+    argPe: 0,
+    meanAnomalyAtEpoch: 0,
+    epoch: NOW,
+    mu: 3.5316e12,
+    patches: [],
+    horizon: ANALYTIC_UNBOUNDED_HORIZON,
+  });
+  fixture.emit("trackingStation.bodies", {
+    bodies: [
+      {
+        name: "Kerbin",
+        index: 1,
+        parentIndex: 0,
+        radius: 600_000,
+        orbit: null,
+      },
+    ],
+  });
+}
+
+describe("a Maneuver step", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetPlanStoreCache();
+  });
+
+  it("is offered under Add step in the editor and edited as a time from lift-off and a Δv", async () => {
+    const plan = withManeuver({ at: 0, prograde: 0, normal: 0, radial: 0 });
+    savePlan({ ...plan, steps: plan.steps.slice(0, 1) });
+    applyPlan("editor", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    mount(fixture);
+    act(() => fixture.emit("spaceCenter.scene", { scene: "Editor" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "+ Maneuver" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Maneuver" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
+    for (const label of ["At", "Prograde", "Normal", "Radial"]) {
+      expect(
+        within(dialog).getByLabelText(label, { exact: false }),
+      ).toBeInTheDocument();
+    }
+    expect(
+      within(dialog).queryByRole("button", { name: "Place node" }),
+    ).not.toBeInTheDocument();
+    await act(async () => {});
+  });
+
+  it("places its node in flight at its time from the craft's launch, and keeps the node's id", async () => {
+    const plan = withManeuver({
+      at: 600,
+      prograde: 100,
+      normal: 0,
+      radial: 0,
+    });
+    savePlan(plan);
+    applyPlan(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    const handler = vi.fn((_command: string, _args: unknown) => ({
+      success: true,
+      payload: "node-9",
+    }));
+    fixture.transport.setCommandHandler(handler);
+    mount(fixture);
+    act(() => inFlight(fixture));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Maneuver" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Place node" }));
+
+    await waitFor(() =>
+      expect(handler).toHaveBeenCalledWith(
+        "vessel.maneuver.add",
+        expect.anything(),
+      ),
+    );
+    const sent = handler.mock.calls.find((c) => c[0] === "vessel.maneuver.add");
+    expect(commandArgs<"vessel.maneuver.add">(sent?.[1])).toMatchObject({
+      ut: LAUNCH + 600,
+      prograde: 100,
+      normal: 0,
+      radialOut: 0,
+    });
+    await waitFor(() =>
+      expect(stored()[0]?.steps[1]?.inputs.node).toBe("node-9"),
+    );
+    await act(async () => {});
+  });
+
+  it("follows its node when the node is changed elsewhere", async () => {
+    const plan = withManeuver({
+      at: 600,
+      prograde: 100,
+      normal: 0,
+      radial: 0,
+      node: "node-9",
+    });
+    savePlan(plan);
+    applyPlan(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    mount(fixture);
+    act(() => {
+      inFlight(fixture);
+      fixture.emit("vessel.maneuver", {
+        nodes: [
+          {
+            id: "node-9",
+            ut: LAUNCH + 700,
+            dvRadial: 5,
+            dvNormal: 0,
+            dvPrograde: 120,
+            dvTotal: Math.hypot(5, 120),
+            frame: ManeuverFrame.RadialNormalPrograde,
+            patches: [],
+          },
+        ],
+        planner: "stock",
+      });
+    });
+
+    await waitFor(() =>
+      expect(storedStep()).toMatchObject({
+        at: 700,
+        prograde: 120,
+        radial: 5,
+        node: "node-9",
+      }),
+    );
+    await act(async () => {});
+  });
+
+  it("is added in flight from the Maneuver Planner's own presets, one step per node the game takes", async () => {
+    const plan = withManeuver({
+      at: 600,
+      prograde: 100,
+      normal: 0,
+      radial: 0,
+    });
+    savePlan({ ...plan, steps: plan.steps.slice(0, 1) });
+    applyPlan(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    const handler = vi.fn((_command: string, _args: unknown) => ({
+      success: true,
+      payload: "node-1",
+    }));
+    fixture.transport.setCommandHandler(handler);
+    mount(fixture);
+    act(() => inFlight(fixture));
+
+    fireEvent.click(await screen.findByRole("button", { name: "+ Maneuver" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Add node" }),
+    );
+
+    await waitFor(() => expect(stored()[0]?.steps).toHaveLength(2));
+    const [, added] = stored()[0]?.steps ?? [];
+    expect(added?.kind).toBe(MANEUVER);
+    expect(added?.inputs.node).toBe("node-1");
+    const sent = handler.mock.calls.find((c) => c[0] === "vessel.maneuver.add");
+    const ut = commandArgs<"vessel.maneuver.add">(sent?.[1])?.ut as number;
+    expect(storedStep(1).at).toBeCloseTo(ut - LAUNCH, 6);
+    await act(async () => {});
+  });
+
+  it("shows every section an Uplink adds to the Maneuver Planner, as the widget does", async () => {
+    registerAugment({
+      id: "test-planner-section",
+      augments: "maneuver-planner.sections",
+      component: () => <div>from-planner-section</div>,
+    });
+    const plan = withManeuver({ at: 600, prograde: 100, normal: 0, radial: 0 });
+    savePlan(plan);
+    applyPlan(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    const view = mount(fixture);
+    act(() => inFlight(fixture));
+
+    fireEvent.click(await screen.findByRole("button", { name: "+ Maneuver" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
+    expect(
+      await within(dialog).findByText("from-planner-section"),
+    ).toBeInTheDocument();
+    view.unmount();
+    clearAugments();
+  });
+
+  for (const [when, at, keeps] of [
+    ["before its burn, takes the step's link with it", 1_600, false],
+    ["after its burn, leaves the completed step as it is", 600, true],
+  ] as const) {
+    it(`a node removed ${when}`, async () => {
+      const plan = withManeuver({
+        at,
+        prograde: 100,
+        normal: 0,
+        radial: 0,
+        node: "node-9",
+      });
+      savePlan(plan);
+      applyPlan(VESSEL, plan.id);
+      const fixture = setupStreamFixture({
+        pinnedUt: NOW,
+        suspendFrames: true,
+      });
+      mount(fixture);
+      const listing = (nodes: unknown[]) =>
+        fixture.emit("vessel.maneuver", { nodes, planner: "stock" });
+      act(() => {
+        inFlight(fixture);
+        listing([
+          {
+            id: "node-9",
+            ut: LAUNCH + at,
+            dvRadial: 0,
+            dvNormal: 0,
+            dvPrograde: 100,
+            dvTotal: 100,
+            frame: ManeuverFrame.RadialNormalPrograde,
+            patches: [],
+          },
+        ]);
+      });
+      await act(async () => {});
+      act(() => listing([]));
+
+      await waitFor(() =>
+        expect(stored()[0]?.steps[1]?.inputs.node).toBe(
+          keeps ? "node-9" : undefined,
+        ),
+      );
+      expect(storedStep()).toMatchObject({
+        at,
+        prograde: 100,
+      });
+      await act(async () => {});
+    });
+  }
+});

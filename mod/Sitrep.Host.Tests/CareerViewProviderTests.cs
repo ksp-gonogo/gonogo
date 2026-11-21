@@ -794,6 +794,64 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildCareerCarriesAnObjectivesTypeBodySituationAndBands()
+        {
+            var raw = new Dictionary<string, object?>
+            {
+                ["title"] = "Fly at speed",
+                ["state"] = "Incomplete",
+                ["stateOrdinal"] = 0,
+                ["parameterType"] = "ReachFlightEnvelope",
+                ["targetBody"] = "Kerbin",
+                ["situation"] = "FLYING",
+                ["reach"] = "Orbit",
+                ["requiredMinAltitude"] = 5000.0,
+                ["requiredMaxAltitude"] = 20000.0,
+                ["requiredMinSpeed"] = 300.0,
+                ["requiredMaxSpeed"] = 900.0,
+            };
+            var snapshot = new KspSnapshot
+            {
+                Ut = 0.0,
+                Values = new Dictionary<string, object?>
+                {
+                    ["career"] = new Dictionary<string, object?>
+                    {
+                        ["contracts"] = new Dictionary<string, object?>
+                        {
+                            ["active"] = new List<object?>
+                            {
+                                new Dictionary<string, object?>
+                                {
+                                    ["id"] = "1",
+                                    ["parameters"] = new List<object?> { raw },
+                                },
+                            },
+                            ["offered"] = new List<object?>(),
+                        },
+                    },
+                },
+            };
+
+            var root = Assert.IsType<Dictionary<string, object?>>(CareerViewProvider.BuildCareer(snapshot));
+            var contracts = Assert.IsType<Dictionary<string, object?>>(root["contracts"]);
+            var contract = Assert.IsType<Dictionary<string, object?>>(
+                Assert.Single(Assert.IsType<List<object?>>(contracts["active"])));
+            var parameter = Assert.IsType<Dictionary<string, object?>>(
+                Assert.Single(Assert.IsType<List<object?>>(contract["parameters"])));
+
+            Assert.Equal("ReachFlightEnvelope", parameter["parameterType"]);
+            Assert.Equal("Kerbin", parameter["targetBody"]);
+            Assert.Equal("FLYING", parameter["situation"]);
+            Assert.Equal("Orbit", parameter["reach"]);
+            Assert.Equal(5000.0, parameter["requiredMinAltitude"]);
+            Assert.Equal(20000.0, parameter["requiredMaxAltitude"]);
+            Assert.Equal(300.0, parameter["requiredMinSpeed"]);
+            Assert.Equal(900.0, parameter["requiredMaxSpeed"]);
+            Assert.Null(parameter["minAltitude"]);
+        }
+
+        [Fact]
         public void BuildCareerCarriesAContractsBriefingPrestigeAndNestedObjectives()
         {
             var snapshot = new KspSnapshot

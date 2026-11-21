@@ -4,6 +4,7 @@ import {
   clamp,
   conjugate,
   cross,
+  DEG,
   dot,
   length,
   rotate,
@@ -188,13 +189,48 @@ class StockConfiguration implements AeroConfiguration {
         const liftDot = dot(along, normal);
         const sine = Math.abs(liftDot);
         const pascals = q * 1000;
-        const lift =
-          Math.sign(liftDot) *
-          evaluate(WING_LIFT, sine) *
+        const liftAt = (dotted: number) =>
+          Math.sign(dotted) *
+          evaluate(WING_LIFT, Math.abs(dotted)) *
           evaluate(WING_LIFT_MACH, mach) *
           wing.liftCoefficient *
           pascals *
           LIFT_MULTIPLIER;
+        /*
+         * A control surface turns a share of its lift: that share is read at
+         * the angle the flow meets the surface after the deflection, and the
+         * rest at the angle it meets the fixed surface. A pitch command turns
+         * it the way that gives the craft a nose-up moment.
+         */
+        const turned = wing.controlArea ?? 0;
+        const pitching =
+          flow.pitchControl !== undefined &&
+          flow.pitchAxis !== undefined &&
+          turned > 0 &&
+          !wing.ignorePitch &&
+          (wing.controlRange ?? 0) > 0;
+        let lift = liftAt(liftDot);
+        if (pitching) {
+          const lever = dot(
+            cross(
+              sub(at(part.centreOfLiftOffset), flow.centreOfMass),
+              scale(normal, -1),
+            ),
+            flow.pitchAxis as Vec3,
+          );
+          const angle =
+            Math.sign(lever) *
+            (flow.pitchControl as number) *
+            (wing.controlRange ?? 0) *
+            DEG;
+          const cosine = Math.sqrt(Math.max(0, 1 - liftDot * liftDot));
+          const deflected = clamp(
+            liftDot * Math.cos(angle) + cosine * Math.sin(angle),
+            -1,
+            1,
+          );
+          lift = (1 - turned) * lift + turned * liftAt(deflected);
+        }
         apply(scale(normal, -lift), at(part.centreOfLiftOffset));
         if (wing.internalDrag) {
           const wingDrag =

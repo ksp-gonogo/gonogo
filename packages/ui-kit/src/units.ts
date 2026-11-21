@@ -729,6 +729,9 @@ export const ATTACHED_SYMBOLS: ReadonlySet<string> = new Set([
   "rep",
 ]);
 
+/* Not the thin space `<Unit>` sets: a U+2009 is at the mercy of an SVG or canvas renderer, and it may break. */
+const NO_BREAK_SPACE = "\u00a0";
+
 /**
  * A quantity as it is written: the value and the unit's symbol, `250.0 km`.
  * Useful for showing the operator a figure in text a node cannot hold. Used by
@@ -738,8 +741,8 @@ export const ATTACHED_SYMBOLS: ReadonlySet<string> = new Set([
  * chart annotation measured before it is drawn. Anywhere a node fits, use
  * {@link Unit}; for an accessible name, {@link speakQuantity}.
  *
- * An ordinary space, not the thin space `<Unit>` sets, since a U+2009 is at
- * the mercy of the SVG or canvas renderer.
+ * The value and its symbol are joined by a no-break space (U+00A0), so a
+ * wrapped line never leaves a unit alone at the start of the next.
  *
  * @category Unit
  */
@@ -751,7 +754,7 @@ export function writeQuantity(
   if (symbol === "") return text;
   return ATTACHED_SYMBOLS.has(symbol)
     ? `${text}${symbol}`
-    : `${text} ${symbol}`;
+    : `${text}${NO_BREAK_SPACE}${symbol}`;
 }
 
 /**

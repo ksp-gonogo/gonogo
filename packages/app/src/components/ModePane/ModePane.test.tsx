@@ -1,4 +1,4 @@
-import { registerAugment } from "@ksp-gonogo/core";
+import { CORE_UPLINK_CLIENT, registerAugment } from "@ksp-gonogo/core";
 import type {
   ModeDefinition,
   ModeSectionProps,
@@ -214,6 +214,81 @@ describe("a pane led by one section", () => {
     expect(
       lead.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    await act(async () => {});
+  });
+});
+
+describe("whole-plan figures in a planning pane", () => {
+  it("add one tab a contributed category after the other sections", async () => {
+    CORE_UPLINK_CLIENT.registerContribution({
+      id: "test-plan-figures",
+      contributes: "flight-plan.plan-figures",
+      compute: () => [
+        {
+          category: "Guidance",
+          subject: "signal",
+          series: [
+            {
+              id: "signal",
+              label: "Signal",
+              source: { topic: "vessel.comms", field: "signal" },
+            },
+          ],
+        },
+      ],
+    });
+    mockWidth(false);
+    render(
+      <ModalProvider>
+        <ModePane
+          mode={DESIGN}
+          title="Mun Hopper rev 15"
+          lead="test-plan.planning"
+        />
+      </ModalProvider>,
+    );
+    const tabs = screen.getByRole("tablist", { name: "More sections" });
+    const named = [...tabs.querySelectorAll('[role="tab"]')].map(
+      (t) => t.textContent,
+    );
+    expect(named.at(-1)).toBe("Guidance");
+    expect(named.indexOf("Test Boot")).toBeLessThan(named.indexOf("Guidance"));
+    await act(async () => {});
+  });
+
+  it("leaves out a category tab when a section already has the category's name, which the section draws itself", async () => {
+    CORE_UPLINK_CLIENT.registerContribution({
+      id: "test-plan-figures-named",
+      contributes: "flight-plan.plan-figures",
+      compute: () => [
+        {
+          category: "Test Boot",
+          subject: "boot",
+          series: [
+            {
+              id: "boot",
+              label: "Boot",
+              source: { topic: "vessel.comms", field: "signal" },
+            },
+          ],
+        },
+      ],
+    });
+    mockWidth(false);
+    render(
+      <ModalProvider>
+        <ModePane
+          mode={DESIGN}
+          title="Mun Hopper rev 15"
+          lead="test-plan.planning"
+        />
+      </ModalProvider>,
+    );
+    const tabs = screen.getByRole("tablist", { name: "More sections" });
+    const named = [...tabs.querySelectorAll('[role="tab"]')].map(
+      (t) => t.textContent,
+    );
+    expect(named.filter((n) => n === "Test Boot")).toHaveLength(1);
     await act(async () => {});
   });
 });

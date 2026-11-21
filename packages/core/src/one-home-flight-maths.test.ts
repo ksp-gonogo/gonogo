@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { FLIGHT_MATHS_DEBT } from "./one-home-modelling.debt";
 import {
-  type Finding,
   gradeAgainstDebt,
   listSources,
   printReport,
   type SourceFile,
   scanRoot,
-  stripComments,
 } from "./one-home-modelling.scan";
+import { HOMES, scanFlightMaths } from "./one-home-reports";
 import { ratchetRepoRoot } from "./ratchetBaseRef";
 
 /**
@@ -28,6 +27,10 @@ import { ratchetRepoRoot } from "./ratchetBaseRef";
  *   rest of the sdk, where it exists
  * - `mod/sitrep-sdk/src/unit-system/`: standard gravity
  * - `packages/core/src/calc/`: the app's own transfer and body maths
+ * - `packages/prediction/src/bodyTransfer.ts` and `lambert.ts`: the one transfer
+ *   solver, which the Flight Plan and the Maneuver Planner both call
+ * - `packages/prediction/src/solveLanding.ts`: the one landing burn solve, which
+ *   Landing Status and the pilot both call
  *
  * Signals, any one of which lists a module:
  * - it defines a function or arrow whose name matches `NAME_PATTERNS`
@@ -50,87 +53,6 @@ import { ratchetRepoRoot } from "./ratchetBaseRef";
  * Scope: the shared source scope. Tests, fixtures and test-support
  * directories are skipped.
  */
-
-const HOMES: readonly RegExp[] = [
-  /^mod\/sitrep-sdk\/src\/spine\//,
-  /^mod\/sitrep-sdk\/src\/maths\//,
-  /^mod\/sitrep-sdk\/src\/unit-system\//,
-  /^packages\/core\/src\/calc\//,
-];
-
-const NAME_PATTERNS: readonly RegExp[] = [
-  /kepler/i,
-  /(true|mean|eccentric|hyperbolic)anomaly/i,
-  /(true|mean|ecc|eccentric)to(true|mean|ecc|eccentric)/i,
-  /orbit(al)?elements|elementsfrom|stateto(elements|orbit)|(cartesian|state)toelements|elementsto/i,
-  /vis_?viva|orbitalspeed|circularspeed|escapespeed|escapevelocity|speedat(radius|altitude)/i,
-  /(surface|local)?gravity(at|accel|from)|gravityacceleration|gravaccel|gravitationalacceleration/i,
-  /(air|atmosphere|atmospheric|static|ambient)pressure|pressureat|barometric|pressurealt/i,
-  /delta_?v|\bdv(from|at|for)|tsiolkovsky|rocketequation|burnduration/i,
-  /orbitalperiod|periodfrom|semimajoraxis|apsides|periapsis(from|at)/i,
-];
-
-const NOT_A_COMPUTATION =
-  /^(use|format|render|describe|label|is|has|on|set|with)[A-Z_]|Component$/;
-
-const DEFINITION =
-  /(?:function\s*\*?\s+([A-Za-z_$][\w$]*)|(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*(?::[^=]+)?=>|[A-Za-z_$][\w$]*\s*=>))/g;
-
-const INLINE_FORMULAS: readonly {
-  readonly label: string;
-  readonly pattern: RegExp;
-}[] = [
-  {
-    label: "sqrt over mu",
-    pattern: /Math\.sqrt\([^;\n]*\b(?:mu|gravParameter|mu[A-Z]\w*)\b/,
-  },
-  {
-    label: "log with standard gravity",
-    pattern:
-      /Math\.log\([^\n]*\b(?:STANDARD_GRAVITY|g0|G0)\b|\b(?:STANDARD_GRAVITY|g0|G0)\b[^\n]*Math\.log\(/,
-  },
-];
-
-const CONSTANT_LITERAL =
-  /(?<![\d.])(?:9\.80665|101\.325|101_?325|6\.67\d*e-?11|287\.0\d*|8\.314\d*)(?![\d.])/i;
-
-function isHome(path: string): boolean {
-  return HOMES.some((re) => re.test(path));
-}
-
-function scanFlightMaths(sources: readonly SourceFile[]): Finding[] {
-  const out: Finding[] = [];
-  for (const file of sources) {
-    if (isHome(file.path)) continue;
-    const code = stripComments(file.text);
-    const signals: string[] = [];
-
-    const names = new Set<string>();
-    for (const m of code.matchAll(DEFINITION)) {
-      const name = m[1] ?? m[2];
-      if (!name || NOT_A_COMPUTATION.test(name)) continue;
-      if (NAME_PATTERNS.some((re) => re.test(name))) names.add(name);
-    }
-    if (names.size > 0) signals.push(`defines ${[...names].join(", ")}`);
-
-    for (const f of INLINE_FORMULAS) {
-      if (f.pattern.test(code)) signals.push(`inline: ${f.label}`);
-    }
-    if (CONSTANT_LITERAL.test(code)) signals.push("physical-constant literal");
-    if (signals.length === 0) continue;
-
-    const importsHome =
-      /from\s+["'](?:@ksp-gonogo\/sitrep-sdk[^"']*|[^"']*\/calc\/[^"']*)["']/.test(
-        file.text,
-      );
-    out.push({
-      key: file.path,
-      where: file.path,
-      detail: `${signals.join("; ")} (${importsHome ? "imports the sdk or calc" : "imports no home"})`,
-    });
-  }
-  return out;
-}
 
 const sources = listSources(scanRoot(ratchetRepoRoot()));
 const report = gradeAgainstDebt(

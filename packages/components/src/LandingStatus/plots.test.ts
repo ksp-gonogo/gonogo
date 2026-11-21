@@ -578,7 +578,7 @@ describe("cross-section plot", () => {
       const before = caption(high({ aglMeters: 90_000, driftMeters: 70_000 }));
       const after = caption(high({ aglMeters: 80_000, driftMeters: 60_000 }));
       expect(before).not.toBe(after);
-      expect(before).toMatch(/90(\.0+)? km/);
+      expect(before).toMatch(/90(\.0+)?\skm/);
     });
 
     it("hands over to the real marker once the vessel is inside the window", () => {
@@ -642,7 +642,7 @@ describe("cross-section plot", () => {
     });
 
     it("still names the real speeds, not the drawn length", () => {
-      expect(line(1000, 2000).description).toMatch(/1000 m\/s/);
+      expect(line(1000, 2000).description).toMatch(/1000\sm\/s/);
     });
   });
 
@@ -958,7 +958,7 @@ describe("cross-section plot", () => {
       const l = withBurn({ up: 3.6, along: 0 })?.layers.find(
         (x) => x.id === "burn",
       );
-      expect(l?.description).toMatch(/36 m\/s/);
+      expect(l?.description).toMatch(/36\sm\/s/);
     });
   });
 

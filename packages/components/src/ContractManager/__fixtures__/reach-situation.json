@@ -1,0 +1,80 @@
+{
+  "_meta": {
+    "shows": "One active contract whose objective asks for a situation: reach a flying situation, as the contract list words it.",
+    "notes": "Hand-authored. The objective carries its situation by the game's own name.",
+    "scenario": "reach-situation",
+    "opensBelow": ["Active1", "Completed0", "Failed0", "Offered0"]
+  },
+  "contracts.active": [
+    {
+      "id": "7745012398765432",
+      "title": "Escape the atmosphere!",
+      "agency": "Kerbin Space Program",
+      "state": "Active",
+      "fundsAdvance": 11200,
+      "fundsCompletion": 20800,
+      "scienceCompletion": 4,
+      "repCompletion": 8,
+      "deadlineUt": 0,
+      "parameters": [
+        {
+          "title": "Reach a flying situation",
+          "state": "Incomplete",
+          "stateOrdinal": 0,
+          "parameterType": "ReachSituation",
+          "situation": "FLYING"
+        }
+      ]
+    }
+  ],
+  "contracts.offered": [],
+  "contracts.completedRecent": [],
+  "t.universalTime": 1500500,
+  "_stream": {
+    "emits": [
+      {
+        "channel": "career.status",
+        "value": {
+          "balances": null,
+          "contracts": {
+            "active": [
+              {
+                "id": "7745012398765432",
+                "title": "Escape the atmosphere!",
+                "agent": "Kerbin Space Program",
+                "state": "Active",
+                "fundsAdvance": 11200,
+                "fundsCompletion": 20800,
+                "scienceCompletion": 4,
+                "reputationCompletion": 8,
+                "dateDeadline": 0,
+                "fundsFailure": 0,
+                "reputationFailure": 0,
+                "parameters": [
+                  {
+                    "title": "Reach a flying situation",
+                    "state": "Incomplete",
+                    "stateOrdinal": 0,
+                    "parameterType": "ReachSituation",
+                    "situation": "FLYING"
+                  }
+                ]
+              }
+            ],
+            "offered": [],
+            "completedRecent": []
+          },
+          "strategies": null,
+          "tech": null
+        }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "altitudeAsl": 12300
+        }
+      }
+    ],
+    "pinnedUt": 1500500
+  }
+}

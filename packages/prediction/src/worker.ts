@@ -1,5 +1,6 @@
+import type { WaitEnd } from "@ksp-gonogo/sitrep-sdk";
 import { flyRun, type PredictOptions, predict } from "./predict";
-import type { AeroModel, Pilot } from "./providers";
+import type { AeroModel, Pilot, PilotLink } from "./providers";
 import type { Prediction, PredictionInput, PredictionRun } from "./types";
 
 /**
@@ -12,6 +13,17 @@ export interface ProviderModule {
   export: string;
 }
 
+/** A wait-end rule a page hands the worker: where to load it, which step kinds it ends and what its runs begin with. */
+export interface WaitEndRef {
+  /** The id of the registration, which the rule's relay messages carry. */
+  id: string;
+  steps: readonly string[];
+  module: ProviderModule;
+  settings?: unknown;
+  /** True when the registration has a relay, so its runs are given a link to the page. */
+  relayed?: boolean;
+}
+
 /** What a page asks the prediction worker. */
 export type WorkerRequest =
   | {
@@ -21,8 +33,23 @@ export type WorkerRequest =
       input: PredictionInput;
       aeroModels?: readonly ProviderModule[];
       pilot?: ProviderModule;
+      /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
+      pilotSettings?: unknown;
+      /** True when the pilot's registration has a relay, so its runs are given a link to the page. */
+      relayed?: boolean;
+      /** The wait-end rules of the plan's steps, each with the module that holds it and what its registration built. */
+      waitEnds?: readonly WaitEndRef[];
     }
   | { type: "cancel"; id: number }
+  | {
+      /** The page's answer to a pilot's `"pilot-send"`. */
+      type: "pilot-answer";
+      id: number;
+      ask: number;
+      answer?: unknown;
+      /** Why the relay could not answer, in place of `answer`. */
+      error?: string;
+    }
   | {
       /** Asks for one run of the prediction request `id` made, flown again with full samples. */
       type: "full";
@@ -48,7 +75,14 @@ export type WorkerResponse =
     }
   | { type: "result"; id: number }
   | { type: "run"; id: number; number: number; run: PredictionRun | undefined }
-  | { type: "error"; id: number; message: string };
+  | { type: "error"; id: number; message: string }
+  | {
+      /** A message a pilot run sends through its link, for the page's relay to answer with a `"pilot-answer"` of the same `ask`. */
+      type: "pilot-send";
+      id: number;
+      ask: number;
+      message: unknown;
+    };
 
 async function provider<T>(ref: ProviderModule): Promise<T> {
   const loaded: Record<string, T | undefined> = await import(
@@ -72,13 +106,47 @@ export function createRequestHandler(
   defaults: Pick<PredictOptions, "batches"> = {},
 ): (request: WorkerRequest) => void {
   const cancelled = new Set<number>();
+  /* The pilot messages waiting on the page, by ask number. */
+  let nextAsk = 1;
+  const waiting = new Map<
+    number,
+    {
+      id: number;
+      resolve: (answer: unknown) => void;
+      reject: (error: Error) => void;
+    }
+  >();
+  const linkFor = (id: number): PilotLink => ({
+    send: (message) =>
+      new Promise((resolve, reject) => {
+        if (cancelled.has(id)) {
+          reject(new Error("the prediction was cancelled"));
+          return;
+        }
+        const ask = nextAsk++;
+        waiting.set(ask, { id, resolve, reject });
+        post({ type: "pilot-send", id, ask, message });
+      }),
+  });
+  /* A wait-end rule's messages reach the page through the same link, tagged with the registration they are for. */
+  const waitEndLink = (id: number, rule: string): PilotLink => ({
+    send: (message) => linkFor(id).send({ waitEnd: rule, message }),
+  });
   let queue: Promise<void> = Promise.resolve();
   /* The newest request to have started, kept after it ends so that its runs can still be asked for in full. */
   let latest:
     | {
         id: number;
         input: PredictionInput;
-        options: Pick<PredictOptions, "aeroModels" | "pilot" | "batches">;
+        options: Pick<
+          PredictOptions,
+          | "aeroModels"
+          | "pilot"
+          | "pilotSettings"
+          | "link"
+          | "batches"
+          | "waitEnds"
+        >;
       }
     | undefined;
 
@@ -109,6 +177,16 @@ export function createRequestHandler(
           (request.aeroModels ?? []).map((ref) => provider<AeroModel>(ref)),
         ),
         pilot: request.pilot ? await provider<Pilot>(request.pilot) : undefined,
+        pilotSettings: request.pilotSettings,
+        ...(request.relayed ? { link: linkFor(id) } : {}),
+        waitEnds: await Promise.all(
+          (request.waitEnds ?? []).map(async (ref) => ({
+            steps: new Set(ref.steps),
+            provider: await provider<WaitEnd>(ref.module),
+            settings: ref.settings,
+            ...(ref.relayed ? { link: waitEndLink(id, ref.id) } : {}),
+          })),
+        ),
       };
       latest = { id, input: request.input, options: loaded };
       const options: PredictOptions = {
@@ -123,6 +201,7 @@ export function createRequestHandler(
       const prediction = await predict(request.input, options);
       if (prediction) post({ type: "result", id });
     } catch (e) {
+      if (cancelled.has(id)) return;
       post({
         type: "error",
         id,
@@ -136,6 +215,20 @@ export function createRequestHandler(
   return (request) => {
     if (request.type === "cancel") {
       cancelled.add(request.id);
+      /* The page answers only the prediction it is waiting on, so a message sent before the cancel reached it would hold the cancelled runs, and every request queued behind them, for good. */
+      for (const [ask, pending] of waiting) {
+        if (pending.id !== request.id) continue;
+        waiting.delete(ask);
+        pending.reject(new Error("the prediction was cancelled"));
+      }
+      return;
+    }
+    if (request.type === "pilot-answer") {
+      const pending = waiting.get(request.ask);
+      waiting.delete(request.ask);
+      if (request.error !== undefined)
+        pending?.reject(new Error(request.error));
+      else pending?.resolve(request.answer);
       return;
     }
     if (request.type === "full") {

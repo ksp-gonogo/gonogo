@@ -1,9 +1,6 @@
+import type { StateLike } from "@ksp-gonogo/prediction";
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  buildPorkchop,
-  PORKCHOP_SOLVE_BUDGET,
-  type StateLike,
-} from "./porkchop";
+import { buildPorkchop, PORKCHOP_SOLVE_BUDGET } from "./porkchop";
 
 /**
  * The instrument for a bug a test cannot express.
