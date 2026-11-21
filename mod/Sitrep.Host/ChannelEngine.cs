@@ -898,6 +898,13 @@ namespace Sitrep.Host
         /// </summary>
         internal const string LastKnownPathCommand = "vessel.trajectory.fromLastKnown";
 
+        /// <summary>
+        /// The command asking where a craft goes from each of a list of states the
+        /// caller gives. The engine's own, because the answer comes from the elected
+        /// propagation provider.
+        /// </summary>
+        internal const string StatePathsCommand = "system.trajectory.fromState";
+
         // The ground-side pending-uplink queue self-report channel (see
         // Sitrep.Contract.PendingUplink's doc comment for the prediction-only
         // invariant this carries). Same "engine declares/sources it directly"
@@ -2023,6 +2030,13 @@ namespace Sitrep.Host
             };
             _vantageCommandHandlers[LastKnownPathCommand] = LastKnownPath;
             _commandArgTypes[LastKnownPathCommand] = typeof(LastKnownPathRequest);
+
+            _commandDeclarations[StatePathsCommand] = new CommandDeclaration
+            {
+                Command = StatePathsCommand,
+            };
+            _vantageCommandHandlers[StatePathsCommand] = (args, _) => StatePaths(args);
+            _commandArgTypes[StatePathsCommand] = typeof(StatePathsRequest);
 
             // The settings model and its one write path. Declared here rather
             // than by an uplink because settings belong to the mod as a whole
@@ -7207,6 +7221,71 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// Answer <see cref="StatePathsCommand"/>: the path from each seed the caller
+        /// gives, in the order given. The seeds are the caller's own, so the answer
+        /// holds nothing about a craft the asking command centre has not chosen to ask.
+        /// </summary>
+        private object? StatePaths(object? args)
+        {
+            if (!(BindCommandArgs(args, typeof(StatePathsRequest)) is StatePathsRequest bound))
+            {
+                return ToWire(new StatePathsReply());
+            }
+
+            var provider = Propagation.PropagationElection.Elected(_kernel);
+            var integrates = Propagation.PropagationElection.ElectedIntegrates(_kernel);
+            return ToWire(StatePathsFrom(provider, integrates, bound));
+        }
+
+        /// <summary>
+        /// The path from each of <paramref name="request"/>'s seeds, through
+        /// <see cref="FromState"/>, each refused on its own when there is no provider
+        /// or the seed cannot be read.
+        /// </summary>
+        internal static StatePathsReply StatePathsFrom(
+            IPropagationProvider? provider,
+            bool electedIntegrates,
+            StatePathsRequest request)
+        {
+            var reply = new StatePathsReply();
+            foreach (var seed in request.Seeds ?? new List<StateSeed>())
+            {
+                if (provider == null)
+                {
+                    reply.Paths.Add(PropagatedPath.Refused(
+                        "No propagation provider is elected, so nothing can say where the craft goes."));
+                    continue;
+                }
+
+                if (seed == null || !(seed.Mu > 0) || !(seed.ToUt > seed.Ut))
+                {
+                    reply.Paths.Add(PropagatedPath.Refused(
+                        "This state has no body to orbit or no time to run to."));
+                    continue;
+                }
+
+                var from = new PropagationSeed(
+                    new StateVector(
+                        new Vector3d(seed.X, seed.Y, seed.Z),
+                        new Vector3d(seed.Vx, seed.Vy, seed.Vz)),
+                    seed.BodyIndex,
+                    seed.Ut,
+                    seed.Mu);
+                var centre = seed.CentreBodyIndex ?? seed.BodyIndex;
+                var points = seed.MaxPoints > 0 ? seed.MaxPoints : request.MaxPoints;
+                reply.Paths.Add(centre == seed.BodyIndex
+                    && !(provider is IPropagationFromStateAbout)
+                    ? FromState(provider, electedIntegrates, from, seed.ToUt, points, request.Certification)
+                    : provider is IPropagationFromStateAbout about
+                        ? about.PropagateFromState(from, centre, seed.ToUt, points, AcceptsAnalytic(request.Certification) ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly)
+                        : PropagatedPath.Refused(
+                            "The elected propagation provider cannot read a path about another body."));
+            }
+
+            return reply;
+        }
+
+        /// <summary>
         /// Whether a propagate-from-state ask accepts the analytic answer: only
         /// <see cref="PropagationCertification.Unbounded"/> does, so a request that names
         /// no setting, or one this build does not know, asks for the accurate answer.
@@ -7350,6 +7429,13 @@ namespace Sitrep.Host
                 ["vantage"] = reply.Vantage,
                 ["stillWorking"] = reply.StillWorking,
                 ["refusal"] = reply.Refusal,
+            };
+
+        /// <summary>The from-state paths reply's wire shape, named so the coverage gate can read it.</summary>
+        private static Dictionary<string, object?> ToWire(StatePathsReply reply) =>
+            new Dictionary<string, object?>
+            {
+                ["paths"] = reply.Paths.Select(ToWire).ToList<object?>(),
             };
 
         private static Dictionary<string, object?> ToWire(PropagatedPath path) =>

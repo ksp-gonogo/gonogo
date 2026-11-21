@@ -34,6 +34,8 @@ export function buildMissionRecord(params: {
   /** The craft a docked flight joined. */
   joinedVesselId?: string;
   joinedVesselName?: string;
+  /** The tags the flight carries. */
+  tags?: readonly { id: string; label: string }[];
 }): MissionRecord | null {
   const { fixture } = params;
   if (fixture.frames.length === 0) return null;
@@ -94,6 +96,9 @@ export function buildMissionRecord(params: {
     ...(params.joinedVesselName === undefined
       ? {}
       : { joinedVesselName: params.joinedVesselName }),
+    ...(params.tags?.length
+      ? { tags: params.tags.map((t) => ({ ...t })) }
+      : {}),
   };
   return { meta, fixture };
 }
@@ -146,5 +151,6 @@ export function withMissionPart(
     ...(part.joinedVesselName === undefined
       ? {}
       : { joinedVesselName: part.joinedVesselName }),
+    ...(part.tags === undefined ? {} : { tags: part.tags }),
   };
 }

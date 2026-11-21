@@ -154,26 +154,6 @@ export function PlotBoard({
   );
 }
 
-/** The plots a host draws from its own data, laid out as a board lays out its own, for a host whose plots are not contributed. */
-export function DrawnPlots({
-  plots,
-  ...rest
-}: Readonly<
-  Pick<PlotBoardProps, "title" | "minPlotPx" | "fitHeight"> & {
-    plots: readonly MergedPlot[];
-  }
->) {
-  if (plots.length === 0) return null;
-  return (
-    <PlotGrid
-      slots={plots.map((p) => ({ key: p.key, plot: p }))}
-      minPlotPx={rest.minPlotPx ?? MIN_PLOT_PX}
-      title={rest.title}
-      fitHeight={rest.fitHeight}
-    />
-  );
-}
-
 function PlotGrid({
   slots,
   title,

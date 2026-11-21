@@ -15,7 +15,7 @@ export interface LandingBasis {
     id: string;
     /** The lowest air pressure the canopy opens in, in atmospheres. */
     minPressure: number;
-    /** The height above the datum the canopy opens fully at, in metres. */
+    /** The height above the ground the canopy opens fully at, in metres. */
     deployAltitude: number;
   }[];
   /** The body's air by height, when it has any. */
@@ -61,6 +61,21 @@ export interface Touchdown {
   speed: number;
 }
 
+/**
+ * The ground a run comes down on, in metres above sea level, and where the
+ * height is from:
+ *
+ * - `"terrain"`: the height of the ground at the touchdown point, from `source`
+ * - `"sea-level"`: the touchdown point is at sea level, by the same source
+ * - `"assumed"`: nothing gave a height, and the run was flown down to sea level
+ */
+export interface LandingGround {
+  altitude: number;
+  basis: "terrain" | "sea-level" | "assumed";
+  /** What gave the height, in the words to show. Absent for an assumed one. */
+  source?: string;
+}
+
 /** The moments the craft's parachutes open in the run the tiles read. Each is absent when no canopy reached it. */
 export interface ChuteEvents {
   /** How many parachutes the craft carries. */
@@ -89,6 +104,8 @@ export interface PlanningLanding {
   /** Time and speed at touchdown across the drawn runs that came down. Absent while none has. */
   timeSpread?: Spread;
   speedSpread?: Spread;
+  /** The ground the run came down on. Absent until it is known whether anything gives its height. */
+  ground?: LandingGround;
   /** The centre run's speed on the way down, from its highest point to touchdown, one figure a sample. Empty for a run flown without samples. */
   descent: readonly { altitude: number; speed: number }[];
   /** Absent when the craft carries no parachute, or the run has no samples to place them in. */
@@ -115,6 +132,7 @@ function pressureAt(air: AtmosphereTable, altitude: number): number {
 function chuteEvents(
   run: PredictionRun,
   basis: LandingBasis,
+  ground: number,
 ): ChuteEvents | undefined {
   if (basis.chutes.length === 0) return undefined;
   const events: ChuteEvents = { count: basis.chutes.length };
@@ -140,7 +158,8 @@ function chuteEvents(
     if (!semi) continue;
     events.semiDeployed = earlier(events.semiDeployed, at(semi));
     const full = run.samples.find(
-      (s) => s.t >= semi.t && s.flight.altitudeAsl <= chute.deployAltitude,
+      (s) =>
+        s.t >= semi.t && s.flight.altitudeAsl - ground <= chute.deployAltitude,
     );
     if (full) events.deployed = earlier(events.deployed, at(full));
   }
@@ -160,13 +179,14 @@ function spread(values: readonly number[]): Spread | undefined {
 /**
  * Where, when and how fast the craft comes down in the run the tiles read,
  * with the spread across the drawn runs, the speed it falls at on the way and
- * when its parachutes open. Only what a predicted run carries: the height of
- * the ground under the touchdown point is not part of it.
+ * when its parachutes open. `ground` is the ground the run was flown down
+ * to, when that is settled.
  */
 export function summariseLanding(
   reading: PredictionRun,
   drawn: readonly PredictionRun[],
   basis: LandingBasis,
+  ground?: LandingGround,
 ): PlanningLanding {
   const down = drawn.flatMap((r) =>
     r.outcome.kind === "impact"
@@ -204,6 +224,7 @@ export function summariseLanding(
             speed: s.flight.surfaceSpeed,
           }))
         : [],
-    chutes: chuteEvents(reading, basis),
+    chutes: chuteEvents(reading, basis, ground?.altitude ?? 0),
+    ...(ground ? { ground } : {}),
   };
 }

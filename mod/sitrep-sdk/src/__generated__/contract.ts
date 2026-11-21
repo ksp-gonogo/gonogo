@@ -6947,8 +6947,7 @@ export interface MissionStatus
 * and a client with no mod half sends one as the arguments to `mode.declare`.
 *
 * `ModeDeclaration.activation` is one of `"always"` (on in every scene),
-* `"scene"` (on while the game is in one of `ModeDeclaration.scenes`, and
-* entered by an operator in one of `ModeDeclaration.enterScenes`) and
+* `"scene"` (on while the game is in one of `ModeDeclaration.scenes`) and
 * `"entered"` (on from `mode.enter` until `mode.exit`, and only while the game
 * is in one of `ModeDeclaration.scenes` when any are named). When several
 * modes are on, the one with the lowest `ModeDeclaration.order` is the mode
@@ -6995,14 +6994,6 @@ export interface ModeDeclaration
 	* for `"entered"` it limits where the mode can be entered and stays on.
 	*/
 	scenes: string[];
-	/**
-	* KSP scene names an operator can also enter a `"scene"` mode in with
-	* `mode.enter`, beyond the `ModeDeclaration.scenes` it is on in by itself.
-	* Entered there, it stays on until `mode.exit` or until the scene or the
-	* active craft changes. Null or empty: the mode is never entered. Not read for
-	* any other activation.
-	*/
-	enterScenes?: string[] | null;
 	/**
 	* What the mode answers for: `"craft"` or `"nothing"`. Empty reads as
 	* `"nothing"`.
@@ -7153,11 +7144,6 @@ export interface ModeStateModel
 	* tell a mode entered again from one that stayed on.
 	*/
 	entry: Value<"count">;
-	/**
-	* True while the mode is on because an operator entered it with `mode.enter`,
-	* so `mode.exit` ends it. False or null for a mode on by itself.
-	*/
-	entered?: boolean | null;
 }
 /**
 * Names a mode. Arguments to `mode.enter` and `mode.exit`.
@@ -8263,6 +8249,84 @@ export interface LastKnownPathReply
 	* @param why Why there is none, as a sentence.
 	*/
 	Refused(why: string) : LastKnownPathReply;
+}
+/**
+* Args for `system.trajectory.fromState`: the path a craft follows from each
+* of a list of states the caller gives, from the propagation provider in use
+* on this install. Useful for predicting where a planned craft coasts after a
+* burn.
+*
+* A question about the world, not a command to a craft: nothing reaches a
+* vessel and nothing is saved. Each seed gets its own path, in the order
+* asked. Asking the seeds in rising time suits a provider that integrates
+* forward.
+*
+* @category Command arguments
+*/
+export interface StatePathsRequest
+{
+	/** The states to start from. */
+	seeds: StateSeed[];
+	/** The most points to return for each path. Zero takes the default. */
+	maxPoints: Value<"count">;
+	/**
+	* Whether the analytic answer will do: only
+	* `PropagationCertification.Unbounded` accepts it. Every other value, the
+	* default `PropagationCertification.Unspecified` included, asks for the
+	* accurate answer, which a provider that integrates gives by integrating, or
+	* refuses.
+	*/
+	certification: PropagationCertification;
+}
+/**
+* One state a `StatePathsRequest` starts a path from: a craft's place and
+* velocity relative to the body it orbits, in the non-rotating Z-up frame
+* centred on that body.
+*
+* @category Command arguments
+*/
+export interface StateSeed
+{
+	/** The body the state is relative to, by its `trackingStation.bodies` index. */
+	bodyIndex: number;
+	/** That body's gravitational parameter. */
+	mu: Value<"m³/s²">;
+	/** The instant the state is true. */
+	ut: Value<"ut">;
+	/** Where to stop. */
+	toUt: Value<"ut">;
+	/**
+	* The body the returned points are relative to, by its
+	* `trackingStation.bodies` index. Null, or `StateSeed.bodyIndex`, reads them
+	* relative to the body the state is.
+	*/
+	centreBodyIndex?: number | null;
+	/** The most points to return for this path. Zero takes the request's. */
+	maxPoints: Value<"count">;
+	/** Position along the frame's X axis, metres from the body. */
+	x: Value<"m">;
+	/** Position along the frame's Y axis, metres from the body. */
+	y: Value<"m">;
+	/** Position along the frame's Z (up) axis, metres from the body. */
+	z: Value<"m">;
+	/** Velocity along the frame's X axis, relative to the body. */
+	vx: Value<"m/s">;
+	/** Velocity along the frame's Y axis, relative to the body. */
+	vy: Value<"m/s">;
+	/** Velocity along the frame's Z (up) axis, relative to the body. */
+	vz: Value<"m/s">;
+}
+/**
+* The `system.trajectory.fromState` result: one path for each seed asked, in
+* the same order. Each path is solved or carries its own refusal; one that is
+* `PropagatedPath.stillWorking` will be there when asked again.
+*
+* @category Orbits and trajectories
+*/
+export interface StatePathsReply
+{
+	/** The paths, one for each seed, in the order asked. */
+	paths: PropagatedPath[];
 }
 /**
 * The payload for the `recovery.lastSummary` channel: the most recent vessel
@@ -12067,6 +12131,48 @@ export interface TargetAvailable
 	* own orbit. Every other field of every entry is the observation.
 	*/
 	entries: TargetListEntry[];
+}
+/**
+* Ask for the height of the ground at a list of places on one body. Args for
+* `system.terrain.heights`. Refused with `CommandErrorCode.NotFound` for a
+* body the game does not have or one with no ground to stand on, and with
+* `CommandErrorCode.Range` for more than 256 places in one call.
+*
+* @category Command arguments
+*/
+export interface TerrainHeightsArgs
+{
+	/** The body's name, as `trackingStation.bodies` gives it. */
+	body: string;
+	/** The places to give a height for. */
+	points: TerrainPoint[];
+}
+/**
+* One place on a body in a `TerrainHeightsArgs`.
+*
+* @category Command arguments
+*/
+export interface TerrainPoint
+{
+	/** Latitude, north positive. */
+	latitude: Value<"°">;
+	/** Longitude, east positive. */
+	longitude: Value<"°">;
+}
+/**
+* The height of the ground at each place asked for, as
+* `system.terrain.heights` returns them.
+*
+* @category System
+*/
+export interface TerrainHeights
+{
+	/**
+	* One height for each place, in the order asked, above the body's sea level.
+	* On a body with an ocean a place under the sea reads 0, the water's surface.
+	* On a body without one a place below the datum reads negative.
+	*/
+	heights: Value<"m">[];
 }
 /**
 * How long a minute, hour, day and year are, and what real-world instant UT 0

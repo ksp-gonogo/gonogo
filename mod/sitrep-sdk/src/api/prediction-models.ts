@@ -238,55 +238,6 @@ export interface PredictionModel {
   conditions?: readonly PredictionCondition[];
   /** What the model leaves out. */
   gaps?: readonly PredictionGap[];
-  /** How the craft is pulled once it coasts clear of the air. Absent leaves the flight on patched conics. */
-  gravity?: PredictionGravity;
-}
-
-/**
- * The bodies whose pull a predicted flight's coasts and transfers feel, each
- * a point mass, for a mod whose orbits are not patched conics, such as an
- * n-body physics mod. With it, a coast is flown under every listed body's
- * pull at once, and the transfer and its corrections are aimed on that path.
- * The climb from the pad and the descent to the ground stay under the
- * launch or target body alone. Useful for predicting a flight the way such a
- * mod will fly it. Used by {@link PredictionModel}.
- *
- * A body is placed from its orbit in `trackingStation.bodies` at the moment
- * the flight starts, and from there each body moves under the pull of the
- * rest. When every listed body gives a `state` at one same game time, the
- * bodies start from those instead.
- *
- * @category Prediction
- */
-export interface PredictionGravity {
-  /** Every listed body pulls on the craft and on each other. */
-  kind: "n-body";
-  /** The bodies that pull, each a point mass. */
-  bodies: readonly PredictionGravityBody[];
-}
-
-/**
- * One body of a {@link PredictionGravity}: its name as `trackingStation.bodies`
- * gives it, its gravitational parameter, and where it is, when the model knows.
- * Useful for giving the prediction a mod's own figures for a body.
- *
- * @category Prediction
- */
-export interface PredictionGravityBody {
-  /** The body's name, as `trackingStation.bodies` gives it. */
-  name: string;
-  /** The gravitational parameter, in m³/s². */
-  mu: number;
-  /**
-   * Where the body is at the game time `ut`, from the star, in metres and
-   * m/s, on the axes the bodies' orbits are measured on. Absent places it
-   * from its orbit.
-   */
-  state?: {
-    ut: number;
-    position: readonly [x: number, y: number, z: number];
-    velocity: readonly [x: number, y: number, z: number];
-  };
 }
 
 /**

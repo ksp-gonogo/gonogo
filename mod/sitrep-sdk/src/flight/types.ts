@@ -377,6 +377,8 @@ export interface FlightRecord {
   joinedVesselId?: string;
   /** The name of the craft the vessel joined, when `endReason` is `FlightEndReason.Docked`. */
   joinedVesselName?: string;
+  /** What the recorder labelled the flight as, such as a simulation. Absent when it labelled it nothing. */
+  tags?: { id: string; label: string }[];
   /**
    * The UT, in seconds, of the first captured frame, set only by a recorder
    * that works in UT. A graph of such a record queries its range with these:
@@ -539,4 +541,6 @@ export interface MissionMeta {
    * anchor is a UT. Optional: missions start with none.
    */
   chapters?: FlightChapterRecord[];
+  /** What the recorder labelled the flight as, such as a simulation. Absent when it labelled it nothing. */
+  tags?: { id: string; label: string }[];
 }

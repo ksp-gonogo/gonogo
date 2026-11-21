@@ -1,14 +1,18 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { useModes, value } from "@ksp-gonogo/sitrep-sdk";
 import { Button, FilterChip, Input, Switch } from "@ksp-gonogo/ui";
 import {
+  Field,
+  FieldLabel,
   LiveRegion,
   SectionTitle,
+  Select,
   Stack,
   Tooltip,
   Unit,
 } from "@ksp-gonogo/ui-kit";
-import { useState } from "react";
+import { useId, useState } from "react";
 import styled from "styled-components";
+import { enteredByScreen } from "../modes/screenModes";
 import {
   useMissionProfiles,
   useMissionProfilesService,
@@ -355,6 +359,10 @@ export function MissionProfilesModal({
                     />
                   </AutoSwitchRow>
                 </Tooltip>
+                <LayoutModeControl
+                  profile={p}
+                  onChange={(entersMode) => svc.update(p.id, { entersMode })}
+                />
               </ProfileRow>
             ))}
           </List>
@@ -495,6 +503,69 @@ const BindingsRow = styled.div`
   flex-wrap: wrap;
   gap: var(--gap-related);
 `;
+
+const SCENE_WORDS: Record<string, string> = {
+  Editor: "the editor",
+  Flight: "flight",
+};
+
+/** The scenes a mode can be entered in, as a phrase: "in the editor or in flight". */
+const inScenes = (scenes: readonly string[]) =>
+  scenes.map((scene) => `in ${SCENE_WORDS[scene] ?? scene}`).join(" or ");
+
+/**
+ * The layout's setting for entering a mode by itself. With one mode offering
+ * itself to layouts it is a switch named for that mode; with more, one choice
+ * of which mode, or none.
+ */
+function LayoutModeControl({
+  profile,
+  onChange,
+}: Readonly<{
+  profile: MissionProfile;
+  onChange: (entersMode: string | undefined) => void;
+}>) {
+  const id = useId();
+  const modes = useModes()
+    .filter(enteredByScreen)
+    .filter((m) => m.screenEntry.layout);
+  if (modes.length === 0) return null;
+  if (modes.length === 1) {
+    const [mode] = modes;
+    const on = profile.entersMode === mode.id;
+    return (
+      <Tooltip
+        text={`Open ${mode.name} on this screen whenever this layout is in use ${inScenes(mode.screenEntry.scenes)}`}
+        focusable
+      >
+        <AutoSwitchRow $disabled={false}>
+          <Switch
+            checked={on}
+            onChange={() => onChange(on ? undefined : mode.id)}
+            label={`Enter ${mode.name}`}
+          />
+        </AutoSwitchRow>
+      </Tooltip>
+    );
+  }
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>Enter mode</FieldLabel>
+      <Select
+        id={id}
+        value={profile.entersMode ?? ""}
+        onChange={(e) => onChange(e.target.value || undefined)}
+      >
+        <option value="">None</option>
+        {modes.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
 
 const AutoSwitchRow = styled.div<{ $disabled: boolean }>`
   display: flex;

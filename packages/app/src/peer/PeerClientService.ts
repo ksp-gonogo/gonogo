@@ -211,6 +211,7 @@ type ClientEventMap = {
   analyticsConsent: [enabled: boolean, runId: string | undefined];
   flightChange: [flight: FlightRecord | null];
   hostCommandCentre: [centreId: string | null];
+  planners: [];
   hostUplinks: [uplinks: RunningUplink[] | null];
   hostUplinkFailures: [failures: HostUplinkFailure[]];
   flightListChange: [];
@@ -331,6 +332,9 @@ export class PeerClientService {
   // Kept through a lost link: a pilot cut off from mission control still
   // knows where mission control was.
   private hostCommandCentre: string | null = null;
+  private planners: { id: string; name: string }[] = [];
+  /** The name this station plans under, kept to say again on a new link. */
+  private planningAs: string | null = null;
   private hostUplinks: RunningUplink[] | null = null;
   private hostUplinkFailures: HostUplinkFailure[] = [];
 
@@ -1071,6 +1075,12 @@ export class PeerClientService {
         : {}),
       ...(info?.centre ? { centre: info.centre } : {}),
     } satisfies PeerMessage);
+    /* A station is introduced again on each new link, and says again that it is planning with it. */
+    if (this.planningAs !== null)
+      this.conn?.send({
+        type: "station-planning",
+        name: this.planningAs,
+      } satisfies PeerMessage);
   }
 
   /**
@@ -1683,6 +1693,24 @@ export class PeerClientService {
   }
 
   /** The command centre the host's main screen stands at, or `null` before it has said. */
+  /** Every other screen planning by itself, by name, as the host last said. */
+  getOtherPlanners(): string[] {
+    return this.planners
+      .filter((p) => p.id !== this.stationKey)
+      .map((p) => p.name);
+  }
+
+  /** Notified whenever a screen starts or stops planning by itself. */
+  onPlannersChange(cb: () => void): () => void {
+    return this.events.on("planners", cb);
+  }
+
+  /** Tells the host this station is planning by itself under `name`, or `null` once it is not. */
+  setPlanning(name: string | null): void {
+    this.planningAs = name;
+    this.conn?.send({ type: "station-planning", name } satisfies PeerMessage);
+  }
+
   getHostCommandCentre(): string | null {
     return this.hostCommandCentre;
   }
@@ -2185,6 +2213,10 @@ export class PeerClientService {
     "host-uplinks": (msg) => {
       this.hostUplinks = msg.uplinks;
       this.events.emit("hostUplinks", msg.uplinks);
+    },
+    planners: (msg) => {
+      this.planners = msg.planners;
+      this.events.emit("planners");
     },
     "host-command-centre": (msg) => {
       this.hostCommandCentre = msg.centreId;

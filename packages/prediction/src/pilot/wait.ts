@@ -1,0 +1,208 @@
+import { coast, type SolarSystem, type State } from "../conic";
+import { cross, DEG, dot, length, normalize } from "../math";
+import type { PilotState } from "../providers";
+import type { PlanStep } from "../types";
+
+/** The step kinds that hold a craft in flight on its path until a time or a condition. */
+export const WAIT_KINDS: ReadonlySet<string> = new Set([
+  "wait-time",
+  "wait-ut",
+  "wait-orbit",
+  "wait-altitude",
+  "wait-phase",
+  "wait-node",
+]);
+
+/** What a `wait-orbit` step waits for, as its `at` input names it. */
+export type OrbitMoment =
+  | "apoapsis"
+  | "periapsis"
+  | "ascending node"
+  | "descending node"
+  | "sphere change"
+  | "sunlight"
+  | "shadow";
+
+/** What a wait reads of the run beyond the craft's own state. */
+export interface WaitContext {
+  /** The gravitational parameter of the body the craft is about. */
+  mu: number;
+  /** The radius of that body. */
+  radius: number;
+  /** The game time the run started at, in UT seconds, when the bodies are known. */
+  startUt: number | undefined;
+  system: SolarSystem | undefined;
+  /** Run seconds past which a wait that has not ended is given up. */
+  horizon: number;
+}
+
+/** Seconds a search along the path steps at most, so no crossing is stepped over. */
+const LONGEST_STEP = 600;
+/** Steps a search takes per orbit, at least. */
+const STEPS_PER_ORBIT = 120;
+/** Seconds to which a crossing is narrowed. */
+const NARROW = 0.5;
+
+const num = (step: PlanStep, key: string): number | undefined => {
+  const v = step.inputs[key];
+  return typeof v === "number" ? v : undefined;
+};
+const str = (step: PlanStep, key: string): string | undefined => {
+  const v = step.inputs[key];
+  return typeof v === "string" ? v : undefined;
+};
+
+/** The signed angle from `a` to `b` about `axis`, in degrees, from -180 to 180. */
+function angleAbout(a: State["pos"], b: State["pos"], axis: State["pos"]) {
+  return Math.atan2(dot(normalize(axis), cross(a, b)), dot(a, b)) / DEG;
+}
+
+/** The difference `a - b` of two angles in degrees, wrapped to -180 to 180. */
+const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+
+/**
+ * The first run time after `s.t`, within the context's horizon, at which
+ * `sign` along the craft's coast about its body changes from what it is now,
+ * narrowed to a fraction of a second. `undefined` when it does not change.
+ */
+function firstChange(
+  s: PilotState,
+  ctx: WaitContext,
+  sign: (state: State, t: number) => number,
+): number | undefined {
+  return changeFrom({ pos: s.position, vel: s.velocity }, s.t, ctx, sign);
+}
+
+function changeFrom(
+  from: State,
+  t0: number,
+  ctx: WaitContext,
+  sign: (state: State, t: number) => number,
+): number | undefined {
+  const r = length(from.pos);
+  const energy = dot(from.vel, from.vel) / 2 - ctx.mu / r;
+  const sma = energy < 0 ? -ctx.mu / (2 * energy) : r;
+  const period = 2 * Math.PI * Math.sqrt(sma ** 3 / ctx.mu);
+  const step = Math.min(LONGEST_STEP, period / STEPS_PER_ORBIT);
+  const now = sign(from, t0);
+  let before = 0;
+  for (let dt = step; t0 + dt <= ctx.horizon; dt += step) {
+    if (sign(coast(from, ctx.mu, dt), t0 + dt) !== now) {
+      let lo = before;
+      let hi = dt;
+      while (hi - lo > NARROW) {
+        const mid = (lo + hi) / 2;
+        if (sign(coast(from, ctx.mu, mid), t0 + mid) === now) lo = mid;
+        else hi = mid;
+      }
+      return t0 + hi;
+    }
+    before = dt;
+  }
+  return undefined;
+}
+
+/**
+ * The run time a wait step ends at, worked out when the craft reaches it, or
+ * `undefined` when it would not end inside the context's horizon. A wait for
+ * a sphere change is not worked out here: it ends when the craft's body does.
+ */
+export function waitEnd(
+  step: PlanStep,
+  s: PilotState,
+  ctx: WaitContext,
+): number | undefined {
+  if (step.kind === "wait-time")
+    return s.t + Math.max(0, num(step, "duration") ?? 0);
+  if (step.kind === "wait-ut") {
+    const ut = num(step, "ut");
+    if (ut === undefined || ctx.startUt === undefined) return undefined;
+    return Math.max(s.t, ut - ctx.startUt);
+  }
+  if (step.kind === "wait-altitude") {
+    const wanted = num(step, "altitude");
+    if (wanted === undefined) return undefined;
+    return firstChange(s, ctx, (state) =>
+      Math.sign(length(state.pos) - ctx.radius - wanted),
+    );
+  }
+  if (step.kind === "wait-phase") {
+    const target = str(step, "to");
+    const wanted = num(step, "angle");
+    const system = ctx.system;
+    const goal = target ? system?.body(target) : undefined;
+    if (!system || !goal || wanted === undefined) return undefined;
+    /*
+     * The angle is the craft's to a target that orbits the body the craft is
+     * about, or the body's own to a target beside it about their parent: the
+     * angle a transfer to it is timed by. It counts in the direction of motion.
+     */
+    const around = goal.parent === s.body;
+    const parent = system.body(s.body)?.parent;
+    if (!around && goal.parent !== parent) return undefined;
+    const phase = (state: State, t: number) => {
+      const target = system.stateAbout(goal.name, t);
+      if (!target) return 0;
+      if (around)
+        return angleAbout(state.pos, target.pos, cross(state.pos, state.vel));
+      const home = system.stateAbout(s.body, t);
+      if (!home) return 0;
+      return angleAbout(home.pos, target.pos, cross(home.pos, home.vel));
+    };
+    /*
+     * The difference to the angle wanted changes sign where it is met, and
+     * also where it wraps round at half a turn: a crossing of the second kind
+     * is passed over and the search goes on from it.
+     */
+    const off = (state: State, t: number) => wrap(phase(state, t) - wanted);
+    const side = (state: State, t: number) => Math.sign(off(state, t));
+    let from: State = { pos: s.position, vel: s.velocity };
+    let t0 = s.t;
+    for (let tries = 0; tries < 4; tries += 1) {
+      const met = changeFrom(from, t0, ctx, side);
+      if (met === undefined) return undefined;
+      const there = coast(from, ctx.mu, met - t0);
+      if (Math.abs(off(there, met)) < 90) return met;
+      from = there;
+      t0 = met;
+    }
+    return undefined;
+  }
+  if (step.kind === "wait-orbit") {
+    const at = str(step, "at") as OrbitMoment | undefined;
+    if (at === "apoapsis")
+      return s.timeToApoapsis === undefined
+        ? undefined
+        : s.t + s.timeToApoapsis;
+    if (at === "periapsis")
+      return s.timeToPeriapsis === undefined
+        ? undefined
+        : s.t + s.timeToPeriapsis;
+    if (at === "ascending node" || at === "descending node") {
+      /* The craft crosses the equator going north at the ascending node and south at the descending one, so the second crossing is taken when the first goes the other way. */
+      const north = at === "ascending node";
+      const side = (state: State) => Math.sign(state.pos[2]);
+      const from: State = { pos: s.position, vel: s.velocity };
+      const first = changeFrom(from, s.t, ctx, side);
+      if (first === undefined) return undefined;
+      const there = coast(from, ctx.mu, first - s.t);
+      if (there.vel[2] > 0 === north) return first;
+      return changeFrom(there, first, ctx, side);
+    }
+    if (at === "sunlight" || at === "shadow") {
+      const system = ctx.system;
+      if (!system) return undefined;
+      const lit = (state: State, t: number) =>
+        system.star(s.body, state.pos, t)?.shadowed === false ? 1 : 0;
+      const wantLit = at === "sunlight" ? 1 : 0;
+      if (lit({ pos: s.position, vel: s.velocity }, s.t) === wantLit)
+        return s.t;
+      return firstChange(s, ctx, lit);
+    }
+  }
+  return undefined;
+}
+
+/** True for a wait that ends when the craft passes into another body's sphere of influence. */
+export const waitsForSphere = (step: PlanStep): boolean =>
+  step.kind === "wait-orbit" && str(step, "at") === "sphere change";

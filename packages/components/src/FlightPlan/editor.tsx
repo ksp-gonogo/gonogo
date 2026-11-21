@@ -1,15 +1,19 @@
 import type { PlanStepKind } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
+  Field,
+  FieldLabel,
   Grid,
+  GroupedFilterList,
   Inline,
+  Select,
   Stack,
   Tag,
   TextField,
   ToggleButton,
   useModal,
 } from "@ksp-gonogo/ui-kit";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { triggerText } from "./format";
 import type { FlightPlan, PlanIntent, PlanStep } from "./plan";
 import { savePlan } from "./planStore";
@@ -82,7 +86,6 @@ export function PlanEditor({
 }) {
   const kinds = useStepKinds();
   const { open, close } = useModal();
-  const groups = [...new Set(kinds.map((k) => k.group))];
   const replace = (steps: PlanStep[]) => savePlan({ ...plan, steps });
   return (
     <Stack gap="related-compact">
@@ -125,30 +128,46 @@ export function PlanEditor({
           />
         );
       })}
-      {groups.map((g) => (
-        <Stack key={g ?? "core"} gap="related-dense">
-          {g === undefined ? <span>Add step</span> : <span>{g}</span>}
-          <Inline gap="related-dense" wrap>
-            {kinds
-              .filter((k) => k.group === g)
-              .map((k) => (
-                <Button
-                  key={k.id}
-                  variant="ghost"
-                  onClick={() =>
-                    replace([
-                      ...plan.steps,
-                      newStep(k, freshStepId(plan, k.id)),
-                    ])
-                  }
-                >
-                  {`+ ${k.name}`}
-                </Button>
-              ))}
-          </Inline>
-        </Stack>
-      ))}
+      <AddStep
+        kinds={kinds}
+        onAdd={(k) =>
+          replace([...plan.steps, newStep(k, freshStepId(plan, k.id))])
+        }
+      />
     </Stack>
+  );
+}
+
+/**
+ * Every step kind the plan can take, as an open list of buttons grouped by the
+ * source it comes from (core's steps, the waits, then each Uplink's group),
+ * narrowed by the filter above it.
+ */
+function AddStep({
+  kinds,
+  onAdd,
+}: {
+  kinds: readonly PlanStepKind[];
+  onAdd: (kind: PlanStepKind) => void;
+}) {
+  const groups = [...new Set(kinds.map((k) => k.group))].map((g) => ({
+    id: g ?? "core",
+    label: g ?? "Steps",
+    items: kinds
+      .filter((k) => k.group === g)
+      .map((k) => ({
+        id: k.id,
+        label: `+ ${k.name}`,
+        onSelect: () => onAdd(k),
+      })),
+  }));
+  return (
+    <GroupedFilterList
+      groups={groups}
+      label="Add step"
+      placeholder="Filter steps..."
+      emptyLabel="No step matches the filter"
+    />
   );
 }
 
@@ -166,6 +185,7 @@ function EditStep({
   onCancel: () => void;
 }) {
   const { open, close } = useModal();
+  const idBase = useId();
   const [intents, setIntents] = useState<readonly PlanIntent[]>(step.intents);
   const [text, setText] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -180,15 +200,35 @@ function EditStep({
   );
   return (
     <Stack gap="related">
-      {Object.entries(def.inputs).map(([k, input]) => (
-        <TextField
-          key={k}
-          label={input.unit ? `${input.label} (${input.unit})` : input.label}
-          value={text[k] ?? ""}
-          onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
-          invalid={values[k] === undefined ? "Not a number" : undefined}
-        />
-      ))}
+      {Object.entries(def.inputs).map(([k, input]) =>
+        input.options ? (
+          <Field key={k}>
+            <FieldLabel htmlFor={`${idBase}-${k}`}>{input.label}</FieldLabel>
+            <Select
+              id={`${idBase}-${k}`}
+              value={text[k] ?? ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                setText((t) => ({ ...t, [k]: v }));
+              }}
+            >
+              {input.options.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <TextField
+            key={k}
+            label={input.unit ? `${input.label} (${input.unit})` : input.label}
+            value={text[k] ?? ""}
+            onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
+            invalid={values[k] === undefined ? "Not a number" : undefined}
+          />
+        ),
+      )}
       <Stack gap="related-dense">
         {intents.map((intent, i) => (
           <Grid

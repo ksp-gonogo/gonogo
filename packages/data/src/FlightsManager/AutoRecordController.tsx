@@ -1,4 +1,9 @@
-import { type GameScene, getDataSource } from "@ksp-gonogo/core";
+import {
+  type GameScene,
+  getDataSource,
+  type PredictionSnapshot,
+  takePrediction,
+} from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
 import {
   type ReplayFixture,
@@ -12,11 +17,15 @@ import {
   type FlightEnded,
   FlightEndReason,
   type FlightStarted,
+  type FlightTag,
+  type FlightTagSource,
   type FlightVesselChanged,
+  getFlightTagSources,
   magnitudeOf,
+  onFlightTagSourcesChange,
   type SpaceCenterScene,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useOptionalStreamEvent } from "../hooks/useOptionalStreamEvent";
 import type { MissionMeta } from "../storage/MissionStore";
 import {
@@ -29,7 +38,11 @@ import {
   MISSION_PART_SIZE_LIMIT,
   withMissionPart,
 } from "./buildMissionRecord";
+import { FlightTagWatch } from "./FlightTagWatch";
 import type { MissionHistorySource } from "./MissionHistorySource";
+
+/** How long after the editor is left a flight of the same craft still counts as launched from it, in ms. */
+const LAUNCH_FROM_EDITOR_MS = 60_000;
 
 function getSource(): MissionHistorySource | undefined {
   return getDataSource("missionHistory") as MissionHistorySource | undefined;
@@ -147,6 +160,36 @@ export function AutoRecordController({
 }: AutoRecordControllerProps = {}) {
   const recorder = useStreamRecorder({ recordAllTopics });
 
+  const tagSources = useSyncExternalStore(
+    onFlightTagSourcesChange,
+    getFlightTagSources,
+    getFlightTagSources,
+  );
+  /** The tags that apply now, by tag id. */
+  const appliedTagsRef = useRef<Map<string, FlightTag>>(new Map());
+  /** The tags that applied at any moment of the tracked flight, by tag id: the flag a game mod sets can drop again before the recording is stored. */
+  const flightTagsRef = useRef<Map<string, FlightTag>>(new Map());
+  /** The prediction the tracked flight launched from the editor with, until it is stored with its mission. */
+  const unsavedPredictionRef = useRef<PredictionSnapshot | null>(null);
+  /** The prediction of the flight that was last reverted to its launch, for the flight that restarts it. */
+  const revertedPredictionRef = useRef<PredictionSnapshot | null>(null);
+  /** The prediction the tracked flight launched with. */
+  const flightPredictionRef = useRef<PredictionSnapshot | null>(null);
+  const trackedFlightRef = useRef(false);
+  const onTagApplies = useCallback(
+    (source: FlightTagSource, applies: boolean) => {
+      if (!applies) {
+        appliedTagsRef.current.delete(source.tag.id);
+        return;
+      }
+      appliedTagsRef.current.set(source.tag.id, source.tag);
+      if (trackedFlightRef.current) {
+        flightTagsRef.current.set(source.tag.id, source.tag);
+      }
+    },
+    [],
+  );
+
   const activeFlightIdRef = useRef<string | null>(null);
   /** The start UT of the flight `activeFlightIdRef` holds: the other half of the re-announce key. */
   const activeFlightStartedUtRef = useRef<number | null>(null);
@@ -226,6 +269,7 @@ export function AutoRecordController({
         endReason,
         joinedVesselId,
         joinedVesselName,
+        tags: [...flightTagsRef.current.values()],
       });
       if (!record) return;
       const flightId = activeFlightIdRef.current;
@@ -236,6 +280,17 @@ export function AutoRecordController({
       const part = recorded?.nextPart ?? 0;
       missionRef.current = { meta, nextPart: part + 1 };
       const src = getSource();
+      const prediction = unsavedPredictionRef.current;
+      if (prediction && typeof src?.saveFlightPrediction === "function") {
+        unsavedPredictionRef.current = null;
+        src
+          .saveFlightPrediction(meta.id, prediction)
+          .catch((error: unknown) => {
+            logger.warn("[auto-record] prediction not stored", {
+              err: String(error),
+            });
+          });
+      }
       /*
        * `getSource()` is a cast, so the method is checked and not only the
        * source: during an abnormal teardown the registered "missionHistory"
@@ -442,6 +497,17 @@ export function AutoRecordController({
           return;
         }
         activeFlightIdRef.current = payload.flightId;
+        trackedFlightRef.current = true;
+        flightTagsRef.current = new Map(appliedTagsRef.current);
+        const launched =
+          takePrediction(
+            payload.vesselName,
+            Date.now(),
+            LAUNCH_FROM_EDITOR_MS,
+          ) ?? revertedPredictionRef.current;
+        revertedPredictionRef.current = null;
+        flightPredictionRef.current = launched;
+        unsavedPredictionRef.current = launched;
         activeFlightStartedUtRef.current = startedUt;
         activeVesselNameRef.current = payload.vesselName;
         launchNameRef.current = payload.vesselName;
@@ -588,6 +654,11 @@ export function AutoRecordController({
           );
           if (payload.reason === FlightEndReason.Docked) parkTrackedFlight();
         }
+        revertedPredictionRef.current =
+          payload.reason === FlightEndReason.Reverted
+            ? flightPredictionRef.current
+            : null;
+        trackedFlightRef.current = false;
         // Nothing is tracked once the flight is over, so neither the master switch nor a later tick can start recording it again.
         activeFlightIdRef.current = null;
         activeFlightStartedUtRef.current = null;
@@ -714,5 +785,15 @@ export function AutoRecordController({
     };
   }, [recorder, finishAndSave]);
 
-  return null;
+  return (
+    <>
+      {tagSources.map((source) => (
+        <FlightTagWatch
+          key={source.tag.id}
+          source={source}
+          onApplies={onTagApplies}
+        />
+      ))}
+    </>
+  );
 }

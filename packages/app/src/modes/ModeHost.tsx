@@ -12,7 +12,12 @@ import {
   type ModeSourceOutput,
   Staleness,
 } from "@ksp-gonogo/sitrep-sdk";
-import { sendModeCommand, useModeState } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  sendModeCommand,
+  setScreenModeRange,
+  useModeState,
+  useScreenMode,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useRef } from "react";
 
 /** The part of the peer host the mode host sends through. */
@@ -26,10 +31,21 @@ interface LayerRelay {
  * station through `relay`, and its range is told to the mod, which holds the
  * timeline. Mount it once, inside the telemetry provider. In live mode, or in
  * a mode with no source registered, it holds nothing.
+ *
+ * A mode this screen entered by itself is run here too, for this screen only:
+ * its layer is sent to no station and its range is held on this screen. With
+ * `ownOnly`, as on a station, that is the only mode it runs.
  */
-export function ModeHost({ relay }: { relay?: LayerRelay }) {
+export function ModeHost({
+  relay,
+  ownOnly = false,
+}: {
+  relay?: LayerRelay;
+  ownOnly?: boolean;
+}) {
   const client = useTelemetryClientOptional();
   const state = useModeState();
+  const own = useScreenMode() === state && state !== undefined;
   const mode = state?.mode;
   const entry = state ? Number(state.entry) : undefined;
   const modelled = state?.modelled === true;
@@ -45,14 +61,19 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
    */
   const relayNow = useRef(relay);
   const layerNow = useRef<ModeLayer | undefined>(undefined);
+  const ownNow = useRef(own);
+  ownNow.current = own;
   useEffect(() => {
     relayNow.current = relay;
-    if (layerNow.current) relay?.setModeLayer(layerNow.current);
+    if (layerNow.current && !ownNow.current)
+      relay?.setModeLayer(layerNow.current);
   }, [relay]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `inputsKey` changes when what the inputs say changes, which is when the source must start again
   useEffect(() => {
     if (!client || !mode || entry === undefined || mode === "live") return;
+    if (ownOnly && !own) return;
+    const relayed = own ? undefined : relayNow;
     const source = getModeSource(mode);
     if (!source) return;
     const inputs = Object.fromEntries(
@@ -99,7 +120,7 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
       };
       setModeLayer(layer);
       layerNow.current = layer;
-      relayNow.current?.setModeLayer(layer);
+      relayed?.current?.setModeLayer(layer);
       const range = {
         mode,
         startUt: output.startUt,
@@ -110,9 +131,10 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
         noTimeline: output.noTimeline ?? "",
       };
       const said = JSON.stringify(range);
-      // The mod is told the range when it changes, not with every batch of runs.
+      // The range is told when it changes, not with every batch of runs: to the mod, or to this screen for a mode it is in by itself.
       if (said !== last?.range) {
-        sendModeCommand(client, "mode.timeline.setRange", range);
+        if (own) setScreenModeRange(range);
+        else sendModeCommand(client, "mode.timeline.setRange", range);
       }
       last = {
         samples: output.samples,
@@ -140,9 +162,9 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
       stop();
       setModeLayer(undefined);
       layerNow.current = undefined;
-      relayNow.current?.setModeLayer(null);
+      relayed?.current?.setModeLayer(null);
     };
-  }, [client, mode, entry, modelled, inputsKey]);
+  }, [client, mode, entry, modelled, inputsKey, own, ownOnly]);
 
   return null;
 }

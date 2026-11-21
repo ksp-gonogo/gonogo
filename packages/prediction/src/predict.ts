@@ -1,5 +1,4 @@
 import { stockAero } from "./aero/stock";
-import { gravityOf } from "./conic";
 import { drawRuns, ERROR_SOURCES, seedOf, ULLAGE_SOURCE } from "./errorSources";
 import { modelGaps, modelsInForce } from "./models";
 import { planPilot } from "./pilot/planPilot";
@@ -44,15 +43,18 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const models = [stockAero, ...(options.aeroModels ?? [])];
   const aero =
     models.find((m) => m.id === input.craft.aerodynamics) ?? stockAero;
-  const pilot =
-    options.pilot ?? planPilot(input.body, input.system, gravityOf(input));
+  const pilot = options.pilot ?? planPilot(input.body, input.system);
   const sources = ERROR_SOURCES.filter(
     (s) => s.applies === "every-run" || pilot.flownByHand,
   );
   const settling = modelsInForce(input.models ?? []).some((m) =>
     (m.engines ?? []).some((e) => e.ullage),
   );
-  const seed = seedOf(JSON.stringify(input));
+  const { ground } = input;
+  /* The ground and the supplied coasts are left out of the seed, so the runs draw the same values with them as without them. */
+  const seed = seedOf(
+    JSON.stringify({ ...input, ground: undefined, coasts: undefined }),
+  );
   const batches = options.batches ?? BATCHES;
   const drawn = drawRuns(sources, seed, batches, RUNS_PER_BATCH);
   /* Drawn from a sequence of its own, so the other sources draw the same values with it as without it. */
@@ -70,7 +72,8 @@ function flights(input: PredictionInput, options: PredictOptions) {
     run: number,
     record: "full" | "track",
   ): Promise<PredictionRun> => {
-    if (run === 0) return simulate(input, { aero, pilot, record });
+    if (run === 0)
+      return simulate(input, { aero, pilot, record, ground: ground?.[0] });
     const draws = drawn[run - 1];
     const flown = await simulate(input, {
       aero,
@@ -78,6 +81,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       record,
       conditions: { aero: draws.aero },
       ullage: draws.ullage,
+      ground: ground?.[run],
       hand: pilot.flownByHand
         ? {
             pitchError: draw(draws, "pitch"),

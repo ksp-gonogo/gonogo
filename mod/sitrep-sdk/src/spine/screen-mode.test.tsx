@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it } from "vitest";
+import { act, render, setupStreamFixture, waitFor } from "../testing";
+import {
+  resetModeViewForTests,
+  useModeControls,
+  useModeState,
+  useModeTimeline,
+} from "./mode-view";
+import {
+  enterScreenMode,
+  resetScreenModeForTests,
+  setScreenModeRange,
+} from "./screen-mode";
+
+const PLANNING = {
+  mode: "planning",
+  name: "Planning",
+  answers: "craft",
+  modelled: true,
+} as const;
+
+const modState = (mode: string, entry: number) => ({
+  mode,
+  name: mode,
+  answers: "nothing",
+  modelled: false,
+  inputs: [],
+  timeline: null,
+  noTimeline: "",
+  entry,
+});
+
+let seen: {
+  mode?: string;
+  entry?: number;
+  at?: number;
+  seek?: (ut: number) => void;
+  exit?: (mode: string) => void;
+} = {};
+
+function Probe() {
+  const state = useModeState();
+  const timeline = useModeTimeline();
+  const { exit } = useModeControls();
+  seen = {
+    mode: state?.mode,
+    entry: state ? Number(state.entry) : undefined,
+    at: timeline?.at,
+    seek: timeline?.seek,
+    exit,
+  };
+  return null;
+}
+
+function mount() {
+  const stream = setupStreamFixture({ pinnedUt: 1_000 });
+  stream.subscribe("mode.state" as never);
+  render(
+    <stream.Provider>
+      <Probe />
+    </stream.Provider>,
+  );
+  return stream;
+}
+
+describe("a mode one screen is in by itself", () => {
+  afterEach(() => {
+    act(() => resetScreenModeForTests());
+    resetModeViewForTests();
+    seen = {};
+  });
+
+  it("is the mode the screen is in while the mod says live, and sends the mod nothing", async () => {
+    const stream = mount();
+    act(() =>
+      stream.emit("mode.state" as never, modState("live", 3) as never, {
+        validAt: 3,
+      }),
+    );
+    await waitFor(() => expect(seen.mode).toBe("live"));
+
+    act(() => enterScreenMode(PLANNING));
+    expect(seen.mode).toBe("planning");
+    expect(seen.entry).toBeLessThan(0);
+
+    act(() =>
+      setScreenModeRange({
+        startUt: 100,
+        endUt: 500,
+        launchUt: null,
+        marks: [],
+        noTimeline: "",
+      }),
+    );
+    expect(seen.at).toBe(100);
+    act(() => seen.seek?.(250));
+    expect(seen.at).toBe(250);
+    /* Held inside its timeline. */
+    act(() => seen.seek?.(9_000));
+    expect(seen.at).toBe(500);
+
+    act(() => seen.exit?.("planning"));
+    expect(seen.mode).toBe("live");
+    expect(
+      stream.transport.sentCommands.filter((c) =>
+        c.command.startsWith("mode."),
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives way to a mode the mod puts every screen in, and comes back after it", async () => {
+    const stream = mount();
+    act(() =>
+      stream.emit("mode.state" as never, modState("live", 1) as never, {
+        validAt: 1,
+      }),
+    );
+    await waitFor(() => expect(seen.mode).toBe("live"));
+    act(() => enterScreenMode(PLANNING));
+    act(() =>
+      stream.emit("mode.state" as never, modState("replay", 2) as never, {
+        validAt: 2,
+      }),
+    );
+    await waitFor(() => expect(seen.mode).toBe("replay"));
+    act(() =>
+      stream.emit("mode.state" as never, modState("live", 3) as never, {
+        validAt: 3,
+      }),
+    );
+    await waitFor(() => expect(seen.mode).toBe("planning"));
+  });
+
+  it("starts a fresh entry each time it is entered", () => {
+    mount();
+    act(() => enterScreenMode(PLANNING));
+    const first = seen.entry;
+    act(() => enterScreenMode(PLANNING));
+    expect(seen.entry).not.toBe(first);
+  });
+});

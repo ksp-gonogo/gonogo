@@ -92,6 +92,7 @@ export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
       return [
         {
           name: b.name,
+          index: b.index,
           radius,
           mu,
           ...(parent ? { parent } : {}),

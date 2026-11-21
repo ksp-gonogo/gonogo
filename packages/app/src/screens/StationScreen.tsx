@@ -46,6 +46,7 @@ import { InviteFab } from "../components/InviteFab";
 import { MissionBanner } from "../components/MissionBanner";
 import { ModeFrame } from "../components/ModePane/ModeFrame";
 import { TileRegion } from "../components/ModePane/TileRegion";
+import { PlanFlightButton } from "../components/PlanFlightButton";
 import { QuickloadBanner } from "../components/QuickloadBanner";
 import { SceneChangeBanner } from "../components/SceneChangeBanner";
 import { SignalLossIndicator } from "../components/SignalLossIndicator";
@@ -67,7 +68,11 @@ import {
   SceneSwitchPrompt,
   useProfileDashboard,
 } from "../missionProfiles";
+import { ProfileMode } from "../missionProfiles/ProfileMode";
+import { ModeHost } from "../modes/ModeHost";
 import { ModeLayerProvider } from "../modes/ModeLayerProvider";
+import { ModeShortcuts } from "../modes/ModeShortcuts";
+import { PlannerLinkProvider, stationPlannerLink } from "../modes/planners";
 import { HostDisconnectBanner } from "../peer/HostDisconnectBanner";
 import { HostVersionBanner } from "../peer/HostVersionBanner";
 import { PeerClientProvider } from "../peer/PeerClientContext";
@@ -121,6 +126,7 @@ export function StationScreen({ code }: { code: string }) {
   const [progress, setProgress] = useState<ConnectProgress>();
   const [hostInput, setHostInput] = useState(code);
   const [client] = useState(() => new PeerClientService());
+  const plannerLink = useMemo(() => stationPlannerLink(client), [client]);
   const [approval, setApproval] = useState(() => client.getApproval());
   useEffect(() => {
     setApproval(client.getApproval());
@@ -394,157 +400,170 @@ export function StationScreen({ code }: { code: string }) {
             <StationSupersededNotice client={client} />
             <StationApprovalNotice client={client} />
             <PeerClientProvider client={client}>
-              <WarpIntentProvider
-                announce={() => alarmClient.announceWarpIntent()}
-              >
-                <SitrepTelemetryProvider
-                  transport={peerTransport}
-                  screenKey={`station-${getStationKey(undefined, "mission-control")}`}
+              <PlannerLinkProvider link={plannerLink}>
+                <WarpIntentProvider
+                  announce={() => alarmClient.announceWarpIntent()}
                 >
-                  <AugmentAvailabilityFeeder />
-                  <ConsoleSettingsFromHost service={settingsService} />
-                  <ManeuverTriggerProvider service={maneuverTriggerClient}>
-                    <PushClientProvider>
-                      <CoverageMaskCacheProvider>
-                        <SerialDeviceProvider service={serialService}>
-                          <ProfileOverlayProvider dashboard={dashboard}>
-                            <DashboardShortcuts history={controller} />
-                            <AlarmsLauncherBridge
-                              useSnapshot={useStationAlarmSnapshot}
-                              onAdd={(input) => alarmClient.addAlarm(input)}
-                              onUpdate={(id, patch) =>
-                                alarmClient.updateAlarm(id, patch)
-                              }
-                              onDelete={(id) => alarmClient.deleteAlarm(id)}
-                            >
-                              <Layout as="main" aria-label="Station dashboard">
-                                <UplinkIntegrityBanner />
-                                {/* Round the header as well as the tiles, so in a replay the header names the recorded craft and its delay, as the tiles show them. */}
-                                <ModeLayerProvider>
-                                  <MissionBanner
-                                    centre={<StationPollControl />}
-                                    actions={
-                                      <>
-                                        <LayoutHistoryControl
-                                          dashboard={controller}
-                                        />
-                                        <HelpButton />
-                                      </>
-                                    }
-                                  />
-                                  <StationUplinkLoader>
-                                    <RootProviders screen="station">
-                                      <ModeFrame
-                                        titleFor={modeTitle}
-                                        ownPlace
-                                        layered={false}
-                                      >
-                                        <ProfileDashboardProvider
-                                          value={controller}
-                                        >
-                                          <Dashboard
-                                            items={dashboard.items}
-                                            layout={dashboard.layout}
-                                            onLayoutChange={
-                                              dashboard.handleLayoutChange
-                                            }
-                                            updateItemConfig={
-                                              dashboard.updateItemConfig
-                                            }
-                                            updateItemMappings={
-                                              dashboard.updateItemMappings
-                                            }
-                                            updateItemMobileWidth={
-                                              dashboard.updateItemMobileWidth
-                                            }
-                                            updateItemMobileHeight={
-                                              dashboard.updateItemMobileHeight
-                                            }
-                                            removeItem={dashboard.removeItem}
-                                            moveItemUp={dashboard.moveItemUp}
-                                            moveItemDown={
-                                              dashboard.moveItemDown
-                                            }
-                                            lastAddedId={dashboard.lastAddedId}
-                                            clearLastAdded={
-                                              dashboard.clearLastAdded
-                                            }
+                  <SitrepTelemetryProvider
+                    transport={peerTransport}
+                    screenKey={`station-${getStationKey(undefined, "mission-control")}`}
+                  >
+                    <AugmentAvailabilityFeeder />
+                    <ModeHost ownOnly />
+                    <ConsoleSettingsFromHost service={settingsService} />
+                    <ManeuverTriggerProvider service={maneuverTriggerClient}>
+                      <PushClientProvider>
+                        <CoverageMaskCacheProvider>
+                          <SerialDeviceProvider service={serialService}>
+                            <ProfileOverlayProvider dashboard={dashboard}>
+                              <DashboardShortcuts history={controller} />
+                              <AlarmsLauncherBridge
+                                useSnapshot={useStationAlarmSnapshot}
+                                onAdd={(input) => alarmClient.addAlarm(input)}
+                                onUpdate={(id, patch) =>
+                                  alarmClient.updateAlarm(id, patch)
+                                }
+                                onDelete={(id) => alarmClient.deleteAlarm(id)}
+                              >
+                                <Layout
+                                  as="main"
+                                  aria-label="Station dashboard"
+                                >
+                                  <UplinkIntegrityBanner />
+                                  {/* Round the header as well as the tiles, so in a replay the header names the recorded craft and its delay, as the tiles show them. */}
+                                  <ModeLayerProvider>
+                                    <MissionBanner
+                                      centre={<StationPollControl />}
+                                      actions={
+                                        <>
+                                          <PlanFlightButton />
+                                          <LayoutHistoryControl
+                                            dashboard={controller}
                                           />
-                                        </ProfileDashboardProvider>
-                                      </ModeFrame>
-                                    </RootProviders>
-                                  </StationUplinkLoader>
-                                </ModeLayerProvider>
-                                <TileRegion>
-                                  <FabClusterProvider>
-                                    <ComponentOverlay />
-                                    <InviteFab code={code} />
-                                    <FlightsFab />
-                                    <SerialPortRecoveryWatcher />
-                                    <StationConnectionFab
-                                      bottom={204}
-                                      hostId={hostInput || null}
-                                      connStatus={connStatus}
-                                      onChangeSeat={() => {
-                                        setJoined(null);
-                                        globalThis.location.assign(
-                                          joinPath(code),
-                                        );
-                                      }}
-                                      onLeave={leaveGame}
+                                          <HelpButton />
+                                        </>
+                                      }
                                     />
-                                    <FullscreenFab bottom={264} />
-                                    <SettingsFab bottom={324} />
-                                    <MissionProfilesFab
-                                      bottom={384}
+                                    <StationUplinkLoader>
+                                      <RootProviders screen="station">
+                                        <ModeFrame
+                                          titleFor={modeTitle}
+                                          ownPlace
+                                          layered={false}
+                                        >
+                                          <ProfileDashboardProvider
+                                            value={controller}
+                                          >
+                                            <Dashboard
+                                              items={dashboard.items}
+                                              layout={dashboard.layout}
+                                              onLayoutChange={
+                                                dashboard.handleLayoutChange
+                                              }
+                                              updateItemConfig={
+                                                dashboard.updateItemConfig
+                                              }
+                                              updateItemMappings={
+                                                dashboard.updateItemMappings
+                                              }
+                                              updateItemMobileWidth={
+                                                dashboard.updateItemMobileWidth
+                                              }
+                                              updateItemMobileHeight={
+                                                dashboard.updateItemMobileHeight
+                                              }
+                                              removeItem={dashboard.removeItem}
+                                              moveItemUp={dashboard.moveItemUp}
+                                              moveItemDown={
+                                                dashboard.moveItemDown
+                                              }
+                                              lastAddedId={
+                                                dashboard.lastAddedId
+                                              }
+                                              clearLastAdded={
+                                                dashboard.clearLastAdded
+                                              }
+                                            />
+                                          </ProfileDashboardProvider>
+                                        </ModeFrame>
+                                      </RootProviders>
+                                    </StationUplinkLoader>
+                                  </ModeLayerProvider>
+                                  <TileRegion>
+                                    <FabClusterProvider>
+                                      <ComponentOverlay />
+                                      <InviteFab code={code} />
+                                      <FlightsFab />
+                                      <SerialPortRecoveryWatcher />
+                                      <StationConnectionFab
+                                        bottom={204}
+                                        hostId={hostInput || null}
+                                        connStatus={connStatus}
+                                        onChangeSeat={() => {
+                                          setJoined(null);
+                                          globalThis.location.assign(
+                                            joinPath(code),
+                                          );
+                                        }}
+                                        onLeave={leaveGame}
+                                      />
+                                      <FullscreenFab bottom={264} />
+                                      <SettingsFab bottom={324} />
+                                      <MissionProfilesFab
+                                        bottom={384}
+                                        dashboard={controller}
+                                      />
+                                      <AlarmsFab
+                                        bottom={444}
+                                        useSnapshot={useStationAlarmSnapshot}
+                                        onAdd={(input) =>
+                                          alarmClient.addAlarm(input)
+                                        }
+                                        onUpdate={(id, patch) =>
+                                          alarmClient.updateAlarm(id, patch)
+                                        }
+                                        onDelete={(id) =>
+                                          alarmClient.deleteAlarm(id)
+                                        }
+                                        ModalComponent={AlarmsModal}
+                                      />
+                                    </FabClusterProvider>
+                                  </TileRegion>
+                                  <BannerStack>
+                                    <StationAlarmBanner
+                                      useSnapshot={useStationAlarmSnapshot}
+                                      onAcknowledge={(id) =>
+                                        alarmClient.acknowledgeAlarm(id)
+                                      }
+                                    />
+                                    <HostDisconnectBanner client={client} />
+                                    <HeaderBadges />
+                                    <SignalLossIndicator />
+                                    <SustainedFailureBanner />
+                                    <HostVersionBanner client={client} />
+                                    <UplinkBanners />
+                                    <SceneChangeBanner />
+                                    <QuickloadBanner />
+                                    <FlightOutcomeBanner />
+                                    <ContactLossBanner />
+                                    <HomeFallbackNotice />
+                                    <SceneSwitchPrompt dashboard={controller} />
+                                    <ProfileMode />
+                                    <ModeShortcuts />
+                                    <ProfileSwitchBanner
                                       dashboard={controller}
                                     />
-                                    <AlarmsFab
-                                      bottom={444}
-                                      useSnapshot={useStationAlarmSnapshot}
-                                      onAdd={(input) =>
-                                        alarmClient.addAlarm(input)
-                                      }
-                                      onUpdate={(id, patch) =>
-                                        alarmClient.updateAlarm(id, patch)
-                                      }
-                                      onDelete={(id) =>
-                                        alarmClient.deleteAlarm(id)
-                                      }
-                                      ModalComponent={AlarmsModal}
-                                    />
-                                  </FabClusterProvider>
-                                </TileRegion>
-                                <BannerStack>
-                                  <StationAlarmBanner
-                                    useSnapshot={useStationAlarmSnapshot}
-                                    onAcknowledge={(id) =>
-                                      alarmClient.acknowledgeAlarm(id)
-                                    }
-                                  />
-                                  <HostDisconnectBanner client={client} />
-                                  <HeaderBadges />
-                                  <SignalLossIndicator />
-                                  <SustainedFailureBanner />
-                                  <HostVersionBanner client={client} />
-                                  <UplinkBanners />
-                                  <SceneChangeBanner />
-                                  <QuickloadBanner />
-                                  <FlightOutcomeBanner />
-                                  <ContactLossBanner />
-                                  <HomeFallbackNotice />
-                                  <SceneSwitchPrompt dashboard={controller} />
-                                  <ProfileSwitchBanner dashboard={controller} />
-                                </BannerStack>
-                              </Layout>
-                            </AlarmsLauncherBridge>
-                          </ProfileOverlayProvider>
-                        </SerialDeviceProvider>
-                      </CoverageMaskCacheProvider>
-                    </PushClientProvider>
-                  </ManeuverTriggerProvider>
-                </SitrepTelemetryProvider>
-              </WarpIntentProvider>
+                                  </BannerStack>
+                                </Layout>
+                              </AlarmsLauncherBridge>
+                            </ProfileOverlayProvider>
+                          </SerialDeviceProvider>
+                        </CoverageMaskCacheProvider>
+                      </PushClientProvider>
+                    </ManeuverTriggerProvider>
+                  </SitrepTelemetryProvider>
+                </WarpIntentProvider>
+              </PlannerLinkProvider>
             </PeerClientProvider>
           </ScopedStationIdentity>
         </MissionProfilesProvider>

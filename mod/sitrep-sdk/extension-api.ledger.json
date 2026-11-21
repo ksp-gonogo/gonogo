@@ -41005,7 +41005,12 @@
     }
   ],
   "pending": {
-    "breaks": [],
+    "breaks": [
+      {
+        "key": "ui-kit . ~PlainIconButtonProps",
+        "note": "IconButton takes a mark: a dot, a count or a ring on the glyph's corner"
+      }
+    ],
     "additions": [
       {
         "key": "sitrep-sdk . ComponentDefinition#expandable?",
@@ -41024,8 +41029,44 @@
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
       },
       {
+        "key": "sitrep-sdk . FlightRecord#tags?",
+        "note": "New optional: what the recorder labelled a listed flight as, such as a simulation"
+      },
+      {
+        "key": "sitrep-sdk . FlightTag",
+        "note": "New: a label a recorded flight carries"
+      },
+      {
+        "key": "sitrep-sdk . FlightTag#id",
+        "note": "New: identifies the tag"
+      },
+      {
+        "key": "sitrep-sdk . FlightTag#label",
+        "note": "New: the tag text the Flights manager prints"
+      },
+      {
+        "key": "sitrep-sdk . FlightTagSource",
+        "note": "New: what decides that a recorded flight carries a tag, read from one Topic"
+      },
+      {
+        "key": "sitrep-sdk . FlightTagSource#applies",
+        "note": "New: tests the Topic payload for whether the tag applies"
+      },
+      {
+        "key": "sitrep-sdk . FlightTagSource#tag",
+        "note": "New: the tag a source gives"
+      },
+      {
+        "key": "sitrep-sdk . FlightTagSource#topic",
+        "note": "New: the Topic the recorder reads"
+      },
+      {
         "key": "sitrep-sdk . MissionMeta#flightId?",
         "note": "New: the flight a stored mission records, so a flight stays one mission across page reloads"
+      },
+      {
+        "key": "sitrep-sdk . MissionMeta#tags?",
+        "note": "New optional: what the recorder labelled a stored flight as, such as a simulation"
       },
       {
         "key": "sitrep-sdk . ModeDefinition",
@@ -41046,6 +41087,10 @@
       {
         "key": "sitrep-sdk . ModeDefinition#order?",
         "note": "A mode's name, when it is on and its timeline, passed to registerMode"
+      },
+      {
+        "key": "sitrep-sdk . ModeDefinition#screenEntry?",
+        "note": "How one screen enters a mode by itself, with a button, a layout or a keyboard shortcut"
       },
       {
         "key": "sitrep-sdk . ModeDefinition#tone?",
@@ -41150,6 +41195,30 @@
       {
         "key": "sitrep-sdk . ModeSample#validAt",
         "note": "One sample a mode's source supplies: a Topic's whole payload and the moment it is true at"
+      },
+      {
+        "key": "sitrep-sdk . ModeScreenEntry",
+        "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
+      },
+      {
+        "key": "sitrep-sdk . ModeScreenEntry#answers",
+        "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
+      },
+      {
+        "key": "sitrep-sdk . ModeScreenEntry#layout?",
+        "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
+      },
+      {
+        "key": "sitrep-sdk . ModeScreenEntry#modelled",
+        "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
+      },
+      {
+        "key": "sitrep-sdk . ModeScreenEntry#scenes",
+        "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
+      },
+      {
+        "key": "sitrep-sdk . ModeScreenEntry#shortcutKey?",
+        "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
       },
       {
         "key": "sitrep-sdk . ModeSectionProps",
@@ -41268,6 +41337,10 @@
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
+        "key": "sitrep-sdk . PlanStepInput#options?",
+        "note": "The names a string input of a Flight Plan step kind is picked from"
+      },
+      {
         "key": "sitrep-sdk . PlanStepInput#unit?",
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
@@ -41372,34 +41445,6 @@
         "note": "The words shown for the gap"
       },
       {
-        "key": "sitrep-sdk . PredictionGravity",
-        "note": "New: the bodies whose pull a predicted coast feels, each a point mass, for an n-body physics mod"
-      },
-      {
-        "key": "sitrep-sdk . PredictionGravity#bodies",
-        "note": "The bodies that pull, each with its gravitational parameter"
-      },
-      {
-        "key": "sitrep-sdk . PredictionGravity#kind",
-        "note": "Always n-body for now"
-      },
-      {
-        "key": "sitrep-sdk . PredictionGravityBody",
-        "note": "New: one body of an n-body gravity: its name, gravitational parameter and, when known, its state"
-      },
-      {
-        "key": "sitrep-sdk . PredictionGravityBody#mu",
-        "note": "The gravitational parameter, in m³/s²"
-      },
-      {
-        "key": "sitrep-sdk . PredictionGravityBody#name",
-        "note": "The body's name, as trackingStation.bodies gives it"
-      },
-      {
-        "key": "sitrep-sdk . PredictionGravityBody#state?",
-        "note": "Where the body is at a game time, from the star; absent places it from its orbit"
-      },
-      {
         "key": "sitrep-sdk . PredictionModel",
         "note": "New: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
       },
@@ -41414,10 +41459,6 @@
       {
         "key": "sitrep-sdk . PredictionModel#gaps?",
         "note": "What the model leaves out, listed beside the prediction's own gaps"
-      },
-      {
-        "key": "sitrep-sdk . PredictionModel#gravity?",
-        "note": "How the craft is pulled once it coasts clear of the air; absent leaves the flight on patched conics"
       },
       {
         "key": "sitrep-sdk . PredictionModel#id",
@@ -42128,6 +42169,10 @@
         "note": "New: removes every registered prediction model, for a test"
       },
       {
+        "key": "sitrep-sdk . getFlightTagSources",
+        "note": "New: every registered tag source"
+      },
+      {
         "key": "sitrep-sdk . getModeSource",
         "note": "Reads the source registered for a mode"
       },
@@ -42148,8 +42193,16 @@
         "note": "Whether a Topic is about the world or the home command and not a craft, from the delay role the contract gives it"
       },
       {
+        "key": "sitrep-sdk . onFlightTagSourcesChange",
+        "note": "New: calls back when a tag source is registered"
+      },
+      {
         "key": "sitrep-sdk . readingSource",
         "note": "New: the mode that supplied a reading, or undefined for a reading of the live game"
+      },
+      {
+        "key": "sitrep-sdk . registerFlightTagSource",
+        "note": "New: an Uplink registers a reason for the recorder to tag the flights it keeps"
       },
       {
         "key": "sitrep-sdk . registerMode",
@@ -42916,6 +42969,10 @@
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanStepInput#options?",
+        "note": "The names a string input of a Flight Plan step kind is picked from"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanStepInput#unit?",
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
@@ -43020,34 +43077,6 @@
         "note": "Reached from getPredictionModels on /registry: the words shown for the gap"
       },
       {
-        "key": "sitrep-sdk ./registry ~PredictionGravity",
-        "note": "Reached from getPredictionModels on /registry: new: the bodies whose pull a predicted coast feels, each a point mass, for an n-body physics mod"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionGravity#bodies",
-        "note": "Reached from getPredictionModels on /registry: the bodies that pull, each with its gravitational parameter"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionGravity#kind",
-        "note": "Reached from getPredictionModels on /registry: always n-body for now"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionGravityBody",
-        "note": "Reached from getPredictionModels on /registry: new: one body of an n-body gravity: its name, gravitational parameter and, when known, its state"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionGravityBody#mu",
-        "note": "Reached from getPredictionModels on /registry: the gravitational parameter, in m³/s²"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionGravityBody#name",
-        "note": "Reached from getPredictionModels on /registry: the body's name, as trackingStation.bodies gives it"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionGravityBody#state?",
-        "note": "Reached from getPredictionModels on /registry: where the body is at a game time, from the star; absent places it from its orbit"
-      },
-      {
         "key": "sitrep-sdk ./registry ~PredictionModel",
         "note": "Reached from getPredictionModels on /registry: new: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
       },
@@ -43062,10 +43091,6 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#gaps?",
         "note": "Reached from getPredictionModels on /registry: what the model leaves out, listed beside the prediction's own gaps"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionModel#gravity?",
-        "note": "Reached from getPredictionModels on /registry: how the craft is pulled once it coasts clear of the air; absent leaves the flight on patched conics"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#id",
@@ -43788,6 +43813,26 @@
         "note": "A body's air pressure by altitude, moved here from the app so the flight model reads pressure through the same code"
       },
       {
+        "key": "sitrep-sdk ./spine ScreenModeEntry",
+        "note": "A mode one screen enters by itself, such as planning in flight"
+      },
+      {
+        "key": "sitrep-sdk ./spine ScreenModeEntry#answers",
+        "note": "A mode one screen enters by itself, such as planning in flight"
+      },
+      {
+        "key": "sitrep-sdk ./spine ScreenModeEntry#mode",
+        "note": "A mode one screen enters by itself, such as planning in flight"
+      },
+      {
+        "key": "sitrep-sdk ./spine ScreenModeEntry#modelled",
+        "note": "A mode one screen enters by itself, such as planning in flight"
+      },
+      {
+        "key": "sitrep-sdk ./spine ScreenModeEntry#name",
+        "note": "A mode one screen enters by itself, such as planning in flight"
+      },
+      {
         "key": "sitrep-sdk ./spine ScreenNameProvider",
         "note": "New: the app's provider for the screen's name"
       },
@@ -43856,6 +43901,18 @@
         "note": "The speed of a circular orbit at a radius, shared by the app's orbit figures and the flight model"
       },
       {
+        "key": "sitrep-sdk ./spine enterScreenMode",
+        "note": "Puts this screen alone into a mode, leaving every other screen as the mod says"
+      },
+      {
+        "key": "sitrep-sdk ./spine exitScreenMode",
+        "note": "Takes this screen out of the mode it entered by itself"
+      },
+      {
+        "key": "sitrep-sdk ./spine getScreenMode",
+        "note": "The mode this screen is in by itself, read outside React"
+      },
+      {
         "key": "sitrep-sdk ./spine heldFrames",
         "note": "New: the newest frame a client holds of every subscribed Topic, for starting a recording from the state the stream is in"
       },
@@ -43892,8 +43949,20 @@
         "note": "Test-only: forgets this screen's place on the mode's timeline"
       },
       {
+        "key": "sitrep-sdk ./spine resetScreenModeForTests",
+        "note": "Test-only reset of the screen's own mode"
+      },
+      {
+        "key": "sitrep-sdk ./spine seekScreenMode",
+        "note": "Moves the screen's own mode's timeline, on this screen only"
+      },
+      {
         "key": "sitrep-sdk ./spine sendModeCommand",
         "note": "Sends a mode command, which is never signal-delayed"
+      },
+      {
+        "key": "sitrep-sdk ./spine setScreenModeRange",
+        "note": "Sets the stretch of time the screen's own mode covers"
       },
       {
         "key": "sitrep-sdk ./spine useEvents",
@@ -43914,6 +43983,10 @@
       {
         "key": "sitrep-sdk ./spine useModeTimeline",
         "note": "The dashboard mode's timeline with this screen's own position and controls"
+      },
+      {
+        "key": "sitrep-sdk ./spine useScreenMode",
+        "note": "The mode this screen is in by itself, or undefined"
       },
       {
         "key": "sitrep-sdk ./spine useScreenName",
@@ -44060,6 +44133,10 @@
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepInput#options?",
+        "note": "The names a string input of a Flight Plan step kind is picked from"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepInput#unit?",
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
@@ -44144,6 +44221,10 @@
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanStepInput#options?",
+        "note": "The names a string input of a Flight Plan step kind is picked from"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanStepInput#unit?",
         "note": "One input a Flight Plan step kind takes, kept in SI and shown in its unit"
       },
@@ -44216,6 +44297,10 @@
         "note": "New: the ids of the widgets the client registered, written into the manifest"
       },
       {
+        "key": "sitrep-sdk ./uplink-manifest UplinkDeclaration#description?",
+        "note": "Optional one-sentence description an Uplink with no client package gives in uplink.json, which opens its generated README"
+      },
+      {
         "key": "sitrep-sdk ./uplink-manifest UplinkManifest#widgets?",
         "note": "New: gonogo-uplink.json lists the ids of the widgets the client registers"
       },
@@ -44228,12 +44313,100 @@
         "note": "New: a rubbish bin icon, for a control that deletes an item"
       },
       {
+        "key": "ui-kit . FilterGroup",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroup#id",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroup#items",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroup#label",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroupItem",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroupItem#id",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroupItem#label",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroupItem#onSelect",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . FilterGroupItem#searchText?",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterList",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps#emptyLabel?",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps#groups",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps#label",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps#maxHeight?",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps#placeholder?",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps#segment?",
+        "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . IconButtonMark",
+        "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
+      },
+      {
+        "key": "ui-kit . IconButtonMark#count?",
+        "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
+      },
+      {
+        "key": "ui-kit . IconButtonMark#kind",
+        "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
+      },
+      {
+        "key": "ui-kit . IconButtonMark#label",
+        "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
+      },
+      {
         "key": "ui-kit . ModalOpenOptions#expanded?",
         "note": "New: a dialog that fills the window, for content that needs room"
       },
       {
         "key": "ui-kit . ModalOpenOptions#headerActions?",
         "note": "New: controls drawn in the dialog header's button row, beside Close"
+      },
+      {
+        "key": "ui-kit . PlanIcon",
+        "note": "An icon for the control that opens a craft's plan"
       },
       {
         "key": "ui-kit . RANGE_MARK",

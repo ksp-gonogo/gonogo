@@ -7,6 +7,10 @@ import {
   setPredictionClient,
 } from "@ksp-gonogo/core";
 import { getModeSource } from "@ksp-gonogo/sitrep-sdk";
+import {
+  enterScreenMode,
+  resetScreenModeForTests,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
@@ -155,6 +159,7 @@ describe("LandingStatus in planning mode", () => {
   });
 
   afterEach(() => {
+    act(() => resetScreenModeForTests());
     stop?.();
     stop = undefined;
     restoreResizeObserver();
@@ -172,12 +177,18 @@ describe("LandingStatus in planning mode", () => {
     );
     await act(async () => {
       stream.emit("spaceCenter.scene", { scene: "Editor" });
+      enterScreenMode({
+        mode: "planning",
+        name: "Planning",
+        answers: "craft",
+        modelled: true,
+      });
     });
   };
 
   it("names no run to land when nothing is predicted, and draws no part of a live descent", async () => {
     await mount();
-    expect(screen.getByText("No predicted run")).toBeTruthy();
+    expect(screen.getByText("No simulated run")).toBeTruthy();
     for (const absent of [
       /touchdown view/i,
       /touchdown site/i,
@@ -214,13 +225,13 @@ describe("LandingStatus in planning mode", () => {
       "Longitude",
       "Time",
       "Speed",
-      "Runs down",
+      "Comes down",
       "Speed spread",
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     expect(screen.getByText("Parachutes")).toBeTruthy();
-    expect(screen.getByText("Descent profile")).toBeTruthy();
+    expect(screen.queryByText("Descent profile")).toBeNull();
     expect(screen.queryByText(/touchdown site/i)).toBeNull();
     expect(screen.queryByText(/slope|terrain|biome/i)).toBeNull();
     await act(async () => {

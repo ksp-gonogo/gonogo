@@ -187,6 +187,20 @@ export class PeerBroadcastingDataSource extends DataSourceWrapper {
     return real.getFlight?.(id) ?? Promise.resolve(null);
   }
 
+  saveFlightPrediction(id: string, prediction: unknown): Promise<void> {
+    const real = this.real as {
+      saveFlightPrediction?: (id: string, prediction: unknown) => Promise<void>;
+    };
+    return real.saveFlightPrediction?.(id, prediction) ?? Promise.resolve();
+  }
+
+  getFlightPrediction(id: string): Promise<unknown> {
+    const real = this.real as {
+      getFlightPrediction?: (id: string) => Promise<unknown>;
+    };
+    return real.getFlightPrediction?.(id) ?? Promise.resolve(null);
+  }
+
   exportFlight(id: string): Promise<unknown> {
     const real = this.real as {
       exportFlight?: (id: string) => Promise<unknown>;

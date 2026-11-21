@@ -483,6 +483,13 @@ export {
   unregisterCoverageSource,
 } from "./coverage-source";
 export {
+  type FlightTag,
+  type FlightTagSource,
+  getFlightTagSources,
+  onFlightTagSourcesChange,
+  registerFlightTagSource,
+} from "./flight-tags";
+export {
   clearMapPoiProviders,
   getMapPoiProviders,
   onMapPoiProvidersChange,
@@ -497,6 +504,7 @@ export {
   type ModeRegistry,
   type ModeRun,
   type ModeSample,
+  type ModeScreenEntry,
   type ModeSectionProps,
   type ModeSource,
   type ModeSourceContext,
@@ -530,8 +538,6 @@ export {
   type PredictionEffect,
   type PredictionEngineRule,
   type PredictionGap,
-  type PredictionGravity,
-  type PredictionGravityBody,
   type PredictionModel,
   type PredictionModelDefinition,
   type PredictionModelTopics,

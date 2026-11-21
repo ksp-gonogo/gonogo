@@ -9,6 +9,7 @@ import {
   getAugmentsForSlot,
   LiveRegion,
   onAugmentsChange,
+  Tabs,
   TONE_MARK,
   useAugmentAvailable,
 } from "@ksp-gonogo/ui-kit";
@@ -106,6 +107,7 @@ export function ModePane({
   subject,
   timelineTrailing,
   notice,
+  lead,
 }: {
   mode: ModeDefinition;
   title: string;
@@ -115,6 +117,12 @@ export function ModePane({
   timelineTrailing?: ReactNode;
   /** A word on the mode's state that is not a section's, such as that it is waiting for the craft. Drawn under the Timeline's track, which keeps its whole width. */
   notice?: string;
+  /**
+   * The section that leads the pane, by its id: drawn first with the room the
+   * pane has, and every other section in one tab group below it. Absent lists
+   * the sections one under another.
+   */
+  lead?: string;
 }) {
   // The one place the mode's colour is turned into a colour: every piece of the pane, the Timeline and the arrow read it from here.
   const rule = useMemo(
@@ -231,9 +239,16 @@ export function ModePane({
     );
   }
 
-  const body = sections.map((s) => (
-    <PaneSection key={s.id} augment={s} report={report} />
-  ));
+  const leading = lead ? sections.find((s) => s.id === lead) : undefined;
+  const body = leading ? (
+    <LedSections
+      leading={leading}
+      rest={sections.filter((s) => s !== leading)}
+      report={report}
+    />
+  ) : (
+    sections.map((s) => <PaneSection key={s.id} augment={s} report={report} />)
+  );
   const header = (
     <ModePane__Title>
       <ModePane__Name>{title}</ModePane__Name>
@@ -315,12 +330,80 @@ export function ModePane({
   );
 }
 
+/** Reports whether one section has anything to show now, so its tab can be offered or not. */
+function SectionAvailability({
+  augment,
+  onAvailable,
+}: {
+  augment: AnyAugment;
+  onAvailable: (id: string, available: boolean) => void;
+}) {
+  const available = useAugmentAvailable(augment);
+  useEffect(
+    () => onAvailable(augment.id, available),
+    [augment.id, available, onAvailable],
+  );
+  return null;
+}
+
+/**
+ * The leading section first, and every other section in one tab group straight
+ * under it, a tab each, in the order they registered. The lead takes the room
+ * its content needs and scrolls past what the group leaves; the group keeps at
+ * most 40% of the pane.
+ */
+function LedSections({
+  leading,
+  rest,
+  report,
+}: {
+  leading: AnyAugment;
+  rest: readonly AnyAugment[];
+  report: (id: string, status: SectionStatus | undefined) => void;
+}) {
+  const [available, setAvailable] = useState<Readonly<Record<string, boolean>>>(
+    {},
+  );
+  const onAvailable = useCallback((id: string, on: boolean) => {
+    setAvailable((prev) => (prev[id] === on ? prev : { ...prev, [id]: on }));
+  }, []);
+  const shown = rest.filter((s) => available[s.id] !== false);
+  return (
+    <ModePane__Led data-grouped={shown.length > 0}>
+      {rest.map((s) => (
+        <SectionAvailability key={s.id} augment={s} onAvailable={onAvailable} />
+      ))}
+      <ModePane__Lead>
+        <PaneSection augment={leading} report={report} lead />
+      </ModePane__Lead>
+      {shown.length > 0 ? (
+        <ModePane__Group>
+          <Tabs
+            aria-label="More sections"
+            tabs={shown.map((s) => ({
+              id: s.id,
+              label: s.label ?? s.id,
+              content: <PaneSection augment={s} report={report} tabbed />,
+            }))}
+          />
+        </ModePane__Group>
+      ) : null}
+    </ModePane__Led>
+  );
+}
+
 function PaneSection({
   augment,
   report,
+  lead = false,
+  tabbed = false,
 }: {
   augment: AnyAugment;
   report: (id: string, status: SectionStatus | undefined) => void;
+  /** The section that leads the pane, whose heading leads it too. */
+  lead?: boolean;
+  /** A section shown in a tab, whose tab already names it. */
+  tabbed?: boolean;
 }) {
   const available = useAugmentAvailable(augment);
   const [status, setStatus] = useState<SectionStatus | undefined>(undefined);
@@ -342,9 +425,9 @@ function PaneSection({
   if (!available) return null;
   const Body = augment.component;
   return (
-    <ModePane__Section aria-label={augment.label}>
-      <ModePane__SectionHeading>
-        <span>{augment.label}</span>
+    <ModePane__Section aria-label={augment.label} data-tabbed={tabbed}>
+      <ModePane__SectionHeading data-lead={lead}>
+        {tabbed ? <span /> : <span>{augment.label}</span>}
         {status ? (
           <ModePane__Status>
             {status.detail ? <span>{status.detail}</span> : null}
@@ -721,6 +804,31 @@ const ModePane__Body = styled.div`
   overflow: auto;
 `;
 
+const ModePane__Led = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+`;
+
+/* The lead takes the room its content needs, scrolling past its share; the group sits straight under it and keeps at most 40% of the pane. */
+const ModePane__Lead = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+`;
+
+const ModePane__Group = styled.div`
+  flex: 0 0 auto;
+  max-height: 40%;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--gap-related-compact);
+`;
+
 const ModePane__Section = styled.section`
   display: flex;
   flex-direction: column;
@@ -740,6 +848,11 @@ const ModePane__SectionHeading = styled.h2`
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-text-dim);
+  &[data-lead="true"] > span:first-child {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
 `;
 
 const ModePane__Status = styled.span`

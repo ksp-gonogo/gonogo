@@ -6,6 +6,7 @@ import {
   useModeState,
   useModeSync,
   useModeTimeline,
+  useScreenMode,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { IconButton, Switch, Tooltip } from "@ksp-gonogo/ui-kit";
 import {
@@ -16,6 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ModePane } from "./ModePane";
+import { PlanFromControl } from "./PlanFromControl";
 
 /* Each mode's own hook answers whether it is on, so each runs in a component of its own. */
 function ModeWatch({
@@ -31,6 +33,11 @@ function ModeWatch({
 }
 
 const ALWAYS = () => true;
+
+/** The section that leads each mode's pane, by mode: the Flight Plan in planning. */
+const LEAD_SECTIONS: Readonly<Record<string, string>> = {
+  planning: "flight-plan.pane.planning",
+};
 
 /** What a mode's pane says while its source has supplied nothing: the craft it reads is out of contact, or has not been heard yet. */
 const WAITING = "Waiting for the craft";
@@ -77,6 +84,7 @@ export function ActiveModePane({
     setActive((prev) => (prev[id] === on ? prev : { ...prev, [id]: on }));
   }, []);
   const state = useModeState();
+  const own = useScreenMode() === state && state !== undefined;
   const layer = useSyncExternalStore(onModeLayerChange, getModeLayer);
   const declaredId = state && state.mode !== "live" ? state.mode : undefined;
   const declaredName = state?.name;
@@ -133,15 +141,16 @@ export function ActiveModePane({
           title={(declared && statedTitle) || titleFor(mode)}
           subject={declared ? declared.name.toLowerCase() : undefined}
           notice={waiting ? WAITING : undefined}
+          lead={LEAD_SECTIONS[mode.id]}
           timelineTrailing={
             declared ? (
               <>
-                {/* A recording's playback carries its own exit; an entered mode with a timeline only moved by hand needs this one. */}
-                {state?.timeline &&
-                !(state.entered && state.timeline.rates.length === 0) ? null : (
+                {/* A recording's playback carries its own exit; a mode this screen is in by itself has none on its Timeline. */}
+                {state?.timeline && !own ? null : (
                   <ExitButton mode={declared.id} name={declared.name} />
                 )}
-                {ownPlace ? <SyncSwitch /> : null}
+                {own && declared.id === "planning" ? <PlanFromControl /> : null}
+                {ownPlace && !own ? <SyncSwitch /> : null}
               </>
             ) : undefined
           }

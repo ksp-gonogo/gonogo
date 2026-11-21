@@ -1,11 +1,13 @@
 import { stockAero } from "./aero/stock";
-import { SolarSystem } from "./conic";
+import { coast as coastOn, SolarSystem } from "./conic";
+import { add, length, sub, type Vec3, ZERO } from "./math";
 import { planPilot } from "./pilot/planPilot";
 import { simulate } from "./simulate";
+import { stateOnCoast } from "./suppliedCoast";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { planTransfer } from "./transfer";
-import type { PlanStep, PredictionInput } from "./types";
+import type { PlanStep, PredictionInput, SuppliedCoast } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
 const UT = 77_560;
@@ -129,5 +131,301 @@ describe("a run from a craft already flying", () => {
     expect(run.steps.find((s) => s.stepId === "up")?.covered).toBe(false);
     expect(run.steps.find((s) => s.stepId === "mun")?.covered).toBe(true);
     expect(run.events.map((e) => e.text)).toContain("Enter Mun SOI");
+  });
+
+  it("waits a time before the Flight Plan's transfer, and flies it from there", async () => {
+    const run = await fly(
+      inOrbit([
+        { id: "hold", kind: "wait-time", inputs: { duration: 3_000 } },
+        {
+          id: "mun",
+          kind: "transfer",
+          inputs: { to: "Mun", arrivalPeriapsis: 20_000 },
+        },
+      ]),
+    );
+    expect(run.steps.find((s) => s.stepId === "hold")?.reachedAt).toBeCloseTo(
+      3_000,
+      0,
+    );
+    const burn = run.events.find((e) => e.text.startsWith("Transfer burn"));
+    expect(burn?.t).toBeGreaterThan(3_000);
+  });
+
+  it("waits until a game time, counted from the moment the run starts", async () => {
+    const run = await fly(
+      inOrbit([{ id: "hold", kind: "wait-ut", inputs: { ut: UT + 1_234 } }]),
+    );
+    expect(run.steps.find((s) => s.stepId === "hold")?.reachedAt).toBeCloseTo(
+      1_234,
+      0,
+    );
+  });
+
+  it("waits until the phase angle to the Mun the plan names", async () => {
+    const input = inOrbit([
+      { id: "phase", kind: "wait-phase", inputs: { to: "Mun", angle: 110 } },
+    ]);
+    const run = await fly(input);
+    const at = run.steps.find((s) => s.stepId === "phase")?.reachedAt;
+    expect(at).toBeDefined();
+    if (at === undefined) return;
+    const system = SolarSystem.of(input) as SolarSystem;
+    const mun = system.stateAbout("Mun", at);
+    const point = run.track.reduce((best, p) =>
+      Math.abs(p.t - at) < Math.abs(best.t - at) ? p : best,
+    );
+    /* The craft's place from its track, on the run's axes: the meridian has turned with Kerbin since the start. */
+    const turn =
+      (point.longitude * Math.PI) / 180 +
+      (2 * Math.PI * point.t) / (input.body.rotationPeriod as number);
+    const craft = [Math.cos(turn), Math.sin(turn), 0];
+    const angle =
+      (Math.atan2(
+        craft[0] * (mun?.pos[1] ?? 0) - craft[1] * (mun?.pos[0] ?? 0),
+        craft[0] * (mun?.pos[0] ?? 0) + craft[1] * (mun?.pos[1] ?? 0),
+      ) *
+        180) /
+      Math.PI;
+    expect(Math.abs(angle - 110)).toBeLessThan(1.5);
+  });
+
+  it("waits until the ascending node of an inclined orbit, where the craft crosses the equator going north", async () => {
+    const tilt = (30 * Math.PI) / 180;
+    const base = inOrbit([
+      {
+        id: "node",
+        kind: "wait-orbit",
+        inputs: { at: "ascending node" },
+      },
+    ]);
+    const speed = Math.sqrt(KERBIN_MU / ORBIT_RADIUS);
+    /* Started over the equator going south, so the ascending node is half an orbit on. */
+    const input: PredictionInput = {
+      ...base,
+      start: {
+        position: [ORBIT_RADIUS, 0, 0],
+        velocity: [0, speed * Math.cos(tilt), -speed * Math.sin(tilt)],
+        stage: 1,
+      },
+    };
+    const run = await fly(input);
+    const at = run.steps.find((s) => s.stepId === "node")?.reachedAt ?? 0;
+    const period = 2 * Math.PI * Math.sqrt(ORBIT_RADIUS ** 3 / KERBIN_MU);
+    expect(at).toBeCloseTo(period / 2, -1);
+  });
+});
+
+describe("a run's coasts and the paths a provider supplies for them", () => {
+  /* The conic from `from` under `mu`, sampled every `step` seconds for `span`, as a provider's points. */
+  const sampled = (
+    from: { pos: Vec3; vel: Vec3 },
+    t0: number,
+    mu: number,
+    span: number,
+    step: number,
+  ): SuppliedCoast["states"] =>
+    Array.from({ length: Math.floor(span / step) + 1 }, (_, k) => {
+      const s = coastOn(from, mu, k * step);
+      return { t: t0 + k * step, pos: s.pos, vel: s.vel };
+    });
+
+  it("reads between a provider's points to within half a metre of the path they sample", () => {
+    const from = {
+      pos: [ORBIT_RADIUS, 0, 0] as Vec3,
+      vel: [0, Math.sqrt(KERBIN_MU / ORBIT_RADIUS), 0] as Vec3,
+    };
+    const coast = {
+      t: 0,
+      body: "Kerbin",
+      states: sampled(from, 0, KERBIN_MU, 3_600, 30),
+    };
+    for (const t of [15, 1_000.5, 2_345.25, 3_585]) {
+      const read = stateOnCoast(coast, t);
+      const truth = coastOn(from, KERBIN_MU, t);
+      expect(read).toBeDefined();
+      expect(length(sub(read?.pos ?? ZERO, truth.pos))).toBeLessThan(0.5);
+    }
+    expect(stateOnCoast(coast, 3_601)).toBeUndefined();
+  });
+
+  it("records where each coast began and when it ended", async () => {
+    const run = await fly(inOrbit([]));
+    expect(run.coasts?.length).toBe(1);
+    const [first] = run.coasts ?? [];
+    expect(first.t).toBe(0);
+    expect(first.body).toBe("Kerbin");
+    expect(first.pos).toEqual([ORBIT_RADIUS, 0, 0]);
+    expect(first.until).toBeCloseTo(run.outcome.t, 6);
+  });
+
+  it("rides a supplied path from the coast's start in place of the conic", async () => {
+    const plain = await fly(inOrbit([]));
+    const [seed] = plain.coasts ?? [];
+    /* A path under a pull 1 % stronger than the conic's, as an integrator that feels more than the one body would give. */
+    const states = sampled(seed, seed.t, KERBIN_MU * 1.01, seed.until + 60, 10);
+    const ridden = await fly({
+      ...inOrbit([]),
+      coasts: [{ t: seed.t, body: "Kerbin", states }],
+    });
+    const end = ridden.track.at(-1);
+    const on = stateOnCoast({ t: seed.t, body: "Kerbin", states }, end?.t ?? 0);
+    expect(end).toBeDefined();
+    expect(on).toBeDefined();
+    expect(end?.altitude ?? 0).toBeCloseTo(
+      length(on?.pos ?? ZERO) - 600_000,
+      0,
+    );
+    expect(end?.altitude).not.toBeCloseTo(
+      plain.track.at(-1)?.altitude ?? 0,
+      -2,
+    );
+  });
+
+  it("flies the conic where no supplied path starts at the coast's time and place", async () => {
+    const plain = await fly(inOrbit([]));
+    const [seed] = plain.coasts ?? [];
+    const states = sampled(seed, seed.t + 5, KERBIN_MU * 1.01, 600, 10);
+    const ridden = await fly({
+      ...inOrbit([]),
+      coasts: [{ t: seed.t + 5, body: "Kerbin", states }],
+    });
+    expect(ridden.track.at(-1)).toEqual(plain.track.at(-1));
+  });
+
+  it("burns a node at its own time while the plan waits, and a wait for that node ends once its burn is done", async () => {
+    const input = inOrbit([]);
+    const system = SolarSystem.of(input) as SolarSystem;
+    const start = input.start as NonNullable<PredictionInput["start"]>;
+    const plan = planTransfer(
+      system,
+      "Kerbin",
+      { pos: start.position, vel: start.velocity },
+      0,
+      "Mun",
+      20_000,
+      600,
+    );
+    if (!plan) throw new Error("no transfer");
+    const run = await fly(
+      inOrbit([
+        {
+          id: "node-1",
+          kind: "burn",
+          inputs: { at: plan.at, prograde: plan.dv, normal: 0, radial: 0 },
+        },
+        { id: "long", kind: "wait-time", inputs: { duration: plan.at + 600 } },
+        { id: "after", kind: "wait-node", inputs: { node: 1 } },
+      ]),
+    );
+    const burned = run.steps.find((s) => s.stepId === "node-1")?.reachedAt;
+    const waited = run.steps.find((s) => s.stepId === "long")?.reachedAt;
+    const after = run.steps.find((s) => s.stepId === "after")?.reachedAt;
+    /* The node burned inside the long wait, at its own time, not after it. */
+    expect(burned).toBeDefined();
+    expect(burned).toBeLessThan(waited ?? 0);
+    expect(Math.abs((burned ?? 0) - plan.at)).toBeLessThan(120);
+    expect(after).toBeGreaterThanOrEqual(waited ?? 0);
+  });
+
+  it("ends the plan with a note when it waits for a node the craft does not have", async () => {
+    const run = await fly(
+      inOrbit([{ id: "w", kind: "wait-node", inputs: { node: 2 } }]),
+    );
+    expect(run.events.map((e) => e.text)).toContain("No manoeuvre node 2");
+  });
+});
+
+describe("a supplied coast into another body's sphere", () => {
+  /* A Mun transfer from the 100 km orbit, as its node would be flown. */
+  const toMun = () => {
+    const input = inOrbit([]);
+    const system = SolarSystem.of(input) as SolarSystem;
+    const start = input.start as NonNullable<PredictionInput["start"]>;
+    const plan = planTransfer(
+      system,
+      "Kerbin",
+      { pos: start.position, vel: start.velocity },
+      0,
+      "Mun",
+      20_000,
+      600,
+    );
+    if (!plan) throw new Error("no transfer");
+    return {
+      system,
+      input: inOrbit([
+        {
+          id: "node-1",
+          kind: "burn",
+          inputs: { at: plan.at, prograde: plan.dv, normal: 0, radial: 0 },
+        },
+      ]),
+    };
+  };
+
+  it("passes into the Mun's sphere and comes closest where the path about the Mun says", async () => {
+    const { system, input } = toMun();
+    const conic = await fly(input);
+    const seed = conic.coasts?.find((c) => c.entered === "Mun");
+    expect(seed).toBeDefined();
+    if (!seed) return;
+    /* The patched conic as the provider's path, about Kerbin and about the Mun, every 20 s past the Mun's periapsis. */
+    const munMu = system.body("Mun")?.mu ?? 0;
+    const entered =
+      conic.events.find((e) => e.text === "Enter Mun SOI")?.t ?? seed.until;
+    const atEntry = coastOn(seed, KERBIN_MU, entered - seed.t);
+    const munAtEntry = system.relativeToLaunch("Mun", entered);
+    const inMun = {
+      pos: sub(atEntry.pos, munAtEntry.pos),
+      vel: sub(atEntry.vel, munAtEntry.vel),
+    };
+    const span = (conic.arrival?.t ?? seed.until) - seed.t + 600;
+    const times = Array.from(
+      { length: Math.ceil(span / 20) + 1 },
+      (_, k) => seed.t + k * 20,
+    );
+    const about = times.map((t) => {
+      const mun = system.relativeToLaunch("Mun", t);
+      const s =
+        t < entered
+          ? (() => {
+              const k = coastOn(seed, KERBIN_MU, t - seed.t);
+              return { pos: sub(k.pos, mun.pos), vel: sub(k.vel, mun.vel) };
+            })()
+          : coastOn(inMun, munMu, t - entered);
+      return { t, ...s };
+    });
+    const states = about.map((s) => {
+      const mun = system.relativeToLaunch("Mun", s.t);
+      return {
+        t: s.t,
+        pos: add(s.pos, mun.pos),
+        vel: add(s.vel, mun.vel),
+      };
+    });
+    const ridden = await fly({
+      ...input,
+      coasts: [
+        {
+          t: seed.t,
+          body: "Kerbin",
+          states,
+          about: { body: "Mun", states: about },
+        },
+      ],
+    });
+    const entry = (run: typeof conic) =>
+      run.events.find((e) => e.text === "Enter Mun SOI")?.t ?? 0;
+    expect(Math.abs(entry(ridden) - entry(conic))).toBeLessThan(2);
+    expect(ridden.arrival?.body).toBe("Mun");
+    expect(
+      Math.abs(
+        (ridden.arrival?.periapsis ?? 0) - (conic.arrival?.periapsis ?? 0),
+      ),
+    ).toBeLessThan(500);
+    expect(
+      Math.abs((ridden.arrival?.t ?? 0) - (conic.arrival?.t ?? 0)),
+    ).toBeLessThan(5);
   });
 });

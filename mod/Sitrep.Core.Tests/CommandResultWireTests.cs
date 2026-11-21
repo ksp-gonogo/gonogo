@@ -70,6 +70,19 @@ namespace Sitrep.Core.Tests
         }
 
         [Fact]
+        public void TerrainHeightsCarriesOneHeightForEachPlace()
+        {
+            var result = WriteAndDecodeResult(CommandResult<TerrainHeights>.Ok(new TerrainHeights
+            {
+                Heights = new() { 1868.9, 0 },
+            }));
+
+            var heights = result.GetProperty("payload").GetProperty("heights");
+            Assert.Equal(2, heights.GetArrayLength());
+            Assert.Equal(1868.9, heights[0].GetDouble());
+        }
+
+        [Fact]
         public void SuccessfulCommandResultOfStringSerializesOverTheWire()
         {
             var result = WriteAndDecodeResult(CommandResult<string>.Ok("node-1"));

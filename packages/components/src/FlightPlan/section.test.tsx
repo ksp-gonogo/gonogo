@@ -135,6 +135,37 @@ describe("FlightPlanSection in the editor", () => {
     await act(async () => {});
   });
 
+  it("narrows Add step's open list to the kinds the filter names", async () => {
+    savePlan(plan);
+    applyPlan("editor", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <ModalProvider>
+          <FlightPlanSection />
+        </ModalProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture, 5_030);
+    });
+    expect(
+      await screen.findByRole("button", { name: "+ Wait for" }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Add step" }), {
+      target: { value: "phase" },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "+ Wait for" })).toBeNull(),
+    );
+    expect(
+      screen.getByRole("button", { name: "+ Wait until a phase angle" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "+ Land" })).toBeNull();
+    await act(async () => {});
+  });
+
   it("adds an intent inside a step", async () => {
     savePlan(plan);
     applyPlan("editor", plan.id);

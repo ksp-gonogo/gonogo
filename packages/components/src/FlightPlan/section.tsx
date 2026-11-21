@@ -2,6 +2,8 @@ import {
   registerAugment,
   setPlanningSteps,
   useGameContext,
+  usePlanningActive,
+  usePlanningControlLoss,
   usePlanningGaps,
   usePlanningModelGaps,
   useTelemetry,
@@ -32,7 +34,9 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useState } from "react";
 import {
-  planBadge,
+  controlLossLabel,
+  needsAnyDv,
+  planVerdict,
   signed,
   stepBadge,
   stepName,
@@ -109,10 +113,11 @@ export function useAppliedPlan(): {
   const score = usePlanScore(plan, true);
   const { planning } = score;
   const steps = plan?.steps;
-  // The plan applied in the editor is the one the craft's flight is predicted through.
+  /* The plan applied to the craft is the one its flight is predicted through, in the editor and in planning mode in flight. */
+  const predicting = usePlanningActive();
   useEffect(() => {
-    if (planning) setPlanningSteps(steps);
-  }, [planning, steps]);
+    if (planning || predicting) setPlanningSteps(steps);
+  }, [planning, predicting, steps]);
   return {
     plan,
     scored: planning ? score.forecast : score.scored,
@@ -126,13 +131,14 @@ function useReportStatus(
   scored: ScoredPlan | undefined,
   report: ModeSectionProps["reportStatus"] | undefined,
   planning: boolean,
+  loss: { runs: number; of: number } | undefined,
 ): void {
-  const badge = scored ? planBadge(scored.state) : undefined;
+  const badge = scored ? planVerdict(scored.state, loss) : undefined;
   const label = badge?.label;
   const tone: Tone | undefined = badge?.tone;
   // Before a flight the margin is the craft's on the pad, which a tile moved through a predicted flight will not repeat.
   const detail =
-    scored?.margin === undefined
+    scored?.margin === undefined || (planning && !needsAnyDv(scored.steps))
       ? undefined
       : `margin ${signed(scored.margin)}${planning ? " on the pad" : ""}`;
   useEffect(() => {
@@ -178,7 +184,8 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
   const applyUt = useApplyUt();
   const modded = usePlanningGaps().includes("aerodynamics-differ");
   const modelGaps = usePlanningModelGaps();
-  useReportStatus(scored, reportStatus, planning);
+  const loss = usePlanningControlLoss();
+  useReportStatus(scored, reportStatus, planning, planning ? loss : undefined);
   const { open, close } = useModal();
   const openApply = () => {
     const id = open(<ApplySheet craft={craft} onDone={() => close(id)} />, {
@@ -272,6 +279,11 @@ function FlightPlanSection({ reportStatus }: Partial<ModeSectionProps> = {}) {
             </Text>
           ))}
         </Stack>
+      ) : undefined}
+      {planning && loss ? (
+        <Text size="sm" tone="caution">
+          {controlLossLabel(loss)}
+        </Text>
       ) : undefined}
     </Stack>
   );

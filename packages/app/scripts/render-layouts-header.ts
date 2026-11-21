@@ -30,9 +30,79 @@ interface Scene {
   edits: number;
   undone: boolean;
   pxW: number;
+  /** The Plan button in the header's actions, in one of its states. */
+  plan?: "planning" | "another" | "applied";
+  /** Hovers the Plan button so its tip shows, on a browser that reports this keyboard system. */
+  tipOn?: "macos" | "windows-linux";
 }
 
 const SCENES: Scene[] = [
+  {
+    name: "desktop-plan-tip-macos",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 1440,
+    plan: "planning",
+    tipOn: "macos",
+  },
+  {
+    name: "desktop-plan-tip-windows-linux",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 1440,
+    plan: "planning",
+    tipOn: "windows-linux",
+  },
+  {
+    name: "desktop-plan-planning",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 1440,
+    plan: "planning",
+  },
+  {
+    name: "desktop-plan-another",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 1440,
+    plan: "another",
+  },
+  {
+    name: "desktop-plan-applied",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 1440,
+    plan: "applied",
+  },
+  {
+    name: "narrow-plan-planning",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 360,
+    plan: "planning",
+  },
+  {
+    name: "narrow-plan-another",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 360,
+    plan: "another",
+  },
+  {
+    name: "narrow-plan-applied",
+    layoutName: "Ascent layout",
+    edits: 0,
+    undone: false,
+    pxW: 360,
+    plan: "applied",
+  },
   {
     name: "desktop-nothing-to-undo",
     layoutName: "Ascent layout",
@@ -78,6 +148,9 @@ const SCENES: Scene[] = [
 ];
 
 const PX_H = 120;
+
+/* Room under the header for the Plan button's tip. */
+const TIP_H = 200;
 
 function themeCss(css: string): string {
   if (!/:root\s*\{/.test(css)) {
@@ -149,9 +222,17 @@ async function main(): Promise<void> {
   try {
     for (const scene of SCENES) {
       const context = await browser.newContext({
-        viewport: { width: scene.pxW, height: PX_H },
+        viewport: { width: scene.pxW, height: scene.tipOn ? TIP_H : PX_H },
         deviceScaleFactor: 2,
       });
+      if (scene.tipOn) {
+        const platform = scene.tipOn === "macos" ? "MacIntel" : "Linux x86_64";
+        /* A string, since tsx wraps a passed function in a helper the page does not have. */
+        await context.addInitScript(
+          `Object.defineProperty(navigator, "platform", { get: () => ${JSON.stringify(platform)} });` +
+            `Object.defineProperty(navigator, "userAgentData", { get: () => undefined });`,
+        );
+      }
       const page = await context.newPage();
       page.on("pageerror", (err) => {
         failures++;
@@ -182,7 +263,7 @@ async function main(): Promise<void> {
       const text = await page.evaluate(
         () => document.getElementById("root")?.textContent ?? "",
       );
-      for (const field of ["UT", "CC", "Kerbal X", "Delay"]) {
+      for (const field of ["UT", "Command centre", "Kerbal X", "Delay"]) {
         if (!text.includes(field) && scene.pxW >= 1000) {
           throw new Error(`${scene.name}: header never showed ${field}`);
         }
@@ -215,6 +296,28 @@ async function main(): Promise<void> {
         throw new Error(`${scene.name}: layout actions are not at the right`);
       }
       const out = join(OUT_DIR, `${scene.name}.png`);
+      if (scene.tipOn) {
+        const plan = page.getByRole("button", { name: "Plan" });
+        await plan.hover();
+        await page
+          .getByText(/^Plan \(/)
+          .first()
+          .waitFor({ timeout: 5_000 });
+        const box = await plan.boundingBox();
+        if (!box) throw new Error(`${scene.name}: no Plan button`);
+        await page.screenshot({
+          path: out,
+          clip: {
+            x: Math.max(0, box.x - 260),
+            y: 0,
+            width: 520,
+            height: TIP_H,
+          },
+        });
+        console.log(`  ✓ ${scene.name} → ${out}`);
+        await context.close();
+        continue;
+      }
       const root = await page.$("#root");
       if (!root) throw new Error("#root missing after render");
       await root.screenshot({ path: out });

@@ -187,3 +187,33 @@ describe("ModePane", () => {
     ).toBeGreaterThan(0);
   });
 });
+
+describe("a pane led by one section", () => {
+  it("draws the lead first under its own heading, and every other section in one tab group below it", async () => {
+    mockWidth(false);
+    render(
+      <ModalProvider>
+        <ModePane
+          mode={DESIGN}
+          title="Mun Hopper rev 15"
+          lead="test-plan.planning"
+        />
+      </ModalProvider>,
+    );
+    const lead = screen.getByRole("region", { name: "Test Plan" });
+    expect(lead.textContent).toContain("Steps here");
+    const tabs = screen.getByRole("tablist", { name: "More sections" });
+    const named = [...tabs.querySelectorAll('[role="tab"]')].map(
+      (t) => t.textContent,
+    );
+    expect(named).toContain("Test Boot");
+    expect(named).not.toContain("Test Plan");
+    fireEvent.click(screen.getByRole("tab", { name: "Test Boot" }));
+    expect(screen.getByText("boot/ascent.ks")).toBeTruthy();
+    /* The lead comes before the group in the pane's order. */
+    expect(
+      lead.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await act(async () => {});
+  });
+});

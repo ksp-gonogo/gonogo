@@ -57,6 +57,10 @@ const SEND_WITHOUT_INPUT: Record<string, Entry> = {
     reads: 2,
     why: "background log poll, no press",
   },
+  "packages/app/src/telemetry/PlanningPredictionFeeder.tsx": {
+    reads: 4,
+    why: "terrain height and coast path queries for Planning, no control",
+  },
   "packages/components/src/shared/StopTransfersAction.tsx": {
     reads: 1,
     why: "a serial input's stop-all, no press of an on-screen control",

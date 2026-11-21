@@ -532,6 +532,7 @@ type HostEventMap = {
   noteDelete: Parameters<NoteDeleteListener>;
   noteReorder: Parameters<NoteReorderListener>;
   centresChanged: [];
+  planners: [];
   pendingStations: [readonly PendingStation[]];
   pendingStationLeft: [PendingStation];
 };
@@ -636,6 +637,10 @@ export class PeerHostService {
   private analyticsRunId: string | undefined;
   /** Where this screen is standing, retained so a peer that joins later is told on connect. */
   private commandCentre: string | null = null;
+  /** Every screen planning by itself: the host as `"host"`, each station by its stationKey. */
+  private readonly planners = new Map<string, string>();
+  /** The planner id each station's connection reported under. */
+  private readonly connPlanner = new Map<string, string>();
   private runningUplinks: RunningUplink[] | null = null;
   private uplinkFailures: HostUplinkFailure[] = [];
   // peerId → stationKey, populated from incoming station-info. Used to
@@ -1333,6 +1338,10 @@ export class PeerHostService {
       centreId: this.commandCentre,
     } satisfies PeerMessage);
     conn.send({ type: "host-seat", seat: this.hostSeat } satisfies PeerMessage);
+    conn.send({
+      type: "planners",
+      planners: this.getPlanners(),
+    } satisfies PeerMessage);
     /* Whole, since the station holds nothing yet, and in turn behind any layer still being sent. */
     const whole = this.modeLayer;
     this.sendLayer(
@@ -1488,6 +1497,7 @@ export class PeerHostService {
     }
     this.windowPresses.delete(conn);
     if (this.stationPaths.delete(conn.peer)) this.events.emit("stationPaths");
+    this.dropPlanner(conn.peer);
     this.peerIdToStationKey.delete(conn.peer);
     this.connCredential.delete(conn);
     this.connStationId.delete(conn);
@@ -2098,6 +2108,40 @@ export class PeerHostService {
     });
   }
 
+  /** Every screen planning by itself, the host as `"host"` and each station by its stationKey. */
+  getPlanners(): { id: string; name: string }[] {
+    return [...this.planners].map(([id, name]) => ({ id, name }));
+  }
+
+  /** Notified whenever a screen starts or stops planning by itself. */
+  onPlannersChange(cb: () => void): () => void {
+    return this.events.on("planners", cb);
+  }
+
+  /** Record that this screen is planning by itself under `name`, or `null` once it is not, and tell every station. */
+  setHostPlanning(name: string | null): void {
+    if (
+      name === null
+        ? !this.planners.has("host")
+        : this.planners.get("host") === name
+    )
+      return;
+    if (name === null) this.planners.delete("host");
+    else this.planners.set("host", name);
+    this.sayPlanners();
+  }
+
+  private dropPlanner(peerId: string): void {
+    const id = this.connPlanner.get(peerId);
+    this.connPlanner.delete(peerId);
+    if (id !== undefined && this.planners.delete(id)) this.sayPlanners();
+  }
+
+  private sayPlanners(): void {
+    this.broadcast({ type: "planners", planners: this.getPlanners() });
+    this.events.emit("planners");
+  }
+
   /**
    * Record the command centre this screen stands at and tell every peer when
    * it moves. Called by the main screen whenever its selection or, before it
@@ -2586,6 +2630,17 @@ export class PeerHostService {
         seat: msg.seat,
         centre: msg.centre,
       });
+    },
+    "station-planning": (msg, conn) => {
+      const id = this.peerIdToStationKey.get(conn.peer) ?? conn.peer;
+      this.connPlanner.set(conn.peer, id);
+      if (msg.name === null) {
+        if (!this.planners.delete(id)) return;
+      } else {
+        if (this.planners.get(id) === msg.name) return;
+        this.planners.set(id, msg.name);
+      }
+      this.sayPlanners();
     },
     "game-lookup": (_msg, conn) => {
       const { stations, pilots } = this.seatCounts();

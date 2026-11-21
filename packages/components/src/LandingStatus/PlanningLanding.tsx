@@ -1,6 +1,7 @@
 import {
   type PlanningLanding,
   type PlanningRun,
+  shareOfRuns,
   usePlanningLanding,
   usePlanningRun,
 } from "@ksp-gonogo/core";
@@ -12,26 +13,17 @@ import {
   ScrollArea,
   Section,
   Unit,
-  useElementSize,
 } from "@ksp-gonogo/ui-kit";
-import { DrawnPlots } from "../Plots/PlotBoard";
-import { planningDescentPlot } from "./planningDescentPlot";
 
 /** Why the body has no landing to show, in the words the panel gives its empty body. */
 export function planningLandingReason(
   run: PlanningRun,
   landing: PlanningLanding | undefined,
 ): string | undefined {
-  if (run.status === "running" && !landing) return "Flying runs";
-  if (run.status !== "ready" || !landing) return "No predicted run";
-  return landing.touchdown ? undefined : "No run comes down";
+  if (run.status === "running" && !landing) return "Simulating runs";
+  if (run.status !== "ready" || !landing) return "No simulated run";
+  return landing.touchdown ? undefined : "No simulated run comes down";
 }
-
-/** The smallest a plot is drawn, as in the live widget. */
-const MIN_LEGIBLE_PLOT_PX = 200;
-
-/** Allowance for the gap between the readouts and the plot, in px. */
-const ROOM_GAP_PX = 8;
 
 function Range({
   unit,
@@ -77,8 +69,8 @@ function Readouts({ landing }: Readonly<{ landing: PlanningLanding }>) {
           </DataLine>
         </>
       )}
-      <DataLine label="Runs down" aligned>
-        {landing.landed} of {landing.of}
+      <DataLine label="Comes down" aligned>
+        {shareOfRuns(landing.landed, landing.of)}
       </DataLine>
       {timeSpread && (
         <DataLine label="Time spread" aligned>
@@ -107,44 +99,9 @@ function Readouts({ landing }: Readonly<{ landing: PlanningLanding }>) {
   );
 }
 
-/** The readouts, then the descent profile in the height that is left, as the live widget stacks them. */
-function Landing({ landing }: Readonly<{ landing: PlanningLanding }>) {
-  const window = useElementSize({ w: 0, h: 0 });
-  const readouts = useElementSize({ w: 0, h: 0 });
-  const plot = planningDescentPlot(landing);
-  const room = window.size.h - readouts.size.h - 2 * ROOM_GAP_PX;
-  return (
-    <ScrollArea>
-      <div
-        ref={window.ref}
-        style={{
-          containerType: "size",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          gap: "var(--gap-section)",
-        }}
-      >
-        <div ref={readouts.ref}>
-          <Readouts landing={landing} />
-        </div>
-        {plot && (
-          // gonogo:reads none
-          <DrawnPlots
-            plots={[plot]}
-            minPlotPx={MIN_LEGIBLE_PLOT_PX}
-            fitHeight={room > 0 ? room : undefined}
-          />
-        )}
-      </div>
-    </ScrollArea>
-  );
-}
-
 /**
  * Landing Status in Planning mode: where, when and how fast the predicted
- * flight comes down, the spread across its runs, the speed on the way down and
- * when its parachutes open. Terrain, the touchdown view, the burn and the link
+ * flight comes down, the spread across its runs and when its parachutes open. Terrain, the touchdown view, the burn and the link
  * state belong to a live descent and are not drawn.
  */
 export function PlanningLandingStatus() {
@@ -157,7 +114,11 @@ export function PlanningLandingStatus() {
       inactive={reason}
       sections={
         <Section key="landing" fill>
-          {landing && <Landing landing={landing} />}
+          {landing && (
+            <ScrollArea>
+              <Readouts landing={landing} />
+            </ScrollArea>
+          )}
         </Section>
       }
     />

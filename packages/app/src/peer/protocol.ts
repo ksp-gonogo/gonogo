@@ -169,6 +169,10 @@ export type PeerMessage =
   // the host's frames, so this is the only way it learns which centre its
   // words are timed against. `null` until the host's session has been placed.
   | { type: "host-command-centre"; centreId: string | null }
+  /* Station → host: the station is planning by itself, under this name, or `null` once it is not. */
+  | { type: "station-planning"; name: string | null }
+  /* Host → stations: every screen planning by itself, the host as `"host"` and each station by its stationKey. */
+  | { type: "planners"; planners: { id: string; name: string }[] }
   // Host -> peer: everything the dashboard's mode shows, sent on connect and
   // whenever the mode's source on the main screen supplies it again. The
   // frames are the mod's own `stream-data` shape with the mode's id in

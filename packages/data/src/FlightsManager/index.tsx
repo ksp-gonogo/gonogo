@@ -17,6 +17,7 @@ import {
   MissionDate,
   Notice,
   NULL_DISPLAY,
+  Tag,
   TONE_MARK,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
@@ -468,6 +469,9 @@ export function FlightsManager({
                       </Td>
                       <Td>
                         {f.vesselName || NULL_DISPLAY}
+                        {f.tags?.map((tag) => (
+                          <Tag key={tag.id} label={tag.label} name />
+                        ))}
                         {f.launchName && (
                           <LaunchName>launched as {f.launchName}</LaunchName>
                         )}

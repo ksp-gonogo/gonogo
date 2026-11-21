@@ -122,7 +122,11 @@ import type {
   SetTargetArgs,
   SetThrottleArgs,
   SetWarpIndexArgs,
+  StatePathsReply,
+  StatePathsRequest,
   SwitchVesselArgs,
+  TerrainHeights,
+  TerrainHeightsArgs,
   TrackingStationDismissArgs,
   UnlockTechArgs,
   UpdateManeuverNodeArgs,
@@ -262,6 +266,10 @@ export interface GeneratedCommandArgsMap {
   "system.gate.check": GateCheckRequest;
   /** The mod's most recent log lines, with paths and addresses removed. */
   "system.log.recent": RecentLogArgs;
+  /** The height of the ground at each of a list of places on a body. */
+  "system.terrain.heights": TerrainHeightsArgs;
+  /** The path a craft follows from each of a list of states the caller gives, from the propagation provider in use on this install. */
+  "system.trajectory.fromState": StatePathsRequest;
   /** Cancels a held or travelling command, named by its lane number, alone or with every later number this centre had sent on the lane when it was pressed. */
   "system.uplink.cancel": UplinkCancelRequest;
   /** Sends a held or overdue command again in its own place on its lane: a new copy with the same lane number, which must arrive before the commands behind it stop waiting for it. */
@@ -461,6 +469,10 @@ export interface GeneratedCommandReplyMap {
   "system.gate.check": GateVerdict;
   /** The mod's most recent log lines, with paths and addresses removed. */
   "system.log.recent": CommandResultOf<RecentLog>;
+  /** The height of the ground at each of a list of places on a body. */
+  "system.terrain.heights": CommandResultOf<TerrainHeights>;
+  /** The path a craft follows from each of a list of states the caller gives, from the propagation provider in use on this install. */
+  "system.trajectory.fromState": StatePathsReply;
   /** Cancels a held or travelling command, named by its lane number, alone or with every later number this centre had sent on the lane when it was pressed. */
   "system.uplink.cancel": UplinkActionReply;
   /** Sends a held or overdue command again in its own place on its lane: a new copy with the same lane number, which must arrive before the commands behind it stop waiting for it. */
@@ -606,6 +618,8 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "system.frame.set": "CommandResult",
   "system.gate.check": "GateVerdict",
   "system.log.recent": "CommandResultOf<RecentLog>",
+  "system.terrain.heights": "CommandResultOf<TerrainHeights>",
+  "system.trajectory.fromState": "StatePathsReply",
   "system.uplink.cancel": "UplinkActionReply",
   "system.uplink.resend": "UplinkActionReply",
   "time.setPaused": "CommandResult",
@@ -752,6 +766,8 @@ export const GENERATED_COMMAND_RAIL = {
   "system.frame.set": { replies: true, delayed: false },
   "system.gate.check": { replies: true, delayed: false },
   "system.log.recent": { replies: true, delayed: false },
+  "system.terrain.heights": { replies: true, delayed: false },
+  "system.trajectory.fromState": { replies: true, delayed: false },
   "system.uplink.cancel": { replies: true, delayed: false },
   "system.uplink.resend": { replies: true, delayed: false },
   "time.setPaused": { replies: true, delayed: false, meta: true },
@@ -853,6 +869,8 @@ export const GENERATED_COMMAND_IDS = [
   "system.frame.set",
   "system.gate.check",
   "system.log.recent",
+  "system.terrain.heights",
+  "system.trajectory.fromState",
   "system.uplink.cancel",
   "system.uplink.resend",
   "time.setPaused",

@@ -1,3 +1,4 @@
+import { useModes } from "@ksp-gonogo/sitrep-sdk";
 import { CommandBlock } from "@ksp-gonogo/ui";
 import {
   Disclosure,
@@ -10,6 +11,12 @@ import {
 import { Fragment, useState } from "react";
 import styled from "styled-components";
 import { DocLink } from "../firstRun/steps/StepParts";
+import {
+  browserKeyboardSystem,
+  type KeyboardSystem,
+  modKeyName,
+} from "../keyboardSystem";
+import { enteredByScreen } from "../modes/screenModes";
 import {
   HELP_TOPICS,
   type HelpBlock,
@@ -79,19 +86,8 @@ function HelpBlockView({ block }: Readonly<{ block: HelpBlock }>) {
   }
 }
 
-type KeyboardSystem = "windows-linux" | "macos";
-
-/** macOS when the browser says it runs on a Mac, Windows and Linux for anything else. */
-function browserKeyboardSystem(): KeyboardSystem {
-  const nav = globalThis.navigator as
-    | (Navigator & { userAgentData?: { platform?: string } })
-    | undefined;
-  const platform = nav?.userAgentData?.platform || nav?.platform || "";
-  return /mac/i.test(platform) ? "macos" : "windows-linux";
-}
-
 function keysFor(row: Shortcut, system: KeyboardSystem) {
-  const mod = system === "macos" ? "Cmd" : "Ctrl";
+  const mod = modKeyName(system);
   const combos =
     system === "macos"
       ? row.keys
@@ -101,9 +97,29 @@ function keysFor(row: Shortcut, system: KeyboardSystem) {
   );
 }
 
+/** Each mode's shortcut, as a row of the screen-wide table. */
+function useModeShortcutRows(): Shortcut[] {
+  return useModes()
+    .filter(enteredByScreen)
+    .flatMap((m) =>
+      m.screenEntry.shortcutKey
+        ? [
+            {
+              keys: [[MOD_KEY, m.screenEntry.shortcutKey.toUpperCase()]],
+              action: `Enter or leave ${m.name}`,
+            },
+          ]
+        : [],
+    );
+}
+
 function ShortcutTabs({
-  tables,
+  tables: given,
 }: Readonly<{ tables: readonly ShortcutTable[] }>) {
+  const modeRows = useModeShortcutRows();
+  const tables = given.map((t, i) =>
+    i === 0 ? { ...t, rows: [...t.rows, ...modeRows] } : t,
+  );
   const [system, setSystem] = useState(browserKeyboardSystem);
   const panel = (forSystem: KeyboardSystem) => (
     <Stack gap="related-comfortable">

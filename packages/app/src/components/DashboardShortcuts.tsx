@@ -5,7 +5,7 @@ import { requestSettings } from "../settings/settingsRequest";
 import { useOpenComponentPicker } from "./ComponentOverlay";
 
 /** An open dialog or the Add widget picker owns the keyboard until it closes. */
-function dialogIsOpen(): boolean {
+export function dialogIsOpen(): boolean {
   return (
     document.querySelector('[role="dialog"], [aria-modal="true"]') !== null
   );

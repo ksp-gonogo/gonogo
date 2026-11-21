@@ -4,8 +4,10 @@ import {
   type EditorParts,
   type EditorPhysics,
   ManeuverFrame,
+  PropagationHorizonKind,
   Situation,
   type SystemBodies,
+  TrajectoryKind,
   VesselType,
   type WireOf,
   wrapTopicPayload,
@@ -87,7 +89,10 @@ export function flightWire(
     timeToPe: null,
     encounter: null,
     patches: [],
-    horizon: { kind: 0 },
+    horizon: {
+      kind: PropagationHorizonKind.Unbounded,
+      trajectoryKind: TrajectoryKind.Analytic,
+    },
     meta: { source: "vessel:fixture", quality: 0 },
   };
 

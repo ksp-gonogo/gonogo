@@ -4,7 +4,7 @@ info:
   version: 52.5.0
   description: |-
     The WebSocket API of the Gonogo mod: 106 telemetry channels a client
-    subscribes to and 98 commands it sends, each with its payload and what it
+    subscribes to and 100 commands it sends, each with its payload and what it
     means, all over one socket.
 
     ## Frames the mod sends
@@ -2211,8 +2211,7 @@ channels:
       and a client with no mod half sends one as the arguments to `mode.declare`.
 
       `ModeDeclaration.activation` is one of `"always"` (on in every scene),
-      `"scene"` (on while the game is in one of `ModeDeclaration.scenes`, and
-      entered by an operator in one of `ModeDeclaration.enterScenes`) and
+      `"scene"` (on while the game is in one of `ModeDeclaration.scenes`) and
       `"entered"` (on from `mode.enter` until `mode.exit`, and only while the game
       is in one of `ModeDeclaration.scenes` when any are named). When several
       modes are on, the one with the lowest `ModeDeclaration.order` is the mode
@@ -3360,6 +3359,41 @@ channels:
         $ref: "#/components/messages/streamData.system.modes"
       event:
         $ref: "#/components/messages/event"
+  system.terrain.heights:
+    address: system.terrain.heights
+    description: |-
+      Ask for the height of the ground at a list of places on one body. Args for
+      `system.terrain.heights`. Refused with `CommandErrorCode.NotFound` for a
+      body the game does not have or one with no ground to stand on, and with
+      `CommandErrorCode.Range` for more than 256 places in one call.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delayed: false
+    messages:
+      commandRequest:
+        $ref: "#/components/messages/commandRequest.system.terrain.heights"
+      commandResponse:
+        $ref: "#/components/messages/commandResponse.system.terrain.heights"
+  system.trajectory.fromState:
+    address: system.trajectory.fromState
+    description: |-
+      Args for `system.trajectory.fromState`: the path a craft follows from each
+      of a list of states the caller gives, from the propagation provider in use
+      on this install. Useful for predicting where a planned craft coasts after a
+      burn.
+
+      A question about the world, not a command to a craft: nothing reaches a
+      vessel and nothing is saved. Each seed gets its own path, in the order
+      asked. Asking the seeds in rising time suits a provider that integrates
+      forward.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delayed: false
+    messages:
+      commandRequest:
+        $ref: "#/components/messages/commandRequest.system.trajectory.fromState"
+      commandResponse:
+        $ref: "#/components/messages/commandResponse.system.trajectory.fromState"
   system.uplink.cancel:
     address: system.uplink.cancel
     description: |-
@@ -5666,6 +5700,34 @@ operations:
         $ref: "#/channels/system.log.recent"
       messages:
         - $ref: "#/channels/system.log.recent/messages/commandResponse"
+  dispatch:system.terrain.heights:
+    action: send
+    channel:
+      $ref: "#/channels/system.terrain.heights"
+    title: Dispatch system.terrain.heights
+    tags:
+      - name: system
+    messages:
+      - $ref: "#/channels/system.terrain.heights/messages/commandRequest"
+    reply:
+      channel:
+        $ref: "#/channels/system.terrain.heights"
+      messages:
+        - $ref: "#/channels/system.terrain.heights/messages/commandResponse"
+  dispatch:system.trajectory.fromState:
+    action: send
+    channel:
+      $ref: "#/channels/system.trajectory.fromState"
+    title: Dispatch system.trajectory.fromState
+    tags:
+      - name: system
+    messages:
+      - $ref: "#/channels/system.trajectory.fromState/messages/commandRequest"
+    reply:
+      channel:
+        $ref: "#/channels/system.trajectory.fromState"
+      messages:
+        - $ref: "#/channels/system.trajectory.fromState/messages/commandResponse"
   dispatch:system.uplink.cancel:
     action: send
     channel:
@@ -8352,6 +8414,36 @@ components:
                 const: system.log.recent
               args:
                 $ref: "#/components/schemas/RecentLogArgs"
+    commandRequest.system.terrain.heights:
+      name: command-request
+      title: Dispatch system.terrain.heights
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-request` envelope for `system.terrain.heights`, with its typed `args`.
+        allOf:
+          - $ref: "#/components/schemas/CommandRequest"
+          - properties:
+              command:
+                const: system.terrain.heights
+              args:
+                $ref: "#/components/schemas/TerrainHeightsArgs"
+    commandRequest.system.trajectory.fromState:
+      name: command-request
+      title: Dispatch system.trajectory.fromState
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-request` envelope for `system.trajectory.fromState`, with its typed `args`.
+        allOf:
+          - $ref: "#/components/schemas/CommandRequest"
+          - properties:
+              command:
+                const: system.trajectory.fromState
+              args:
+                $ref: "#/components/schemas/StatePathsRequest"
     commandRequest.system.uplink.cancel:
       name: command-request
       title: Dispatch system.uplink.cancel
@@ -9798,6 +9890,45 @@ components:
                         anyOf:
                           - $ref: "#/components/schemas/RecentLog"
                           - type: "null"
+    commandResponse.system.terrain.heights:
+      name: command-response
+      title: Reply to system.terrain.heights
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-response` envelope for `system.terrain.heights`, with its typed `result`.
+        allOf:
+          - $ref: "#/components/schemas/CommandResponse"
+          - properties:
+              result:
+                description: |-
+                  A `CommandResult` that also returns a value in `payload`:
+                  `vessel.control.stage` returns the new current stage index, and
+                  `vessel.maneuver.add` returns the created node's id. `payload` is absent
+                  when `CommandResult.success` is false.
+                allOf:
+                  - $ref: "#/components/schemas/CommandResult"
+                  - type: object
+                    properties:
+                      payload:
+                        description: The value the command returns; absent on a refusal.
+                        anyOf:
+                          - $ref: "#/components/schemas/TerrainHeights"
+                          - type: "null"
+    commandResponse.system.trajectory.fromState:
+      name: command-response
+      title: Reply to system.trajectory.fromState
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-response` envelope for `system.trajectory.fromState`, with its typed `result`.
+        allOf:
+          - $ref: "#/components/schemas/CommandResponse"
+          - properties:
+              result:
+                $ref: "#/components/schemas/StatePathsReply"
     commandResponse.system.uplink.cancel:
       name: command-response
       title: Reply to system.uplink.cancel
@@ -22407,8 +22538,7 @@ components:
         and a client with no mod half sends one as the arguments to `mode.declare`.
 
         `ModeDeclaration.activation` is one of `"always"` (on in every scene),
-        `"scene"` (on while the game is in one of `ModeDeclaration.scenes`, and
-        entered by an operator in one of `ModeDeclaration.enterScenes`) and
+        `"scene"` (on while the game is in one of `ModeDeclaration.scenes`) and
         `"entered"` (on from `mode.enter` until `mode.exit`, and only while the game
         is in one of `ModeDeclaration.scenes` when any are named). When several
         modes are on, the one with the lowest `ModeDeclaration.order` is the mode
@@ -22466,18 +22596,6 @@ components:
           description: |-
             KSP scene names, such as `"FLIGHT"` or `"EDITOR"`. Required for `"scene"`;
             for `"entered"` it limits where the mode can be entered and stays on.
-        enterScenes:
-          type:
-            - array
-            - "null"
-          items:
-            type: string
-          description: |-
-            KSP scene names an operator can also enter a `"scene"` mode in with
-            `mode.enter`, beyond the `ModeDeclaration.scenes` it is on in by itself.
-            Entered there, it stays on until `mode.exit` or until the scene or the
-            active craft changes. Null or empty: the mode is never entered. Not read for
-            any other activation.
         answers:
           type: string
           x-sitrep-unit: id
@@ -22771,14 +22889,6 @@ components:
           description: |-
             A number that rises each time the mode that is on changes, so a source can
             tell a mode entered again from one that stayed on.
-        entered:
-          type:
-            - boolean
-            - "null"
-          x-sitrep-unit: flag
-          description: |-
-            True while the mode is on because an operator entered it with `mode.enter`,
-            so `mode.exit` ends it. False or null for a mode on by itself.
     ModeTimelineState:
       type: object
       description: |-
@@ -27157,6 +27267,128 @@ components:
             Recovered from the subject's own recorder: taken while it was out of
             contact, replayed on reacquisition. Precisely dated and never a guess, but
             not a live reading, and never the subject's current state.
+    StatePathsReply:
+      type: object
+      description: |-
+        The `system.trajectory.fromState` result: one path for each seed asked, in
+        the same order. Each path is solved or carries its own refusal; one that is
+        `PropagatedPath.stillWorking` will be there when asked again.
+      required:
+        - paths
+      properties:
+        paths:
+          type: array
+          items:
+            $ref: "#/components/schemas/PropagatedPath"
+          description: The paths, one for each seed, in the order asked.
+    StatePathsRequest:
+      type: object
+      description: |-
+        Args for `system.trajectory.fromState`: the path a craft follows from each
+        of a list of states the caller gives, from the propagation provider in use
+        on this install. Useful for predicting where a planned craft coasts after a
+        burn.
+
+        A question about the world, not a command to a craft: nothing reaches a
+        vessel and nothing is saved. Each seed gets its own path, in the order
+        asked. Asking the seeds in rising time suits a provider that integrates
+        forward.
+      required:
+        - seeds
+        - maxPoints
+        - certification
+      properties:
+        seeds:
+          type: array
+          items:
+            $ref: "#/components/schemas/StateSeed"
+          description: The states to start from.
+        maxPoints:
+          type: number
+          x-sitrep-unit: count
+          description: The most points to return for each path. Zero takes the default.
+        certification:
+          description: |-
+            Whether the analytic answer will do: only
+            `PropagationCertification.Unbounded` accepts it. Every other value, the
+            default `PropagationCertification.Unspecified` included, asks for the
+            accurate answer, which a provider that integrates gives by integrating, or
+            refuses.
+          allOf:
+            - $ref: "#/components/schemas/PropagationCertification"
+              x-sitrep-unit: enum
+    StateSeed:
+      type: object
+      description: |-
+        One state a `StatePathsRequest` starts a path from: a craft's place and
+        velocity relative to the body it orbits, in the non-rotating Z-up frame
+        centred on that body.
+      required:
+        - bodyIndex
+        - mu
+        - ut
+        - toUt
+        - maxPoints
+        - x
+        - y
+        - z
+        - vx
+        - vy
+        - vz
+      properties:
+        bodyIndex:
+          type: number
+          x-sitrep-unit: id
+          description: The body the state is relative to, by its `trackingStation.bodies` index.
+        mu:
+          type: number
+          x-sitrep-unit: m³/s²
+          description: That body's gravitational parameter.
+        ut:
+          type: number
+          x-sitrep-unit: ut
+          description: The instant the state is true.
+        toUt:
+          type: number
+          x-sitrep-unit: ut
+          description: Where to stop.
+        centreBodyIndex:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: id
+          description: |-
+            The body the returned points are relative to, by its
+            `trackingStation.bodies` index. Null, or `StateSeed.bodyIndex`, reads them
+            relative to the body the state is.
+        maxPoints:
+          type: number
+          x-sitrep-unit: count
+          description: The most points to return for this path. Zero takes the request's.
+        x:
+          type: number
+          x-sitrep-unit: m
+          description: Position along the frame's X axis, metres from the body.
+        y:
+          type: number
+          x-sitrep-unit: m
+          description: Position along the frame's Y axis, metres from the body.
+        z:
+          type: number
+          x-sitrep-unit: m
+          description: Position along the frame's Z (up) axis, metres from the body.
+        vx:
+          type: number
+          x-sitrep-unit: m/s
+          description: Velocity along the frame's X axis, relative to the body.
+        vy:
+          type: number
+          x-sitrep-unit: m/s
+          description: Velocity along the frame's Y axis, relative to the body.
+        vz:
+          type: number
+          x-sitrep-unit: m/s
+          description: Velocity along the frame's Z (up) axis, relative to the body.
     StreamBinary:
       type: object
       description: |-
@@ -27654,6 +27886,58 @@ components:
           description: |-
             Index into `trackingStation.bodies` of the body `TargetListEntry.orbit` is
             around. Null wherever `TargetListEntry.orbit` is.
+    TerrainHeights:
+      type: object
+      description: |-
+        The height of the ground at each place asked for, as
+        `system.terrain.heights` returns them.
+      required:
+        - heights
+      properties:
+        heights:
+          type: array
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: |-
+            One height for each place, in the order asked, above the body's sea level.
+            On a body with an ocean a place under the sea reads 0, the water's surface.
+            On a body without one a place below the datum reads negative.
+    TerrainHeightsArgs:
+      type: object
+      description: |-
+        Ask for the height of the ground at a list of places on one body. Args for
+        `system.terrain.heights`. Refused with `CommandErrorCode.NotFound` for a
+        body the game does not have or one with no ground to stand on, and with
+        `CommandErrorCode.Range` for more than 256 places in one call.
+      required:
+        - body
+        - points
+      properties:
+        body:
+          type: string
+          x-sitrep-unit: text
+          description: The body's name, as `trackingStation.bodies` gives it.
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/TerrainPoint"
+          description: The places to give a height for.
+    TerrainPoint:
+      type: object
+      description: One place on a body in a `TerrainHeightsArgs`.
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          x-sitrep-unit: °
+          description: Latitude, north positive.
+        longitude:
+          type: number
+          x-sitrep-unit: °
+          description: Longitude, east positive.
     ThermalHottestPart:
       type: object
       description: |-

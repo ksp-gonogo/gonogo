@@ -1400,7 +1400,6 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "ModeStateModel": {
     answers: "id",
-    entered: "flag",
     entry: "count",
     mode: "id",
     modelled: "flag",
@@ -2039,6 +2038,24 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     totalDvAsl: "m/s",
     totalDvVac: "m/s",
   },
+  "StatePathsRequest": {
+    certification: "enum",
+    maxPoints: "count",
+  },
+  "StateSeed": {
+    bodyIndex: "id",
+    centreBodyIndex: "id",
+    maxPoints: "count",
+    mu: "m³/s²",
+    toUt: "ut",
+    ut: "ut",
+    vx: "m/s",
+    vy: "m/s",
+    vz: "m/s",
+    x: "m",
+    y: "m",
+    z: "m",
+  },
   "StreamBinary": {
     segments: "count",
     topic: "id",
@@ -2080,6 +2097,16 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     vesselId: "id",
     vesselType: "enum",
     via: "text",
+  },
+  "TerrainHeights": {
+    heights: "m",
+  },
+  "TerrainHeightsArgs": {
+    body: "text",
+  },
+  "TerrainPoint": {
+    latitude: "°",
+    longitude: "°",
   },
   "ThermalHottestPart": {
     id: "id",
@@ -2676,7 +2703,6 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "mode.state": {
     answers: "id",
-    entered: "flag",
     entry: "count",
     mode: "id",
     modelled: "flag",
@@ -3576,6 +3602,12 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "StageDeltaVEntry": {
     resources: "*ResourceAmount",
   },
+  "StatePathsReply": {
+    paths: "PropagatedPath[]",
+  },
+  "StatePathsRequest": {
+    seeds: "StateSeed[]",
+  },
   "StreamBinary": {
     meta: "Meta",
   },
@@ -3593,6 +3625,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "TargetListEntry": {
     orbit: "OrbitEntry",
+  },
+  "TerrainHeightsArgs": {
+    points: "TerrainPoint[]",
   },
   "TimeCalendar": {
     meta: "PayloadMeta",
@@ -4141,6 +4176,9 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
   },
   "SettingsRowState": {
     kind: "SettingKind",
+  },
+  "StatePathsRequest": {
+    certification: "PropagationCertification",
   },
   "SwitchableVessel": {
     vesselType: "VesselType",

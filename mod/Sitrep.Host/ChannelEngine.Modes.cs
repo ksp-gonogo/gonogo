@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System;
 using Sitrep.Contract;
 using Sitrep.Host.Modes;
@@ -41,16 +40,15 @@ namespace Sitrep.Host
         private ModeBoard NewModeBoard()
         {
             var board = new ModeBoard(() => _nowRealSec());
-            // A craft's predicted flight: on whenever the vehicle editor is open, for the craft being designed, and entered in flight for the craft already flying. The operator scrubs it.
+            // A craft's predicted flight, in the vehicle editor or in flight. Each screen enters it for itself, so the mod lists it and never puts every screen in it.
             board.Declare(
                 new ModeDeclaration
                 {
                     Id = "planning",
                     Name = "Planning",
                     Order = 10,
-                    Activation = ModeBoard.ActivationScene,
-                    Scenes = { "EDITOR" },
-                    EnterScenes = new List<string> { "FLIGHT" },
+                    Activation = ModeBoard.ActivationEntered,
+                    Scenes = { "EDITOR", "FLIGHT" },
                     Answers = ModeBoard.AnswersCraft,
                     Modelled = true,
                     Timeline = ModeBoard.TimelineScrub,

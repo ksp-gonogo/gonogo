@@ -45,8 +45,10 @@ import type {
   PilotState,
 } from "./providers";
 import { holdAttitude, newHold } from "./steering";
+import { closestOnCoast, coastFor, stateOnCoast } from "./suppliedCoast";
 import type {
   Arrival,
+  CoastSeed,
   PilotEvent,
   PredictedSample,
   PredictedStageDv,
@@ -56,6 +58,7 @@ import type {
   RunConditions,
   RunOutcome,
   StageMark,
+  SuppliedCoast,
   TrackPoint,
 } from "./types";
 
@@ -74,6 +77,12 @@ export interface SimulateOptions {
   maxTime?: number;
   /** Seconds between samples. */
   sampleInterval?: number;
+  /**
+   * The height of the ground where the craft comes down on the launch body,
+   * in metres above sea level. The run ends when the craft falls to it, and
+   * parachutes open by their height above it. Absent is sea level.
+   */
+  ground?: number;
   /**
    * `"dynamic"` turns the craft by the torques on it. `"commanded"` points it
    * wherever the pilot asks at once and models no rotation, which leaves out
@@ -191,6 +200,9 @@ export async function simulate(
   };
 
   const flying = input.start;
+  /* The one ground height is the landing place's, so it is the launch body's alone, and a craft climbing past it from a lower pad has not met it. */
+  const floor = () => (body === home ? (options.ground ?? 0) : 0);
+
   const live = new LiveCraft(craft);
   if (flying) live.resumeAt(flying.stage);
   const run = options.pilot.begin(plan.steps, options.hand, !!flying);
@@ -225,9 +237,20 @@ export async function simulate(
         : latest,
     0,
   );
+  /* Each wait of the plan adds the time it holds the craft: its length, its game time, or as long as a coast may go for a condition. */
+  const waited = plan.steps.reduce((sum, step) => {
+    const v = step.inputs;
+    if (step.kind === "wait-time" && typeof v.duration === "number")
+      return sum + v.duration;
+    if (step.kind === "wait-ut" && typeof v.ut === "number")
+      return Math.max(sum, v.ut - (input.system?.ut ?? 0));
+    return step.kind.startsWith("wait-") ? sum + FLIGHT_COAST_LIMIT : sum;
+  }, 0);
   const maxTime =
     options.maxTime ??
-    3_600 + transferTime + (flying ? lastBurn + FLIGHT_COAST_LIMIT : 0);
+    3_600 +
+      transferTime +
+      (flying ? lastBurn + waited + FLIGHT_COAST_LIMIT : 0);
   let config = options.aero.configure(live.aeroParts());
   let shape = live.shapeVersion;
 
@@ -291,6 +314,9 @@ export async function simulate(
     body === home ? { t: time, ...at } : { t: time, ...at, body: body.name };
   const encounters: PilotEvent[] = [];
   let arrival: Arrival | undefined;
+  /* Where each coast in vacuum began, and the one under way with the supplied path it rides, if one was given for it. */
+  const coastSeeds: CoastSeed[] = [];
+  let coast: { seed: CoastSeed; path?: SuppliedCoast } | undefined;
   /* The run time of the periapsis the craft is falling to on arriving at a body, until it passes it. */
   let periapsisDue: number | undefined;
   const hold = newHold();
@@ -423,7 +449,7 @@ export async function simulate(
     const throttle =
       run.error || run.finished ? 0 : clamp(command.throttle, 0, 1);
 
-    live.updateParachutes(pressureAtm, here.altitude);
+    live.updateParachutes(pressureAtm, here.altitude - floor());
     if (live.shapeVersion !== shape) {
       shape = live.shapeVersion;
       config = options.aero.configure(live.aeroParts());
@@ -697,6 +723,11 @@ export async function simulate(
      * have turned to where the pilot points it while it coasted.
      */
     if (coasting && !onPad && waiting && system) {
+      if (!coast) {
+        const seed = { t, body: body.name, pos, vel, until: t };
+        coastSeeds.push(seed);
+        coast = { seed, path: coastFor(input.coasts, seed) };
+      }
       if (wanted) {
         attitude = normalizeQuat(
           multiply(
@@ -718,16 +749,40 @@ export async function simulate(
         ) - t;
       const step = Math.max(ahead, 1e-3);
       const from: State = { pos, vel };
-      /* Under every body's pull the step is one path, read wherever the search below looks. */
-      const path = system.nbody
-        ? system.path(from, body.name, t, step)
-        : undefined;
-      const ride = (at: number) =>
-        path ? path(t + at) : coastOn(from, body.mu, at);
+      const supplied = coast.path;
+      /* On a supplied coast the craft rides the provider's path for as far as it reaches, and the conic past its end. */
+      const ride = (at: number): State =>
+        (supplied && stateOnCoast(supplied, t + at)) ??
+        coastOn(from, body.mu, at);
+      /*
+       * With the same coast supplied about the body it falls towards, the
+       * craft passes into that body's sphere where the provider's path about
+       * it says, and the provider's positions decide it rather than the conic
+       * ones of the bodies.
+       */
+      const into = supplied?.about;
+      const intoCoast = into && {
+        t: supplied.t,
+        body: into.body,
+        states: into.states,
+      };
+      const intoSoi = into ? system.body(into.body)?.soi : undefined;
+      const intoAt = (at: number) =>
+        intoCoast ? stateOnCoast(intoCoast, t + at) : undefined;
+      const inside = (at: number) => {
+        const s = intoAt(at);
+        return (
+          s !== undefined && intoSoi !== undefined && length(s.pos) < intoSoi
+        );
+      };
+      const ownSoi = system.body(body.name)?.soi ?? Number.POSITIVE_INFINITY;
       /* The step ends where the craft first leaves the sphere of influence or meets the ground, if it does either within it. */
       const leaves = (at: number) =>
-        sphereAt(system, body.name, ride(at), t + at) !== body.name;
-      const lands = (at: number) => length(ride(at).pos) <= body.radius;
+        intoCoast
+          ? inside(at) || length(ride(at).pos) > ownSoi
+          : sphereAt(system, body.name, ride(at), t + at) !== body.name;
+      const lands = (at: number) =>
+        length(ride(at).pos) <= body.radius + floor();
       const crossing = leaves(step)
         ? { at: leaves, within: 0.05 }
         : lands(step)
@@ -736,52 +791,32 @@ export async function simulate(
       const dt = crossing
         ? firstTrue(crossing.at, step, crossing.within)
         : step;
-      const next = ride(dt);
-      const entered = sphereAt(system, body.name, next, t + dt);
+      const crossedInto = intoCoast && inside(dt) ? intoAt(dt) : undefined;
+      const next = crossedInto ?? ride(dt);
+      const entered = crossedInto
+        ? (into?.body ?? body.name)
+        : sphereAt(system, body.name, next, t + dt);
       pos = next.pos;
       vel = next.vel;
       t += dt;
-      /*
-       * Under every body's pull the periapsis a conic gave at the edge of the
-       * sphere is only a first reckoning: each step in it reckons again from
-       * where the craft is, and the arrival is the craft's height where it
-       * stops closing on the body.
-       */
-      const closing = arrival?.body === body.name && dot(pos, vel) < 0;
-      if (system.nbody && arrival && periapsisDue !== undefined && closing) {
-        const toPe = timeToPeriapsis({ pos, vel }, body.mu);
-        if (toPe !== undefined) {
-          const closest = periapsisRadius({ pos, vel }, body.mu);
-          const energy = dot(vel, vel) / 2 - body.mu / length(pos);
-          periapsisDue = t + toPe;
-          arrival = {
-            ...arrival,
-            t: t + toPe,
-            periapsis: closest - body.radius,
-            speed: Math.sqrt(2 * energy + (2 * body.mu) / closest),
-          };
-        }
-      }
-      if (
-        system.nbody &&
-        arrival?.body === body.name &&
-        periapsisDue !== undefined &&
-        t >= periapsisDue - 1e-6 &&
-        !closing
-      )
-        arrival = {
-          ...arrival,
-          t,
-          periapsis: length(pos) - body.radius,
-          speed: length(vel),
-        };
+      coast.seed.until = t;
+      if (entered !== body.name) coast.seed.entered = entered;
       if (periapsisDue !== undefined && t >= periapsisDue - 1e-6)
         periapsisDue = undefined;
       if (entered !== body.name) {
         const left = body.name;
-        const moved = system.transform({ pos, vel }, left, entered, t);
-        pos = moved.pos;
-        vel = moved.vel;
+        if (crossedInto && intoCoast) {
+          /* Already about the body entered, on the provider's path, which the craft rides on from here. */
+          coast = {
+            seed: { t, body: entered, pos, vel, until: t },
+            path: intoCoast,
+          };
+        } else {
+          coast = undefined;
+          const moved = system.transform({ pos, vel }, left, entered, t);
+          pos = moved.pos;
+          vel = moved.vel;
+        }
         enter(entered);
         periapsisDue = undefined;
         const inward = system.body(entered)?.parent === left;
@@ -790,17 +825,32 @@ export async function simulate(
           kind: "encounter",
           text: inward ? `Enter ${entered} SOI` : `Leave ${left} SOI`,
         });
-        const toPe = timeToPeriapsis({ pos, vel }, body.mu);
-        if (inward && toPe !== undefined) {
-          periapsisDue = t + toPe;
+        /* Where the craft comes closest to the body entered: on the provider's path when it rode one in, else on the conic. */
+        const closestApproach = ():
+          | { t: number; periapsis: number; speed: number }
+          | undefined => {
+          const onPath =
+            crossedInto && intoCoast ? closestOnCoast(intoCoast, t) : undefined;
+          if (onPath)
+            return {
+              t: onPath.t,
+              periapsis: onPath.radius - body.radius,
+              speed: onPath.speed,
+            };
+          const toPe = timeToPeriapsis({ pos, vel }, body.mu);
+          if (toPe === undefined) return undefined;
           const closest = periapsisRadius({ pos, vel }, body.mu);
           const energy = dot(vel, vel) / 2 - body.mu / length(pos);
-          arrival ??= {
-            body: entered,
+          return {
             t: t + toPe,
             periapsis: closest - body.radius,
             speed: Math.sqrt(2 * energy + (2 * body.mu) / closest),
           };
+        };
+        const approach = inward ? closestApproach() : undefined;
+        if (approach) {
+          periapsisDue = approach.t;
+          arrival ??= { body: entered, ...approach };
         }
         /* The pilot looks again on the far side, and the moment is sampled. */
         nextAsk = t;
@@ -808,7 +858,7 @@ export async function simulate(
         nextTrack = t;
       }
       const after = geo(pos, t);
-      if (after.altitude <= 0) {
+      if (after.altitude <= floor()) {
         outcome = {
           kind: "impact",
           t,
@@ -822,6 +872,8 @@ export async function simulate(
       continue;
     }
 
+    /* A step flown here, burning, in air or with the pilot looking, ends the coast under way. */
+    coast = undefined;
     const dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
     live.consume(burns, dt);
     vel = add(vel, scale(add(felt, gravity), dt));
@@ -845,7 +897,10 @@ export async function simulate(
     t += dt;
 
     const after = geo(pos, t);
-    if (after.altitude <= 0) {
+    if (
+      after.altitude <= 0 ||
+      (after.altitude <= floor() && dot(vel, pos) < 0)
+    ) {
       outcome = {
         kind: "impact",
         t,
@@ -898,9 +953,7 @@ export async function simulate(
       models.advance(live, coastStep(t, state), t - modelledTo, true);
       for (until = t; until < horizon && !models.marked; ) {
         const next = Math.min(until + RESOURCE_COAST_STEP, horizon);
-        state = system?.nbody
-          ? system.coast(state, body.name, until, next - until)
-          : coastOn(state, body.mu, next - until);
+        state = coastOn(state, body.mu, next - until);
         models.advance(live, coastStep(next, state), next - until, true);
         until = next;
       }
@@ -929,6 +982,7 @@ export async function simulate(
     ...(arrival ? { arrival } : {}),
     ...(models.series.length > 0 ? { resources: models.series } : {}),
     ...(attitudeHeldFrom !== undefined ? { attitudeHeldFrom } : {}),
+    ...(coastSeeds.length > 0 ? { coasts: coastSeeds } : {}),
     departedAt,
     maxAngleOfAttack,
     error,

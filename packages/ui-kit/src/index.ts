@@ -118,6 +118,7 @@ export {
   type ButtonTone,
   type ButtonVariant,
   IconButton,
+  type IconButtonMark,
   type IconButtonProps,
   TextButton,
 } from "./Button";
@@ -375,6 +376,12 @@ export {
 } from "./GraphNotice";
 export { Grid, type GridAlign, type GridProps } from "./Grid";
 export {
+  type FilterGroup,
+  type FilterGroupItem,
+  GroupedFilterList,
+  type GroupedFilterListProps,
+} from "./GroupedFilterList";
+export {
   Graph,
   type GraphProps,
   type GraphThreshold,
@@ -444,6 +451,7 @@ export {
   MutedIcon,
   PauseIcon,
   PencilIcon,
+  PlanIcon,
   PlayIcon,
   PlusIcon,
   PullDownIcon,

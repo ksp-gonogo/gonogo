@@ -105,6 +105,10 @@ import {
   useMissionProfilesService,
   useProfileDashboard,
 } from "../missionProfiles";
+import { ProfileMode } from "../missionProfiles/ProfileMode";
+import { ModeHost } from "../modes/ModeHost";
+import { ModeShortcuts } from "../modes/ModeShortcuts";
+import { hostPlannerLink, PlannerLinkProvider } from "../modes/planners";
 import { NotesHostProvider } from "../notes/NotesHostContext";
 import { useHostCentre } from "../peer/HostCommandCentreAnnouncer";
 import type { PeerClientService } from "../peer/PeerClientService";
@@ -564,6 +568,10 @@ function MainDashboard({
           ? (vesselName ?? "Vessel")
           : "Editor"
         : mode.name;
+  const plannerLink = useMemo(
+    () => (hosting ? hostPlannerLink(peerHostService) : null),
+    [hosting],
+  );
   const profiles = useMissionProfilesService();
   const { dashboard, controller } = useProfileDashboard(
     profiles,
@@ -582,63 +590,66 @@ function MainDashboard({
   }, [serialService, dashboard.getItems, profiles, controller, screen]);
 
   return (
-    <ProfileOverlayProvider dashboard={dashboard}>
-      <DashboardShortcuts history={controller} />
-      <MainAlarmsLauncherScope>
-        <Layout as="main" aria-label="Mission control">
-          <UplinkIntegrityBanner />
-          <UplinkHealthLogger />
-          {/* Round the header as well as the tiles, so in a replay the header names the recorded craft and its delay, as the tiles show them. */}
-          <ModeFrame titleFor={titleFor} ownPlace={!hosting}>
-            <MissionBanner
-              centre={<PollCentre screen={screen} hosting={hosting} />}
-              centreControls={
-                screen === "main" && hosting ? (
-                  <PollSettingsControl />
-                ) : undefined
-              }
-              actions={
-                <>
-                  <PlanFlightButton />
-                  <SeatSwitch />
-                  <LayoutHistoryControl dashboard={controller} />
-                  <HelpButton />
-                </>
-              }
-            />
-            {screen === "pilot" && !inFlight ? (
-              <NoActiveVessel hasGameSignal={hasGameSignal} scene={scene} />
-            ) : null}
-            <ProfileDashboardProvider value={controller}>
-              <Dashboard
-                items={dashboard.items}
-                layout={dashboard.layout}
-                onLayoutChange={dashboard.handleLayoutChange}
-                updateItemConfig={dashboard.updateItemConfig}
-                updateItemMappings={dashboard.updateItemMappings}
-                updateItemMobileWidth={dashboard.updateItemMobileWidth}
-                updateItemMobileHeight={dashboard.updateItemMobileHeight}
-                removeItem={dashboard.removeItem}
-                moveItemUp={dashboard.moveItemUp}
-                moveItemDown={dashboard.moveItemDown}
-                lastAddedId={dashboard.lastAddedId}
-                clearLastAdded={dashboard.clearLastAdded}
+    <PlannerLinkProvider link={plannerLink}>
+      <ProfileOverlayProvider dashboard={dashboard}>
+        <DashboardShortcuts history={controller} />
+        <MainAlarmsLauncherScope>
+          <Layout as="main" aria-label="Mission control">
+            <UplinkIntegrityBanner />
+            <UplinkHealthLogger />
+            {/* The hosting screen runs every mode in its host; a screen that joined runs only one it entered by itself. */}
+            {hosting ? null : <ModeHost ownOnly />}
+            {/* Round the header as well as the tiles, so in a replay the header names the recorded craft and its delay, as the tiles show them. */}
+            <ModeFrame titleFor={titleFor} ownPlace={!hosting}>
+              <MissionBanner
+                centre={<PollCentre screen={screen} hosting={hosting} />}
+                centreControls={
+                  screen === "main" && hosting ? (
+                    <PollSettingsControl />
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    <PlanFlightButton />
+                    <SeatSwitch />
+                    <LayoutHistoryControl dashboard={controller} />
+                    <HelpButton />
+                  </>
+                }
               />
-            </ProfileDashboardProvider>
-          </ModeFrame>
-          <TileRegion>
-            <FabClusterProvider>
-              <ComponentOverlay />
-              <MainInviteFab code={inviteCode} />
-              <FlightsFabWithMissionHistory />
-              <SerialPortRecoveryWatcher />
-              <FullscreenFab bottom={264} />
-              <SettingsFab bottom={324} />
-              <MissionProfilesFab bottom={384} dashboard={controller} />
-              <MainAlarmsFab />
-            </FabClusterProvider>
-            <BannerStack>
-              {/* BannerStack is row-reverse,
+              {screen === "pilot" && !inFlight ? (
+                <NoActiveVessel hasGameSignal={hasGameSignal} scene={scene} />
+              ) : null}
+              <ProfileDashboardProvider value={controller}>
+                <Dashboard
+                  items={dashboard.items}
+                  layout={dashboard.layout}
+                  onLayoutChange={dashboard.handleLayoutChange}
+                  updateItemConfig={dashboard.updateItemConfig}
+                  updateItemMappings={dashboard.updateItemMappings}
+                  updateItemMobileWidth={dashboard.updateItemMobileWidth}
+                  updateItemMobileHeight={dashboard.updateItemMobileHeight}
+                  removeItem={dashboard.removeItem}
+                  moveItemUp={dashboard.moveItemUp}
+                  moveItemDown={dashboard.moveItemDown}
+                  lastAddedId={dashboard.lastAddedId}
+                  clearLastAdded={dashboard.clearLastAdded}
+                />
+              </ProfileDashboardProvider>
+            </ModeFrame>
+            <TileRegion>
+              <FabClusterProvider>
+                <ComponentOverlay />
+                <MainInviteFab code={inviteCode} />
+                <FlightsFabWithMissionHistory />
+                <SerialPortRecoveryWatcher />
+                <FullscreenFab bottom={264} />
+                <SettingsFab bottom={324} />
+                <MissionProfilesFab bottom={384} dashboard={controller} />
+                <MainAlarmsFab />
+              </FabClusterProvider>
+              <BannerStack>
+                {/* BannerStack is row-reverse,
                                         first DOM child sits closest
                                         to the FAB. AlarmBanner stays
                                         adjacent; per-concern pills
@@ -646,36 +657,39 @@ function MainDashboard({
                                         unscheduled warp) stack to its
                                         left as separate single-row
                                         pills. */}
-              <AlarmBanner />
-              <SafetyMarginPill />
-              <FiredAlarmPills />
-              <UnscheduledWarpPill />
-              <AlarmsCancelledPill />
-              <HeaderBadges />
-              <SignalLossIndicator />
-              <SustainedFailureBanner />
-              <SceneChangeBanner />
-              <QuickloadBanner />
-              <FlightOutcomeBanner />
-              <ContactLossBanner />
-              <HomeFallbackNotice />
-              <ModVersionBanner />
-              <UpdateBanner />
-              <UplinkBanners />
-              {hosting && (
-                <>
-                  <StationBuildMismatchNotice host={peerHostService} />
-                  <StationApprovalPrompt host={peerHostService} />
-                </>
-              )}
-              <SceneSwitchPrompt dashboard={controller} />
-              <ProfileSwitchBanner dashboard={controller} />
-            </BannerStack>
-          </TileRegion>
-          <PushedDashboardOverlay />
-        </Layout>
-      </MainAlarmsLauncherScope>
-    </ProfileOverlayProvider>
+                <AlarmBanner />
+                <SafetyMarginPill />
+                <FiredAlarmPills />
+                <UnscheduledWarpPill />
+                <AlarmsCancelledPill />
+                <HeaderBadges />
+                <SignalLossIndicator />
+                <SustainedFailureBanner />
+                <SceneChangeBanner />
+                <QuickloadBanner />
+                <FlightOutcomeBanner />
+                <ContactLossBanner />
+                <HomeFallbackNotice />
+                <ModVersionBanner />
+                <UpdateBanner />
+                <UplinkBanners />
+                {hosting && (
+                  <>
+                    <StationBuildMismatchNotice host={peerHostService} />
+                    <StationApprovalPrompt host={peerHostService} />
+                  </>
+                )}
+                <SceneSwitchPrompt dashboard={controller} />
+                <ProfileMode />
+                <ModeShortcuts />
+                <ProfileSwitchBanner dashboard={controller} />
+              </BannerStack>
+            </TileRegion>
+            <PushedDashboardOverlay />
+          </Layout>
+        </MainAlarmsLauncherScope>
+      </ProfileOverlayProvider>
+    </PlannerLinkProvider>
   );
 }
 

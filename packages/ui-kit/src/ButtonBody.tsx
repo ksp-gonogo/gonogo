@@ -199,6 +199,7 @@ export const Button__Body = styled.button<{
  * inset shadow, so the box is the same size in every state.
  */
 export const IconButton__Body = styled.button`
+  position: relative;
   background: none;
   border: none;
   cursor: pointer;

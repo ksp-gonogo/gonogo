@@ -12,8 +12,7 @@ namespace Sitrep.Contract;
 /// <c>mode.declare</c>.
 ///
 /// <para><see cref="Activation"/> is one of <c>"always"</c> (on in every
-/// scene), <c>"scene"</c> (on while the game is in one of <see cref="Scenes"/>,
-/// and entered by an operator in one of <see cref="EnterScenes"/>)
+/// scene), <c>"scene"</c> (on while the game is in one of <see cref="Scenes"/>)
 /// and <c>"entered"</c> (on from <c>mode.enter</c> until <c>mode.exit</c>, and
 /// only while the game is in one of <see cref="Scenes"/> when any are named).
 /// When several modes are on, the one with the lowest <see cref="Order"/> is
@@ -70,15 +69,6 @@ public class ModeDeclaration
     /// <summary>KSP scene names, such as <c>"FLIGHT"</c> or <c>"EDITOR"</c>. Required for <c>"scene"</c>; for <c>"entered"</c> it limits where the mode can be entered and stays on.</summary>
     [SitrepUnit(Units.Enumeration)]
     public List<string> Scenes { get; set; } = new();
-
-    /// <summary>
-    /// KSP scene names an operator can also enter a <c>"scene"</c> mode in with
-    /// <c>mode.enter</c>, beyond the <see cref="Scenes"/> it is on in by
-    /// itself. Entered there, it stays on until <c>mode.exit</c> or until the
-    /// scene or the active craft changes. Null or empty: the mode is never
-    /// entered. Not read for any other activation.
-    /// </summary>
-    public List<string>? EnterScenes { get; set; }
 
     /// <summary>What the mode answers for: <c>"craft"</c> or <c>"nothing"</c>. Empty reads as <c>"nothing"</c>.</summary>
     [SitrepUnit(Units.Id)]
@@ -259,10 +249,6 @@ public class ModeStateModel
     /// <summary>A number that rises each time the mode that is on changes, so a source can tell a mode entered again from one that stayed on.</summary>
     [SitrepUnit(Units.Count)]
     public int Entry { get; set; }
-
-    /// <summary>True while the mode is on because an operator entered it with <c>mode.enter</c>, so <c>mode.exit</c> ends it. False or null for a mode on by itself.</summary>
-    [SitrepUnit(Units.Flag)]
-    public bool? Entered { get; set; }
 }
 
 /// <summary>

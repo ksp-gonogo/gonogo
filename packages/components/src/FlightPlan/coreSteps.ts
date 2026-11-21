@@ -60,6 +60,60 @@ const CORE_KINDS: readonly PlanStepKind[] = [
     inputs: { on: { label: "On", default: "Mun" } },
     needsDv: (inputs) => LAND_DV[str(inputs.on) ?? ""],
   },
+  /* Waits hold a craft already flying on its path until a time or a moment of its orbit, so a plan can start in the future. */
+  {
+    id: "wait-time",
+    name: "Wait for",
+    group: "Wait",
+    inputs: { duration: { label: "Time", unit: "s", default: 600 } },
+  },
+  {
+    id: "wait-ut",
+    name: "Wait until a game time",
+    group: "Wait",
+    inputs: { ut: { label: "Game time (UT)", unit: "s", default: 0 } },
+  },
+  {
+    id: "wait-orbit",
+    name: "Wait until",
+    group: "Wait",
+    inputs: {
+      at: {
+        label: "Until",
+        default: "apoapsis",
+        options: [
+          "apoapsis",
+          "periapsis",
+          "ascending node",
+          "descending node",
+          "sphere change",
+          "sunlight",
+          "shadow",
+        ],
+      },
+    },
+  },
+  {
+    id: "wait-node",
+    name: "Wait until a manoeuvre node",
+    group: "Wait",
+    inputs: { node: { label: "Node", default: 1 } },
+  },
+  {
+    id: "wait-altitude",
+    name: "Wait until an altitude",
+    group: "Wait",
+    inputs: { altitude: { label: "Altitude", unit: "km", default: 100_000 } },
+  },
+  {
+    id: "wait-phase",
+    name: "Wait until a phase angle",
+    group: "Wait",
+    inputs: {
+      to: { label: "To", default: "Mun" },
+      angle: { label: "Phase angle", unit: "°", default: 110 },
+    },
+  },
 ];
 
 CORE_UPLINK_CLIENT.registerContribution({

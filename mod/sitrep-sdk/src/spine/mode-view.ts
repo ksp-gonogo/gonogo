@@ -10,6 +10,12 @@ import {
   useActiveTelemetryClient,
   useTelemetryClientOptional,
 } from "./context";
+import {
+  exitScreenMode,
+  getScreenMode,
+  seekScreenMode,
+  useScreenMode,
+} from "./screen-mode";
 import { useTelemetry } from "./use-telemetry";
 import { META_VANTAGE } from "./vantage";
 
@@ -124,9 +130,15 @@ export function resetModeViewForTests(): void {
   changed();
 }
 
-/** The mode the dashboard is in, or `undefined` before the mod has said. */
+/**
+ * The mode this screen is in, or `undefined` before the mod has said. A mode
+ * the mod puts every screen in comes first; while the mod says `live`, a mode
+ * this screen entered by itself is the one it is in.
+ */
 export function useModeState(): ModeStateModel | undefined {
-  return stillTrue(useTelemetry("mode.state"), undefined) ?? undefined;
+  const shared = stillTrue(useTelemetry("mode.state"), undefined) ?? undefined;
+  const own = useScreenMode();
+  return own && (!shared || shared.mode === "live") ? own : shared;
 }
 
 /**
@@ -184,7 +196,7 @@ export function sendModeCommand(
     .result.catch(() => {});
 }
 
-/** Enters and leaves modes, and sets a mode's inputs, from any screen. */
+/** Enters and leaves modes, and sets a mode's inputs, from any screen. Leaving a mode this screen entered by itself leaves it on this screen only. */
 export function useModeControls(): {
   enter: (mode: string) => void;
   exit: (mode: string) => void;
@@ -198,7 +210,10 @@ export function useModeControls(): {
   return useMemo(
     () => ({
       enter: (mode) => sendModeCommand(client, "mode.enter", { mode }),
-      exit: (mode) => sendModeCommand(client, "mode.exit", { mode }),
+      exit: (mode) =>
+        getScreenMode()?.mode === mode
+          ? exitScreenMode()
+          : sendModeCommand(client, "mode.exit", { mode }),
       setInput: (mode, key, value) =>
         sendModeCommand(client, "mode.setInput", { mode, key, value }),
     }),
@@ -233,6 +248,8 @@ export function useModeTimeline(): ModeTimeline | undefined {
   const state = useModeState();
   const timeline = state?.timeline ?? undefined;
   const mode = state?.mode;
+  /* A mode this screen entered by itself is moved here and nowhere else. */
+  const own = useScreenMode() === state && state !== undefined;
   useEffect(() => adoptShared(timeline), [timeline]);
   useSyncExternalStore(
     subscribe,
@@ -264,6 +281,10 @@ export function useModeTimeline(): ModeTimeline | undefined {
     };
     return {
       seek: (ut: number) => {
+        if (own) {
+          seekScreenMode(ut);
+          return;
+        }
         if (!view.synced) {
           moveLocal({ atUt: ut });
           return;
@@ -311,9 +332,10 @@ export function useModeTimeline(): ModeTimeline | undefined {
         }
         sendModeCommand(client, "mode.timeline.pause", { mode, rate });
       },
-      exit: () => sendModeCommand(client, "mode.exit", { mode }),
+      exit: () =>
+        own ? exitScreenMode() : sendModeCommand(client, "mode.exit", { mode }),
     };
-  }, [client, mode]);
+  }, [client, mode, own]);
 
   // The same array for as long as the mod states the same timeline, so a reader that keys work on the marks does it once.
   const marks = useMemo(

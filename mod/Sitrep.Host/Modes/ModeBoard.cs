@@ -133,7 +133,6 @@ namespace Sitrep.Host.Modes
                         Order = declaration.Order == 0 ? DefaultOrder : declaration.Order,
                         Activation = declaration.Activation,
                         Scenes = new List<string>(declaration.Scenes),
-                        EnterScenes = declaration.EnterScenes == null ? null : new List<string>(declaration.EnterScenes),
                         Answers = answers,
                         Modelled = declaration.Modelled,
                         Timeline = timeline,
@@ -208,11 +207,11 @@ namespace Sitrep.Host.Modes
                 {
                     return "no mode \"" + mode + "\" is declared";
                 }
-                if (declared.Declaration.Activation != ActivationEntered && !Enterable(declared.Declaration))
+                if (declared.Declaration.Activation != ActivationEntered)
                 {
                     return "mode \"" + mode + "\" is not one an operator enters";
                 }
-                if (!EnterableHere(declared.Declaration))
+                if (!SceneAllows(declared.Declaration))
                 {
                     return "mode \"" + mode + "\" cannot be entered in this scene";
                 }
@@ -442,7 +441,6 @@ namespace Sitrep.Host.Modes
                         },
                     NoTimeline = _noTimeline,
                     Entry = _entry,
-                    Entered = _entered != null && _entered == _active,
                 };
             }
         }
@@ -518,21 +516,10 @@ namespace Sitrep.Host.Modes
         private bool SceneAllows(ModeDeclaration declaration) =>
             declaration.Scenes.Count == 0 || declaration.Scenes.Contains(_scene, StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Whether a mode on by scene names any scene an operator can also enter it in.</summary>
-        private static bool Enterable(ModeDeclaration declaration) =>
-            declaration.Activation == ActivationScene && declaration.EnterScenes is { Count: > 0 };
-
-        /// <summary>Whether an operator can enter the mode in the scene the game is in.</summary>
-        private bool EnterableHere(ModeDeclaration declaration) =>
-            declaration.Activation == ActivationEntered
-                ? SceneAllows(declaration)
-                : Enterable(declaration)
-                    && declaration.EnterScenes!.Contains(_scene, StringComparer.OrdinalIgnoreCase);
-
         private bool Eligible(ModeDeclaration declaration) => declaration.Activation switch
         {
             ActivationAlways => true,
-            ActivationScene => SceneAllows(declaration) || (_entered == declaration.Id && EnterableHere(declaration)),
+            ActivationScene => SceneAllows(declaration),
             ActivationEntered => _entered == declaration.Id && SceneAllows(declaration),
             _ => false,
         };
@@ -542,7 +529,7 @@ namespace Sitrep.Host.Modes
             // An entered mode is bounded: it ends with the scene it was entered in and with the craft it was entered with.
             if (_entered != null
                 && (!_modes.TryGetValue(_entered, out var entered)
-                    || !EnterableHere(entered.Declaration)
+                    || !SceneAllows(entered.Declaration)
                     || !string.Equals(_scene, _enteredScene, StringComparison.OrdinalIgnoreCase)
                     || _craft != _enteredCraft))
             {

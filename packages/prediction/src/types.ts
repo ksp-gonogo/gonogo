@@ -189,6 +189,8 @@ export interface PredictionPlan {
  */
 export interface SystemBody {
   name: string;
+  /** The body's index in the game's list of bodies, which a propagation provider names it by. */
+  index?: number;
   /** The body it orbits, by name. Absent for the root star. */
   parent?: string;
   radius: number;
@@ -246,6 +248,54 @@ export interface PredictionInput {
   system?: PredictionSystem;
   /** What core and the Uplinks add to the flight: resource rates, engine limits, conditions and what they leave out. */
   models?: readonly PredictionModel[];
+  /**
+   * The height of the ground each run comes down on, in metres above sea
+   * level, by the run's own number. A run with none comes down at sea level.
+   * The draws of a prediction are the same with it as without it.
+   */
+  ground?: readonly (number | undefined)[];
+  /**
+   * Coasts a propagation provider integrated, each from a {@link CoastSeed}
+   * of an earlier flight of the same input. A coast of a run that begins at a
+   * seed's time and place is carried along the supplied path in place of the
+   * conic. The draws of a prediction are the same with them as without them.
+   */
+  coasts?: readonly SuppliedCoast[];
+}
+
+/**
+ * Where a coast in vacuum begins in a run, on the run's axes and relative to
+ * `body`: run time `t`, place in metres and velocity in m/s, and `until`, the
+ * run time it ended at. What a propagation provider is asked to integrate.
+ */
+export interface CoastSeed {
+  t: number;
+  body: string;
+  pos: Vec3;
+  vel: Vec3;
+  until: number;
+  /** The body whose sphere of influence the coast ended by entering, when it did. */
+  entered?: string;
+}
+
+/**
+ * A coast a propagation provider integrated from a {@link CoastSeed}: the
+ * craft's states relative to `body` on the run's axes, in rising run time,
+ * the first at the seed's own time `t`.
+ */
+export interface SuppliedCoast {
+  t: number;
+  body: string;
+  states: readonly { t: number; pos: Vec3; vel: Vec3 }[];
+  /**
+   * The same coast relative to a body it falls towards, from the same
+   * provider: where the craft passes inside that body's sphere of influence on
+   * this path, it goes on along this one about that body.
+   */
+  about?: {
+    body: string;
+    states: readonly { t: number; pos: Vec3; vel: Vec3 }[];
+  };
 }
 
 /** One stage's remaining Δv at a moment of a run, with the fields of a `dv.stages` row the model covers. */
@@ -339,7 +389,7 @@ export interface StageMark {
 /** How a run ended. */
 export type RunOutcome =
   | {
-      /** The craft came down to the body's datum. The ground's own height is not modelled. */
+      /** The craft came down to the ground the run was given, or to the body's datum without one. */
       kind: "impact";
       t: number;
       latitude: number;
@@ -494,6 +544,8 @@ export interface PredictionRun {
   resources?: readonly ResourceSample[];
   /** The time from which the craft coasts past the end of the flight with its attitude held, as nothing steers it there. */
   attitudeHeldFrom?: number;
+  /** Where each coast in vacuum began, in the order flown. Absent for a run with none. */
+  coasts?: readonly CoastSeed[];
 }
 
 /** How many of the runs met a step, of those that could judge it. The drawn runs are counted once any has flown, and the main run alone until then. */

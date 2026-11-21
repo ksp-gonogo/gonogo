@@ -908,7 +908,7 @@ export const ELEMENT_READERS: readonly {
   {
     file: "packages/app/src/components/ModePane/ActiveModePane.tsx",
     topic: "mode.state",
-    only: ["answers", "entered", "inputs", "name", "noTimeline"],
+    only: ["answers", "inputs", "name", "noTimeline"],
   },
   {
     file: "packages/app/src/modes/ModeHost.tsx",

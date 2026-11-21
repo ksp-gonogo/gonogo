@@ -7,6 +7,7 @@ import {
   Meter,
   Stack,
   Tag,
+  Text,
 } from "@ksp-gonogo/ui-kit";
 import {
   intentResult,
@@ -17,6 +18,9 @@ import {
   wholeFigure,
 } from "./format";
 import type { PlanLive, ScoredStep } from "./scoring";
+
+/** Characters past which a step's target goes on its own line under the name. */
+const LONG_TARGET = 24;
 
 /**
  * One step of a plan as a card: its number, name, target and state, with its
@@ -43,6 +47,9 @@ export function StepCard({
 }) {
   const { step, status, intents, flagged } = scored;
   const badge = stepBadge(status, scored.runs);
+  const target = stepTarget(step);
+  /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. */
+  const long = (target?.length ?? 0) > LONG_TARGET;
   const failed = status.kind === "short" || status.kind === "likely-to-fail";
   const tone = failed
     ? "nogo"
@@ -73,7 +80,7 @@ export function StepCard({
           ) : (
             <span>{stepName(step)}</span>
           )}
-          <span>{stepTarget(step)}</span>
+          <span>{long ? null : target}</span>
           {current && step.script ? (
             <Tag label={step.script.name} name />
           ) : (
@@ -88,6 +95,11 @@ export function StepCard({
             <span />
           )}
         </Grid>
+        {long ? (
+          <Text size="xs" level="muted">
+            {target}
+          </Text>
+        ) : null}
         {current ? <StepProgress step={step} live={live} /> : null}
         {planning && scored.has !== undefined && step.needsDv !== undefined ? (
           <Meter

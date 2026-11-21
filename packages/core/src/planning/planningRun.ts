@@ -1,4 +1,5 @@
 import type {
+  CoastSeed,
   ModelGap,
   PilotEvent,
   PlanStep,
@@ -7,7 +8,9 @@ import type {
   PredictionInput,
   PredictionRun,
   StepFeasibility,
+  SuppliedCoast,
 } from "@ksp-gonogo/prediction";
+import { coastFor, SolarSystem } from "@ksp-gonogo/prediction";
 import {
   type EditorCraft,
   type EditorLaunch,
@@ -35,6 +38,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
+import { askCoasts, type PathSource } from "./coastPaths";
 import {
   massDisagreement,
   type NoPrediction,
@@ -51,11 +55,17 @@ import {
 } from "./flightAdapter";
 import {
   type LandingBasis,
+  type LandingGround,
   landingBasis,
   type PlanningLanding,
   summariseLanding,
 } from "./planningLanding";
 import { planningFrames } from "./predictedFrames";
+import {
+  closePrediction,
+  rememberPrediction,
+  thin,
+} from "./predictionSnapshot";
 import { stockPowerModel } from "./stockPower";
 
 /**
@@ -75,6 +85,14 @@ export type PlanningRun =
   | { status: "failed"; message: string };
 
 const NO_GAPS: readonly ModelGap[] = [];
+/** Rounds of asking for the runs' coasts, each for those an earlier round's paths moved. */
+const COAST_ROUNDS = 3;
+/*
+ * The most coasts asked for in one round. Each is a craft the provider flies
+ * alongside the others in one pass, so the cost grows with the points asked
+ * for more than the coasts; the Deck checks size it.
+ */
+const COAST_BUDGET = 96;
 
 interface State {
   run: PlanningRun;
@@ -84,6 +102,10 @@ interface State {
   centre: number;
   /** Where the run the tiles read comes down. Absent without a ready prediction. */
   landing: PlanningLanding | undefined;
+  /** What a propagation provider said when it refused a coast, in its own words. */
+  coastGaps: readonly PredictionGap[];
+  /** The game time a plan in flight starts from, or `undefined` for now. */
+  from: number | undefined;
 }
 
 const START: State = {
@@ -92,6 +114,8 @@ const START: State = {
   gaps: NO_GAPS,
   centre: 0,
   landing: undefined,
+  coastGaps: [],
+  from: undefined,
 };
 let state: State = START;
 let client: PredictionClient | undefined;
@@ -100,6 +124,26 @@ let clientCount = 0;
 let warn:
   | ((message: string, context: Record<string, unknown>) => void)
   | undefined;
+/**
+ * Something that knows the height of the ground at a place on a body. Given
+ * to planning mode with {@link setTerrainSource}.
+ */
+export interface TerrainSource {
+  /** What the heights are from, in the words shown beside one, such as "terrain". */
+  label: string;
+  /**
+   * The height of the ground at each point, in metres above sea level and in
+   * the order asked, with `undefined` for a point it has no height for.
+   * Answers `undefined`, or rejects, when it cannot answer at all.
+   */
+  heights(
+    body: string,
+    points: readonly { latitude: number; longitude: number }[],
+  ): Promise<readonly (number | undefined)[] | undefined>;
+}
+
+let terrain: TerrainSource | undefined;
+let pathSource: PathSource | undefined;
 const listeners = new Set<() => void>();
 /* Set while the planning source runs: has it look again at what it was given. */
 let refresh: (() => void) | undefined;
@@ -136,11 +180,53 @@ export function setPredictionClient(
   refresh?.();
 }
 
+/**
+ * Gives planning mode the heights of the ground its runs come down on. With
+ * one, each run is flown again down to the ground at its own landing place,
+ * and its parachutes open by their height above that ground. Without one,
+ * every run comes down at sea level and the landing says the ground is
+ * assumed.
+ */
+export function setTerrainSource(next: TerrainSource | undefined): void {
+  terrain = next;
+  clientCount += 1;
+  refresh?.();
+}
+
+/**
+ * Gives planning mode where a craft coasts from a given state, from the
+ * propagation provider in use on the install. With one whose answers are
+ * integrated, the prediction is flown again with each run's coasts in vacuum
+ * on the provider's path, the main run's first and the drawn runs' as far as
+ * a round's budget goes. Without one, every coast is the conic.
+ */
+export function setPathSource(next: PathSource | undefined): void {
+  pathSource = next;
+  clientCount += 1;
+  refresh?.();
+}
+
 /** Sets the Flight Plan steps planning mode predicts the craft through, or `undefined` for no plan. */
 export function setPlanningSteps(steps: readonly PlanStep[] | undefined): void {
   if (JSON.stringify(steps) === JSON.stringify(state.steps)) return;
   set({ steps });
   refresh?.();
+}
+
+/**
+ * Sets the game time a plan in flight starts from: the craft coasts on its
+ * path until then and the Flight Plan is flown from there, while its
+ * manoeuvre nodes keep their own times. `undefined` plans from now.
+ */
+export function setPlanningFrom(ut: number | undefined): void {
+  if (ut === state.from) return;
+  set({ from: ut });
+  refresh?.();
+}
+
+/** The game time a plan in flight starts from, or `undefined` for now. */
+export function usePlanningFrom(): number | undefined {
+  return usePlanningState().from;
 }
 
 /**
@@ -179,6 +265,45 @@ export function usePlanningFeasibility():
   );
 }
 
+/** How many of a prediction's runs lose control, and the earliest any of them does. */
+export interface ControlLoss {
+  /** Seconds after lift-off at which the first run to lose control loses it. */
+  at: number;
+  /** How many runs lose control, of how many were judged. */
+  runs: number;
+  of: number;
+}
+
+/**
+ * The runs of the prediction in which the craft points more than 30° off its
+ * path through thick air, or `undefined` when none does. The drawn runs are
+ * counted once any has flown, and the main run alone until then.
+ */
+export function controlLoss(prediction: {
+  runs: readonly {
+    weight: number;
+    departedAt?: number | undefined;
+    stages: readonly { t: number }[];
+  }[];
+}): ControlLoss | undefined {
+  const drawn = prediction.runs.filter((r) => r.weight > 0);
+  const judged = drawn.length > 0 ? drawn : prediction.runs;
+  const lost = judged.flatMap((r) =>
+    r.departedAt === undefined ? [] : [r.departedAt - (r.stages[0]?.t ?? 0)],
+  );
+  if (lost.length === 0) return undefined;
+  return { at: Math.min(...lost), runs: lost.length, of: judged.length };
+}
+
+/** How many of the prediction's runs lose control and when the first does. `undefined` without a prediction, and when no run loses control. */
+export function usePlanningControlLoss(): ControlLoss | undefined {
+  const { run } = usePlanningState();
+  return useMemo(
+    () => (run.status === "ready" ? controlLoss(run.prediction) : undefined),
+    [run],
+  );
+}
+
 /** Where, when and how fast the run the planning tiles read comes down, with the spread across the drawn runs. `undefined` without a ready prediction. */
 export function usePlanningLanding(): PlanningLanding | undefined {
   return usePlanningState().landing;
@@ -186,10 +311,12 @@ export function usePlanningLanding(): PlanningLanding | undefined {
 
 /** What the models in a prediction leave out, such as random failures, each with the words to show. Empty without a prediction. */
 export function usePlanningModelGaps(): readonly PredictionGap[] {
-  const { run } = usePlanningState();
-  return run.status === "ready"
-    ? (run.prediction.modelGaps ?? NO_MODEL_GAPS)
-    : NO_MODEL_GAPS;
+  const { run, coastGaps } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return NO_MODEL_GAPS;
+    const models = run.prediction.modelGaps ?? NO_MODEL_GAPS;
+    return coastGaps.length === 0 ? models : [...models, ...coastGaps];
+  }, [run, coastGaps]);
 }
 
 const NO_MODEL_GAPS: readonly PredictionGap[] = [];
@@ -311,6 +438,8 @@ interface RoundOf {
   /** The game time the Timeline counts T+0 from, for the run the tiles read. */
   launchUtOf: (reading: PredictionRun | undefined) => number | undefined;
   marksOf: (reading: PredictionRun) => { ut: number; label: string }[];
+  /** Set for a craft in the vehicle editor: each ready prediction is kept for the recorder, under this craft name. */
+  keepFor?: string;
 }
 
 /** Wraps a frame builder so each run's frames are built once and published as the same array every time. */
@@ -356,6 +485,20 @@ function newRound(of: RoundOf) {
     return samples;
   };
   let basis: LandingBasis | undefined;
+  /* The ground under each run by its number, once asked for: `"assumed"` when nothing answered, and absent while the answer is awaited. */
+  let ground:
+    | { label: string; heights: readonly (number | undefined)[] }
+    | "assumed"
+    | undefined;
+  const groundOf = (run: PredictionRun): LandingGround | undefined => {
+    if (!ground) return undefined;
+    const height = ground === "assumed" ? undefined : ground.heights[run.run];
+    if (ground === "assumed" || height === undefined)
+      return { altitude: 0, basis: "assumed" };
+    return height > 0
+      ? { altitude: height, basis: "terrain", source: ground.label }
+      : { altitude: 0, basis: "sea-level", source: ground.label };
+  };
   const say = (run: PlanningRun, reading?: PredictionRun) => {
     const prediction = run.status === "ready" ? run.prediction : undefined;
     const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
@@ -365,11 +508,40 @@ function newRound(of: RoundOf) {
       gaps: prediction ? of.gapsOf(prediction) : NO_GAPS,
       landing:
         prediction && reading && basis
-          ? summariseLanding(reading, drawn, basis)
+          ? summariseLanding(reading, drawn, basis, groundOf(reading))
           : undefined,
     });
     const share = prediction ? 1 / Math.max(1, prediction.planned - 1) : 1;
     const launchUt = of.launchUtOf(reading);
+    if (of.keepFor !== undefined && reading && drawn.length > 0) {
+      const liftoff = launchUt ?? of.baseUt;
+      rememberPrediction({
+        craftName: of.keepFor,
+        takenAt: Date.now(),
+        runs: drawn.map((r) => ({
+          weight: r.weight * share,
+          landed: r.outcome.kind === "impact" && r.outcome.body === undefined,
+          track: thin(
+            r.track.flatMap((p) =>
+              p.body !== undefined
+                ? []
+                : [
+                    {
+                      t: p.t - (liftoff - of.baseUt),
+                      latitude: p.latitude,
+                      longitude: p.longitude,
+                      altitude: p.altitude,
+                    },
+                  ],
+            ),
+          ),
+        })),
+        marks: of.marksOf(reading).map((m) => ({
+          t: m.ut - liftoff,
+          label: m.label,
+        })),
+      });
+    }
     of.publish({
       startUt: of.baseUt,
       endUt:
@@ -392,7 +564,7 @@ function newRound(of: RoundOf) {
             marks: of.marksOf(reading),
             ...(launchUt !== undefined ? { launchUt } : {}),
           }
-        : { noTimeline: "No predicted run" }),
+        : { noTimeline: "No simulated run" }),
     });
   };
 
@@ -412,8 +584,16 @@ function newRound(of: RoundOf) {
       latest = prediction;
       say({ status: "ready", prediction }, reading);
     };
-    choose = (number) => {
-      if (stale || number === wanted) return;
+    /* Set while the runs are being flown again down to their ground, with the run asked for meanwhile. */
+    let regrounding = false;
+    let asked: number | undefined;
+    const pick = (number: number) => {
+      if (stale) return;
+      if (regrounding) {
+        asked = number;
+        return;
+      }
+      if (number === wanted) return;
       wanted = number;
       const flown =
         number === (latest?.centre ?? 0)
@@ -432,13 +612,124 @@ function newRound(of: RoundOf) {
       };
       flown.then(settle, () => settle(undefined));
     };
-    flying.predict({ input, onPartial: take }).then(take, (e: unknown) => {
+    choose = pick;
+    const source = terrain;
+    ground = source ? undefined : "assumed";
+    set({ coastGaps: [] });
+    /*
+     * A coast's path from the provider is known only once the run has flown
+     * to where the coast begins, so the main run's coasts are asked for once
+     * it has, and the prediction is flown again with them. A coast that moved
+     * because an earlier one did is asked for on the next round. The conic
+     * flight stays on the tiles until the integrated one is whole.
+     */
+    const recoast = async (first: Prediction): Promise<PredictionInput> => {
+      const paths = pathSource;
+      const system = SolarSystem.of(input);
+      if (!paths || !system) return input;
+      let coasts: SuppliedCoast[] = [];
+      let current = first;
+      for (let round = 0; round < COAST_ROUNDS; round++) {
+        /* The main run's coasts first, then each drawn run's by its weight, as far as the budget goes. */
+        const byWeight = [
+          current.runs[current.centre],
+          ...current.runs
+            .filter((r, i) => i !== current.centre && r.weight > 0)
+            .sort((a, b) => b.weight - a.weight),
+        ];
+        const fresh: CoastSeed[] = [];
+        for (const seed of byWeight.flatMap((run) => run?.coasts ?? [])) {
+          if (fresh.length >= COAST_BUDGET) break;
+          /* A coast already supplied, or one another run begins at the same time and place, is asked for once. */
+          const known = [
+            ...coasts,
+            ...fresh.map((f) => ({ ...f, states: [f, f] })),
+          ];
+          if (!coastFor(known, seed)) fresh.push(seed);
+        }
+        if (fresh.length === 0) break;
+        const found = await askCoasts(paths, system, fresh, () => stale);
+        if (stale) break;
+        if (found.gaps.length > 0)
+          set({ coastGaps: [...state.coastGaps, ...found.gaps] });
+        if (found.coasts.length === 0) break;
+        coasts = [...coasts, ...found.coasts];
+        regrounding = true;
+        const next = await flying
+          .predict({ input: { ...input, coasts } })
+          .catch(() => undefined);
+        regrounding = false;
+        if (stale || !next) break;
+        current = next;
+        latest = next;
+        reading = next.runs[next.centre];
+        wanted = reading.run;
+        say({ status: "ready", prediction: next }, reading);
+        if (asked !== undefined) pick(asked);
+      }
+      return coasts.length > 0 ? { ...input, coasts } : input;
+    };
+    /*
+     * Where a run comes down is not known until it has flown, so the ground
+     * is asked for once every run has, and the runs are then flown again,
+     * each down to the ground at the place it came down the first time. The
+     * first flight stays on the tiles until the second is whole.
+     */
+    const reground = async (first: Prediction, flown: PredictionInput) => {
+      if (!source) return;
+      const places = first.runs.map((r) =>
+        r.outcome.kind === "impact" && r.outcome.body === undefined
+          ? { latitude: r.outcome.latitude, longitude: r.outcome.longitude }
+          : undefined,
+      );
+      const points = places.flatMap((p) => (p ? [p] : []));
+      const answer =
+        points.length > 0
+          ? await source.heights(input.body.name, points).catch(() => undefined)
+          : [];
       if (stale) return;
-      say({
-        status: "failed",
-        message: e instanceof Error ? e.message : String(e),
+      const settled = (next: typeof ground) => {
+        ground = next;
+        if (latest) say({ status: "ready", prediction: latest }, reading);
+      };
+      if (!answer) return settled("assumed");
+      let i = 0;
+      const heights = places.map((p) => {
+        const height = p ? answer[i++] : undefined;
+        return height === undefined ? undefined : Math.max(0, height);
       });
-    });
+      const found = { label: source.label, heights };
+      if (!heights.some((h) => (h ?? 0) > 0)) return settled(found);
+      regrounding = true;
+      const second = await flying
+        .predict({ input: { ...flown, ground: heights } })
+        .catch(() => undefined);
+      if (stale) return;
+      regrounding = false;
+      if (!second) return settled("assumed");
+      ground = found;
+      latest = second;
+      reading = second.runs[second.centre];
+      wanted = reading.run;
+      say({ status: "ready", prediction: second }, reading);
+      if (asked !== undefined) pick(asked);
+    };
+    flying.predict({ input, onPartial: take }).then(
+      (prediction) => {
+        take(prediction);
+        if (!prediction || stale) return;
+        void recoast(prediction).then((flown) => {
+          if (!stale && latest) void reground(latest, flown);
+        });
+      },
+      (e: unknown) => {
+        if (stale) return;
+        say({
+          status: "failed",
+          message: e instanceof Error ? e.message : String(e),
+        });
+      },
+    );
     return () => {
       stale = true;
       flying.cancel();
@@ -601,6 +892,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       gapsOf: (prediction) => gapsFor(prediction, craft, steps),
       launchUtOf: (reading) => baseUt + (reading?.stages[0]?.t ?? 0),
       marksOf: (reading) => marksOf(reading, baseUt, steps),
+      keepFor: craft.name,
     });
     const say = round.say;
 
@@ -691,7 +983,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
           startUt: 0,
           endUt: 0,
           samples: NO_SAMPLES,
-          noTimeline: "No predicted run",
+          noTimeline: "No simulated run",
         });
         return;
       }
@@ -713,6 +1005,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     choose = undefined;
     endRound?.();
     for (const release of releases) release();
+    closePrediction();
     set({
       run: { status: "none" },
       gaps: NO_GAPS,
@@ -721,6 +1014,9 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     });
   };
 }
+
+/** The id of the wait a plan in flight starts with when it starts later than now. */
+const PLAN_FROM = "plan-from";
 
 /** The Topics the flight source watches for itself. */
 const FLIGHT_TOPICS: readonly string[] = [
@@ -766,11 +1062,23 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   const look = () => {
     if (stopped) return;
     const { orbit, orbitAt, parts, model, structure, bodies, identity } = heard;
-    const steps = state.steps ?? [];
+    const from =
+      state.from !== undefined && state.from > (orbitAt ?? 0)
+        ? state.from
+        : undefined;
+    /* A start later than now is a wait the Flight Plan is flown after. */
+    const steps: readonly PlanStep[] = [
+      ...(from !== undefined
+        ? [{ id: PLAN_FROM, kind: "wait-ut", inputs: { ut: from } }]
+        : []),
+      ...(state.steps ?? []),
+    ];
     if (!orbit || orbitAt === undefined || !parts || !model || !structure)
       return;
-    if (!bodies) return;
+    /* The craft's identity names it in the predicted frames, and a plan applied to it is found by that name. */
+    if (!bodies || !identity) return;
     const next = JSON.stringify([
+      identity.vesselId,
       [...parts.parts.map((p) => p.id)].sort(),
       model.parts.map((p) => p.id).sort(),
       model.bodyName,
@@ -859,7 +1167,11 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       framesOf,
       gapsOf: (prediction) => gapsFor(prediction, { actionGroups: [] }, steps),
       launchUtOf: () => launchUt,
-      marksOf: (reading) => marksOf(reading, baseUt, steps),
+      marksOf: (reading) =>
+        [
+          ...marksOf(reading, baseUt, state.steps),
+          ...(from !== undefined ? [{ ut: from, label: "Plan from" }] : []),
+        ].sort((a, b) => a.ut - b.ut),
     });
     if (typeof made === "string") {
       round.say({ status: "unsupported", why: made });
@@ -923,6 +1235,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       gaps: NO_GAPS,
       centre: 0,
       landing: undefined,
+      from: undefined,
     });
   };
 }
@@ -973,6 +1286,8 @@ registerModeSource("planning", { start });
 /** Puts planning mode back as it starts, for a test. */
 export function resetPlanningRun(): void {
   client = undefined;
+  terrain = undefined;
+  pathSource = undefined;
   warn = undefined;
   set(START);
 }

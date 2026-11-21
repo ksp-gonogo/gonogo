@@ -472,6 +472,17 @@ namespace Sitrep.Contract.Serialization
                     // system.log.recent's reply payload, inside CommandResult<RecentLog>.Payload.
                     AppendRecentLog(sb, recentLog);
                     break;
+                case Sitrep.Contract.TerrainHeights terrainHeights:
+                    sb.Append('{');
+                    AppendString(sb, "heights");
+                    sb.Append(":[");
+                    for (var i = 0; i < terrainHeights.Heights.Count; i++)
+                    {
+                        if (i > 0) sb.Append(',');
+                        AppendNumber(sb, terrainHeights.Heights[i]);
+                    }
+                    sb.Append("]}");
+                    break;
                 case Sitrep.Contract.ExperimentEntry experimentEntry:
                     AppendExperimentEntry(sb, experimentEntry);
                     break;

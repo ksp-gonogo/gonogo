@@ -109,6 +109,7 @@ export * from "./replay-recorder";
 export * from "./replay-session";
 export * from "./replay-transport";
 export * from "./screen";
+export * from "./screen-mode";
 export * from "./send-status";
 export * from "./settings-registry";
 export * from "./settings-tabs";

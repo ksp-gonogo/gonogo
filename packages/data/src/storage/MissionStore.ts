@@ -1,3 +1,4 @@
+import type { PredictionSnapshot } from "@ksp-gonogo/core";
 import type { ReplayFixture } from "@ksp-gonogo/sitrep-client";
 import type { MissionMeta } from "@ksp-gonogo/sitrep-sdk";
 
@@ -24,10 +25,16 @@ export interface MissionRecord {
 }
 
 const DB_NAME = "gonogo-missions";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const META_STORE = "missionMeta";
 const FIXTURE_STORE = "missionFixtures";
 const CONTRACT_STORE = "contractFinishes";
+const PREDICTION_STORE = "missionPredictions";
+
+interface PredictionRow {
+  id: string;
+  prediction: PredictionSnapshot;
+}
 
 /**
  * One contract heard finishing, stamped with the game time it finished and the
@@ -316,12 +323,43 @@ export class MissionStore {
     };
   }
 
-  async deleteMission(id: string): Promise<void> {
-    await this.runTx([META_STORE, FIXTURE_STORE], "readwrite", (tx) => {
-      tx.objectStore(META_STORE).delete(id);
-      tx.objectStore(FIXTURE_STORE).delete(id);
-      tx.objectStore(FIXTURE_STORE).delete(laterPartKeys(id));
+  /** Keeps the prediction that was on screen when the mission's flight launched, beside the mission. */
+  async saveMissionPrediction(
+    id: string,
+    prediction: PredictionSnapshot,
+  ): Promise<void> {
+    await this.runTx(PREDICTION_STORE, "readwrite", (tx) => {
+      tx.objectStore(PREDICTION_STORE).put({ id, prediction });
     });
+  }
+
+  /** The prediction kept with a mission, or `null` when it launched with none. */
+  async getMissionPrediction(id: string): Promise<PredictionSnapshot | null> {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const req = db
+        .transaction(PREDICTION_STORE)
+        .objectStore(PREDICTION_STORE)
+        .get(id);
+      req.onsuccess = () => {
+        const row: PredictionRow | undefined = req.result;
+        resolve(row?.prediction ?? null);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async deleteMission(id: string): Promise<void> {
+    await this.runTx(
+      [META_STORE, FIXTURE_STORE, PREDICTION_STORE],
+      "readwrite",
+      (tx) => {
+        tx.objectStore(PREDICTION_STORE).delete(id);
+        tx.objectStore(META_STORE).delete(id);
+        tx.objectStore(FIXTURE_STORE).delete(id);
+        tx.objectStore(FIXTURE_STORE).delete(laterPartKeys(id));
+      },
+    );
   }
 
   /**
@@ -358,10 +396,15 @@ export class MissionStore {
   }
 
   async clearAllMissions(): Promise<void> {
-    await this.runTx([META_STORE, FIXTURE_STORE], "readwrite", (tx) => {
-      tx.objectStore(META_STORE).clear();
-      tx.objectStore(FIXTURE_STORE).clear();
-    });
+    await this.runTx(
+      [META_STORE, FIXTURE_STORE, PREDICTION_STORE],
+      "readwrite",
+      (tx) => {
+        tx.objectStore(META_STORE).clear();
+        tx.objectStore(FIXTURE_STORE).clear();
+        tx.objectStore(PREDICTION_STORE).clear();
+      },
+    );
   }
 
   private async runTx<Result = void>(
@@ -393,6 +436,9 @@ export class MissionStore {
         }
         if (!db.objectStoreNames.contains(CONTRACT_STORE)) {
           db.createObjectStore(CONTRACT_STORE, { keyPath: "key" });
+        }
+        if (!db.objectStoreNames.contains(PREDICTION_STORE)) {
+          db.createObjectStore(PREDICTION_STORE, { keyPath: "id" });
         }
       };
       req.onsuccess = () => resolve(req.result);

@@ -1,14 +1,124 @@
-import { setPredictionClient, usePlanningActive } from "@ksp-gonogo/core";
+import {
+  type CoastAnswer,
+  setPathSource,
+  setPredictionClient,
+  setTerrainSource,
+  usePlanningActive,
+} from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
 import { createPredictionClient } from "@ksp-gonogo/prediction";
-import { useEffect } from "react";
+import { useCommand } from "@ksp-gonogo/sitrep-client";
+import {
+  PropagationCertification,
+  TrajectoryKind,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
+import { useEffect, useRef } from "react";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
 
 const warn = (message: string, context: Record<string, unknown>) =>
   logger.warn(message, context);
 
+/** The most places the game gives heights for in one call. */
+const PLACES_PER_CALL = 256;
+
+/**
+ * Gives planning mode the game's own height of the ground at the places its
+ * runs come down, for as long as it is mounted.
+ */
+function useGameTerrain(): void {
+  const heights = useCommand("system.terrain.heights", { rail: false });
+  const send = useRef(heights.dangerouslySendWithoutInput);
+  send.current = heights.dangerouslySendWithoutInput;
+  useEffect(() => {
+    setTerrainSource({
+      label: "terrain",
+      heights: async (body, points) => {
+        const out: number[] = [];
+        for (let from = 0; from < points.length; from += PLACES_PER_CALL) {
+          const reply = await send.current({
+            body,
+            points: points.slice(from, from + PLACES_PER_CALL).map((p) => ({
+              latitude: value("°", p.latitude),
+              longitude: value("°", p.longitude),
+            })),
+          });
+          if (!reply.success || !reply.payload) return undefined;
+          out.push(...reply.payload.heights.map(Number));
+        }
+        return out;
+      },
+    });
+    return () => setTerrainSource(undefined);
+  }, []);
+}
+
+/**
+ * Gives planning mode where a craft coasts from a given state, from the
+ * propagation provider the game has elected, for as long as it is mounted.
+ */
+function useGamePaths(): void {
+  const paths = useCommand("system.trajectory.fromState", { rail: false });
+  const send = useRef(paths.dangerouslySendWithoutInput);
+  send.current = paths.dangerouslySendWithoutInput;
+  useEffect(() => {
+    setPathSource({
+      paths: async (asks) => {
+        const reply = await send.current({
+          seeds: asks.map((ask) => ({
+            bodyIndex: ask.bodyIndex,
+            mu: value("m³/s²", ask.mu),
+            ut: value("ut", ask.ut),
+            toUt: value("ut", ask.toUt),
+            x: value("m", ask.pos[0]),
+            y: value("m", ask.pos[1]),
+            z: value("m", ask.pos[2]),
+            vx: value("m/s", ask.vel[0]),
+            vy: value("m/s", ask.vel[1]),
+            vz: value("m/s", ask.vel[2]),
+            maxPoints: value("count", ask.maxPoints),
+            ...(ask.centreBodyIndex !== undefined
+              ? { centreBodyIndex: ask.centreBodyIndex }
+              : {}),
+          })),
+          maxPoints: value(
+            "count",
+            Math.max(...asks.map((ask) => ask.maxPoints)),
+          ),
+          certification: PropagationCertification.Unspecified,
+        });
+        if (!reply?.paths) return undefined;
+        return reply.paths.map((path): CoastAnswer | undefined => {
+          if (!path) return undefined;
+          if (!path.solved)
+            return {
+              kind: "refused",
+              refusal: path.refusal ?? "No path could be computed.",
+              stillWorking: path.stillWorking,
+            };
+          return {
+            kind:
+              path.kind === TrajectoryKind.Integrated
+                ? "integrated"
+                : "analytic",
+            centreBodyIndex: path.centreBodyIndex,
+            states: path.states.map((s) => ({
+              ut: Number(s.ut),
+              pos: [Number(s.x), Number(s.y), Number(s.z)],
+              vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
+            })),
+          };
+        });
+      },
+    });
+    return () => setPathSource(undefined);
+  }, []);
+}
+
 function Predicting() {
   usePlanningCentreOnLandings();
+  useGameTerrain();
+  useGamePaths();
   useEffect(() => {
     // A browser without workers still shows the craft; it predicts nothing.
     if (typeof Worker === "undefined") return;

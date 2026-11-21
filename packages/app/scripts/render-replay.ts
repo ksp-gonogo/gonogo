@@ -1,4 +1,5 @@
 #!/usr/bin/env tsx
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -50,6 +51,30 @@ const deepZoom: Plugin = {
   },
 };
 
+/*
+ * RENDER_LEGEND=before builds Ground Track's annotations as they were before
+ * the predicted-spread key, from git, so the two legends come through the same
+ * harness. The source file is not changed.
+ */
+const BEFORE_LEGEND = "39b4a5ff10";
+const legendBefore: Plugin = {
+  name: "ground-track-legend-before",
+  setup(b) {
+    b.onLoad({ filter: /GroundTrack\/TrackAnnotations\.tsx$/ }, () => ({
+      contents: execFileSync(
+        "git",
+        [
+          "show",
+          `${BEFORE_LEGEND}:packages/components/src/GroundTrack/TrackAnnotations.tsx`,
+        ],
+        { encoding: "utf8", maxBuffer: 1 << 24 },
+      ),
+      loader: "tsx",
+      resolveDir: resolve(HERE, "../../components/src/GroundTrack"),
+    }));
+  },
+};
+
 async function page(): Promise<string> {
   const result = await build({
     entryPoints: [ENTRY],
@@ -66,7 +91,10 @@ async function page(): Promise<string> {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "text", ".svg": "dataurl", ".png": "dataurl" },
-    plugins: process.env.RENDER_SET?.startsWith("modes") ? [deepZoom] : [],
+    plugins: [
+      ...(process.env.RENDER_SET?.startsWith("modes") ? [deepZoom] : []),
+      ...(process.env.RENDER_LEGEND === "before" ? [legendBefore] : []),
+    ],
     // The widgets and the pane under review are built from source, so a render never shows a stale dist.
     alias: {
       "@ksp-gonogo/components": resolve(HERE, "../../components/src/index.ts"),
@@ -463,6 +491,46 @@ const HEAT_SHOTS: Record<string, Shot> = Object.fromEntries(
     },
   ]),
 );
+
+/** A recorded simulation of a pad launch, with the prediction made at launch kept beside it, through the same harness as the modes pictures. */
+/* The recording holds the flight from 290 s after its first frame. */
+const SPREAD_FLIGHT_S = Number(process.env.SPREAD_AT ?? 60);
+const SPREAD_AT = 290 + SPREAD_FLIGHT_S;
+const SPREAD_SHOTS: Record<string, Shot> = {
+  [`${process.env.RENDER_LEGEND === "before" ? "a" : "b"}-spread-track`]: {
+    caption: `Ground Track in Replay, ${SPREAD_FLIGHT_S} s into a recorded simulation with its launch prediction kept. Flown line over the faint predicted runs. Legend ${process.env.RENDER_LEGEND === "before" ? "before this change: no key for the runs, since none lands" : "after this change: Predicted spread, with the run count"}. The runs are made up from the flown line for this picture, not a Planning prediction.`,
+    scene: {
+      bodies: pathToFileURL(resolve(HERE, "../public/bodies")).href,
+      screen: "main",
+      size: tile,
+      track: true,
+      trackOnly: true,
+      recording: "splash",
+      replay: true,
+      at: SPREAD_AT,
+      spread: process.env.SPREAD_NONE ? undefined : { runs: 40, tagged: true },
+    },
+    operate: closeOnCraft,
+  },
+  ...(process.env.RENDER_LEGEND === "before"
+    ? {}
+    : {
+        "c-flights-tag": {
+          caption:
+            "The Flight history window on the hosting screen: the recorded simulation's row carries the Simulation tag beside the craft name.",
+          scene: {
+            screen: "main",
+            size: desktop,
+            flights: true,
+            recording: "splash",
+            spread: process.env.SPREAD_NONE
+              ? undefined
+              : { runs: 40, tagged: true },
+          },
+          operate: openFlights,
+        } satisfies Shot,
+      }),
+};
 
 const MODE_SHOTS: Record<string, Shot> = {
   "m1-live": {
@@ -866,21 +934,23 @@ async function main(): Promise<void> {
   const browser = await chromium.launch();
   const report: Record<string, { caption: string; text: string }> = {};
   const shots =
-    process.env.RENDER_SET === "track"
-      ? TRACK_SHOTS
-      : process.env.RENDER_SET === "modes-heat"
-        ? HEAT_SHOTS
-        : process.env.RENDER_SET === "modes"
-          ? MODE_SHOTS
-          : process.env.RENDER_SET === "tone"
-            ? TONE_SHOTS
-            : process.env.RENDER_SET === "colour"
-              ? COLOUR_SHOTS
-              : process.env.RENDER_SET === "button"
-                ? BUTTON_SHOTS
-                : process.env.RENDER_SET === "header"
-                  ? HEADER_SHOTS
-                  : SHOTS;
+    process.env.RENDER_SET === "spread"
+      ? SPREAD_SHOTS
+      : process.env.RENDER_SET === "track"
+        ? TRACK_SHOTS
+        : process.env.RENDER_SET === "modes-heat"
+          ? HEAT_SHOTS
+          : process.env.RENDER_SET === "modes"
+            ? MODE_SHOTS
+            : process.env.RENDER_SET === "tone"
+              ? TONE_SHOTS
+              : process.env.RENDER_SET === "colour"
+                ? COLOUR_SHOTS
+                : process.env.RENDER_SET === "button"
+                  ? BUTTON_SHOTS
+                  : process.env.RENDER_SET === "header"
+                    ? HEADER_SHOTS
+                    : SHOTS;
   for (const [name, shot] of Object.entries(shots)) {
     const size = shot.scene.size as { w: number; h: number };
     const p = await browser.newPage({

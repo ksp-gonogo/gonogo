@@ -224,6 +224,24 @@ describe("the button tooltip rule", () => {
     expect(tipOf("Add a node")).toBe("Add a node");
   });
 
+  it("tips a glyph's shortcut after its name, leaving the name alone", () => {
+    render(
+      <IconButton
+        aria-label="Plan"
+        shortcut="Ctrl+P"
+        aria-keyshortcuts="Control+P"
+      >
+        <CloseIcon />
+      </IconButton>,
+    );
+    expect(tipOf("Plan")).toBe("Plan (Ctrl+P)");
+    expect(
+      screen
+        .getByRole("button", { name: "Plan" })
+        .getAttribute("aria-keyshortcuts"),
+    ).toBe("Control+P");
+  });
+
   it("tips the name of a button whose words do not fully say what it does", () => {
     render(<Button aria-label="Delete node 3">Delete</Button>);
     expect(tipOf("Delete node 3")).toBe("Delete node 3");
@@ -337,5 +355,35 @@ describe("a button showing a held state", () => {
     render(<Button marked={null}>SAS ON</Button>);
     const button = screen.getByRole("button", { name: "SAS ON" });
     expect(button.querySelector("[data-held-mark]")).toBeNull();
+  });
+});
+
+describe("an icon button carrying a mark", () => {
+  it("draws a dot with its count past one, and gives its meaning as the button's description", async () => {
+    const { container } = render(
+      <IconButton
+        aria-label="Plan"
+        mark={{ kind: "dot", count: 2, label: "Planning on Booster, Lander" }}
+      >
+        <PlusIcon />
+      </IconButton>,
+    );
+    const button = screen.getByRole("button", { name: "Plan" });
+    expect(button).toHaveAccessibleDescription("Planning on Booster, Lander");
+    expect(button.textContent).toContain("2");
+    await expectNoA11yViolations(container);
+  });
+
+  it("draws a ring with no count", () => {
+    render(
+      <IconButton
+        aria-label="Plan"
+        mark={{ kind: "ring", label: "A Flight Plan is applied to this craft" }}
+      >
+        <PlusIcon />
+      </IconButton>,
+    );
+    const button = screen.getByRole("button", { name: "Plan" });
+    expect(button.querySelector('[data-kind="ring"]')?.textContent).toBe("");
   });
 });

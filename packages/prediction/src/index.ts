@@ -36,10 +36,12 @@ export type {
   PilotState,
 } from "./providers";
 export { type SimulateOptions, simulate } from "./simulate";
+export { coastFor, stateOnCoast } from "./suppliedCoast";
 export { planTransfer, type TransferPlan } from "./transfer";
 export type {
   Arrival,
   AtmosphereTable,
+  CoastSeed,
   CraftPart,
   DragCube,
   FlightStart,
@@ -67,6 +69,7 @@ export type {
   Six,
   StageMark,
   StepFeasibility,
+  SuppliedCoast,
   SystemBody,
   TrackPoint,
 } from "./types";

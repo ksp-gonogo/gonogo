@@ -78,6 +78,13 @@ interface Scene {
   flights?: boolean;
   /** Which recording the hosting screen keeps. Absent is the low pass. */
   recording?: keyof typeof RECORDINGS;
+  /**
+   * Keep a prediction with the recording, as a launch from the editor does,
+   * so Replay draws its runs as the spread. The runs are made here from the
+   * recorded flight itself, each stretched and drifted a little, since this
+   * probe has no prediction worker. `tagged` marks the flight a simulation.
+   */
+  spread?: { runs: number; tagged?: boolean };
   /** Show Ground Track large, for the range it draws. */
   track?: boolean;
   /** Where the body maps are served from. Absent draws the map with no surface. */
@@ -491,8 +498,62 @@ async function settle(ms = 250): Promise<void> {
   );
 }
 
+/* A recorded frame is the wire's own JSON, where every figure is a plain number. */
+const plain = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
+/** A prediction shaped like the one a launch from the editor keeps: the recorded path, drawn `count` ways with its reach and its sideways drift varied. */
+function madeUpPrediction(
+  frames: readonly string[],
+  count: number,
+  craft: string,
+) {
+  const path = frames
+    .map((raw) => JSON.parse(raw) as Recorded)
+    .filter((m) => m.type === "stream-data" && m.topic === "vessel.flight")
+    .flatMap((m) => {
+      const p = m.payload as Record<string, unknown>;
+      const latitude = plain(p.latitude);
+      const longitude = plain(p.longitude);
+      const altitude = plain(p.altitudeAsl);
+      return latitude === undefined ||
+        longitude === undefined ||
+        altitude === undefined
+        ? []
+        : [{ ut: m.meta.validAt, latitude, longitude, altitude }];
+    })
+    .sort((a, b) => a.ut - b.ut);
+  const head = path[0];
+  if (!head) throw new Error("no flight path in the recording");
+  const runs = Array.from({ length: count }, (_, k) => {
+    // Deterministic draws, so a render is the same every time.
+    const reach = 1 + 0.16 * Math.sin(k * 2.399) * Math.min(1, 0.4 + k / count);
+    const drift = 0.5 * Math.cos(k * 1.713);
+    return {
+      weight: 1 / count,
+      landed: false,
+      track: path
+        .filter((_, i) => i % 3 === 0)
+        .map((p) => {
+          const dLat = (p.latitude - head.latitude) * reach;
+          const dLon = (p.longitude - head.longitude) * reach;
+          return {
+            t: p.ut - head.ut,
+            latitude: head.latitude + dLat + drift * Math.abs(dLat) * 0.25,
+            longitude: head.longitude + dLon + drift * Math.abs(dLat) * 0.12,
+            altitude: p.altitude * reach,
+          };
+        }),
+    };
+  });
+  return { craftName: craft, takenAt: 0, runs, marks: [] };
+}
+
 /** Keeps the recorded flight where the hosting screen keeps its recordings. */
-async function keepFlight(recording: keyof typeof RECORDINGS): Promise<void> {
+async function keepFlight(
+  recording: keyof typeof RECORDINGS,
+  spread?: Scene["spread"],
+): Promise<void> {
   const { fixture, craft } = RECORDINGS[recording];
   const { first, last } = spanOf(fixture.frames);
   const store = new MissionStore({ dbName: `replay-probe-${Date.now()}` });
@@ -504,9 +565,18 @@ async function keepFlight(recording: keyof typeof RECORDINGS): Promise<void> {
       firstFrameUt: first,
       lastFrameUt: last,
       frameCount: fixture.frames.length,
+      ...(spread?.tagged
+        ? { tags: [{ id: "planted-simulation", label: "Simulation" }] }
+        : {}),
     },
     fixture: fixture as never,
   });
+  if (spread) {
+    await store.saveMissionPrediction(
+      FLIGHT_ID,
+      madeUpPrediction(fixture.frames, spread.runs, craft),
+    );
+  }
   registerDataSource(new MissionHistorySource(store));
 }
 
@@ -581,7 +651,7 @@ async function render(scene: Scene): Promise<void> {
   }
   // The hosting screen keeps the recordings and runs the mode's source. A lone station in a still is given both, since nothing else is there to feed it.
   const hosts = kind === "main" || !linked;
-  if (hosts) await keepFlight(recording);
+  if (hosts) await keepFlight(recording, scene.spread);
   const relay = linked
     ? {
         setModeLayer: (layer: ModeLayer | null) =>

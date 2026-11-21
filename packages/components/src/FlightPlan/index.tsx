@@ -1,5 +1,5 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
-import { registerComponent } from "@ksp-gonogo/core";
+import { registerComponent, usePlanningControlLoss } from "@ksp-gonogo/core";
 import type { Value } from "@ksp-gonogo/sitrep-sdk";
 import {
   DataLine,
@@ -8,11 +8,14 @@ import {
   Panel,
   Section,
   Stack,
+  Text,
 } from "@ksp-gonogo/ui-kit";
 import read from "./flight-plan.declarations.g";
 import {
+  controlLossLabel,
   missionClock,
-  planBadge,
+  needsAnyDv,
+  planVerdict,
   signed,
   stepName,
   triggerText,
@@ -39,7 +42,10 @@ function FlightPlanComponent({
 }: Readonly<ComponentProps<FlightPlanConfig>>) {
   const applied = useCraftPlanId();
   const plan = useFlightPlan(config?.planId ?? applied);
-  const { live, scored } = usePlanScore(plan, plan?.id === applied);
+  const { live, scored, planning } = usePlanScore(plan, plan?.id === applied);
+  const predicted = usePlanningControlLoss();
+  /* The prediction is of the plan applied to the craft, so a tile following another plan says nothing of it. */
+  const loss = plan?.id === applied ? predicted : undefined;
   if (!plan || !scored) {
     return (
       <Panel
@@ -52,7 +58,7 @@ function FlightPlanComponent({
       />
     );
   }
-  const badge = planBadge(scored.state);
+  const badge = planVerdict(scored.state, loss);
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
   return (
     <Panel
@@ -78,9 +84,19 @@ function FlightPlanComponent({
                 ))}
               </Stack>
             </Section>
-            <Section>
-              <DvFigures scored={scored} time={live.missionTime} />
-            </Section>
+            {/* In flight the Δv left is the craft's own and always worth reading; a plan in the editor that needs none has nothing to set it against. */}
+            {!planning || needsAnyDv(scored.steps) ? (
+              <Section>
+                <DvFigures scored={scored} time={live.missionTime} />
+              </Section>
+            ) : null}
+            {loss ? (
+              <Section>
+                <Text size="sm" tone="caution">
+                  {controlLossLabel(loss)}
+                </Text>
+              </Section>
+            ) : null}
           </>
         )
       }
@@ -161,4 +177,5 @@ registerComponent<FlightPlanConfig>({
   pushable: true,
 });
 
+export { useCraftPlanId } from "./section";
 export { FlightPlanComponent };

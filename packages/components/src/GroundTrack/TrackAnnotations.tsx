@@ -204,7 +204,7 @@ export function TrackAnnotations({
           height: corner && far ? far.y - corner.y : 0,
         }}
       />
-      {landings ? (
+      {landings || lines.length > 0 ? (
         <div
           data-landings-key
           style={{
@@ -221,22 +221,36 @@ export function TrackAnnotations({
             fontSize: "var(--font-size-compact)",
           }}
         >
-          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span>Fewer landings</span>
+          {lines.length > 0 ? (
             <span
-              aria-hidden="true"
-              style={{
-                width: 72,
-                height: 8,
-                borderRadius: 2,
-                background: LEGEND,
-              }}
-            />
-            <span>More landings</span>
-          </span>
-          {landings.landed < landings.flown ? (
-            <span>
-              {landings.landed} of {landings.flown} runs come down
+              data-spread-key
+              style={{ display: "flex", alignItems: "center", gap: 6 }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 24,
+                  height: 0,
+                  borderTop: `2px solid ${RECKONING_MARK.modelled.color}`,
+                  opacity: 0.6,
+                }}
+              />
+              <span>Predicted spread</span>
+            </span>
+          ) : null}
+          {landings ? (
+            <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span>Fewer landings</span>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 72,
+                  height: 8,
+                  borderRadius: 2,
+                  background: LEGEND,
+                }}
+              />
+              <span>More landings</span>
             </span>
           ) : null}
         </div>

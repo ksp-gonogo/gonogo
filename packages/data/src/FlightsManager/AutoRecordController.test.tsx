@@ -1,10 +1,18 @@
-import { clearRegistry, registerDataSource } from "@ksp-gonogo/core";
+import {
+  clearRegistry,
+  closePrediction,
+  forgetPrediction,
+  type PredictionSnapshot,
+  registerDataSource,
+  rememberPrediction,
+} from "@ksp-gonogo/core";
 import {
   TelemetryClient,
   TelemetryProvider,
   TimelineStore,
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
+import { registerFlightTagSource } from "@ksp-gonogo/sitrep-sdk";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1587,5 +1595,82 @@ describe("AutoRecordController", () => {
     await act(async () => {});
 
     expect(await rig.missionStore.listContractFinishes()).toHaveLength(1);
+  });
+
+  describe("a flight launched from the editor while a game mod says it is a simulation", () => {
+    const launched: PredictionSnapshot = {
+      craftName: "Alpha",
+      takenAt: 0,
+      runs: [{ weight: 1, landed: true, track: [] }],
+      marks: [],
+    };
+
+    afterEach(() => forgetPrediction());
+
+    it("keeps the tag and the prediction with its mission, though the flag drops before the end", async () => {
+      registerFlightTagSource({
+        tag: { id: "simulation", label: "Simulation" },
+        topic: "sim.state",
+        applies: (payload) =>
+          typeof payload === "object" &&
+          payload !== null &&
+          Reflect.get(payload, "active") === true,
+      });
+      const rig = buildRig();
+      render(
+        <TelemetryProvider client={rig.client} store={rig.store}>
+          <AutoRecordController missionHistoryEnabled />
+        </TelemetryProvider>,
+      );
+      const flag = (active: boolean, ut: number) =>
+        act(() => {
+          rig.transport.emit(
+            "sim.state",
+            { active, kind: "Launch" },
+            { validAt: ut, deliveredAt: ut },
+          );
+        });
+      flag(true, 0);
+      rememberPrediction(launched);
+      closePrediction();
+
+      start(rig, 0, { flightId: "vA", vesselId: "vA", vesselName: "Alpha" });
+      tickFrame(rig, 5, "vA", "Alpha");
+      flag(false, 6);
+      end(rig, 10, "vA");
+
+      await vi.waitFor(async () =>
+        expect(await rig.missionStore.listMissions()).toHaveLength(1),
+      );
+      const [mission] = await rig.missionStore.listMissions();
+      expect(mission?.tags).toEqual([
+        { id: "simulation", label: "Simulation" },
+      ]);
+      await act(async () => {});
+      expect(
+        await rig.missionStore.getMissionPrediction(mission?.id ?? ""),
+      ).toEqual(launched);
+    });
+
+    it("sets a flight with no simulation and no editor launch down with neither", async () => {
+      const rig = buildRig();
+      render(
+        <TelemetryProvider client={rig.client} store={rig.store}>
+          <AutoRecordController missionHistoryEnabled />
+        </TelemetryProvider>,
+      );
+      start(rig, 0, { flightId: "vB", vesselId: "vB", vesselName: "Beta" });
+      tickFrame(rig, 5, "vB", "Beta");
+      end(rig, 10, "vB");
+
+      await vi.waitFor(async () =>
+        expect(await rig.missionStore.listMissions()).toHaveLength(1),
+      );
+      const [mission] = await rig.missionStore.listMissions();
+      expect(mission?.tags).toBeUndefined();
+      expect(
+        await rig.missionStore.getMissionPrediction(mission?.id ?? ""),
+      ).toBeNull();
+    });
   });
 });

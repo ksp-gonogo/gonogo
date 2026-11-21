@@ -184,4 +184,124 @@ namespace Sitrep.Contract
         public static LastKnownPathReply Refused(string why) =>
             new LastKnownPathReply { Solved = false, Refusal = why };
     }
+    /// <summary>
+    /// Args for <c>system.trajectory.fromState</c>: the path a craft follows from
+    /// each of a list of states the caller gives, from the propagation provider in
+    /// use on this install. Useful for predicting where a planned craft coasts
+    /// after a burn.
+    ///
+    /// <para>A question about the world, not a command to a craft: nothing reaches
+    /// a vessel and nothing is saved. Each seed gets its own path, in the order
+    /// asked. Asking the seeds in rising time suits a provider that integrates
+    /// forward.</para>
+    /// </summary>
+    /// <category>Command arguments</category>
+    [SitrepContract]
+#if SITREP_CODEGEN
+    [TsInterface]
+#endif
+    [SitrepCommand(
+        "system.trajectory.fromState",
+        Result = typeof(StatePathsReply),
+        Delay = DelayRole.TrueNow)]
+    public class StatePathsRequest
+    {
+        /// <summary>The states to start from.</summary>
+        public List<StateSeed> Seeds { get; set; } = new();
+
+        /// <summary>The most points to return for each path. Zero takes the default.</summary>
+        [SitrepUnit(Units.Count)]
+        public int MaxPoints { get; set; }
+
+        /// <summary>
+        /// Whether the analytic answer will do: only
+        /// <see cref="PropagationCertification.Unbounded"/> accepts it. Every other
+        /// value, the default <see cref="PropagationCertification.Unspecified"/>
+        /// included, asks for the accurate answer, which a provider that integrates
+        /// gives by integrating, or refuses.
+        /// </summary>
+        [SitrepUnit(Units.Enumeration)]
+        public PropagationCertification Certification { get; set; }
+    }
+
+    /// <summary>
+    /// One state a <see cref="StatePathsRequest"/> starts a path from: a craft's
+    /// place and velocity relative to the body it orbits, in the non-rotating Z-up
+    /// frame centred on that body.
+    /// </summary>
+    /// <category>Command arguments</category>
+    [SitrepContract]
+#if SITREP_CODEGEN
+    [TsInterface]
+#endif
+    public class StateSeed
+    {
+        /// <summary>The body the state is relative to, by its <c>trackingStation.bodies</c> index.</summary>
+        [SitrepUnit(Units.Id)]
+        public int BodyIndex { get; set; }
+
+        /// <summary>That body's gravitational parameter.</summary>
+        [SitrepUnit(Units.CubicMetresPerSecondSquared)]
+        public double Mu { get; set; }
+
+        /// <summary>The instant the state is true.</summary>
+        [SitrepUnit(Units.UniversalTime)]
+        public double Ut { get; set; }
+
+        /// <summary>Where to stop.</summary>
+        [SitrepUnit(Units.UniversalTime)]
+        public double ToUt { get; set; }
+
+        /// <summary>
+        /// The body the returned points are relative to, by its
+        /// <c>trackingStation.bodies</c> index. Null, or <see cref="BodyIndex"/>,
+        /// reads them relative to the body the state is.
+        /// </summary>
+        [SitrepUnit(Units.Id)]
+        public int? CentreBodyIndex { get; set; }
+
+        /// <summary>The most points to return for this path. Zero takes the request's.</summary>
+        [SitrepUnit(Units.Count)]
+        public int MaxPoints { get; set; }
+
+        /// <summary>Position along the frame's X axis, metres from the body.</summary>
+        [SitrepUnit(Units.Metres)]
+        public double X { get; set; }
+
+        /// <summary>Position along the frame's Y axis, metres from the body.</summary>
+        [SitrepUnit(Units.Metres)]
+        public double Y { get; set; }
+
+        /// <summary>Position along the frame's Z (up) axis, metres from the body.</summary>
+        [SitrepUnit(Units.Metres)]
+        public double Z { get; set; }
+
+        /// <summary>Velocity along the frame's X axis, relative to the body.</summary>
+        [SitrepUnit(Units.MetresPerSecond)]
+        public double Vx { get; set; }
+
+        /// <summary>Velocity along the frame's Y axis, relative to the body.</summary>
+        [SitrepUnit(Units.MetresPerSecond)]
+        public double Vy { get; set; }
+
+        /// <summary>Velocity along the frame's Z (up) axis, relative to the body.</summary>
+        [SitrepUnit(Units.MetresPerSecond)]
+        public double Vz { get; set; }
+    }
+
+    /// <summary>
+    /// The <c>system.trajectory.fromState</c> result: one path for each seed asked,
+    /// in the same order. Each path is solved or carries its own refusal; one that
+    /// is <see cref="PropagatedPath.StillWorking"/> will be there when asked again.
+    /// </summary>
+    /// <category>Orbits and trajectories</category>
+    [SitrepContract]
+#if SITREP_CODEGEN
+    [TsInterface]
+#endif
+    public class StatePathsReply
+    {
+        /// <summary>The paths, one for each seed, in the order asked.</summary>
+        public List<PropagatedPath> Paths { get; set; } = new();
+    }
 }

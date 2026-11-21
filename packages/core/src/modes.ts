@@ -29,17 +29,17 @@ export function useReplayActive(): boolean {
 }
 
 /**
- * Whether planning mode is on at mission control: while the vehicle editor is
- * open, and in flight once an operator has entered it. The pilot seat flies
- * the craft as it is and is never given a predicted one, so planning mode is
- * mission control's alone.
+ * Whether planning mode is on at mission control: in the vehicle editor or in
+ * flight, once this screen has entered it, with Plan or by its layout. The
+ * pilot seat flies the craft as it is and is never given a predicted one, so
+ * planning mode is mission control's alone.
  */
 export function usePlanningActive(): boolean {
   const seat = useSeat();
   const scene = useScene();
   const entered = useModeState()?.mode === "planning";
   if (seat !== "mission-control") return false;
-  return scene === "Editor" || (scene === "Flight" && entered);
+  return (scene === "Editor" || scene === "Flight") && entered;
 }
 
 registerMode({
@@ -47,8 +47,15 @@ registerMode({
   name: "Planning",
   order: 10,
   useActive: usePlanningActive,
-  noTimeline: "No predicted run",
+  noTimeline: "No simulated run",
   tone: "info",
+  screenEntry: {
+    answers: "craft",
+    modelled: true,
+    scenes: ["Editor", "Flight"],
+    layout: true,
+    shortcutKey: "p",
+  },
 });
 
 /*

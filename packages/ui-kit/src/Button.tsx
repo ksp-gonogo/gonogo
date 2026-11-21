@@ -1,5 +1,10 @@
 import type { Tone } from "@ksp-gonogo/sitrep-sdk";
-import { type ButtonHTMLAttributes, forwardRef, type ReactNode } from "react";
+import {
+  type ButtonHTMLAttributes,
+  forwardRef,
+  type ReactNode,
+  useId,
+} from "react";
 import styled, { css } from "styled-components";
 import { Button__Body, filledLook, IconButton__Body } from "./ButtonBody";
 import {
@@ -259,7 +264,33 @@ export type PlainIconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   pressed?: boolean;
   /** Why the button is disabled, shown as its tip. As for {@link Button}. */
   disabledReason?: string;
+  /** A small mark on the glyph's corner, such as a dot that says something elsewhere needs a look. See {@link IconButtonMark}. */
+  mark?: IconButtonMark;
+  /**
+   * The keys that do what the button does, as the operator presses them, such
+   * as "Ctrl+P", shown in the tip after the button's name. Give the same keys
+   * in `aria-keyshortcuts` for assistive technology.
+   */
+  shortcut?: string;
 };
+
+/**
+ * A small mark on the corner of an {@link IconButton}'s glyph: a filled dot,
+ * with a count beside one when there is more than one of what it counts, or a
+ * ring. Useful for telling the operator, without words on screen, that
+ * something the control leads to has changed. Taken by the `mark` prop of
+ * {@link IconButton}.
+ *
+ * @category Button
+ */
+export interface IconButtonMark {
+  /** `"dot"` for something to look at now, `"ring"` for something standing that needs no look. */
+  kind: "dot" | "ring";
+  /** How many there are, drawn in the dot past one. */
+  count?: number;
+  /** What the mark means, read by assistive technology as the button's description. */
+  label: string;
+}
 
 /**
  * An icon-only `button`: the glyph alone at rest, with a fill and an edge
@@ -289,6 +320,7 @@ export type PlainIconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
  */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
   function IconButton(props, ref) {
+    const markId = useId();
     if (props.command !== undefined) {
       const { command } = props;
       const sets =
@@ -303,14 +335,25 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
       }
       return <CommandedIconButton {...(props as CommandedButtonProps)} />;
     }
-    const { pressed, disabledReason, command: _command, ...rest } = props;
+    const {
+      pressed,
+      disabledReason,
+      mark,
+      shortcut,
+      command: _command,
+      ...rest
+    } = props;
     const reasoned = reasonedDisabled(rest.disabled, disabledReason);
-    const tip = buttonTipText({
+    const named = buttonTipText({
       label: rest["aria-label"],
       children: rest.children,
       disabledReason: reasoned ? disabledReason : undefined,
     });
-    const { disabled, onClick, ...passed } = rest;
+    const tip =
+      named !== null && shortcut !== undefined && !reasoned
+        ? `${named} (${shortcut})`
+        : named;
+    const { disabled, onClick, children, ...passed } = rest;
     return withButtonTip(
       <IconButton__Body
         ref={ref}
@@ -318,12 +361,63 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         {...passed}
         disabled={reasoned ? undefined : disabled}
         {...(reasoned ? { "aria-disabled": true } : {})}
+        {...(mark ? { "aria-describedby": markId } : {})}
         onClick={reasoned ? swallowPress : onClick}
-      />,
+      >
+        {children}
+        {mark ? (
+          <>
+            <IconButton__Mark data-kind={mark.kind} aria-hidden="true">
+              {mark.kind === "dot" && (mark.count ?? 0) > 1 ? mark.count : null}
+            </IconButton__Mark>
+            <IconButton__MarkWords id={markId}>
+              {mark.label}
+            </IconButton__MarkWords>
+          </>
+        ) : null}
+      </IconButton__Body>,
       tip,
       reasoned,
     );
   },
 );
+
+/* A filled dot, carrying its count past one, or a ring, on the glyph's top right corner. */
+const IconButton__Mark = styled.span`
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 8px;
+  height: 8px;
+  padding: 0 2px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  font-size: 8px;
+  line-height: 8px;
+  text-align: center;
+  pointer-events: none;
+  color: var(--color-surface-app);
+  background: ${TONE_MARK.info};
+  &[data-kind="ring"] {
+    background: transparent;
+    border: 1.5px solid ${TONE_MARK.info};
+  }
+  &:not(:empty) {
+    min-width: 12px;
+    height: 12px;
+    line-height: 12px;
+    top: -1px;
+    right: -1px;
+  }
+`;
+
+const IconButton__MarkWords = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+`;
 
 export { Button__Body, filledLook };

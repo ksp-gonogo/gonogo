@@ -100,6 +100,9 @@ public static class RtConfig
                 typeof(BodyStatesReply),
                 typeof(LastKnownPathRequest),
                 typeof(LastKnownPathReply),
+                typeof(StatePathsRequest),
+                typeof(StateSeed),
+                typeof(StatePathsReply),
                 // vessel.* channels
                 typeof(VesselAttitude),
                 typeof(VesselComms),
@@ -412,6 +415,10 @@ public static class RtConfig
                 // system.log.recent args and reply payload
                 typeof(RecentLogArgs),
                 typeof(RecentLog),
+                // system.terrain.heights args and reply payload
+                typeof(TerrainHeightsArgs),
+                typeof(TerrainPoint),
+                typeof(TerrainHeights),
                 // vessel.inventory channel payload + nested value shapes: stock
                 // cargo carried on parts AND on kerbals, which share one KSP
                 // module and so share one channel.

@@ -70,6 +70,12 @@ export interface MissionProfile {
    */
   autoSwitch?: boolean;
   /**
+   * The mode this screen enters by itself whenever this layout is the current
+   * one in a scene that mode can be entered in, as it does when the mode's
+   * button is pressed. Only a mode that offers itself to layouts is named here.
+   */
+  entersMode?: string;
+  /**
    * The input that switches to this profile when pressed: a keyboard key, a
    * gamepad button or a serial device input. At most one profile per screen
    * holds a given input.
@@ -312,7 +318,12 @@ export class MissionProfilesService {
     patch: Partial<
       Pick<
         MissionProfile,
-        "name" | "items" | "layout" | "sceneBindings" | "autoSwitch"
+        | "name"
+        | "items"
+        | "layout"
+        | "sceneBindings"
+        | "autoSwitch"
+        | "entersMode"
       >
     >,
   ): void {
@@ -329,6 +340,7 @@ export class MissionProfilesService {
       next.sceneBindings = undefined;
     }
     if (next.autoSwitch !== true) next.autoSwitch = undefined;
+    if (!next.entersMode) next.entersMode = undefined;
     if (patch.name?.trim()) next.draft = undefined;
     this.profiles[idx] = next;
     this.persist();

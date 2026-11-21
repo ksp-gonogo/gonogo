@@ -45,9 +45,9 @@ export function findEncounter(
   const soi = system.body(target)?.soi;
   const mu = system.body(from)?.mu;
   if (!soi || !mu) return undefined;
-  const path = system.path(s, from, t, within);
+  const orbit = conicOf(s, mu, t);
   const gap = (at: number) => {
-    const craft = path(at);
+    const craft = stateOn(orbit, at);
     const body = system.stateAbout(target, at);
     if (!body) return undefined;
     return {
@@ -69,7 +69,7 @@ export function findEncounter(
         if ((gap(mid)?.distance ?? Number.POSITIVE_INFINITY) < soi) hi = mid;
         else lo = mid;
       }
-      const craft = path(hi);
+      const craft = stateOn(orbit, hi);
       const body = system.stateAbout(target, hi);
       if (!body) return undefined;
       return {
@@ -115,12 +115,11 @@ export interface TransferPlan {
  * craft that goes on to orbit it does. The craft's apoapsis is raised to the
  * target's distance, as in a Hohmann transfer, and the departure is moved
  * within one turn of the two around each other until the encounter's
- * periapsis is the one asked for. The burn is reckoned as instant, and on
- * patched conics whatever gravity the flight is flown under. Answers
+ * periapsis is the one asked for. The burn is reckoned as instant. Answers
  * `undefined` when no departure in that turn meets the target at all.
  */
 export function planTransfer(
-  pulled: SolarSystem,
+  system: SolarSystem,
   from: string,
   s: State,
   t: number,
@@ -129,8 +128,6 @@ export function planTransfer(
   /** The soonest the burn can be centred on, as run time. */
   earliest: number,
 ): TransferPlan | undefined {
-  /* The departure is a first reckoning, made on patched conics; the correction under way aims on the craft's true path. */
-  const system = pulled.patched;
   const mu = system.body(from)?.mu;
   const goal = system.body(target);
   const targetAt = system.stateAbout(target, t);
@@ -269,41 +266,7 @@ export function arrivalMiss(
   const goal = system.body(target);
   if (!goal) return undefined;
   const e = findEncounter(system, from, s, t, target, within);
-  if (!e) return undefined;
-  /* Under every body's pull the pass is flown on to its closest point, as the parent's pull keeps bending it inside the sphere. */
-  const pass = system.nbody ? closestApproach(system, target, e) : e;
-  return signedPeriapsis(pass, goal.mu) - (goal.radius + wanted);
-}
-
-/**
- * Where an encounter comes closest to the body it enters, flown on from the
- * edge of the sphere of influence under every body's pull: a moment with
- * the craft at its periapsis, so that {@link signedPeriapsis} reads its
- * true height and side.
- */
-function closestApproach(
-  system: SolarSystem,
-  target: string,
-  e: Encounter,
-): Encounter {
-  const mu = system.body(target)?.mu ?? 0;
-  const reckoned = timeToPeriapsis(e.state, mu) ?? 0;
-  const span = Math.max(600, 2 * reckoned);
-  const path = system.path(e.state, target, e.t, span);
-  const closing = (at: number) => {
-    const s = path(at);
-    return dot(s.pos, s.vel) < 0;
-  };
-  /* The closest point is where the craft stops closing on the body: before it, the radial speed is inward. */
-  let lo = e.t;
-  let hi = e.t + span;
-  if (closing(hi)) return { t: hi, state: path(hi) };
-  while (hi - lo > 0.05) {
-    const mid = (lo + hi) / 2;
-    if (closing(mid)) lo = mid;
-    else hi = mid;
-  }
-  return { t: hi, state: path(hi) };
+  return e ? signedPeriapsis(e, goal.mu) - (goal.radius + wanted) : undefined;
 }
 
 /** The most Δv, in m/s, a correction on the way to a target is looked for within. */
@@ -335,25 +298,13 @@ export function planCorrection(
       wanted,
       within,
     );
-  /*
-   * On patched conics a miss is cheap to work out and the burns are tried a
-   * quarter of a m/s apart. Under every body's pull each try is a coast
-   * integrated afresh, so the tries double instead, and the halving finds
-   * the burn within the bracket all the same.
-   */
   const STEP = 0.25;
-  const tries = system.nbody
-    ? [0.25, 0.5, 1, 2, 4, 8, 16, 32, CORRECTION_MOST]
-    : Array.from(
-        { length: Math.floor(CORRECTION_MOST / STEP) },
-        (_, k) => (k + 1) * STEP,
-      );
   const found: number[] = [];
   for (const sign of [1, -1]) {
     let last = miss(0);
     let lastDv = 0;
-    for (const size of tries) {
-      const dv = sign * size;
+    for (let k = 1; k * STEP <= CORRECTION_MOST; k++) {
+      const dv = sign * k * STEP;
       const now = miss(dv);
       if (last !== undefined && now !== undefined && last * now <= 0) {
         let lo = lastDv;

@@ -3,7 +3,7 @@ import type {
   DataSource,
   DataSourceStatus,
 } from "@ksp-gonogo/core";
-import { PerfBudget } from "@ksp-gonogo/core";
+import { PerfBudget, type PredictionSnapshot } from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
 import {
   buildFullHistoryStore,
@@ -290,6 +290,19 @@ export class MissionHistorySource implements DataSource {
     return loaded?.fixture ?? { frames: [] };
   }
 
+  /** Keeps the prediction that was on screen when the flight launched, to be drawn as the spread beside its replay. */
+  async saveFlightPrediction(
+    id: string,
+    prediction: PredictionSnapshot,
+  ): Promise<void> {
+    await this.missionStore.saveMissionPrediction(id, prediction);
+  }
+
+  /** The prediction kept with a flight, or `null` when it launched with none. */
+  async getFlightPrediction(id: string): Promise<PredictionSnapshot | null> {
+    return this.missionStore.getMissionPrediction(id);
+  }
+
   async deleteFlight(id: string): Promise<void> {
     await this.missionStore.deleteMission(id);
     this.historyCache.delete(id);
@@ -493,6 +506,7 @@ function missionMetaToFlightRecord(meta: MissionMeta): FlightRecord {
     evaKerbals: meta.evaKerbals,
     joinedVesselId: meta.joinedVesselId,
     joinedVesselName: meta.joinedVesselName,
+    tags: meta.tags,
     firstFrameUt: meta.firstFrameUt,
     lastFrameUt: meta.lastFrameUt,
     firstValidUt: meta.firstValidUt,

@@ -129,12 +129,39 @@ export interface ModeDefinition {
   /** Lower wins when several modes are on. Core's planning is 10, replay 20 and live 1000; an Uplink's default to 50. */
   order?: number;
   /**
+   * How one screen enters the mode by itself, while every other screen stays
+   * as it is: with a button, a layout or a shortcut. Absent for a mode that
+   * only the mod puts every screen in.
+   */
+  screenEntry?: ModeScreenEntry;
+  /**
    * The colour the app draws the mode in, as a tone the theme gives a colour
    * to: the line round the mode's pane, the Timeline and the controls that
    * start the mode. Absent draws the mode in `info`. Core's live and replay
    * are `go` and its planning is `info`.
    */
   tone?: Tone;
+}
+
+/**
+ * How one screen enters a mode by itself, in a {@link ModeDefinition}: what
+ * the mode answers for, the scenes it can be entered in, and whether a dashboard layout and a keyboard
+ * shortcut can enter it. Useful for a mode
+ * the operator turns on at one screen, such as planning.
+ *
+ * @category Modes
+ */
+export interface ModeScreenEntry {
+  /** `"craft"` when the mode answers for the whole craft, `"nothing"` otherwise. */
+  answers: "craft" | "nothing";
+  /** True when the mode's values are worked out by a model. */
+  modelled: boolean;
+  /** The game scenes the mode can be entered in, as `spaceCenter.scene` names them, such as `"Flight"`. */
+  scenes: readonly string[];
+  /** Offers entering the mode as a setting of a dashboard layout, entered whenever that layout is in use in one of `scenes`. */
+  layout?: boolean;
+  /** The letter that, with Cmd on a Mac and Ctrl elsewhere, enters and leaves the mode, such as `"p"`. */
+  shortcutKey?: string;
 }
 
 /**
@@ -182,6 +209,8 @@ export interface PlanStepInput {
   unit?: "km" | "°" | "%" | "s";
   /** The value a new step starts with. A string input takes a name, such as a body. */
   default: number | string;
+  /** The names a string input is picked from, such as the moments of an orbit. Absent takes any name. */
+  options?: readonly string[];
 }
 
 /**

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sitrep.Contract;
 using Sitrep.Core;
@@ -196,12 +197,54 @@ namespace Gonogo.KSP
                 {
                     Command = RecentLogCommand,
                 },
+                // Reads the body's own terrain, which is the same from anywhere,
+                // so there is no light-time to ride.
+                new CommandDeclaration
+                {
+                    Command = TerrainHeightsProvider.Command,
+                },
             },
         };
 
         /// <summary>Mandatory health self-report (see <see cref="ISitrepUplink.Health"/>): a plain
         /// channel uplink is Healthy once it has registered without error.</summary>
         public UplinkHealth Health() => UplinkHealth.Healthy;
+
+        /// <summary>
+        /// The height of a body's ground at a latitude and longitude, by the
+        /// body's name: the game's own terrain, with the sea's surface in place
+        /// of the sea bed on a body with an ocean. Null for a body the game does
+        /// not have and for one with no terrain, such as a star or a gas giant.
+        /// </summary>
+        private static Func<double, double, double>? GroundOf(string name)
+        {
+            var bodies = FlightGlobals.Bodies;
+            if (bodies == null)
+            {
+                return null;
+            }
+
+            foreach (var body in bodies)
+            {
+                if (body == null || body.bodyName != name)
+                {
+                    continue;
+                }
+
+                if (body.pqsController == null)
+                {
+                    return null;
+                }
+
+                return (latitude, longitude) =>
+                {
+                    var height = body.TerrainAltitude(latitude, longitude, allowNegative: true);
+                    return body.ocean ? Math.Max(0d, height) : height;
+                };
+            }
+
+            return null;
+        }
 
         public void Register(IUplinkHost host)
         {
@@ -236,6 +279,10 @@ namespace Gonogo.KSP
             host.AddCommandHandler<RecentLogArgs, CommandResult<RecentLog>>(
                 RecentLogCommand,
                 args => CommandResult<RecentLog>.Ok(LogTail.Shared.Snapshot(args.MaxLines)));
+
+            host.AddCommandHandler<TerrainHeightsArgs, CommandResult<TerrainHeights>>(
+                TerrainHeightsProvider.Command,
+                args => TerrainHeightsProvider.Handle(args, GroundOf));
         }
 
         /// <summary>The frame the game's navigation view is in, flattened by <see cref="ControlFrameWire"/>.</summary>

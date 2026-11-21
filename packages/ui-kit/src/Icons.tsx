@@ -42,6 +42,7 @@ import {
   RectangleVertical,
   RotateCcw,
   RotateCw,
+  Route,
   Rows2,
   Satellite,
   SatelliteDish,
@@ -136,6 +137,14 @@ function makeIcon(
  * @category Icons
  */
 export const GripIcon = makeIcon(Grip);
+/**
+ * A path between two points with a turn in it. Useful for marking the control
+ * that opens a craft's plan, where the operator works out a flight before it
+ * is flown. Used by the dashboard header's Plan button.
+ *
+ * @category Icons
+ */
+export const PlanIcon = makeIcon(Route);
 /**
  * A joystick on a base. Useful for marking the controls that map a game
  * controller or serial device to dashboard actions.

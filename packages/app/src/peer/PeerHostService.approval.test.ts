@@ -589,3 +589,40 @@ describe("every other write from a station", () => {
     host.stop();
   });
 });
+
+describe("the screens planning by themselves", () => {
+  afterEach(() => {
+    FakeHub.reset();
+    localStorageMock.clear();
+    book = new MemoryApprovalBook();
+  });
+
+  const planners = (station: Station) =>
+    station.told.filter((m) => m.type === "planners").at(-1);
+
+  it("are listed by the host to every station, and a station that leaves is taken off", async () => {
+    const host = await startedHost();
+    const a = await join(host, "station-a", "cred-a", "Flight");
+    const b = await join(host, "station-b", "cred-b", "Booster");
+    host.approveStation("station-a");
+    host.approveStation("station-b");
+    expect(planners(a)).toEqual({ type: "planners", planners: [] });
+
+    a.conn.emit("data", { type: "station-planning", name: "Flight" });
+    host.setHostPlanning("Main screen");
+    expect(planners(b)).toEqual({
+      type: "planners",
+      planners: [
+        { id: "key-station-a", name: "Flight" },
+        { id: "host", name: "Main screen" },
+      ],
+    });
+
+    a.conn.close();
+    expect(host.getPlanners()).toEqual([{ id: "host", name: "Main screen" }]);
+    a.conn.emit("data", { type: "station-planning", name: null });
+    host.setHostPlanning(null);
+    expect(planners(b)).toEqual({ type: "planners", planners: [] });
+    host.stop();
+  });
+});

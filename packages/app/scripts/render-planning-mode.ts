@@ -15,6 +15,8 @@ import { makeTempDir } from "../../../scripts/temp-dir.mjs";
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+/* The folder the packages under review are built from. Another name renders a copy of them kept beside `src`, for a before picture. */
+const SRC = process.env.RENDER_SRC ?? "src";
 const ENTRY = join(HERE, "probe", "planning-mode-probe-entry.tsx");
 const HTML = join(HERE, "probe", "planning-mode-probe.html");
 const TOKENS = resolve(HERE, "../../theme/src/tokens.css");
@@ -34,6 +36,15 @@ const extraModules = (process.env.RENDER_EXTRA_MODULES ?? "")
  * each optionally `id:width`, drawn by the gate scenes. The first is the one
  * whose blocked control the tooltip scenes hover.
  */
+/**
+ * RENDER_AVAILABLE: comma-separated domain ids whose `.available` Topic reads
+ * true in the gap scenes, so a prediction model an extra module registers for
+ * its domain is built.
+ */
+const available = (process.env.RENDER_AVAILABLE ?? "")
+  .split(",")
+  .filter(Boolean);
+
 const uplinkTiles = (process.env.RENDER_UPLINK_TILES ?? "")
   .split(",")
   .filter(Boolean)
@@ -98,9 +109,15 @@ async function page(): Promise<string> {
     loader: { ".css": "text", ".svg": "dataurl", ".png": "dataurl" },
     // Everything under review is built from source, so a render never shows a stale dist.
     alias: {
-      "@ksp-gonogo/components": resolve(HERE, "../../components/src/index.ts"),
-      "@ksp-gonogo/core": resolve(HERE, "../../core/src/index.ts"),
-      "@ksp-gonogo/prediction": resolve(HERE, "../../prediction/src/index.ts"),
+      "@ksp-gonogo/components": resolve(
+        HERE,
+        `../../components/${SRC}/index.ts`,
+      ),
+      "@ksp-gonogo/core": resolve(HERE, `../../core/${SRC}/index.ts`),
+      "@ksp-gonogo/prediction": resolve(
+        HERE,
+        `../../prediction/${SRC}/index.ts`,
+      ),
       "@ksp-gonogo/ui": resolve(HERE, "../../ui/src/index.ts"),
     },
   });
@@ -166,6 +183,11 @@ const flown: { samples: { t: number; latitude: number; longitude: number }[] } =
 const realTrack = flown.samples
   .filter((_, i) => i % 2 === 0)
   .map((s) => ({ lat: s.latitude, lon: s.longitude }));
+
+/* Fuel for the key's scene, enough that some runs reach orbit and some come down. */
+const KEY_FUEL = JSON.parse(
+  process.env.KEY_FUEL ?? '{"fuelTankSmallFlat":2.5,"fuelTank.long":1.8}',
+) as Record<string, number>;
 
 const SCENES: Record<string, Record<string, unknown>> = {
   "before-nothing-predicts": { ...base, wired: false },
@@ -402,12 +424,13 @@ const SCENES: Record<string, Record<string, unknown>> = {
       ] as const
     ).flatMap(([width, at, shown]) => [
       [
-        `flight-${width}-planning-off`,
+        `flight-${width}-live-another-screen-planning`,
         {
           ...base,
           screen: at,
           tiles: shown,
           flight: { planning: false, node: true },
+          others: ["Flight Director"],
         },
       ],
       [
@@ -419,22 +442,25 @@ const SCENES: Record<string, Record<string, unknown>> = {
           flight: { planning: true, node: true },
         },
       ],
-      [
-        `flight-${width}-planning-on-after-the-burn`,
-        {
-          ...base,
-          screen: at,
-          tiles: shown,
-          flight: { planning: true, node: true },
-          cursorFromNode: 3 * 3_600,
-        },
-      ],
     ]),
   ),
-  "flight-wide-planning-on-no-node": {
+  "flight-wide-planning-on-after-the-burn": {
+    ...base,
+    tiles: flightTiles,
+    flight: { planning: true, node: true },
+    cursorFromNode: 3 * 3_600,
+  },
+  "flight-wide-live-plan-applied": {
+    ...base,
+    tiles: flightTiles,
+    flight: { planning: false, node: false },
+    waitPlan: true,
+  },
+  "flight-wide-wait-then-transfer": {
     ...base,
     tiles: flightTiles,
     flight: { planning: true, node: false },
+    waitPlan: true,
   },
   ...Object.fromEntries(
     (
@@ -442,8 +468,8 @@ const SCENES: Record<string, Record<string, unknown>> = {
         ["nbody", ["nbody"]],
         ["failures", ["failures"]],
         ["nbody-and-failures", ["nbody", "failures"]],
-        ["nbody-gravity", ["nbody-gravity"]],
-        ["nbody-gravity-and-failures", ["nbody-gravity", "failures"]],
+        ["nbody-integrated", ["nbody-integrated"]],
+        ["nbody-integrated-and-failures", ["nbody-integrated", "failures"]],
       ] as const
     ).map(([name, gapModels]) => [
       `gaps-${name}`,
@@ -456,6 +482,13 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  "gaps-from-modules": {
+    ...base,
+    plan: "to-orbit",
+    cursor: 10_000,
+    available,
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
   "gate-uplink-controls": {
     ...base,
     cursor: 10_000,
@@ -473,6 +506,146 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  ...Object.fromEntries(
+    (
+      [
+        ["terrain", "terrain"],
+        ["sea-level", "sea"],
+        ["unanswered", "unanswered"],
+      ] as const
+    ).map(([name, terrain]) => [
+      `ground-${name}`,
+      {
+        ...base,
+        plan: "to-10km",
+        highland: true,
+        terrain,
+        cursor: 10_000,
+        tiles: [
+          { id: "flight-plan", w: 380, h: 400 },
+          { id: "landing-status", w: 554, h: 772 },
+          { id: "ground-track", w: 520, h: 400 },
+        ],
+      },
+    ]),
+  ),
+  "flight-wide-plan-from-two-hours-on": {
+    ...base,
+    tiles: flightTiles,
+    flight: { planning: true, node: false },
+    waitPlan: true,
+    planFrom: 2 * 3_600,
+  },
+  /* The planning pane: the Flight Plan alone, and with two Uplink sections and an Uplink's step kinds beside it. */
+  ...Object.fromEntries(
+    (
+      [
+        ["wide", screen],
+        ["phone", phone],
+      ] as const
+    ).flatMap(([width, at]) =>
+      (
+        [
+          ["plan-alone", {}],
+          ["with-sections", { sections: true, uplinkSteps: true }],
+        ] as const
+      ).map(([name, extra]) => [
+        `pane-${width}-${name}`,
+        {
+          ...base,
+          ...extra,
+          screen: at,
+          detent: "full",
+          cursor: 10_000,
+          tiles: [
+            { id: "ground-track", w: width === "wide" ? 520 : 374, h: 300 },
+          ],
+        },
+      ]),
+    ),
+  ),
+  /*
+   * The run-count phrase as it reads now and with each candidate term, in the
+   * same places: the Flight Plan's step counts and loss-of-control line, on the
+   * craft as the game sent it, which tumbles; and the Ground Track key, on the
+   * craft fuelled to make orbit, where some runs stay up.
+   */
+  ...Object.fromEntries(
+    (
+      ["now", "simulations", "trial-flights", "predicted-flights"] as const
+    ).flatMap((term) => [
+      [
+        `term-${term}-loss`,
+        {
+          ...base,
+          plan: "to-10km",
+          highland: true,
+          terrain: "terrain",
+          cursor: 10_000,
+          term,
+          tiles: [{ id: "flight-plan", w: 380, h: 420 }],
+        },
+      ],
+      [
+        `term-${term}-key`,
+        {
+          ...base,
+          plan: "to-orbit",
+          cursor: 10_000,
+          term,
+          propellant: KEY_FUEL,
+          tiles: [{ id: "ground-track", w: 620, h: 420 }],
+        },
+      ],
+    ]),
+  ),
+  /* A mock of "Wait until a place on the orbit", not yet built: in Add step, and in a plan before its transfer. */
+  "mock-wait-place": {
+    ...base,
+    plan: "to-mun",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    mockPlaceStep: true,
+    cursor: 0,
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "mock-wait-place-editing": {
+    ...base,
+    plan: "to-mun",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    mockPlaceStep: true,
+    cursor: 0,
+    clickButton: "Wait until a place on the orbit",
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "pane-wide-add-step-list": {
+    ...base,
+    sections: true,
+    uplinkSteps: true,
+    cursor: 10_000,
+    showList: "Add step",
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  /* The vehicle editor with and without this screen entering Planning, and the layouts window that sets it. */
+  "vab-planning": { ...base, cursor: 0 },
+  "vab-live": { ...base, cursor: 0, editorLive: true },
+  "layouts-window-enter-planning": {
+    ...base,
+    wired: false,
+    plan: "none",
+    editorLive: true,
+    layoutsWindow: true,
+    tiles: [{ id: "layouts", w: 720, h: 640 }],
+  },
+  /* The same window while a second, stand-in mode offers itself to layouts: one choice of mode in place of the switch. */
+  "layouts-window-enter-mode-choice": {
+    ...base,
+    wired: false,
+    plan: "none",
+    editorLive: true,
+    layoutsWindow: true,
+    standInMode: true,
+    tiles: [{ id: "layouts", w: 720, h: 640 }],
+  },
   "comparison-real-flight-overlaid": {
     ...base,
     plan: "to-10km",
@@ -481,15 +654,48 @@ const SCENES: Record<string, Record<string, unknown>> = {
   },
 };
 
+/**
+ * Rewrites the run-count phrase on the page in a candidate term, for a
+ * picture of how each would read. Nothing in the app changes.
+ */
+async function swapTerm(
+  tab: import("playwright").Page,
+  term: string,
+): Promise<void> {
+  /* A string, so the page runs it as written rather than as the build tool rewrote it. */
+  await tab.evaluate(`(() => {
+    const t = ${JSON.stringify(term)};
+    const say = (a, b) =>
+      t === "simulations"
+        ? a + " of " + b + " simulations"
+        : t === "trial-flights"
+          ? (a === b ? "all of " + b : a + " of " + b) + " trial flights"
+          : a + " of " + b + " predicted flights";
+    /* An element holding only text, which React may have split into several nodes, is rewritten whole. */
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.children.length > 0) continue;
+      const text = el.textContent || "";
+      const next = text.replace(/\\b(\\d+) of (\\d+)( runs)?\\b/g, (_, a, b) => say(a, b));
+      if (next !== text) el.textContent = next;
+    }
+  })()`);
+}
+
 const only = process.argv.slice(2);
 mkdirSync(OUT, { recursive: true });
 const file = await page();
 
 /*
- * The page and the body maps are served from one origin, as the app serves
- * them, so the Ground Track can read a map's pixels to draw its base.
+ * The page and the body maps are served from one origin, so the probe can
+ * hand the Ground Track each body's map as the mod would.
+ *
+ * RENDER_BODY_MAPS: a directory of the game's own body maps, named
+ * `<Body>_Color.png` (4096 by 2048, as the mod reads them). Without it the
+ * Ground Track draws no map.
  */
-const BODIES = resolve(HERE, "../public/bodies");
+const BODIES = resolve(
+  process.env.RENDER_BODY_MAPS ?? join(HERE, "../public/bodies"),
+);
 const server = createServer((req, res) => {
   const path = decodeURIComponent((req.url ?? "/").split("?")[0]);
   const target = path.startsWith("/bodies/")
@@ -545,9 +751,31 @@ try {
       await tab.locator(scene.hover).first().hover();
       await tab.waitForTimeout(1200);
     }
+    if (scene.term && scene.term !== "now")
+      await swapTerm(tab, String(scene.term));
+    /* Opens a step's editor by its name on the card, as a press does. */
+    if (typeof scene.clickButton === "string") {
+      await tab
+        .getByRole("button", { name: scene.clickButton })
+        .first()
+        .click();
+      await tab.waitForTimeout(300);
+    }
+    /* A native list opens outside the page, so a picture of it shows the list laid out inline in its place. */
+    if (typeof scene.showList === "string") {
+      await tab.evaluate(
+        `(() => { const s = document.querySelector('select[aria-label="${scene.showList}"]'); if (s) s.size = s.options.length; })()`,
+      );
+      await tab.waitForTimeout(100);
+    }
+    if (errors.length > 0 && !(await tab.locator("[data-screen]").count()))
+      console.log(name, "page errors:", errors.slice(0, 3).join(" | "));
     await tab.locator("[data-screen]").screenshot({
       path: join(OUT, `${name}--screen.png`),
     });
+    const button = tab.locator("[data-plan-button]");
+    if ((await button.count()) > 0)
+      await button.screenshot({ path: join(OUT, `${name}--plan-button.png`) });
     for (const tile of (scene.tiles as typeof tiles | undefined) ?? tiles) {
       await tab.locator(`[data-tile="${tile.id}"]`).screenshot({
         path: join(OUT, `${name}--${tile.id}.png`),
