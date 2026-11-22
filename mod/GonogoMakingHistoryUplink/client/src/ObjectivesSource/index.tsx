@@ -11,9 +11,10 @@ import {
 import { Text, Unit } from "@ksp-gonogo/ui-kit";
 import { MAKING_HISTORY } from "../uplink";
 
+/* The game makes an objective the mission's active node when its test passes, so Active is a met objective. */
 const STATES: Record<MissionObjectiveState, ObjectiveSlotState> = {
   [MissionObjectiveState.Pending]: "pending",
-  [MissionObjectiveState.Active]: "active",
+  [MissionObjectiveState.Active]: "reached",
   [MissionObjectiveState.Reached]: "reached",
   [MissionObjectiveState.Failed]: "failed",
 };

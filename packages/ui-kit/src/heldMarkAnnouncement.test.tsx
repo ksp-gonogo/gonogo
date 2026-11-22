@@ -23,6 +23,7 @@ import { InstrumentHeldMark } from "./instrumentCurrency";
 import { Meter } from "./Meter";
 import { MissionDate } from "./MissionDate";
 import { ReckonedUnit } from "./ModelledAlongside";
+import { ObjectiveRow } from "./ObjectiveRow";
 import { derivedMarking } from "./readingCurrency";
 import { StatFigure } from "./StatContributions";
 import { Stepper } from "./Stepper";
@@ -94,6 +95,14 @@ const PAINTERS: Record<string, (grade: HeldGrade | undefined) => ReactElement> =
           text: "3 / 13",
           held: held(value("count", 3), grade),
         }}
+      />
+    ),
+    "ObjectiveRow, held": (grade) => (
+      <ObjectiveRow
+        as="div"
+        state="reached"
+        title="Reach orbit"
+        held={grade ?? "held"}
       />
     ),
     MissionDate: (grade) => (
@@ -249,6 +258,7 @@ const DRAWN_BY: Record<string, readonly string[]> = {
   "./TinyEssentials.tsx": ["TinyEssentials, stated mark"],
   "./Countdown.tsx": ["Countdown"],
   "./MissionDate.tsx": ["MissionDate"],
+  "./ObjectiveRow.tsx": ["ObjectiveRow, held"],
   "./UnitInput.tsx": ["UnitInput"],
   "./ModelledAlongside.tsx": ["ReckonedUnit"],
   "./Dial.tsx": ["Dial", "Dial, half face"],

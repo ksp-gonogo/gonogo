@@ -65,7 +65,7 @@ describe("missionObjectiveItems", () => {
 
     expect(items.map((i) => [i.id, i.state, i.source])).toEqual([
       ["mh:a", "reached", "First Steps"],
-      ["mh:b", "active", "First Steps"],
+      ["mh:b", "reached", "First Steps"],
       ["mh:c", "pending", "First Steps"],
       ["mh:d", "failed", "First Steps"],
     ]);
@@ -172,7 +172,7 @@ describe("MissionObjectivesSource", () => {
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => r.getAttribute("data-state"))).toEqual([
       "reached",
-      "active",
+      "reached",
       "pending",
       "failed",
     ]);
