@@ -48314,6 +48314,10 @@
       {
         "key": "ui-kit . speakFullDuration",
         "note": "New: a duration spelled whole in words, for the tip on a duration written short"
+      },
+      {
+        "key": "ui-kit ./null-display NULL_DISPLAY",
+        "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
       }
     ],
     "recorded": [

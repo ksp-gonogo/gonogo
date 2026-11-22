@@ -34,6 +34,10 @@
       "types": "./dist/guards.d.ts",
       "import": "./dist/guards.js"
     },
+    "./null-display": {
+      "types": "./dist/nullDisplay.d.ts",
+      "import": "./dist/nullDisplay.js"
+    },
     "./reads-index.json": "./dist/reads-index.json"
   },
   "types": "./dist/index.d.ts",

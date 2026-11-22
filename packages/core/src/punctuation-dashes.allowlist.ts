@@ -36,8 +36,5 @@ export const PUNCTUATION_DASH_DEBT: Record<string, number> = {
   "packages/serial/src/SerialDevicesMenu/DeviceTypeEditor.tsx": 1,
   "packages/serial/src/SerialDevicesMenu/ProtocolReferenceModal.tsx": 3,
   "packages/serial/src/seeds.ts": 1,
-  "packages/uplink-tools/src/render/docs.ts": 1,
-  "packages/uplink-tools/src/render/wire.test.ts": 2,
-  "packages/uplink-tools/src/render/wire.ts": 4,
   "scripts/decode-bug-report.mjs": 1,
 };

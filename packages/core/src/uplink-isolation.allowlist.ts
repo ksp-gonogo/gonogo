@@ -184,7 +184,10 @@ export const NON_AUTHOR_SUBPATHS: Record<
     "uplink-manifest":
       "the writer behind `gonogo-uplink.json`, read by BUILD tooling on both sides (`bundle` here, `docs` through ui-kit) so the two cannot write different shapes under one filename, which they did. It reads the filesystem, so nothing in a browser could import it anyway",
   },
-  "@ksp-gonogo/ui-kit": {},
+  "@ksp-gonogo/ui-kit": {
+    "null-display":
+      "the empty-value mark as a module with no imports, read by BUILD tooling (the page generator in `uplink-tools`) in a Node process that cannot load the root barrel. A widget takes the same constant off the root barrel, which is what the app's import map resolves, so nothing in a widget's runtime imports this",
+  },
   "@ksp-gonogo/uplink-tools": {
     widgets:
       "registers the app's entire built-in widget library so an Uplink's docs page can draw an augment inside the real widget it extends. Pulling the widgets in is only for the docs page, not for anything else. It is reached through `gonogo.renderWith` as a devDependency and imported by nothing, so an Uplink importing it from client source is a violation by design, not an oversight",

@@ -63,6 +63,7 @@ export default defineConfig([
       "src/testing.ts",
       "src/guards.ts",
       "src/gridUnits.ts",
+      "src/nullDisplay.ts",
     ],
     clean: true,
     // Inline the internal, never-published theme package + lucide-react (icons).

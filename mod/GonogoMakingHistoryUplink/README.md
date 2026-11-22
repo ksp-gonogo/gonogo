@@ -44,7 +44,7 @@ The Making History Uplink comes with Gonogo, so there is nothing separate to ins
 
 | Contribution | Into | Computed from | Presence |
 | --- | --- | --- | --- |
-| `makingHistory:flight-plan-mission-objectives` | `flight-plan.objectives` | – |  |
+| `makingHistory:flight-plan-mission-objectives` | `flight-plan.objectives` | — |  |
 
 </details>
 

@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit/null-display";
 import { afterEach, describe, expect, it } from "vitest";
 import { commandSection, readWireSurface, wireSection } from "./wire";
 
@@ -184,8 +185,10 @@ describe("wireSection", () => {
     ).join("\n");
 
     expect(md).toContain("## Wire");
-    // Delivery and delay come from the C# declaration site, and there is no C# beside a temp directory, so both read as an en dash rather than as a guess.
-    expect(md).toContain("| `scan.coverage` | `ScanCoverage` | – | – |");
+    // Delivery and delay come from the C# declaration site, and there is no C# beside a temp directory, so both read as the empty-value mark rather than as a guess.
+    expect(md).toContain(
+      `| \`scan.coverage\` | \`ScanCoverage\` | ${NULL_DISPLAY} | ${NULL_DISPLAY} |`,
+    );
     // ONE payload table, holding the nested shape and the command args alike: three routes onto the wire, and the generated slice does not say which.
     expect(md).toContain("| `ScanArgs` | `body` id |");
     expect(md).toContain("| `ScanVessel` | `altitude` m |");
@@ -337,7 +340,7 @@ describe("commandSection", () => {
       "| Args | Fields |",
       "| --- | --- |",
       "| `ScanArgs` | `body` id |",
-      "| `ScanNoArgs` | \u2013 |",
+      `| \`ScanNoArgs\` | ${NULL_DISPLAY} |`,
       "",
     ]);
   });

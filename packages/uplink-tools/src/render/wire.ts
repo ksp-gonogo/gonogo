@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit/null-display";
 import {
   type ChannelDisposition,
   channelSourcesFound,
@@ -350,7 +351,7 @@ function shapeElementName(entry: string): string {
 }
 
 function fieldList(list: WireField[]): string {
-  if (list.length === 0) return "–";
+  if (list.length === 0) return NULL_DISPLAY;
   return list
     .map((f) =>
       f.shape ? `\`${f.name}\` ${f.shape}` : `\`${f.name}\` ${f.unit ?? "?"}`,
@@ -377,8 +378,8 @@ export function wireSection(surface: WireSurface): string[] {
       "| --- | --- | --- | --- |",
       ...surface.channels.map(
         (c) =>
-          `| \`${c.id}\` | ${c.payload ? `\`${c.payload}${c.array ? "[]" : ""}\`` : "–"} | ` +
-          `${c.disposition.delivery ?? "–"} | ${c.disposition.delay ?? "–"} |`,
+          `| \`${c.id}\` | ${c.payload ? `\`${c.payload}${c.array ? "[]" : ""}\`` : NULL_DISPLAY} | ` +
+          `${c.disposition.delivery ?? NULL_DISPLAY} | ${c.disposition.delay ?? NULL_DISPLAY} |`,
       ),
       "",
     );
