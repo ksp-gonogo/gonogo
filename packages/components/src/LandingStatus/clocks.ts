@@ -1,8 +1,10 @@
 /**
- * The two delay-native clocks and the regime classifier, as margins in seconds: the burn countdown and time-to-impact are already measured against the operator's delayed view, so no view clock is needed.
+ * The two delay-native clocks and the regime classifier, as margins in seconds.
  *
- * - Commit Clock, `T_ignition - N`: the last instant a human `GO` can still reach the vessel before ignition. At or below 0 the burn happens autonomously or not at all
- * - Blind Clock, `T_impact - 2N`: the last instant a command's result could still be seen before impact. Surfaced as the commit point; at or below 0 the outcome is fixed and merely unseen
+ * The burn countdown and time-to-impact are solved from the heights and speeds the screen shows, which are the vessel as it was one signal delay ago: they count from the view instant, N behind the game's present. A command sent now reaches the vessel at the view instant plus 2N (N for the screen to be at the game's present, N for the signal) and its result is seen N after that, at the view instant plus 3N.
+ *
+ * - Commit Clock, `countdown - 2N`: the last instant a human `GO` can still reach the vessel before ignition. At or below 0 the burn happens autonomously or not at all
+ * - Blind Clock, `impact - 3N`: the last instant a command's result could still be seen before impact. At or below 0 the outcome is fixed and merely unseen
  *
  * The regime turns the round trip into the operator's role (pilot, flight director, mission planner).
  *
@@ -45,11 +47,11 @@ export interface DelayClocks {
   oneWaySeconds: number | null;
   /** Round-trip (2N) in seconds, or null when there is no path. */
   roundTripSeconds: number | null;
-  /** Seconds until commit (`countdown - N`); null when no burn solution. */
+  /** Seconds until commit (`countdown - 2N`); null when no burn solution. */
   commitInSeconds: number | null;
   /** True once past the commit point: a `GO` can no longer reach the vessel. */
   committed: boolean;
-  /** Seconds until blind (`impact - 2N`); null when no impact time. */
+  /** Seconds until blind (`impact - 3N`); null when no impact time. */
   blindInSeconds: number | null;
   /** True once past the blind point: the outcome is fixed and merely unseen. */
   blind: boolean;
@@ -81,14 +83,14 @@ export function deriveDelayClocks(inp: DelayClockInputs): DelayClocks {
     countdown != null &&
     Number.isFinite(countdown) &&
     oneWay !== null
-      ? countdown - oneWay
+      ? countdown - 2 * oneWay
       : null;
   const committed = !landed && commitInSeconds != null && commitInSeconds <= 0;
 
   const impact = inp.timeToImpact;
   const blindInSeconds =
-    !landed && impact != null && Number.isFinite(impact) && roundTrip !== null
-      ? impact - roundTrip
+    !landed && impact != null && Number.isFinite(impact) && oneWay !== null
+      ? impact - 3 * oneWay
       : null;
   const blind = !landed && blindInSeconds != null && blindInSeconds <= 0;
 

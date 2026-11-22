@@ -43,14 +43,14 @@ describe("LandingStatus own solves are quantities about an event that has not ha
     );
   });
 
-  it("deriveDelayClocks subtracts the delay from solved margins and carries nothing forward", () => {
+  it("deriveDelayClocks subtracts the delay from solved margins (2N from the countdown, 3N from the impact time, both read N behind the vessel) and carries nothing forward", () => {
     const clocks = deriveDelayClocks({
       oneWaySeconds: 3,
       suicideBurnCountdown: 40,
       timeToImpact: 50,
     });
-    expect(clocks.commitInSeconds).toBe(37);
-    expect(clocks.blindInSeconds).toBe(44);
+    expect(clocks.commitInSeconds).toBe(34); // 40 - 2 * 3
+    expect(clocks.blindInSeconds).toBe(41); // 50 - 3 * 3
   });
 
   it("projectDescent takes its atmosphere from the caller and holds none of its own", () => {

@@ -59,7 +59,10 @@ describe("deriveDelayClocks", () => {
     expect(c.blind).toBe(false);
   });
 
-  it("staged Mun descent: commit margin = countdown - N, blind = impact - 2N", () => {
+  /*
+   * The countdown and the impact time count from the view instant, which is N behind the game's present. A command sent now reaches the vessel at view + 2N and its result is seen at view + 3N.
+   */
+  it("staged Mun descent: the countdown is read N behind the vessel, so a GO sent now reaches it at countdown - 2N and its result is seen at impact - 3N", () => {
     const c = deriveDelayClocks({
       oneWaySeconds: 4,
       suicideBurnCountdown: 30,
@@ -67,33 +70,42 @@ describe("deriveDelayClocks", () => {
     });
     expect(c.regime).toBe("staged");
     expect(c.roundTripSeconds).toBe(8);
-    expect(c.commitInSeconds).toBe(26); // 30 - 4
+    expect(c.commitInSeconds).toBe(22); // 30 - 2 * 4
     expect(c.committed).toBe(false);
-    expect(c.blindInSeconds).toBe(42); // 50 - 8
+    expect(c.blindInSeconds).toBe(38); // 50 - 3 * 4
     expect(c.blind).toBe(false);
   });
 
-  it("committed once the countdown drops within the one-way delay", () => {
-    const c = deriveDelayClocks({
-      oneWaySeconds: 4,
-      suicideBurnCountdown: 2,
-      timeToImpact: 20,
-    });
-    expect(c.commitInSeconds).toBe(-2);
-    expect(c.committed).toBe(true);
+  it("committed exactly when the countdown is no more than 2N: a GO sent at that instant would arrive as the burn starts", () => {
+    const at = (countdown: number) =>
+      deriveDelayClocks({
+        oneWaySeconds: 4,
+        suicideBurnCountdown: countdown,
+        timeToImpact: 60,
+      });
+    expect(at(9).commitInSeconds).toBe(1);
+    expect(at(9).committed).toBe(false);
+    expect(at(8).commitInSeconds).toBe(0);
+    expect(at(8).committed).toBe(true);
+    expect(at(2).commitInSeconds).toBe(-6);
+    expect(at(2).committed).toBe(true);
   });
 
-  it("blind once impact is within the round-trip", () => {
-    const c = deriveDelayClocks({
-      oneWaySeconds: 4,
-      suicideBurnCountdown: null,
-      timeToImpact: 6,
-    });
-    expect(c.blindInSeconds).toBe(-2); // 6 - 8
-    expect(c.blind).toBe(true);
+  it("blind exactly when the impact is no more than 3N away: a command sent now would be answered after the vessel is down", () => {
+    const at = (impact: number) =>
+      deriveDelayClocks({
+        oneWaySeconds: 4,
+        suicideBurnCountdown: null,
+        timeToImpact: impact,
+      });
+    expect(at(13).blindInSeconds).toBe(1);
+    expect(at(13).blind).toBe(false);
+    expect(at(12).blindInSeconds).toBe(0);
+    expect(at(12).blind).toBe(true);
+    expect(at(6).blindInSeconds).toBe(-6);
   });
 
-  it("live regime still yields clocks (zero delay => margins equal the raw times)", () => {
+  it("at N = 0 the margins are the raw countdown and impact time, as before the delay was counted", () => {
     const c = deriveDelayClocks({
       oneWaySeconds: 0,
       suicideBurnCountdown: 10,
@@ -102,15 +114,17 @@ describe("deriveDelayClocks", () => {
     expect(c.regime).toBe("live");
     expect(c.commitInSeconds).toBe(10);
     expect(c.blindInSeconds).toBe(40);
+    expect(c.committed).toBe(false);
+    expect(c.blind).toBe(false);
   });
 
-  it("no burn solution => commit clock is null but the blind clock still runs", () => {
+  it("no burn solution => commit clock is null but the blind clock still runs, at impact - 3N", () => {
     const c = deriveDelayClocks({
       oneWaySeconds: 2,
       suicideBurnCountdown: null,
       timeToImpact: 30,
     });
     expect(c.commitInSeconds).toBeNull();
-    expect(c.blindInSeconds).toBe(26);
+    expect(c.blindInSeconds).toBe(24);
   });
 });

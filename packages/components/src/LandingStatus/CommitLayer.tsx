@@ -2,7 +2,7 @@
  * The delay-native layer of the landing widget: under signal delay a landing cannot be hand-flown, so the question becomes whether the burn was committed before the vessel went blind.
  *
  * - Regime pill and round trip
- * - Hero: live, the ignition countdown; delayed, the burn-GO clock (the last instant a `GO` can still reach the vessel, T_ignition - N), then burn locked
+ * - Hero: live, the ignition countdown; delayed, the burn-GO clock (the last instant a `GO` can still reach the vessel, counted from the view instant: the countdown less 2N), then burn locked
  *
  * An instrument, not a command surface: gear and brakes are fired from the operator's own action-group widgets.
  */
@@ -226,7 +226,7 @@ function resolveHero({
       urgent,
     );
   }
-  // Past the last instant a human GO can still reach the vessel (T_ignition - N), the burn plan is locked.
+  // Past the last instant a human GO can still reach the vessel (the countdown less 2N), the burn plan is locked.
   if (committed) return hero("BURN LOCKED", "", "nogo");
   if (commitInSeconds == null)
     return hero(NULL_DISPLAY, "BURN GO IN", "neutral");
