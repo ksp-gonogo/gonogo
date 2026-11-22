@@ -6,7 +6,12 @@ import {
   usePlanningRun,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import { type PlanConditionResult, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type PlanConditionResult,
+  stillTrue,
+  type Value,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import { useMemo } from "react";
 import { type PlanObjective, planObjectives } from "./objectives";
 import type { FlightPlan, PlanStep } from "./plan";
@@ -17,6 +22,8 @@ export interface ObjectiveRow {
   title: string;
   /** Whether the contract can be completed without it. */
   optional: boolean;
+  /** For a landing objective the prediction judged, the speed over the ground the run touches down at. */
+  touchdown?: Value<"m/s">;
   /**
    * Met at a time since lift-off, or missed, as predicted; or complete or
    * failed, as the game already has it. An objective the prediction cannot
@@ -33,8 +40,8 @@ export type CheckedRun = ConditionRun & Pick<PredictionRun, "steps">;
 
 /** The objectives a plan has steps for, as the prediction judges them. */
 export interface ObjectiveChecks {
-  /** The rows to draw on each step's card, by step id. */
-  rows: ReadonlyMap<string, readonly ObjectiveRow[]>;
+  /** The row to draw on each step's card, by step id. A step is added for one objective, so it has one row. */
+  rows: ReadonlyMap<string, ObjectiveRow>;
 }
 
 const NONE: ObjectiveChecks = { rows: new Map() };
@@ -52,7 +59,7 @@ export function checkObjectives(
   run: CheckedRun | undefined,
 ): ObjectiveChecks {
   if (!run) return NONE;
-  const rows = new Map<string, ObjectiveRow[]>();
+  const rows = new Map<string, ObjectiveRow>();
   for (const o of objectives) {
     const step = steps.find((s) => s.objective === o.key);
     if (!step) continue;
@@ -63,12 +70,24 @@ export function checkObjectives(
     };
     let result: ObjectiveRow["result"] | undefined;
     if (o.state !== "incomplete") result = { kind: o.state };
-    else if (o.mapping) {
-      const judged = evaluateCondition(o.mapping.condition, run);
-      if (judged.kind !== "unknown") result = judged;
-    }
+    const judged =
+      o.state === "incomplete" && o.mapping
+        ? evaluateCondition(o.mapping.condition, run)
+        : undefined;
+    if (judged && judged.kind !== "unknown") result = judged;
+    const touchdown =
+      o.mapping?.condition.kind === "landed" &&
+      run.outcome.kind === "impact" &&
+      judged &&
+      judged.kind !== "unknown"
+        ? value("m/s", run.outcome.speed)
+        : undefined;
     if (result)
-      rows.set(step.id, [...(rows.get(step.id) ?? []), { ...base, result }]);
+      rows.set(step.id, {
+        ...base,
+        ...(touchdown ? { touchdown } : {}),
+        result,
+      });
   }
   return { rows };
 }

@@ -15,6 +15,7 @@ import {
   Tag,
   Text,
   Tooltip,
+  writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
@@ -57,11 +58,11 @@ export function StepCard({
   planning = false,
   detail,
   trail,
-  objectives,
+  objective,
 }: {
   index: number;
-  /** The contract objectives the prediction meets or misses on this step, one row each. */
-  objectives?: readonly ObjectiveRow[];
+  /** The contract objective this step was added for, with what the prediction made of it. A step models one objective. */
+  objective?: ObjectiveRow;
   /** What opens under the step: its figures from every source. Without it the step has no control to open it. */
   detail?: ReactNode;
   /** A compact figure at the end of the step's row, shown opened or not. */
@@ -188,28 +189,30 @@ export function StepCard({
             valueLabel={`${wholeFigure(scored.has.max(0))} of ${wholeFigure(step.needsDv)}`}
           />
         ) : null}
-        {objectives?.map((o) => (
-          <Grid
-            key={o.key}
-            cols="auto 1fr auto"
-            gap="related-compact"
-            align="center"
-          >
-            <Tag label={o.optional ? "Optional objective" : "Objective"} />
-            <span>{o.title}</span>
-            {o.result.kind === "met" ? (
-              <span>{missionClock(o.result.at)}</span>
-            ) : o.result.kind === "complete" ? (
+        {objective ? (
+          <Grid cols="auto 1fr auto auto" gap="related-compact" align="center">
+            <Tag
+              label={objective.optional ? "Optional objective" : "Objective"}
+            />
+            <span>{objective.title}</span>
+            {objective.touchdown ? (
+              <span>{writeQuantity(objective.touchdown, { decimals: 0 })}</span>
+            ) : (
+              <span />
+            )}
+            {objective.result.kind === "met" ? (
+              <span>{missionClock(objective.result.at)}</span>
+            ) : objective.result.kind === "complete" ? (
               <Badge size="sm" tone="go">
                 Met
               </Badge>
             ) : (
               <Badge size="sm" tone="nogo">
-                {o.result.kind === "failed" ? "Failed" : "Misses"}
+                {objective.result.kind === "failed" ? "Failed" : "Misses"}
               </Badge>
             )}
           </Grid>
-        ))}
+        ) : null}
         {intents.map(({ intent, status: is }) => {
           const result = planning
             ? undefined

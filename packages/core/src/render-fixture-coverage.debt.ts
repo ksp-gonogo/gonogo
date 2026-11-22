@@ -104,6 +104,12 @@ export const COINCIDENTAL: readonly string[] = [
   "packages/components/src/FlightPlan#category",
   "packages/components/src/FlightPlan#key",
   "packages/components/src/FlightPlan#ut",
+  /*
+   * `run.outcome.kind === "impact"`: how a predicted run ended, read off the
+   * prediction's own run, not a field of `career.contractEvent`, which carries an
+   * `outcome` of its own.
+   */
+  "packages/components/src/FlightPlan#outcome",
 ];
 
 /**

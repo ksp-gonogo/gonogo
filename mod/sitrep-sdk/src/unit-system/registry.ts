@@ -181,6 +181,27 @@ export function resetUnitRegistry(): void {
 }
 resetUnitRegistry();
 
+/*
+ * Electric charge per second, units per second as the game and its mods write
+ * it. Registered once, here, so the kit and every Uplink know it with nothing
+ * else loaded. It comes after the table, so a computed resource flow is still
+ * shown as units per second. A reset leaves it out, as it does every
+ * registration, and a test that wants it registers it again.
+ */
+index("EC/s", {
+  dim: { resource: 1, s: -1 },
+  ratio: 1,
+  kind: "resourceFlow",
+  alias: true,
+});
+accept({
+  symbol: "EC/s",
+  kind: "resourceFlow",
+  dimension: { resource: 1, s: -1 },
+  ratio: 1,
+  word: "electric charge per second",
+});
+
 /**
  * The two component symbols either side of the first "/" in a compound
  * token, or `undefined` when the token is not shaped like one: no slash, or

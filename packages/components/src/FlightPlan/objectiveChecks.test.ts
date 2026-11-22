@@ -67,14 +67,12 @@ describe("the contract objectives a plan's steps were added for", () => {
       addedFor("x"),
       RUN,
     );
-    expect(checks.rows.get("b")).toEqual([
-      {
-        key: "x",
-        title: "Objective x",
-        optional: false,
-        result: { kind: "met", at: value("s", 30) },
-      },
-    ]);
+    expect(checks.rows.get("b")).toEqual({
+      key: "x",
+      title: "Objective x",
+      optional: false,
+      result: { kind: "met", at: value("s", 30) },
+    });
     expect(checks.rows.get("a")).toBeUndefined();
   });
 
@@ -84,7 +82,7 @@ describe("the contract objectives a plan's steps were added for", () => {
       addedFor("y"),
       RUN,
     );
-    expect(checks.rows.get("b")?.[0]?.result).toEqual({ kind: "missed" });
+    expect(checks.rows.get("b")?.result).toEqual({ kind: "missed" });
   });
 
   it("puts an objective on no step the operator did not add it to", () => {
@@ -99,6 +97,16 @@ describe("the contract objectives a plan's steps were added for", () => {
       RUN,
     );
     expect(checks.rows.size).toBe(0);
+  });
+
+  it("gives a step the one objective it was added for, never a second", () => {
+    const checks = checkObjectives(
+      [objective("x", above(70_000)), objective("y", above(150_000))],
+      addedFor("x"),
+      RUN,
+    );
+    expect(checks.rows.size).toBe(1);
+    expect(checks.rows.get("b")?.key).toBe("x");
   });
 
   it("shows nothing for an objective the prediction cannot judge", () => {
@@ -132,10 +140,8 @@ describe("the contract objectives a plan's steps were added for", () => {
       ],
       RUN,
     );
-    expect(checks.rows.get("a")?.map((r) => r.result.kind)).toEqual([
-      "complete",
-    ]);
-    expect(checks.rows.get("b")?.map((r) => r.result.kind)).toEqual(["failed"]);
+    expect(checks.rows.get("a")?.result.kind).toBe("complete");
+    expect(checks.rows.get("b")?.result.kind).toBe("failed");
   });
 
   it("judges a landing objective by the touchdown speed against what the craft survives", () => {
@@ -152,8 +158,12 @@ describe("the contract objectives a plan's steps were added for", () => {
       },
     });
     const result = (run: CheckedRun) =>
-      checkObjectives([landing], addedFor("l"), run).rows.get("b")?.[0]?.result;
+      checkObjectives([landing], addedFor("l"), run).rows.get("b")?.result;
     expect(result(touch(5, 12))).toEqual({ kind: "met", at: value("s", 60) });
+    expect(
+      checkObjectives([landing], addedFor("l"), touch(40, 12)).rows.get("b")
+        ?.touchdown,
+    ).toEqual(value("m/s", 40));
     expect(result(touch(40, 12))).toEqual({ kind: "missed" });
     expect(result(touch(5, undefined))).toBeUndefined();
   });

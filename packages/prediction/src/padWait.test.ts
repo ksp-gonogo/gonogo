@@ -60,3 +60,22 @@ describe("a plan that opens with a wait for a time", () => {
     expect(run.outcome.kind).toBe(without.outcome.kind);
   }, 60_000);
 });
+
+describe("a pad wait longer than the hour the run is otherwise given", () => {
+  it("runs to the end of the wait, and the resource series covers it", async () => {
+    const run = await flown([
+      {
+        id: "wait",
+        kind: "wait-time",
+        inputs: { duration: value("s", 7_200) },
+      },
+      ...toOrbit,
+    ]);
+    const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
+    expect(reached.get("wait")).toBeCloseTo(7_200, 0);
+    expect(reached.get("orbit")).toBeGreaterThan(7_200);
+    expect(run.samples.at(-1)?.t).toBeGreaterThan(7_200);
+    const series = run.resources;
+    if (series) expect(series.at(-1)?.t).toBeGreaterThan(7_200);
+  }, 120_000);
+});

@@ -336,14 +336,21 @@ export async function simulate(
     const at = step.kind === "burn" ? amount(step, "at", "s") : undefined;
     return at === undefined ? latest : Math.max(latest, at);
   }, 0);
-  /* Each wait of the plan adds the time it holds the craft: its length, its game time, or as long as a coast may go for a condition. */
+  /*
+   * Each wait of the plan adds the time it holds the craft: its length, its
+   * game time, or as long as a coast may go for a condition. A craft on the
+   * pad takes only the first two, as a condition it waits on has no end to
+   * bound and the cap is what stops it.
+   */
   const waited = plan.steps.reduce((sum, step) => {
     const duration =
       step.kind === "wait-time" ? amount(step, "duration", "s") : undefined;
     if (duration !== undefined) return sum + duration;
     const ut = step.kind === "wait-ut" ? amount(step, "ut", "ut") : undefined;
     if (ut !== undefined) return Math.max(sum, ut - (input.system?.ut ?? 0));
-    return step.kind.startsWith("wait-") ? sum + FLIGHT_COAST_LIMIT : sum;
+    return flying && step.kind.startsWith("wait-")
+      ? sum + FLIGHT_COAST_LIMIT
+      : sum;
   }, 0);
   const ruled = plan.steps.filter((s) => options.waitKinds?.has(s.kind)).length;
   const maxTime =
@@ -351,7 +358,7 @@ export async function simulate(
     3_600 +
       transferTime +
       ruled * FLIGHT_COAST_LIMIT +
-      (flying ? lastBurn + waited + FLIGHT_COAST_LIMIT : 0);
+      (flying ? lastBurn + waited + FLIGHT_COAST_LIMIT : waited);
   let config = options.aero.configure(live.aeroParts());
   let shape = live.shapeVersion;
 

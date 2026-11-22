@@ -1,17 +1,32 @@
 /**
- * Standalone probe for the Flight Plan's contract objective states: the Add
- * step group, a step card's rows and the plan header count, each as it is
- * without objectives and with them. The driver is `render-objectives`.
+ * Standalone probe for the Flight Plan's contract objective states. Nothing is
+ * drawn by hand: the contracts go through `planObjectives`, Add step's list is
+ * `offeredObjectives`, each step is added with `addObjectiveStep`, and each card
+ * takes the row `checkObjectives` gives its step from a predicted run. The driver
+ * is `render-objectives`.
  */
 import { registerStockBodies } from "@ksp-gonogo/core";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type CareerContract,
+  type CareerContractParameter,
+  KspParameterState,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import { Card, Stack, Text } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import "../../src/FlightPlan/coreSteps";
-import { AddStep } from "../../src/FlightPlan/editor";
-import type { ObjectiveRow } from "../../src/FlightPlan/objectiveChecks";
-import type { PlanObjective } from "../../src/FlightPlan/objectives";
+import {
+  AddStep,
+  addObjectiveStep,
+  offeredObjectives,
+} from "../../src/FlightPlan/editor";
+import {
+  type CheckedRun,
+  checkObjectives,
+} from "../../src/FlightPlan/objectiveChecks";
+import { planObjectives } from "../../src/FlightPlan/objectives";
+import type { FlightPlan } from "../../src/FlightPlan/plan";
 import type { PlanLive, ScoredStep } from "../../src/FlightPlan/scoring";
 import { StepCard } from "../../src/FlightPlan/steps";
 
@@ -29,91 +44,177 @@ const LIVE: PlanLive = {
   firedAt: new Map(),
 };
 
-const scoredStep = (
-  kind: string,
-  inputs: Record<string, number | string>,
-): ScoredStep => ({
-  step: { id: kind, kind, inputs, intents: [] },
-  status: { kind: "unscored" },
-  intents: [],
-  flagged: false,
+const param = (
+  title: string,
+  over: Partial<CareerContractParameter>,
+): CareerContractParameter => ({
+  title,
+  state: "Incomplete",
+  stateOrdinal: KspParameterState.Incomplete,
+  optional: false,
+  children: [],
+  ...over,
 });
 
-const objective = (
-  key: string,
-  title: string,
-  step: PlanObjective["mapping"],
-  optional = false,
-): PlanObjective => ({
-  key,
-  contract: "Reach space",
-  objective: { title, children: [] },
-  state: "incomplete",
-  optional,
-  mapping: step,
+/** The active contracts, as the stream carries them. */
+const CONTRACTS: CareerContract[] = [
+  {
+    id: "10",
+    title: "Reach space",
+    parameters: [
+      param("Reach an altitude of 70 km", {
+        parameterType: "ReachAltitudeEnvelope",
+        requiredMinAltitude: value("m", 70_000),
+        requiredMaxAltitude: value("m", 100_000),
+      }),
+      param("Orbit Kerbin", {
+        parameterType: "EnterOrbit",
+        targetBody: "Kerbin",
+      }),
+    ],
+  },
+  {
+    id: "20",
+    title: "Moon landing",
+    parameters: [
+      param("Land on the Mun", {
+        parameterType: "LandOnBody",
+        targetBody: "Mun",
+      }),
+      param("Collect science from the Mun", {
+        parameterType: "CollectScience",
+        optional: true,
+      }),
+    ],
+  },
+  {
+    id: "30",
+    title: "Past achievements",
+    parameters: [
+      param("Fly by Duna", {
+        parameterType: "VesselDestinationParameter",
+        targetBody: "Duna",
+        reach: "Flyby",
+        state: "Failed",
+        stateOrdinal: KspParameterState.Failed,
+      }),
+      param("Escape the atmosphere", {
+        parameterType: "ProgressTrackingParameter",
+        milestone: "REACHSPACE",
+        milestoneBody: "Kerbin",
+        targetAltitude: value("m", 70_000),
+        state: "Complete",
+        stateOrdinal: KspParameterState.Complete,
+      }),
+    ],
+  },
+] as CareerContract[];
+
+const objectives = planObjectives(CONTRACTS);
+const keyOf = (title: string) => {
+  const found = objectives.find((o) => o.objective.title === title);
+  if (!found) throw new Error(`no objective titled ${title}`);
+  return found;
+};
+
+/** The plan after the player added a step for each objective from Add step, in this order. */
+const EMPTY: FlightPlan = {
+  id: "probe",
+  name: "Probe",
+  reserve: 0.1,
+  steps: [],
+};
+const OFFERED_FIRST = offeredObjectives(objectives, EMPTY.steps);
+const plan = [
+  "Reach an altitude of 70 km",
+  "Orbit Kerbin",
+  "Land on the Mun",
+  "Fly by Duna",
+  "Escape the atmosphere",
+].reduce((acc, title) => {
+  const o = keyOf(title);
+  const step = o.mapping?.step;
+  if (!step) throw new Error(`${title} has no step`);
+  return addObjectiveStep(acc, o, step);
+}, EMPTY);
+
+const stepFor = (title: string) => {
+  const found = plan.steps.find((s) => s.objective === keyOf(title).key);
+  if (!found) throw new Error(`no step for ${title}`);
+  return found;
+};
+
+/** A predicted run: up through 70 km at 124 s, into an orbit clear of the air at 612 s, and down to the Mun at 14 m/s. */
+const sample = (
+  t: number,
+  altitude: number,
+  periapsis: number,
+  body = "Kerbin",
+): CheckedRun["samples"][number] => ({
+  t,
+  body,
+  flight: { altitudeAsl: altitude, surfaceSpeed: 0, orbitalSpeed: 0 },
+  orbit: { apoapsis: altitude, periapsis },
 });
+const RUN: CheckedRun = {
+  samples: [
+    sample(0, 0, -600_000),
+    sample(124, 70_500, -300_000),
+    sample(300, 90_000, -100_000),
+    sample(612, 95_000, 82_000),
+    sample(900, 8_000, -9_000, "Mun"),
+  ],
+  track: [],
+  outcome: {
+    kind: "impact",
+    t: 1_000,
+    latitude: 0,
+    longitude: 0,
+    speed: 14,
+    touchdownLimit: 12,
+    body: "Mun",
+  },
+  steps: plan.steps.map((s, i) => ({
+    stepId: s.id,
+    covered: true,
+    reachedAt: 124 * (i + 1),
+  })),
+};
 
-const OFFERED = [
-  objective("1:0", "Reach an altitude of 70 km", {
-    condition: { kind: "body", body: "Kerbin" },
-    step: {
-      kind: "wait-altitude",
-      inputs: { altitude: 70_000, direction: "rising" },
-    },
-  }),
-  objective(
-    "1:1",
-    "Enter orbit of Kerbin",
-    {
-      condition: { kind: "body", body: "Kerbin" },
-      step: {
-        kind: "reach-orbit",
-        inputs: { body: "Kerbin", periapsis: 80_000 },
-      },
-    },
-    true,
-  ),
-  objective("3:0", "Collect science from space", undefined, true),
-  objective("2:0", "Land on the Mun", {
-    condition: { kind: "landed", body: "Mun" },
-    step: { kind: "land", inputs: { on: "Mun" } },
-  }),
-].map((objective) => ({
-  objective,
-  step: objective.mapping?.step ?? { kind: "manual", inputs: {} },
-  manual: objective.mapping === undefined,
-}));
+const checks = checkObjectives(objectives, plan.steps, RUN);
 
-const row = (
-  key: string,
-  title: string,
-  result: ObjectiveRow["result"],
-  optional = false,
-): ObjectiveRow => ({ key, title, optional, result });
+const scoredOf = (stepId: string): ScoredStep => {
+  const step = plan.steps.find((s) => s.id === stepId);
+  if (!step) throw new Error(stepId);
+  return {
+    step,
+    status: { kind: "unscored" },
+    intents: [],
+    flagged: false,
+  };
+};
 
-function Card1({
-  kind,
-  inputs,
-  rows,
-}: {
-  kind: string;
-  inputs: Record<string, number | string>;
-  rows?: readonly ObjectiveRow[];
-}) {
+/** One card for the step added for an objective: before it carries the objective's row, and after. */
+function card(title: string, withRow: boolean): ReactNode {
+  const step = stepFor(title);
   return (
     <StepCard
-      index={1}
-      scored={scoredStep(kind, inputs)}
+      index={plan.steps.indexOf(step)}
+      scored={scoredOf(step.id)}
       current={false}
       live={LIVE}
       planning
-      objectives={rows}
+      objective={withRow ? checks.rows.get(step.id) : undefined}
     />
   );
 }
 
-const ALTITUDE = { altitude: 70_000, direction: "rising" } as const;
-const ORBIT = { body: "Kerbin", periapsis: 80_000 } as const;
+const cardScenario = (slug: string, title: string, caption: string) => ({
+  slug,
+  caption,
+  before: card(title, false),
+  after: card(title, true),
+});
 
 const SCENARIOS: Array<{
   slug: string;
@@ -123,7 +224,8 @@ const SCENARIOS: Array<{
 }> = [
   {
     slug: "add-step",
-    caption: "Add step: the Contract objectives group",
+    caption:
+      "Add step: the Contract objectives group, from the active contracts",
     before: (
       <AddStep
         kinds={[]}
@@ -135,56 +237,37 @@ const SCENARIOS: Array<{
     after: (
       <AddStep
         kinds={[]}
-        objectives={OFFERED}
+        objectives={OFFERED_FIRST}
         onAdd={() => {}}
         onAddObjective={() => {}}
       />
     ),
   },
-  {
-    slug: "row-met",
-    caption: "Step card: an objective the prediction meets, with the time",
-    before: <Card1 kind="wait-altitude" inputs={ALTITUDE} />,
-    after: (
-      <Card1
-        kind="wait-altitude"
-        inputs={ALTITUDE}
-        rows={[
-          row("1:0", "Reach an altitude of 70 km", {
-            kind: "met",
-            at: value("s", 124),
-          }),
-        ]}
-      />
-    ),
-  },
-  {
-    slug: "row-misses",
-    caption: "Step card: an objective the prediction misses",
-    before: <Card1 kind="reach-orbit" inputs={ORBIT} />,
-    after: (
-      <Card1
-        kind="reach-orbit"
-        inputs={ORBIT}
-        rows={[row("1:1", "Enter orbit of Kerbin", { kind: "missed" }, true)]}
-      />
-    ),
-  },
-  {
-    slug: "row-game-state",
-    caption: "Step card: objectives the game already has complete or failed",
-    before: <Card1 kind="reach-orbit" inputs={ORBIT} />,
-    after: (
-      <Card1
-        kind="reach-orbit"
-        inputs={ORBIT}
-        rows={[
-          row("3:0", "Launch a vessel", { kind: "complete" }),
-          row("3:1", "Recover the vessel", { kind: "failed" }),
-        ]}
-      />
-    ),
-  },
+  cardScenario(
+    "row-met",
+    "Reach an altitude of 70 km",
+    "A wait for an altitude, added for an altitude objective: the predicted time it is met",
+  ),
+  cardScenario(
+    "row-orbit-met",
+    "Orbit Kerbin",
+    "A Reach orbit step, added for an orbit objective: the predicted time it is met",
+  ),
+  cardScenario(
+    "row-misses",
+    "Land on the Mun",
+    "A Land step, added for a landing objective: Misses, with the predicted touchdown speed",
+  ),
+  cardScenario(
+    "row-game-failed",
+    "Fly by Duna",
+    "A step added for an objective the game has failed",
+  ),
+  cardScenario(
+    "row-game-met",
+    "Escape the atmosphere",
+    "A step added for an objective the game has complete",
+  ),
 ];
 
 function Harness() {

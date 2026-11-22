@@ -41,7 +41,7 @@ declare module "@ksp-gonogo/sitrep-sdk" {
       ratio: 1;
       ladder: "blorps";
     };
-    "EC/s": {
+    "ZP/s": {
       kind: "resourceRate";
       dim: { readonly ec: 1; readonly s: -1 };
       ratio: 1;
@@ -543,26 +543,26 @@ describe("registerUnit", () => {
   it("gives a third-party unit a kind, a precision and a ladder", () => {
     // "resourceRate" is not in KnownQuantityKind, and must still type-check.
     registerUnit({
-      symbol: "EC/s",
+      symbol: "ZP/s",
       kind: "resourceRate",
       dimension: { ec: 1, s: -1 },
       ratio: 1,
       decimals: 2,
       ladder: "resourceRate",
       rungs: [
-        { from: 0, symbol: "EC/s", per: 1 },
-        { from: 1e3, symbol: "kEC/s", per: 1e3 },
+        { from: 0, symbol: "ZP/s", per: 1 },
+        { from: 1e3, symbol: "kZP/s", per: 1e3 },
       ],
     });
 
-    expect(kindOfUnit("EC/s")).toBe("resourceRate");
-    expect(formatQuantity(4.5, "EC/s")).toMatchObject({
+    expect(kindOfUnit("ZP/s")).toBe("resourceRate");
+    expect(formatQuantity(4.5, "ZP/s")).toMatchObject({
       value: "4.50",
-      symbol: "EC/s",
+      symbol: "ZP/s",
     });
-    expect(formatQuantity(2500, "EC/s")).toMatchObject({
+    expect(formatQuantity(2500, "ZP/s")).toMatchObject({
       value: "2.50",
-      symbol: "kEC/s",
+      symbol: "kZP/s",
     });
   });
 

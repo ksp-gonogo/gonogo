@@ -13,7 +13,7 @@ import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 import { emitAt, KERBIN } from "../test/bodyEmits";
 import { setupStreamFixture } from "../test/setupStreamFixture";
-import { AddStep } from "./editor";
+import { AddStep, addObjectiveStep } from "./editor";
 import type { PlanObjective } from "./objectives";
 import { applyPlan, savePlan } from "./planStore";
 import type { PlanLive, ScoredStep } from "./scoring";
@@ -65,14 +65,12 @@ describe("a step card's contract objective rows", () => {
         current={false}
         live={live}
         planning
-        objectives={[
-          {
-            key: "1:0",
-            optional: false,
-            title: "Reach an altitude of 70 km",
-            result: { kind: "met", at: value("s", 754) },
-          },
-        ]}
+        objective={{
+          key: "1:0",
+          optional: false,
+          title: "Reach an altitude of 70 km",
+          result: { kind: "met", at: value("s", 754) },
+        }}
       />,
     );
     expect(screen.getByText("Reach an altitude of 70 km")).toBeTruthy();
@@ -88,14 +86,12 @@ describe("a step card's contract objective rows", () => {
         current={false}
         live={live}
         planning
-        objectives={[
-          {
-            key: "1:1",
-            optional: true,
-            title: "Enter orbit of Kerbin",
-            result: { kind: "missed" },
-          },
-        ]}
+        objective={{
+          key: "1:1",
+          optional: true,
+          title: "Enter orbit of Kerbin",
+          result: { kind: "missed" },
+        }}
       />,
     );
     expect(screen.getByText("Enter orbit of Kerbin")).toBeTruthy();
@@ -103,30 +99,38 @@ describe("a step card's contract objective rows", () => {
     expect(screen.getByText("Optional objective")).toBeTruthy();
   });
 
-  it("shows an objective the game already has complete or failed as the game has it", () => {
+  it("shows an objective the game already has complete or failed as the game has it, one objective to a card", () => {
     render(
-      <StepCard
-        index={0}
-        scored={scored}
-        current={false}
-        live={live}
-        planning
-        objectives={[
-          {
+      <>
+        <StepCard
+          index={0}
+          scored={scored}
+          current={false}
+          live={live}
+          planning
+          objective={{
             key: "1:2",
             optional: false,
             title: "Done one",
             result: { kind: "complete" },
-          },
-          {
+          }}
+        />
+        <StepCard
+          index={1}
+          scored={scored}
+          current={false}
+          live={live}
+          planning
+          objective={{
             key: "1:3",
             optional: false,
             title: "Lost one",
             result: { kind: "failed" },
-          },
-        ]}
-      />,
+          }}
+        />
+      </>,
     );
+    expect(screen.getAllByText("Objective")).toHaveLength(2);
     expect(screen.getByText("Met")).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
   });
@@ -262,5 +266,34 @@ describe("the editor's Add step with a contract active", () => {
     expect(visibleText()).toContain("Wait until an altitude");
     expect(visibleText()).toContain("rising");
     await act(async () => {});
+  });
+});
+
+describe("a step added for an objective", () => {
+  const plan = {
+    id: "p",
+    name: "Plan",
+    reserve: 0.1,
+    steps: [{ id: "s1", kind: "launch", inputs: { heading: 90 }, intents: [] }],
+  };
+  const waitStep = { kind: "wait-orbit", inputs: { at: "sphere change" } };
+
+  it("carries that one objective's key", () => {
+    const next = addObjectiveStep(plan, objective, waitStep);
+    expect(next.steps).toHaveLength(2);
+    expect(next.steps[1]?.objective).toBe("1:0");
+  });
+
+  it("cannot be added a second time: no second step claims the objective", () => {
+    const once = addObjectiveStep(plan, objective, waitStep);
+    const twice = addObjectiveStep(once, objective, waitStep);
+    expect(twice).toBe(once);
+    expect(twice.steps.filter((s) => s.objective === "1:0")).toHaveLength(1);
+  });
+
+  it("is not added for a kind the plan does not know", () => {
+    expect(
+      addObjectiveStep(plan, objective, { kind: "nonesuch", inputs: {} }),
+    ).toBe(plan);
   });
 });

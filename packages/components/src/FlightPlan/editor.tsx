@@ -71,6 +71,36 @@ function freshStepId(plan: FlightPlan, kind: string): string {
   return `${kind}-${n}`;
 }
 
+/**
+ * The plan with a step added for one objective, carrying that objective's key.
+ * A step is for one objective and an objective is on one step: the plan comes
+ * back unchanged when a step already carries the key, or the step's kind is not
+ * one the plan knows.
+ */
+export function addObjectiveStep(
+  plan: FlightPlan,
+  objective: PlanObjective,
+  step: { kind: string; inputs: Readonly<Record<string, PlanStepValue>> },
+): FlightPlan {
+  const def = stepKind(step.kind);
+  if (!def || plan.steps.some((s) => s.objective === objective.key))
+    return plan;
+  return {
+    ...plan,
+    steps: [
+      ...plan.steps,
+      {
+        id: freshStepId(plan, def.id),
+        kind: def.id,
+        inputs: { ...step.inputs },
+        needsDv: def.needsDv?.(step.inputs),
+        intents: [],
+        objective: objective.key,
+      },
+    ],
+  };
+}
+
 function newStep(def: PlanStepKind, id: string): PlanStep {
   const inputs = Object.fromEntries(
     Object.entries(def.inputs).map(([k, i]) => [k, i.default]),
@@ -82,6 +112,39 @@ function newStep(def: PlanStepKind, id: string): PlanStep {
     needsDv: def.needsDv?.(inputs),
     intents: [],
   };
+}
+
+/** An objective Add step offers, with the step that would be added for it. */
+export interface OfferedObjective {
+  objective: PlanObjective;
+  step: { kind: string; inputs: Readonly<Record<string, PlanStepValue>> };
+  /** Whether Planning cannot predict the objective, so the step is a manual one the operator marks done. */
+  manual: boolean;
+}
+
+/**
+ * The objectives Add step offers: those still to be met that no step of the plan
+ * was added for, each with the step that does its work, a manual one when the
+ * plan cannot predict it.
+ */
+export function offeredObjectives(
+  objectives: readonly PlanObjective[],
+  steps: readonly PlanStep[],
+): readonly OfferedObjective[] {
+  return objectives
+    .filter(
+      (o) =>
+        o.state === "incomplete" && !steps.some((s) => s.objective === o.key),
+    )
+    .flatMap<OfferedObjective>((o) => {
+      if (o.mapping) {
+        return o.mapping.step
+          ? [{ objective: o, step: o.mapping.step, manual: false }]
+          : [];
+      }
+      const step = manualStepFor(o.objective);
+      return step ? [{ objective: o, step, manual: true }] : [];
+    });
 }
 
 /**
@@ -104,21 +167,7 @@ export function PlanEditor({
   const replace = (steps: PlanStep[]) => savePlan({ ...plan, steps });
   const phases = usePlanPhases(plan.steps);
   const checks = useObjectiveChecks(plan);
-  const objectives = useContractObjectives()
-    .filter(
-      (o) =>
-        o.state === "incomplete" &&
-        !plan.steps.some((s) => s.objective === o.key),
-    )
-    .flatMap((o) => {
-      if (o.mapping) {
-        return o.mapping.step
-          ? [{ objective: o, step: o.mapping.step, manual: false }]
-          : [];
-      }
-      const step = manualStepFor(o.objective);
-      return step ? [{ objective: o, step, manual: true }] : [];
-    });
+  const objectives = offeredObjectives(useContractObjectives(), plan.steps);
   return (
     <Stack gap="related-compact">
       {scored.steps.map((s, i) => {
@@ -132,7 +181,7 @@ export function PlanEditor({
             current={false}
             live={live}
             planning
-            objectives={checks.rows.get(s.step.id)}
+            objective={checks.rows.get(s.step.id)}
             onEdit={
               def && s.step.pinned !== undefined
                 ? () => {
@@ -199,21 +248,7 @@ export function PlanEditor({
         onAdd={(k) =>
           replace([...plan.steps, newStep(k, freshStepId(plan, k.id))])
         }
-        onAddObjective={(o, step) => {
-          const def = stepKind(step.kind);
-          if (!def) return;
-          replace([
-            ...plan.steps,
-            {
-              id: freshStepId(plan, def.id),
-              kind: def.id,
-              inputs: { ...step.inputs },
-              needsDv: def.needsDv?.(step.inputs),
-              intents: [],
-              objective: o.key,
-            },
-          ]);
-        }}
+        onAddObjective={(o, step) => savePlan(addObjectiveStep(plan, o, step))}
       />
     </Stack>
   );
@@ -234,14 +269,14 @@ export function AddStep({
   /** The active contracts' objectives that have a step to add, each with that step. */
   objectives: ReadonlyArray<{
     objective: PlanObjective;
-    step: { kind: string; inputs: Readonly<Record<string, number | string>> };
+    step: { kind: string; inputs: Readonly<Record<string, PlanStepValue>> };
     /** Whether Planning cannot predict the objective, so the step is a manual one the operator marks done. */
     manual: boolean;
   }>;
   onAdd: (kind: PlanStepKind) => void;
   onAddObjective: (
     objective: PlanObjective,
-    step: { kind: string; inputs: Readonly<Record<string, number | string>> },
+    step: { kind: string; inputs: Readonly<Record<string, PlanStepValue>> },
   ) => void;
 }) {
   const groups: FilterGroup[] = [...new Set(kinds.map((k) => k.group))].map(

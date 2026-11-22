@@ -48,7 +48,7 @@ describe("a contract objective mapped to a condition on the flight", () => {
     });
     expect(mapping?.step).toEqual({
       kind: "wait-altitude",
-      inputs: { altitude: 70_000, direction: "rising" },
+      inputs: { altitude: value("m", 70_000), direction: "rising" },
     });
   });
 
@@ -89,7 +89,7 @@ describe("a contract objective mapped to a condition on the flight", () => {
     });
     expect(mapping?.step).toEqual({
       kind: "reach-orbit",
-      inputs: { body: "Kerbin", periapsis: 80_000 },
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
     });
   });
 

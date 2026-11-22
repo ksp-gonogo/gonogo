@@ -578,7 +578,7 @@ export interface ObjectiveMapping {
   /** The step Add step offers for the objective, a kind of {@link PlanStepKind} with its inputs filled in. Absent when no step kind does the work. */
   step?: {
     kind: string;
-    inputs: Readonly<Record<string, number | string>>;
+    inputs: Readonly<Record<string, PlanStepValue>>;
   };
 }
 

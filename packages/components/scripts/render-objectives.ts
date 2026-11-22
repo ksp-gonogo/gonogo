@@ -85,8 +85,10 @@ async function main(theme: string): Promise<void> {
     for (const slug of [
       "add-step",
       "row-met",
+      "row-orbit-met",
       "row-misses",
-      "row-game-state",
+      "row-game-failed",
+      "row-game-met",
     ]) {
       for (const side of ["before", "after"]) {
         const el = page.locator(

@@ -108,7 +108,7 @@ function orbiting(
     condition: { kind: "orbit", body, above },
     step: {
       kind: "reach-orbit",
-      inputs: { body, periapsis: Number(above.plus(ABOVE_THE_AIR).in("m")) },
+      inputs: { body, periapsis: above.plus(ABOVE_THE_AIR).in("m") },
     },
   };
 }
@@ -128,10 +128,10 @@ const reaching = (
       }
     : undefined;
 
-/** The altitude a step waits for, as the number its kind keeps. */
+/** The altitude a step waits for, as the quantity its kind keeps. */
 const waitAltitude = (above: Value<"m">): ObjectiveMapping["step"] => ({
   kind: "wait-altitude",
-  inputs: { altitude: Number(above.in("m")), direction: "rising" },
+  inputs: { altitude: above.in("m"), direction: "rising" },
 });
 
 /** The first stage a milestone is reached in the game's flight log, by its name. */
