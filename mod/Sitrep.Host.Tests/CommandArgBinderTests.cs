@@ -185,6 +185,27 @@ namespace Sitrep.Host.Tests
 
         // passthrough & rejection
 
+        private sealed class DictionaryArgs
+        {
+            public Dictionary<string, double>? Amounts { get; set; }
+            public IReadOnlyDictionary<string, string>? Labels { get; set; }
+        }
+
+        [Fact]
+        public void BindsStringKeyedDictionaryPropertiesWithTheirEntries()
+        {
+            var args = Bind<DictionaryArgs>(new Dictionary<string, object?>
+            {
+                ["amounts"] = new Dictionary<string, object?> { ["IRFNA-III"] = 200.0, ["ANFA22"] = 100.0 },
+                ["labels"] = new Dictionary<string, object?> { ["a"] = "x" },
+            });
+
+            Assert.Equal(2, args.Amounts!.Count);
+            Assert.Equal(200.0, args.Amounts["IRFNA-III"]);
+            Assert.Equal(100.0, args.Amounts["ANFA22"]);
+            Assert.Equal("x", args.Labels!["a"]);
+        }
+
         [Fact]
         public void AlreadyTypedArgsPassStraightThroughWithoutReflection()
         {

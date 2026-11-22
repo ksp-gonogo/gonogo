@@ -6348,6 +6348,12 @@ namespace Sitrep.Host
 
             if (value is IDictionary<string, object?> dict)
             {
+                var valueType = GetStringKeyedDictionaryValueType(targetType);
+                if (valueType != null)
+                {
+                    return BindStringKeyedDictionary(dict, valueType);
+                }
+
                 return BindObject(dict, targetType);
             }
 
@@ -6406,6 +6412,41 @@ namespace Sitrep.Host
                 }
             }
             return null;
+        }
+
+        /**
+         * The value type of a <c>Dictionary&lt;string, T&gt;</c> target, or of one of
+         * the dictionary interfaces assignable from it, or null for any other type.
+         * A JSON object bound to such a target is a map of entries; reflecting over
+         * its properties would bind none of them.
+         */
+        private static Type? GetStringKeyedDictionaryValueType(Type targetType)
+        {
+            if (!targetType.IsGenericType)
+            {
+                return null;
+            }
+
+            var def = targetType.GetGenericTypeDefinition();
+            if (def != typeof(Dictionary<,>) && def != typeof(IDictionary<,>) && def != typeof(IReadOnlyDictionary<,>))
+            {
+                return null;
+            }
+
+            var args = targetType.GetGenericArguments();
+            return args[0] == typeof(string) ? args[1] : null;
+        }
+
+        private static object BindStringKeyedDictionary(IDictionary<string, object?> dict, Type valueType)
+        {
+            var map = (System.Collections.IDictionary)Activator.CreateInstance(
+                typeof(Dictionary<,>).MakeGenericType(typeof(string), valueType))!;
+            foreach (var kv in dict)
+            {
+                map[kv.Key] = BindCommandArgs(kv.Value, valueType);
+            }
+
+            return map;
         }
 
         private static bool IsConvertibleNumeric(Type t) =>
