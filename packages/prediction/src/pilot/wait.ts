@@ -16,6 +16,7 @@ const {
   waitNode: WAIT_NODE,
   waitAltitude: WAIT_ALTITUDE,
   waitPhase: WAIT_PHASE,
+  manual: MANUAL,
 } = CORE_STEPS;
 
 /** The step kinds that hold a craft in flight on its path until a time or a condition. */
@@ -26,7 +27,34 @@ export const WAIT_KINDS: ReadonlySet<string> = new Set([
   WAIT_ALTITUDE.id,
   WAIT_PHASE.id,
   WAIT_NODE.id,
+  MANUAL.id,
 ]);
+
+/**
+ * How long a step that holds the craft for a time asks it to, as seconds from
+ * when the step starts or as a game time in UT seconds. A manual step names
+ * one only when its `duration` or its `ut` is set, the duration first.
+ * `undefined` for a step that names no time.
+ */
+export function timedHold(
+  step: PlanStep,
+): { duration: number } | { ut: number } | undefined {
+  if (step.kind === WAIT_TIME.id)
+    return {
+      duration: Math.max(0, qty(step, WAIT_TIME, "duration", "s") ?? 0),
+    };
+  if (step.kind === WAIT_UT.id) {
+    const ut = qty(step, WAIT_UT, "ut", "ut");
+    return ut === undefined ? undefined : { ut };
+  }
+  if (step.kind === MANUAL.id) {
+    const duration = qty(step, MANUAL, "duration", "s");
+    if (duration !== undefined) return { duration: Math.max(0, duration) };
+    const ut = qty(step, MANUAL, "ut", "ut");
+    if (ut !== undefined) return { ut };
+  }
+  return undefined;
+}
 
 /** What a wait reads of the run beyond the craft's own state. */
 export interface WaitContext {
@@ -108,13 +136,15 @@ export function waitEnd(
   s: PilotState,
   ctx: WaitContext,
 ): number | undefined {
-  if (step.kind === WAIT_TIME.id)
-    return s.t + Math.max(0, qty(step, WAIT_TIME, "duration", "s") ?? 0);
-  if (step.kind === WAIT_UT.id) {
-    const ut = qty(step, WAIT_UT, "ut", "ut");
-    if (ut === undefined || ctx.startUt === undefined) return undefined;
-    return Math.max(s.t, ut - ctx.startUt);
+  const hold = timedHold(step);
+  if (hold && "duration" in hold) return s.t + hold.duration;
+  if (hold) {
+    if (ctx.startUt === undefined)
+      return step.kind === MANUAL.id ? s.t : undefined;
+    return Math.max(s.t, hold.ut - ctx.startUt);
   }
+  /* A manual step with no time passes at once. */
+  if (step.kind === MANUAL.id) return s.t;
   if (step.kind === WAIT_ALTITUDE.id) {
     const wanted = qty(step, WAIT_ALTITUDE, "altitude", "m");
     if (wanted === undefined) return undefined;

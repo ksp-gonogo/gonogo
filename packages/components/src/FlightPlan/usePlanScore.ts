@@ -38,6 +38,8 @@ export interface PlanScore {
    * forecast's. `undefined` without a plan.
    */
   scored: ScoredPlan | undefined;
+  /** Marks a manual step of the plan done now. */
+  markDone: (stepId: string) => void;
 }
 
 /**
@@ -50,7 +52,7 @@ export function usePlanScore(
   predicted: boolean,
 ): PlanScore {
   const planning = useGameContext().scene === "Editor";
-  const { live, progress } = usePlanLive(plan);
+  const { live, progress, markDone } = usePlanLive(plan);
   const runs = usePlanningFeasibility();
   // With no vessel in the editor, the craft's Δv is the game's own figure for the craft being built.
   const built = stillTrue(useTelemetry("editor.craft"), undefined)?.deltaV;
@@ -61,6 +63,7 @@ export function usePlanScore(
       basis: { live, progress },
       forecast: undefined,
       scored: plan ? scorePlan(plan, live, progress) : undefined,
+      markDone,
     };
   }
   /*
@@ -80,7 +83,14 @@ export function usePlanScore(
           };
   const basis = { live: pad, progress: NOT_FLOWN };
   if (!plan) {
-    return { planning, live, basis, forecast: undefined, scored: undefined };
+    return {
+      planning,
+      live,
+      basis,
+      forecast: undefined,
+      scored: undefined,
+      markDone,
+    };
   }
   const forecast = scorePlan(
     plan,
@@ -102,8 +112,8 @@ export function usePlanScore(
       ) {
         return step;
       }
-      return { ...ahead, intents: step.intents, flagged: step.flagged };
+      return { ...ahead, flagged: step.flagged };
     }),
   };
-  return { planning, live, basis, forecast, scored };
+  return { planning, live, basis, forecast, scored, markDone };
 }

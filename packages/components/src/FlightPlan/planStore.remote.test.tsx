@@ -1,0 +1,85 @@
+import { act, renderHook } from "@ksp-gonogo/test-utils";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FlightPlan } from "./plan";
+import {
+  applyPlan,
+  readFlightPlanSet,
+  removePlan,
+  resetPlanStoreCache,
+  savePlan,
+  setFlightPlanWriter,
+  setRemoteFlightPlans,
+  useAppliedPlanId,
+  useFlightPlan,
+} from "./planStore";
+
+const PLAN: FlightPlan = {
+  id: "p1",
+  name: "Mun landing",
+  reserve: 0.1,
+  steps: [{ id: "s1", kind: "launch", inputs: { heading: 90 } }],
+};
+
+describe("the plan a joined screen is told of", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetPlanStoreCache();
+  });
+  afterEach(() => {
+    setFlightPlanWriter(undefined);
+    setRemoteFlightPlans(undefined);
+  });
+
+  it("is the plan the widget reads, in place of this screen's own, and goes when the screen is not joined", () => {
+    const { result } = renderHook(() => ({
+      applied: useAppliedPlanId("craft-1"),
+      plan: useFlightPlan(useAppliedPlanId("craft-1")),
+    }));
+    expect(result.current.plan).toBeUndefined();
+
+    act(() =>
+      setRemoteFlightPlans({ plans: [PLAN], applied: { "craft-1": "p1" } }),
+    );
+    expect(result.current.applied).toBe("p1");
+    expect(result.current.plan?.name).toBe("Mun landing");
+
+    act(() => setRemoteFlightPlans(undefined));
+    expect(result.current.plan).toBeUndefined();
+  });
+
+  it("cannot be changed from the joined screen: saving, removing and applying do nothing", () => {
+    setRemoteFlightPlans({ plans: [PLAN], applied: { "craft-1": "p1" } });
+
+    savePlan({ ...PLAN, id: "mine" });
+    removePlan("p1");
+    applyPlan("craft-1", undefined);
+
+    const set = readFlightPlanSet();
+    expect(set.plans.map((p) => p.id)).toEqual(["p1"]);
+    expect(set.applied).toEqual({ "craft-1": "p1" });
+    /* Nothing reached this screen's own storage either. */
+    expect(localStorage.getItem("gonogo.flightPlans")).toBeNull();
+  });
+
+  it("sends a change to the main screen when it has a writer, and leaves what it shows to the set it is told", () => {
+    setRemoteFlightPlans({ plans: [], applied: {} });
+    const calls: unknown[][] = [];
+    setFlightPlanWriter({
+      save: (p) => calls.push(["save", p.id]),
+      remove: (id) => calls.push(["remove", id]),
+      apply: (craft, id) => calls.push(["apply", craft, id]),
+      carry: (c) => calls.push(["carry", c.vesselId]),
+    });
+
+    savePlan(PLAN);
+    applyPlan("craft-1", "p1");
+    removePlan("p1");
+
+    expect(calls).toEqual([
+      ["save", "p1"],
+      ["apply", "craft-1", "p1"],
+      ["remove", "p1"],
+    ]);
+    expect(readFlightPlanSet().plans).toEqual([]);
+  });
+});

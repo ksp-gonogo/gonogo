@@ -40,7 +40,6 @@ const takeOff: FlightPlan = {
       id: "up",
       kind: "take-off",
       inputs: { pitch: value("°", 12), until: value("m", 150) },
-      intents: [],
     },
   ],
 };
@@ -54,7 +53,6 @@ const launch: FlightPlan = {
       id: "go",
       kind: "launch",
       inputs: { heading: value("°", 90) },
-      intents: [],
     },
   ],
 };

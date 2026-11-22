@@ -1,4 +1,5 @@
 import {
+  actionGroupOf,
   type Balance,
   balanceOf,
   type CoastSeed,
@@ -37,6 +38,7 @@ import {
   type SystemBodies,
   type TrackingStationCatalog,
   unlessLocked,
+  type VesselControl,
   type VesselFlightModel,
   type VesselIdentity,
   type VesselManeuver,
@@ -57,6 +59,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
+import { STOCK_CUSTOM_GROUP_COUNT } from "../actionGroups";
 import {
   askCoasts,
   ONE_BODY_BURNS,
@@ -301,7 +304,7 @@ export function setPlanningSteps(steps: readonly PlanStep[] | undefined): void {
 /**
  * Sets the game time a plan in flight starts from: the craft coasts on its
  * path until then and the Flight Plan is flown from there, while its
- * manoeuvre nodes keep their own times. `undefined` plans from now.
+ * maneuver nodes keep their own times. `undefined` plans from now.
  */
 export function setPlanningFrom(ut: number | undefined): void {
   if (ut === state.from) return;
@@ -423,6 +426,17 @@ export interface PilotRunning {
   source: string;
 }
 
+/** A script waiting on something it names, such as a target or a maneuver node, while a plan step flown after the script step that started it is flown. */
+export interface PilotWaiting {
+  stepId: string;
+  source: string;
+  /** What it waits on, as the pilot words it. */
+  on: string;
+  /** Seconds from the run's start. */
+  from: number;
+  to: number;
+}
+
 /**
  * Each plan step flown by the plan's own pilot, against what a pilot flying
  * alongside it does meanwhile, from the events of `run`: the stretches in
@@ -440,8 +454,25 @@ export function pilotFacts(
   run: Pick<PredictionRun, "events" | "steps" | "outcome">,
   steps: readonly PlanStep[],
   flownBy: ReadonlySet<string>,
-): { conflicts: PilotConflict[]; running: PilotRunning[] } {
+): {
+  conflicts: PilotConflict[];
+  running: PilotRunning[];
+  waiting: PilotWaiting[];
+} {
   const end = run.outcome.t;
+  /* A wait lasts from the event that names it to the next event of its source, or the run's end. */
+  const waits: Omit<PilotWaiting, "stepId">[] = [];
+  const sorted = [...run.events].sort((a, b) => a.t - b.t);
+  for (const [i, e] of sorted.entries()) {
+    if (e.waits === undefined || e.source === undefined) continue;
+    const next = sorted.slice(i + 1).find((n) => n.source === e.source);
+    waits.push({
+      source: e.source,
+      on: e.waits,
+      from: e.t,
+      to: next?.t ?? end,
+    });
+  }
   type Stretch = {
     source: string;
     from: number;
@@ -470,6 +501,14 @@ export function pilotFacts(
   const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
   const conflicts: PilotConflict[] = [];
   const running: PilotRunning[] = [];
+  const waiting: PilotWaiting[] = [];
+  /* A wait is shown on a step flown after the plan's last script step that began by the time the wait did, which is the step that started the script. */
+  const startedBefore = (i: number, at: number) =>
+    steps.some((s, j) => {
+      if (j >= i || !flownBy.has(s.kind)) return false;
+      const began = j === 0 ? 0 : reached.get(steps[j - 1].id);
+      return began !== undefined && began <= at;
+    });
   for (const [i, step] of steps.entries()) {
     if (flownBy.has(step.kind)) continue;
     const start = i === 0 ? 0 : reached.get(steps[i - 1].id);
@@ -477,6 +516,9 @@ export function pilotFacts(
     const stop = reached.get(step.id) ?? end;
     /* A step reached the moment it began, such as picking a target, is not flown, so nothing is taken from it. */
     if (stop <= start) continue;
+    for (const w of waits)
+      if (w.from < stop && w.to > start && startedBefore(i, w.from))
+        waiting.push({ stepId: step.id, ...w });
     const during = stretches.filter((s) => s.from < stop && s.to > start);
     for (const source of new Set(during.map((s) => s.source))) {
       const own = during.filter((s) => s.source === source);
@@ -496,7 +538,7 @@ export function pilotFacts(
       else running.push({ stepId: step.id, source });
     }
   }
-  return { conflicts, running };
+  return { conflicts, running, waiting };
 }
 
 /** {@link pilotFacts}'s conflicts alone. */
@@ -512,6 +554,7 @@ export function pilotConflicts(
 export function usePlanningPilotFacts(): {
   conflicts: readonly PilotConflict[];
   running: readonly PilotRunning[];
+  waiting: readonly PilotWaiting[];
 } {
   const { run, centre, steps } = usePlanningState();
   return useMemo(() => {
@@ -525,7 +568,7 @@ export function usePlanningPilotFacts(): {
   }, [run, centre, steps]);
 }
 
-const NO_FACTS = { conflicts: [], running: [] } as const;
+const NO_FACTS = { conflicts: [], running: [], waiting: [] } as const;
 
 /** Where, when and how fast the run the planning tiles read comes down, with the spread across the drawn runs. `undefined` without a ready prediction. */
 export function usePlanningLanding(): PlanningLanding | undefined {
@@ -578,24 +621,54 @@ export function usePlanningGaps(): readonly ModelGap[] {
  * The prediction's gaps, less the action groups when the craft binds nothing
  * to any group the plan fires: a group with nothing on it changes nothing, so
  * leaving it out of the flight leaves nothing out.
+ *
+ * Groups up to the stock ten are read from the parts' bindings. A group above
+ * them is bound only where the backend lists it, because the stock bitmask
+ * cannot name one.
  */
-function gapsFor(
-  prediction: Prediction,
-  craft: Pick<EditorCraft, "actionGroups">,
+export function gapsFor(
+  prediction: Pick<Prediction, "gaps">,
+  craft: Pick<EditorCraft, "actionGroups" | "customGroups">,
   steps: readonly PlanStep[] | undefined,
 ): readonly ModelGap[] {
-  const bound = new Set(
-    craft.actionGroups.flatMap((g) => {
+  const bound = new Set([
+    ...craft.actionGroups.flatMap((g) => {
       const custom = /^Custom(\d+)$/.exec(g.group);
       return custom ? [Number(custom[1])] : [];
     }),
-  );
-  const fired = (steps ?? []).flatMap((s) =>
-    (s.intents ?? []).map((i) => i.group),
-  );
+    ...(craft.customGroups ?? []).flatMap((g) =>
+      g.index > STOCK_CUSTOM_GROUP_COUNT ? [g.index] : [],
+    ),
+  ]);
+  const fired = (steps ?? []).flatMap((s) => {
+    const spec = actionGroupOf(s);
+    return spec ? [spec.group] : [];
+  });
   return fired.some((group) => bound.has(group))
     ? prediction.gaps
     : prediction.gaps.filter((g) => g !== "action-groups");
+}
+
+/**
+ * The craft in flight as {@link gapsFor} reads it: the groups its parts'
+ * action bindings name, and the groups `vessel.control` lists, which is where
+ * a group above the stock ten is known.
+ */
+export function flightBoundGroups(
+  parts: Pick<VesselParts, "parts">,
+  control: Pick<VesselControl, "actionGroups"> | undefined,
+): Pick<EditorCraft, "actionGroups" | "customGroups"> {
+  const named = new Set(
+    parts.parts.flatMap((p) => p.actionBindings.flatMap((b) => b.groups)),
+  );
+  return {
+    actionGroups: [...named].map((group) => ({
+      group,
+      mask: 0,
+      actions: [],
+    })),
+    customGroups: control?.actionGroups ?? null,
+  };
 }
 
 /**
@@ -623,37 +696,103 @@ export function markLabel(event: PilotEvent): string | undefined {
   return event.text;
 }
 
-/** The moments of a run an operator can jump to: each stage, each plan step reached and each thing the pilot did. */
-function marksOf(
-  run: PredictionRun,
+/** The one-way signal delay along a predicted flight, as far as the comms model says it. */
+export interface MarkDelay {
+  /** The one-way delay in seconds at a game time, or `undefined` where the model does not say. */
+  at: (ut: number) => number | undefined;
+}
+
+/** The delay of a sweep's own series: the last figure at or before a time, `undefined` before the first or where there was none. */
+export function delayLookup(
+  contacts: Pick<PlanningContacts, "delay"> | undefined,
+): MarkDelay | undefined {
+  const series = contacts?.delay ?? [];
+  if (series.length === 0) return undefined;
+  return {
+    at: (ut) => {
+      let found: number | null | undefined;
+      for (const d of series) {
+        if (d.ut > ut) break;
+        found = d.seconds;
+      }
+      return found ?? undefined;
+    },
+  };
+}
+
+/** The label an Action group step is marked by, and the one its event carries. */
+const actionGroupLabel = (step: PlanStep): string | undefined => {
+  const spec = actionGroupOf(step);
+  if (!spec) return undefined;
+  return spec.label.trim() === "" ? `Action group ${spec.group}` : spec.label;
+};
+
+/**
+ * The moments of a run an operator can jump to: each stage, each plan step
+ * reached and each thing the pilot did. An Action group step set to fire on
+ * what the command centre receives is marked twice the one-way delay after its
+ * condition holds, from `delay`; with no delay to go by it is marked where the
+ * condition holds and says the delay is not predicted.
+ */
+export function marksOf(
+  run: Pick<PredictionRun, "stages" | "steps" | "events">,
   baseUt: number,
   steps: readonly PlanStep[] | undefined,
+  delay?: MarkDelay,
 ): PlanningResourceMark[] {
+  /* A manual step is marked by the label the operator gave it. */
   const stepName = new Map(
-    (steps ?? []).map((s, i) => [s.id, `Step ${i + 1}`]),
+    (steps ?? []).map((s, i) => {
+      const label = s.kind === "manual" ? s.inputs.label : undefined;
+      return [
+        s.id,
+        typeof label === "string" && label.trim() !== ""
+          ? label.trim()
+          : `Step ${i + 1}`,
+      ];
+    }),
+  );
+  /* An Action group step is marked by the pilot's event for the group it fired, so its step mark is left out. */
+  const grouped = new Set(
+    (steps ?? []).filter((s) => actionGroupOf(s)).map((s) => s.id),
+  );
+  const received = new Set(
+    (steps ?? []).flatMap((s) => {
+      const spec = actionGroupOf(s);
+      const label = actionGroupLabel(s);
+      return spec?.when === "threshold" &&
+        spec.vantage === "command" &&
+        label !== undefined
+        ? [label]
+        : [];
+    }),
   );
   return [
     ...run.stages.map((m) => ({ t: m.t, label: `Stage ${m.stage}` })),
-    /* A step the plan's own list does not name, such as a manoeuvre node's burn, is marked by the pilot's events instead. */
+    /* A step the plan's own list does not name, such as a maneuver node's burn, is marked by the pilot's events instead. */
     ...run.steps.flatMap((s) => {
       const label = stepName.get(s.stepId);
-      return s.reachedAt === undefined || label === undefined
+      return s.reachedAt === undefined ||
+        label === undefined ||
+        grouped.has(s.stepId)
         ? []
         : [{ t: s.reachedAt, label }];
     }),
     ...run.events.flatMap((e) => {
       const label = markLabel(e);
-      return label === undefined
-        ? []
-        : [
-            {
-              t: e.t,
-              label,
-              ...(e.condition !== undefined ? { condition: e.condition } : {}),
-              ...(e.consequence ? { consequence: true } : {}),
-              ...(e.projected ? { projected: true } : {}),
-            },
-          ];
+      if (label === undefined) return [];
+      const mark = {
+        t: e.t,
+        label,
+        ...(e.condition !== undefined ? { condition: e.condition } : {}),
+        ...(e.consequence ? { consequence: true } : {}),
+        ...(e.projected ? { projected: true } : {}),
+      };
+      if (e.kind !== "action" || !received.has(e.text)) return [mark];
+      const wait = delay?.at(baseUt + e.t);
+      return wait === undefined
+        ? [{ ...mark, label: `${label} (delay not predicted)` }]
+        : [{ ...mark, t: e.t + 2 * wait }];
     }),
   ]
     .sort((a, b) => a.t - b.t)
@@ -703,7 +842,10 @@ interface RoundOf {
   gapsOf: (prediction: Prediction) => readonly ModelGap[];
   /** The game time the Timeline counts T+0 from, for the run the tiles read. */
   launchUtOf: (reading: PredictionRun | undefined) => number | undefined;
-  marksOf: (reading: PredictionRun) => PlanningResourceMark[];
+  marksOf: (
+    reading: PredictionRun,
+    delay?: MarkDelay,
+  ) => PlanningResourceMark[];
   /** Set for a craft in the vehicle editor: each ready prediction is kept for the recorder, under this craft name. */
   keepFor?: string;
   /** The comms world the craft's contact is swept in, as it stands now. Absent where contact is not predicted. */
@@ -945,6 +1087,7 @@ function newRound(of: RoundOf) {
           }
         : swept;
     if (state.contacts !== contacts) set({ contacts });
+    const markDelay = delayLookup(contacts);
     const bands = contacts ? contactBands(contacts) : [];
     if (prediction && reading?.resources) {
       if (published !== reading) {
@@ -955,7 +1098,7 @@ function newRound(of: RoundOf) {
             ut: of.baseUt + r.t,
             amounts: r.amounts,
           })),
-          marks: of.marksOf(reading),
+          marks: of.marksOf(reading, markDelay),
           ...(launch !== undefined ? { launchUt: launch } : {}),
         });
       }
@@ -988,7 +1131,7 @@ function newRound(of: RoundOf) {
             ),
           ),
         })),
-        marks: of.marksOf(reading).map((m) => ({
+        marks: of.marksOf(reading, markDelay).map((m) => ({
           t: m.ut - liftoff,
           label: m.label,
         })),
@@ -1014,7 +1157,7 @@ function newRound(of: RoundOf) {
       ...(reading
         ? {
             marks: [
-              ...of.marksOf(reading),
+              ...of.marksOf(reading, markDelay),
               ...(contacts ? contactMarks(contacts) : []),
             ].sort((a, b) => a.ut - b.ut),
             ...(bands.length > 0 ? { bands } : {}),
@@ -1553,7 +1696,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       framesOf,
       gapsOf: (prediction) => gapsFor(prediction, craft, steps),
       launchUtOf: (reading) => baseUt + (reading?.stages[0]?.t ?? 0),
-      marksOf: (reading) => marksOf(reading, baseUt, steps),
+      marksOf: (reading, delay) => marksOf(reading, baseUt, steps, delay),
       keepFor: craft.name,
       ...(launch
         ? {
@@ -1743,6 +1886,7 @@ const FLIGHT_TOPICS: readonly string[] = [
   "vessel.maneuver",
   "vessel.structure",
   "vessel.identity",
+  "vessel.control",
   "trackingStation.bodies",
   "trackingStation.catalog",
 ];
@@ -1762,6 +1906,7 @@ interface FlightHeard {
   };
   structure?: VesselStructure;
   identity?: VesselIdentity;
+  control?: VesselControl;
   bodies?: SystemBodies;
   /** The other craft, for a plan that picks one as its target. */
   catalog?: TrackingStationCatalog;
@@ -1770,7 +1915,7 @@ interface FlightHeard {
 /**
  * The planning mode's source in flight: it starts each prediction from the
  * craft as it flies, at the moment its orbit was last read, and flies its
- * manoeuvre nodes and then the Flight Plan. It predicts again when the nodes,
+ * maneuver nodes and then the Flight Plan. It predicts again when the nodes,
  * the plan, the craft's parts or the body it is about change, and not as the
  * craft moves along its orbit, so the prediction stands still while the
  * operator reads it. It only reads: nothing here sends a command.
@@ -1820,6 +1965,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       /* The craft the frames name, and the launch a plan's burns are timed from. */
       identity?.vesselId,
       num(identity?.launchUt),
+      /* The groups the craft binds, which decide whether the action-groups gap is kept. */
+      JSON.stringify(flightBoundGroups(parts, heard.control)),
       getPredictionModels().map((d) => d.id),
       vessels,
       clientCount,
@@ -1901,11 +2048,12 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       baseUt,
       publish,
       framesOf,
-      gapsOf: (prediction) => gapsFor(prediction, { actionGroups: [] }, steps),
+      gapsOf: (prediction) =>
+        gapsFor(prediction, flightBoundGroups(parts, heard.control), steps),
       launchUtOf: () => launchUt,
-      marksOf: (reading) =>
+      marksOf: (reading, delay) =>
         [
-          ...marksOf(reading, baseUt, state.steps),
+          ...marksOf(reading, baseUt, state.steps, delay),
           ...(from !== undefined ? [{ ut: from, label: "Plan from" }] : []),
         ].sort((a, b) => a.ut - b.ut),
     });
@@ -1959,6 +2107,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     watch("vessel.maneuver", hear("vessel.maneuver", "maneuver")),
     watch("vessel.structure", hear("vessel.structure", "structure")),
     watch("vessel.identity", hear("vessel.identity", "identity")),
+    watch("vessel.control", hear("vessel.control", "control")),
     watch("trackingStation.bodies", hear("trackingStation.bodies", "bodies")),
     watch(
       "trackingStation.catalog",
@@ -1987,7 +2136,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   };
 }
 
-/** The id a manoeuvre node carries on the wire, or the empty string when it carries none. */
+/** The id a maneuver node carries on the wire, or the empty string when it carries none. */
 function wireNodeId(wire: unknown): string {
   return wire && typeof wire === "object" && "id" in wire && wire.id != null
     ? String(wire.id)

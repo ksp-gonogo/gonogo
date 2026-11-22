@@ -4,6 +4,10 @@ export type {
   PredictionRun,
 } from "@ksp-gonogo/prediction";
 export {
+  ACTION_GROUP_KIND,
+  ACTION_GROUP_READINGS,
+  type ActionGroupSpec,
+  actionGroupOf,
   CORE_STEPS,
   defaultQuantity,
   evaluateCondition,
@@ -17,6 +21,7 @@ export {
   type SuicideBurnInputs,
   solveSuicideBurn,
   stringInput,
+  timedHold,
 } from "@ksp-gonogo/prediction";
 export {
   type CoastAnswer,

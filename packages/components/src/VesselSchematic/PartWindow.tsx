@@ -506,9 +506,11 @@ function WindowRow({
 
 /** A figure drawn the way the game printed the current one: its text with the number swapped for the new value. */
 function formatLike(text: string, v: number): string {
-  const unit = text.replace(/^[-+]?[0-9.,]+\s*/, "");
+  const unit = text.replace(/^[-+]?[0-9.,]+\s*/, "").trim();
   const digits = /\.([0-9]+)/.exec(text)?.[1]?.length ?? 0;
-  return `${v.toFixed(digits)}${unit ? ` ${unit}` : ""}`.trim();
+  return unit
+    ? writeQuantity({ magnitude: v, unit }, { decimals: digits })
+    : v.toFixed(digits);
 }
 
 /* The window is held to 70vh. The rows scroll in a box that runs to the window's own edges, so the scroll glow spans the full width and meets the border; the padding sits inside the scrolled content. The title above is outside the scroll, on a darker band. */

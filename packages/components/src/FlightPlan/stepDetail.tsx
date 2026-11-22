@@ -85,7 +85,7 @@ function groupBySource(
 /**
  * Everything contributed to a step, drawn over the step's own stretch of the
  * prediction: core's charts first, then each mod's under its name, with charts
- * of one subject sharing a plot. Shown under a step's intents when the step is
+ * of one subject sharing a plot. Shown on a step's card when the step is
  * opened.
  */
 export function StepDetail({

@@ -106,6 +106,12 @@ export interface PilotEvent {
   source?: string;
   /** True at the moment `source` stops running, such as a script's program ending. */
   ends?: boolean;
+  /**
+   * What `source` waits on from this moment until its next event, such as
+   * "a target" or "a maneuver node". The Flight Plan shows the wait on the
+   * step flown then.
+   */
+  waits?: string;
 }
 
 /**
@@ -307,7 +313,7 @@ export type PilotAttitude =
       frame: "surface" | "orbit";
     }
   | {
-      /** A direction fixed against the stars, as a manoeuvre node's burn is held. */
+      /** A direction fixed against the stars, as a maneuver node's burn is held. */
       kind: "direction";
       /** The direction, on the run's axes. */
       direction: PilotVector;

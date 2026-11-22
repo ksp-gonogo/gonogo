@@ -257,7 +257,6 @@ export function NewManeuver({ plan }: { plan: FlightPlan }) {
               node: nodeId,
             },
             needsDv: value("m/s", burn.requiredDeltaV),
-            intents: [],
           },
         ],
       })),

@@ -1,4 +1,4 @@
-import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
+import { NULL_DISPLAY, writeQuantity } from "@ksp-gonogo/ui-kit";
 
 export function formatReadoutValue(v: number): string {
   if (!Number.isFinite(v)) return NULL_DISPLAY;
@@ -20,6 +20,10 @@ function numericTickText(v: number): string {
 }
 
 export function formatNumericTick(v: number, unit?: string): string {
-  const text = numericTickText(v);
-  return unit ? `${text}${unit}` : text;
+  if (!unit) return numericTickText(v);
+  try {
+    return writeQuantity({ magnitude: v, unit });
+  } catch {
+    return numericTickText(v);
+  }
 }

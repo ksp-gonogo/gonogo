@@ -169,7 +169,6 @@ describe("the Flight Plan's whole-plan figures tab", () => {
           id: "up",
           kind: "launch",
           inputs: { heading: 90, clearAltitude: 10_000 },
-          intents: [],
         },
       ]);
       stop = startPlanning();

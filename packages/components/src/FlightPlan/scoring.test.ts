@@ -7,7 +7,6 @@ import {
   type PlanProgress,
   scorePlan,
   stepReached,
-  triggerPassed,
 } from "./scoring";
 
 const plan: FlightPlan = {
@@ -19,7 +18,6 @@ const plan: FlightPlan = {
       id: "s1",
       kind: "launch",
       inputs: { heading: value("°", 90) },
-      intents: [],
     },
     {
       id: "s2",
@@ -27,49 +25,18 @@ const plan: FlightPlan = {
       inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
       needsDv: value("m/s", 3_400),
       script: { name: "ascent.ks", cpu: "main" },
-      intents: [
-        {
-          group: 2,
-          label: "Jettison fairing",
-          trigger: {
-            kind: "value",
-            quantity: "altitude",
-            op: ">=",
-            value: value("m", 55_000),
-          },
-        },
-        {
-          group: 4,
-          label: "Thermometer report",
-          trigger: { kind: "time", at: value("s", 330) },
-        },
-      ],
     },
     {
       id: "s3",
       kind: "transfer",
       inputs: { to: "Mun" },
       needsDv: value("m/s", 860),
-      intents: [],
     },
     {
       id: "s4",
       kind: "land",
       inputs: { on: "Mun" },
       needsDv: value("m/s", 890),
-      intents: [
-        {
-          group: 1,
-          label: "Extend landing legs",
-          trigger: {
-            kind: "value",
-            quantity: "altitude",
-            op: "<=",
-            value: value("m", 2_000),
-            body: "Mun",
-          },
-        },
-      ],
     },
   ],
 };
@@ -156,43 +123,12 @@ describe("scorePlan", () => {
     expect(scored.state).toEqual({ kind: "fails-at", step: 3 });
   });
 
-  it("flags the step whose intent passed its trigger without firing", () => {
-    const scored = scorePlan(
-      plan,
-      live({ altitude: 58_300, dvLeft: 5_000 }),
-      progressAt(5_620),
-    );
-    expect(scored.steps[1]?.flagged).toBe(true);
-    expect(scored.steps[1]?.intents[0]?.status).toEqual({ kind: "overdue" });
-    expect(scored.state).toEqual({ kind: "off-plan" });
-  });
-
-  it("reads a fired intent from the time its group engaged", () => {
-    const scored = scorePlan(
-      plan,
-      live({ altitude: 58_300, firedAt: new Map([[2, 132]]) }),
-      progress,
-    );
-    const fired = scored.steps[1]?.intents[0]?.status;
-    expect(fired?.kind === "fired" && fired.at.equals(132)).toBe(true);
-    expect(scored.steps[1]?.flagged).toBe(false);
-  });
-
-  it("does not flag a later step for an intent it has not reached", () => {
-    const scored = scorePlan(
-      plan,
-      live({ altitude: 1_000, body: "Mun" }),
-      progress,
-    );
-    expect(scored.steps[3]?.flagged).toBe(false);
-  });
-
   describe("a plan that starts with a take-off", () => {
     const takeoff: FlightPlan = {
       id: "takeoff",
       name: "Take off",
       reserve: 0.1,
-      steps: [{ id: "t1", kind: "take-off", inputs: {}, intents: [] }],
+      steps: [{ id: "t1", kind: "take-off", inputs: {} }],
     };
     const state = (met: number, of: number) =>
       scorePlan(
@@ -421,26 +357,5 @@ describe("stepReached", () => {
     expect(stepReached(step, live({ body: "Kerbin", landed: true }))).toBe(
       false,
     );
-  });
-});
-
-describe("triggerPassed", () => {
-  it("compares an altitude threshold given in kilometres with the flight's metres", () => {
-    const intent = {
-      group: 1,
-      label: "Fairing",
-      trigger: {
-        kind: "value" as const,
-        quantity: "altitude" as const,
-        op: ">=" as const,
-        value: value("km", 55),
-      },
-    };
-    expect(
-      triggerPassed(intent, { ...live(), altitude: value("m", 54_000) }),
-    ).toBe(false);
-    expect(
-      triggerPassed(intent, { ...live(), altitude: value("m", 56_000) }),
-    ).toBe(true);
   });
 });

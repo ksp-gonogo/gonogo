@@ -1,3 +1,4 @@
+import { FIRES_ON_HINT } from "@ksp-gonogo/components";
 import {
   type ActionGroup,
   actionGroupIdOf,
@@ -11,6 +12,7 @@ import {
 import { useManeuverNodes, useNumericFields } from "@ksp-gonogo/data";
 import type { Tone } from "@ksp-gonogo/sitrep-sdk";
 import {
+  dynamicValue,
   KSP_ACTION_GROUP_NAMES,
   KspActionGroup,
   unlessLocked,
@@ -31,10 +33,12 @@ import {
   IconButton,
   MissionDate,
   SectionTitle,
+  Select,
   Stack,
   Switch,
   Tag,
   Unit,
+  UnitInput,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -472,9 +476,7 @@ export function AlarmsModal({
                 </KindButton>
               ))}
             </KindRow>
-            <FieldHint>
-              Received locally, or as the active vessel receives telemetry.
-            </FieldHint>
+            <FieldHint>{FIRES_ON_HINT[vantage]}</FieldHint>
             {/* The reading, not a ruling: the alarm is for whenever it comes due,
               and the craft may be much further out by then. */}
             {clocksReadAlike && (
@@ -574,7 +576,7 @@ export function AlarmsModal({
             <SideBySide>
               <Field>
                 <FieldLabel htmlFor="alarm-op">Operator</FieldLabel>
-                <OpSelect
+                <Select
                   id="alarm-op"
                   value={op}
                   onChange={(e) => setOp(e.target.value as ThresholdOp)}
@@ -584,34 +586,44 @@ export function AlarmsModal({
                       {o}
                     </option>
                   ))}
-                </OpSelect>
+                </Select>
               </Field>
-              <Field>
-                <FieldLabel htmlFor="alarm-value">
-                  {selectedKey?.unit && selectedKey.unit !== "1"
-                    ? `Value (${selectedKey.unit})`
-                    : "Value"}
-                </FieldLabel>
-                <Input
-                  id="alarm-value"
-                  type="number"
-                  step="any"
-                  value={thresholdValue}
-                  onChange={(e) => setThresholdValue(e.target.value)}
+              {selectedKey?.unit && selectedKey.unit !== "1" ? (
+                <UnitInput
+                  label="Value"
+                  unit={selectedKey.unit}
+                  value={
+                    Number.isFinite(valueN)
+                      ? dynamicValue(selectedKey.unit, valueN)
+                      : null
+                  }
+                  onChange={(v) => setThresholdValue(String(v.magnitude))}
                 />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="alarm-sustain">Sustain (s)</FieldLabel>
-                <Input
-                  id="alarm-sustain"
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={sustainSeconds}
-                  onChange={(e) => setSustainSeconds(e.target.value)}
+              ) : (
+                <Field>
+                  <FieldLabel htmlFor="alarm-value">Value</FieldLabel>
+                  <Input
+                    id="alarm-value"
+                    type="number"
+                    step="any"
+                    value={thresholdValue}
+                    onChange={(e) => setThresholdValue(e.target.value)}
+                  />
+                </Field>
+              )}
+              <Stack gap="related-dense">
+                <UnitInput
+                  label="Sustain"
+                  unit="s"
+                  value={
+                    Number.isFinite(Number.parseFloat(sustainSeconds))
+                      ? dynamicValue("s", Number.parseFloat(sustainSeconds))
+                      : null
+                  }
+                  onChange={(v) => setSustainSeconds(String(v.magnitude))}
                 />
                 <FieldHint>0 = fire on first match.</FieldHint>
-              </Field>
+              </Stack>
             </SideBySide>
           </>
         )}
@@ -1582,15 +1594,6 @@ const SideBySide = styled.div`
   & > * {
     flex: 1;
   }
-`;
-
-const OpSelect = styled.select`
-  font-size: var(--font-size-value);
-  padding: var(--inset-control);
-  background: var(--color-surface-panel);
-  color: var(--color-go-text);
-  border: var(--border-width-hairline) solid var(--color-border-subtle);
-  border-radius: var(--radius-regular);
 `;
 
 const WaitingNote = styled.div`

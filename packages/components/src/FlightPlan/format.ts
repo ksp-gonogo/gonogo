@@ -1,4 +1,12 @@
-import { FIXED_DV_BURN, SIMULATED_RUNS, shareOfRuns } from "@ksp-gonogo/core";
+import {
+  ACTION_GROUP_KIND,
+  ACTION_GROUP_READINGS,
+  actionGroupOf,
+  FIXED_DV_BURN,
+  SIMULATED_RUNS,
+  shareOfRuns,
+  timedHold,
+} from "@ksp-gonogo/core";
 import {
   type Tone,
   type Value,
@@ -11,8 +19,8 @@ import {
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { countOf, quantityOf, textOf } from "./inputs";
-import { type IntentTrigger, MANEUVER, type PlanStep } from "./plan";
-import type { IntentStatus, PlanState, StepStatus } from "./scoring";
+import { MANEUVER, type PlanStep } from "./plan";
+import type { PlanState, StepStatus } from "./scoring";
 import { stepKind } from "./stepKinds";
 import { NO_PREDICTION } from "./unsupported";
 
@@ -33,6 +41,15 @@ export function signed(v: Value<"m/s"> | undefined): string {
 
 /** A time since lift-off, as the launch clock shows it. */
 export const missionClock = (t: Value<"s">): string => `T+${writeQuantity(t)}`;
+
+/** The readings an Action group step can wait on, as the alarms editor names them. */
+const READING_NAME: Readonly<Record<string, string>> = {
+  "vessel.flight.altitudeAsl": "Altitude (sea level)",
+  "vessel.flight.surfaceSpeed": "Surface speed",
+  "vessel.flight.verticalSpeed": "Vertical speed",
+  "vessel.flight.orbitalSpeed": "Orbital speed",
+  "vessel.orbit.timeToAp": "Time to apoapsis",
+};
 
 /** The caution for a prediction whose runs lose control: when the first does, and in what share of them. */
 export const controlLossLabel = (loss: {
@@ -72,6 +89,32 @@ export function stepTarget(step: PlanStep): string | undefined {
       return textOf(step, "to");
     case "land":
       return textOf(step, "on");
+    case ACTION_GROUP_KIND: {
+      const spec = actionGroupOf(step);
+      if (!spec) return undefined;
+      const unit = ACTION_GROUP_READINGS[spec.reading ?? ""]?.unit ?? "m";
+      const when =
+        spec.when === "time"
+          ? missionClock(value("s", spec.after ?? 0))
+          : spec.when === "threshold" &&
+              spec.reading !== undefined &&
+              spec.limit !== undefined
+            ? `${READING_NAME[spec.reading] ?? spec.reading} ${spec.op} ${writeQuantity({ magnitude: spec.limit, unit })}${spec.vantage === "command" ? " (received)" : ""}`
+            : undefined;
+      return [`AG${spec.group}`, spec.label, when]
+        .filter((x) => x !== undefined && x !== "")
+        .join(" \u00b7 ");
+    }
+    case "manual": {
+      const time = timedHold(step);
+      const when =
+        time === undefined
+          ? undefined
+          : "duration" in time
+            ? writeQuantity(value("s", time.duration))
+            : writeQuantity(value("ut", time.ut));
+      return [textOf(step, "label"), when].filter(Boolean).join(" · ");
+    }
     case "wait-time":
       return quantity("duration");
     case "wait-ut": {
@@ -129,11 +172,6 @@ function inputsText(step: PlanStep): string | undefined {
     return held === undefined ? [] : [writeQuantity(held)];
   });
   return parts.length > 0 ? parts.join(" · ") : undefined;
-}
-
-export function triggerText(t: IntentTrigger): string {
-  if (t.kind === "time") return missionClock(t.at.in("s"));
-  return `${t.op === ">=" ? "≥" : "≤"} ${writeQuantity(t.value)}`;
 }
 
 /** The share of a prediction's runs that met a step, such as "92%". Every run meeting it leaves the badge to say so alone. */
@@ -217,35 +255,3 @@ export function planVerdict(
 /** True when some step of the plan needs Δv, so its Need, Left, Margin and Reserve say something. */
 export const needsAnyDv = (steps: readonly { step: PlanStep }[]): boolean =>
   steps.some((s) => s.step.needsDv?.isPositive() === true);
-
-/** What an intent's right-hand column shows: when it fired, the live value or the time to go, and whether it is late. */
-export function intentResult(
-  trigger: IntentTrigger,
-  status: IntentStatus,
-  live: {
-    missionTime?: Value<"s">;
-    altitude?: Value<"m">;
-    apoapsis?: Value<"m">;
-    body?: string;
-  },
-): { text: string; late: boolean } | undefined {
-  if (status.kind === "fired") {
-    return { text: missionClock(status.at), late: false };
-  }
-  const late = status.kind === "overdue";
-  if (trigger.kind === "time") {
-    if (live.missionTime === undefined) return undefined;
-    const to = trigger.at.minus(live.missionTime);
-    return {
-      text: to.isNegative()
-        ? `+${writeQuantity(to.abs())}`
-        : `in ${writeQuantity(to)}`,
-      late,
-    };
-  }
-  // A value measured over another body says nothing about this trigger yet.
-  if (trigger.body !== undefined && live.body !== trigger.body)
-    return undefined;
-  const v = trigger.quantity === "altitude" ? live.altitude : live.apoapsis;
-  return v === undefined ? undefined : { text: writeQuantity(v), late };
-}

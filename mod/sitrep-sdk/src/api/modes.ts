@@ -223,6 +223,12 @@ export interface PlanStepInput {
   label: string;
   /** The value a new step starts with. Its unit, for a quantity, is the unit the input is edited in. A string input takes a name, such as a body, and a plain number a count. */
   default: PlanStepValue;
+  /**
+   * True for an input the operator may leave empty. A new step starts with it
+   * empty, `default` only says what kind of value and unit it takes, and a step
+   * with it empty has no value for it in its `inputs`.
+   */
+  optional?: boolean;
   /** The names a string input is picked from, such as the moments of an orbit. Absent takes any name. */
   options?: readonly string[];
 }

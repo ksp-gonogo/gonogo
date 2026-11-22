@@ -88,7 +88,6 @@ describe("a step's name", () => {
           normal: value("m/s", 0),
           radial: value("m/s", 0),
         },
-        intents: [],
       }),
     ).toBe("Fixed Δv burn");
   });
@@ -104,7 +103,6 @@ describe("a step as the prediction flies it", () => {
         prograde: value("m/s", 300),
         node: "node-7",
       },
-      intents: [],
     };
     expect(asFlown(step)).toEqual({
       ...step,
@@ -122,7 +120,7 @@ describe("a step as the prediction flies it", () => {
       inputs: { at: value("s", 900), prograde: value("m/s", 300) },
     };
     expect(asFlown(unplaced).inputs).not.toHaveProperty("node");
-    const launch = { id: "s0", kind: "launch", inputs: {}, intents: [] };
+    const launch = { id: "s0", kind: "launch", inputs: {} };
     expect(asFlown(launch)).toBe(launch);
   });
 
@@ -136,7 +134,6 @@ describe("a step as the prediction flies it", () => {
         normal: value("m/s", 0),
         radial: value("m/s", 400),
       },
-      intents: [],
     };
     expect(stepName(step)).toBe("Maneuver");
     expect(stepTarget(step)).toMatch(/^500\sm\/s$/);

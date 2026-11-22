@@ -27,6 +27,12 @@ export {
 } from "./ground";
 export * from "./lambert";
 export { type Quat, quatFromAxes, rotate, type Vec3 } from "./math";
+export {
+  ACTION_GROUP_KIND,
+  ACTION_GROUP_READINGS,
+  type ActionGroupSpec,
+  actionGroupOf,
+} from "./pilot/actionGroupSteps";
 export { FIXED_DV_BURN, planPilot, type WaitEndRule } from "./pilot/planPilot";
 export {
   BURN_STEP,
@@ -39,6 +45,7 @@ export {
   type StepVocabulary,
   stringInput,
 } from "./pilot/stepVocabulary";
+export { timedHold } from "./pilot/wait";
 export {
   BATCHES,
   flyRun,

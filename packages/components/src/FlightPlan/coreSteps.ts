@@ -124,6 +124,42 @@ const CORE_KINDS: readonly PlanStepKind[] = [
     needsDv: (inputs) =>
       dv(LAND_DV, stringInput({ inputs }, CORE_STEPS.land, "on")),
   }),
+  /* A step the operator completes by hand. A manual step with neither time set passes at once. */
+  kind(CORE_STEPS.manual, {
+    represents: {
+      widget: null,
+      reason: "The operator completes it by hand and it solves nothing",
+    },
+    name: "Manual",
+    inputs: {
+      label: { label: "Label" },
+      duration: { label: "Time", optional: true },
+      ut: { label: "Game time (UT)", optional: true },
+    },
+  }),
+  /*
+   * An action group fired by the plan. It carries on rather than holding the
+   * plan. Its inputs are edited by their own dialog, which offers the ones its
+   * "when" needs, so the options here are only the values it keeps.
+   */
+  kind(CORE_STEPS.actionGroup, {
+    represents: {
+      widget: null,
+      reason: "It names a group for the plan's own alarm to fire",
+    },
+    name: "Action group",
+    inputs: {
+      group: { label: "Group" },
+      label: { label: "Label" },
+      when: { label: "When", options: ["none", "time", "threshold"] },
+      after: { label: "Time after lift-off" },
+      reading: { label: "Telemetry key" },
+      op: { label: "Operator", options: [">=", "<="] },
+      limit: { label: "Value" },
+      sustain: { label: "Sustain" },
+      vantage: { label: "Fires on", options: ["scet", "command"] },
+    },
+  }),
   /* Waits hold a craft already flying on its path until a time or a moment of its orbit, so a plan can start in the future. */
   kind(CORE_STEPS.waitTime, {
     represents: {

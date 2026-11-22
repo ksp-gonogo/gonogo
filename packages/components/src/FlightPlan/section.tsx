@@ -213,7 +213,6 @@ function starterPlan(
             id: "s1",
             kind: "take-off",
             inputs: { pitch: value("°", 12), until: value("m", 150) },
-            intents: [],
           },
         ]
       : [
@@ -221,14 +220,12 @@ function starterPlan(
             id: "s1",
             kind: "launch",
             inputs: { heading: value("°", 90) },
-            intents: [],
           },
           {
             id: "s2",
             kind: "reach-orbit",
             inputs: { body: "Kerbin", periapsis: value("km", 80) },
             needsDv: value("m/s", 3_400),
-            intents: [],
           },
         ],
   };
@@ -425,7 +422,7 @@ function FlightPlanSectionBody({
   );
 }
 
-/** Saves the plan as it stands: its steps, their intents and the reserve. */
+/** Saves the plan as it stands: its steps and the reserve. */
 function SaveSheet({ plan, onDone }: { plan: FlightPlan; onDone: () => void }) {
   const [name, setName] = useState(plan.name);
   const [everySave, setEverySave] = useState(true);

@@ -39,6 +39,8 @@ import {
 import { ModelRun, type ModelStep } from "./models";
 import { orbitOf } from "./orbit";
 import { amount, text } from "./pilot/inputs";
+import { CORE_STEPS } from "./pilot/stepVocabulary";
+import { timedHold } from "./pilot/wait";
 import type {
   AeroModel,
   HandSlack,
@@ -343,11 +345,10 @@ export async function simulate(
    * bound and the cap is what stops it.
    */
   const waited = plan.steps.reduce((sum, step) => {
-    const duration =
-      step.kind === "wait-time" ? amount(step, "duration", "s") : undefined;
-    if (duration !== undefined) return sum + duration;
-    const ut = step.kind === "wait-ut" ? amount(step, "ut", "ut") : undefined;
-    if (ut !== undefined) return Math.max(sum, ut - (input.system?.ut ?? 0));
+    const hold = timedHold(step);
+    if (hold && "duration" in hold) return sum + hold.duration;
+    if (hold) return Math.max(sum, hold.ut - (input.system?.ut ?? 0));
+    if (step.kind === CORE_STEPS.manual.id) return sum;
     return flying && step.kind.startsWith("wait-")
       ? sum + FLIGHT_COAST_LIMIT
       : sum;

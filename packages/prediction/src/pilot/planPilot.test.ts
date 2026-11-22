@@ -162,23 +162,23 @@ describe("the plan pilot", () => {
     expect(run.apex.altitude).toBeCloseTo(input.launch.altitude, 3);
   });
 
-  it("times a step's action groups and says they change nothing on the craft", async () => {
+  it("fires an Action group step at its reading, carries on, and says the group changes nothing on the craft", async () => {
     const plan: PredictionPlan = {
       steps: [
+        toOrbit.steps[0],
         {
-          ...toOrbit.steps[0],
-          intents: [
-            {
-              group: 1,
-              label: "Fairing",
-              trigger: {
-                kind: "value",
-                quantity: "altitude",
-                op: ">=",
-                value: value("m", 5_000),
-              },
-            },
-          ],
+          id: "fairing",
+          kind: "action-group",
+          inputs: {
+            group: 1,
+            label: "Fairing",
+            when: "threshold",
+            reading: "vessel.flight.altitudeAsl",
+            op: ">=",
+            limit: value("m", 5_000),
+            sustain: value("s", 0),
+            vantage: "scet",
+          },
         },
       ],
     };
@@ -187,12 +187,39 @@ describe("the plan pilot", () => {
       { batches: 0 },
     );
     expect(prediction?.gaps).toContain("action-groups");
-    const fired = prediction?.runs[0].events.find((e) => e.kind === "action");
+    const run = prediction?.runs[0];
+    const fired = run?.events.find((e) => e.kind === "action");
     expect(fired?.text).toBe("Fairing");
-    const sample = prediction?.runs[0].samples.find(
-      (s) => s.t >= (fired?.t ?? 0),
-    );
+    const sample = run?.samples.find((s) => s.t >= (fired?.t ?? 0));
     expect(sample?.flight.altitudeAsl).toBeGreaterThanOrEqual(5_000);
+    expect(
+      run?.steps.find((s) => s.stepId === "fairing")?.reachedAt,
+    ).toBeCloseTo(fired?.t ?? Number.NaN, 5);
+  });
+
+  it("reaches an Action group step with no when as soon as the step before it is, and one at its time after lift-off", async () => {
+    const plan: PredictionPlan = {
+      steps: [
+        toOrbit.steps[0],
+        { id: "now", kind: "action-group", inputs: { group: 2, when: "none" } },
+        {
+          id: "later",
+          kind: "action-group",
+          inputs: { group: 3, when: "time", after: value("s", 50) },
+        },
+      ],
+    };
+    const prediction = await predict(
+      { ...recordedCraft(), plan },
+      { batches: 0 },
+    );
+    const run = prediction?.runs[0];
+    const reached = (id: string) =>
+      run?.steps.find((s) => s.stepId === id)?.reachedAt;
+    /* The step before it is a launch, so "now" waits for the launch to be reached. */
+    expect(reached("now")).toBe(reached("up"));
+    expect(reached("later")).toBeGreaterThanOrEqual(50);
+    expect(reached("later")).toBeLessThan(51);
   });
 
   it("stages on to the parachute on the way down from a plan that ends at its launch, and comes down under it", async () => {

@@ -66,7 +66,7 @@ describe("a reading with a hint", () => {
     render(
       <StepDetail
         kind="hinted"
-        step={{ id: "h", kind: "hinted", inputs: {}, intents: [] }}
+        step={{ id: "h", kind: "hinted", inputs: {} }}
         phase={{ ...phase, kind: "hinted" }}
       />,
     );
@@ -81,7 +81,7 @@ describe("a reading that depends on the step it is shown on", () => {
     render(
       <StepDetail
         kind="scan"
-        step={{ id: "s2", kind: "scan", inputs: { body: "Mun" }, intents: [] }}
+        step={{ id: "s2", kind: "scan", inputs: { body: "Mun" } }}
         phase={{ ...phase, kind: "scan" }}
       />,
     );
@@ -92,7 +92,7 @@ describe("a reading that depends on the step it is shown on", () => {
     render(
       <StepDetail
         kind="scan"
-        step={{ id: "s2", kind: "scan", inputs: { body: "Mun" }, intents: [] }}
+        step={{ id: "s2", kind: "scan", inputs: { body: "Mun" } }}
         phase={undefined}
       />,
     );

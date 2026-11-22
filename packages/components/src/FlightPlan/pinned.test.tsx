@@ -26,7 +26,6 @@ const plan: FlightPlan = {
       id: "s1",
       kind: "launch",
       inputs: { heading: value("°", 90) },
-      intents: [],
     },
   ],
 };

@@ -22,39 +22,24 @@ const plan: FlightPlan = {
       id: "s1",
       kind: "launch",
       inputs: { heading: value("°", 90) },
-      intents: [],
     },
     {
       id: "s2",
       kind: "reach-orbit",
       inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
       needsDv: value("m/s", 3_400),
-      intents: [
-        {
-          group: 2,
-          label: "Jettison fairing",
-          trigger: {
-            kind: "value",
-            quantity: "altitude",
-            op: ">=",
-            value: value("m", 55_000),
-          },
-        },
-      ],
     },
     {
       id: "s3",
       kind: "transfer",
       inputs: { to: "Mun" },
       needsDv: value("m/s", 860),
-      intents: [],
     },
     {
       id: "s4",
       kind: "land",
       inputs: { on: "Mun" },
       needsDv: value("m/s", 890),
-      intents: [],
     },
   ],
 };
@@ -116,28 +101,13 @@ describe("FlightPlanComponent", () => {
     await waitFor(() => expect(visibleText()).toContain("No plan applied"));
   });
 
-  it("shows each step with its intents, and the plan's state", async () => {
+  it("shows each step, and the plan's state", async () => {
     savePlan(plan);
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     const { container } = renderPlan(fixture);
     act(() => emitFlight(fixture, 41_600, 5_620, false));
     await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
-    const text = visibleText();
-    expect(text).toContain("Jettison fairing");
-    expect(text).toContain("≥ 55.0 km");
-    expect(text).toContain("41.6 km");
     await expectNoA11yViolations(container);
-  });
-
-  it("flags the step whose action group has not fired past its trigger", async () => {
-    savePlan(plan);
-    const fixture = setupStreamFixture({ pinnedUt: 151, suspendFrames: true });
-    const { container } = renderPlan(fixture);
-    act(() => emitFlight(fixture, 58_300, 5_620, false));
-    await waitFor(() => expect(visibleText()).toContain("Off plan"));
-    expect(container.querySelector("[data-flagged]")?.textContent).toContain(
-      "Reach orbit",
-    );
   });
 
   it("names the first step the Δv left cannot reach", async () => {
@@ -189,7 +159,6 @@ describe("FlightPlanComponent", () => {
     act(() => emitFlight(planning, 41_600, 5_620, false));
     await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
     expect(visibleText()).not.toContain("Predicted");
-    expect(visibleText()).toContain("41.6 km");
     expect(visibleText()).toContain("5620 m/s");
   });
 

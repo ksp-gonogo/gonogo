@@ -1,3 +1,4 @@
+import { ACTION_GROUP_KIND } from "@ksp-gonogo/core";
 import {
   hydrate,
   isValue,
@@ -5,41 +6,37 @@ import {
   type PlanStepKind,
   type PlanStepValue,
   type Value,
-  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
+  CloseIcon,
   type ComboboxOption,
   DataLine,
   DataLineGroup,
   Field,
   FieldLabel,
   type FilterGroup,
-  Grid,
   GroupedFilterList,
+  HoverAction,
+  IconButton,
   Inline,
   Select,
   Stack,
   SuggestField,
-  Tag,
   TextField,
-  ToggleButton,
   UnitInput,
   useModal,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useId, useState } from "react";
-import { stepName, triggerText } from "./format";
+import { EditActionGroup } from "./actionGroupEditor";
+import { stepName } from "./format";
+import { useIntentGroups } from "./intentGroups";
 import { EditManeuver } from "./maneuver";
 import { useContractObjectives, useObjectiveChecks } from "./objectiveChecks";
 import { manualStepFor, type PlanObjective } from "./objectives";
 import { usePlanPhases } from "./phases";
-import {
-  type FlightPlan,
-  MANEUVER,
-  type PlanIntent,
-  type PlanStep,
-} from "./plan";
+import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { PlannedStepCard } from "./plannedStep";
 import { savePlan } from "./planStore";
 import type { PlanLive, ScoredPlan } from "./scoring";
@@ -94,7 +91,6 @@ export function addObjectiveStep(
         kind: def.id,
         inputs: { ...step.inputs },
         needsDv: def.needsDv?.(step.inputs),
-        intents: [],
         objective: objective.key,
       },
     ],
@@ -103,14 +99,15 @@ export function addObjectiveStep(
 
 function newStep(def: PlanStepKind, id: string): PlanStep {
   const inputs = Object.fromEntries(
-    Object.entries(def.inputs).map(([k, i]) => [k, i.default]),
+    Object.entries(def.inputs)
+      .filter(([, i]) => !i.optional)
+      .map(([k, i]) => [k, i.default]),
   );
   return {
     id,
     kind: def.id,
     inputs,
     needsDv: def.needsDv?.(inputs),
-    intents: [],
   };
 }
 
@@ -164,82 +161,115 @@ export function PlanEditor({
   const kinds = useStepKinds().filter((k) => !k.pinned);
   const targets = useTargetChoices();
   const { open, close } = useModal();
+  /* Read here and handed down: a dialog the modal host draws sits outside the telemetry provider. */
   const replace = (steps: PlanStep[]) => savePlan({ ...plan, steps });
   const phases = usePlanPhases(plan.steps);
   const checks = useObjectiveChecks(plan);
   const objectives = offeredObjectives(useContractObjectives(), plan.steps);
+  const groups = useIntentGroups();
   return (
     <Stack gap="related-compact">
       {scored.steps.map((s, i) => {
         const def = stepKind(s.step.kind);
+        const remove = () =>
+          replace(plan.steps.filter((x) => x.id !== s.step.id));
         return (
-          <PlannedStepCard
+          <HoverAction
             key={s.step.id}
-            phase={phases.find((p) => p.stepId === s.step.id)}
-            index={i}
-            scored={s}
-            current={false}
-            live={live}
-            planning
-            objective={checks.rows.get(s.step.id)}
-            onEdit={
-              def && s.step.pinned !== undefined
-                ? () => {
-                    open(
-                      <PinnedStep
-                        def={def}
-                        step={s.step}
-                        reason={s.step.pinned ?? ""}
-                      />,
-                      { title: def.name },
-                    );
-                  }
-                : s.step.kind === MANEUVER
+            action={
+              s.step.pinned === undefined ? (
+                <IconButton
+                  aria-label={`Remove step ${i + 1}`}
+                  onClick={remove}
+                >
+                  <CloseIcon size={12} />
+                </IconButton>
+              ) : null
+            }
+          >
+            <PlannedStepCard
+              phase={phases.find((p) => p.stepId === s.step.id)}
+              index={i}
+              scored={s}
+              current={false}
+              live={live}
+              planning
+              objective={checks.rows.get(s.step.id)}
+              onEdit={
+                def && s.step.pinned !== undefined
                   ? () => {
-                      const id = open(
-                        <EditManeuver
-                          plan={plan}
+                      open(
+                        <PinnedStep
+                          def={def}
                           step={s.step}
-                          onDone={() => close(id)}
-                          onRemove={() => {
-                            replace(
-                              plan.steps.filter((x) => x.id !== s.step.id),
-                            );
-                            close(id);
-                          }}
+                          reason={s.step.pinned ?? ""}
                         />,
-                        { title: stepName(s.step) },
+                        { title: def.name },
                       );
                     }
-                  : def
+                  : s.step.kind === MANEUVER
                     ? () => {
                         const id = open(
-                          <EditStep
-                            def={def}
+                          <EditManeuver
+                            plan={plan}
                             step={s.step}
-                            targets={targets}
-                            onSave={(step) => {
-                              replace(
-                                plan.steps.map((x) =>
-                                  x.id === step.id ? step : x,
-                                ),
-                              );
-                              close(id);
-                            }}
+                            onDone={() => close(id)}
                             onRemove={() => {
-                              replace(
-                                plan.steps.filter((x) => x.id !== s.step.id),
-                              );
+                              remove();
                               close(id);
                             }}
-                            onCancel={() => close(id)}
                           />,
-                          { title: def.name },
+                          { title: stepName(s.step) },
                         );
                       }
-                    : undefined
-            }
-          />
+                    : def
+                      ? () => {
+                          const id = open(
+                            def.id === ACTION_GROUP_KIND ? (
+                              <EditActionGroup
+                                groups={groups}
+                                step={s.step}
+                                onSave={(step) => {
+                                  replace(
+                                    plan.steps.map((x) =>
+                                      x.id === step.id ? step : x,
+                                    ),
+                                  );
+                                  close(id);
+                                }}
+                                onRemove={() => {
+                                  remove();
+                                  close(id);
+                                }}
+                                onCancel={() => close(id)}
+                              />
+                            ) : (
+                              <EditStep
+                                def={def}
+                                step={s.step}
+                                targets={targets}
+                                onSave={(step) => {
+                                  replace(
+                                    plan.steps.map((x) =>
+                                      x.id === step.id ? step : x,
+                                    ),
+                                  );
+                                  close(id);
+                                }}
+                                onRemove={() => {
+                                  remove();
+                                  close(id);
+                                }}
+                                onCancel={() => close(id)}
+                              />
+                            ),
+                            { title: def.name },
+                          );
+                        }
+                      : undefined
+              }
+            />
+          </HoverAction>
         );
       })}
       <AddStep
@@ -367,22 +397,17 @@ function EditStep({
   onRemove: () => void;
   onCancel: () => void;
 }) {
-  const { open, close } = useModal();
   const idBase = useId();
-  const [intents, setIntents] = useState<readonly PlanIntent[]>(step.intents);
-  const [quantities, setQuantities] = useState<Record<string, Value>>(() =>
+  const [quantities, setQuantities] = useState<
+    Record<string, Value | undefined>
+  >(() =>
     Object.fromEntries(
       Object.entries(def.inputs).flatMap(([k, input]) => {
         if (!isQuantity(input)) return [];
         const set = step.inputs[k];
-        return [
-          [
-            k,
-            isValue(set)
-              ? hydrate(set).in(input.default.unit as never)
-              : input.default,
-          ],
-        ];
+        if (isValue(set))
+          return [[k, hydrate(set).in(input.default.unit as never)]];
+        return [[k, input.optional ? undefined : input.default]];
       }),
     ),
   );
@@ -393,11 +418,21 @@ function EditStep({
         .map(([k]) => [k, String(step.inputs[k] ?? "")]),
     ),
   );
+  /* An optional input left empty has no value, and is not a mistake. */
+  const empty = (k: string) => {
+    const input = def.inputs[k];
+    if (input?.optional !== true) return false;
+    return isQuantity(input)
+      ? quantities[k] === undefined
+      : (text[k] ?? "").trim() === "";
+  };
   const values = Object.fromEntries(
-    Object.entries(def.inputs).map(([k, input]) => [
-      k,
-      isQuantity(input) ? quantities[k] : parsedText(input, text[k] ?? ""),
-    ]),
+    Object.entries(def.inputs)
+      .filter(([k]) => !empty(k))
+      .map(([k, input]) => [
+        k,
+        isQuantity(input) ? quantities[k] : parsedText(input, text[k] ?? ""),
+      ]),
   );
   const invalid = Object.values(values).some(
     (v) =>
@@ -407,13 +442,26 @@ function EditStep({
     <Stack gap="related">
       {Object.entries(def.inputs).map(([k, input]) =>
         isQuantity(input) ? (
-          <UnitInput
-            key={k}
-            label={input.label}
-            unit={input.default.unit}
-            value={quantities[k]}
-            onChange={(next) => setQuantities((q) => ({ ...q, [k]: next }))}
-          />
+          <Stack key={k} gap="related-dense">
+            <UnitInput
+              label={input.label}
+              unit={input.default.unit}
+              value={quantities[k]}
+              onChange={(next) => setQuantities((q) => ({ ...q, [k]: next }))}
+            />
+            {input.optional && !empty(k) ? (
+              <Inline gap="related-compact">
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    setQuantities((q) => ({ ...q, [k]: undefined }))
+                  }
+                >
+                  {`Clear ${input.label}`}
+                </Button>
+              </Inline>
+            ) : null}
+          </Stack>
         ) : input.options ? (
           <Field key={k}>
             <FieldLabel htmlFor={`${idBase}-${k}`}>{input.label}</FieldLabel>
@@ -447,52 +495,15 @@ function EditStep({
             value={text[k] ?? ""}
             onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
             invalid={
-              values[k] === undefined && typeof input.default === "number"
+              !empty(k) &&
+              values[k] === undefined &&
+              typeof input.default === "number"
                 ? "Not a number"
                 : undefined
             }
           />
         ),
       )}
-      <Stack gap="related-dense">
-        {intents.map((intent, i) => (
-          <Grid
-            key={`${intent.group}-${intent.label}-${triggerText(intent.trigger)}`}
-            cols="auto 1fr auto auto"
-            gap="related-compact"
-            align="center"
-          >
-            <Tag label={`AG${intent.group}`} name />
-            <span>{intent.label}</span>
-            <span>{triggerText(intent.trigger)}</span>
-            <Button
-              variant="ghost"
-              onClick={() => setIntents(intents.filter((_, j) => j !== i))}
-            >
-              Remove
-            </Button>
-          </Grid>
-        ))}
-        <Inline gap="related-compact">
-          <Button
-            variant="ghost"
-            onClick={() => {
-              const id = open(
-                <EditIntent
-                  onSave={(intent) => {
-                    setIntents([...intents, intent]);
-                    close(id);
-                  }}
-                  onCancel={() => close(id)}
-                />,
-                { title: "Add intent" },
-              );
-            }}
-          >
-            + Intent
-          </Button>
-        </Inline>
-      </Stack>
       <Inline gap="related-compact">
         <Button variant="ghost" onClick={onRemove}>
           Remove step
@@ -509,96 +520,9 @@ function EditStep({
             onSave({
               ...step,
               inputs,
-              intents,
               needsDv: def.needsDv?.(inputs) ?? step.needsDv,
             });
           }}
-        >
-          Save
-        </Button>
-      </Inline>
-    </Stack>
-  );
-}
-
-type When = "time" | "altitude-above" | "altitude-below" | "apoapsis-above";
-
-const WHEN_LABEL: Record<When, string> = {
-  time: "At a time",
-  "altitude-above": "Altitude ≥",
-  "altitude-below": "Altitude ≤",
-  "apoapsis-above": "Apoapsis ≥",
-};
-
-/** An action group the step fires, at a mission time or when a value crosses a threshold. */
-function EditIntent({
-  onSave,
-  onCancel,
-}: {
-  onSave: (intent: PlanIntent) => void;
-  onCancel: () => void;
-}) {
-  const [group, setGroup] = useState("1");
-  const [label, setLabel] = useState("");
-  const [when, setWhen] = useState<When>("altitude-above");
-  const [after, setAfter] = useState<Value<"s"> | undefined>();
-  const [height, setHeight] = useState<Value<"km"> | undefined>();
-  const g = Number(group);
-  const ok =
-    Number.isInteger(g) &&
-    g >= 1 &&
-    (when === "time" ? after : height)?.isFinite() === true &&
-    label.trim() !== "";
-  return (
-    <Stack gap="related">
-      <TextField label="Action group" value={group} onChange={setGroup} />
-      <TextField label="Action" value={label} onChange={setLabel} />
-      <Inline gap="related-dense" wrap>
-        {(Object.keys(WHEN_LABEL) as When[]).map((w) => (
-          <ToggleButton key={w} pressed={when === w} onClick={() => setWhen(w)}>
-            {WHEN_LABEL[w]}
-          </ToggleButton>
-        ))}
-      </Inline>
-      {when === "time" ? (
-        <UnitInput
-          label="After lift-off"
-          unit="s"
-          value={after}
-          onChange={setAfter}
-        />
-      ) : (
-        <UnitInput
-          label={when === "apoapsis-above" ? "Apoapsis" : "Altitude"}
-          unit="km"
-          value={height}
-          onChange={setHeight}
-        />
-      )}
-      <Inline gap="related-compact">
-        <Button variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          disabled={!ok}
-          disabledReason="Needs an action group, an action and a value"
-          onClick={() =>
-            onSave({
-              group: g,
-              label: label.trim(),
-              trigger:
-                when === "time" && after
-                  ? { kind: "time", at: after }
-                  : {
-                      kind: "value",
-                      quantity:
-                        when === "apoapsis-above" ? "apoapsis" : "altitude",
-                      op: when === "altitude-below" ? "<=" : ">=",
-                      value: (height ?? value("km", 0)).in("m"),
-                    },
-            })
-          }
         >
           Save
         </Button>

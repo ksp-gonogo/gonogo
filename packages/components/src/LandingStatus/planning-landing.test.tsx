@@ -212,7 +212,6 @@ describe("LandingStatus in planning mode", () => {
           id: "up",
           kind: "launch",
           inputs: { heading: 90, clearAltitude: 10_000 },
-          intents: [],
         },
       ]);
       stop = startPlanning();

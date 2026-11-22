@@ -94,14 +94,13 @@ describe("the strip of steps over a chart", () => {
 
 describe("each step as a stretch of the prediction", () => {
   const steps: PlanStep[] = [
-    { id: "a", kind: "launch", inputs: {}, intents: [] },
+    { id: "a", kind: "launch", inputs: {} },
     {
       id: "b",
       kind: "reach-orbit",
       inputs: { periapsis: value("m", 80_000) },
-      intents: [],
     },
-    { id: "c", kind: "transfer", inputs: {}, intents: [] },
+    { id: "c", kind: "transfer", inputs: {} },
   ];
 
   it("begins each step when the one before it was met, counted from the prediction's start", () => {

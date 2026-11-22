@@ -410,6 +410,7 @@ export {
   ROW_HEIGHT,
 } from "./gridUnits";
 export { HeldFigure, type HeldFigureProps, ReckoningMark } from "./HeldMark";
+export { HoverAction, type HoverActionProps } from "./HoverAction";
 export { HoverCard, type HoverCardProps } from "./HoverCard";
 export {
   ArrowDownIcon,

@@ -187,6 +187,58 @@ describe("a run from a craft already flying", () => {
     );
   });
 
+  it("passes a manual step at its target duration, and the step after it goes on from there", async () => {
+    const run = await fly(
+      inOrbit([
+        {
+          id: "check",
+          kind: "manual",
+          inputs: { label: "Check the antenna", duration: value("s", 2_000) },
+        },
+        {
+          id: "mun",
+          kind: "transfer",
+          inputs: { to: "Mun", arrivalPeriapsis: value("m", 20_000) },
+        },
+      ]),
+    );
+    expect(run.steps.find((s) => s.stepId === "check")?.reachedAt).toBeCloseTo(
+      2_000,
+      0,
+    );
+    const burn = run.events.find((e) => e.text.startsWith("Transfer burn"));
+    expect(burn?.t).toBeGreaterThan(2_000);
+  });
+
+  it("passes a manual step at its game time when it has no duration", async () => {
+    const run = await fly(
+      inOrbit([
+        {
+          id: "check",
+          kind: "manual",
+          inputs: { label: "Check", ut: value("ut", UT + 1_234) },
+        },
+      ]),
+    );
+    expect(run.steps.find((s) => s.stepId === "check")?.reachedAt).toBeCloseTo(
+      1_234,
+      0,
+    );
+  });
+
+  it("passes a manual step with no target time at once", async () => {
+    const run = await fly(
+      inOrbit([
+        {
+          id: "check",
+          kind: "manual",
+          inputs: { label: "Check" },
+        },
+      ]),
+    );
+    expect(run.steps.find((s) => s.stepId === "check")?.reachedAt).toBe(0);
+  });
+
   it("waits until the phase angle to the Mun the plan names", async () => {
     const input = inOrbit([
       {

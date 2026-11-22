@@ -10,12 +10,10 @@ const step: PlanStep = {
   id: "s1",
   kind: "launch",
   inputs: { heading: value("°", 90) },
-  intents: [],
 };
 const scored = {
   step,
   status: { kind: "unscored" } as const,
-  intents: [],
   flagged: false,
 };
 
@@ -78,7 +76,6 @@ describe("a wait written short", () => {
       id: "w",
       kind: "wait-time",
       inputs: { duration: value("s", 22_645) },
-      intents: [],
     };
     card({ scored: { ...scored, step: wait } });
     const target = screen.getByText("1d");

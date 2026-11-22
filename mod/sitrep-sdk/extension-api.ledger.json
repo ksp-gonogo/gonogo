@@ -41556,6 +41556,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#waits?",
+        "note": "A pilot event can name what its source waits on, which the Flight Plan shows on the step flown then"
+      },
+      {
         "key": "sitrep-sdk . PilotHandSlack",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -42146,6 +42150,10 @@
       {
         "key": "sitrep-sdk . PlanStepInput#label",
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepInput#optional?",
+        "note": "A step input the operator may leave empty, such as a manual step's target time"
       },
       {
         "key": "sitrep-sdk . PlanStepInput#options?",
@@ -44484,6 +44492,10 @@
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanStepInput#optional?",
+        "note": "A step input the operator may leave empty, such as a manual step's target time"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
       },
@@ -46188,6 +46200,10 @@
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepInput#optional?",
+        "note": "A step input the operator may leave empty, such as a manual step's target time"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
       },
@@ -46596,6 +46612,10 @@
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanStepInput#optional?",
+        "note": "A step input the operator may leave empty, such as a manual step's target time"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
       },
@@ -46858,6 +46878,22 @@
       {
         "key": "ui-kit . GroupedFilterListProps#segment?",
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . HoverAction",
+        "note": "A row with a control at its left that shows on hover or focus"
+      },
+      {
+        "key": "ui-kit . HoverActionProps",
+        "note": "Props of HoverAction"
+      },
+      {
+        "key": "ui-kit . HoverActionProps#action",
+        "note": "The control drawn in the row's left gutter"
+      },
+      {
+        "key": "ui-kit . HoverActionProps#children?",
+        "note": "The row's content"
       },
       {
         "key": "ui-kit . IconButtonMark",

@@ -31,8 +31,8 @@ const RUN: CheckedRun = {
 };
 
 const plain: PlanStep[] = [
-  { id: "a", kind: "launch", inputs: {}, intents: [] },
-  { id: "b", kind: "reach-orbit", inputs: {}, intents: [] },
+  { id: "a", kind: "launch", inputs: {} },
+  { id: "b", kind: "reach-orbit", inputs: {} },
 ];
 
 /** The same plan with step b added for the objective of that key. */

@@ -1,5 +1,9 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
-import { registerComponent, usePlanningControlLoss } from "@ksp-gonogo/core";
+import {
+  ACTION_GROUP_KIND,
+  registerComponent,
+  usePlanningControlLoss,
+} from "@ksp-gonogo/core";
 import type { Value } from "@ksp-gonogo/sitrep-sdk";
 import {
   DataLine,
@@ -18,7 +22,7 @@ import {
   planVerdict,
   signed,
   stepName,
-  triggerText,
+  stepTarget,
   wholeFigure,
 } from "./format";
 import "./commsSection";
@@ -48,7 +52,10 @@ function FlightPlanComponent({
   const pinned = usePinnedSteps();
   /* Pinned steps follow the craft, so only the plan applied to it carries them. */
   const plan = stored?.id === applied ? withPinned(stored, pinned) : stored;
-  const { live, scored, planning } = usePlanScore(plan, plan?.id === applied);
+  const { live, scored, planning, markDone } = usePlanScore(
+    plan,
+    plan?.id === applied,
+  );
   const predicted = usePlanningControlLoss();
   /* The prediction is of the plan applied to the craft, so a tile following another plan says nothing of it. */
   const loss = plan?.id === applied ? predicted : undefined;
@@ -95,6 +102,7 @@ function FlightPlanComponent({
                     scored={s}
                     current={i === scored.current}
                     live={live}
+                    onDone={planning ? undefined : () => markDone(s.step.id)}
                   />
                 ))}
               </Stack>
@@ -152,7 +160,14 @@ function SmallPlan({ plan, scored }: { plan: FlightPlan; scored: ScoredPlan }) {
     scored.current === undefined ? undefined : scored.steps[scored.current];
   const failing =
     scored.state.kind === "fails-at" ? scored.state.step : undefined;
-  const next = cur?.intents.find((x) => x.status.kind !== "fired");
+  /* The next Action group step the flight has not reached. */
+  const next = plan.steps.find(
+    (s) =>
+      s.kind === ACTION_GROUP_KIND &&
+      !scored.steps
+        .find((x) => x.step.id === s.id)
+        ?.status.kind.startsWith("done"),
+  );
   const short = scored.margin?.isNegative() === true;
   return (
     <DataLineGroup>
@@ -167,7 +182,7 @@ function SmallPlan({ plan, scored }: { plan: FlightPlan; scored: ScoredPlan }) {
       {failing !== undefined ? (
         <DataLine label="Short from">{`step ${failing}`}</DataLine>
       ) : next ? (
-        <DataLine label="Next">{`AG${next.intent.group} ${triggerText(next.intent.trigger)}`}</DataLine>
+        <DataLine label="Next">{stepTarget(next) ?? ""}</DataLine>
       ) : null}
     </DataLineGroup>
   );
@@ -187,7 +202,7 @@ registerComponent<FlightPlanConfig>({
   ],
   name: "Flight Plan",
   description:
-    "Your vessel's flight against the plan applied to it: the current step, its intents, and the Δv the remaining steps need.",
+    "Your vessel's flight against the plan applied to it: the current step, and the Δv the remaining steps need.",
   tags: ["telemetry", "stages"],
   defaultSize: { w: 6, h: 10 },
   minSize: { w: 4, h: 4 },
@@ -204,6 +219,24 @@ registerComponent<FlightPlanConfig>({
   pushable: true,
 });
 
+export type { FlightPlan } from "./plan";
+export {
+  type PlanAlarmRequest,
+  planAlarmRequests,
+  useAppliedFlightPlan,
+} from "./planAlarms";
 export { PlanFiguresTab, usePlanFigureCategories } from "./planFigures";
+export {
+  applyPlan,
+  carryEditorPlan,
+  type FlightPlanSet,
+  readFlightPlanSet,
+  removePlan,
+  resetPlanStoreCache,
+  savePlan,
+  setFlightPlanWriter,
+  setRemoteFlightPlans,
+  subscribeFlightPlanSet,
+} from "./planStore";
 export { useCraftPlanId } from "./section";
 export { FlightPlanComponent };

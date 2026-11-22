@@ -189,7 +189,6 @@ const scoredOf = (stepId: string): ScoredStep => {
   return {
     step,
     status: { kind: "unscored" },
-    intents: [],
     flagged: false,
   };
 };

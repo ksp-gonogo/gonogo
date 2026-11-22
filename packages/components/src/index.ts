@@ -41,6 +41,7 @@ export * from "./ScienceData";
 export * from "./SemiMajorAxis";
 export * from "./SpaceCenterStatus";
 export * from "./shared/AlarmsLauncher";
+export * from "./shared/firesOn";
 export * from "./shared/RequiresGuard";
 export * from "./shared/SeatGuard";
 export * from "./shared/seatAvailability";

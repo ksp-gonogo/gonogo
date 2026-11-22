@@ -22,7 +22,6 @@ export function usePinnedSteps(): readonly PlanStep[] {
           id: e.id,
           kind: e.kind,
           inputs: hydrateInputs(e.inputs),
-          intents: [],
           pinned: e.reason,
           ...(needsDv !== undefined ? { needsDv } : {}),
         };

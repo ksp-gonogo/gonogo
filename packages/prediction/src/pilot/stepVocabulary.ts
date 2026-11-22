@@ -41,6 +41,28 @@ export const CORE_STEPS = {
   },
   target: { id: "target", inputs: { target: "Mun" } },
   land: { id: "land", inputs: { on: "Mun" } },
+  manual: {
+    id: "manual",
+    inputs: {
+      label: "Manual step",
+      duration: value("s", 600),
+      ut: value("ut", 0),
+    },
+  },
+  actionGroup: {
+    id: "action-group",
+    inputs: {
+      group: 1,
+      label: "Action group",
+      when: "none",
+      after: value("s", 0),
+      reading: "vessel.flight.altitudeAsl",
+      op: ">=",
+      limit: value("m", 0),
+      sustain: value("s", 0),
+      vantage: "scet",
+    },
+  },
   maneuver: {
     id: "maneuver",
     inputs: {

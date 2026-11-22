@@ -170,7 +170,6 @@ describe("planning mode in the vehicle editor", () => {
         id: "up",
         kind: "launch",
         inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
-        intents: [],
       },
     ]);
     render(
@@ -315,7 +314,6 @@ describe("planning mode in the vehicle editor", () => {
         id: "up",
         kind: "launch",
         inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
-        intents: [],
       },
     ]);
     function Chooser() {
@@ -393,7 +391,6 @@ describe("planning mode in the vehicle editor", () => {
         id: "up",
         kind: "launch",
         inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
-        intents: [],
       },
     ]);
     render(

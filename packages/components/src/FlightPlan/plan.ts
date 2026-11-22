@@ -1,29 +1,5 @@
 import { type PlanStepValue, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 
-/**
- * What fires an intent: a mission time, or a live value crossing a threshold.
- * Times are from lift-off; altitudes and apsides are lengths above the body's
- * datum.
- */
-export type IntentTrigger =
-  | { kind: "time"; at: Value<"s" | "min"> }
-  | {
-      kind: "value";
-      quantity: "altitude" | "apoapsis";
-      op: ">=" | "<=";
-      value: Value<"m" | "km">;
-      /** The body the value is measured over; any body when absent. */
-      body?: string;
-    };
-
-/** An action group the plan fires inside a step, at a time or a value. */
-export interface PlanIntent {
-  /** 1-based action group number, as `vessel.control.actionGroups[].index`. */
-  group: number;
-  label: string;
-  trigger: IntentTrigger;
-}
-
 /** The step kinds core scores. A contributed step type uses its own id. */
 export type CoreStepKind =
   | "launch"
@@ -54,7 +30,6 @@ export interface PlanStep {
   objective?: string;
   /** The script that flies the step, by name, and the processor it runs on. */
   script?: { name: string; cpu?: string };
-  intents: readonly PlanIntent[];
 }
 
 export interface FlightPlan {

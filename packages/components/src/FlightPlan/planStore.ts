@@ -24,18 +24,49 @@ function hydratePlan(plan: FlightPlan): FlightPlan {
       ...s,
       inputs: hydrateInputs(s.inputs),
       ...(s.needsDv ? { needsDv: hydrate(s.needsDv) } : {}),
-      intents: s.intents.map((i) => ({
-        ...i,
-        trigger:
-          i.trigger.kind === "time"
-            ? { ...i.trigger, at: hydrate(i.trigger.at) }
-            : { ...i.trigger, value: hydrate(i.trigger.value) },
-      })),
     })),
   };
 }
 
+/**
+ * The saved plans and which of them is applied to which craft: what a main
+ * screen keeps, and what it tells a station or pilot screen.
+ */
+export interface FlightPlanSet {
+  plans: readonly FlightPlan[];
+  /** The plan applied to each craft, by the craft's vessel id, or `"editor"`. */
+  applied: Readonly<Record<string, string>>;
+}
+
+/*
+ * The set a joined screen was told by the main screen, while it is joined.
+ * Plans are made and applied on the main screen, in Planning; a joined screen
+ * only shows them, so while this is held every read comes from it and every
+ * write is refused.
+ */
+let remote: FlightPlanSet | undefined;
+
+/**
+ * Where a joined screen's changes go: each is a request to the main screen,
+ * which stores it and tells every screen the new set. A joined screen with no
+ * writer, the pilot seat, cannot change plans at all.
+ */
+export interface FlightPlanWriter {
+  save(plan: FlightPlan): void;
+  remove(id: string): void;
+  apply(craft: string, planId: string | undefined, atUt?: number): void;
+  carry(craft: LaunchedCraft): void;
+}
+
+let writer: FlightPlanWriter | undefined;
+
+/** Sets where a joined screen's changes go; `undefined` makes it read-only. */
+export function setFlightPlanWriter(w: FlightPlanWriter | undefined): void {
+  writer = w;
+}
+
 function read(): readonly FlightPlan[] {
+  if (remote) return remote.plans;
   if (cache) return cache;
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
@@ -50,6 +81,7 @@ function read(): readonly FlightPlan[] {
 }
 
 function write(plans: readonly FlightPlan[]): void {
+  if (remote) return;
   cache = plans;
   try {
     globalThis.localStorage?.setItem(KEY, JSON.stringify(plans));
@@ -61,6 +93,10 @@ function write(plans: readonly FlightPlan[]): void {
 
 /** Saves a plan, replacing one with the same id. */
 export function savePlan(plan: FlightPlan): void {
+  if (remote) {
+    writer?.save(plan);
+    return;
+  }
   write([...read().filter((p) => p.id !== plan.id), plan]);
 }
 
@@ -74,7 +110,39 @@ export function updatePlan(
 }
 
 export function removePlan(id: string): void {
+  if (remote) {
+    writer?.remove(id);
+    return;
+  }
   write(read().filter((p) => p.id !== id));
+}
+
+/**
+ * Holds the set the main screen sent, read-only, in place of this screen's own
+ * storage; `undefined` goes back to the storage. Used by a station or pilot
+ * screen while it is joined to a host.
+ */
+export function setRemoteFlightPlans(set: FlightPlanSet | undefined): void {
+  /* The set arrives as JSON over the peer link, so its quantities need their methods back. */
+  remote = set && { ...set, plans: set.plans.map(hydratePlan) };
+  for (const l of listeners) l();
+}
+
+let lastSet: FlightPlanSet | undefined;
+
+/** The plans and applied map this screen holds, the same object while neither changed. For the main screen to tell the others. */
+export function readFlightPlanSet(): FlightPlanSet {
+  const plans = read();
+  const applied = readApplied();
+  if (lastSet && lastSet.plans === plans && lastSet.applied === applied)
+    return lastSet;
+  lastSet = { plans, applied };
+  return lastSet;
+}
+
+/** Calls `cb` when this screen's plans or applied map change. */
+export function subscribeFlightPlanSet(cb: () => void): () => void {
+  return subscribe(cb);
 }
 
 /** For tests: forget the cached list so the next read comes from storage. */
@@ -104,6 +172,7 @@ export function useFlightPlan(id: string | undefined): FlightPlan | undefined {
 let appliedCache: Readonly<Record<string, string>> | undefined;
 
 function readApplied(): Readonly<Record<string, string>> {
+  if (remote) return remote.applied;
   if (appliedCache) return appliedCache;
   try {
     const raw = globalThis.localStorage?.getItem(APPLIED_KEY);
@@ -129,6 +198,10 @@ export function applyPlan(
   planId: string | undefined,
   atUt?: number,
 ): void {
+  if (remote) {
+    writer?.apply(craft, planId, atUt);
+    return;
+  }
   const next = { ...readApplied() };
   if (planId === undefined) delete next[craft];
   else next[craft] = planId;
@@ -159,6 +232,10 @@ export interface LaunchedCraft {
  * editor is reopened (`reopenEditorPlan`): a later vessel does not take it. Returns whether it gave one.
  */
 export function carryEditorPlan(craft: LaunchedCraft): boolean {
+  if (remote) {
+    writer?.carry(craft);
+    return false;
+  }
   const applied = readApplied();
   const planId = applied[EDITOR];
   if (
@@ -236,6 +313,7 @@ function writeEditorAppliedAt(ut: number | undefined): void {
 }
 
 function writeApplied(next: Readonly<Record<string, string>>): void {
+  if (remote) return;
   appliedCache = next;
   try {
     globalThis.localStorage?.setItem(APPLIED_KEY, JSON.stringify(next));

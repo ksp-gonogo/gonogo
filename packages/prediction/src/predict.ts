@@ -7,6 +7,10 @@ import {
   ULLAGE_SOURCE,
 } from "./errorSources";
 import { modelGaps, modelsInForce } from "./models";
+import {
+  ACTION_GROUP_KIND,
+  withActionGroupSteps,
+} from "./pilot/actionGroupSteps";
 import { handOver } from "./pilot/handOver";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot, type WaitEndRule } from "./pilot/planPilot";
@@ -67,8 +71,8 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const waitKinds = new Set(
     (options.waitEnds ?? []).flatMap((r) => [...r.steps]),
   );
-  const core = withInstantSteps(
-    planPilot(input.body, input.system, options.waitEnds),
+  const core = withActionGroupSteps(
+    withInstantSteps(planPilot(input.body, input.system, options.waitEnds)),
   );
   /* A plan with no steps has nothing to hand over, so a given pilot flies the whole flight. */
   const pilot = !options.pilot
@@ -201,7 +205,7 @@ export async function predict(
     )
   )
     gaps.push("intake-air");
-  if (input.plan.steps.some((s) => (s.intents?.length ?? 0) > 0))
+  if (input.plan.steps.some((s) => s.kind === ACTION_GROUP_KIND))
     gaps.push("action-groups");
   if (input.craft.parts.some((p) => !p.dragCube && !p.liftingSurface))
     gaps.push("parts-without-drag");

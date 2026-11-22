@@ -46,7 +46,6 @@ const withManeuver = ({
       id: "s1",
       kind: "launch",
       inputs: { heading: value("°", 90) },
-      intents: [],
     },
     {
       id: "maneuver-2",
@@ -58,7 +57,6 @@ const withManeuver = ({
         radial: value("m/s", radial),
         ...(node ? { node } : {}),
       },
-      intents: [],
     },
   ],
 });

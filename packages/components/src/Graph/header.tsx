@@ -1,5 +1,5 @@
 import type { DataKeyMeta } from "@ksp-gonogo/data";
-import { seriesKeyOf } from "@ksp-gonogo/sitrep-sdk";
+import { displaySymbol, seriesKeyOf } from "@ksp-gonogo/sitrep-sdk";
 import { Tooltip } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import type { GraphSeries } from "./types";
@@ -18,16 +18,20 @@ export function computeUnitsLabel(
     secondary: [],
   };
   series.forEach((cfg, i) => {
-    const unit = metaMap.get(seriesKeyOf(cfg.source))?.unit;
-    if (!unit) return;
+    const token = metaMap.get(seriesKeyOf(cfg.source))?.unit;
+    if (!token) return;
+    const symbol = displaySymbol(token);
     const bucket = byAxis[axes[i]];
-    if (!bucket.includes(unit)) bucket.push(unit);
+    if (!bucket.includes(symbol)) bucket.push(symbol);
   });
   const sides = [byAxis.primary, byAxis.secondary]
     .filter((u) => u.length > 0)
     .map((u) => u.join(" & "));
   if (sides.length === 0) return "";
-  const against = xIsTime ? "" : `${xMeta?.unit ?? xMeta?.label ?? xKey} x `;
+  const xName = xMeta?.unit
+    ? displaySymbol(xMeta.unit)
+    : (xMeta?.label ?? xKey);
+  const against = xIsTime ? "" : `${xName} x `;
   return `${against}${sides.join(" x ")}`;
 }
 

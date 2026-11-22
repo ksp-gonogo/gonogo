@@ -378,13 +378,15 @@ function round(n: number): number {
 const Control = styled.div`
   display: flex;
   flex-direction: column;
-  gap: var(--gap-field-label-compact);
+  gap: var(--gap-field-label);
 `;
 
+/* The name of a field, drawn as Form's FieldLabel draws it, so a unit input stands in a form among the kit's other fields. */
 const nameStyles = `
   font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-  letter-spacing: calc(0.06em * var(--tracking-scale));
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-dim);
+  letter-spacing: calc(0.1em * var(--tracking-scale));
   text-transform: uppercase;
 `;
 
@@ -396,19 +398,22 @@ const GroupName = styled.span`
   ${nameStyles}
 `;
 
+/* The unit sits in a slot of one width, so unit inputs stacked in a column share a right edge whatever their units read. */
 const ValueRow = styled.div`
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr 4ch;
   align-items: center;
   gap: var(--gap-value-tag);
 `;
 
+/* The same box as Form's Input: its surface, border, text size, padding and the kit's one control height, so the two stand with the same edges and baseline side by side. */
 const SingleField = styled.input`
-  background: var(--color-surface-panel);
-  border: var(--border-width-hairline) solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  border: var(--border-width-hairline) solid var(--color-border-strong);
   color: var(--color-text-primary);
-  font-size: var(--font-size-value);
-  padding: var(--inset-field-compact);
+  font-size: var(--font-size-compact);
+  padding: var(--inset-field);
+  min-height: var(--control-height);
   border-radius: var(--radius-regular);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -418,22 +423,26 @@ const SingleField = styled.input`
 `;
 
 const UnitSymbol = styled.span`
+  white-space: nowrap;
   font-size: var(--font-size-compact);
   color: var(--color-text-faint);
 `;
 
+/* The rungs share the row and shrink with it, and wrap when even the smallest field and its unit no longer fit, so no unit is ever cut off by the container's edge. */
 const RungRow = styled.div`
   display: flex;
+  flex-wrap: wrap;
   gap: var(--gap-unit-parts);
 `;
 
 const RungCell = styled.div`
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(4em, 1fr) auto;
   align-items: center;
   gap: var(--gap-unit-suffix);
+  flex: 1 1 4.5em;
 `;
 
 const RungField = styled(SingleField)`
-  width: 4.5em;
+  width: 100%;
 `;

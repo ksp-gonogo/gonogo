@@ -1,0 +1,101 @@
+import { timedHold } from "@ksp-gonogo/core";
+import { useSyncExternalStore } from "react";
+import type { PlanStep } from "./plan";
+
+/** The kind of a step the operator completes by pressing Done. */
+export const MANUAL_KIND = "manual";
+
+/** The words a manual step goes by on the Timeline: its label, or the step's own name when it has none. */
+export function manualLabel(step: PlanStep): string | undefined {
+  const label = step.inputs.label;
+  return typeof label === "string" && label.trim() !== ""
+    ? label.trim()
+    : undefined;
+}
+
+/**
+ * The mission time, in seconds, a manual step is due by: its duration after
+ * the step started, or its game time less the lift-off's. `undefined` for a
+ * step with no target time, or one with a game time before the lift-off is
+ * known.
+ */
+export function manualDueAt(
+  step: PlanStep,
+  startedAt: number,
+  launchUt: number | undefined,
+): number | undefined {
+  const hold = timedHold(step);
+  if (hold === undefined) return undefined;
+  if ("duration" in hold) return startedAt + hold.duration;
+  return launchUt === undefined ? undefined : hold.ut - launchUt;
+}
+
+/*
+ * The manual steps the operator has marked done, by vessel, plan and step,
+ * with the mission time of the press. Kept in this screen's browser so a
+ * reload does not hand a finished step back, since nothing else in the flight
+ * says it was.
+ */
+const KEY = "gonogo.flightPlans.manualDone";
+const listeners = new Set<() => void>();
+let cache: Readonly<Record<string, number>> | undefined;
+
+function read(): Readonly<Record<string, number>> {
+  if (cache) return cache;
+  try {
+    const raw = globalThis.localStorage?.getItem(KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    cache =
+      parsed && typeof parsed === "object"
+        ? (parsed as Record<string, number>)
+        : {};
+  } catch {
+    cache = {};
+  }
+  return cache;
+}
+
+const keyOf = (vesselId: string, planId: string, stepId: string) =>
+  `${vesselId}/${planId}/${stepId}`;
+
+/** Marks a manual step done at this mission time, in seconds. */
+export function markManualDone(
+  vesselId: string,
+  planId: string,
+  stepId: string,
+  at: number,
+): void {
+  cache = { ...read(), [keyOf(vesselId, planId, stepId)]: at };
+  try {
+    globalThis.localStorage?.setItem(KEY, JSON.stringify(cache));
+  } catch {
+    // A refused write keeps the mark for this session.
+  }
+  for (const l of listeners) l();
+}
+
+/** For tests: forget the cached marks so the next read comes from storage. */
+export function resetManualDoneCache(): void {
+  cache = undefined;
+}
+
+/** The mission times, in seconds, the manual steps of this vessel's plan were marked done at, by step id. */
+export function useManualDone(
+  vesselId: string,
+  planId: string,
+): ReadonlyMap<string, number> {
+  const all = useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    read,
+    read,
+  );
+  const prefix = `${vesselId}/${planId}/`;
+  return new Map(
+    Object.entries(all)
+      .filter(([k]) => k.startsWith(prefix))
+      .map(([k, at]) => [k.slice(prefix.length), at]),
+  );
+}

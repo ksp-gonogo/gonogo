@@ -1,5 +1,8 @@
-import { usePlanningPilotFacts } from "@ksp-gonogo/core";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  actionGroupOf,
+  usePlanningContacts,
+  usePlanningPilotFacts,
+} from "@ksp-gonogo/core";
 import { getPilots } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
   Badge,
@@ -19,16 +22,15 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
-  intentResult,
   missionClock,
   stepBadge,
   stepName,
   stepTarget,
   stepTargetHint,
-  triggerText,
   wholeFigure,
 } from "./format";
 import { quantityOf } from "./inputs";
+import { MANUAL_KIND } from "./manualStep";
 import type { ObjectiveRow } from "./objectiveChecks";
 import type { PlanLive, ScoredStep } from "./scoring";
 import { stepKind } from "./stepKinds";
@@ -44,10 +46,9 @@ function conflictLabel(): string {
 const LONG_TARGET = 24;
 
 /**
- * One step of a plan as a card: its number, name, target and state, with its
- * intents inside it. The current step also shows its progress. A step whose
- * intent is late is drawn with a caution edge, and one that fails with a nogo
- * edge.
+ * One step of a plan as a card: its number, name, target and state. The
+ * current step also shows its progress. A step that is late is drawn with a
+ * caution edge, and one that fails with a nogo edge.
  */
 export function StepCard({
   index,
@@ -55,6 +56,7 @@ export function StepCard({
   current,
   live,
   onEdit,
+  onDone,
   planning = false,
   detail,
   trail,
@@ -71,11 +73,13 @@ export function StepCard({
   planning?: boolean;
   /** Makes the step's name a control that opens its editor. */
   onEdit?: () => void;
+  /** Shows a Done control on a manual step being flown, which marks it done. */
+  onDone?: () => void;
   scored: ScoredStep;
   current: boolean;
   live: PlanLive;
 }) {
-  const { step, status, intents } = scored;
+  const { step, status } = scored;
   const [open, setOpen] = useState(false);
   const detailId = useId();
   const detailRef = useRef<HTMLDivElement>(null);
@@ -84,17 +88,30 @@ export function StepCard({
     if (open) detailRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [open]);
   const facts = usePlanningPilotFacts();
+  const contacts = usePlanningContacts();
+  /* A step that fires on what the command centre receives is placed twice the delay after its condition holds, which a prediction with no comms model cannot say. */
+  const spec = actionGroupOf(step);
+  const delayUnknown =
+    planning &&
+    spec?.when === "threshold" &&
+    spec.vantage === "command" &&
+    (contacts?.delay.length ?? 0) === 0;
   const conflicts = planning
     ? facts.conflicts.filter((c) => c.stepId === step.id)
     : [];
   const running = planning
     ? facts.running.filter((r) => r.stepId === step.id)
     : [];
+  const waiting = planning
+    ? facts.waiting.filter((w) => w.stepId === step.id)
+    : [];
   const flagged = scored.flagged || conflicts.length > 0;
   const badge =
     conflicts.length > 0
       ? { tone: "caution" as const, label: conflictLabel(), figure: undefined }
-      : stepBadge(status, scored.runs);
+      : scored.late
+        ? { tone: "caution" as const, label: "Late", figure: undefined }
+        : stepBadge(status, scored.runs);
   const target = stepTarget(step);
   const hint = stepTargetHint(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. */
@@ -176,8 +193,27 @@ export function StepCard({
             {target}
           </Text>
         ) : null}
+        {delayUnknown ? (
+          <Text size="xs" level="muted">
+            delay not predicted
+          </Text>
+        ) : null}
         {running.map((r) => (
           <span key={r.source}>{`${r.source} is still running`}</span>
+        ))}
+        {waiting.map((w) => (
+          <Grid
+            key={`${w.source}-${w.from}`}
+            cols="auto 1fr auto"
+            gap="related-compact"
+            align="center"
+          >
+            <Tag label={w.source} name />
+            <span>{`waits for ${w.on}`}</span>
+            <Badge size="sm" tone="caution">
+              Waiting
+            </Badge>
+          </Grid>
         ))}
         {current ? <StepProgress step={step} live={live} /> : null}
         {planning && scored.has !== undefined && step.needsDv !== undefined ? (
@@ -213,35 +249,18 @@ export function StepCard({
             )}
           </Grid>
         ) : null}
-        {intents.map(({ intent, status: is }) => {
-          const result = planning
-            ? undefined
-            : intentResult(intent.trigger, is, live);
-          return (
-            <Grid
-              key={intent.group}
-              cols="auto 1fr auto auto auto"
-              gap="related-compact"
-              align="center"
-            >
-              <Tag label={`AG${intent.group}`} name />
-              <span>{intent.label}</span>
-              <span>{triggerText(intent.trigger)}</span>
-              <span>{result?.text}</span>
-              {result?.late ? (
-                <Badge size="sm" tone="caution">
-                  Late
-                </Badge>
-              ) : (
-                <span />
-              )}
-            </Grid>
-          );
-        })}
         {detail && open ? (
           <div id={detailId} ref={detailRef}>
             {detail}
           </div>
+        ) : null}
+        {current && onDone && step.kind === MANUAL_KIND ? (
+          <Grid cols="1fr auto" gap="related-compact" align="center">
+            <span />
+            <Button variant="primary" onClick={onDone}>
+              Done
+            </Button>
+          </Grid>
         ) : null}
       </Stack>
     </Card>

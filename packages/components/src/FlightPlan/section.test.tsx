@@ -28,28 +28,24 @@ const plan: FlightPlan = {
       id: "s1",
       kind: "launch",
       inputs: { heading: value("°", 90) },
-      intents: [],
     },
     {
       id: "s2",
       kind: "reach-orbit",
       inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
       needsDv: value("m/s", 3_400),
-      intents: [],
     },
     {
       id: "s3",
       kind: "transfer",
       inputs: { to: "Mun" },
       needsDv: value("m/s", 860),
-      intents: [],
     },
     {
       id: "s4",
       kind: "land",
       inputs: { on: "Mun" },
       needsDv: value("m/s", 890),
-      intents: [],
     },
   ],
 };
@@ -141,6 +137,197 @@ describe("FlightPlanSection in the editor", () => {
     await act(async () => {});
   });
 
+  it("adds a manual step with no time set, and keeps a time only when one is typed", async () => {
+    savePlan(plan);
+    applyPlan("editor", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <ModalProvider>
+          <FlightPlanSection />
+        </ModalProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture, 5_030);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "+ Manual" }));
+    const saved = () => {
+      const plans: {
+        id: string;
+        steps: { kind: string; inputs: Record<string, unknown> }[];
+      }[] = JSON.parse(localStorage.getItem("gonogo.flightPlans") ?? "[]");
+      return plans
+        .find((p) => p.id === plan.id)
+        ?.steps.find((x) => x.kind === "manual");
+    };
+    expect(saved()?.inputs).toEqual({ label: "Manual step" });
+    fireEvent.click(await screen.findByRole("button", { name: "Manual" }));
+    const time = await screen.findByLabelText("Time");
+    /* The game time is typed as a game date, not as a number of seconds. */
+    expect((await screen.findAllByLabelText(/year/i)).length).toBeGreaterThan(
+      0,
+    );
+    expect((time as HTMLInputElement).value).toBe("");
+    fireEvent.change(time, { target: { value: "90" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(saved()?.inputs).toEqual({
+        label: "Manual step",
+        duration: expect.objectContaining({ magnitude: 90, unit: "s" }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Manual" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear Time" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(saved()?.inputs).toEqual({ label: "Manual step" }),
+    );
+    await act(async () => {});
+  });
+
+  it("removes a step from the control at the left of its card, and a manual step has no intents", async () => {
+    savePlan(plan);
+    applyPlan("editor", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <ModalProvider>
+          <FlightPlanSection />
+        </ModalProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture, 5_030);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "+ Manual" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Manual" }));
+    await screen.findByLabelText("Label");
+    expect(screen.queryByRole("button", { name: "+ Intent" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const count = () => {
+      const plans: { id: string; steps: unknown[] }[] = JSON.parse(
+        localStorage.getItem("gonogo.flightPlans") ?? "[]",
+      );
+      return plans.find((p) => p.id === plan.id)?.steps.length;
+    };
+    const before = count();
+    const remove = screen.getAllByRole("button", { name: /^Remove step \d+$/ });
+    fireEvent.click(remove[remove.length - 1]);
+    await waitFor(() => expect(count()).toBe((before ?? 0) - 1));
+    await act(async () => {});
+  });
+
+  it("adds an Action group step whose dialog offers a threshold with the alarms editor's controls, and keeps what it was given", async () => {
+    savePlan(plan);
+    applyPlan("editor", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    renderSection(fixture);
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture, 5_030);
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "+ Action group" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Action group" }),
+    );
+    /* With no "when" the step fires as the plan reaches it, and offers nothing else. */
+    expect(screen.queryByText("Fires on")).toBeNull();
+    fireEvent.change(await screen.findByLabelText("When"), {
+      target: { value: "threshold" },
+    });
+    /* A threshold offers the alarms editor's own words, with SCET chosen. */
+    expect(await screen.findByText("Fires on")).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "SCET" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(screen.getByRole("radio", { name: "Received" })).toBeTruthy();
+    expect(screen.getByLabelText("Operator")).toBeTruthy();
+    expect(screen.getByLabelText("Sustain")).toBeTruthy();
+    expect(screen.getByText("0 = fire on first match.")).toBeTruthy();
+    /* The words under Fires on follow the choice. */
+    expect(
+      screen.getByText(
+        "At the craft, the moment its own state meets the condition.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Received" }));
+    expect(
+      screen.getByText(
+        "Received locally, or as the active vessel receives telemetry.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const plans: {
+        id: string;
+        steps: { kind: string; inputs: Record<string, unknown> }[];
+      }[] = JSON.parse(localStorage.getItem("gonogo.flightPlans") ?? "[]");
+      const saved = plans
+        .find((p) => p.id === plan.id)
+        ?.steps.find((x) => x.kind === "action-group");
+      expect(saved?.inputs).toMatchObject({
+        when: "threshold",
+        vantage: "command",
+        op: ">=",
+      });
+    });
+    await act(async () => {});
+  });
+
+  it("says a step set to fire on what is received has no predicted delay when the prediction has no comms model", async () => {
+    const received: FlightPlan = {
+      ...plan,
+      steps: [
+        ...plan.steps,
+        {
+          id: "g1",
+          kind: "action-group",
+          inputs: {
+            group: 2,
+            label: "Fairing",
+            when: "threshold",
+            reading: "vessel.flight.altitudeAsl",
+            op: ">=",
+            limit: 55_000,
+            sustain: 0,
+            vantage: "command",
+          },
+        },
+        {
+          id: "g2",
+          kind: "action-group",
+          inputs: {
+            group: 3,
+            label: "Panels",
+            when: "threshold",
+            reading: "vessel.flight.altitudeAsl",
+            op: ">=",
+            limit: 70_000,
+            sustain: 0,
+            vantage: "scet",
+          },
+        },
+      ],
+    };
+    savePlan(received);
+    applyPlan("editor", received.id);
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    renderSection(fixture);
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture, 5_030);
+    });
+    await waitFor(() =>
+      expect(screen.getAllByText("delay not predicted")).toHaveLength(1),
+    );
+    await act(async () => {});
+  });
+
   it("narrows Add step's open list to the kinds the filter names", async () => {
     savePlan(plan);
     applyPlan("editor", plan.id);
@@ -172,41 +359,65 @@ describe("FlightPlanSection in the editor", () => {
     await act(async () => {});
   });
 
-  it("adds an intent inside a step", async () => {
+  it("lists every group the craft's backend lists in an Action group step's group picker, in a dialog drawn outside the telemetry provider, and saves one above ten", async () => {
     savePlan(plan);
     applyPlan("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     render(
-      <fixture.Provider>
-        <ModalProvider>
+      <ModalProvider>
+        <fixture.Provider>
           <FlightPlanSection />
-        </ModalProvider>
-      </fixture.Provider>,
+        </fixture.Provider>
+      </ModalProvider>,
     );
     act(() => {
       fixture.emit("spaceCenter.scene", { scene: "Editor" });
       emitCraft(fixture, 5_030);
+      fixture.emit("editor.craft", {
+        revision: 1,
+        facility: 1,
+        name: "Hopper",
+        mass: 10,
+        dryMass: 8,
+        centreOfMass: null,
+        dvReady: true,
+        dvBody: "Kerbin",
+        dvAltitude: 0,
+        stages: [],
+        deltaV: null,
+        actionGroups: [],
+        customGroups: [
+          { index: 1, name: "Landing", state: null },
+          { index: 37, name: "Solar", state: null },
+        ],
+      });
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Reach orbit" }));
-    const step = await screen.findByRole("dialog", { name: "Reach orbit" });
-    fireEvent.click(within(step).getByRole("button", { name: "+ Intent" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add intent" });
-    fireEvent.change(within(dialog).getByLabelText("Action group"), {
-      target: { value: "2" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Action"), {
-      target: { value: "Jettison fairing" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Altitude"), {
-      target: { value: "55" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(within(step).getByText("Jettison fairing")).toBeInTheDocument(),
+    fireEvent.click(
+      await screen.findByRole("button", { name: "+ Action group" }),
     );
-    fireEvent.click(within(step).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(visibleText()).toContain("Jettison fairing"));
-    expect(visibleText()).toContain("≥ 55.0 km");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Action group" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Action group" });
+    const picker = within(dialog).getByLabelText("Group");
+    const options = within(picker as HTMLElement)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(options).toContain("37: Solar");
+    expect(options).toContain("1: Landing");
+    expect(options).toContain("AG10");
+    fireEvent.change(picker, { target: { value: "37" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const plans: {
+        id: string;
+        steps: { kind: string; inputs: Record<string, unknown> }[];
+      }[] = JSON.parse(localStorage.getItem("gonogo.flightPlans") ?? "[]");
+      const saved = plans
+        .find((p) => p.id === plan.id)
+        ?.steps.find((x) => x.kind === "action-group");
+      expect(saved?.inputs.group).toBe(37);
+    });
     await act(async () => {});
   });
 

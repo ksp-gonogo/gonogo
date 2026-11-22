@@ -11,7 +11,6 @@ import {
   dot,
   length,
   normalize,
-  satisfies,
   scale,
   sub,
   type Vec3,
@@ -36,11 +35,10 @@ import {
 import type {
   PilotEvent,
   PlanStep,
-  PlanTrigger,
   PredictionBody,
   PredictionSystem,
 } from "../types";
-import { amount, quantityIn } from "./inputs";
+import { amount } from "./inputs";
 import {
   BURN_STEP,
   CORE_STEPS,
@@ -150,14 +148,6 @@ const STEADY: HandSlack = {
   headingError: 0,
 };
 
-function triggered(trigger: PlanTrigger, s: PilotState): boolean {
-  if (trigger.kind === "time")
-    return s.t >= (quantityIn(trigger.at, "s") ?? Number.NaN);
-  const now = trigger.quantity === "altitude" ? s.altitude : s.apoapsis;
-  const wanted = quantityIn(trigger.value, "m") ?? Number.NaN;
-  return satisfies(trigger.op, now - wanted);
-}
-
 /** Where a run is past its parking orbit. */
 type Beyond =
   | { kind: "planning" }
@@ -257,7 +247,6 @@ class PlanRun implements PilotRun {
   private orbitNoted = false;
   private planeCorrected = false;
   private descentNoted = false;
-  private readonly fired = new Set<string>();
   private lastStaged = Number.NEGATIVE_INFINITY;
   private launched = false;
   private cut = false;
@@ -749,21 +738,6 @@ class PlanRun implements PilotRun {
     this.events.push({ t, kind, text });
   }
 
-  private intents(s: PilotState): number[] {
-    const groups: number[] = [];
-    for (const step of this.steps) {
-      if (!this.covers.has(step.id)) continue;
-      step.intents?.forEach((intent, i) => {
-        const key = `${step.id}:${i}`;
-        if (this.fired.has(key) || !triggered(intent.trigger, s)) return;
-        this.fired.add(key);
-        groups.push(intent.group);
-        this.note(s.t, "action", intent.label);
-      });
-    }
-    return groups;
-  }
-
   step(s: PilotState): PilotCommand | Promise<PilotCommand> {
     if (this.flying) return this.inFlight(s);
     if (!this.launch) return { throttle: 0 };
@@ -888,10 +862,9 @@ class PlanRun implements PilotRun {
     }
     pitch = Math.min(90, pitch + this.hand.pitchError);
     const climb: PilotCommand["attitude"] = { kind: "heading", heading, pitch };
-    const actionGroups = this.intents(s);
 
     if (target === undefined)
-      return { throttle: 1, attitude: climb, stage: stageOn(), actionGroups };
+      return { throttle: 1, attitude: climb, stage: stageOn() };
 
     if (!this.cut && s.apoapsis >= target) this.cutDueAt ??= s.t;
     else this.cutDueAt = undefined;
@@ -908,8 +881,7 @@ class PlanRun implements PilotRun {
     /* Air still drags the apoapsis down during the coast, so the engines come back on to hold it. */
     if (this.cut && !this.circularising && s.apoapsis < target - 500)
       this.cut = false;
-    if (!this.cut)
-      return { throttle: 1, attitude: climb, stage: stageOn(), actionGroups };
+    if (!this.cut) return { throttle: 1, attitude: climb, stage: stageOn() };
 
     const radius = this.body.radius + s.apoapsis;
     const sma = this.body.radius + (s.apoapsis + s.periapsis) / 2;
@@ -940,7 +912,6 @@ class PlanRun implements PilotRun {
         ? horizon(s, this.hand)
         : { kind: "prograde", frame: "orbit" },
       stage: this.circularising || s.altitude > depth ? stageOn() : stage,
-      actionGroups,
     };
   }
 
@@ -985,7 +956,6 @@ class PlanRun implements PilotRun {
     const system = this.system as SolarSystem;
     const target = this.target as string;
     const transfer = this.transfer as PlanStep;
-    const actionGroups = this.intents(s);
     const prograde = { kind: "prograde", frame: "orbit" } as const;
     const retrograde = { kind: "retrograde", frame: "orbit" } as const;
     const mu =
@@ -1022,7 +992,6 @@ class PlanRun implements PilotRun {
           throttle: 0,
           attitude: prograde,
           stage: this.spentStage(s),
-          actionGroups,
         };
       const goal = system.body(target);
       const around = system.stateAbout(target, s.t);
@@ -1056,7 +1025,6 @@ class PlanRun implements PilotRun {
         throttle: 0,
         attitude: { kind: "direction", direction: normalize(plan.burn) },
         holdFor: start - s.t,
-        actionGroups,
       };
     }
     if (b.kind === "waiting") {
@@ -1065,7 +1033,6 @@ class PlanRun implements PilotRun {
           throttle: 0,
           attitude: { kind: "direction", direction: normalize(b.plan.burn) },
           holdFor: b.start - s.t,
-          actionGroups,
         };
       this.note(s.t, "throttle", `Transfer burn to ${target}`);
       this.beyond = { kind: "burning", plan: b.plan };
@@ -1093,7 +1060,6 @@ class PlanRun implements PilotRun {
         throttle: b.throttle,
         attitude: { kind: "direction", direction },
         stage: this.spentStage(s),
-        actionGroups,
       };
     }
     const wanted =
@@ -1106,7 +1072,6 @@ class PlanRun implements PilotRun {
           throttle: 0,
           attitude: prograde,
           holdFor: b.until - s.t,
-          actionGroups,
         };
       const here = { pos: s.position, vel: s.velocity };
       /*
@@ -1246,7 +1211,6 @@ class PlanRun implements PilotRun {
           throttle: 0,
           attitude,
           holdFor: b.start - s.t,
-          actionGroups,
         };
       b.from ??= { pos: s.position, vel: s.velocity, t: s.t, mu };
       /* What the burn has given is the craft's velocity against the one it would have coasted to, along the burn. */
@@ -1264,7 +1228,7 @@ class PlanRun implements PilotRun {
       }
       if (since === undefined)
         b.throttle = Math.min(b.throttle, this.eased(s, b.size - given));
-      return { throttle: b.throttle, attitude, actionGroups };
+      return { throttle: b.throttle, attitude };
     }
     if (b.kind === "correcting") {
       const miss = arrivalMiss(
@@ -1311,7 +1275,6 @@ class PlanRun implements PilotRun {
       return {
         throttle: b.throttle,
         attitude: b.along > 0 ? prograde : retrograde,
-        actionGroups,
       };
     }
     if (b.kind === "coasting") {
@@ -1331,7 +1294,6 @@ class PlanRun implements PilotRun {
         throttle: 0,
         attitude: prograde,
         holdFor: late - s.t,
-        actionGroups,
       };
     }
     if (b.kind === "arrived") {
@@ -1342,7 +1304,6 @@ class PlanRun implements PilotRun {
             throttle: 0,
             attitude: retrograde,
             holdFor: s.timeToPeriapsis,
-            actionGroups,
           };
         this.finished = true;
         return { throttle: 0 };
@@ -1361,7 +1322,6 @@ class PlanRun implements PilotRun {
           throttle: 0,
           attitude: retrograde,
           holdFor: b.start - s.t,
-          actionGroups,
         };
       if (!b.burning) this.note(s.t, "throttle", `Capture burn at ${target}`);
       b.burning = true;
@@ -1391,7 +1351,6 @@ class PlanRun implements PilotRun {
         throttle: b.throttle,
         attitude: retrograde,
         stage: this.spentStage(s),
-        actionGroups,
       };
     }
     if (b.kind === "orbiting") {
@@ -1419,7 +1378,6 @@ class PlanRun implements PilotRun {
         throttle: 1,
         attitude: retrograde,
         stage: this.spentStage(s),
-        actionGroups,
       };
     }
     /*
@@ -1443,7 +1401,6 @@ class PlanRun implements PilotRun {
         throttle: 1,
         attitude: { kind: "retrograde", frame: "surface" },
         stage,
-        actionGroups,
       };
     }
     const ignition = solveSuicideBurn({
@@ -1476,7 +1433,6 @@ class PlanRun implements PilotRun {
           ? { kind: "retrograde", frame: "surface" }
           : { kind: "heading", heading: 90, pitch: 90 },
       stage: this.spentStage(s),
-      actionGroups,
     };
   }
 }

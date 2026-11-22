@@ -180,7 +180,7 @@ export function actionGroupsFrom(
 }
 
 /** How many custom action groups a stock craft has: AG1 to AG10. */
-const STOCK_CUSTOM_GROUP_COUNT = 10;
+export const STOCK_CUSTOM_GROUP_COUNT = 10;
 
 /**
  * Every group an operator can pick for a control: `groups` (the registry, as

@@ -1,12 +1,16 @@
+import { ACTION_GROUP_KIND, actionGroupOf } from "@ksp-gonogo/core";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { quantityOf, textOf } from "./inputs";
-import type { FlightPlan, PlanIntent, PlanStep } from "./plan";
+import { MANUAL_KIND, manualDueAt } from "./manualStep";
+import type { FlightPlan, PlanStep } from "./plan";
 import { MANEUVER, reserveDv } from "./plan";
 
 /** The flight as the plan reads it. Every field is `undefined` when the stream has not given it; none of them defaults to zero. */
 export interface PlanLive {
   /** Time since lift-off. */
   missionTime: Value<"s"> | undefined;
+  /** The game time of lift-off, in UT seconds, which a step's game time is counted from. */
+  launchUt?: number;
   /** Height above the body's datum. */
   altitude: Value<"m"> | undefined;
   apoapsis: Value<"m"> | undefined;
@@ -39,11 +43,6 @@ export interface PredictedStep {
   of: number;
 }
 
-export type IntentStatus =
-  | { kind: "fired"; at: Value<"s"> }
-  | { kind: "pending" }
-  | { kind: "overdue" };
-
 export type StepStatus =
   | { kind: "done"; at: Value<"s"> }
   | { kind: "current" }
@@ -56,9 +55,10 @@ export type StepStatus =
 export interface ScoredStep {
   step: PlanStep;
   status: StepStatus;
-  intents: ReadonlyArray<{ intent: PlanIntent; status: IntentStatus }>;
-  /** True when an intent in the step is overdue: the step is the one flagged. */
+  /** True when the step is a manual one past its target time and not done: the step is the one flagged. */
   flagged: boolean;
+  /** True for a manual step flown now whose target time has passed with the step not done. */
+  late?: boolean;
   /** The Δv left when the step starts, for a step still ahead. */
   has?: Value<"m/s">;
   /** How many of a prediction's runs met the step. */
@@ -136,32 +136,26 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
         live.missionTime.compare(at) >= 0
       );
     }
+    case ACTION_GROUP_KIND: {
+      const spec = actionGroupOf(step);
+      if (!spec) return false;
+      if (live.firedAt.has(spec.group)) return true;
+      if (spec.when === "none") return true;
+      if (spec.when === "time") {
+        return (
+          live.missionTime !== undefined &&
+          live.missionTime.compare(value("s", spec.after ?? 0)) >= 0
+        );
+      }
+      /* Only the altitude is read live by the plan; a step on another reading is judged by the craft's own alarm. */
+      if (spec.reading !== "vessel.flight.altitudeAsl") return false;
+      if (live.altitude === undefined || spec.limit === undefined) return false;
+      const c = live.altitude.compare(value("m", spec.limit));
+      return spec.op === ">=" ? c >= 0 : c <= 0;
+    }
     default:
       return false;
   }
-}
-
-/** Whether an intent's trigger has passed in the live flight. */
-export function triggerPassed(intent: PlanIntent, live: PlanLive): boolean {
-  const t = intent.trigger;
-  if (t.kind === "time") {
-    return (
-      live.missionTime !== undefined && live.missionTime.compare(t.at) >= 0
-    );
-  }
-  if (t.body !== undefined && live.body !== t.body) return false;
-  const v = t.quantity === "altitude" ? live.altitude : live.apoapsis;
-  if (v === undefined) return false;
-  const c = v.compare(t.value);
-  return t.op === ">=" ? c >= 0 : c <= 0;
-}
-
-export function intentStatus(intent: PlanIntent, live: PlanLive): IntentStatus {
-  const at = live.firedAt.get(intent.group);
-  if (at !== undefined) return { kind: "fired", at };
-  return triggerPassed(intent, live)
-    ? { kind: "overdue" }
-    : { kind: "pending" };
 }
 
 /** The index of the first step the flight has not reached, or `undefined` when every step is done. */
@@ -169,7 +163,10 @@ export function currentStepIndex(
   plan: FlightPlan,
   progress: PlanProgress,
 ): number | undefined {
-  const i = plan.steps.findIndex((s) => !progress.doneAt.has(s.id));
+  /* An Action group step carries on: while its condition has not held the plan is still on the step before it. */
+  const i = plan.steps.findIndex(
+    (s) => !progress.doneAt.has(s.id) && s.kind !== ACTION_GROUP_KIND,
+  );
   return i < 0 ? undefined : i;
 }
 
@@ -203,14 +200,8 @@ export function scorePlan(
   let need = start?.need ?? ZERO;
 
   const steps: ScoredStep[] = plan.steps.map((step, i) => {
-    const intents = step.intents.map((intent) => ({
-      intent,
-      status: intentStatus(intent, live),
-    }));
-    const flagged =
-      current !== undefined &&
-      i <= current &&
-      intents.some((x) => x.status.kind === "overdue");
+    const late = isLate(plan, progress, live, step, i, current);
+    const flagged = late;
     let has: Value<"m/s"> | undefined;
     let status: StepStatus = positionStatus(
       progress.doneAt.get(step.id),
@@ -261,7 +252,7 @@ export function scorePlan(
     if (predicted !== undefined && p === undefined && status.kind === "met") {
       status = { kind: "unscored" };
     }
-    return { step, status, intents, flagged, has, runs: p };
+    return { step, status, flagged, late, has, runs: p };
   });
 
   /*
@@ -283,6 +274,22 @@ export function scorePlan(
     margin: left === undefined ? undefined : left.minus(need),
     reserve,
   };
+}
+
+/** Whether the manual step being flown has passed its target time without being marked done. */
+function isLate(
+  plan: FlightPlan,
+  progress: PlanProgress,
+  live: PlanLive,
+  step: PlanStep,
+  i: number,
+  current: number | undefined,
+): boolean {
+  if (step.kind !== MANUAL_KIND || i !== current) return false;
+  if (live.missionTime === undefined) return false;
+  const started = Number(progress.doneAt.get(plan.steps[i - 1]?.id ?? "") ?? 0);
+  const due = manualDueAt(step, started, live.launchUt);
+  return due !== undefined && live.missionTime.compare(due) > 0;
 }
 
 /** The plan's state: the first step that fails, else a late intent, else a marginal step, else on plan. */

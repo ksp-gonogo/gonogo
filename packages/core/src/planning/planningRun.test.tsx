@@ -23,7 +23,9 @@ import type { CoastAnswer, CoastAsk } from "./coastPaths";
 import { editorWire } from "./editorFixture";
 import { flightWire } from "./flightFixture";
 import {
+  delayLookup,
   markLabel,
+  marksOf,
   pilotConflicts,
   pilotFacts,
   resetPlanningRun,
@@ -96,13 +98,11 @@ const plan: PlanStep[] = [
     id: "up",
     kind: "launch",
     inputs: { heading: value("°", 180), clearAltitude: value("m", 5_000) },
-    intents: [],
   },
   {
     id: "orbit",
     kind: "reach-orbit",
     inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
-    intents: [],
   },
 ];
 
@@ -611,9 +611,9 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
 
   it("leaves a node to a script that holds the throttle through it, as running rather than a conflict", () => {
     const nodeSteps = [
-      { id: "script", kind: "kos.script", inputs: {}, intents: [] },
-      { id: "node", kind: "maneuver", inputs: {}, intents: [] },
-      { id: "after", kind: "reach-orbit", inputs: {}, intents: [] },
+      { id: "script", kind: "kos.script", inputs: {} },
+      { id: "node", kind: "maneuver", inputs: {} },
+      { id: "after", kind: "reach-orbit", inputs: {} },
     ] as never;
     const facts = pilotFacts(
       {
@@ -693,6 +693,63 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
       { stepId: "up", source: "boot/launch.ks" },
       { stepId: "orbit", source: "boot/launch.ks" },
     ]);
+  });
+
+  it("says a script waits on what it names, on each step flown while it waits, until its next event", () => {
+    const facts = pilotFacts(
+      {
+        ...run([], { boot: 30, up: 40, orbit: 200 }),
+        events: [
+          {
+            t: 50,
+            kind: "action",
+            text: "",
+            source: "rendezvous.ks",
+            waits: "a target",
+          },
+          { t: 90, kind: "note", text: "", source: "rendezvous.ks" },
+        ],
+      },
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+    expect(facts.waiting).toEqual([
+      {
+        stepId: "orbit",
+        source: "rendezvous.ks",
+        on: "a target",
+        from: 50,
+        to: 90,
+      },
+    ]);
+  });
+
+  it("says nothing of a wait before any script step has started, or while the script's own step is current", () => {
+    const wait = [
+      {
+        t: 5,
+        kind: "action" as const,
+        text: "",
+        source: "rendezvous.ks",
+        waits: "a target",
+      },
+      { t: 80, kind: "note" as const, text: "", source: "rendezvous.ks" },
+    ];
+    const before = [steps[1], steps[0], steps[2]];
+    expect(
+      pilotFacts(
+        { ...run([], { up: 20, boot: 30, orbit: 200 }), events: wait },
+        before,
+        new Set(["kos.boot-file"]),
+      ).waiting,
+    ).toEqual([]);
+    expect(
+      pilotFacts(
+        { ...run([], { boot: 30, up: 40, orbit: 200 }), events: wait },
+        steps,
+        new Set(["kos.boot-file"]),
+      ).waiting.map((w) => w.stepId),
+    ).toEqual(["up", "orbit"]);
   });
 
   it("says nothing of a step reached the moment it began, such as picking a target", () => {
@@ -1017,6 +1074,7 @@ describe("the planning mode's source in flight", () => {
       "spaceCenter.scene",
       "trackingStation.bodies",
       "trackingStation.catalog",
+      "vessel.control",
       "vessel.flightModel",
       "vessel.identity",
       "vessel.maneuver",
@@ -1043,7 +1101,6 @@ describe("the planning mode's source in flight", () => {
           constant: 1,
           fixed: 1,
         },
-        intents: [],
       },
     ]);
     render(<Screen />);
@@ -1071,7 +1128,6 @@ describe("the planning mode's source in flight", () => {
           radial: value("m/s", 0),
           node: "fixture-node-1",
         },
-        intents: [],
       },
     ]);
     render(<Screen />);
@@ -1097,7 +1153,6 @@ describe("the planning mode's source in flight", () => {
           radial: value("m/s", 0),
           node: "integrated:0",
         },
-        intents: [],
       },
     ]);
     const wire = craftInOrbit(false);
@@ -1248,7 +1303,6 @@ describe("the planning mode's source in flight", () => {
         radial: value("m/s", 0),
         node: "flown",
       },
-      intents: [],
     };
     for (const listed of [false, true]) {
       host?.stop();
@@ -1692,7 +1746,6 @@ describe("a planned flight's coasts, from the propagation provider", () => {
           constant: 1,
           fixed: 1,
         },
-        intents: [],
       },
     ]);
     const burnAsks: CoastAsk[] = [];
@@ -1769,5 +1822,83 @@ describe("a planned flight's coasts, from the propagation provider", () => {
     expect(screen.getByTestId("gaps").textContent).toMatch(
       /Burns not settled under the provider's gravity in \d+\s% of simulated runs/,
     );
+  });
+});
+
+describe("the Timeline's mark for a plan step reached", () => {
+  const steps: Parameters<typeof marksOf>[2] = [
+    { id: "up", kind: "launch", inputs: {} },
+    {
+      id: "check",
+      kind: "manual",
+      inputs: { label: "  Check antenna  " },
+    },
+    { id: "bare", kind: "manual", inputs: { label: "" } },
+  ];
+  const run = {
+    stages: [],
+    events: [],
+    steps: steps.map((s, i) => ({
+      stepId: s.id,
+      covered: true,
+      reachedAt: 10 * (i + 1),
+    })),
+  };
+
+  it("names a manual step by its label, and any other by its number", () => {
+    expect(marksOf(run, 1_000, steps).map((m) => m.label)).toEqual([
+      "Step 1",
+      "Check antenna",
+      "Step 3",
+    ]);
+  });
+});
+
+describe("the Timeline's mark for an Action group step", () => {
+  const group = (vantage: "scet" | "command") => ({
+    id: "fairing",
+    kind: "action-group",
+    inputs: {
+      group: 2,
+      label: "Fairing",
+      when: "threshold",
+      reading: "vessel.flight.altitudeAsl",
+      op: ">=",
+      limit: 55_000,
+      sustain: 0,
+      vantage,
+    },
+  });
+  const run = {
+    stages: [],
+    events: [{ t: 100, kind: "action" as const, text: "Fairing" }],
+    steps: [{ stepId: "fairing", covered: true, reachedAt: 100 }],
+  };
+
+  it("marks it once, by its label, where its condition holds at the craft", () => {
+    expect(marksOf(run, 1_000, [group("scet")])).toEqual([
+      { ut: 1_100, label: "Fairing" },
+    ]);
+  });
+
+  it("marks one set to fire on what is received twice the one-way delay later, from the comms model", () => {
+    const delay = delayLookup({
+      delay: [
+        { ut: 1_000, seconds: 4 },
+        { ut: 1_090, seconds: 10 },
+      ],
+    });
+    expect(marksOf(run, 1_000, [group("command")], delay)).toEqual([
+      { ut: 1_120, label: "Fairing" },
+    ]);
+  });
+
+  it("marks one set to fire on what is received where it holds, and says the delay is not predicted, with no delay model", () => {
+    expect(marksOf(run, 1_000, [group("command")])).toEqual([
+      { ut: 1_100, label: "Fairing (delay not predicted)" },
+    ]);
+    expect(
+      marksOf(run, 1_000, [group("command")], delayLookup({ delay: [] })),
+    ).toEqual([{ ut: 1_100, label: "Fairing (delay not predicted)" }]);
   });
 });

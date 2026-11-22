@@ -50,9 +50,8 @@ const live: PlanLive = {
 };
 
 const scored: ScoredStep = {
-  step: { id: "s1", kind: "reach-orbit", inputs: {}, intents: [] },
+  step: { id: "s1", kind: "reach-orbit", inputs: {} },
   status: { kind: "unscored" },
-  intents: [],
   flagged: false,
 };
 
@@ -191,9 +190,7 @@ describe("the editor's Add step with a contract active", () => {
       id: "objectives-plan",
       name: "Objectives",
       reserve: 0.1,
-      steps: [
-        { id: "s1", kind: "launch", inputs: { heading: 90 }, intents: [] },
-      ],
+      steps: [{ id: "s1", kind: "launch", inputs: { heading: 90 } }],
     });
     applyPlan("editor", "objectives-plan");
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
@@ -274,7 +271,7 @@ describe("a step added for an objective", () => {
     id: "p",
     name: "Plan",
     reserve: 0.1,
-    steps: [{ id: "s1", kind: "launch", inputs: { heading: 90 }, intents: [] }],
+    steps: [{ id: "s1", kind: "launch", inputs: { heading: 90 } }],
   };
   const waitStep = { kind: "wait-orbit", inputs: { at: "sphere change" } };
 

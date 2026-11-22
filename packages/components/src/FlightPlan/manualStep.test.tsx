@@ -1,0 +1,175 @@
+import { DashboardItemContext } from "@ksp-gonogo/core";
+import { value } from "@ksp-gonogo/sitrep-sdk";
+import { act, fireEvent, render, waitFor } from "@ksp-gonogo/test-utils";
+import { visibleText } from "@ksp-gonogo/ui-kit/testing";
+import { beforeEach, describe, expect, it } from "vitest";
+import { emitAt, KERBIN } from "../test/bodyEmits";
+import { setupStreamFixture } from "../test/setupStreamFixture";
+import { stepTarget } from "./format";
+import { FlightPlanComponent } from "./index";
+import { manualDueAt, resetManualDoneCache } from "./manualStep";
+import type { FlightPlan, PlanStep } from "./plan";
+import { savePlan } from "./planStore";
+import { type PlanLive, scorePlan } from "./scoring";
+
+const manual = (inputs: PlanStep["inputs"]): PlanStep => ({
+  id: "m",
+  kind: "manual",
+  inputs: { label: "Check antenna", ...inputs },
+});
+
+const plan = (step: PlanStep): FlightPlan => ({
+  id: "manual-plan",
+  name: "Manual plan",
+  reserve: 0.1,
+  steps: [
+    { id: "up", kind: "launch", inputs: { heading: 90 } },
+    step,
+    { id: "down", kind: "land", inputs: { on: "Kerbin" } },
+  ],
+});
+
+function emitFlight(fixture: ReturnType<typeof setupStreamFixture>) {
+  emitAt(fixture, KERBIN);
+  fixture.emit("vessel.flight", {
+    latitude: 0,
+    longitude: 0,
+    altitudeAsl: 41_600,
+    altitudeTerrain: 41_600,
+    verticalSpeed: 0,
+    surfaceSpeed: 0,
+    orbitalSpeed: 0,
+    gForce: 1,
+    dynamicPressureKPa: 0,
+    mach: 0,
+    atmDensity: 0,
+    externalTemperature: 250,
+    atmosphericTemperature: 250,
+  });
+}
+
+function renderPlan(fixture: ReturnType<typeof setupStreamFixture>) {
+  return render(
+    <fixture.Provider>
+      <DashboardItemContext.Provider value={{ instanceId: "manual-test" }}>
+        <FlightPlanComponent
+          config={{ planId: "manual-plan" }}
+          id="manual-test"
+          h={12}
+        />
+      </DashboardItemContext.Provider>
+    </fixture.Provider>,
+  );
+}
+
+/* Each finished step carries the clock time it finished at. */
+const doneCount = () => (visibleText().match(/T\+/g) ?? []).length;
+
+beforeEach(() => {
+  localStorage.clear();
+  resetManualDoneCache();
+});
+
+describe("a manual step in flight", () => {
+  it("shows its label and a Done button, and the plan moves on when Done is pressed", async () => {
+    savePlan(plan(manual({})));
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    const { findByRole, getByRole, queryByRole } = renderPlan(fixture);
+    act(() => emitFlight(fixture));
+    const done = await findByRole("button", { name: "Done" });
+    /* Done sits at the end of a row of its own, after a stretch that takes the rest of the width. */
+    expect(done.parentElement?.firstElementChild).not.toBe(done);
+    expect(done.parentElement?.lastElementChild).toBe(done);
+    expect(done.parentElement?.nextElementSibling).toBeNull();
+    const before = doneCount();
+    fireEvent.click(getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(queryByRole("button", { name: "Done" })).toBeNull(),
+    );
+    expect(doneCount()).toBeGreaterThan(before);
+  });
+
+  it("keeps a step done across a reload of the screen", async () => {
+    savePlan(plan(manual({})));
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    const first = renderPlan(fixture);
+    act(() => emitFlight(fixture));
+    const button = await first.findByRole("button", { name: "Done" });
+    const before = doneCount();
+    fireEvent.click(button);
+    await waitFor(() => expect(doneCount()).toBeGreaterThan(before));
+    first.unmount();
+    resetManualDoneCache();
+    const again = setupStreamFixture({ pinnedUt: 130, suspendFrames: true });
+    const second = renderPlan(again);
+    act(() => emitFlight(again));
+    await waitFor(() => expect(doneCount()).toBeGreaterThan(before));
+    expect(second.queryByRole("button", { name: "Done" })).toBeNull();
+  });
+
+  it("is late once the flight passes its target time without it being done", async () => {
+    savePlan(plan(manual({ ut: value("ut", 200) })));
+    const fixture = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
+    const { container } = renderPlan(fixture);
+    act(() => emitFlight(fixture));
+    await waitFor(() => expect(visibleText()).toContain("Late"));
+    expect(container.querySelector("[data-flagged]")?.textContent).toContain(
+      "Check antenna",
+    );
+  });
+
+  it("is not late before its target time", async () => {
+    savePlan(plan(manual({ ut: value("ut", 400) })));
+    const fixture = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
+    renderPlan(fixture);
+    act(() => emitFlight(fixture));
+    await waitFor(() => expect(visibleText()).toContain("Check antenna"));
+    expect(visibleText()).not.toContain("Late");
+  });
+});
+
+describe("a manual step's target time", () => {
+  it("counts a duration from when the step started, and a game time from lift-off", () => {
+    expect(manualDueAt(manual({ duration: value("s", 60) }), 112, 0)).toBe(172);
+    expect(manualDueAt(manual({ ut: value("ut", 1_200) }), 112, 1_000)).toBe(
+      200,
+    );
+    expect(manualDueAt(manual({}), 112, 0)).toBeUndefined();
+    expect(
+      manualDueAt(manual({ ut: value("ut", 1_200) }), 112, undefined),
+    ).toBeUndefined();
+  });
+
+  it("is late a duration after the step before it was done", () => {
+    const p = plan(manual({ duration: value("s", 60) }));
+    const live = (at: number): PlanLive => ({
+      missionTime: value("s", at),
+      launchUt: 0,
+      altitude: undefined,
+      apoapsis: undefined,
+      periapsis: undefined,
+      body: undefined,
+      landed: undefined,
+      dvLeft: undefined,
+      dvVacuum: undefined,
+      firedAt: new Map(),
+    });
+    const progress = {
+      doneAt: new Map([["up", value("s", 100)]]),
+      vacuumDvAtLaunch: undefined,
+    };
+    expect(scorePlan(p, live(150), progress).steps[1].late).toBe(false);
+    expect(scorePlan(p, live(161), progress).steps[1].late).toBe(true);
+  });
+
+  it("reads on the card as its label and the time it asks", () => {
+    expect(stepTarget(manual({ duration: value("s", 600) }))).toMatch(
+      /^Check antenna · 10.?min$/,
+    );
+    expect(stepTarget(manual({}))).toBe("Check antenna");
+    /* A game time reads as a game date, never a bare number of seconds. */
+    expect(stepTarget(manual({ ut: value("ut", 1_000_600) }))).toBe(
+      "Check antenna \u00b7 Y1 D47 01:56:40",
+    );
+  });
+});

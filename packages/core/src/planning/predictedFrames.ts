@@ -1,7 +1,8 @@
-import type {
-  PlanStep,
-  PredictedSample,
-  PredictionRun,
+import {
+  actionGroupOf,
+  type PlanStep,
+  type PredictedSample,
+  type PredictionRun,
 } from "@ksp-gonogo/prediction";
 import type { ReplayFixture } from "@ksp-gonogo/sitrep-client";
 import {
@@ -17,6 +18,7 @@ import {
   VesselType,
   type WireOf,
 } from "@ksp-gonogo/sitrep-sdk";
+import { STOCK_CUSTOM_GROUP_COUNT } from "../actionGroups";
 import { num } from "./editorAdapter";
 
 /** The vessel Topics planning mode answers in place of the live stream. */
@@ -285,7 +287,25 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
 
   /* When each action group the plan fires first fired in this run, by group number. */
   const firedAt = new Map<number, number>();
-  const intents = (input.steps ?? []).flatMap((s) => s.intents ?? []);
+  const intents = (input.steps ?? []).flatMap((s) => {
+    const spec = actionGroupOf(s);
+    return spec
+      ? [
+          {
+            group: spec.group,
+            label:
+              spec.label === "" ? `Action group ${spec.group}` : spec.label,
+          },
+        ]
+      : [];
+  });
+  /* The stock groups, plus any group above them that a step fires: it is a group the craft's backend listed. */
+  const groupNumbers = [
+    ...new Set([
+      ...Array.from({ length: STOCK_CUSTOM_GROUP_COUNT }, (_, i) => i + 1),
+      ...intents.map((i) => i.group),
+    ]),
+  ].sort((a, b) => a - b);
   for (const event of run.events) {
     if (event.kind !== "action") continue;
     const intent = intents.find(
@@ -400,10 +420,10 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     emit("vessel.propulsion", s.t, s.propulsion);
     emit("vessel.control", s.t, {
       ...s.control,
-      actionGroups: Array.from({ length: 10 }, (_, i) => ({
-        index: i + 1,
-        name: `AG${i + 1}`,
-        state: (firedAt.get(i + 1) ?? Number.POSITIVE_INFINITY) <= s.t,
+      actionGroups: groupNumbers.map((n) => ({
+        index: n,
+        name: `AG${n}`,
+        state: (firedAt.get(n) ?? Number.POSITIVE_INFINITY) <= s.t,
       })),
     });
     emit("vessel.structure", s.t, s.structure);

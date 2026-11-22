@@ -1,4 +1,4 @@
-import { useTelemetry } from "@ksp-gonogo/core";
+import { ACTION_GROUP_KIND, useTelemetry } from "@ksp-gonogo/core";
 import {
   CELESTIAL_FACTS,
   DELTA_V_BUDGET,
@@ -19,6 +19,12 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useRef } from "react";
 import { useBodyName } from "../shared/useBodyName";
+import {
+  MANUAL_KIND,
+  manualDueAt,
+  markManualDone,
+  useManualDone,
+} from "./manualStep";
 import type { FlightPlan } from "./plan";
 import { type PlanLive, type PlanProgress, stepReached } from "./scoring";
 
@@ -39,6 +45,8 @@ interface Latch {
 export function usePlanLive(plan: FlightPlan | undefined): {
   live: PlanLive;
   progress: PlanProgress;
+  /** Marks a manual step of the plan done at the mission time now. */
+  markDone: (stepId: string) => void;
 } {
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   const flight = stillTrue(useTelemetry("vessel.flight"), undefined);
@@ -69,8 +77,10 @@ export function usePlanLive(plan: FlightPlan | undefined): {
   const atmosphereTop =
     bodyAtIndex(known, identity?.parentBodyIndex)?.figures.atmosphereDepth ??
     undefined;
+  const manual = useManualDone(identity?.vesselId ?? "", plan?.id ?? "");
   const live: PlanLive = {
     missionTime,
+    launchUt: launchUt === undefined ? undefined : Number(launchUt),
     altitude: flight?.altitudeAsl ?? undefined,
     apoapsis: apsis(orbit, radius, 1),
     periapsis: apsis(orbit, radius, -1),
@@ -86,6 +96,15 @@ export function usePlanLive(plan: FlightPlan | undefined): {
     firedAt: new Map(),
   };
 
+  const markDone = (stepId: string) => {
+    if (plan && missionTime !== undefined)
+      markManualDone(
+        identity?.vesselId ?? "",
+        plan.id,
+        stepId,
+        Number(missionTime),
+      );
+  };
   const key = `${identity?.vesselId ?? ""}/${plan?.id ?? ""}`;
   const latch = useRef<Latch | undefined>(undefined);
   if (latch.current?.key !== key) {
@@ -110,7 +129,17 @@ export function usePlanLive(plan: FlightPlan | undefined): {
   if (plan && !onPad && missionTime !== undefined) {
     for (const step of plan.steps) {
       if (l.doneAt.has(step.id)) continue;
-      if (!stepReached(step, live)) break;
+      if (step.kind === MANUAL_KIND) {
+        const pressed = manual.get(step.id);
+        if (pressed === undefined) break;
+        l.doneAt.set(step.id, value("s", pressed));
+        continue;
+      }
+      if (!stepReached(step, live)) {
+        /* An Action group step carries on: the steps after it are still judged. */
+        if (step.kind === ACTION_GROUP_KIND) continue;
+        break;
+      }
       l.doneAt.set(step.id, missionTime);
     }
   }
@@ -126,6 +155,7 @@ export function usePlanLive(plan: FlightPlan | undefined): {
     live.firedAt = read.firedAt;
     return {
       live,
+      markDone,
       progress: {
         doneAt: read.doneAt,
         vacuumDvAtLaunch: read.vacuumDvAtLaunch,
@@ -135,6 +165,7 @@ export function usePlanLive(plan: FlightPlan | undefined): {
 
   return {
     live,
+    markDone,
     progress: { doneAt: l.doneAt, vacuumDvAtLaunch: l.vacuumDvAtLaunch },
   };
 }
@@ -234,6 +265,7 @@ function seriesProgress(
     const alt = n(at(flight, t)?.altitudeAsl);
     const sample: PlanLive = {
       missionTime: since,
+      launchUt: lift,
       altitude: alt === undefined ? undefined : value("m", alt),
       apoapsis: apsis(1),
       periapsis: apsis(-1),
@@ -248,7 +280,23 @@ function seriesProgress(
     };
     while (next < plan.steps.length) {
       const step = plan.steps[next];
-      if (!step || !stepReached(step, sample)) break;
+      if (!step) break;
+      if (step.kind === MANUAL_KIND) {
+        /* A predicted run passes a manual step at its target time, or the moment it starts when it has none. */
+        const started = Number(doneAt.get(plan.steps[next - 1]?.id ?? "") ?? 0);
+        const due = manualDueAt(step, started, lift);
+        if (due !== undefined && t - lift < due) break;
+        doneAt.set(step.id, value("s", due ?? started));
+        next += 1;
+        continue;
+      }
+      if (!stepReached(step, sample)) {
+        if (step.kind === ACTION_GROUP_KIND) {
+          next += 1;
+          continue;
+        }
+        break;
+      }
       doneAt.set(step.id, since);
       next += 1;
     }

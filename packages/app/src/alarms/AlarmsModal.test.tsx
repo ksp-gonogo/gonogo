@@ -773,7 +773,9 @@ describe("AlarmsModal threshold trigger key picker", () => {
     );
     if (altitudeOption) await user.click(altitudeOption);
 
-    expect(screen.getByLabelText(/^value \(m\)$/i)).toBeTruthy();
+    /* The unit is the unit input's own symbol beside the field, not part of the label. */
+    expect(screen.getByLabelText(/^value$/i)).toBeTruthy();
+    expect(screen.getByText("m")).toBeTruthy();
   });
 
   /**
@@ -1396,6 +1398,18 @@ describe("AlarmsModal vantage choice", () => {
     expect(
       screen.getByText("Any telemetry value that returns a number."),
     ).toBeInTheDocument();
+    /* The words under Fires on follow the choice: SCET is not described as received. */
+    await user.click(screen.getByRole("radio", { name: "SCET" }));
+    expect(
+      screen.getByText(
+        "At the craft, the moment its own state meets the condition.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Received locally, or as the active vessel receives telemetry.",
+      ),
+    ).toBeNull();
   });
 
   it("moves the vantage selection with arrow keys and keeps one tab stop", async () => {
