@@ -436,7 +436,7 @@ describe("impactPointOnPath: a path whose first state falls after the view insta
     };
   }
 
-  it("starts after the view instant, as the captured Principia reply does", () => {
+  it("starts after the view instant, as a captured n-body provider reply does", () => {
     expect(captured.states[0][0]).toBeGreaterThan(captured.viewUt);
     expect(captured.states[0][0] - captured.viewUt).toBeCloseTo(1.2578, 3);
   });

@@ -22,6 +22,7 @@ export const GENERATED_UNIT_KINDS = {
   "1": { kind: "dimensionless", ratio: 1 },
   "Eg": { kind: "mass", ratio: 1000000000000000, ladder: "mass" },
   "Gm": { kind: "length", ratio: 1000000000, ladder: "length" },
+  "Hz": { kind: "frequency", ratio: 1, ladder: "frequency" },
   "J": { kind: "energy", ratio: 1 },
   "J/s": { kind: "power", ratio: 1, ladder: "power" },
   "K": { kind: "temperature", ratio: 1 },

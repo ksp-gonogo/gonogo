@@ -192,6 +192,8 @@ export type KnownQuantityKind =
   // Data at rest (a file, a drive), bit-based like `dataRate` but not interchangeable with it.
   | "data"
   | "dataRate"
+  // A carrier frequency or a symbol rate; never an angular rate or a data rate.
+  | "frequency"
   | "doseRate"
   | "irradiance"
   | "level"
@@ -311,6 +313,13 @@ export const LADDERS = {
     { from: 1e3, symbol: "kbit/s", per: 1e3 },
     { from: 1e6, symbol: "Mbit/s", per: 1e6 },
     { from: 1e9, symbol: "Gbit/s", per: 1e9 },
+  ],
+  /** Frequency rungs, decimal and based in Hz: a carrier is read in GHz and a symbol rate in kHz or MHz. */
+  frequency: [
+    { from: 0, symbol: "Hz", per: 1 },
+    { from: 1e3, symbol: "kHz", per: 1e3 },
+    { from: 1e6, symbol: "MHz", per: 1e6 },
+    { from: 1e9, symbol: "GHz", per: 1e9 },
   ],
   // Based in watts although the wire declares kW; the MW rung covers reentry heat flux.
   power: [
@@ -473,6 +482,7 @@ const DECIMALS: Record<string, number> = {
   massFlow: 2,
   data: 1,
   dataRate: 1,
+  frequency: 1,
   power: 1,
   doseRate: 4,
   irradiance: 1,
@@ -637,6 +647,10 @@ const WORD_BY_SYMBOL: Record<string, string> = {
   "kbit/s": "kilobits per second",
   "Mbit/s": "megabits per second",
   "Gbit/s": "gigabits per second",
+  Hz: "hertz",
+  kHz: "kilohertz",
+  MHz: "megahertz",
+  GHz: "gigahertz",
   bit: "bits",
   B: "bytes",
   KB: "kilobytes",
@@ -943,7 +957,7 @@ export interface FormatQuantityOptions {
    * value renders in its true unit.
    */
   as?: string;
-  /** Override the kind's decimal places. */
+  /** Override the kind's decimal places. For a duration, `2` writes a third unit (`1d 1h 28min`) and `3` a fourth, down to seconds; `0` and `1` write the two it is written to by default. */
   decimals?: number;
   /**
    * The unit the last render settled on, read from the formatted quantity's
@@ -1172,7 +1186,9 @@ export function formatQuantity(
      */
     if (kind === "time") {
       return {
-        value: formatDuration(value * (ratioOf(unit) ?? 1)),
+        value: formatDuration(value * (ratioOf(unit) ?? 1), {
+          units: 2 + Math.max(0, Math.floor(opts.decimals ?? 0) - 1),
+        }),
         symbol: "",
         rung: "s",
       };

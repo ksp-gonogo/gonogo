@@ -348,7 +348,7 @@ namespace Sitrep.Contract
         public List<PropagatedPath> Paths { get; set; } = new();
 
         /// <summary>Id of the propagation provider that answered, so a path that
-        /// looks wrong can be attributed to it. Null when no provider is elected.
+        /// looks wrong can be attributed to it. Null when no provider answered.
         /// </summary>
         [SitrepUnit(Units.Id)]
         public string? ProviderId { get; set; }

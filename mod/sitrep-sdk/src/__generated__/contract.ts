@@ -8701,7 +8701,7 @@ export interface StatePathsReply
 	paths: PropagatedPath[];
 	/**
 	* Id of the propagation provider that answered, so a path that looks wrong can
-	* be attributed to it. Null when no provider is elected.
+	* be attributed to it. Null when no provider answered.
 	*/
 	providerId?: string | null;
 }

@@ -26,6 +26,18 @@ describe("formatDuration", () => {
     expect(formatDuration(8100)).toBe("2h 15min");
   });
 
+  it("writes as many units as it is asked to, down to seconds, leaving off zeros at the end", () => {
+    const t = 1 * 21600 + 1 * 3600 + 28 * 60 + 5;
+    expect(formatDuration(t)).toBe("1d 1h");
+    expect(formatDuration(t, { units: 3 })).toBe("1d 1h 28min");
+    expect(formatDuration(t, { units: 4 })).toBe("1d 1h 28min 5s");
+    expect(formatDuration(t, { units: 9 })).toBe("1d 1h 28min 5s");
+    expect(formatDuration(21600 + 1700, { units: 3 })).toBe("1d 0h 28min");
+    expect(formatDuration(21600 + 3600, { units: 4 })).toBe("1d 1h");
+    expect(formatDuration(45, { units: 4 })).toBe("45s");
+    expect(formatDuration(8100, { units: 1 })).toBe("2h 15min");
+  });
+
   it("formats KSP days (6h) + hours", () => {
     // 3d 4h in KSP time = 3*21600 + 4*3600
     expect(formatDuration(3 * 21600 + 4 * 3600)).toBe("3d 4h");

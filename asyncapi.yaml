@@ -28216,7 +28216,7 @@ components:
           x-sitrep-unit: id
           description: |-
             Id of the propagation provider that answered, so a path that looks wrong can
-            be attributed to it. Null when no provider is elected.
+            be attributed to it. Null when no provider answered.
     StatePathsRequest:
       type: object
       description: |-

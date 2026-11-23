@@ -5,6 +5,16 @@ import { describe, expect, it } from "vitest";
 import { Band, INTERVAL_DASH } from "./Band";
 import { NULL_DISPLAY } from "./NullValue";
 
+/** The text a sighted reader gets: everything but the visually hidden spans, which are positioned out of view. */
+function visibleText(root: HTMLElement): string {
+  for (const el of root.querySelectorAll("*"))
+    if (getComputedStyle(el).position === "absolute")
+      el.setAttribute("data-offscreen", "");
+  const clone = root.cloneNode(true) as HTMLElement;
+  for (const el of clone.querySelectorAll("[data-offscreen]")) el.remove();
+  return (clone.textContent ?? "").trim();
+}
+
 describe("Band", () => {
   // At a length's default single decimal both ends would print `6.7 Mm`.
   it("widens the digits until the two ends read differently", () => {
@@ -14,6 +24,24 @@ describe("Band", () => {
     expect(container.textContent).toContain("6.70");
     expect(container.textContent).toContain("6.71");
     expect(container.textContent).toContain("Mm");
+  });
+
+  // A duration is written to two units, so two ends in the same hour print alike until a third unit is written.
+  it("writes more units of a duration until the two ends read differently", () => {
+    const { container } = render(
+      <Band min={value("s", 26_884.6)} max={value("s", 28_697.9)} />,
+    );
+    expect(container.textContent).toContain("1d 1h 28min");
+    expect(container.textContent).toContain("1d 1h 58min");
+  });
+
+  it("leaves two durations that already differ at two units", () => {
+    const { container } = render(
+      <Band min={value("s", 26_884.6)} max={value("s", 50_000)} />,
+    );
+    expect(container.textContent).toContain("1d 1h");
+    expect(container.textContent).toContain("2d");
+    expect(container.textContent).not.toContain("min");
   });
 
   // `47` to `48` also separates, but states an interval far wider than the model claims.
@@ -36,7 +64,8 @@ describe("Band", () => {
     // Both on the larger end's rung, with digits widened so the ends still differ.
     expect(container.textContent).toContain("0.999");
     expect(container.textContent).toContain("1.000");
-    expect(screen.queryAllByText("kilometres")).toHaveLength(2);
+    expect(screen.getByText("0.999 kilometres")).toBeInTheDocument();
+    expect(screen.getAllByText("kilometres")).toHaveLength(1);
   });
 
   it("leaves the kind's own precision alone when the ends already differ", () => {
@@ -154,6 +183,24 @@ describe("Band", () => {
     expect(hidden?.textContent).toBe("~");
   });
 
+  it("hides its dash from the accessibility tree and says 'to' in words, spacing the ends by its own gap and not by text", () => {
+    const { container } = render(
+      <Band min={value("m", 6_700_000)} max={value("m", 6_710_000)} />,
+    );
+
+    const dash = [...container.querySelectorAll('[aria-hidden="true"]')].find(
+      (e) => e.textContent === INTERVAL_DASH,
+    );
+    expect(dash).toBeDefined();
+    const heard = container.cloneNode(true) as HTMLElement;
+    for (const hidden of heard.querySelectorAll('[aria-hidden="true"]'))
+      hidden.remove();
+    expect(heard.textContent).not.toContain(INTERVAL_DASH);
+    expect(heard.textContent).toContain(" to ");
+    /* The dash carries no space of its own: the gap between the two ends is the element's own. */
+    expect(dash?.textContent).not.toMatch(/\s/);
+  });
+
   // One end alone would read as a scalar.
   it("shows a half-read band as absent rather than as a number", () => {
     const { container } = render(<Band min={value("m", 100)} max={null} />);
@@ -178,6 +225,30 @@ describe("Band", () => {
     expect(container.textContent).not.toContain("precesses");
     expect(container.textContent).toContain("44");
     expect(container.textContent).toContain("46");
+  });
+});
+
+describe("Band unit drawn once", () => {
+  it("draws the unit after the high end only, as 1466–1618 m/s", () => {
+    const { container } = render(
+      <Band min={value("m/s", 1466)} max={value("m/s", 1618)} decimals={0} />,
+    );
+    expect(visibleText(container)).toMatch(/^1466\s*–\s*1618\s*m\/s$/);
+  });
+
+  it("draws a degree range with the mark after the high end only", () => {
+    const { container } = render(
+      <Band min={value("°", 44)} max={value("°", 46)} wrapsAt={360} />,
+    );
+    expect(visibleText(container)).toMatch(/^44\.00\s*–\s*46\.00°$/);
+  });
+
+  it("still speaks both ends with their unit", () => {
+    render(
+      <Band min={value("m/s", 1466)} max={value("m/s", 1618)} decimals={0} />,
+    );
+    expect(screen.getByText(/^1466 metres per second$/)).toBeInTheDocument();
+    expect(screen.getByText(/^to$/)).toBeInTheDocument();
   });
 });
 

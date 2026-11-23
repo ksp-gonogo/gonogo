@@ -8,6 +8,7 @@ import {
   useReadsAsOneFigure,
   useSharedFormat,
 } from "./UnitSharedFormat";
+import { speakQuantity } from "./units";
 import { VisuallyHidden } from "./VisuallyHidden";
 
 /**
@@ -53,6 +54,8 @@ export interface BandProps<UnitSymbol extends string = string>
  *   would read as a single value
  * - The precision follows the width: digits widen until the ends read
  *   differently, so 6 700 km to 6 710 km never prints as `6.7 Mm` twice
+ * - The unit is drawn once, after the high end (`1466–1618 m/s`); a screen
+ *   reader still hears both ends with it
  * - Both ends are one {@link UnitSharedFormat} group, which settles the unit
  *   and digit count across the pair, so an interval is never written in two
  *   units (`999 m` to `1.0 km`)
@@ -109,7 +112,7 @@ function BandEnds<UnitSymbol extends string = string>({
   className?: string;
 }) {
   // Reported bare: pins here would take each end out of the group.
-  useSharedFormat(min);
+  const settled = useSharedFormat(min);
   useSharedFormat(max);
   const oneFigure = useReadsAsOneFigure(min);
 
@@ -129,7 +132,10 @@ function BandEnds<UnitSymbol extends string = string>({
 
   return (
     <Band__Body className={className}>
-      <Unit value={min} />
+      <span aria-hidden="true">
+        <Unit value={min} hideUnitInGroup />
+      </span>
+      <VisuallyHidden>{speakQuantity(min, settled)}</VisuallyHidden>
       <Band__Dash aria-hidden="true">{INTERVAL_DASH}</Band__Dash>
       <VisuallyHidden> to </VisuallyHidden>
       <Unit value={max} />

@@ -172,6 +172,13 @@ namespace Sitrep.Contract
         public const string BitsPerSecond = "bit/s";
 
         /// <summary>
+        /// Hertz: a carrier frequency or a symbol rate, in cycles per second. Its own
+        /// quantity, kept apart from rad/s and from anything counted per second, so a
+        /// frequency is never read as an angular rate or a data rate.
+        /// </summary>
+        public const string Hertz = "Hz";
+
+        /// <summary>
         /// Absorbed dose rate, rad per second. Per second on the wire even
         /// though rad/h is what an operator reads: the wire carries the rate as
         /// sampled and the client multiplies by 3600 for display.

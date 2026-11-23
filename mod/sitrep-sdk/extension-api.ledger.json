@@ -41029,6 +41029,14 @@
       {
         "key": "sitrep-sdk ./testing ~Reckoning",
         "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
+      },
+      {
+        "key": "sitrep-sdk . UNIT_DEFINITIONS",
+        "note": "Gains the Hz key for frequency; counted as a break because the type of the table changes, but nothing reads the table exhaustively"
+      },
+      {
+        "key": "ui-kit . KnownQuantityKind",
+        "note": "Gains the frequency member for hertz; counted as a break because a union widens, but no reader branches on the union exhaustively"
       }
     ],
     "additions": [
@@ -50771,6 +50779,86 @@
       {
         "key": "sitrep-sdk ./registry ~RegisteredCommsModel",
         "note": "The same type reached through the registry subpath: a registered comms model as the prediction worker reads it, with its module url filled in"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#possible?",
+        "note": "An event only one of the two end flights reaches"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#tone?",
+        "note": "The tone of a condition mark, set by its consequence"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark#possible?",
+        "note": "A mark only one of the two end flights reaches"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#tone?",
+        "note": "The tone of the arrival mark, a failure unless it says caution"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#valueElsewhere?",
+        "note": "The multiplier where a place factor does not hold, in place of 0"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#valueWhere?",
+        "note": "The multiplier where a place factor holds, in place of 1"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#bounds?",
+        "note": "A model flown at the two ends of a figure it cannot read"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionConsequenceMark#tone?",
+        "note": "The tone of a mark on the way, a caution unless it says otherwise"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionModelBounds",
+        "note": "The two ends of a figure a model cannot read"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionModelBounds#least",
+        "note": "The model with the figure at its least"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionModelBounds#most",
+        "note": "The model with the figure at its most"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#possible?",
+        "note": "A mark only one of the two end flights reaches"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#tone?",
+        "note": "The tone of the arrival mark, a failure unless it says caution"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequenceMark#tone?",
+        "note": "The tone of a mark on the way, a caution unless it says otherwise"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#valueElsewhere?",
+        "note": "The multiplier where a place factor does not hold, in place of 0"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#valueWhere?",
+        "note": "The multiplier where a place factor holds, in place of 1"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#bounds?",
+        "note": "A model flown at the two ends of a figure it cannot read"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelBounds",
+        "note": "The two ends of a figure a model cannot read"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelBounds#least",
+        "note": "The model with the figure at its least"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelBounds#most",
+        "note": "The model with the figure at its most"
       }
     ],
     "recorded": [

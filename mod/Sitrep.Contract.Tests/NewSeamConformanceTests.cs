@@ -94,6 +94,27 @@ namespace Sitrep.Contract.Tests
                 ManeuverPlanAuthorConformance.AssertManeuverPlanAuthorContract(new Author(true), 5000.0));
         }
 
+        private sealed class Retarget : IRetargetKnowledge
+        {
+            private readonly bool _flips;
+            private int _calls;
+
+            public Retarget(bool flips) => _flips = flips;
+
+            public bool MarginIfAimedAtKnown(string dishId, string peerId, double ut, Vector3d dish, Vector3d peer, IContactPositions positions) =>
+                _flips ? ++_calls % 2 == 0 : ut < 1000.0 || ut > 2000.0;
+
+            public bool PeerReceiveKnown(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions) => true;
+        }
+
+        [Fact]
+        public void RetargetKnowledgePassesForAPureAnswerAndFailsForOneThatChangesWithCallOrder()
+        {
+            RetargetKnowledgeConformance.AssertRetargetKnowledgeContract(new Retarget(false), "dish", "peer", "node", new Positions(), 0.0, 3600.0);
+            Assert.ThrowsAny<Exception>(() =>
+                RetargetKnowledgeConformance.AssertRetargetKnowledgeContract(new Retarget(true), "dish", "peer", "node", new Positions(), 0.0, 3600.0));
+        }
+
         private sealed class Orientation : IBodyOrientationProvider
         {
             private readonly double _length;

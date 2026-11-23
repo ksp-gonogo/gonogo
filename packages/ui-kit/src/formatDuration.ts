@@ -66,6 +66,14 @@ export interface FormatDurationOptions {
    * value, `T−` for a positive-or-zero (future) value. Off by default.
    */
   sign?: boolean;
+  /**
+   * The most units to write, the largest and then each smaller one down to
+   * seconds: `3` writes `1d 1h 28min`, `4` writes `1d 1h 28min 5s`. A unit
+   * that is zero at the end is left off. Default 2. Useful where two durations
+   * that are written alike by two units, such as the two ends of a range,
+   * need telling apart. Used by {@link Band} through the quantity writer.
+   */
+  units?: number;
 }
 
 /**
@@ -134,14 +142,20 @@ function format(
     return `${signPrefix}${majorValue}${major.symbol}`;
   }
 
-  const minor = tiers[majorIndex + 1];
-  const remainder = totalSeconds - majorValue * major.size;
-  const minorValue = Math.floor(remainder / minor.size);
-
-  if (minorValue === 0) {
-    return `${signPrefix}${majorValue}${major.symbol}`;
+  /* The largest unit and as many smaller ones as were asked for, each truncated, with the zeros at the end left off. */
+  const wanted = Math.min(
+    Math.max(Math.floor(opts.units ?? 2), 2),
+    tiers.length - majorIndex,
+  );
+  const parts: { value: number; symbol: string }[] = [];
+  let rest = totalSeconds;
+  for (let i = majorIndex; i < majorIndex + wanted; i++) {
+    const value = Math.floor(rest / tiers[i].size);
+    rest -= value * tiers[i].size;
+    parts.push({ value, symbol: tiers[i].symbol });
   }
-  return `${signPrefix}${majorValue}${major.symbol} ${minorValue}${minor.symbol}`;
+  while (parts.length > 1 && parts[parts.length - 1].value === 0) parts.pop();
+  return `${signPrefix}${parts.map((p) => `${p.value}${p.symbol}`).join(" ")}`;
 }
 
 const TIER_WORDS: Readonly<Record<string, string>> = {

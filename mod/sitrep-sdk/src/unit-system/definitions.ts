@@ -334,6 +334,17 @@ export const UNIT_DEFINITIONS = {
     kind: "dataRate",
     ladder: "dataRate",
   },
+  /**
+   * Hertz, a frequency or a symbol rate. Its base is `cycle`, not the `rad` of
+   * plane angle and not a bare count: `s⁻¹` alone would decompose against
+   * `rad/s` and `count/s`, which are unrelated quantities.
+   */
+  Hz: {
+    dim: { cycle: 1, s: -1 },
+    ratio: 1,
+    kind: "frequency",
+    ladder: "frequency",
+  },
   /** Mits, KSP's own unit of science data volume. */
   Mit: { dim: { Mit: 1 }, ratio: 1, kind: "scienceData" },
   /** Decibels, a logarithmic level that is never prefix-scaled. */

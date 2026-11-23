@@ -88,6 +88,7 @@ export const HAND_TYPED_SYMBOLS: readonly string[] = [
   "dB",
   "rad/s",
   "bit/s",
+  "Hz",
   "J/s",
   "N·m",
   "m²",
