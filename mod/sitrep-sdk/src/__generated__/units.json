@@ -1385,6 +1385,8 @@
     },
     "ModeMark": {
       "label": "text",
+      "priority": "count",
+      "tone": "enum",
       "ut": "ut"
     },
     "ModePauseArgs": {
@@ -4133,6 +4135,9 @@
     "ModeDeclaration": {
       "activation": null,
       "timeline": null
+    },
+    "ModeMark": {
+      "tone": null
     },
     "OrbitEncounter": {
       "transitionType": "TransitionType"

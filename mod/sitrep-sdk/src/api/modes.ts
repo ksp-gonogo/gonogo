@@ -95,9 +95,16 @@ export interface ModeTimeline {
   /**
    * Moments the operator can jump to, such as each plan step reached. When
    * the labels cannot all be printed, a mark with a higher `priority` is
-   * placed first; one with none counts as 0.
+   * placed first; one with none counts as 0. A mark with a `tone` is drawn in
+   * that state's colour: `"caution"` for a condition the plan runs into and
+   * `"no-go"` for a failure, which a Timeline never merges with another mark.
    */
-  marks?: readonly { ut: number; label: string; priority?: number }[];
+  marks?: readonly {
+    ut: number;
+    label: string;
+    priority?: number;
+    tone?: "caution" | "no-go";
+  }[];
   /** The first moment counts as T+0 when set, so times read as mission time; otherwise they read from `start`. */
   launchUt?: number;
   /** Present for a recording, which plays back; absent for a timeline only moved by hand. */
@@ -903,9 +910,16 @@ export interface ModeSourceOutput {
   /**
    * Moments the operator can jump to, such as each stage of a recorded flight.
    * When the labels cannot all be printed, a mark with a higher `priority` is
-   * placed first; one with none counts as 0.
+   * placed first; one with none counts as 0. A mark with a `tone` is drawn in
+   * that state's colour: `"caution"` for a condition and `"no-go"` for a
+   * failure, which a Timeline never merges with another mark.
    */
-  marks?: readonly { ut: number; label: string; priority?: number }[];
+  marks?: readonly {
+    ut: number;
+    label: string;
+    priority?: number;
+    tone?: "caution" | "no-go";
+  }[];
   /** Stretches of the timeline the Timeline shades, such as the time the craft is out of contact. */
   bands?: readonly ModeBand[];
   /** The moment that counts as T+0, so times read as mission time. */

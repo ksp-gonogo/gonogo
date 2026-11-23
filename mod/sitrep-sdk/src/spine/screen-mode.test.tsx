@@ -36,6 +36,12 @@ let seen: {
   mode?: string;
   entry?: number;
   at?: number;
+  marks?: readonly {
+    ut: number;
+    label: string;
+    priority?: number;
+    tone?: string;
+  }[];
   seek?: (ut: number) => void;
   exit?: (mode: string) => void;
 } = {};
@@ -48,6 +54,7 @@ function Probe() {
     mode: state?.mode,
     entry: state ? Number(state.entry) : undefined,
     at: timeline?.at,
+    marks: timeline?.marks,
     seek: timeline?.seek,
     exit,
   };
@@ -139,5 +146,73 @@ describe("a mode one screen is in by itself", () => {
     const first = seen.entry;
     act(() => enterScreenMode(PLANNING));
     expect(seen.entry).not.toBe(first);
+  });
+
+  it("hands the Timeline the same marks, ranks included, as a screen the mod puts in the mode", async () => {
+    const marks = [
+      { ut: 120, label: "Stage 1" },
+      {
+        ut: 130,
+        label: "The orbit stays outside the heights",
+        priority: 2,
+        tone: "no-go" as const,
+      },
+      { ut: 140, label: "Out of power", tone: "caution" as const },
+    ];
+    const host = mount();
+    act(() =>
+      host.emit("mode.state" as never, modState("live", 1) as never, {
+        validAt: 1,
+      }),
+    );
+    await waitFor(() => expect(seen.mode).toBe("live"));
+    act(() => enterScreenMode(PLANNING));
+    act(() =>
+      setScreenModeRange({
+        startUt: 100,
+        endUt: 500,
+        launchUt: null,
+        marks,
+        noTimeline: "",
+      }),
+    );
+    const own = seen.marks;
+    expect(own).toEqual(marks);
+
+    act(() => resetScreenModeForTests());
+    resetModeViewForTests();
+    seen = {};
+    const station = mount();
+    /* What the mod sends every other screen: the marks as the wire states them, a rank only on a mark that has one. */
+    act(() =>
+      station.emit(
+        "mode.state" as never,
+        {
+          ...modState("planning", 4),
+          timeline: {
+            startUt: 100,
+            endUt: 500,
+            atUt: 100,
+            playing: false,
+            rate: 1,
+            rates: [],
+            marks: [
+              { ut: 120, label: "Stage 1" },
+              {
+                ut: 130,
+                label: "The orbit stays outside the heights",
+                priority: 2,
+                tone: "no-go",
+              },
+              { ut: 140, label: "Out of power", tone: "caution" },
+            ],
+            launchUt: null,
+          },
+        } as never,
+        { validAt: 4 },
+      ),
+    );
+    await waitFor(() => expect(seen.mode).toBe("planning"));
+    expect(seen.marks).toEqual(own);
   });
 });

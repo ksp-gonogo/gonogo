@@ -1425,6 +1425,8 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "ModeMark": {
     label: "text",
+    priority: "count",
+    tone: "enum",
     ut: "ut",
   },
   "ModePauseArgs": {
@@ -4218,6 +4220,9 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
   "ModeDeclaration": {
     activation: null,
     timeline: null,
+  },
+  "ModeMark": {
+    tone: null,
   },
   "OrbitEncounter": {
     transitionType: "TransitionType",

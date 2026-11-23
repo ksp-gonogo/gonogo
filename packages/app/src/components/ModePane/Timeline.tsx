@@ -10,6 +10,7 @@ import {
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import {
+  type CSSProperties,
   type ReactElement,
   type ReactNode,
   useId,
@@ -19,13 +20,15 @@ import {
   useState,
 } from "react";
 import styled from "styled-components";
-import { fittingMarks, layoutMarks } from "./markLayout";
+import { type MarkTone, placeMarks, TAG_WIDTH_PX } from "./markLayout";
+
+type Placement = ReturnType<typeof placeMarks>;
 
 /** The Timeline's height, which the pane's rule turns along and the dashboard keeps clear of. */
-export const TIMELINE_HEIGHT_PX = 64;
+export const TIMELINE_HEIGHT_PX = 79;
 
 /** The Timeline's height on a phone, where the slider and its marks take a row of their own above the times and controls. */
-export const TIMELINE_COMPACT_PX = 112;
+export const TIMELINE_COMPACT_PX = 113;
 
 /** Seconds between two places the slider can stop. */
 const SLIDER_STEP = 0.1;
@@ -150,13 +153,28 @@ export function Timeline({
   );
 }
 
-const MARK_GAP_PX = 4;
-/** The most characters a label prints before it is cut short with an ellipsis. */
-const MARK_MAX_CH = 24;
+/** The height of a row of labels above or below the bar. */
+const ROW_PX = 18;
 /** How far an event may fall from a mark of the same name and still be that mark's event, in seconds. */
 const SAME_EVENT_SECONDS = 5;
-/** The height the leaders have between the track and the labels. */
-const LEADER_PX = 9;
+
+/** The state a mark is in, which a mark from a mode carries and a stage the craft fired does not. */
+function toneOf(event: object | undefined): MarkTone | undefined {
+  return event &&
+    "tone" in event &&
+    (event.tone === "caution" || event.tone === "no-go")
+    ? event.tone
+    : undefined;
+}
+
+/** How readily a mark is labelled when the track cannot label them all. */
+function priorityOf(event: object | undefined): number {
+  return event && "priority" in event && typeof event.priority === "number"
+    ? event.priority
+    : 0;
+}
+/** The height of a mark's bar, which stands this far across the slider: taller than the thumb, so its ends show above and below it. */
+const TICK_PX = 20;
 /** The width of the slider's thumb, whose centre is the moment the slider shows: it travels the track less half of this at each end. */
 const THUMB_PX = 16;
 
@@ -165,9 +183,12 @@ const THUMB_PX = 16;
  * stage the craft fired in the Timeline's stretch, the same events Ground
  * Track ticks. Each is a short bar across the track that says what happened
  * on hover or focus and moves the Timeline to its moment when pressed. Each
- * is also labelled under the track where its label has room: one that would
- * run into a label already placed is left out, and its bar stays. A mark that
- * happens once is placed before marks whose name repeats.
+ * is also labelled in a row above or below the track: failures first, then
+ * conditions, then plan steps, each in the first row with room for its whole
+ * label. A mark with room in neither row is counted in a tag beside the marks
+ * near it, coloured by the worst of them, whose tip lists them; a mark alone
+ * in a tag is labelled cut short to the room it has. The thumb draws over the
+ * bar it is on, which shows as a shadow of itself.
  */
 function Events({
   timeline,
@@ -212,72 +233,36 @@ function Events({
   const same = [...seen].sort().join("\n");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `same` names every event in `found`
   const events = useMemo(() => found, [same]);
-  const row = useRef<HTMLDivElement>(null);
-  const [placed, setPlaced] = useState<
-    | {
-        fits: boolean;
-        labels: readonly {
-          left: number;
-          centre: number;
-          at: number;
-          shown: boolean;
-        }[];
-      }
-    | undefined
-  >(undefined);
+  const above = useRef<HTMLDivElement>(null);
+  const below = useRef<HTMLDivElement>(null);
+  /* Before the labels are measured, a mark that matters is drawn above the track and the rest below. */
+  const firstRowAbove = (i: number) =>
+    toneOf(events[i]) !== undefined || priorityOf(events[i]) > 0;
+  const [placed, setPlaced] = useState<Placement | undefined>(undefined);
+  const [trackPx, setTrackPx] = useState(0);
   useLayoutEffect(() => {
-    const el = row.current;
-    if (!el) return;
-    const labelCounts = new Map<string, number>();
-    for (const e of events)
-      labelCounts.set(e.label, (labelCounts.get(e.label) ?? 0) + 1);
+    const top = above.current;
+    const bottom = below.current;
+    if (!top || !bottom) return;
     const measure = () => {
-      const total = el.clientWidth;
-      const widths = Array.from(
-        el.querySelectorAll<HTMLElement>("[data-mark]"),
-      ).map((l) => l.offsetWidth);
-      const moments = events.map(
-        (e) => THUMB_PX / 2 + ((e.ut - start) / span) * (total - THUMB_PX),
-      );
-      const needed =
-        widths.reduce((sum, w) => sum + w, 0) +
-        MARK_GAP_PX * Math.max(widths.length - 1, 0);
-      const fits = needed <= total;
-      /* While every label fits, each is moved aside just far enough to clear its neighbours. Once they cannot all fit, each stays on its own moment and one that would run into the label before it is left out. */
-      const spots = fits
-        ? layoutMarks(moments, widths, total, MARK_GAP_PX).map((left) => ({
-            left,
-            shown: true,
-          }))
-        : fittingMarks(
-            moments,
-            widths,
-            total,
-            MARK_GAP_PX,
-            events.map(
-              (e) =>
-                ("priority" in e && typeof e.priority === "number"
-                  ? e.priority
-                  : 0) + (labelCounts.get(e.label) === 1 ? 1 : 0),
-            ),
-          );
-      const labels = spots.map(({ left, shown }, i) => ({
-        left,
-        centre: left + (widths[i] ?? 0) / 2,
-        at: moments[i] ?? 0,
-        shown,
-      }));
+      const total = top.clientWidth;
+      const specs = events.map((e, i) => {
+        const el =
+          top.querySelector<HTMLElement>(`[data-mark="${i}"]`) ??
+          bottom.querySelector<HTMLElement>(`[data-mark="${i}"]`);
+        const tone = toneOf(events[i]);
+        return {
+          x: THUMB_PX / 2 + ((e.ut - start) / span) * (total - THUMB_PX),
+          /* The label's whole width, whether or not it is cut short at the moment. */
+          w: el ? el.scrollWidth + el.offsetWidth - el.clientWidth : 0,
+          priority: priorityOf(events[i]),
+          ...(tone ? { tone } : {}),
+        };
+      });
+      const next = placeMarks(specs, total);
+      setTrackPx(total);
       setPlaced((prev) =>
-        prev?.fits === fits &&
-        prev.labels.length === labels.length &&
-        prev.labels.every(
-          (v, i) =>
-            v.left === labels[i]?.left &&
-            v.at === labels[i]?.at &&
-            v.shown === labels[i]?.shown,
-        )
-          ? prev
-          : { fits, labels },
+        prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next,
       );
     };
     measure();
@@ -285,12 +270,68 @@ function Events({
       typeof ResizeObserver === "undefined"
         ? undefined
         : new ResizeObserver(measure);
-    observer?.observe(el);
+    observer?.observe(top);
     return () => observer?.disconnect();
   }, [events, start, span]);
-  const fits = placed?.fits ?? true;
+  /* The bar a thumb is over, which the thumb leaves to show only as a shadow of itself. */
+  const covered = (ut: number) =>
+    trackPx > 0 &&
+    Math.abs(((ut - at) / span) * (trackPx - THUMB_PX)) <= THUMB_PX / 2 + 1;
+  const markRow = (aboveTrack: boolean) => (
+    <Timeline__Marks ref={aboveTrack ? above : below}>
+      {events.map((event, i) => {
+        const spot = placed?.labels[i];
+        const row = spot ? spot.above : firstRowAbove(i);
+        if (row !== aboveTrack) return null;
+        // Pressing a label presses its event's bar on the track, which is the control.
+        return (
+          <Timeline__Mark
+            key={`${event.label}-${event.ut}`}
+            data-mark={i}
+            data-tone={toneOf(events[i])}
+            data-cut={spot?.width !== undefined ? true : undefined}
+            htmlFor={`${id}-${i}`}
+            style={{
+              left: spot?.left ?? 0,
+              ...(spot?.width !== undefined ? { width: spot.width } : {}),
+              ...(spot ? {} : { visibility: "hidden" }),
+            }}
+          >
+            {event.label}
+          </Timeline__Mark>
+        );
+      })}
+      {(placed?.tags ?? [])
+        .filter((tag) => tag.above === aboveTrack)
+        .map((tag) => {
+          const worst = tag.members.some((m) => toneOf(events[m]) === "no-go")
+            ? "no-go"
+            : tag.members.some((m) => toneOf(events[m]) === "caution")
+              ? "caution"
+              : undefined;
+          const names = tag.members.map((m) => events[m]?.label).join("\n");
+          return (
+            <Tooltip key={tag.members.join("-")} text={names} announce={false}>
+              <Timeline__Tag
+                type="button"
+                data-tone={worst}
+                data-tag={tag.members.length}
+                aria-label={`${tag.members.length} events: ${names.replaceAll("\n", ", ")}`}
+                style={{ left: tag.left, width: TAG_WIDTH_PX }}
+                onClick={() =>
+                  timeline.seek(events[tag.members[0] as number]?.ut ?? at)
+                }
+              >
+                {tag.members.length}
+              </Timeline__Tag>
+            </Tooltip>
+          );
+        })}
+    </Timeline__Marks>
+  );
   return (
     <>
+      {markRow(true)}
       <Timeline__Slider>
         {(bands ?? []).map((band) => {
           const from = Math.max(band.startUt, start);
@@ -337,67 +378,24 @@ function Events({
               id={`${id}-${i}`}
               aria-label={event.label}
               data-timeline-event={event.label}
-              style={{
-                left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(event.ut - start) / span})`,
-              }}
+              data-tone={toneOf(events[i])}
+              data-covered={covered(event.ut) ? true : undefined}
+              style={
+                {
+                  left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(event.ut - start) / span})`,
+                  /* How far the thumb's centre is from this bar's, which the bar's mask follows. */
+                  "--dx": `${((at - event.ut) / span) * (trackPx - THUMB_PX)}px`,
+                } as CSSProperties
+              }
               onClick={() => timeline.seek(event.ut)}
             />
           </Tooltip>
         ))}
       </Timeline__Slider>
-      {events.length > 0 || notice ? (
-        <Timeline__Under>
-          {events.length > 0 ? (
-            <Timeline__Marks ref={row} data-fits={fits}>
-              {/* A leader from each event's own moment on the track to its label, so a label moved aside still reads as that moment's. */}
-              {placed ? (
-                <Timeline__Leaders aria-hidden>
-                  {placed.labels.map((p, i) =>
-                    p.shown ? (
-                      <line
-                        key={`${events[i]?.label}-${events[i]?.ut}`}
-                        x1={p.at}
-                        y1={0}
-                        x2={p.centre}
-                        y2={LEADER_PX}
-                      />
-                    ) : null,
-                  )}
-                </Timeline__Leaders>
-              ) : null}
-              {events.map((event, i) => (
-                // Pressing a label presses its event's bar on the track, which is the control.
-                <Timeline__Mark
-                  key={`${event.label}-${event.ut}`}
-                  data-mark
-                  title={event.label}
-                  data-left-out={
-                    placed?.labels[i]?.shown === false || undefined
-                  }
-                  htmlFor={`${id}-${i}`}
-                  style={
-                    placed?.labels[i] === undefined
-                      ? {
-                          left: `${((event.ut - start) / span) * 100}%`,
-                          transform: "translateX(-50%)",
-                        }
-                      : {
-                          left: placed.labels[i].left,
-                          // Left out of sight and kept in the row, so its width is still there to measure when the track grows.
-                          ...(placed.labels[i].shown
-                            ? {}
-                            : { visibility: "hidden" }),
-                        }
-                  }
-                >
-                  {event.label}
-                </Timeline__Mark>
-              ))}
-            </Timeline__Marks>
-          ) : null}
-          {notice ? <Timeline__Notice>{notice}</Timeline__Notice> : null}
-        </Timeline__Under>
-      ) : null}
+      <Timeline__Under>
+        {markRow(false)}
+        {notice ? <Timeline__Notice>{notice}</Timeline__Notice> : null}
+      </Timeline__Under>
     </>
   );
 }
@@ -477,24 +475,64 @@ const Timeline__Band = styled.span`
 
 /* The bar is drawn inside a target wide enough to press, and stands across the slider's track. */
 const Timeline__Event = styled.button`
+  --tick: var(--color-text-primary);
+  --shade: rgb(6 8 10 / 0.5);
   position: absolute;
   top: 50%;
   width: 12px;
-  height: 20px;
+  height: ${TICK_PX}px;
   transform: translate(-50%, -50%);
   padding: 0;
   border: 0;
   border-radius: var(--radius-regular);
   background: none;
   cursor: pointer;
+  &[data-tone="caution"] {
+    --tick: var(--color-caution-mark);
+    --shade: color-mix(in srgb, var(--color-caution-mark) 55%, black);
+  }
+  &[data-tone="no-go"] {
+    --tick: var(--color-nogo-mark);
+    --shade: color-mix(in srgb, var(--color-nogo-mark) 55%, black);
+  }
+  /* The bar is taller than the thumb, so its ends show above and below it. */
   &::before {
     content: "";
     position: absolute;
     left: 5px;
-    top: 2px;
+    top: 0;
     width: 2px;
-    height: 16px;
-    background: var(--color-text-primary);
+    height: ${TICK_PX}px;
+    background: var(--tick);
+  }
+  /* The thumb is over this bar: the bar is hidden inside the thumb's circle and a dark impression of it, tinted by its tone, shows there instead. Outside the circle the bar is as it was. The thumb takes the press. */
+  &::after {
+    content: "";
+    display: none;
+    position: absolute;
+    left: 5px;
+    top: 0;
+    width: 2px;
+    height: ${TICK_PX}px;
+    background: var(--shade);
+  }
+  &[data-covered="true"] {
+    pointer-events: none;
+  }
+  &[data-covered="true"]::before {
+    mask-image: radial-gradient(
+      circle at calc(1px + var(--dx)) ${TICK_PX / 2}px,
+      transparent ${THUMB_PX / 2 - 0.5}px,
+      #000 ${THUMB_PX / 2}px
+    );
+  }
+  &[data-covered="true"]::after {
+    display: block;
+    mask-image: radial-gradient(
+      circle at calc(1px + var(--dx)) ${TICK_PX / 2}px,
+      #000 ${THUMB_PX / 2 - 0.5}px,
+      transparent ${THUMB_PX / 2}px
+    );
   }
   &:focus-visible {
     outline: 2px solid var(--color-focus);
@@ -504,13 +542,7 @@ const Timeline__Event = styled.button`
 
 const Timeline__Marks = styled.div`
   position: relative;
-  height: calc(${LEADER_PX}px + 1.6em);
-`;
-
-/** The row under the track: the marks, with a notice laid over its right end. */
-const Timeline__Under = styled.div`
-  position: relative;
-  min-height: calc(${LEADER_PX}px + 1.6em);
+  height: ${ROW_PX}px;
 `;
 
 const Timeline__Notice = styled.div`
@@ -520,37 +552,67 @@ const Timeline__Notice = styled.div`
   pointer-events: none;
 `;
 
-const Timeline__Leaders = styled.svg`
-  position: absolute;
-  inset: 0 0 auto 0;
-  width: 100%;
-  height: ${LEADER_PX}px;
-  overflow: visible;
-  pointer-events: none;
-  & line {
-    stroke: var(--color-text-muted);
-    stroke-width: 1;
-  }
-`;
-
 const Timeline__Mark = styled.label`
   position: absolute;
-  top: ${LEADER_PX}px;
+  top: 0;
+  line-height: ${ROW_PX - 4}px;
   white-space: nowrap;
-  /* A long label, such as a step's failure reason, is cut short so it does not push every other label out of the row; its bar and the label's title carry the whole text. */
-  max-width: ${MARK_MAX_CH}ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-regular);
   background: var(--color-surface-raised);
   color: var(--color-text-muted);
   font-size: var(--font-size-2xs);
   cursor: pointer;
-  padding: var(--inset-chip);
+  padding: 0 var(--gap-related-compact);
+  box-sizing: border-box;
+  &[data-cut="true"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  &[data-tone="caution"] {
+    color: var(--color-caution-text);
+    border-color: var(--color-caution-mark);
+  }
+  &[data-tone="no-go"] {
+    color: var(--color-nogo-text);
+    border-color: var(--color-nogo-mark);
+  }
+`;
+
+const Timeline__Tag = styled.button`
+  position: absolute;
+  top: 0;
+  height: ${ROW_PX}px;
+  padding: 0;
+  text-align: center;
+  line-height: ${ROW_PX - 2}px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-regular);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-2xs);
+  cursor: pointer;
+  &[data-tone="caution"] {
+    color: var(--color-caution-text);
+    border-color: var(--color-caution-mark);
+  }
+  &[data-tone="no-go"] {
+    color: var(--color-nogo-text);
+    border-color: var(--color-nogo-mark);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
 `;
 
 const Timeline__Rate = styled(Select)`
   flex: none;
   width: auto;
+`;
+
+/** The row under the track: the marks of the rest, with a notice laid over its right end. */
+const Timeline__Under = styled.div`
+  position: relative;
+  min-height: ${ROW_PX}px;
 `;

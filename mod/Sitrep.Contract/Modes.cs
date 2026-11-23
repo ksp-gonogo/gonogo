@@ -134,6 +134,24 @@ public class ModeMark
     /// <summary>What happens at the moment, such as "Node 1".</summary>
     [SitrepUnit(Units.Text)]
     public string Label { get; set; } = "";
+
+    /// <summary>
+    /// How readily the Timeline prints this mark's label when the labels of the
+    /// timeline cannot all be printed: a mark with a higher value is labelled
+    /// first. Null counts as 0.
+    /// </summary>
+    [SitrepUnit(Units.Count)]
+    public int? Priority { get; set; }
+
+    /// <summary>
+    /// The state this mark is about when it is not an ordinary moment:
+    /// <c>caution</c> for a condition the plan runs into, such as running out
+    /// of power, or <c>no-go</c> for a failure, such as a step the plan cannot
+    /// carry out. Omitted for an ordinary mark. A Timeline colours the mark by
+    /// it and never merges a <c>no-go</c> mark with another.
+    /// </summary>
+    [SitrepUnit(Units.Enumeration)]
+    public string? Tone { get; set; }
 }
 
 /// <summary>One value a mode's sections set for the mode's source to read, such as the steps of a plan.</summary>

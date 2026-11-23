@@ -182,6 +182,51 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void ATimelineMarksRankIsPublishedWithTheMark_AndAMarkWithNoneHasNone()
+        {
+            var board = Board();
+            board.SetScene("FLIGHT");
+            board.Enter("preview");
+            var range = Range(100, 200);
+            range.Marks = new List<ModeMark>
+            {
+                new ModeMark { Ut = 150, Label = "Later" },
+                new ModeMark { Ut = 120, Label = "Reason", Priority = 2 },
+            };
+            Assert.Null(board.SetRange(range));
+
+            var marks = board.State().Timeline!.Marks;
+            Assert.Equal(new[] { "Reason", "Later" }, marks.Select(m => m.Label).ToArray());
+            Assert.Equal(2, marks[0].Priority);
+            Assert.Null(marks[1].Priority);
+            Assert.Equal(2, ModeWire.BuildModeMark(marks[0])["priority"]);
+        }
+
+        [Fact]
+        public void ATimelineMarksToneIsPublishedWithTheMark_AndAMarkWithNoneHasNone()
+        {
+            var board = Board();
+            board.SetScene("FLIGHT");
+            board.Enter("preview");
+            var range = Range(100, 200);
+            range.Marks = new List<ModeMark>
+            {
+                new ModeMark { Ut = 150, Label = "Later" },
+                new ModeMark { Ut = 120, Label = "Out of power", Tone = "caution" },
+                new ModeMark { Ut = 130, Label = "Reason", Priority = 2, Tone = "no-go" },
+            };
+            Assert.Null(board.SetRange(range));
+
+            var marks = board.State().Timeline!.Marks;
+            Assert.Equal(new[] { "Out of power", "Reason", "Later" }, marks.Select(m => m.Label).ToArray());
+            Assert.Equal("caution", marks[0].Tone);
+            Assert.Equal("no-go", marks[1].Tone);
+            Assert.Null(marks[2].Tone);
+            Assert.Equal("no-go", ModeWire.BuildModeMark(marks[1])["tone"]);
+            Assert.Null(ModeWire.BuildModeMark(marks[2])["tone"]);
+        }
+
+        [Fact]
         public void SeekIsHeldInsideTheRange()
         {
             var board = Board();

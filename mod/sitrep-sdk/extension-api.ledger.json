@@ -42432,6 +42432,10 @@
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
       },
       {
+        "key": "sitrep-sdk . PlanningResourceMark#tone?",
+        "note": "The state a mark of the predicted flight is drawn in on the Timeline, caution for a condition and no-go for a failure"
+      },
+      {
         "key": "sitrep-sdk . PlanningResourceMark#ut",
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
       },
@@ -45028,6 +45032,10 @@
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#tone?",
+        "note": "The state a mark of the predicted flight is drawn in on the Timeline, caution for a condition and no-go for a failure"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanningResourceMark#ut",
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
       },
@@ -46422,10 +46430,6 @@
       {
         "key": "sitrep-sdk ./spine resetScreenModeForTests",
         "note": "Test-only reset of the screen's own mode"
-      },
-      {
-        "key": "sitrep-sdk ./spine screenMarkPriority",
-        "note": "The rank the screen's own mode gave a Timeline mark, which the mark has no field for over the wire"
       },
       {
         "key": "sitrep-sdk ./spine seekScreenMode",

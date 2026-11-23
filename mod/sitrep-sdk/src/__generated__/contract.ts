@@ -7351,6 +7351,20 @@ export interface ModeMark
 	ut: Value<"ut">;
 	/** What happens at the moment, such as "Node 1". */
 	label: string;
+	/**
+	* How readily the Timeline prints this mark's label when the labels of the
+	* timeline cannot all be printed: a mark with a higher value is labelled
+	* first. Null counts as 0.
+	*/
+	priority?: Value<"count"> | null;
+	/**
+	* The state this mark is about when it is not an ordinary moment: `caution`
+	* for a condition the plan runs into, such as running out of power, or `no-go`
+	* for a failure, such as a step the plan cannot carry out. Omitted for an
+	* ordinary mark. A Timeline colours the mark by it and never merges a `no-go`
+	* mark with another.
+	*/
+	tone?: string | null;
 }
 /**
 * One value a mode's sections set for the mode's source to read, such as the

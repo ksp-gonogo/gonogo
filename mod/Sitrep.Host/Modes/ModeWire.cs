@@ -105,6 +105,8 @@ namespace Sitrep.Host.Modes
             {
                 ["ut"] = mark.Ut,
                 ["label"] = mark.Label,
+                ["priority"] = mark.Priority,
+                ["tone"] = mark.Tone,
             };
 
     }

@@ -35,6 +35,8 @@ export interface PlanningResourceMark {
   projected?: boolean;
   /** When the Timeline cannot print every label, a mark with a higher `priority` is labelled first. Absent counts as 0. */
   priority?: number;
+  /** `"caution"` for a condition the plan runs into, `"no-go"` for a failure such as a step that could not be carried out; absent for an ordinary mark. The Timeline colours the mark by it. */
+  tone?: "caution" | "no-go";
 }
 
 /**

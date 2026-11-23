@@ -34,6 +34,78 @@ describe("Timeline", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("says only that event's label when one mark's bar is hovered, and colours a mark by its tone", async () => {
+    const timeline: ModeTimeline = {
+      start: 1_000,
+      end: 1_400,
+      at: 1_000,
+      seek: vi.fn(),
+      marks: [
+        { ut: 1_100, label: "Out of power", tone: "caution" },
+        {
+          ut: 1_200,
+          label: "The orbit stays outside the heights",
+          priority: 2,
+          tone: "no-go",
+        },
+        { ut: 1_300, label: "Step 3" },
+      ],
+    };
+    render(<Timeline timeline={timeline} />);
+    const bar = screen.getByRole("button", { name: "Out of power" });
+    expect(bar).toHaveAttribute("data-tone", "caution");
+    expect(
+      screen.getByRole("button", {
+        name: "The orbit stays outside the heights",
+      }),
+    ).toHaveAttribute("data-tone", "no-go");
+    expect(screen.getByRole("button", { name: "Step 3" })).not.toHaveAttribute(
+      "data-tone",
+    );
+    await userEvent.hover(bar);
+    await waitFor(
+      () =>
+        expect(document.querySelector("[data-tooltip-tip]")).toHaveTextContent(
+          /^Out of power$/,
+        ),
+      { timeout: 3_000 },
+    );
+  });
+
+  it("shows the bar under the thumb as a shadow that leaves the press to the thumb", () => {
+    // jsdom lays nothing out, so the track is given the width a screen would.
+    const width = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(800);
+    try {
+      const timeline: ModeTimeline = {
+        start: 1_000,
+        end: 1_400,
+        at: 1_100,
+        seek: vi.fn(),
+        marks: [
+          { ut: 1_100, label: "Under the thumb" },
+          { ut: 1_104, label: "Beside the thumb" },
+          { ut: 1_300, label: "Clear of the thumb" },
+        ],
+      };
+      render(<Timeline timeline={timeline} />);
+      const bar = (name: string) => screen.getByRole("button", { name });
+      expect(bar("Under the thumb")).toHaveAttribute("data-covered", "true");
+      expect(bar("Beside the thumb")).toHaveAttribute("data-covered", "true");
+      expect(bar("Clear of the thumb")).not.toHaveAttribute("data-covered");
+      // The mask follows the thumb: how far its centre is from each bar's, in px.
+      expect(bar("Under the thumb").style.getPropertyValue("--dx")).toBe("0px");
+      expect(
+        Number.parseFloat(
+          bar("Beside the thumb").style.getPropertyValue("--dx"),
+        ),
+      ).toBeCloseTo(-7.84, 2);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   it("shades each band along the track, named for a screen reader, and clips one that runs past the end", async () => {
     const timeline: ModeTimeline = {
       start: 1_000,

@@ -13,7 +13,6 @@ import {
 import {
   exitScreenMode,
   getScreenMode,
-  screenMarkPriority,
   seekScreenMode,
   useScreenMode,
 } from "./screen-mode";
@@ -342,16 +341,20 @@ export function useModeTimeline(): ModeTimeline | undefined {
   const marks = useMemo(
     () =>
       (timeline?.marks ?? []).map((m) => {
-        const priority = own
-          ? screenMarkPriority(Number(m.ut), m.label)
-          : undefined;
+        const tone: "caution" | "no-go" | undefined =
+          m.tone === "caution"
+            ? "caution"
+            : m.tone === "no-go"
+              ? "no-go"
+              : undefined;
         return {
           ut: Number(m.ut),
           label: m.label,
-          ...(priority !== undefined ? { priority } : {}),
+          ...(m.priority != null ? { priority: Number(m.priority) } : {}),
+          ...(tone ? { tone } : {}),
         };
       }),
-    [timeline, own],
+    [timeline],
   );
 
   if (!timeline || !anchor) return undefined;

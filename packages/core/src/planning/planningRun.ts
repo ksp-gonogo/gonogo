@@ -918,7 +918,7 @@ export function marksOf(
         label === undefined ||
         grouped.has(s.stepId)
         ? []
-        : [{ t: s.reachedAt, label }];
+        : [{ t: s.reachedAt, label, priority: 1 }];
     }),
     ...run.events.flatMap((e) => {
       const label = markLabel(e);
@@ -929,8 +929,18 @@ export function marksOf(
         ...(e.condition !== undefined ? { condition: e.condition } : {}),
         ...(e.consequence ? { consequence: true } : {}),
         ...(e.projected ? { projected: true } : {}),
-        /* The reason a plan step could not be carried out is the one mark that is never left unlabelled for a crowd. */
-        ...(e.kind === "note" && e.step !== undefined ? { priority: 2 } : {}),
+        /* The reason a plan step could not be carried out is a failure, and it is never left unlabelled for a crowd. */
+        ...(e.kind === "note" && e.step !== undefined
+          ? { priority: 2, tone: "no-go" as const }
+          : {}),
+        /* A condition the plan runs into is a caution; what follows from one, such as crew lost, is a failure. */
+        ...(e.kind === "condition"
+          ? { tone: e.consequence ? ("no-go" as const) : ("caution" as const) }
+          : {}),
+        /* How far a scan has got is marked ahead of the marks that name nothing in particular. */
+        ...(e.kind === "action" && e.quantity !== undefined
+          ? { priority: 1 }
+          : {}),
       };
       if (e.kind !== "action" || !received.has(e.text)) return [mark];
       const wait = delay?.at(baseUt + e.t);

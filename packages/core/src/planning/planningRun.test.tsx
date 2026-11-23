@@ -1976,6 +1976,47 @@ describe("the Timeline's mark for a plan step reached", () => {
   });
 });
 
+describe("the tone and rank of the Timeline's marks", () => {
+  const steps: Parameters<typeof marksOf>[2] = [
+    { id: "up", kind: "launch", inputs: {} },
+  ];
+  const run = {
+    stages: [],
+    events: [
+      {
+        t: 10,
+        kind: "condition" as const,
+        text: "Out of power",
+        condition: "power",
+      },
+      {
+        t: 20,
+        kind: "condition" as const,
+        text: "Crew lost",
+        condition: "power",
+        consequence: true,
+      },
+      { t: 30, kind: "note" as const, text: "No scanner reaches", step: "up" },
+      { t: 40, kind: "note" as const, text: "Not for a step" },
+    ],
+    steps: [{ stepId: "up", covered: true, reachedAt: 5 }],
+  };
+
+  it("makes a condition a caution, what follows from one and a failed step's reason a failure, and a step reached a ranked mark with no tone", () => {
+    const marks = marksOf(run as never, 1_000, steps);
+    const by = (label: string) => marks.find((m) => m.label === label);
+    expect(by("Out of power")?.tone).toBe("caution");
+    expect(by("Crew lost")?.tone).toBe("no-go");
+    expect(by("No scanner reaches")).toMatchObject({
+      tone: "no-go",
+      priority: 2,
+    });
+    expect(by("Step 1")).toMatchObject({ priority: 1 });
+    expect(by("Step 1")?.tone).toBeUndefined();
+    expect(marks.map((m) => m.label)).not.toContain("Not for a step");
+  });
+});
+
 describe("the Timeline's mark for an Action group step", () => {
   const group = (vantage: "scet" | "command") => ({
     id: "fairing",
