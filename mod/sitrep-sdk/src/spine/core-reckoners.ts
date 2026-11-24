@@ -40,8 +40,13 @@ import {
   propagateVesselOrbit,
   trySolveAnomalies,
 } from "./kepler-reckoning";
+import { registerLiveRunReckoners } from "./live-run-reckoners";
 import { poweredFlight, poweredFlightEvidence } from "./powered-reckoning";
-import { CORE_RECKONER_OWNER, registerReckoner } from "./reckoners";
+import {
+  CORE_RECKONER_OWNER,
+  getReckoner,
+  registerReckoner,
+} from "./reckoners";
 import { knownCraftOrbits, knownCraftRangeAt } from "./target-range-reckoning";
 
 /**
@@ -351,7 +356,7 @@ function poweredFlightModel(
  * query on a topic already in the buffer, and the alternative would be two
  * registrations for one topic, which the registry resolves by clobbering.
  */
-function registerFlightReckoner(): void {
+export function registerLegacyFlightReckoner(): void {
   registerReckoner("vessel.flight", CORE_RECKONER_OWNER, {
     deps: [
       "vessel.orbit",
@@ -1023,7 +1028,7 @@ function registerOrbitTruthReckoner(): void {
  * propagated orbit for the frames before the body channel first lands. A body
  * catalogue is a fact, so a held one is still the catalogue and is used as-is.
  */
-function registerOrbitReckoner(): void {
+export function registerLegacyOrbitReckoner(): void {
   registerReckoner("vessel.orbit", CORE_RECKONER_OWNER, {
     deps: [
       { reading: "trackingStation.bodies" },
@@ -1188,8 +1193,8 @@ function boundAround(centre: Value, half: Value): UncertaintyBand {
 export function registerCoreReckoners(): void {
   registerTargetReckoner();
   registerDockReckoner();
-  registerFlightReckoner();
-  registerOrbitReckoner();
+  registerLegacyOrbitReckoner();
+  registerLiveRunReckoners(getReckoner("vessel.orbit")?.definition);
   registerOrbitTruthReckoner();
   registerCommsDelayReckoner();
   registerTargetRosterReckoner();

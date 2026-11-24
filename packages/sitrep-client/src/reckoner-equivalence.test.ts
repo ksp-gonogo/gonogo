@@ -11,7 +11,8 @@ import {
 import { defineUplinkClient as spineDefineUplinkClient } from "@ksp-gonogo/sitrep-sdk/spine";
 import { installTestHost } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { clearReckoners, registerCoreReckoners } from "./reckoners";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
+import { clearReckoners } from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import { TimelineStore } from "./timeline-store";
 import { ViewClock } from "./view-clock";
@@ -261,12 +262,12 @@ function bothAcross(
   encounterUt?: number,
 ): { scetUt: number; builtIn?: FlightAnswer; uplink?: FlightAnswer }[] {
   clearReckoners();
-  registerCoreReckoners();
+  registerLegacyCoreReckoners();
   const coreWorld = scene(encounterUt);
   const builtIn = scetUts.map((scetUt) => flightAt(coreWorld, scetUt));
 
   clearReckoners();
-  registerCoreReckoners();
+  registerLegacyCoreReckoners();
   registerProbeReckoner();
   const probeWorld = scene(encounterUt);
   const uplink = scetUts.map((scetUt) => flightAt(probeWorld, scetUt));
@@ -357,7 +358,7 @@ describe("core's conic and an Uplink's registration of it are the same model", (
     // A decline that dies inside the store is the silent `undefined` this whole
     // mechanism replaces.
     clearReckoners();
-    registerCoreReckoners();
+    registerLegacyCoreReckoners();
     const clock = new ViewClock({
       nowWall: () => 0,
       warpRate: () => 1,
@@ -382,7 +383,7 @@ describe("core's conic and an Uplink's registration of it are the same model", (
 
   it("stamps the owner, so core's vanilla and an Uplink's are distinguishable", () => {
     clearReckoners();
-    registerCoreReckoners();
+    registerLegacyCoreReckoners();
     const world = scene();
     world.at(1400);
     const core = world.store.sampleReading("vessel.flight");

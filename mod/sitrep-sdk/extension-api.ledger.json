@@ -41005,7 +41005,24 @@
     }
   ],
   "pending": {
-    "breaks": [],
+    "breaks": [
+      {
+        "key": "sitrep-sdk . BandKind",
+        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk . ReckoningBasis",
+        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BandKind",
+        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ReckoningBasis",
+        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      }
+    ],
     "additions": [
       {
         "key": "sitrep-sdk . AeroConfiguration",
@@ -49362,6 +49379,130 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
+      },
+      {
+        "key": "sitrep-sdk . ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#endReason",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#endUt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#gaps",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#spreadAt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#startUt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#stateAt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#altitudeAsl?",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#meanAnomalyAtEpoch?",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#orbitalSpeed?",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#altitudeAsl",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#argPe",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#ecc",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#inc",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#lan",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#meanAnomalyAtEpoch",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#mu",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#orbitalSpeed",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#referenceBodyIndex",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#sma",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
+      },
+      {
+        "key": "sitrep-sdk ./spine liveRunGeneration",
+        "note": "Reads the live run that stands, or how many have been given"
+      },
+      {
+        "key": "sitrep-sdk ./spine liveRunNow",
+        "note": "Reads the live run that stands, or how many have been given"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyFlightReckoner",
+        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyOrbitReckoner",
+        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
+      },
+      {
+        "key": "sitrep-sdk ./spine setLiveRun",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       }
     ],
     "recorded": [
@@ -49548,6 +49689,22 @@
       {
         "key": "sitrep-sdk ./spine ~MissionMeta#vesselName",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BandKind",
+        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ReckoningBasis",
+        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      },
+      {
+        "key": "sitrep-sdk ./spine BandKind",
+        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./spine ReckoningBasis",
+        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
       }
     ]
   }

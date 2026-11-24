@@ -1,6 +1,7 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { declareTestReckonable } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
 import {
   clearReckoners,
   registerCoreReckoners,
@@ -167,6 +168,7 @@ describe("TimelineStore.sampleReading, on a declared-reckonable topic", () => {
      * the @ is what a widget renders: the string the operator sees and the
      * string the contract carries are the same string.
      */
+    registerLegacyCoreReckoners();
     const s = store();
     s.ingest("vessel.flight", point<Record<string, unknown>>(10, {}));
     s.beginFrame();
@@ -243,6 +245,7 @@ describe("TimelineStore.sampleReading, on a declared-reckonable topic", () => {
     // The decline is a function of ANOTHER topic's data, so freezing a reading
     // on its own point identity alone would hold "no orbit yet" through the
     // frame the orbit lands on.
+    registerLegacyCoreReckoners();
     const s = store();
     s.ingest("vessel.flight", point<Record<string, unknown>>(10, {}));
     s.beginFrame();

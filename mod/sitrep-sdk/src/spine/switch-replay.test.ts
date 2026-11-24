@@ -6,7 +6,7 @@ import type { Transport, TransportStatus } from "../api/transport";
 import { parseServerMessage } from "../client";
 import type { ClientMessage, ServerMessage } from "../envelope";
 import { TelemetryClient } from "./client";
-import "./core-reckoners";
+import { registerLegacyOrbitReckoner } from "./core-reckoners";
 import { DelayAuthority } from "./delay-authority";
 import { estimateOneWayDelaySeconds } from "./delay-estimate";
 import { TimelineStore } from "./timeline-store";
@@ -176,6 +176,9 @@ function sceneAndBodies(store: TimelineStore) {
     bodies: store.sampleReading<unknown>("trackingStation.bodies", frame),
   };
 }
+
+/* These replays read the craft's own orbit through the conic model: they test the order frames land in, not which model carries them. */
+registerLegacyOrbitReckoner();
 
 describe("a switch from MkI to Mun Probe, from recorded frames", () => {
   it("shows the linked craft's own orbit as soon as the mod sends it, before its delay is known", () => {

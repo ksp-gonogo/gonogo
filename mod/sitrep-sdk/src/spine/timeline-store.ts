@@ -73,6 +73,7 @@ import {
   HeartbeatTracker,
   type HeartbeatTrackerOptions,
 } from "./heartbeat-tracker";
+import { liveRunGeneration } from "./live-run";
 import {
   processorInputTopics,
   processorRuntimeFor,
@@ -1116,6 +1117,8 @@ export class TimelineStore {
       declineKey: string | undefined;
       /** The mode's `bandsVersion` the reading was built at. */
       bandsVersion: number | undefined;
+      /** The live run the reading was built against. */
+      liveRun: number;
       reading: TopicReading<unknown>;
     }
   >();
@@ -3330,6 +3333,7 @@ export class TimelineStore {
       reckonUt,
       viewUt,
       history: own.points,
+      ...(this.catalogFallbackPoints.has(point) ? { fromCatalog: true } : {}),
     });
     if ("declined" in answer) return { declined: answer.declined };
 
@@ -3977,6 +3981,7 @@ export class TimelineStore {
           previous !== undefined &&
           previous.point === point &&
           previous.bandsVersion === bandsVersion &&
+          previous.liveRun === liveRunGeneration() &&
           previous.status === status &&
           previous.epoch === epoch &&
           previous.unowned === unowned &&
@@ -4047,6 +4052,7 @@ export class TimelineStore {
           unowned,
           declineKey,
           bandsVersion,
+          liveRun: liveRunGeneration(),
           reading: reading as TopicReading<unknown>,
         });
         return reading as TopicReading<Payload>;

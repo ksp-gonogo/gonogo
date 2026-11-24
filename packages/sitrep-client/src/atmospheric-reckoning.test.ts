@@ -6,12 +6,9 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { declareTestReckonable } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
 import type { TopicReading } from "./reading";
-import {
-  clearReckoners,
-  registerCoreReckoners,
-  registerReckoner,
-} from "./reckoners";
+import { clearReckoners, registerReckoner } from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
 import { TimelineStore } from "./timeline-store";
@@ -343,7 +340,7 @@ function reckonedAltitude(
 
 beforeEach(() => {
   clearReckoners();
-  registerCoreReckoners();
+  registerLegacyCoreReckoners();
 });
 
 describe("the handover between the conic and the air", () => {

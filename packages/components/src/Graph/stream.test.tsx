@@ -1,11 +1,19 @@
 import { registerReckoner } from "@ksp-gonogo/sitrep-client";
 import { Quality, Staleness, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  registerLegacyFlightReckoner,
+  registerLegacyOrbitReckoner,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { declareTestReckonable } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { GraphComponent } from "./index";
+
+/* These cases read the per-branch conic and descent models through the store. */
+registerLegacyFlightReckoner();
+registerLegacyOrbitReckoner();
 
 /** The Graph plotting canonical Topic paths off the stream; no `DataSource` is registered here, so every rendered curve came from the stream. */
 let restoreResizeObserver: () => void = () => {};

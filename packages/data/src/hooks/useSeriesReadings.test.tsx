@@ -11,6 +11,10 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  registerLegacyFlightReckoner,
+  registerLegacyOrbitReckoner,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
   createFakeWallClock,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -18,6 +22,10 @@ import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { plotColumnsOf, useSeriesReadings } from "./useSeriesReadings";
+
+/* These cases read the per-branch conic and descent models through the store. */
+registerLegacyFlightReckoner();
+registerLegacyOrbitReckoner();
 
 /**
  * `useSeriesReadings` hands back the window `useDataSeries` reads with each

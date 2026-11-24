@@ -6,6 +6,10 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import { Quality } from "@ksp-gonogo/sitrep-sdk";
 import {
+  registerLegacyFlightReckoner,
+  registerLegacyOrbitReckoner,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
   createFakeWallClock,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -13,6 +17,10 @@ import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { useDataSeries } from "./useDataSeries";
+
+/* These cases read the per-branch conic and descent models through the store. */
+registerLegacyFlightReckoner();
+registerLegacyOrbitReckoner();
 
 /**
  * The reckoned half of a series: what `useDataSeries` says about the stretch

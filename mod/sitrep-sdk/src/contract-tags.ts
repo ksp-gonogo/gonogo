@@ -113,6 +113,7 @@ const KNOWN_BASES = {
   combination: true,
   "kepler-propagation": true,
   "linear-dead-reckoning": true,
+  "live-run": true,
   "powered-integration": true,
   "rate-integration": true,
 } as const satisfies Record<GeneratedReckoningBasis, true>;

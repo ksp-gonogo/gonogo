@@ -39,6 +39,9 @@ import type { Value } from "./unit-system/value";
  * - `rate-integration`: a quantity carried forward at its last observed rate of
  *   change. Holds while the rate does, which for a resource means until
  *   something switches a converter, a light or a crew member
+ * - `live-run`: read off a simulation of the craft flown forward from its
+ *   latest readings with its controls held and the commands already sent
+ *   applied when they arrive. Holds until the run ends, for a reason it states
  * - `combination`: arithmetic over several readings at one view time, as
  *   {@link combineReadings} does. Nothing is carried forward by this step
  *   itself, so it holds exactly as far as each input's own model does
@@ -53,6 +56,7 @@ export type ReckoningBasis =
   | "combination"
   | "kepler-propagation"
   | "linear-dead-reckoning"
+  | "live-run"
   | "powered-integration"
   | "rate-integration";
 
@@ -199,13 +203,16 @@ export interface ModelledField {
  * - `sigma1`: one standard deviation either side of `value`. The true value is
  *   outside it about a third of the time, so do not draw or describe it as a
  *   limit
+ * - `measured`: the most this model's figure has differed from what was then
+ *   read, at this far ahead of its start or nearer, so far. A later reading
+ *   can lie outside it, so do not draw or describe it as a limit
  *
  * Useful for drawing a band as the right kind of range. Held by
  * {@link UncertaintyBand}.
  *
  * @category Reckoners
  */
-export type BandKind = "bound" | "sigma1";
+export type BandKind = "bound" | "sigma1" | "measured";
 
 /**
  * How well a model knows a value it produced: a low end and a high end, in the
@@ -1675,6 +1682,12 @@ export interface ReckonerFrame<Payload = unknown> {
    * never drawn across a loss of signal.
    */
   readonly history: readonly TimelinePoint<Payload>[];
+  /**
+   * True when the sample is the active craft's catalog entry carried forward,
+   * not something the craft sent, so no reading of the craft's own beside it
+   * can say how it is flying. Absent when it is a sample the craft sent.
+   */
+  readonly fromCatalog?: boolean;
 }
 
 /**

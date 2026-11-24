@@ -6,8 +6,9 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { beforeEach, describe, expect, it } from "vitest";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
 import type { TopicReading } from "./reading";
-import { clearReckoners, registerCoreReckoners } from "./reckoners";
+import { clearReckoners } from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
 import { TimelineStore } from "./timeline-store";
@@ -191,7 +192,7 @@ function scene(
 
 beforeEach(() => {
   clearReckoners();
-  registerCoreReckoners();
+  registerLegacyCoreReckoners();
 });
 
 describe("the vessel.orbit reckoner", () => {

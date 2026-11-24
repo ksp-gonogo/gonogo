@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { TelemetryClient } from "./client";
 import { TelemetryProvider } from "./context";
 import { createFakeWallClock } from "./fake-wall-clock";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
 import type { TestRoute } from "./reckoner-test-topics";
 import { registerReckoner } from "./reckoners";
 import { StubTransport } from "./stub-transport";
@@ -79,6 +80,9 @@ function TelemetryProbe() {
   const reading = useTelemetry("vessel.flight");
   return <div data-testid="reading">{reading.state}</div>;
 }
+
+/* The reads below ride the declared inputs of the per-branch flight and orbit models. */
+registerLegacyCoreReckoners();
 
 describe("a point read holds up its reckoner's declared inputs", () => {
   it("subscribes the elected reckoner's deps for a lone useStream read", () => {

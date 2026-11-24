@@ -19,6 +19,14 @@ namespace Sitrep.Contract
         /// <summary>A position advanced by its last observed velocity. First-order, so accurate only for seconds where the true motion is curved.</summary>
         public const string LinearDeadReckoning = "linear-dead-reckoning";
 
+        /// <summary>
+        /// Read off a simulation of the craft flown forward from its latest readings with its controls
+        /// held as they are and the commands already sent applied when they arrive. Accurate until the
+        /// simulation ends, for a reason it states, and as far as the differences measured between its
+        /// figures and the readings say.
+        /// </summary>
+        public const string LiveRun = "live-run";
+
         /// <summary>A quantity advanced by its last observed rate of change. Accurate while the rate holds.</summary>
         public const string RateIntegration = "rate-integration";
 

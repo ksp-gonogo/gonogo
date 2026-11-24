@@ -5,6 +5,8 @@ const PHRASE: Record<ReckoningBasis, string> = {
   combination: "computed from several readings of the same moment",
   "kepler-propagation": "propagated forward on two-body motion",
   "linear-dead-reckoning": "carried forward at the last observed velocity",
+  "live-run":
+    "flown forward from the latest readings with the controls as they are",
   "powered-integration": "integrated forward through the burn",
   "rate-integration": "integrated forward at the last observed rate",
 };

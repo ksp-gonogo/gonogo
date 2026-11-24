@@ -1,6 +1,7 @@
 import { isValue, Quality, value } from "@ksp-gonogo/sitrep-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearReckoners, registerCoreReckoners } from "./reckoners";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
+import { clearReckoners } from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import { ClientTimeline, type TimelinePoint } from "./timeline";
 import { type GapModel, TimelineStore } from "./timeline-store";
@@ -99,7 +100,7 @@ const magnitudes = (gap: GapModel | undefined) =>
 
 beforeEach(() => {
   clearReckoners();
-  registerCoreReckoners();
+  registerLegacyCoreReckoners();
 });
 
 describe("TimelineStore.gapModel", () => {

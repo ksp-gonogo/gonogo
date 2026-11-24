@@ -16,6 +16,7 @@ export type GeneratedReckoningBasis =
   | "combination"
   | "kepler-propagation"
   | "linear-dead-reckoning"
+  | "live-run"
   | "powered-integration"
   | "rate-integration"
 ;
