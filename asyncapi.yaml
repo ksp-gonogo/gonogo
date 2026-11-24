@@ -22462,6 +22462,7 @@ components:
           type: array
           items:
             type: string
+            x-sitrep-unit: enum
           description: |-
             KSP scene names, such as `"FLIGHT"` or `"EDITOR"`. Required for `"scene"`;
             for `"entered"` it limits where the mode can be entered and stays on.
@@ -22666,6 +22667,7 @@ components:
           type: array
           items:
             type: number
+            x-sitrep-unit: ratio
           description: |-
             The rates the operator can pick from. Empty takes 1, 10, 100 and 1000 for a
             timeline that plays back.
@@ -22821,6 +22823,7 @@ components:
           type: array
           items:
             type: number
+            x-sitrep-unit: ratio
           description: |-
             The rates the operator can pick from. Empty for a timeline that does not
             play.

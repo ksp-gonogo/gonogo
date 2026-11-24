@@ -28,13 +28,19 @@ import { groupBaseLayersByUplink } from "./orderBaseLayers";
 import type { BaseSurfaceLayer } from "./paintBaseSurface";
 import type { useBaseLayers } from "./useBaseLayers";
 import type { ModelledPosition } from "./useModelledPosition";
-import { baseIsSketch, usePencilBase } from "./usePencilBase";
+import {
+  baseIsSketch,
+  useDetailPencilBase,
+  usePencilBase,
+} from "./usePencilBase";
 import type { TrajectoryPoint } from "./useTrajectoryBuffer";
 import { shouldSuppressVanillaBase } from "./vanillaSuppression";
 
 interface MapPaintingInputs {
   containerSize: { w: number; h: number } | null;
   camera: Camera;
+  /** The body's name, which seeds the sketch so it draws the same on every screen. */
+  bodyId: string | undefined;
   bodyTexture: string | undefined;
   bodyColor: string | undefined;
   /** How finely the body's pencil map is drawn, 0 to 1. */
@@ -113,6 +119,7 @@ export function useBodyTexture(bodyTexture: string | undefined) {
 export function useMapPainting({
   containerSize,
   camera,
+  bodyId,
   bodyTexture,
   bodyColor,
   bodyDetail,
@@ -142,9 +149,19 @@ export function useMapPainting({
   const predictionRef = useRef<HTMLCanvasElement>(null);
 
   const { textureImage, textureReady } = useBodyTexture(bodyTexture);
+  const detailSketch = useDetailPencilBase(
+    textureImage,
+    bodyId,
+    bodyDetail,
+    textureImage !== null &&
+      baseIsSketch(
+        bodyVisited,
+        getAugmentsForSlot("ground-track.base").length > 0,
+      ),
+  );
   const pencil = usePencilBase(
     textureImage,
-    bodyTexture,
+    bodyId,
     bodyDetail,
     containerSize?.w,
   );
@@ -186,6 +203,7 @@ export function useMapPainting({
       camera,
       textureImage,
       sketch,
+      inkSketch: sketch ? detailSketch : null,
       bodyColor,
       suppressVanilla,
       layers,
@@ -197,6 +215,7 @@ export function useMapPainting({
     textureReady,
     textureImage,
     pencil,
+    detailSketch,
     bodyVisited,
     bodyColor,
     baseLayers.version,
@@ -246,7 +265,7 @@ export function useMapPainting({
     const { w, h } = containerSize;
     const ctx = sizedContext(canvas, w, h);
     if (!ctx) return;
-    paintPrediction(ctx, {
+    paintPrediction(canvas, ctx, {
       w,
       h,
       camera,
@@ -326,7 +345,7 @@ export function useMapPainting({
         continue;
       }
       // The observation is held wherever it is not the current marker: the kit draws it as the held square, beside a modelled position where there is one.
-      paintCrosshair(ctx, x, y, true);
+      paintCrosshair(canvas, ctx, x, y, true);
       if (modelled !== undefined && modelledPosition?.spread) {
         // Each point in the repeat of the world nearest the modelled one, so a stretch across the antimeridian stays one line.
         paintSpread(

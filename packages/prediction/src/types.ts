@@ -387,6 +387,8 @@ export interface PilotEvent {
     /** An engine did not light. */
     | "ignition";
   text: string;
+  /** A height the mark is about, in metres above the datum, for the label to write after the text in the reader's units. */
+  height?: number;
 }
 
 /**

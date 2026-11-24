@@ -170,9 +170,7 @@ export class ReplayTransport implements Transport {
       try {
         listener(message);
       } catch (error) {
-        // A throwing listener must not prevent sibling listeners (or later
-        // scheduled frames) from being delivered: same isolation contract
-        // as `StubTransport.deliver`.
+        // A listener that throws must not stop the others, or later frames, from being delivered, as in `StubTransport.deliver`.
         console.error("ReplayTransport: message listener threw", error);
       }
     }

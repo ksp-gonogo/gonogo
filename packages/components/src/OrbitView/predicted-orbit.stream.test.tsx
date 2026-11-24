@@ -1,5 +1,6 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
-import { Quality } from "@ksp-gonogo/sitrep-sdk";
+import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
+import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, screen } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { describe, expect, it } from "vitest";
@@ -79,6 +80,63 @@ describe("Orbit View over a predicted orbit", () => {
     scene(SHAPE);
 
     expect(visibleText()).not.toContain("76.0");
+    await act(async () => {});
+  });
+
+  it("shows a predicted flight that has landed as at rest, whatever the live game's craft is doing", async () => {
+    const game = setupStreamFixture({ pinnedUt: 1_350, suspendFrames: true });
+    const predicted = setupStreamFixture({
+      pinnedUt: 1_350,
+      suspendFrames: true,
+    });
+    render(
+      <game.Provider>
+        <predicted.Provider>
+          <span />
+        </predicted.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel"],
+            client: predicted.client,
+            store: predicted.store,
+          }}
+        >
+          <DashboardItemContext.Provider value={{ instanceId: "landed" }}>
+            <OrbitViewComponent config={{}} id="landed" w={9} h={18} />
+          </DashboardItemContext.Provider>
+        </TelemetryOverlayProvider>
+      </game.Provider>,
+    );
+    const identity = (situation: Situation) => ({
+      vesselId: "editor",
+      name: "PF2",
+      vesselType: 0,
+      situation,
+      parentBodyIndex: 1,
+    });
+    act(() => {
+      game.emit("trackingStation.bodies", { bodies: [KERBIN] });
+      game.emit("vessel.identity", identity(Situation.Flying));
+      predicted.emit("vessel.identity", identity(Situation.Landed));
+      // The last path before the ground, which the game too keeps on a craft at rest.
+      predicted.emit(
+        "vessel.orbit",
+        {
+          ...SHAPE,
+          sma: 300_400,
+          ecc: 0.9997,
+          meanAnomalyAtEpoch: 3.1,
+          epoch: 1_350,
+          patches: [],
+          horizon: ANALYTIC_UNBOUNDED_HORIZON,
+        },
+        { quality: Quality.Loaded },
+      );
+    });
+
+    expect(screen.getByText("Landed")).toBeInTheDocument();
+    expect(screen.queryByText(/SUB-ORBITAL/i)).toBeNull();
     await act(async () => {});
   });
 });

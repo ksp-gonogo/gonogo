@@ -129,6 +129,7 @@ function Landing({ landing }: Readonly<{ landing: PlanningLanding }>) {
           <Readouts landing={landing} />
         </div>
         {plot && (
+          // gonogo:reads none
           <DrawnPlots
             plots={[plot]}
             minPlotPx={MIN_LEGIBLE_PLOT_PX}

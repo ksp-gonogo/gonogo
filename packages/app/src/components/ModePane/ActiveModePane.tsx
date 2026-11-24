@@ -7,7 +7,7 @@ import {
   useModeSync,
   useModeTimeline,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { IconButton, Switch } from "@ksp-gonogo/ui-kit";
+import { IconButton, Switch, Tooltip } from "@ksp-gonogo/ui-kit";
 import {
   useCallback,
   useEffect,
@@ -39,14 +39,15 @@ const WAITING = "Waiting for the craft";
 function ExitButton({ mode, name }: { mode: string; name: string }) {
   const { exit } = useModeControls();
   return (
-    <IconButton
-      type="button"
-      aria-label={`Exit ${name.toLowerCase()} and return to live data`}
-      title={`Exit ${name.toLowerCase()}`}
-      onClick={() => exit(mode)}
-    >
-      ✕
-    </IconButton>
+    <Tooltip text={`Exit ${name.toLowerCase()}`}>
+      <IconButton
+        type="button"
+        aria-label={`Exit ${name.toLowerCase()} and return to live data`}
+        onClick={() => exit(mode)}
+      >
+        ✕
+      </IconButton>
+    </Tooltip>
   );
 }
 

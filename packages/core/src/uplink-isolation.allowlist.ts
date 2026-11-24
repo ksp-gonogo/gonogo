@@ -171,6 +171,8 @@ export const NON_AUTHOR_SUBPATHS: Record<
   Readonly<Record<string, string>>
 > = {
   "@ksp-gonogo/sitrep-sdk": {
+    maths:
+      "orbit, gravity and vector arithmetic with nothing of the page in it, which the app's prediction worker and core import. It has no entry in the app's import map, so a loaded Uplink bundle that imported it would not resolve",
     spine:
       "the implementation behind every host shim the root barrel publishes. An Uplink calls the shim; the app and an Uplink's test wire into this. Take what you need off the root barrel, or /frames for the arithmetic",
     registry:

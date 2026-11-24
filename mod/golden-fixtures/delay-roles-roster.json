@@ -19,6 +19,8 @@
     "heldAtHome": ["system.uplink.gates.home", "uplinktest.ledger"],
     "trueNowPrefixes": ["uplinktest.live."],
     "heldAtHomePrefixes": ["uplinktest.craftfile."],
-    "addressed": ["comms.journey", "uplinktest.said"]
+    "addressed": ["comms.journey", "uplinktest.said"],
+    "keptAtHome": ["uplinktest.map"],
+    "keptAtHomePrefixes": ["uplinktest.scan."]
   }
 }

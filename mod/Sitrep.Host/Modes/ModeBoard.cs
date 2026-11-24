@@ -250,16 +250,18 @@ namespace Sitrep.Host.Modes
                 {
                     return "an input needs a key";
                 }
-                declared.Inputs.RemoveAll(i => i.Key == key && string.IsNullOrEmpty(value));
+                if (string.IsNullOrEmpty(value))
+                {
+                    declared.Inputs.RemoveAll(i => i.Key == key);
+                    return null;
+                }
                 var existing = declared.Inputs.FirstOrDefault(i => i.Key == key);
                 if (existing != null)
                 {
                     existing.Value = value;
+                    return null;
                 }
-                else if (!string.IsNullOrEmpty(value))
-                {
-                    declared.Inputs.Add(new ModeInput { Key = key, Value = value });
-                }
+                declared.Inputs.Add(new ModeInput { Key = key, Value = value });
                 return null;
             }
         }

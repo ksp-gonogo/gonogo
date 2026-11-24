@@ -1527,6 +1527,11 @@ namespace Sitrep.Host
         // HomeCommandNode. Same single-writer-before-start discipline.
         private readonly List<string> _heldAtHomePrefixes = new List<string>();
 
+        // Topics and namespace prefixes that declared ChannelDeclaration.KeptAtHome.
+        // Only stated on the roster: no routing reads them. Same single-writer-before-start discipline.
+        private readonly HashSet<string> _keptAtHomeTopics = new HashSet<string>(StringComparer.Ordinal);
+        private readonly List<string> _keptAtHomePrefixes = new List<string>();
+
         private bool UnderHeldAtHomePrefix(string topic)
         {
             foreach (var prefix in _heldAtHomePrefixes)
@@ -2565,6 +2570,10 @@ namespace Sitrep.Host
                 {
                     LogHost($"uplink \"{id}\" channel \"{channel.Topic}\" states no Requires, so it is read as Requirement.None");
                 }
+                if (channel.KeptAtHome && channel.Delay != DelayRole.TrueNow && !channel.HeldAtHome)
+                {
+                    _keptAtHomeTopics.Add(channel.Topic);
+                }
                 if (!channel.HeldAtHome)
                 {
                     continue;
@@ -2951,10 +2960,11 @@ namespace Sitrep.Host
         private int _delayRolesNamespaceCount = -1;
         private int _delayRolesAddressedCount = -1;
         private int _delayRolesFollowingCount = -1;
+        private int _delayRolesKeptCount = -1;
 
         /// <summary>
         /// Every registered channel's delay role, as the client reads its lane from:
-        /// <c>{ trueNow, heldAtHome, trueNowPrefixes, heldAtHomePrefixes, addressed }</c>, each sorted
+        /// <c>{ trueNow, heldAtHome, trueNowPrefixes, heldAtHomePrefixes, addressed, followsActiveCraft, keptAtHome, keptAtHomePrefixes }</c>, each sorted
         /// ordinally.
         ///
         /// <para>Built from what this engine actually routes by rather than from what
@@ -2974,7 +2984,8 @@ namespace Sitrep.Host
                 && _delayRolesDeclarationCount == _channelDeclarations.Count
                 && _delayRolesNamespaceCount == _dynamicNamespaces.Count
                 && _delayRolesAddressedCount == _addressedTopics.Count
-                && _delayRolesFollowingCount == _followsActiveCraft.Count)
+                && _delayRolesFollowingCount == _followsActiveCraft.Count
+                && _delayRolesKeptCount == _keptAtHomeTopics.Count + _keptAtHomePrefixes.Count)
             {
                 return _delayRolesPayload;
             }
@@ -3023,11 +3034,14 @@ namespace Sitrep.Host
                 ["heldAtHomePrefixes"] = heldAtHomePrefixes,
                 ["addressed"] = addressed,
                 ["followsActiveCraft"] = _followsActiveCraft.OrderBy(topic => topic, StringComparer.Ordinal).ToList(),
+                ["keptAtHome"] = _keptAtHomeTopics.OrderBy(topic => topic, StringComparer.Ordinal).ToList(),
+                ["keptAtHomePrefixes"] = _keptAtHomePrefixes.OrderBy(prefix => prefix, StringComparer.Ordinal).ToList(),
             };
             _delayRolesDeclarationCount = _channelDeclarations.Count;
             _delayRolesNamespaceCount = _dynamicNamespaces.Count;
             _delayRolesAddressedCount = _addressedTopics.Count;
             _delayRolesFollowingCount = _followsActiveCraft.Count;
+            _delayRolesKeptCount = _keptAtHomeTopics.Count + _keptAtHomePrefixes.Count;
             return _delayRolesPayload;
         }
 
@@ -4741,6 +4755,10 @@ namespace Sitrep.Host
             if (template.HeldAtHome && !_heldAtHomePrefixes.Contains(prefix))
             {
                 _heldAtHomePrefixes.Add(prefix);
+            }
+            if (template.KeptAtHome && template.Delay != DelayRole.TrueNow && !template.HeldAtHome && !_keptAtHomePrefixes.Contains(prefix))
+            {
+                _keptAtHomePrefixes.Add(prefix);
             }
             return new DynamicChannelSource(this, prefix);
         }
@@ -9186,6 +9204,9 @@ namespace Sitrep.Host
                                 break;
                             case FreshConnectionVantageMovedJob:
                                 ProcessFreshConnectionVantageMoved((FreshConnectionVantageMovedJob)job);
+                                break;
+                            case KeepJob keep:
+                                keep.Kept.Keep(keep.SubTopic, keep.Payload);
                                 break;
                         }
                     }
@@ -14803,6 +14824,8 @@ namespace Sitrep.Host
         private readonly ITransportConnection _connection;
         private readonly ConcurrentDictionary<string, QueuedFrame> _latestByTopic = new ConcurrentDictionary<string, QueuedFrame>();
         private readonly ConcurrentQueue<byte[]> _reliable = new ConcurrentQueue<byte[]>();
+        private readonly object _bulkLock = new object();
+        private readonly LinkedList<KeyValuePair<string, byte[]>> _bulk = new LinkedList<KeyValuePair<string, byte[]>>();
         private readonly SemaphoreSlim _signal = new SemaphoreSlim(0, int.MaxValue);
         private readonly Thread _pumpThread;
         private volatile bool _stopping;
@@ -14833,6 +14856,22 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// Courier-thread-only: enqueue a large frame that must arrive but may
+        /// wait, such as a body's surface map. Never dropped or coalesced, sent in
+        /// order, and each handed to the socket only once it has written
+        /// everything before it, so a burst of them never piles up in the
+        /// socket's own queue past one frame.
+        /// </summary>
+        public void PublishBulk(string topic, byte[] payload)
+        {
+            lock (_bulkLock)
+            {
+                _bulk.AddLast(new KeyValuePair<string, byte[]>(topic, payload));
+            }
+            _signal.Release();
+        }
+
+        /// <summary>
         /// Courier-thread-only: drop any currently-queued (not yet pumped)
         /// lossy-latest frame for <paramref name="topic"/>: the LOW-4
         /// timeline-reset fix. Called from <c>ChannelEngine.BroadcastTimelineReset</c>
@@ -14841,7 +14880,23 @@ namespace Sitrep.Host
         /// never drain to the wire after that event. A genuine no-op if
         /// nothing was queued for the topic (the common case).
         /// </summary>
-        public void ClearTopic(string topic) => _latestByTopic.TryRemove(topic, out _);
+        public void ClearTopic(string topic)
+        {
+            _latestByTopic.TryRemove(topic, out _);
+            lock (_bulkLock)
+            {
+                var node = _bulk.First;
+                while (node != null)
+                {
+                    var next = node.Next;
+                    if (node.Value.Key == topic)
+                    {
+                        _bulk.Remove(node);
+                    }
+                    node = next;
+                }
+            }
+        }
 
         /// <summary>
         /// Courier-thread-only: moves a queued, not yet pumped lossy-latest frame for
@@ -14871,7 +14926,32 @@ namespace Sitrep.Host
         }
 
         /// <summary>Test-only: whether any frame, lossy-latest or reliable, is still waiting for the pump to hand it to the socket.</summary>
-        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty;
+        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || HasBulk;
+
+        private bool HasBulk
+        {
+            get
+            {
+                lock (_bulkLock)
+                {
+                    return _bulk.Count > 0;
+                }
+            }
+        }
+
+        private byte[]? TakeBulk()
+        {
+            lock (_bulkLock)
+            {
+                var first = _bulk.First;
+                if (first == null)
+                {
+                    return null;
+                }
+                _bulk.RemoveFirst();
+                return first.Value.Value;
+            }
+        }
 
         private void PumpLoop()
         {
@@ -14879,7 +14959,7 @@ namespace Sitrep.Host
             {
                 _signal.Wait(PollInterval);
 
-                if (_stopping && _reliable.IsEmpty && _latestByTopic.IsEmpty)
+                if (_stopping && _reliable.IsEmpty && _latestByTopic.IsEmpty && !HasBulk)
                 {
                     return;
                 }
@@ -14906,6 +14986,14 @@ namespace Sitrep.Host
                     {
                         frame.OnSent?.Invoke();
                     }
+                }
+
+                /* One large frame per pass, and only to a socket that had written everything it was given. */
+                var bulk = TakeBulk();
+                if (bulk != null)
+                {
+                    _connection.TrySend(new ArraySegment<byte>(bulk), SendClass.Response);
+                    _signal.Release();
                 }
             }
         }

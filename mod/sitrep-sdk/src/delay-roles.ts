@@ -111,6 +111,15 @@ export interface DeclaredDelayRoles {
    * newest reading of each. A mod that predates the list sends none.
    */
   readonly followsActiveCraft?: ReadonlySet<string>;
+  /**
+   * Topics whose delivered values are records the home command holds, such as
+   * a map a craft has scanned and downlinked. They are read at the active
+   * craft's delay like any other. A mode that answers for a craft leaves them
+   * to the live game. A mod that predates the list sends none.
+   */
+  readonly keptAtHome?: ReadonlySet<string>;
+  /** Prefixes under which every Topic is kept at home. See {@link keptAtHome}. */
+  readonly keptAtHomePrefixes?: readonly string[];
 }
 
 const GENERATED_ROLES: DeclaredDelayRoles = {
@@ -156,6 +165,8 @@ export function readDeclaredDelayRoles(
     heldAtHomePrefixes: stringsOf(raw.heldAtHomePrefixes) ?? [],
     addressed: new Set(stringsOf(raw.addressed) ?? []),
     followsActiveCraft: new Set(stringsOf(raw.followsActiveCraft) ?? []),
+    keptAtHome: new Set(stringsOf(raw.keptAtHome) ?? []),
+    keptAtHomePrefixes: stringsOf(raw.keptAtHomePrefixes) ?? [],
   };
 }
 
@@ -216,6 +227,32 @@ export function isWorldTopic(
   return (
     roles.trueNowPrefixes.some((prefix) => topic.startsWith(prefix)) ||
     (roles.heldAtHomePrefixes ?? []).some((prefix) => topic.startsWith(prefix))
+  );
+}
+
+/**
+ * Returns whether `topic` is one the mod says is kept at home once delivered:
+ * a record the home command holds, such as a map a craft has scanned and
+ * downlinked, which is still read at the active craft's delay. Useful for
+ * telling which Topics a mode that answers for a craft leaves to the live game
+ * although they are not about the world. Used by the mode layer.
+ *
+ * Pass the mod's `roles`, from {@link readDeclaredDelayRoles}. Without them no
+ * Topic is known to be kept at home. A field path such as
+ * `scansat.biome.Kerbin.map` reads as its Topic does.
+ *
+ * @category Delay and vantage
+ */
+export function isKeptAtHomeTopic(
+  topic: string,
+  roles: DeclaredDelayRoles | undefined,
+): boolean {
+  if (!roles) return false;
+  for (const declared of roles.keptAtHome ?? []) {
+    if (topic === declared || topic.startsWith(`${declared}.`)) return true;
+  }
+  return (roles.keptAtHomePrefixes ?? []).some((prefix) =>
+    topic.startsWith(prefix),
   );
 }
 

@@ -2,6 +2,7 @@ import { type ModeLayer, setModeLayer } from "@ksp-gonogo/sitrep-client";
 import {
   type ModeId,
   Quality,
+  readingSource,
   registerMode,
   registerModeSource,
   Staleness,
@@ -43,16 +44,21 @@ const BIG = Math.round(Number(orbitFrame.payload.sma) * 2);
 const heard: boolean[] = [];
 let started = 0;
 
+function parsed<T extends object>(raw: string): T {
+  const value: unknown = JSON.parse(raw);
+  if (typeof value !== "object" || value === null) {
+    throw new Error(`not a JSON object: ${raw.slice(0, 64)}`);
+  }
+  return value as T;
+}
+
 registerModeSource(MODE, {
   start: ({ watch, publish }) => {
     started += 1;
     return watch("vessel.orbit", (payload, validAt, current) => {
       heard.push(current);
       if (!current || payload == null) return;
-      const orbit = JSON.parse(JSON.stringify(payload)) as Record<
-        string,
-        unknown
-      >;
+      const orbit = parsed<Record<string, unknown>>(JSON.stringify(payload));
       publish({
         startUt: validAt ?? now,
         endUt: END,
@@ -148,7 +154,7 @@ const identity = {
 function Tiles() {
   const reading = useTelemetry("vessel.orbit");
   const orbit = stillTrue(reading, undefined);
-  const from = "from" in reading ? reading.from : undefined;
+  const from = readingSource(reading);
   const craft = stillTrue(useTelemetry("vessel.identity"), undefined);
   return (
     <>
@@ -498,7 +504,7 @@ describe("the events a widget may ask for", () => {
 });
 
 describe("what a mode's source is told about each value it watches", () => {
-  it("says a sample from before contact was lost is not current, and a fresh one is", async () => {
+  it("says which sample is held and which is fresh", async () => {
     const fixture = setupStreamFixture({ pinnedUt: now + 60 });
     const sent: (ModeLayer | null)[] = [];
     const relay = { setModeLayer: (l: ModeLayer | null) => sent.push(l) };
@@ -524,7 +530,11 @@ describe("what a mode's source is told about each value it watches", () => {
     // The source kept quiet, so the timeline the mod holds stands and the screen says what it is waiting on.
     expect(setRanges(fixture)).toEqual([]);
     expect(sent).toEqual([]);
-    expect(screen.getAllByText("Waiting for the craft")).toHaveLength(1);
+    expect(
+      screen.getAllByText("Waiting for the craft", {
+        ignore: "[data-live-region]",
+      }),
+    ).toHaveLength(1);
     expect(screen.getByRole("slider", { name: "Timeline" })).toBeTruthy();
 
     act(() =>

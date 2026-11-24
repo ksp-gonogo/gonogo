@@ -3,9 +3,9 @@
  * game's own `GetPressure` sampled at altitudes the producer chose, in
  * ascending order. Both arrays are the same length.
  *
- * <p>Pressure is in pascals here, which is the unit the rest of this module's
- * atmosphere API speaks; the wire carries kPa and the caller converts through
- * the unit registry on the way in.</p>
+ * Pressure is in pascals here, which is the unit the atmosphere functions
+ * beside it take; the wire carries kPa and the caller converts through the
+ * unit registry on the way in.
  */
 export interface PressureProfile {
   /** Metres above sea level, ascending from 0. */
@@ -17,19 +17,19 @@ export interface PressureProfile {
 /**
  * Atmospheric pressure at the given altitude, read off a reported profile.
  *
- * <p>Interpolates linearly in the log of the pressure, not in the pressure.
+ * Interpolates linearly in the log of the pressure, not in the pressure.
  * That is not a smoothing preference: an atmosphere is exponential to first
  * order, so a log-linear join reproduces the ideal case exactly at any
  * spacing, and it is also the space the profile is read in, since the curve
  * is drawn on a log axis. Measured against the ten real pressure curves the
  * RSS install ships, joining the host's samples this way is within 1.51% of
  * `CelestialBody.GetPressure` everywhere and within 1.12% on nine of the ten;
- * joining the same samples linearly is out by up to 299%, on Mars.</p>
+ * joining the same samples linearly is out by up to 299%, on Mars.
  *
- * <p>Returns `undefined` above the last sample rather than 0. The profile
+ * Returns `undefined` above the last sample rather than 0. The profile
  * stops where the air stops carrying anything worth stating, which is below
  * the body's formal ceiling, so "past the end of the table" is not the same
- * claim as "vacuum" and must not be dressed as one.</p>
+ * claim as "vacuum" and must not be dressed as one.
  */
 export function pressureFromProfile(
   profile: PressureProfile,

@@ -18,7 +18,7 @@ import {
   type ModeLayer,
   setModeLayer,
 } from "@ksp-gonogo/sitrep-client";
-import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import { readingSource, stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import {
   resetModeViewForTests,
   useModeState,
@@ -119,7 +119,7 @@ function Tile() {
         {flight ? Math.round(Number(flight.altitudeAsl)) : "none"}
       </output>
       <output aria-label="from">
-        {"from" in reading ? (reading.from?.mode ?? "live") : "live"}
+        {readingSource(reading)?.mode ?? "live"}
       </output>
       <output aria-label="centre">{usePlanningCentre()}</output>
       <output aria-label="steps">

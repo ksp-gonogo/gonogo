@@ -199,6 +199,15 @@ export function modeFrames(
   return { frames };
 }
 
+/* A frame is the text of one stream message, which is a JSON object. */
+function frameOf<T extends object>(raw: string): T {
+  const value: unknown = JSON.parse(raw);
+  if (typeof value !== "object" || value === null) {
+    throw new Error(`a frame is not a JSON object: ${raw.slice(0, 64)}`);
+  }
+  return value as T;
+}
+
 /**
  * Frames recorded off the stream as a layer's frames: each stamped with the
  * mode's id, and the dashboard's own Topics left out, since a screen reads
@@ -211,11 +220,11 @@ export function recordedModeFrames(
 ): string[] {
   const kept: string[] = [];
   for (const raw of frames) {
-    const message = JSON.parse(raw) as {
+    const message = frameOf<{
       type?: string;
       topic?: string;
       meta?: Record<string, unknown>;
-    };
+    }>(raw);
     if (message.type !== "stream-data" && message.type !== "event") continue;
     if (!message.topic || isDashboardTopic(message.topic)) continue;
     kept.push(JSON.stringify({ ...message, meta: { ...message.meta, mode } }));
@@ -230,6 +239,8 @@ export function recordedModeFrames(
 export interface LiveWorld {
   /** Whether a Topic is about the world and not a craft, by what the running mod states. */
   isWorld: (topic: string) => boolean;
+  /** Whether a Topic is kept at home once delivered, by what the running mod states. Such a Topic is read from the live game and not copied into the layer. */
+  isKeptAtHome?: (topic: string) => boolean;
   /** The newest frame the live stream holds of each subscribed Topic. */
   held: readonly { topic: string; payload: unknown; meta: object }[];
 }
@@ -241,18 +252,8 @@ interface LayerFrame {
 
 type Samples = { validAt: number; payload: unknown }[];
 
-/** A figure as the wire carries it, or as a decoded quantity. */
-function figure(v: unknown): number | undefined {
-  if (typeof v === "number") return v;
-  const m =
-    v !== null && typeof v === "object"
-      ? (v as { magnitude?: unknown }).magnitude
-      : undefined;
-  return typeof m === "number" ? m : undefined;
-}
-
 /** The payload in force at `ut`: the newest sample at or before then, or the first. */
-function inForce(samples: Samples, ut: number): unknown {
+function inForce(samples: Readonly<Samples>, ut: number): unknown {
   let lo = 0;
   let hi = samples.length - 1;
   while (lo < hi) {
@@ -286,35 +287,26 @@ function runsByTopic(
 }
 
 /**
- * For each figure of `payload`, the least and greatest it has across `runs`
- * at `validAt`, the payload's own included. A figure every run agrees on has
- * none.
+ * For each figure the runs give at `validAt`, the least and greatest of them,
+ * as the plain numbers the runs carry. The store takes each band with the
+ * figure it reads itself, and states none where every run agrees with it.
  */
 function bandsAcross(
   runs: readonly OverlayRun[],
   validAt: number,
-  payload: unknown,
 ): Record<string, { lo: number; hi: number }> | undefined {
-  if (runs.length === 0 || payload === null || typeof payload !== "object") {
-    return undefined;
-  }
-  const others = runs.map(
-    (run) =>
-      inForce(run.samples as Samples, validAt) as Record<string, unknown>,
-  );
+  if (runs.length === 0) return undefined;
   const bands: Record<string, { lo: number; hi: number }> = {};
-  for (const [key, own] of Object.entries(payload)) {
-    const centre = figure(own);
-    if (centre === undefined) continue;
-    let lo = centre;
-    let hi = centre;
-    for (const other of others) {
-      const v = figure(other?.[key]);
-      if (v === undefined) continue;
-      lo = Math.min(lo, v);
-      hi = Math.max(hi, v);
+  for (const run of runs) {
+    const payload = inForce(run.samples, validAt);
+    if (payload === null || typeof payload !== "object") continue;
+    for (const [key, v] of Object.entries(payload)) {
+      if (typeof v !== "number") continue;
+      const held = bands[key];
+      bands[key] = held
+        ? { lo: Math.min(held.lo, v), hi: Math.max(held.hi, v) }
+        : { lo: v, hi: v };
     }
-    if (hi > lo) bands[key] = { lo, hi };
   }
   return bands;
 }
@@ -358,7 +350,7 @@ export function buildModeLayer(
   world?: LiveWorld,
 ): TelemetryOverlay | undefined {
   if (layer.frames.length === 0) return undefined;
-  const parsed = layer.frames.map((frame) => JSON.parse(frame) as LayerFrame);
+  const parsed = layer.frames.map((frame) => frameOf<LayerFrame>(frame));
   /*
    * The runs beside the main one. They are held outside the store, which is
    * filled from the main run alone, so they can be replaced as more arrive
@@ -376,15 +368,14 @@ export function buildModeLayer(
     {
       subscribedTopics: [
         ...topics,
-        ...borrowed.map((frame) => (JSON.parse(frame) as LayerFrame).topic),
+        ...borrowed.map((frame) => frameOf<LayerFrame>(frame).topic),
       ],
       frames: [...borrowed, ...layer.frames],
     },
     {
       id: layer.mode,
       modelled: layer.modelled,
-      bands: (topic, validAt, payload) =>
-        bandsAcross(runsOf(topic), validAt, payload),
+      bands: (topic, validAt) => bandsAcross(runsOf(topic), validAt),
       bandsVersion: () => runsVersion,
     },
   );
@@ -397,7 +388,12 @@ export function buildModeLayer(
     // Only what the mode itself supplied: a borrowed world Topic is still read from the live game, which keeps it current.
     topics,
     wholeCraft: true,
-    ...(world ? { isWorld: world.isWorld } : {}),
+    ...(world
+      ? {
+          isWorld: world.isWorld,
+          ...(world.isKeptAtHome ? { isKeptAtHome: world.isKeptAtHome } : {}),
+        }
+      : {}),
     runs: runsOf,
     client: built.client,
     store: built.store,

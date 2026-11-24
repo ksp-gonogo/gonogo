@@ -29,6 +29,10 @@ import {
   value,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
+import {
+  getPredictionModels,
+  onPredictionModelsChange,
+} from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
 import {
@@ -228,6 +232,8 @@ export function markLabel(event: PilotEvent): string | undefined {
   /* Each stage is marked from the run's own stage list, by number. */
   if (event.kind === "stage" || event.kind === "note") return undefined;
   if (event.kind === "error") return "Pilot stopped";
+  if (event.height !== undefined)
+    return `${event.text} ${writeQuantity(value("m", event.height), { decimals: 1 })}`;
   if (event.kind !== "steer") return event.text;
   const heading = /^heading\(\s*[\d.]+\s*,\s*(-?[\d.]+)\s*\)$/i.exec(
     event.text,

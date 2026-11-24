@@ -1315,6 +1315,7 @@
       "modelled": "flag",
       "name": "text",
       "order": "count",
+      "scenes": "enum",
       "timeline": "enum"
     },
     "ModeInput": {
@@ -1347,6 +1348,7 @@
       "launchUt": "ut",
       "mode": "id",
       "noTimeline": "text",
+      "rates": "ratio",
       "startUt": "ut"
     },
     "ModeRefArgs": {
@@ -1371,6 +1373,7 @@
       "launchUt": "ut",
       "playing": "flag",
       "rate": "ratio",
+      "rates": "ratio",
       "startUt": "ut"
     },
     "OrbitEncounter": {

@@ -296,6 +296,67 @@ const SCENES: Record<string, Record<string, unknown>> = {
   ...Object.fromEntries(
     (
       [
+        ["no-model", undefined],
+        ["ground-only", "ground-only"],
+        ["ullage", "ullage"],
+      ] as const
+    ).map(([name, engineModel]) => [
+      `seam-${name}-end`,
+      {
+        ...base,
+        plan: "to-orbit",
+        cursor: 10_000,
+        propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+        ...(engineModel ? { engineModel } : {}),
+        tiles: [
+          { id: "ground-track", w: 520, h: 400 },
+          { id: "flight-plan", w: 380, h: 400 },
+          { id: "orbit-view", w: 600, h: 400 },
+        ],
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    (
+      [
+        /* The probe's editor Topics stand at UT 0, where the parking orbit is in sunlight at T+1800 s and in Kerbin's shadow from about T+2550 s to T+3200 s. */
+        ["panels-in-shadow", "panels", 2_600],
+        ["panels-in-sun", "panels", 1_800],
+        ["runs-out-before", "drain", 2_000],
+        ["runs-out-at-the-end", "drain", 10_000],
+      ] as const
+    ).map(([name, power, cursor]) => [
+      `power-${name}`,
+      {
+        ...base,
+        plan: "to-orbit",
+        cursor,
+        power,
+        propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+        tiles: [
+          { id: "power-systems", w: 560, h: 420 },
+          { id: "fuel-status", w: 380, h: 420 },
+          {
+            id: "graph",
+            w: 560,
+            h: 300,
+            config: {
+              series: [
+                {
+                  id: "charge",
+                  key: "vessel.resources.resources.ElectricCharge.current",
+                },
+              ],
+            },
+          },
+          { id: "orbital-ascent", w: 380, h: 300 },
+        ],
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    (
+      [
         ["capture-burn", { mark: "Capture burn at Mun", cursor: 5 }],
         ["deorbit-burn", { mark: "Deorbit burn at Mun", cursor: 5 }],
         ["landing-burn", { mark: "Landing burn at Mun", cursor: 5 }],
@@ -315,6 +376,7 @@ const SCENES: Record<string, Record<string, unknown>> = {
           { id: "orbit-view", w: 600, h: 400 },
           { id: "flight-plan", w: 380, h: 400 },
           { id: "landing-status", w: 554, h: 772 },
+          { id: "vessel-schematic", w: 900, h: 280 },
         ],
       },
     ]),

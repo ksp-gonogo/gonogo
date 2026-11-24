@@ -130,105 +130,39 @@
           "nodes": [
             {
               "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
-              "ut": {
-                "magnitude": 43301.21875,
-                "unit": "ut"
-              },
-              "dvRadial": {
-                "magnitude": 0,
-                "unit": "m/s"
-              },
-              "dvNormal": {
-                "magnitude": 0,
-                "unit": "m/s"
-              },
-              "dvPrograde": {
-                "magnitude": 300,
-                "unit": "m/s"
-              },
-              "dvTotal": {
-                "magnitude": 300.0,
-                "unit": "m/s"
-              },
+              "ut": 43301.21875,
+              "dvRadial": 0,
+              "dvNormal": 0,
+              "dvPrograde": 300,
+              "dvTotal": 300.0,
               "frame": 0,
               "patches": [
                 {
-                  "sma": {
-                    "magnitude": 361169.27946205,
-                    "unit": "m"
-                  },
-                  "ecc": {
-                    "magnitude": 0.803788750928158,
-                    "unit": "1"
-                  },
-                  "inc": {
-                    "magnitude": 7.48656558210146,
-                    "unit": "\u00b0"
-                  },
-                  "lan": {
-                    "magnitude": 18.1447306307575,
-                    "unit": "\u00b0"
-                  },
-                  "argPe": {
-                    "magnitude": 185.792710062224,
-                    "unit": "\u00b0"
-                  },
-                  "meanAnomalyAtEpoch": {
-                    "magnitude": 3.14362968912802,
-                    "unit": "rad"
-                  },
-                  "epoch": {
-                    "magnitude": 43301.21875,
-                    "unit": "ut"
-                  },
-                  "period": {
-                    "magnitude": 725.705339368524,
-                    "unit": "s"
-                  },
-                  "startUt": {
-                    "magnitude": 43301.21875,
-                    "unit": "ut"
-                  },
-                  "endUt": {
-                    "magnitude": 44026.9240893685,
-                    "unit": "ut"
-                  },
+                  "sma": 361169.27946205,
+                  "ecc": 0.803788750928158,
+                  "inc": 7.48656558210146,
+                  "lan": 18.1447306307575,
+                  "argPe": 185.792710062224,
+                  "meanAnomalyAtEpoch": 3.14362968912802,
+                  "epoch": 43301.21875,
+                  "period": 725.705339368524,
+                  "startUt": 43301.21875,
+                  "endUt": 44026.9240893685,
                   "patchStartTransition": 4,
                   "patchEndTransition": 1,
-                  "peA": {
-                    "magnitude": -529134.524550374,
-                    "unit": "m"
-                  },
-                  "apA": {
-                    "magnitude": 51473.0834744739,
-                    "unit": "m"
-                  },
-                  "semiLatusRectum": {
-                    "magnitude": 127826.347445211,
-                    "unit": "m"
-                  },
-                  "semiMinorAxis": {
-                    "magnitude": 214864.957131339,
-                    "unit": "m"
-                  },
+                  "peA": -529134.524550374,
+                  "apA": 51473.0834744739,
+                  "semiLatusRectum": 127826.347445211,
+                  "semiMinorAxis": 214864.957131339,
                   "referenceBody": "Kerbin",
                   "closestEncounterBody": null,
-                  "mu": {
-                    "magnitude": 3531600000000.0,
-                    "unit": "m\u00b3/s\u00b2"
-                  },
+                  "mu": 3531600000000.0,
                   "referenceBodyIndex": 1,
                   "closestEncounterBodyIndex": null
                 }
               ],
-              "ignitionUt": {
-                "magnitude": 43277.21875,
-                "unit": "ut"
-              },
-              "cutoffUt": {
-                "magnitude": 43322.21875,
-                "unit": "ut"
-              }
+              "ignitionUt": 43277.21875,
+              "cutoffUt": 43322.21875
             }
           ],
           "planner": "stock-patched-conic"
@@ -242,38 +176,14 @@
             "quality": 0
           },
           "referenceBodyIndex": 1,
-          "sma": {
-            "magnitude": 342639.122959941,
-            "unit": "m"
-          },
-          "ecc": {
-            "magnitude": 0.901337673352758,
-            "unit": "1"
-          },
-          "inc": {
-            "magnitude": 7.48670482007197,
-            "unit": "\u00b0"
-          },
-          "lan": {
-            "magnitude": 18.1448066391876,
-            "unit": "\u00b0"
-          },
-          "argPe": {
-            "magnitude": 185.804298723466,
-            "unit": "\u00b0"
-          },
-          "mu": {
-            "magnitude": 3531600000000.0,
-            "unit": "m\u00b3/s\u00b2"
-          },
-          "meanAnomalyAtEpoch": {
-            "magnitude": 0.0,
-            "unit": "rad"
-          },
-          "epoch": {
-            "magnitude": 43274.2794794121,
-            "unit": "ut"
-          },
+          "sma": 342639.122959941,
+          "ecc": 0.901337673352758,
+          "inc": 7.48670482007197,
+          "lan": 18.1448066391876,
+          "argPe": 185.804298723466,
+          "mu": 3531600000000.0,
+          "meanAnomalyAtEpoch": 0.0,
+          "epoch": 43274.2794794121,
           "patches": [],
           "horizon": {
             "kind": 1,

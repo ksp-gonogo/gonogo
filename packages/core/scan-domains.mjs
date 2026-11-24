@@ -70,7 +70,6 @@ export const SCAN_DOMAINS = {
     /^packages\/components\//,
   ],
   "src/styleguide-generated-null-unions.test.ts": [MOD],
-  "src/styleguide-no-deprecations.test.ts": [UI_KIT, SDK],
   "src/styleguide-panel-parts.test.ts": [UI_KIT],
   "src/styleguide-reserved-reading-keys.test.ts": [
     SDK,

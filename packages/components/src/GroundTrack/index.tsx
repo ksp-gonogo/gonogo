@@ -7,6 +7,7 @@ import {
   latLonToMap,
   registerComponent,
 } from "@ksp-gonogo/core";
+import { useBodyTextureUrl } from "@ksp-gonogo/data";
 import { Switch } from "@ksp-gonogo/ui";
 import {
   Badge,
@@ -44,6 +45,7 @@ import {
   OverlayCanvas,
   PersistentDataCanvas,
   PredictionCanvas,
+  ToolbarRow,
 } from "./GroundTrack.styles";
 import { GroundTrackConfigComponent } from "./GroundTrackConfig";
 import { MapPoiLayer } from "./MapPoiLayer";
@@ -257,6 +259,8 @@ function GroundTrackComponent({
     universalTime: telemetry.universalTime,
   });
 
+  const bodyTexture = useBodyTextureUrl(targetBodyId) ?? undefined;
+
   const {
     baseRef,
     overlayRef,
@@ -267,7 +271,8 @@ function GroundTrackComponent({
   } = useMapPainting({
     containerSize,
     camera,
-    bodyTexture: body?.texture,
+    bodyId: targetBodyId,
+    bodyTexture,
     bodyColor: body?.color,
     bodyDetail: telemetry.bodyDetail,
     bodyVisited: telemetry.bodyVisited,
@@ -399,7 +404,7 @@ function GroundTrackComponent({
     (showBodyLabel && displayName) ||
     (showImagingChip && vesselOnThisBody && imagingStatus) ||
     (showFollowToggle && vesselOnThisBody) ? (
-      <>
+      <ToolbarRow>
         {showBodyLabel && displayName && (
           <BodyLabel>
             {displayName}
@@ -428,7 +433,7 @@ function GroundTrackComponent({
           />
         )}
         {showImagingChip && vesselOnThisBody && <OrbitalEventChips />}
-      </>
+      </ToolbarRow>
     ) : undefined;
 
   const trajectoryWithheld = telemetry.trajectoryWithheld;

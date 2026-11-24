@@ -114,7 +114,7 @@ function configsAliasingTheSdk(): { path: string; source: string }[] {
  * arithmetic landed on it. Listing both halves here means the next subpath forces
  * the decision to be made rather than defaulted.
  */
-const RUNTIME_RESOLVABLE_SUBPATHS = ["frames", "maths", "media", "spine"];
+const RUNTIME_RESOLVABLE_SUBPATHS = ["frames", "media", "spine"];
 
 /** Subpaths that must not have an entry, with the reason each is unreachable. */
 const RUNTIME_ABSENT_SUBPATHS: Record<string, string> = {
@@ -145,6 +145,12 @@ const RUNTIME_ABSENT_SUBPATHS: Record<string, string> = {
   // `package.json` off disk to write `gonogo-uplink.json`. Both writers of that
   // file resolve it at BUILD time, so no shipped bundle carries the specifier.
   "uplink-manifest": "build tooling, reads the filesystem",
+  /*
+   * Orbit, gravity and vector arithmetic for the app's own prediction worker
+   * and for core, both resolved inside the app's build. An Uplink may not
+   * import it, and `uplink-isolation.test.ts` fails one that does.
+   */
+  maths: "first-party arithmetic, resolved in the app's own build",
   /* A host's loader reads this, never a widget under test. */
   "uplink-load": "host loader gates, never in a shipped bundle",
 };

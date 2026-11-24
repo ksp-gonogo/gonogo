@@ -21,6 +21,7 @@ export interface TelemetryOverlay {
    * craft is read from it, and one it holds no value for is not known. The
    * dashboard's own Topics (see {@link isDashboardTopic}) stay the live
    * game's, and so does a Topic about the world (see {@link isWorldTopic})
+   * and one the mod keeps at home (see `isKeptAtHome`)
    * unless the overlay holds a value of it, as a recording holds the scene
    * the flight was in.
    */
@@ -37,6 +38,12 @@ export interface TelemetryOverlay {
    * through the store. Empty where it holds one run only.
    */
   runs?: (topic: string) => readonly OverlayRun[];
+  /**
+   * Whether a Topic is kept at home once delivered, by what the running mod
+   * states (see `isKeptAtHomeTopic`). Such a Topic stays the live game's
+   * under `wholeCraft`, as a world Topic does. Absent, none is.
+   */
+  isKeptAtHome?: (topic: string) => boolean;
   client: TelemetryClient;
   store: TimelineStore;
   /** What the overlay predicts, for a heading ("Orbit insertion, rev 3"). */
@@ -83,5 +90,6 @@ export function overlayCovers(
   if (isDashboardTopic(topic)) return false;
   // The world stays the live game's, except where the mode states it.
   const world = overlay.isWorld ? overlay.isWorld(topic) : isWorldTopic(topic);
-  return !world || held();
+  const kept = overlay.isKeptAtHome?.(topic) === true;
+  return !(world || kept) || held();
 }

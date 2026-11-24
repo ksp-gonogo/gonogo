@@ -50,7 +50,7 @@ namespace Sitrep.Host.IntegrationTests
                 using var fixture = JsonDocument.Parse(File.ReadAllText(FixturePath));
                 var expected = fixture.RootElement.GetProperty("delayRoles");
 
-                foreach (var list in new[] { "trueNow", "heldAtHome", "trueNowPrefixes", "heldAtHomePrefixes", "addressed" })
+                foreach (var list in new[] { "trueNow", "heldAtHome", "trueNowPrefixes", "heldAtHomePrefixes", "addressed", "keptAtHome", "keptAtHomePrefixes" })
                 {
                     Assert.Equal(Strings(expected, list), Strings(roles.RootElement, list));
                 }
@@ -65,6 +65,9 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.DoesNotContain(DelayRolesTestUplink.DelayedTopic, trueNow.Concat(heldAtHome));
                 Assert.DoesNotContain(DelayRolesTestUplink.LivePrefix + "alpha", trueNow);
                 Assert.Equal(new[] { ChannelEngine.JourneyTopic, DelayRolesTestUplink.AddressedTopic }, Strings(roles.RootElement, "addressed"));
+                Assert.Equal(new[] { DelayRolesTestUplink.KeptTopic }, Strings(roles.RootElement, "keptAtHome"));
+                Assert.Equal(new[] { DelayRolesTestUplink.KeptPrefix }, Strings(roles.RootElement, "keptAtHomePrefixes"));
+                Assert.DoesNotContain(DelayRolesTestUplink.KeptTopic, trueNow.Concat(heldAtHome));
                 Assert.DoesNotContain(ChannelEngine.JourneyTopic, trueNow);
                 Assert.DoesNotContain(DelayRolesTestUplink.AddressedTopic, trueNow.Concat(heldAtHome));
             }
@@ -116,6 +119,8 @@ namespace Sitrep.Host.IntegrationTests
             public const string LivePrefix = "uplinktest.live.";
             public const string HeldPrefix = "uplinktest.craftfile.";
             public const string AddressedTopic = "uplinktest.said";
+            public const string KeptTopic = "uplinktest.map";
+            public const string KeptPrefix = "uplinktest.scan.";
 
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
@@ -130,10 +135,11 @@ namespace Sitrep.Host.IntegrationTests
                     Declare(SecondTrueNowTopic, DelayRole.TrueNow),
                     Declare(DelayedTopic, DelayRole.Delayed),
                     Declare(AddressedTopic, DelayRole.Delayed),
+                    Declare(KeptTopic, DelayRole.Delayed, keptAtHome: true),
                 },
             };
 
-            private static ChannelDeclaration Declare(string topic, DelayRole delay, bool heldAtHome = false) =>
+            private static ChannelDeclaration Declare(string topic, DelayRole delay, bool heldAtHome = false, bool keptAtHome = false) =>
                 new ChannelDeclaration
                 { Kind = SampleKind.Continuous,
                     Topic = topic,
@@ -141,6 +147,7 @@ namespace Sitrep.Host.IntegrationTests
                     Emission = new EmissionPolicy(keyframeIntervalUt: 1000, quantum: EmissionQuantum.Absolute(0)),
                     Delay = delay,
                     HeldAtHome = heldAtHome,
+                    KeptAtHome = keptAtHome,
                 };
 
             public void Register(IUplinkHost host)
@@ -151,6 +158,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 host.RegisterDynamicNamespace(LivePrefix, Declare(LivePrefix, DelayRole.TrueNow));
                 host.RegisterDynamicNamespace(HeldPrefix, Declare(HeldPrefix, DelayRole.Delayed, heldAtHome: true));
+                host.RegisterDynamicNamespace(KeptPrefix, Declare(KeptPrefix, DelayRole.Delayed, keptAtHome: true));
                 ((Sitrep.Host.Commcast.IAddressedStreamHost)host).DeclareAddressedTopic(AddressedTopic);
             }
         }

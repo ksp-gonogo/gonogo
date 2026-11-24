@@ -5,6 +5,9 @@ import {
   withModeRuns,
 } from "@ksp-gonogo/sitrep-client";
 import {
+  heldFrames,
+  isKeptAtHomeTopicFor,
+  isWorldTopicFor,
   type TelemetryOverlay,
   TelemetryOverlayProvider,
   useModeState,
@@ -76,7 +79,12 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
         ? buildModeLayer(
             { ...shown, runs: undefined },
             client && store
-              ? { isWorld: store.isWorldTopic, held: client.heldFrames() }
+              ? {
+                  isWorld: (topic: string) => isWorldTopicFor(store, topic),
+                  isKeptAtHome: (topic: string) =>
+                    isKeptAtHomeTopicFor(store, topic),
+                  held: heldFrames(client),
+                }
               : undefined,
           )
         : undefined,

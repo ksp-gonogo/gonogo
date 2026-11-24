@@ -387,6 +387,17 @@ describe("a pilot's events as Timeline marks", () => {
     expect(at("stage", "STAGE")).toBeUndefined();
     expect(at("note", "wait 1")).toBeUndefined();
   });
+
+  it("writes the height an arrival mark carries in the reader's units", () => {
+    expect(
+      markLabel({
+        t: 1,
+        kind: "encounter",
+        text: "Mun periapsis",
+        height: 15_012,
+      }),
+    ).toBe("Mun periapsis 15.0 km");
+  });
 });
 
 describe("an Uplink's prediction model", () => {

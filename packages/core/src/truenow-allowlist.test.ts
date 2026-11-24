@@ -118,6 +118,9 @@ const ALLOWED_TRUENOW: Record<string, number> = {
   // vantage, like the body catalogue; there is no craft whose link it crosses.
   "mod/Gonogo.KSP/PartShapeChannels.cs": 1,
 
+  // bodies.texture.<body>: a body's surface map, read from the install's art. A fact about the install, the same for every vantage, like the body catalogue; there is no craft whose link it crosses.
+  "mod/Gonogo.KSP/BodyTextureChannels.cs": 1,
+
   // spaceCenter.scene: which screen the game is showing, a session fact held nowhere, same class as time.warp.
   //
   // The other six (launch sites, crew roster, saved craft, parts available,
@@ -279,6 +282,12 @@ const ALLOWED_TRUENOW: Record<string, number> = {
   // host.record: which screen hosts the game, its join code and the approved
   // stations. It describes the screens in front of the operator, not a craft.
   "mod/Sitrep.Host/ChannelEngine.Hosting.cs": 1,
+
+  // system.modes and mode.state: which modes the dashboard has and which one
+  // it is in, with that mode's timeline. They describe what the screens in
+  // front of the operator are showing, a recording or a prediction as much as
+  // the live game, and no craft holds either.
+  "mod/Sitrep.Host/ChannelEngine.Modes.cs": 2,
 };
 
 function findRepoRoot(start: string): string {

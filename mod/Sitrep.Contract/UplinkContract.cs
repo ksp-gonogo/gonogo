@@ -466,6 +466,25 @@ namespace Sitrep.Contract
         public bool HeldAtHome { get; set; } = false;
 
         /// <summary>
+        /// Declares that a value of this channel, once it has been delivered, is
+        /// a record the home command holds, such as a map a craft has scanned
+        /// and downlinked. The channel is still read at the active craft's
+        /// delay, and a value the craft has not yet sent home is not in it.
+        /// Useful for a channel whose values stay true when the craft that made
+        /// them is not the one on screen: a mode that answers for a craft, such
+        /// as the Planning mode of the vehicle editor, leaves these Topics to the
+        /// live game and does not mark them "not known".
+        ///
+        /// <para>Has no effect on a <see cref="DelayRole.TrueNow"/> channel or a
+        /// <see cref="HeldAtHome"/> one, which a mode already leaves to the live
+        /// game. On a dynamic namespace template it covers every topic under the
+        /// prefix.</para>
+        ///
+        /// <para>Defaults to <c>false</c>.</para>
+        /// </summary>
+        public bool KeptAtHome { get; set; } = false;
+
+        /// <summary>
         /// Whether each command centre is sent its own samples of this channel
         /// and no other centre's, each stamped as it is made. A client reads
         /// such a channel as it is delivered, taking no signal delay off it: what

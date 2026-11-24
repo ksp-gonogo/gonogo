@@ -130,26 +130,11 @@
           "nodes": [
             {
               "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
-              "ut": {
-                "magnitude": 43301.21875,
-                "unit": "ut"
-              },
-              "dvRadial": {
-                "magnitude": 0,
-                "unit": "m/s"
-              },
-              "dvNormal": {
-                "magnitude": 0,
-                "unit": "m/s"
-              },
-              "dvPrograde": {
-                "magnitude": 300,
-                "unit": "m/s"
-              },
-              "dvTotal": {
-                "magnitude": 300.0,
-                "unit": "m/s"
-              },
+              "ut": 43301.21875,
+              "dvRadial": 0,
+              "dvNormal": 0,
+              "dvPrograde": 300,
+              "dvTotal": 300.0,
               "frame": 0,
               "patches": []
             }
@@ -165,38 +150,14 @@
             "quality": 0
           },
           "referenceBodyIndex": 1,
-          "sma": {
-            "magnitude": 342639.122959941,
-            "unit": "m"
-          },
-          "ecc": {
-            "magnitude": 0.901337673352758,
-            "unit": "1"
-          },
-          "inc": {
-            "magnitude": 7.48670482007197,
-            "unit": "\u00b0"
-          },
-          "lan": {
-            "magnitude": 18.1448066391876,
-            "unit": "\u00b0"
-          },
-          "argPe": {
-            "magnitude": 185.804298723466,
-            "unit": "\u00b0"
-          },
-          "mu": {
-            "magnitude": 3531600000000.0,
-            "unit": "m\u00b3/s\u00b2"
-          },
-          "meanAnomalyAtEpoch": {
-            "magnitude": 0.0,
-            "unit": "rad"
-          },
-          "epoch": {
-            "magnitude": 43274.2794794121,
-            "unit": "ut"
-          },
+          "sma": 342639.122959941,
+          "ecc": 0.901337673352758,
+          "inc": 7.48670482007197,
+          "lan": 18.1448066391876,
+          "argPe": 185.804298723466,
+          "mu": 3531600000000.0,
+          "meanAnomalyAtEpoch": 0.0,
+          "epoch": 43274.2794794121,
           "patches": [],
           "horizon": {
             "kind": 1,

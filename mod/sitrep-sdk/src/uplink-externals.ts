@@ -51,7 +51,6 @@ export const UPLINK_EXTERNAL_ENTRIES = [
   ["@ksp-gonogo/sitrep-client", "ext-sitrep-client"],
   ["@ksp-gonogo/sitrep-sdk", "ext-sitrep-sdk"],
   ["@ksp-gonogo/sitrep-sdk/frames", "ext-sitrep-sdk-frames"],
-  ["@ksp-gonogo/sitrep-sdk/maths", "ext-sitrep-sdk-maths"],
   ["@ksp-gonogo/sitrep-sdk/media", "ext-sitrep-sdk-media"],
   ["@ksp-gonogo/sitrep-sdk/spine", "ext-sitrep-sdk-spine"],
   ["@ksp-gonogo/logger", "ext-logger"],

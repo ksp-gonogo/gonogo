@@ -15,7 +15,7 @@ import type {
   Value,
   VesselManeuver,
 } from "@ksp-gonogo/sitrep-sdk";
-import { unlessLocked } from "@ksp-gonogo/sitrep-sdk";
+import { readingSource, unlessLocked } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useMemo } from "react";
 import { isGroundedSituation } from "../LandingStatus/grounded";
@@ -220,16 +220,16 @@ export function useMapTelemetry(
    * the two lines through the craft's place: the latitudes it may be at, and
    * the longitudes.
    */
-  const stated =
-    "from" in flightReading ? flightReading.from?.bands : undefined;
+  const stated = readingSource(flightReading)?.bands;
   const latBand = stated?.latitude;
   const lonBand = stated?.longitude;
-  const latLo = latBand?.lo.magnitude;
-  const latHi = latBand?.hi.magnitude;
-  const lonLo = lonBand?.lo.magnitude;
-  const lonHi = lonBand?.hi.magnitude;
-  const latAt = lat?.magnitude;
-  const lonAt = lon?.magnitude;
+  // The map's geometry is in plain degrees, so each end is taken in degrees here, where it is drawn.
+  const latLo = latBand?.lo.in("°").valueOf();
+  const latHi = latBand?.hi.in("°").valueOf();
+  const lonLo = lonBand?.lo.in("°").valueOf();
+  const lonHi = lonBand?.hi.in("°").valueOf();
+  const latAt = lat?.in("°").valueOf();
+  const lonAt = lon?.in("°").valueOf();
   // Where the runs themselves are held, the map draws them, and the two lines would only repeat their extremes.
   const runsHeld =
     (useTelemetryOverlay()?.runs?.("vessel.flight").length ?? 0) > 0;

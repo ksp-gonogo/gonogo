@@ -27,3 +27,25 @@ export function layoutMarks(
   }
   return left;
 }
+
+/**
+ * Which labels print when they cannot all fit a track `total` wide, and where:
+ * each is centred on its own moment, held inside the track's ends, and printed
+ * only if it clears the label last printed before it by `gap`. The earliest
+ * of a crowd is the one that prints. `centres` must rise.
+ */
+export function fittingMarks(
+  centres: readonly number[],
+  widths: readonly number[],
+  total: number,
+  gap: number,
+): { left: number; shown: boolean }[] {
+  let free = Number.NEGATIVE_INFINITY;
+  return centres.map((c, i) => {
+    const w = widths[i] ?? 0;
+    const left = Math.min(Math.max(c - w / 2, 0), Math.max(total - w, 0));
+    const shown = left >= free;
+    if (shown) free = left + w + gap;
+    return { left, shown };
+  });
+}

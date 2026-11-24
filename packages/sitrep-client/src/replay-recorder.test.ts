@@ -43,6 +43,14 @@ class FakeClock implements Clock {
   }
 }
 
+function parsed<T extends object>(raw: string): T {
+  const value: unknown = JSON.parse(raw);
+  if (typeof value !== "object" || value === null) {
+    throw new Error(`not a JSON object: ${raw.slice(0, 64)}`);
+  }
+  return value as T;
+}
+
 describe("StreamRecorder", () => {
   it("begins with the newest frame held of each subscribed Topic, marked as carried, ahead of what arrives", () => {
     const transport = new StubTransport();
@@ -62,13 +70,12 @@ describe("StreamRecorder", () => {
     transport.emit("vessel.orbit", { sma: 700_200 }, { validAt: 110 });
     const fixture = recorder.stop();
 
-    const frames = fixture.frames.map(
-      (raw) =>
-        JSON.parse(raw) as {
-          topic: string;
-          carried?: boolean;
-          meta: { validAt: number };
-        },
+    const frames = fixture.frames.map((raw) =>
+      parsed<{
+        topic: string;
+        carried?: boolean;
+        meta: { validAt: number };
+      }>(raw),
     );
     expect(
       frames.map((f) => [f.topic, f.meta.validAt, f.carried === true]),

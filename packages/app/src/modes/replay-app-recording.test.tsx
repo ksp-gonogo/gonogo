@@ -29,8 +29,16 @@ interface Wire {
   meta: { validAt: number };
 }
 
+function parsed<T extends object>(raw: string): T {
+  const value: unknown = JSON.parse(raw);
+  if (typeof value !== "object" || value === null) {
+    throw new Error(`not a JSON object: ${raw.slice(0, 64)}`);
+  }
+  return value as T;
+}
+
 const wire = lowpass.frames
-  .map((f) => JSON.parse(f) as Wire)
+  .map((f) => parsed<Wire>(f))
   .filter((m) => m.type === "stream-data")
   .sort((a, b) => a.meta.validAt - b.meta.validAt);
 const first = wire[0]?.meta.validAt ?? 0;
@@ -98,7 +106,7 @@ describe("a replay of a recording the app's own recorder made", () => {
     expect(recorded.some((f) => f.includes('"magnitude"'))).toBe(true);
     // The bodies were last sent before the recording began, and are in it only as the state it began from.
     const bodies = recorded
-      .map((f) => JSON.parse(f) as { topic: string; carried?: boolean })
+      .map((f) => parsed<{ topic: string; carried?: boolean }>(f))
       .filter((m) => m.topic === "trackingStation.bodies");
     expect(bodies.map((m) => m.carried)).toEqual([true]);
     const fixture = setupStreamFixture({ pinnedUt: 10 });

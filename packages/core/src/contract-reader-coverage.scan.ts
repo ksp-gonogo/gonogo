@@ -854,7 +854,29 @@ export const ELEMENT_READERS: readonly {
   {
     file: "packages/core/src/planning/editorAdapter.ts",
     topic: "editor.launch",
-    only: ["latitude", "longitude"],
+    only: [
+      "latitude",
+      "longitude",
+      "atmosphere.pressure",
+      "atmosphere.temperature",
+      "atmosphere.molarMass",
+      "atmosphere.adiabaticIndex",
+    ],
+  },
+  {
+    file: "packages/core/src/planning/editorAdapter.ts",
+    topic: "editor.physics",
+    only: ["rootPartId", "aerodynamics"],
+  },
+  {
+    file: "packages/core/src/planning/editorAdapter.ts",
+    topic: "vessel.flightModel",
+    only: [
+      "atmosphere.pressure",
+      "atmosphere.temperature",
+      "atmosphere.molarMass",
+      "atmosphere.adiabaticIndex",
+    ],
   },
   {
     file: "packages/core/src/planning/predictedFrames.ts",
@@ -877,6 +899,21 @@ export const ELEMENT_READERS: readonly {
   {
     file: "packages/components/src/ResourceOps/DrillCard.tsx",
     topic: "isru.drills",
+  },
+  {
+    file: "packages/components/src/ResourceOps/ConverterCard.tsx",
+    topic: "isru.converters",
+    only: ["inputs"],
+  },
+  {
+    file: "packages/app/src/components/ModePane/ActiveModePane.tsx",
+    topic: "mode.state",
+    only: ["answers", "entered", "inputs", "name", "noTimeline"],
+  },
+  {
+    file: "packages/app/src/modes/ModeHost.tsx",
+    topic: "mode.state",
+    only: ["inputs", "modelled"],
   },
   {
     file: "packages/components/src/AstronautComplex/roster.ts",

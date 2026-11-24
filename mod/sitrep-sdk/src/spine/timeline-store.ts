@@ -27,6 +27,7 @@ import {
   type DeclaredDelayRoles,
   type DelayLane,
   delayLaneOf,
+  isKeptAtHomeTopic,
   isWorldTopic,
   readDeclaredDelayRoles,
 } from "../delay-roles";
@@ -942,12 +943,17 @@ function modeBands(
     if (!isValue(figure) || typeof lo !== "number" || typeof hi !== "number") {
       continue;
     }
-    bands[path] = {
-      value: figure,
-      lo: dynamicValue(figure.unit, Math.min(lo, figure.magnitude)),
-      hi: dynamicValue(figure.unit, Math.max(hi, figure.magnitude)),
-      kind: "bound",
-    };
+    // The figure itself is inside its own band, so each end is taken with it.
+    const low = dynamicValue(figure.unit, lo).min(figure);
+    const high = dynamicValue(figure.unit, hi).max(figure);
+    // Worked out from runs that all agree with the figure, there is no band to state.
+    const workedOnly = !(
+      own !== null &&
+      typeof own === "object" &&
+      path in own
+    );
+    if (workedOnly && low.equals(high)) continue;
+    bands[path] = { value: figure, lo: low, hi: high, kind: "bound" };
   }
   return Object.keys(bands).length > 0 ? bands : undefined;
 }
@@ -2954,14 +2960,6 @@ export class TimelineStore {
     };
   }
 
-  /**
-   * Whether `topic` is about the game's world or the home command and not
-   * about a craft, by the roles the mod stated when it has stated any. See
-   * {@link isWorldTopic}.
-   */
-  readonly isWorldTopic = (topic: string): boolean =>
-    isWorldTopic(topic, this.declaredRoles);
-
   /** A whole declared topic's lane, by the roles the mod stated when it has stated any. */
   private readonly declaredLane = (topic: string): DelayLane =>
     delayLaneOf(topic, this.declaredRoles);
@@ -4752,4 +4750,27 @@ export class TimelineStore {
         ?.scaleMaxPoints(this.topicRates.get(topic) ?? 1);
     }
   }
+}
+
+/**
+ * Whether `topic` is about the game's world or the home command and not about
+ * a craft, by the roles the mod has stated to `store` when it has stated any.
+ * See {@link isWorldTopic}.
+ */
+export function isWorldTopicFor(store: TimelineStore, topic: string): boolean {
+  /* A function beside the class and not a member of it: a member added to a published class is one more thing every stand-in for it must carry. */
+  // biome-ignore lint/complexity/useLiteralKeys: reads the class's own private state from its own module
+  return isWorldTopic(topic, store["declaredRoles"]);
+}
+
+/**
+ * Whether the running mod says `topic` is kept at home once delivered, as a
+ * map a craft has scanned and downlinked is. See {@link isKeptAtHomeTopic}.
+ */
+export function isKeptAtHomeTopicFor(
+  store: TimelineStore,
+  topic: string,
+): boolean {
+  // biome-ignore lint/complexity/useLiteralKeys: reads the class's own private state from its own module
+  return isKeptAtHomeTopic(topic, store["declaredRoles"]);
 }

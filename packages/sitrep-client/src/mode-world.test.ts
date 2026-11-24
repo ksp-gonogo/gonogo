@@ -1,4 +1,9 @@
-import { isWorldTopic, readDeclaredDelayRoles } from "@ksp-gonogo/sitrep-sdk";
+import {
+  isKeptAtHomeTopic,
+  isWorldTopic,
+  readDeclaredDelayRoles,
+  readingSource,
+} from "@ksp-gonogo/sitrep-sdk";
 import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
 import splash from "../../components/src/FlightPlan/__fixtures__/rig/planning-splash-flight.replay.json";
@@ -62,6 +67,48 @@ describe("which Topics are the world's", () => {
     expect(isWorldTopic("weather.forecast", roles)).toBe(true);
     expect(isWorldTopic("weather.site.ksc", roles)).toBe(true);
     expect(isWorldTopic("weather.craft", roles)).toBe(false);
+  });
+});
+
+describe("Topics the mod keeps at home once delivered", () => {
+  const roles = readDeclaredDelayRoles({
+    delayRoles: {
+      trueNow: [],
+      heldAtHome: [],
+      trueNowPrefixes: [],
+      addressed: [],
+      keptAtHome: ["scan.available"],
+      keptAtHomePrefixes: ["scan.biome."],
+    },
+  });
+
+  it("names a Topic, its field paths and a namespace, and no craft Topic", () => {
+    expect(isKeptAtHomeTopic("scan.available", roles)).toBe(true);
+    expect(isKeptAtHomeTopic("scan.available.flag", roles)).toBe(true);
+    expect(isKeptAtHomeTopic("scan.biome.Kerbin.map", roles)).toBe(true);
+    expect(isKeptAtHomeTopic("scan.vessels", roles)).toBe(false);
+    expect(isKeptAtHomeTopic("scan.biome.Kerbin.map", undefined)).toBe(false);
+  });
+
+  it("is not a world Topic, and reads as one a mode leaves to the live game", () => {
+    expect(isWorldTopic("scan.biome.Kerbin.map", roles)).toBe(false);
+    const overlay = buildModeLayer(
+      {
+        mode: "test.flight",
+        entry: 1,
+        modelled: true,
+        frames: [frame("vessel.orbit", 1000, orbit)],
+      },
+      {
+        isWorld: (topic) => isWorldTopic(topic, roles),
+        isKeptAtHome: (topic) => isKeptAtHomeTopic(topic, roles),
+        held: [],
+      },
+    );
+    if (!overlay) throw new Error("no layer");
+    expect(overlayCovers(overlay, "scan.biome.Kerbin.map")).toBe(false);
+    expect(overlayCovers(overlay, "scan.available")).toBe(false);
+    expect(overlayCovers(overlay, "scan.vessels")).toBe(true);
   });
 });
 
@@ -157,9 +204,8 @@ describe("a mode's layer and the world", () => {
 
 /** A whole `vessel.flight` payload as the game sent one, since a mode's sample must have every field. */
 const flight = splash.frames
-  .map(
-    (raw) =>
-      JSON.parse(raw) as { type: string; topic: string; payload: unknown },
+  .map((raw): { type: string; topic: string; payload: unknown } =>
+    JSON.parse(raw),
   )
   .find(
     (m) => m.type === "stream-data" && m.topic === "vessel.flight",
@@ -192,7 +238,7 @@ describe("the bands a mode's source states", () => {
       overlay.store.clock.scrubTo(ut);
       overlay.store.beginFrame();
       const reading = overlay.store.sampleReading("vessel.flight");
-      return "from" in reading ? reading.from : undefined;
+      return readingSource(reading);
     };
     const stated = at(1005)?.bands;
     expect(stated?.latitude?.kind).toBe("bound");
@@ -216,7 +262,10 @@ describe("a mode that holds several runs of the craft", () => {
     JSON.stringify({
       type: "stream-data",
       topic: "vessel.flight",
-      payload: { ...(flight as object), latitude },
+      payload: {
+        ...(typeof flight === "object" ? flight : {}),
+        latitude,
+      },
       meta: {
         source: "system",
         validAt,
@@ -253,7 +302,7 @@ describe("a mode that holds several runs of the craft", () => {
   };
   const band = (ut: number) => {
     const now = reading(ut);
-    const stated = "from" in now ? now.from?.bands?.latitude : undefined;
+    const stated = readingSource(now)?.bands?.latitude;
     return stated ? [stated.lo.magnitude, stated.hi.magnitude] : undefined;
   };
 
@@ -278,9 +327,7 @@ describe("a mode that holds several runs of the craft", () => {
     expect(band(1002)).toEqual([-1.1, -0.9]);
     // A figure every run agrees on has no band.
     const now = reading(1012);
-    expect(
-      "from" in now ? now.from?.bands?.longitude : undefined,
-    ).toBeUndefined();
+    expect(readingSource(now)?.bands?.longitude).toBeUndefined();
   });
 
   it("takes more runs as they arrive over the same store, and the bands follow", () => {

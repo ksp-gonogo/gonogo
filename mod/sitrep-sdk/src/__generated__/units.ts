@@ -1355,6 +1355,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     modelled: "flag",
     name: "text",
     order: "count",
+    scenes: "enum",
     timeline: "enum",
   },
   "ModeInput": {
@@ -1387,6 +1388,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     launchUt: "ut",
     mode: "id",
     noTimeline: "text",
+    rates: "ratio",
     startUt: "ut",
   },
   "ModeRefArgs": {
@@ -1411,6 +1413,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     launchUt: "ut",
     playing: "flag",
     rate: "ratio",
+    rates: "ratio",
     startUt: "ut",
   },
   "OrbitEncounter": {

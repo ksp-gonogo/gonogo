@@ -68,6 +68,7 @@ public class ModeDeclaration
     public string Activation { get; set; } = "";
 
     /// <summary>KSP scene names, such as <c>"FLIGHT"</c> or <c>"EDITOR"</c>. Required for <c>"scene"</c>; for <c>"entered"</c> it limits where the mode can be entered and stays on.</summary>
+    [SitrepUnit(Units.Enumeration)]
     public List<string> Scenes { get; set; } = new();
 
     /// <summary>
@@ -200,6 +201,7 @@ public class ModeTimelineState
     public double Rate { get; set; }
 
     /// <summary>The rates the operator can pick from. Empty for a timeline that does not play.</summary>
+    [SitrepUnit(Units.Ratio)]
     public List<double> Rates { get; set; } = new();
 
     /// <summary>Moments the operator can jump to, earliest first.</summary>
@@ -421,6 +423,7 @@ public class ModeRangeArgs
     public List<ModeMark> Marks { get; set; } = new();
 
     /// <summary>The rates the operator can pick from. Empty takes 1, 10, 100 and 1000 for a timeline that plays back.</summary>
+    [SitrepUnit(Units.Ratio)]
     public List<double> Rates { get; set; } = new();
 
     /// <summary>Why there is no timeline, when the range is empty.</summary>

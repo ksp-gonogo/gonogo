@@ -45,7 +45,9 @@ export function replayOutput(frames: readonly string[]): ModeSourceOutput {
   let endUt = Number.NEGATIVE_INFINITY;
   let launchUt: number | undefined;
   for (const raw of frames) {
-    const message = JSON.parse(raw) as Recorded;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) continue;
+    const message: Recorded = parsed;
     if (message.type !== "stream-data" && message.type !== "event") continue;
     const validAt = Number(message.meta?.validAt);
     if (!Number.isFinite(validAt)) continue;

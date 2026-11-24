@@ -176,6 +176,7 @@ export {
   delayLaneOf,
   type HeldAtHomeTopic,
   isHeldAtHomeTopic,
+  isKeptAtHomeTopic,
   isTrueNowTopic,
   isWorldTopic,
   readDeclaredDelayRoles,

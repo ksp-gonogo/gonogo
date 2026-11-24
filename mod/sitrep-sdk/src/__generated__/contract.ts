@@ -7102,7 +7102,7 @@ export interface ModeTimelineState
 	* The rates the operator can pick from. Empty for a timeline that does not
 	* play.
 	*/
-	rates: number[];
+	rates: Value<"ratio">[];
 	/** Moments the operator can jump to, earliest first. */
 	marks: ModeMark[];
 	/**

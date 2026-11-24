@@ -1,3 +1,4 @@
+import { isValue } from "@ksp-gonogo/sitrep-sdk";
 import {
   useEvents,
   useTelemetryOverlay,
@@ -38,23 +39,24 @@ const LEGEND = `linear-gradient(to right, ${[0.06, 0.25, 0.5, 0.75, 1]
 const NEAR_SECONDS = 5;
 const TICK_PX = 9;
 
-/* A sample read straight off the store or a run: a decoded field is a quantity, an undecoded one a bare number. */
+/* A latitude or longitude read straight off the store or a run, in degrees: a decoded field is a quantity, an undecoded one a bare number of degrees. */
 function num(v: unknown): number | undefined {
   if (typeof v === "number") return v;
-  const m =
-    v !== null && typeof v === "object"
-      ? (v as { magnitude?: unknown }).magnitude
-      : undefined;
-  return typeof m === "number" ? m : undefined;
+  return isValue(v) ? v.in("°").valueOf() : undefined;
+}
+
+/* One field of a payload that may be anything a run or the store holds. */
+function field(payload: unknown, key: string): unknown {
+  if (payload === null || typeof payload !== "object") return undefined;
+  return key in payload ? Reflect.get(payload, key) : undefined;
 }
 
 function places(
   samples: readonly { validAt: number; payload: unknown }[],
 ): RunPlace[] {
   return samples.flatMap((sample): RunPlace[] => {
-    const payload = (sample.payload ?? {}) as Record<string, unknown>;
-    const lat = num(payload.latitude);
-    const lon = num(payload.longitude);
+    const lat = num(field(sample.payload, "latitude"));
+    const lon = num(field(sample.payload, "longitude"));
     return lat === undefined || lon === undefined
       ? []
       : [{ ut: sample.validAt, lat, lon }];
@@ -212,7 +214,7 @@ export function TrackAnnotations({
             display: "flex",
             flexDirection: "column",
             gap: 2,
-            padding: "var(--space-2) var(--space-6)",
+            padding: "var(--inset-chip-readout)",
             borderRadius: "var(--radius-regular)",
             background: "var(--color-surface-panel)",
             color: "var(--color-text-muted)",

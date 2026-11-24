@@ -296,67 +296,83 @@ function fakeMod(
   const answer = (command: string, raw: unknown) => {
     const args = raw as Record<string, unknown>;
     const timeline = state.timeline as Record<string, unknown> | null;
-    if (command === "mode.setInput") {
-      inputs = [
-        ...inputs.filter((i) => i.key !== args.key),
-        { key: String(args.key), value: String(args.value) },
-      ];
-      if (state.mode !== "live") state = { ...state, inputs };
-    } else if (command === "mode.enter") {
-      entry += 1;
-      const planning = args.mode === PLANNING_MODE;
-      state = {
-        mode: planning ? PLANNING_MODE : "replay",
-        name: planning ? "Planning" : "Replay",
-        answers: "craft",
-        modelled: planning,
-        inputs,
-        timeline: null,
-        noTimeline: "",
-        entry,
-      };
-    } else if (command === "mode.exit") {
-      entry += 1;
-      state = { ...LIVE, entry };
-    } else if (command === "mode.timeline.setRange") {
-      const empty = !(Number(args.endUt) > Number(args.startUt));
-      const rates = args.rates as number[] | undefined;
-      state = {
-        ...state,
-        noTimeline: empty ? args.noTimeline : "",
-        timeline: empty
-          ? null
-          : {
-              startUt: args.startUt,
-              endUt: args.endUt,
-              atUt: timeline ? at(timeline) : args.startUt,
-              playing: timeline?.playing ?? false,
-              rate: timeline?.rate ?? 1,
-              rates: rates && rates.length > 0 ? rates : [1, 10, 100, 1000],
-              marks: args.marks,
-              launchUt: args.launchUt,
-            },
-      };
-      anchorMs = performance.now();
-    } else if (command === "mode.timeline.seek" && timeline) {
-      move(timeline, {});
-      state = {
-        ...state,
-        timeline: { ...(state.timeline as object), atUt: args.ut },
-      };
-    } else if (command === "mode.timeline.play" && timeline) {
-      move(timeline, {
-        playing: true,
-        rate: Number(args.rate) > 0 ? Number(args.rate) : timeline.rate,
-      });
-    } else if (command === "mode.timeline.pause" && timeline) {
-      move(timeline, {
-        playing: false,
-        rate: Number(args.rate) > 0 ? Number(args.rate) : timeline.rate,
-      });
-    } else {
-      return { success: true };
-    }
+    /* Applies the command to the mode's state, and says whether it was one that changes it. */
+    const change = (): boolean => {
+      if (command === "mode.setInput") {
+        inputs = [
+          ...inputs.filter((i) => i.key !== args.key),
+          { key: String(args.key), value: String(args.value) },
+        ];
+        if (state.mode !== "live") state = { ...state, inputs };
+        return true;
+      }
+      if (command === "mode.enter") {
+        entry += 1;
+        const planning = args.mode === PLANNING_MODE;
+        state = {
+          mode: planning ? PLANNING_MODE : "replay",
+          name: planning ? "Planning" : "Replay",
+          answers: "craft",
+          modelled: planning,
+          inputs,
+          timeline: null,
+          noTimeline: "",
+          entry,
+        };
+        return true;
+      }
+      if (command === "mode.exit") {
+        entry += 1;
+        state = { ...LIVE, entry };
+        return true;
+      }
+      if (command === "mode.timeline.setRange") {
+        const empty = !(Number(args.endUt) > Number(args.startUt));
+        const rates = args.rates as number[] | undefined;
+        state = {
+          ...state,
+          noTimeline: empty ? args.noTimeline : "",
+          timeline: empty
+            ? null
+            : {
+                startUt: args.startUt,
+                endUt: args.endUt,
+                atUt: timeline ? at(timeline) : args.startUt,
+                playing: timeline?.playing ?? false,
+                rate: timeline?.rate ?? 1,
+                rates: rates && rates.length > 0 ? rates : [1, 10, 100, 1000],
+                marks: args.marks,
+                launchUt: args.launchUt,
+              },
+        };
+        anchorMs = performance.now();
+        return true;
+      }
+      if (command === "mode.timeline.seek" && timeline) {
+        move(timeline, {});
+        state = {
+          ...state,
+          timeline: { ...(state.timeline as object), atUt: args.ut },
+        };
+        return true;
+      }
+      if (command === "mode.timeline.play" && timeline) {
+        move(timeline, {
+          playing: true,
+          rate: Number(args.rate) > 0 ? Number(args.rate) : timeline.rate,
+        });
+        return true;
+      }
+      if (command === "mode.timeline.pause" && timeline) {
+        move(timeline, {
+          playing: false,
+          rate: Number(args.rate) > 0 ? Number(args.rate) : timeline.rate,
+        });
+        return true;
+      }
+      return false;
+    };
+    if (!change()) return { success: true };
     say();
     return { success: true };
   };
@@ -552,9 +568,13 @@ async function render(scene: Scene): Promise<void> {
       const m = event.data as Record<string, unknown>;
       if (m?.probe === "command" && !remote) {
         mod?.answer(String(m.command), m.args);
-      } else if (m?.probe === "state" && remote) {
+        return;
+      }
+      if (m?.probe === "state" && remote) {
         fixture.emit("mode.state", m.state, { validAt: Number(m.tick) });
-      } else if (m?.probe === "layer" && remote) {
+        return;
+      }
+      if (m?.probe === "layer" && remote) {
         setModeLayer((m.layer as ModeLayer | null) ?? undefined);
       }
     });

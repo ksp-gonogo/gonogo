@@ -29,6 +29,7 @@ import type { BodyDefinition } from "./types";
  * the highest is 0.8 times the radius, the ideal is 0.2 times the radius, and
  * the field of view is 30 degrees.
  *
+ * @deprecated Removed at the next major version. Ground Track no longer draws an imaging verdict; an Uplink with scanners supplies one from its own scanner ranges.
  * @category Solar system and fleet
  */
 export function getImagingWindow(body: BodyDefinition): {
@@ -56,6 +57,7 @@ export function getImagingWindow(body: BodyDefinition): {
  * and falls back to 0 at the highest. Useful for showing the operator how well
  * placed a vessel is to survey.
  *
+ * @deprecated Removed at the next major version. Ground Track no longer draws an imaging verdict; an Uplink with scanners supplies one from its own scanner ranges.
  * @category Solar system and fleet
  */
 export function imagingQuality(altitude: number, body: BodyDefinition): number {

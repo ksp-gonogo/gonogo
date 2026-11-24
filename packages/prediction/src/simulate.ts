@@ -863,7 +863,8 @@ export async function simulate(
     encounters.push({
       t: arrival.t,
       kind: "encounter",
-      text: `${arrival.body} periapsis ${(arrival.periapsis / 1000).toFixed(1)} km`,
+      text: `${arrival.body} periapsis`,
+      height: arrival.periapsis,
     });
   const end = geo(pos, t);
   if (track.at(-1)?.t !== t) track.push(point(t, end));

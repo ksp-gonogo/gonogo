@@ -201,7 +201,9 @@ export function usePlannerTelemetry() {
   );
 
   // The orbit states its own body's gravitational parameter. Working it out from the craft's speed is the fallback, and is wrong wherever the orbit on screen is not the one the craft is flying, as in a burn preview.
-  const statedMu = magnitudeOf(orbit?.mu) ?? undefined;
+  const statedMu = orbit?.mu?.isPositive()
+    ? orbit.mu.in("m³/s²").valueOf()
+    : undefined;
   const mu = useMemo(
     () =>
       statedMu !== undefined && statedMu > 0

@@ -7,6 +7,7 @@ import {
   type AnyAugment,
   Badge,
   getAugmentsForSlot,
+  LiveRegion,
   onAugmentsChange,
   TONE_MARK,
   useAugmentAvailable,
@@ -197,16 +198,19 @@ export function ModePane({
   // Under the Timeline's track on a wide screen. On a phone the sheet's title row carries it.
   const noticeBadge =
     notice && !sheet ? (
-      <Badge size="sm" tone="warn" role="status">
+      <Badge size="sm" tone="warn" aria-hidden>
         {notice}
       </Badge>
     ) : undefined;
+  // Mounted whether or not there is a notice, so the first one is announced. It is what a screen reader reads; the badge is the same words for the eye.
+  const announced = <LiveRegion visuallyHidden>{notice}</LiveRegion>;
 
   if (!pane) {
     if (!showBar) return null;
     return (
       <ModePane__Bar data-mode={mode.id} data-compact={sheet} style={rule}>
         <ModePane__BarRule aria-hidden />
+        {announced}
         <ModePane__BarFoot
           role="region"
           aria-label="Timeline"
@@ -240,10 +244,11 @@ export function ModePane({
         </Badge>
       ) : null}
       {notice && sheet ? (
-        <Badge size="sm" tone="warn">
+        <Badge size="sm" tone="warn" aria-hidden>
           {notice}
         </Badge>
       ) : null}
+      {announced}
     </ModePane__Title>
   );
   const bar = showTimeline ? (
@@ -557,8 +562,8 @@ const ModePane__Arrow = styled.button`
   border-radius: 0 var(--radius-regular) var(--radius-regular) 0;
   background: transparent;
   color: var(--mode-rule);
-  font-size: var(--font-size-md);
-  line-height: 1;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-flush);
   cursor: pointer;
   opacity: 0.7;
   &:hover,

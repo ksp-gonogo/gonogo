@@ -33,7 +33,10 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
   const mode = state?.mode;
   const entry = state ? Number(state.entry) : undefined;
   const modelled = state?.modelled === true;
-  const inputsKey = JSON.stringify(state?.inputs ?? []);
+  // Read by the effect as they stand when it starts the source.
+  const inputsNow = useRef(state?.inputs ?? []);
+  inputsNow.current = state?.inputs ?? [];
+  const inputsKey = JSON.stringify(inputsNow.current);
   /*
    * The relay is read where it is used, and a relay that takes another's
    * place is given the layer the mode has now. The source keeps running
@@ -47,15 +50,13 @@ export function ModeHost({ relay }: { relay?: LayerRelay }) {
     if (layerNow.current) relay?.setModeLayer(layerNow.current);
   }, [relay]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `inputsKey` changes when what the inputs say changes, which is when the source must start again
   useEffect(() => {
     if (!client || !mode || entry === undefined || mode === "live") return;
     const source = getModeSource(mode);
     if (!source) return;
     const inputs = Object.fromEntries(
-      (JSON.parse(inputsKey) as { key: string; value: string }[]).map((i) => [
-        i.key,
-        i.value,
-      ]),
+      inputsNow.current.map((i) => [i.key, i.value]),
     );
 
     /* What the source last published, so that publishing again with the same samples and more runs sends on only what changed. */

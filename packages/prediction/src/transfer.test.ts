@@ -200,8 +200,11 @@ describe("a flight of a plan with a transfer to the Mun", () => {
         "Transfer burn to Mun",
         "Engines cut on the transfer",
         "Enter Mun SOI",
-        `Mun periapsis ${((run.arrival?.periapsis ?? 0) / 1000).toFixed(1)} km`,
+        "Mun periapsis",
       ]),
+    );
+    expect(run.events.find((e) => e.text === "Mun periapsis")?.height).toBe(
+      run.arrival?.periapsis,
     );
     const burn = run.events.find((e) => e.text === "Transfer burn to Mun");
     const cut = run.events.find(
