@@ -313,6 +313,9 @@ export function readingFrom<Payload>(
            * two can cache on the argument.
            */
           bands: answer.model.bandAt?.(reckonUt),
+          ...(answer.model.gaps && answer.model.gaps.length > 0
+            ? { gaps: answer.model.gaps }
+            : {}),
         } as const)
       : undefined;
   /*

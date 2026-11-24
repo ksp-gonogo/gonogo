@@ -67,18 +67,20 @@ async function statesOf(
 
 /**
  * Asks the provider where every body and every other craft of the input will
- * be over the flight. Throws {@link PathRefused} with the provider's words.
+ * be over the flight, or over `span` seconds when that is given for a flight
+ * with no plan to size it by. Throws {@link PathRefused} with the provider's
+ * words.
  */
 export async function loadEphemeris(
   input: PredictionInput,
   source: PathSource,
+  span: number = flightSpan(input),
 ): Promise<PredictionEphemeris> {
   const system = input.system;
   if (!system)
     throw new PathRefused(
       "The game has not said where the bodies are, so nothing can say where the craft goes.",
     );
-  const span = flightSpan(input);
   const indexed = system.bodies.filter((b) => b.index !== undefined);
   const places = (answer: BodyAsk["answer"]) =>
     Promise.all(

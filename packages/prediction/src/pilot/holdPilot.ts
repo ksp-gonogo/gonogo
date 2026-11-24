@@ -37,10 +37,13 @@ class Hold implements PilotRun {
         this.attitude = change.attitude ?? undefined;
       stage += change.stage ?? 0;
     }
+    const next = this.changes[this.applied];
     return {
       throttle: this.throttle,
       ...(this.attitude ? { attitude: this.attitude } : {}),
       ...(stage > 0 ? { stage } : {}),
+      /* Nothing changes until the next command arrives, so the run may coast on the provider's path until then. */
+      holdFor: next === undefined ? Number.POSITIVE_INFINITY : next.t - s.t,
     };
   }
 }

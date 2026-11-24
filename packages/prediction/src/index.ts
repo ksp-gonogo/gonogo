@@ -134,6 +134,8 @@ export type {
   DragCube,
   FlightStart,
   LaunchSite,
+  LiveChange,
+  LiveHold,
   ModelGap,
   ParachuteMark,
   PartEngine,

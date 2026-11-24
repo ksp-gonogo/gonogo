@@ -1,0 +1,185 @@
+import { SasMode, value } from "@ksp-gonogo/sitrep-sdk";
+import { describe, expect, it } from "vitest";
+import { type HoldReadings, liveHoldOf } from "./hold";
+
+const BASE = 1_000;
+
+const control = (over: Record<string, unknown> = {}) =>
+  ({
+    sas: true,
+    sasMode: SasMode.Prograde,
+    throttle: value("ratio", 0.5),
+    flyByWire: false,
+    pitch: value("1", 0),
+    yaw: value("1", 0),
+    roll: value("1", 0),
+    ...over,
+  }) as HoldReadings["control"];
+
+const attitude = { heading: value("°", 90), pitch: value("°", 10) } as never;
+
+function entry(command: string, over: Record<string, unknown> = {}) {
+  return {
+    id: command,
+    clientRequestId: "",
+    command,
+    label: "",
+    topic: "",
+    vantage: "",
+    dispatchedAt: value("ut", BASE - 5),
+    oneWaySeconds: value("s", 10),
+    predictedArrivalUt: value("ut", BASE + 5),
+    ...over,
+  } as never;
+}
+
+const read = (over: Partial<HoldReadings> = {}) =>
+  liveHoldOf({
+    control: control(),
+    attitude,
+    pending: [],
+    baseUt: BASE,
+    ...over,
+  });
+
+describe("the controls a live run holds", () => {
+  it("holds the throttle and the pointing the reading states", () => {
+    const answer = read();
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.throttle).toBe(0.5);
+    expect(answer.hold.attitude).toEqual({ kind: "prograde", frame: "orbit" });
+    expect(answer.hold.changes).toEqual([]);
+  });
+
+  it("holds the pointing SAS stability assist has, from the craft's own", () => {
+    const answer = read({
+      control: control({ sasMode: SasMode.StabilityAssist }),
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.attitude).toEqual({
+      kind: "heading",
+      heading: 90,
+      pitch: 10,
+    });
+  });
+
+  it("gives the craft no pointing with SAS off", () => {
+    const answer = read({ control: control({ sas: false }) });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.attitude).toBeUndefined();
+  });
+
+  it("states the speed mode it does not read when SAS follows the velocity", () => {
+    const answer = read();
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.gaps.join(" ")).toContain("speed mode");
+  });
+
+  it.each([
+    ["the throttle is not read", { control: control({ throttle: undefined }) }],
+    ["a fly-by-wire override", { control: control({ flyByWire: true }) }],
+    ["steered by hand", { control: control({ pitch: value("1", 0.2) }) }],
+    ["whether SAS is on", { control: control({ sas: null }) }],
+    ["SAS target mode", { control: control({ sasMode: SasMode.Target }) }],
+  ] as const)("is not known when %s", (_name, over) => {
+    expect(read(over as Partial<HoldReadings>)).toHaveProperty("notKnown");
+  });
+
+  it("applies each command in flight at the time it reaches the craft", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.setThrottle", {
+          commandedValue: 1,
+          predictedArrivalUt: value("ut", BASE + 30),
+        }),
+        entry("vessel.control.stage", {
+          predictedArrivalUt: value("ut", BASE + 12),
+        }),
+        entry("vessel.control.setSasMode", {
+          commandedValue: SasMode.Retrograde,
+          predictedArrivalUt: value("ut", BASE + 20),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.changes).toEqual([
+      { t: 12, stage: 1 },
+      { t: 20, attitude: { kind: "retrograde", frame: "orbit" } },
+      { t: 30, throttle: 1 },
+    ]);
+    expect(answer.cap).toBeUndefined();
+  });
+
+  it("falls back to the send time and delay when the queue states no arrival", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.setThrottle", {
+          commandedValue: 0,
+          predictedArrivalUt: null,
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.changes).toEqual([{ t: 5, throttle: 0 }]);
+  });
+
+  it("leaves out a command that reached the craft before the readings", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.stage", {
+          predictedArrivalUt: value("ut", BASE - 1),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.changes).toEqual([]);
+  });
+
+  it("ends the run where a command arrives that it cannot apply, and names it", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.setActionGroup", {
+          predictedArrivalUt: value("ut", BASE + 40),
+        }),
+        entry("kos.run", { predictedArrivalUt: value("ut", BASE + 25) }),
+        entry("vessel.control.setLights", {
+          predictedArrivalUt: value("ut", BASE + 1),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.cap).toEqual({
+      t: 25,
+      reason: "kos.run reaches the craft and what it does is not modelled",
+    });
+  });
+
+  it("ends the run at once for a command whose arrival is not known", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.stage", {
+          predictedArrivalUt: null,
+          oneWaySeconds: null,
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.cap?.t).toBe(0);
+  });
+
+  it("ends the run where a SAS mode it cannot point to arrives", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.setSasMode", {
+          commandedValue: SasMode.Normal,
+          predictedArrivalUt: value("ut", BASE + 9),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.cap).toEqual({
+      t: 9,
+      reason: "SAS normal mode is not modelled",
+    });
+  });
+});

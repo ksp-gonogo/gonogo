@@ -1,4 +1,4 @@
-import { Quality, value } from "@ksp-gonogo/sitrep-sdk";
+import { fieldReckoning, Quality, value } from "@ksp-gonogo/sitrep-sdk";
 import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearReckoners, registerCoreReckoners } from "./reckoners";
@@ -120,11 +120,38 @@ describe("vessel.flight, modelled by the live run", () => {
     expect(reckoning.bands?.orbitalSpeed).toBeUndefined();
   });
 
+  it("carries what the run takes for granted, on the reckoning and on a field of it", () => {
+    setLiveRun(
+      run({ gaps: ["the ground is taken as the height below the craft now"] }),
+    );
+    const { reckoning } = read("vessel.flight");
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.gaps).toEqual([
+      "the ground is taken as the height below the craft now",
+    ]);
+    expect(fieldReckoning(reckoning, "altitudeAsl")).toMatchObject({
+      gaps: ["the ground is taken as the height below the craft now"],
+    });
+  });
+
   it("offers no band at a lead nothing has measured", () => {
     setLiveRun(run({ spreadAt: () => undefined }));
     const { reckoning } = read("vessel.flight");
     if (reckoning.status !== "available") throw new Error("not available");
     expect(reckoning.bands?.altitudeAsl).toBeUndefined();
+  });
+
+  it("is not known, with the reason, when no run could be flown from the readings", () => {
+    setLiveRun(
+      run({ notKnown: "a fly-by-wire override is steering the craft" }),
+    );
+    expect(read("vessel.flight").reckoning).toMatchObject({
+      status: "declined",
+      declined: {
+        reason: "model-inapplicable",
+        note: "the live run could not be flown: a fly-by-wire override is steering the craft",
+      },
+    });
   });
 
   it("is not known past where the run ends, and gives the run's reason", () => {

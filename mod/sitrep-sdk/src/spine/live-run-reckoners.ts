@@ -2,7 +2,7 @@ import type { TopicPayload } from "../index";
 import type { ModelledField, ReckonedBands, UncertaintyBand } from "../reading";
 import type { Value } from "../unit-system";
 import { value } from "../unit-system/value";
-import { type LiveRun, liveRunNow } from "./live-run";
+import { type LiveRun, liveRunNow, noteLiveRunAskedPast } from "./live-run";
 import {
   CORE_RECKONER_OWNER,
   type ElectedReckoner,
@@ -34,7 +34,7 @@ type Answer =
   | { run: LiveRun }
   | {
       declined: {
-        reason: "input-absent" | "beyond-horizon";
+        reason: "input-absent" | "beyond-horizon" | "model-inapplicable";
         input?: string;
         note: string;
       };
@@ -51,13 +51,22 @@ function runFor(at: number): Answer {
         note: "no live run has been flown from the latest readings yet",
       },
     };
-  if (at > run.endUt)
+  if (run.notKnown !== undefined)
+    return {
+      declined: {
+        reason: "model-inapplicable",
+        note: `the live run could not be flown: ${run.notKnown}`,
+      },
+    };
+  if (at > run.endUt) {
+    noteLiveRunAskedPast(at);
     return {
       declined: {
         reason: "beyond-horizon",
         note: `the live run ends here: ${run.endReason}`,
       },
     };
+  }
   return { run };
 }
 
@@ -82,6 +91,7 @@ function registerLiveFlight(): void {
         };
       const at = (ut: number) => run.stateAt(ut);
       return {
+        gaps: run.gaps,
         modelled: fields("altitudeAsl", "orbitalSpeed"),
         reckon: (ut) => ({
           altitudeAsl: value("m", at(ut)?.altitudeAsl ?? Number.NaN),
@@ -139,6 +149,7 @@ function registerLiveOrbit(
           },
         };
       return {
+        gaps: run.gaps,
         modelled: fields(
           "meanAnomalyAtEpoch",
           "epoch",

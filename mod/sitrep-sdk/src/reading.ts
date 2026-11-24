@@ -105,6 +105,12 @@ export interface TopicReckoningAvailable<Payload> {
    * reckonings. See {@link ReckonedBands}.
    */
   readonly bands?: ReckonedBands;
+  /**
+   * What the model takes for granted that the game may not bear out, one
+   * sentence each, such as the ground being taken as the height below the
+   * craft now. Absent from a reckoning that takes nothing for granted.
+   */
+  readonly gaps?: readonly string[];
 }
 
 /**
@@ -290,6 +296,8 @@ export interface TopicModel<Payload, Projection = Payload> {
    * inputs must give the same result.
    */
   bandAt?(viewUt: number): ReckonedBands | undefined;
+  /** What the model takes for granted that the game may not bear out, one sentence each. */
+  readonly gaps?: readonly string[];
 }
 
 /**
@@ -625,6 +633,8 @@ export type Reckoning<Payload> =
       readonly basis: ReckoningBasis;
       /** How far the model would defend `modelled`, where it will say. */
       readonly band?: UncertaintyBand;
+      /** What the model takes for granted that the game may not bear out, one sentence each. */
+      readonly gaps?: readonly string[];
     }
   | {
       /** No model was offered. */
@@ -1173,6 +1183,7 @@ export function fieldReckoning(
     beyondReceived: reckoning.beyondReceived,
     basis: covering.basis,
     band: reckoning.bands?.[path],
+    ...(reckoning.gaps ? { gaps: reckoning.gaps } : {}),
   };
 }
 

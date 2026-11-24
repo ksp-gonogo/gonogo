@@ -52,6 +52,12 @@ export interface LiveRunSpread {
  * @category Reckoners
  */
 export interface LiveRun {
+  /**
+   * Why no run could be flown from the readings, as one sentence, when none
+   * could. A run with a reason has no state at any instant, and its figures
+   * are not known.
+   */
+  readonly notKnown?: string;
   /** The instant of the readings the run was flown from, as UT. */
   readonly startUt: number;
   /** The last instant the run covers, as UT. */
@@ -94,4 +100,25 @@ export function liveRunNow(): LiveRun | undefined {
 /** Counts each live run given or taken away, so a reading built against an earlier one is built again. */
 export function liveRunGeneration(): number {
   return generation;
+}
+
+let askedPast: ((ut: number) => void) | undefined;
+
+/**
+ * Has `listen` called with the instant asked each time a reading wants a
+ * modelled value past where the live run ends, until the returned function is
+ * called. Used by the controller that flies the run, to know the run is spent.
+ *
+ * @category Reckoners
+ */
+export function onLiveRunAskedPast(listen: (ut: number) => void): () => void {
+  askedPast = listen;
+  return () => {
+    if (askedPast === listen) askedPast = undefined;
+  };
+}
+
+/** Tells the controller a reading asked for a value past the end of the live run. */
+export function noteLiveRunAskedPast(ut: number): void {
+  askedPast?.(ut);
 }

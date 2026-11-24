@@ -3081,6 +3081,7 @@ export class TimelineStore {
       return {
         // From this read's point of view the whole (narrowed) value is modelled, so the root is what it claims.
         modelled: [{ path: "", basis: covering.basis }],
+        ...(model.gaps ? { gaps: model.gaps } : {}),
         reckon: (at) =>
           walkFieldPath(model.reckon(at), parsed.fieldPath) as Payload,
         /*
@@ -3555,6 +3556,7 @@ export class TimelineStore {
     if (!inner) return model;
     return {
       modelled: model.modelled,
+      ...(model.gaps ? { gaps: model.gaps } : {}),
       reckon: (viewUt) => model.reckon(viewUt),
       bandAt: (viewUt) => {
         const own = inner.call(model, viewUt);
