@@ -138,6 +138,8 @@ export interface PendingEntry {
    * or null while the reply is not yet due or is predicted to wait.
    */
   replyOverdueUt?: Value<"ut"> | null;
+  /** The craft the command is addressed to, as `"vessel:<id>"`, the same id `vessel.identity` names the craft by after that prefix. Absent or null for a command addressed to no craft. */
+  craft?: string | null;
   /** For a held command, its lane number: its place in the run of delayed commands this centre sends to the craft. Absent or null for a command on no lane. */
   laneSeq?: Value<"count"> | null;
   /**

@@ -28,6 +28,7 @@ function entry(command: string, over: Record<string, unknown> = {}) {
     vantage: "",
     dispatchedAt: value("ut", BASE - 5),
     oneWaySeconds: value("s", 10),
+    craft: "vessel:ship",
     predictedArrivalUt: value("ut", BASE + 5),
     ...over,
   } as never;
@@ -39,6 +40,7 @@ const read = (over: Partial<HoldReadings> = {}) =>
     attitude,
     pending: [],
     baseUt: BASE,
+    craft: "vessel:ship",
     ...over,
   });
 
@@ -152,6 +154,39 @@ describe("the controls a live run holds", () => {
       t: 25,
       reason:
         "autopilot.run reaches the craft and what it does is not modelled",
+    });
+  });
+
+  it("leaves out a command addressed to another craft", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.setThrottle", {
+          commandedValue: 1,
+          craft: "vessel:other",
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.changes).toEqual([]);
+    expect(answer.cap).toBeUndefined();
+  });
+
+  it("ends the run where a command arrives that names no craft, and never applies it", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.setThrottle", {
+          commandedValue: 1,
+          craft: null,
+          predictedArrivalUt: value("ut", BASE + 7),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.changes).toEqual([]);
+    expect(answer.cap).toEqual({
+      t: 7,
+      reason:
+        "vessel.control.setThrottle is on its way and the queue does not say which craft it is for",
     });
   });
 

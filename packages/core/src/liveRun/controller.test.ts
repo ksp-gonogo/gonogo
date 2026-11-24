@@ -90,6 +90,7 @@ const pendingEntry = (over: Record<string, unknown>) => ({
   label: "",
   topic: "",
   vantage: "",
+  craft: "vessel:fixture",
   dispatchedAt: UT - 5,
   oneWaySeconds: 10,
   ...over,
@@ -99,11 +100,12 @@ let h: ReturnType<typeof hub>;
 let predictions: number;
 let stop: () => void;
 
-function mount() {
+function mount(terrain?: LiveRunContext["terrain"]) {
   predictions = 0;
   stop = startLiveRun({
     watch: h.watch,
     paths: () => keplerSource,
+    terrain,
     client: {
       predict: async (request) => {
         predictions += 1;
@@ -140,8 +142,16 @@ function hear(over: Record<string, unknown> = {}, at = UT) {
       : { ...FLIGHT, altitudeTerrain: FLIGHT.altitudeAsl },
     at,
   );
-  h.say("vessel.orbit", wire["vessel.orbit"], at);
+  h.say("vessel.orbit", over.orbit ?? wire["vessel.orbit"], at);
 }
+
+/** An orbit that comes down: its low point is under the surface, and the craft is at its high point. */
+const FALLING = () => ({
+  ...craft()["vessel.orbit"],
+  sma: 660_000,
+  ecc: 0.2,
+  meanAnomalyAtEpoch: Math.PI,
+});
 
 beforeEach(() => {
   setLiveRun(undefined);
@@ -162,17 +172,78 @@ describe("the live run's controller", () => {
     const state = run?.stateAt(UT + 600);
     expect(state?.altitudeAsl).toBeCloseTo(700_000 - KERBIN_RADIUS, -2);
     expect(state?.referenceBodyIndex).toBe(1);
-    expect(run?.gaps.join(" ")).toContain(
+    expect(run?.gaps.join(" ")).toContain("pointing along its path");
+    expect(run?.endReason).toBe("one orbit ahead");
+  });
+
+  it("states no terrain gap for a run that does not come down", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    expect(liveRunNow()?.gaps.join(" ")).not.toContain("terrain");
+  });
+
+  it("states the ground as taken below the craft now when the run comes down and nothing gives the ground", async () => {
+    mount();
+    hear({ orbit: FALLING() });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    expect(liveRunNow()?.endReason).toBe("the craft reaches the ground");
+    expect(liveRunNow()?.gaps.join(" ")).toContain(
       "terrain ahead of the craft is not known",
     );
-    expect(run?.endReason).toBe("one orbit ahead");
   });
 
   it("says the ground is taken as sea level when the reading does not give its height", async () => {
     mount();
-    hear({ terrain: false });
+    hear({ orbit: FALLING(), terrain: false });
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
     expect(liveRunNow()?.gaps.join(" ")).toContain("taken as sea level");
+  });
+
+  it("flies the run again down to the game's height of the ground where it comes down, and drops the gap", async () => {
+    const asked: unknown[] = [];
+    mount(() => ({
+      label: "terrain",
+      heights: async (body, points) => {
+        asked.push([body, points]);
+        return [1_500];
+      },
+    }));
+    hear({ orbit: FALLING() });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const sea = liveRunNow();
+    await vi.waitFor(() => expect(predictions).toBe(2));
+    await vi.waitFor(() =>
+      expect(liveRunNow()?.gaps.join(" ")).not.toContain("terrain"),
+    );
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject(["Kerbin", [{}]]);
+    /* Higher ground is met sooner. */
+    expect(liveRunNow()?.endUt).toBeLessThan(sea?.endUt ?? 0);
+  });
+
+  it("keeps the gap where the mod gives no height", async () => {
+    mount(() => ({ label: "terrain", heights: async () => undefined }));
+    hear({ orbit: FALLING() });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(predictions).toBe(1);
+    expect(liveRunNow()?.gaps.join(" ")).toContain("terrain ahead");
+  });
+
+  it("does not ask for terrain for a run that does not come down", async () => {
+    let asks = 0;
+    mount(() => ({
+      label: "terrain",
+      heights: async () => {
+        asks += 1;
+        return [0];
+      },
+    }));
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(asks).toBe(0);
   });
 
   it("does not fly again for a reading that changes nothing it is flown against", async () => {

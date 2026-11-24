@@ -20,6 +20,8 @@ export interface HoldReadings {
   pending: readonly PendingEntry[];
   /** The game time the run starts at. */
   baseUt: number;
+  /** The craft the run flies, as the queue names a craft: `"vessel:<id>"`. */
+  craft: string;
 }
 
 export type HoldAnswer =
@@ -85,6 +87,8 @@ function pointing(
   return { notKnown: `SAS ${SAS_NAMES[mode] ?? "this"} mode is not modelled` };
 }
 
+const sameCraft = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** When a command in flight reaches the craft, as UT, or `undefined` where its route gave no time. */
 function arrivalOf(entry: PendingEntry): number | undefined {
   const predicted = num(entry.predictedArrivalUt);
@@ -104,6 +108,7 @@ export function liveHoldOf({
   attitude,
   pending,
   baseUt,
+  craft,
 }: HoldReadings): HoldAnswer {
   const throttle = num(control?.throttle);
   if (throttle === undefined)
@@ -152,6 +157,15 @@ export function liveHoldOf({
     const unmodelled = NOT_MODELLED.has(command) || !isCommandId(command);
     if (NO_EFFECT.has(command)) continue;
     if (!handled && !unmodelled) continue;
+    /* A command for another craft is not this run's, and one that names no craft cannot be given to this one. */
+    if (entry.craft && !sameCraft(entry.craft, craft)) continue;
+    if (!entry.craft) {
+      stop(
+        at === undefined ? 0 : at - baseUt,
+        `${command} is on its way and the queue does not say which craft it is for`,
+      );
+      continue;
+    }
     if (at === undefined) {
       stop(0, `${command} is on its way and when it arrives is not known`);
       continue;

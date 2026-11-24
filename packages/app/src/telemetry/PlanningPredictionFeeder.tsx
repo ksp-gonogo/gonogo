@@ -4,6 +4,7 @@ import {
   setPathSource,
   setPredictionClient,
   setTerrainSource,
+  type TerrainSource,
   usePlanningActive,
 } from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
@@ -14,7 +15,7 @@ import {
   TrajectoryKind,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { answeredRead, bodyStatesReply, statePathsReply } from "./answeredRead";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
 
@@ -25,15 +26,15 @@ const warn = (message: string, context: Record<string, unknown>) =>
 const PLACES_PER_CALL = 256;
 
 /**
- * Gives planning mode the game's own height of the ground at the places its
- * runs come down, for as long as it is mounted.
+ * The game's own height of the ground at a place, asked of the mod in batches,
+ * for as long as the component that calls this is mounted.
  */
-function useGameTerrain(): void {
+export function useGameTerrainSource(): TerrainSource {
   const heights = useCommand("system.terrain.heights", { rail: false });
   const send = useRef(heights.dangerouslySendWithoutInput);
   send.current = heights.dangerouslySendWithoutInput;
-  useEffect(() => {
-    setTerrainSource({
+  return useMemo<TerrainSource>(
+    () => ({
       label: "terrain",
       heights: async (body, points) => {
         const out: number[] = [];
@@ -50,9 +51,21 @@ function useGameTerrain(): void {
         }
         return out;
       },
-    });
+    }),
+    [],
+  );
+}
+
+/**
+ * Gives planning mode the game's own height of the ground at the places its
+ * runs come down, for as long as it is mounted.
+ */
+function useGameTerrain(): void {
+  const source = useGameTerrainSource();
+  useEffect(() => {
+    setTerrainSource(source);
     return () => setTerrainSource(undefined);
-  }, []);
+  }, [source]);
 }
 
 /**

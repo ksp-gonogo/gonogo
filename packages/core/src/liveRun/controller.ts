@@ -26,6 +26,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { num } from "../planning/editorAdapter";
 import { flightPredictionInput } from "../planning/flightAdapter";
+import type { TerrainSource } from "../planning/planningRun";
 import { type Figure, ResidualEnvelope, type Residuals } from "./envelope";
 import { liveHoldOf } from "./hold";
 import { type LiveRunFlown, liveRunOf, noRun } from "./runOf";
@@ -45,6 +46,8 @@ export interface LiveRunContext {
   client: Pick<PredictionClient, "predict">;
   /** The elected propagation provider's paths and body places, or `undefined` before the app has them. */
   paths: () => PathSource | undefined;
+  /** The game's height of the ground at a place, or `undefined` where the mod gives none. */
+  terrain?: () => TerrainSource | undefined;
 }
 
 /** What the controller has heard of the craft, as it arrived. */
@@ -149,6 +152,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       pendingList().map((p) => [
         p.id,
         p.command,
+        p.craft,
         num(p.commandedValue),
         num(p.predictedArrivalUt),
         num(p.dispatchedAt),
@@ -188,6 +192,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       attitude,
       pending: pendingList(),
       baseUt: base,
+      craft: `vessel:${identity.vesselId}`,
     });
     if ("notKnown" in hold) return publish(noRun(base, hold.notKnown));
 
@@ -249,17 +254,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
       asl !== undefined && terrain !== undefined
         ? Math.max(0, asl - terrain)
         : undefined;
-    const gaps = [
-      ground === undefined
-        ? "the ground height is not read, so the ground is taken as sea level"
-        : "terrain ahead of the craft is not known; the ground is taken as the height below it now",
+    const otherGaps = [
       "the craft starts pointing along its path, as its own pointing is not carried into the run",
       ...hold.gaps,
-      ...(pendingList().length > 0
-        ? [
-            "the queue does not say which craft a command is for, so every command on it is taken as for this one",
-          ]
-        : []),
     ];
 
     let input: PredictionInput = {
@@ -284,42 +281,84 @@ export function startLiveRun(context: LiveRunContext): () => void {
     }
     if (seq !== flights || stopped) return;
 
-    let prediction: Awaited<ReturnType<typeof context.client.predict>>;
-    try {
-      prediction = await context.client.predict({
-        input,
+    const indexOf = (name: string) =>
+      bodies.bodies.find((b) => b.name === name)?.index;
+    const throttleHeld = hold.throttle;
+    /** The main run of the craft flown over `ground`, or why none could be. */
+    const flown = async (ground: number | undefined) => {
+      const answer = await context.client.predict({
+        input: {
+          ...input,
+          ...(ground === undefined ? {} : { ground: [ground] }),
+        },
         paths,
         batches: 0,
         maxTime: span.seconds,
       });
+      return answer?.runs[answer.centre];
+    };
+    const give = (
+      run: NonNullable<Awaited<ReturnType<typeof flown>>>,
+      gaps: readonly string[],
+    ) =>
+      publish(
+        liveRunOf({
+          run,
+          baseUt: base,
+          spanReason: span.reason,
+          spanBound: run.outcome.kind === "flying",
+          gaps,
+          indexOfBody: indexOf,
+          spreadAt: (lead: number, state: LiveRunState) =>
+            envelope.spreadAt(
+              regimeOf(state.altitudeAsl, throttleHeld, resting),
+              lead,
+            ),
+        }),
+      );
+
+    let run: Awaited<ReturnType<typeof flown>>;
+    try {
+      run = await flown(ground);
     } catch (e) {
       return seq === flights
         ? publish(noRun(base, e instanceof Error ? e.message : String(e)))
         : undefined;
     }
     if (seq !== flights || stopped) return;
-    const run = prediction?.runs[prediction.centre];
     if (!run || run.samples.length === 0)
       return publish(noRun(base, "the simulation gave no run"));
 
-    const indexOf = (name: string) =>
-      bodies.bodies.find((b) => b.name === name)?.index;
-    const throttleHeld = hold.throttle;
-    publish(
-      liveRunOf({
-        run,
-        baseUt: base,
-        spanReason: span.reason,
-        spanBound: run.outcome.kind === "flying",
-        gaps,
-        indexOfBody: indexOf,
-        spreadAt: (lead: number, state: LiveRunState) =>
-          envelope.spreadAt(
-            regimeOf(state.altitudeAsl, throttleHeld, resting),
-            lead,
-          ),
-      }),
-    );
+    /* Where the ground matters is where the craft comes down, so a run that does not come down says nothing of terrain. */
+    const comesDown = run.outcome.kind === "impact";
+    const heightUnknown =
+      ground === undefined
+        ? "the ground height is not read, so the ground is taken as sea level"
+        : "terrain ahead of the craft is not known; the ground is taken as the height below it now";
+    give(run, comesDown ? [heightUnknown, ...otherGaps] : otherGaps);
+    if (!comesDown || run.outcome.kind !== "impact") return;
+
+    /* The game's own height at the place it comes down, and the run flown again down to that ground. */
+    const source = context.terrain?.();
+    if (!source) return;
+    const landing = run.outcome;
+    const places = [
+      { latitude: landing.latitude, longitude: landing.longitude },
+    ];
+    const heights = await source
+      .heights(landing.body ?? input.body.name, places)
+      .catch(() => undefined);
+    const height = heights?.[0];
+    if (seq !== flights || stopped || height === undefined) return;
+    const real = Math.max(0, height);
+    if (real === ground) return give(run, otherGaps);
+    try {
+      const again = await flown(real);
+      if (seq !== flights || stopped) return;
+      if (again && again.samples.length > 0) give(again, otherGaps);
+    } catch {
+      /* The first run stands, with its gap. */
+    }
   };
 
   /** Compares a reading with the run at its instant, notes the difference, and says whether the run has missed by more than it has before. */

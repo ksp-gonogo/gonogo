@@ -3,6 +3,7 @@ import { createPredictionClient } from "@ksp-gonogo/prediction";
 import { useTelemetryClientOptional } from "@ksp-gonogo/sitrep-client";
 import { Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect } from "react";
+import { useGameTerrainSource } from "./PlanningPredictionFeeder";
 
 /**
  * Flies the live run for the whole life of the screen, in a worker of its
@@ -11,6 +12,7 @@ import { useEffect } from "react";
  */
 export function LiveRunFeeder() {
   const client = useTelemetryClientOptional();
+  const terrain = useGameTerrainSource();
   useEffect(() => {
     // A browser without workers shows the readings and no modelled figures.
     if (!client || typeof Worker === "undefined") return;
@@ -30,11 +32,12 @@ export function LiveRunFeeder() {
         ),
       client: predictions,
       paths: getPathSource,
+      terrain: () => terrain,
     });
     return () => {
       stop();
       predictions.dispose();
     };
-  }, [client]);
+  }, [client, terrain]);
   return null;
 }
