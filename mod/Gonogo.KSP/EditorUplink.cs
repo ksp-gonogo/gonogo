@@ -86,7 +86,7 @@ namespace Gonogo.KSP
             _physics = host.Publisher(EditorPhysicsViewProvider.PhysicsTopic);
             _launch = host.Publisher(EditorPhysicsViewProvider.LaunchTopic);
             _host = host;
-            _sampler = new EditorSampler(new EditorFloor(() => AerodynamicsId(host)), message => GonogoLog.Warn("editor", message));
+            _sampler = new EditorSampler(new EditorFloor(() => AerodynamicsId(host), () => Sitrep.Host.ActionGroups.ActionGroupsElection.Elected(host.Kernel)), message => GonogoLog.Warn("editor", message));
             (host as IFirstSubscriberHost)?.OnFirstSubscriber(topic => _sampler?.Subscribed(topic));
             host.AddSampledSource(CaptureOnMain, HandleOnCourier);
             HookGameEvents();

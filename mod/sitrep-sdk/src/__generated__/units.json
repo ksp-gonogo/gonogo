@@ -1749,6 +1749,7 @@
       "restored": "flag",
       "save": "id",
       "state": "enum",
+      "stopsWarp": "flag",
       "subject": "id",
       "vantage": "id",
       "withheld": "flag"
@@ -1762,6 +1763,7 @@
       "id": "id",
       "name": "text",
       "save": "id",
+      "stopsWarp": "flag",
       "subject": "id",
       "vantage": "id"
     },
@@ -2386,6 +2388,7 @@
       "restored": "flag",
       "save": "id",
       "state": "enum",
+      "stopsWarp": "flag",
       "subject": "id",
       "vantage": "id",
       "withheld": "flag"
@@ -3328,6 +3331,7 @@
     },
     "EditorCraft": {
       "actionGroups": "EditorActionGroup[]",
+      "customGroups": "ActionGroupState[]",
       "deltaV": "StageDeltaVSummary",
       "stages": "StageDeltaVEntry[]"
     },
@@ -3742,6 +3746,7 @@
     },
     "editor.craft": {
       "actionGroups": "EditorActionGroup[]",
+      "customGroups": "ActionGroupState[]",
       "deltaV": "StageDeltaVSummary",
       "stages": "StageDeltaVEntry[]"
     },

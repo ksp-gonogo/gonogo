@@ -255,6 +255,7 @@
     <Compile Include="..\GonogoDevTools\TimeRequest.cs" />
     <Compile Include="..\GonogoDevTools\TeleportAnomaly.cs" />
     <Compile Include="..\GonogoDevTools\TeleportHeight.cs" />
+    <Compile Include="..\GonogoDevTools\TeleportReadiness.cs" />
     <Compile Include="..\GonogoDevTools\WarpTrace.cs" />
   </ItemGroup>
 

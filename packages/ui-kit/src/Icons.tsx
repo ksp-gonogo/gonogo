@@ -17,6 +17,7 @@ import {
   CornerDownLeft,
   createLucideIcon,
   Database,
+  Ellipsis,
   FileText,
   Grip,
   Heart,
@@ -145,6 +146,14 @@ export const GripIcon = makeIcon(Grip);
  * @category Icons
  */
 export const PlanIcon = makeIcon(Route);
+/**
+ * Three dots in a row. Useful for marking the button that opens a record's
+ * less-used actions in a menu. Used by a dashboard tile's options and a
+ * layout's actions in the Layouts window.
+ *
+ * @category Icons
+ */
+export const MoreIcon = makeIcon(Ellipsis);
 /**
  * A joystick on a base. Useful for marking the controls that map a game
  * controller or serial device to dashboard actions.

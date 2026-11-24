@@ -31,6 +31,13 @@ export interface GridProps extends HTMLAttributes<HTMLDivElement> {
    */
   align?: GridAlign;
   /**
+   * `justify-items` shorthand. Defaults to `stretch`, where every cell fills its
+   * column's width; `start` keeps each cell at its own width at the column's
+   * start, so buttons of different words stay their own size and line up on
+   * their left edges.
+   */
+  justify?: "stretch" | "start";
+  /**
    * Fixed column template (e.g. `"120px 1fr 60px"`). Takes precedence over
    * `minColWidth` when both are set.
    */
@@ -134,6 +141,8 @@ export function Grid({
   children,
   ...rest
 }: GridProps) {
+  /* Read from the rest rather than the parameter list, which the published surface records. */
+  const { justify = "stretch", ...attrs } = rest;
   if (squares) {
     const count = Children.toArray(children).length;
     const min = minColWidth ?? "120px";
@@ -159,7 +168,7 @@ export function Grid({
       </Grid__SquaresArea>
     );
     return (
-      <Grid__SquaresWidth $rowMin={minRowHeight} {...rest}>
+      <Grid__SquaresWidth $rowMin={minRowHeight} {...attrs}>
         {minRowHeight === undefined ? (
           area
         ) : (
@@ -176,7 +185,8 @@ export function Grid({
       $gap={gap}
       $rowGap={rowGap}
       $align={align}
-      {...rest}
+      $justify={justify}
+      {...attrs}
     >
       {children}
     </Grid__Root>
@@ -190,9 +200,11 @@ const Grid__Root = styled.div<{
   $gap: GapToken;
   $rowGap?: GapToken;
   $align: GridAlign;
+  $justify: "stretch" | "start";
 }>`
   display: grid;
   align-items: ${({ $align }) => ALIGN_ITEMS[$align]};
+  justify-items: ${({ $justify }) => $justify};
   gap: ${({ $gap, $rowGap }) =>
     $rowGap ? `${GAP_VAR[$rowGap]} ${GAP_VAR[$gap]}` : GAP_VAR[$gap]};
   grid-template-columns: ${({ $cols, $minColWidth, $fit }) => {

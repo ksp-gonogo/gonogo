@@ -2950,6 +2950,10 @@ namespace Sitrep.Contract.Serialization
             AppendString(sb, "save");
             sb.Append(':');
             AppendString(sb, a.Save ?? "");
+            sb.Append(',');
+            AppendString(sb, "stopsWarp");
+            sb.Append(':');
+            AppendBool(sb, a.StopsWarp);
             sb.Append('}');
         }
 

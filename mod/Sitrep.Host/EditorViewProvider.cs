@@ -71,7 +71,28 @@ namespace Sitrep.Host
                 Stages = stages,
                 DeltaV = summary,
                 ActionGroups = ActionGroups(MapParts(parts)),
+                CustomGroups = CustomGroups(craft),
             };
+        }
+
+        /// <summary>The groups the backend listed in the editor, or null when it listed none to read.</summary>
+        private static List<ActionGroupState>? CustomGroups(IDictionary<string, object?> craft)
+        {
+            if (!craft.TryGetValue("customGroups", out var raw) || raw is not IEnumerable<object?> rows)
+            {
+                return null;
+            }
+
+            var groups = new List<ActionGroupState>();
+            foreach (var row in rows)
+            {
+                if (row is IDictionary<string, object?> group && SnapshotDict.GetInt(group, "index") is int index)
+                {
+                    groups.Add(new ActionGroupState { Index = index, Name = SnapshotDict.GetString(group, "name") ?? "AG" + index, State = null });
+                }
+            }
+
+            return groups;
         }
 
         /// <summary>The <c>editor.parts</c> payload, or null when there is no craft.</summary>
@@ -160,6 +181,7 @@ namespace Sitrep.Host
             ["stages"] = craft.Stages.Select(s => (object?)StageDeltaVViewProvider.ToWire(s)).ToList(),
             ["deltaV"] = craft.DeltaV != null ? StageDeltaVViewProvider.ToWire(craft.DeltaV) : null,
             ["actionGroups"] = craft.ActionGroups.Select(g => (object?)ToWire(g)).ToList(),
+            ["customGroups"] = craft.CustomGroups?.Select(g => (object?)new Dictionary<string, object?> { ["index"] = g.Index, ["name"] = g.Name, ["state"] = g.State }).ToList(),
         };
 
         private static Dictionary<string, object?> ToWire(EditorParts parts) => new Dictionary<string, object?>

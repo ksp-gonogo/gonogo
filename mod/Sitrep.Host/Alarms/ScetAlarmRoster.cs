@@ -371,6 +371,7 @@ namespace Sitrep.Host.Alarms
                 FiredAtUt = null,
                 OnFire = Copy(args.OnFire),
                 Save = string.IsNullOrEmpty(args.Save) ? _save ?? "" : args.Save,
+                StopsWarp = args.StopsWarp,
                 ActsOn = args.OnFire != null && args.OnFire.Count > 0
                     ? ScetAlarmActions.ActsOnOf(args)
                     : "",
@@ -701,9 +702,12 @@ namespace Sitrep.Host.Alarms
                 if (nowUt >= condition.Ut - lead)
                 {
                     entry.SteppedDown = true;
-                    tick.StopWarp = true;
+                    if (entry.Alarm.StopsWarp)
+                    {
+                        tick.StopWarp = true;
+                    }
                 }
-                else
+                else if (entry.Alarm.StopsWarp)
                 {
                     tick.LimitWarpRate((condition.Ut - lead - nowUt) / CaptureCoverSeconds);
                 }
@@ -818,14 +822,20 @@ namespace Sitrep.Host.Alarms
             if (nowUt < instant - lead)
             {
                 entry.SteppedDown = false;
-                tick.LimitWarpRate((instant - lead - nowUt) / CaptureCoverSeconds);
+                if (entry.Alarm.StopsWarp)
+                {
+                    tick.LimitWarpRate((instant - lead - nowUt) / CaptureCoverSeconds);
+                }
                 return;
             }
 
             if (!entry.SteppedDown)
             {
                 entry.SteppedDown = true;
-                tick.StopWarp = true;
+                if (entry.Alarm.StopsWarp)
+                {
+                    tick.StopWarp = true;
+                }
             }
 
             if (nowUt >= instant)
@@ -908,7 +918,10 @@ namespace Sitrep.Host.Alarms
             if (!entry.SteppedDown)
             {
                 entry.SteppedDown = true;
-                tick.StopWarp = true;
+                if (entry.Alarm.StopsWarp)
+                {
+                    tick.StopWarp = true;
+                }
             }
 
             entry.MatchSinceUt ??= nowUt;
@@ -955,7 +968,10 @@ namespace Sitrep.Host.Alarms
         {
             entry.Alarm.State = ScetAlarmState.Fired;
             entry.Alarm.FiredAtUt = nowUt;
-            tick.StopWarp = true;
+            if (entry.Alarm.StopsWarp)
+            {
+                tick.StopWarp = true;
+            }
             tick.RosterChanged = true;
             var notice = new ScetAlarmFired
             {
@@ -1032,6 +1048,7 @@ namespace Sitrep.Host.Alarms
                 && string.Equals(held.Condition.ParameterTitle, incoming.Condition.ParameterTitle, StringComparison.Ordinal)
                 && held.Condition.TargetState == incoming.Condition.TargetState
                 && string.Equals(held.ActsOn, incoming.ActsOn, StringComparison.Ordinal)
+                && held.StopsWarp == incoming.StopsWarp
                 && SameActions(held.OnFire, incoming.OnFire);
         }
 
@@ -1068,6 +1085,7 @@ namespace Sitrep.Host.Alarms
             GameEdits = a.GameEdits,
             Restored = restored || a.Restored,
             Save = a.Save,
+            StopsWarp = a.StopsWarp,
         };
 
         private static List<ScetAlarmAction> Copy(List<ScetAlarmAction>? actions)

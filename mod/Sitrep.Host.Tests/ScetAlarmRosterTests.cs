@@ -202,6 +202,55 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void AnAlarmArmedNotToStopWarpFiresWithoutStoppingOrSlowingIt()
+        {
+            var roster = new ScetAlarmRoster();
+            var quiet = TimeAlarm("quiet", ut: 1_000_000, leadSeconds: 3600);
+            quiet.StopsWarp = false;
+            roster.Arm(quiet, "ksc");
+
+            // Far away, an alarm that stops warp would ask for a slower rate; this one asks for none.
+            var far = roster.Evaluate(1_000_000 - 3600 - 200_000);
+            Assert.Null(far.MaxWarpRate);
+            Assert.False(far.StopWarp);
+
+            var stepDown = roster.Evaluate(1_000_000 - 3600);
+            Assert.False(stepDown.StopWarp);
+
+            // It still fires, and its notice is published, but the warp is left alone.
+            var firing = roster.Evaluate(1_000_000);
+            Assert.Single(firing.Fired);
+            Assert.False(firing.StopWarp);
+            Assert.Null(firing.MaxWarpRate);
+            Assert.False(Assert.Single(roster.Snapshot()).StopsWarp);
+        }
+
+        [Fact]
+        public void AThresholdArmedNotToStopWarpFiresWithoutStoppingIt()
+        {
+            var roster = new ScetAlarmRoster();
+            var quiet = ThresholdAlarm("quiet", 55_000, ScetAlarmThresholdOp.GreaterThanOrEqual);
+            quiet.StopsWarp = false;
+            roster.Arm(quiet, "ksc");
+            var reader = new FakeReader { Next = ScetReading.Observed(60_000) };
+
+            var tick = roster.Evaluate(500, reader);
+
+            Assert.Single(tick.Fired);
+            Assert.False(tick.StopWarp);
+        }
+
+        [Fact]
+        public void AnAlarmThatStopsWarpIsTheDefaultAndStillDoes()
+        {
+            var roster = new ScetAlarmRoster();
+            roster.Arm(TimeAlarm("a", 1000), "ksc");
+
+            Assert.True(Assert.Single(roster.Snapshot()).StopsWarp);
+            Assert.True(roster.Evaluate(1000).StopWarp);
+        }
+
+        [Fact]
         public void AsksForASlowerWarpOnTheWayInSoACaptureCannotOvershootTheLeadInstant()
         {
             var roster = new ScetAlarmRoster();

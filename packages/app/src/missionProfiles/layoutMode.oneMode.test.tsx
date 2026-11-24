@@ -12,7 +12,7 @@ describe("a layout's mode setting, while one mode offers itself to layouts", () 
     expect(entersMode()).toBe("planning");
     fireEvent.click(toggle);
     expect(entersMode()).toBeUndefined();
-    expect(screen.queryByLabelText("Enter mode")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Enter mode" })).toBeNull();
     await expectNoA11yViolations(container);
   });
 });

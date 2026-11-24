@@ -81,3 +81,24 @@ describe("Form", () => {
     await expectNoA11yViolations(container);
   });
 });
+
+describe("a Select sized to its choices", () => {
+  it("fills its container by default and keeps its own width with fit", () => {
+    const { rerender } = render(
+      <Select aria-label="Mode">
+        <option>None</option>
+      </Select>,
+    );
+    expect(screen.getByRole("combobox", { name: "Mode" })).toHaveStyle({
+      width: "100%",
+    });
+    rerender(
+      <Select aria-label="Mode" fit>
+        <option>None</option>
+      </Select>,
+    );
+    expect(screen.getByRole("combobox", { name: "Mode" })).toHaveStyle({
+      width: "auto",
+    });
+  });
+});

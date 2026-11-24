@@ -197,6 +197,8 @@ interface Scene {
   editorLive?: boolean;
   /** Draws the layouts window, with a layout bound to the vehicle editor that enters Planning, in place of the tiles. */
   layoutsWindow?: boolean;
+  /** True when the page serves the game's body maps under `bodies`. */
+  maps?: boolean;
   /** Registers a second mode that offers itself to layouts, so the layouts window shows its choice of mode rather than one switch. */
   standInMode?: boolean;
   /** How far up a phone's sheet is lifted. */
@@ -337,7 +339,7 @@ function registerMockPlaceStep(): void {
 }
 
 /** The layouts window over a screen's layouts: one bound to the vehicle editor that enters Planning, one bound to flight that does not. */
-function layoutsWindow() {
+function layoutsWindow(width: number) {
   const store = new Map<string, string>();
   const storage = {
     length: 0,
@@ -355,6 +357,7 @@ function layoutsWindow() {
   const build = svc.save("VAB", [], [], ["Editor"], true);
   svc.update(build.id, { entersMode: "planning" });
   svc.save("Ascent", [], [], ["Flight"], true);
+  svc.save("Orbit", [], []);
   svc.setCurrent(build.id);
   const dashboard = new ProfileDashboard(svc, () => {}, {
     items: [],
@@ -362,7 +365,7 @@ function layoutsWindow() {
   });
   dashboard.attach();
   return (
-    <div data-tile="layouts" style={{ width: 720, height: 640 }}>
+    <div data-tile="layouts" style={{ width }}>
       <SerialDeviceProvider
         service={new SerialDeviceService({ screenKey: "probe-layouts" })}
       >
@@ -788,7 +791,9 @@ async function render(scene: Scene): Promise<void> {
         layout: true,
       },
     });
-  const layouts = scene.layoutsWindow ? layoutsWindow() : null;
+  const layouts = scene.layoutsWindow
+    ? layoutsWindow(scene.tiles[0]?.w ?? 720)
+    : null;
   const tiles = (layouts ? [] : scene.tiles).map((tile) => {
     const def = getComponent(tile.id) as ComponentDefinition | undefined;
     if (!def) throw new Error(`no widget ${tile.id}`);
@@ -923,7 +928,7 @@ async function render(scene: Scene): Promise<void> {
     live.emit(topic as never, structuredClone(payload) as never);
   }
   /* Each body's map as the mod sends it: one PNG segment on its texture Topic. */
-  for (const body of ["Kerbin", "Mun"]) {
+  for (const body of scene.maps ? ["Kerbin", "Mun"] : []) {
     const map = await fetch(`${scene.bodies}/${body}_Color.png`).catch(
       () => undefined,
     );

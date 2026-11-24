@@ -9,8 +9,9 @@ namespace Sitrep.Host.Alarms
     /// alarm clock, and deletes a Gonogo alarm whose copy the player deleted in
     /// the game.
     ///
-    /// <para>Only an armed <see cref="ScetAlarmConditionKind.Time"/> alarm is
-    /// copied. Every other kind is judged on telemetry, at a craft or at a
+    /// <para>Only an armed <see cref="ScetAlarmConditionKind.Time"/> alarm that
+    /// stops warp is copied: one armed not to is a standing instruction to the
+    /// craft, not an alarm the player asked to see in the game. Every other kind is judged on telemetry, at a craft or at a
     /// command centre, and a time for it in the game's clock would be a guess
     /// about a reading nobody has yet.</para>
     ///
@@ -210,6 +211,7 @@ namespace Sitrep.Host.Alarms
 
         private static bool Wanted(ScetAlarm alarm) =>
             alarm.State == ScetAlarmState.Armed
+            && alarm.StopsWarp
             && alarm.Condition != null
             && alarm.Condition.Kind == ScetAlarmConditionKind.Time
             && !double.IsNaN(alarm.Condition.Ut)

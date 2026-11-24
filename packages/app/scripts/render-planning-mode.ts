@@ -529,6 +529,32 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  /* Ground Track's key as it reads, beside a candidate that names no intent for where the runs end. */
+  ...Object.fromEntries(
+    (
+      [
+        ["now", undefined],
+        [
+          "runs-end",
+          {
+            "Fewer landings": "Fewer runs end here",
+            "More landings": "More runs end here",
+          },
+        ],
+      ] as const
+    ).map(([name, relabel]) => [
+      `legend-${name}`,
+      {
+        ...base,
+        plan: "to-10km",
+        highland: true,
+        terrain: "terrain",
+        cursor: 10_000,
+        relabel,
+        tiles: [{ id: "ground-track", w: 520, h: 400 }],
+      },
+    ]),
+  ),
   "flight-wide-plan-from-two-hours-on": {
     ...base,
     tiles: flightTiles,
@@ -646,6 +672,29 @@ const SCENES: Record<string, Record<string, unknown>> = {
     standInMode: true,
     tiles: [{ id: "layouts", w: 720, h: 640 }],
   },
+  /* The whole layouts window at a desktop's and a phone's width, in both shapes of the mode setting. */
+  ...Object.fromEntries(
+    (
+      [
+        ["wide", screen, 720],
+        ["phone", phone, 374],
+      ] as const
+    ).flatMap(([at, size, w]) =>
+      [false, true].map((two) => [
+        `layouts-${at}-${two ? "two-modes" : "one-mode"}`,
+        {
+          ...base,
+          screen: size,
+          wired: false,
+          plan: "none",
+          editorLive: true,
+          layoutsWindow: true,
+          standInMode: two,
+          tiles: [{ id: "layouts", w, h: 0 }],
+        },
+      ]),
+    ),
+  ),
   "comparison-real-flight-overlaid": {
     ...base,
     plan: "to-10km",
@@ -681,6 +730,22 @@ async function swapTerm(
   })()`);
 }
 
+/** Rewrites each element whose whole text is a key in `words` to its value, for a picture of a wording. Nothing in the app changes. */
+async function relabel(
+  tab: import("playwright").Page,
+  words: Record<string, string>,
+): Promise<void> {
+  /* A string, so the page runs it as written rather than as the build tool rewrote it. */
+  await tab.evaluate(`(() => {
+    const words = ${JSON.stringify(words)};
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.children.length > 0) continue;
+      const next = words[(el.textContent || "").trim()];
+      if (next !== undefined) el.textContent = next;
+    }
+  })()`);
+}
+
 const only = process.argv.slice(2);
 mkdirSync(OUT, { recursive: true });
 const file = await page();
@@ -690,17 +755,25 @@ const file = await page();
  * hand the Ground Track each body's map as the mod would.
  *
  * RENDER_BODY_MAPS: a directory of the game's own body maps, named
- * `<Body>_Color.png` (4096 by 2048, as the mod reads them). Without it the
- * Ground Track draws no map.
+ * `<Body>_Color.png` (4096 by 2048, as the mod reads them). The game's maps
+ * are not in the repository. Without them the Ground Track draws no ground and
+ * the probe asks for none.
  */
-const BODIES = resolve(
-  process.env.RENDER_BODY_MAPS ?? join(HERE, "../public/bodies"),
-);
+const BODIES = process.env.RENDER_BODY_MAPS
+  ? resolve(process.env.RENDER_BODY_MAPS)
+  : undefined;
+const MAPS =
+  BODIES !== undefined && existsSync(join(BODIES, "Kerbin_Color.png"));
+if (!MAPS)
+  console.log(
+    "No body maps: Ground Track draws no ground. Set RENDER_BODY_MAPS to a folder of the game's <Body>_Color.png maps.",
+  );
 const server = createServer((req, res) => {
   const path = decodeURIComponent((req.url ?? "/").split("?")[0]);
-  const target = path.startsWith("/bodies/")
-    ? join(BODIES, path.slice("/bodies/".length).replace(/\.\./g, ""))
-    : file;
+  const target =
+    path.startsWith("/bodies/") && BODIES
+      ? join(BODIES, path.slice("/bodies/".length).replace(/\.\./g, ""))
+      : file;
   if (!existsSync(target)) {
     res.writeHead(404).end();
     return;
@@ -745,7 +818,7 @@ try {
             __renderPlanning: (s: unknown) => Promise<void>;
           }
         ).__renderPlanning(s),
-      { ...scene, bodies: `${origin}/bodies` },
+      { ...scene, bodies: `${origin}/bodies`, maps: MAPS },
     );
     if (typeof scene.hover === "string") {
       await tab.locator(scene.hover).first().hover();
@@ -753,6 +826,8 @@ try {
     }
     if (scene.term && scene.term !== "now")
       await swapTerm(tab, String(scene.term));
+    if (scene.relabel)
+      await relabel(tab, scene.relabel as Record<string, string>);
     /* Opens a step's editor by its name on the card, as a press does. */
     if (typeof scene.clickButton === "string") {
       await tab

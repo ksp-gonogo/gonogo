@@ -173,7 +173,8 @@ describe("MissionProfilesModal", () => {
         </ModalProvider>,
       );
 
-      fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+      fireEvent.click(screen.getByRole("button", { name: "Launch actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
 
       const copy = svc.list().find((p) => p.name === "Launch copy");
       expect(copy?.items).toEqual(ITEMS);
@@ -186,7 +187,8 @@ describe("MissionProfilesModal", () => {
     it("names the layout in the delete confirmation", () => {
       renderTwo();
 
-      fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: /actions$/ })[0]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 
       expect(screen.getByRole("alert").textContent).toMatch(/^Delete \w+\?/);
     });
@@ -276,7 +278,7 @@ describe("MissionProfilesModal", () => {
     function renderWithBound() {
       const svc = new MissionProfilesService("main", memoryStorage());
       svc.save("Launch", ITEMS, LAYOUT, ["SpaceCenter", "Editor"]);
-      return render(
+      const view = render(
         <ModalProvider>
           <SerialDeviceProvider service={serialService}>
             <MissionProfilesProvider service={svc}>
@@ -285,21 +287,28 @@ describe("MissionProfilesModal", () => {
           </SerialDeviceProvider>
         </ModalProvider>,
       );
+      return { ...view, svc };
     }
 
     it("names scenes in player words", () => {
       renderWithBound();
 
-      expect(screen.getByText("Space Center")).toBeTruthy();
-      expect(screen.getByText("Tracking Station")).toBeTruthy();
+      expect(screen.getAllByText("Space Center").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Tracking Station").length).toBeGreaterThan(0);
       expect(screen.queryByText("TrackingStation")).toBeNull();
     });
 
-    it("shows a saved row's bound scenes as text, not as four chips", () => {
-      renderWithBound();
-
-      expect(screen.getByText("Offered in: Space Center, Editor")).toBeTruthy();
-      expect(screen.getAllByText("Editor")).toHaveLength(1);
+    it("shows a saved row's scenes as chips, pressed for the scenes it is offered in, and toggles one in place", () => {
+      const { svc } = renderWithBound();
+      expect(
+        screen.getAllByRole("button", { name: "Editor", pressed: true }),
+      ).toHaveLength(1);
+      const tracking = screen.getAllByRole("button", {
+        name: "Tracking Station",
+        pressed: false,
+      });
+      fireEvent.click(tracking[tracking.length - 1]);
+      expect(svc.list()[0]?.sceneBindings).toContain("TrackingStation");
     });
   });
 });

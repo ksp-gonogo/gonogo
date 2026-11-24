@@ -44,6 +44,7 @@ namespace Gonogo.KSP
                 row.AddValue("subject", alarm.Subject ?? "");
                 row.AddValue("actsOn", alarm.ActsOn ?? "");
                 row.AddValue("save", alarm.Save ?? "");
+                row.AddValue("stopsWarp", alarm.StopsWarp ? "true" : "false");
                 row.AddValue("gameEdits", alarm.GameEdits.ToString(CultureInfo.InvariantCulture));
                 if (alarm.GameAlarmId.HasValue)
                 {
@@ -123,6 +124,8 @@ namespace Gonogo.KSP
                 Subject = row.GetValue("subject") ?? "game",
                 ActsOn = row.GetValue("actsOn") ?? "",
                 Save = row.GetValue("save") ?? "",
+                // Absent from a save made before the field existed, which stopped warp.
+                StopsWarp = row.GetValue("stopsWarp") != "false",
                 State = ScetAlarmState.Armed,
                 Condition = new ScetAlarmCondition
                 {

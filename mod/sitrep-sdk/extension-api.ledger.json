@@ -44349,6 +44349,10 @@
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
       },
       {
+        "key": "ui-kit . GridProps#justify?",
+        "note": "Grid can keep each cell at its own width at its column's start, so controls line up on their left edges"
+      },
+      {
         "key": "ui-kit . GroupedFilterList",
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
       },
@@ -44403,6 +44407,10 @@
       {
         "key": "ui-kit . ModalOpenOptions#headerActions?",
         "note": "New: controls drawn in the dialog header's button row, beside Close"
+      },
+      {
+        "key": "ui-kit . MoreIcon",
+        "note": "Three dots, for the button that opens a record's less-used actions in a menu"
       },
       {
         "key": "ui-kit . PlanIcon",

@@ -133,6 +133,20 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void an_alarm_armed_not_to_stop_warp_is_not_copied_into_the_game_clock()
+        {
+            var (roster, mirror, clock, _) = World();
+            var quiet = TimeAlarm("a", 5000);
+            quiet.StopsWarp = false;
+            roster.Arm(quiet, "KSC");
+
+            Sync(roster, mirror, clock, 100);
+
+            Assert.Empty(clock.Held);
+            Assert.Null(roster.Snapshot().Single().GameAlarmId);
+        }
+
+        [Fact]
         public void a_rearm_with_the_same_time_keeps_its_copy_and_a_moved_time_moves_it()
         {
             var (roster, mirror, clock, _) = World();

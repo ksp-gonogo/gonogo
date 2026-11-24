@@ -448,6 +448,7 @@ export {
   LockIcon,
   MenuIcon,
   MicroscopeIcon,
+  MoreIcon,
   MutedIcon,
   PauseIcon,
   PencilIcon,

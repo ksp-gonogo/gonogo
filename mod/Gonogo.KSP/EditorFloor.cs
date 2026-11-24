@@ -8,10 +8,12 @@ namespace Gonogo.KSP
     internal sealed class EditorFloor : IEditorFloor
     {
         private readonly Func<string> _aerodynamics;
+        private readonly Func<Sitrep.Contract.IActionGroupsBackend?> _actionGroups;
 
-        public EditorFloor(Func<string> aerodynamics)
+        public EditorFloor(Func<string> aerodynamics, Func<Sitrep.Contract.IActionGroupsBackend?> actionGroups)
         {
             _aerodynamics = aerodynamics;
+            _actionGroups = actionGroups;
         }
 
         private ShipConstruct? _lastShip;
@@ -84,6 +86,7 @@ namespace Gonogo.KSP
                 ["dvBody"] = appValues?.body != null ? appValues.body.bodyName : null,
                 ["dvAltitude"] = appValues != null ? appValues.altitude : (double?)null,
                 ["deltaV"] = dvReady && ship.vesselDeltaV != null ? KspHost.DeltaVGroup(ship.vesselDeltaV) : null,
+                ["customGroups"] = CustomGroups(),
             };
 
             return new EditorRead
@@ -92,6 +95,24 @@ namespace Gonogo.KSP
                 Parts = new Dictionary<string, object?> { ["revision"] = revision, ["parts"] = partRows },
                 Physics = root != null ? EditorPhysicsRead.Physics(ship, root, revision, _aerodynamics()) : new Dictionary<string, object?> { ["revision"] = revision },
             };
+        }
+
+        /* Asked of the elected backend, so a mod that adds groups lists them here with no edit. Stock has no vessel to read in a hangar and answers null. */
+        private List<object?>? CustomGroups()
+        {
+            var groups = _actionGroups()?.Groups();
+            if (groups == null)
+            {
+                return null;
+            }
+
+            var wire = new List<object?>(groups.Count);
+            foreach (var group in groups)
+            {
+                wire.Add(new Dictionary<string, object?> { ["index"] = group.Index, ["name"] = group.Name });
+            }
+
+            return wire;
         }
 
         private static Sitrep.Contract.KspEditorFacility Facility(ShipConstruct ship) => ship.shipFacility switch

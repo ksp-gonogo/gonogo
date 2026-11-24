@@ -1,17 +1,26 @@
 import { useModes, value } from "@ksp-gonogo/sitrep-sdk";
-import { Button, FilterChip, Input, Switch } from "@ksp-gonogo/ui";
 import {
-  Field,
-  FieldLabel,
+  ActionMenu,
+  Button,
+  Card,
+  EmptyState,
+  FilterChip,
+  Floating,
+  Grid,
+  IconButton,
+  Inline,
+  Input,
   LiveRegion,
+  MoreIcon,
   SectionTitle,
   Select,
   Stack,
+  Switch,
+  Text,
   Tooltip,
   Unit,
 } from "@ksp-gonogo/ui-kit";
-import { useId, useState } from "react";
-import styled from "styled-components";
+import { useCallback, useId, useRef, useState } from "react";
 import { enteredByScreen } from "../modes/screenModes";
 import {
   useMissionProfiles,
@@ -54,7 +63,6 @@ export function MissionProfilesModal({
   const [pendingDelete, setPendingDelete] = useState<MissionProfile | null>(
     null,
   );
-  const [editingScenesId, setEditingScenesId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [inputNotice, setInputNotice] = useState<string | null>(null);
@@ -113,17 +121,16 @@ export function MissionProfilesModal({
     setRenameDraft("");
   };
 
-  // Extracted to keep the JSX readable: a row is either confirming a delete
-  // or showing its ordinary actions.
+  // A row is either confirming a delete or showing its ordinary actions.
   function renderRowActions(p: MissionProfile): React.ReactNode {
     if (pendingDelete?.id === p.id) {
       return (
-        <>
-          <ConfirmText role="alert">
+        <Inline gap="related" wrap>
+          <Text size="sm" level="muted" role="alert">
             {p.id === currentId
               ? `Delete ${p.name}? The dashboard stays as it is.`
               : `Delete ${p.name}?`}
-          </ConfirmText>
+          </Text>
           <Button
             variant="ghost"
             type="button"
@@ -131,7 +138,9 @@ export function MissionProfilesModal({
           >
             Cancel
           </Button>
-          <DangerButton
+          <Button
+            variant="primary"
+            tone="nogo"
             type="button"
             onClick={() => {
               setPendingDelete(null);
@@ -139,12 +148,12 @@ export function MissionProfilesModal({
             }}
           >
             Delete
-          </DangerButton>
-        </>
+          </Button>
+        </Inline>
       );
     }
     return (
-      <>
+      <Inline gap="related">
         <Tooltip text="Make this the layout the dashboard shows and saves into">
           <Button
             type="button"
@@ -154,42 +163,28 @@ export function MissionProfilesModal({
             Switch to
           </Button>
         </Tooltip>
-        <Button
-          variant="ghost"
-          type="button"
-          onClick={() => handleDuplicate(p)}
-        >
-          Duplicate
-        </Button>
-        <Button
-          variant="ghost"
-          type="button"
-          onClick={() => handleRenameStart(p)}
-        >
-          Rename
-        </Button>
-        <Button
-          variant="ghost"
-          tone="nogo"
-          type="button"
-          onClick={() => setPendingDelete(p)}
-        >
-          Delete
-        </Button>
-      </>
+        <LayoutMenu
+          name={p.name}
+          onSelect={(key) => {
+            if (key === "duplicate") handleDuplicate(p);
+            if (key === "rename") handleRenameStart(p);
+            if (key === "delete") setPendingDelete(p);
+          }}
+        />
+      </Inline>
     );
   }
 
   return (
-    <Wrap>
+    <Stack gap="section">
       <Stack as="section" gap="related-comfortable">
         <SectionTitle as="h3" $rule>
           Current layout
         </SectionTitle>
-        <CurrentRow>
-          <ProfileName>
+        <Inline gap="related" wrap>
+          <Text weight="semibold">
             {profiles.find((p) => p.id === currentId)?.name ?? "No layout yet"}
-          </ProfileName>
+          </Text>
           <Button
             type="button"
             variant="ghost"
@@ -206,14 +201,14 @@ export function MissionProfilesModal({
           >
             Redo
           </Button>
-        </CurrentRow>
-        <Hint>
+        </Inline>
+        <Text size="sm" level="faint">
           Every change to the dashboard saves into the current layout.
-        </Hint>
+        </Text>
         <SectionTitle as="h3" $rule>
           New layout
         </SectionTitle>
-        <SaveRow>
+        <Grid cols="minmax(0, 1fr) max-content" gap="related" align="center">
           <Input
             type="text"
             value={newName}
@@ -224,33 +219,37 @@ export function MissionProfilesModal({
               if (e.key === "Enter") handleCreate();
             }}
           />
-          <CreateButton
+          <Button
             variant="primary"
             type="button"
             onClick={handleCreate}
             disabled={!newName.trim()}
           >
             Create layout
-          </CreateButton>
-        </SaveRow>
-        <BindingsField>
-          <BindingsLabel>Offer this layout when entering</BindingsLabel>
-          <BindingsRow>
-            {BINDABLE_SCENES.map((scene) => (
-              <FilterChip
-                key={scene}
-                label={SCENE_LABELS[scene]}
-                selected={newBindings.includes(scene)}
-                onToggle={() =>
-                  setNewBindings((prev) =>
-                    prev.includes(scene)
-                      ? prev.filter((s) => s !== scene)
-                      : [...prev, scene],
-                  )
-                }
-              />
-            ))}
-          </BindingsRow>
+          </Button>
+        </Grid>
+        <Grid
+          cols="fit-content(40%) minmax(0, 1fr)"
+          gap="related"
+          align="center"
+          justify="start"
+        >
+          <Text size="sm" level="muted">
+            Offer this layout when entering
+          </Text>
+          <SceneChips
+            selected={newBindings}
+            onToggle={(scene) =>
+              setNewBindings((prev) =>
+                prev.includes(scene)
+                  ? prev.filter((s) => s !== scene)
+                  : [...prev, scene],
+              )
+            }
+          />
+          <Text size="sm" level="muted">
+            Switch automatically
+          </Text>
           <Tooltip
             text={
               newBindings.length === 0
@@ -259,30 +258,36 @@ export function MissionProfilesModal({
             }
             focusable
           >
-            <AutoSwitchRow $disabled={newBindings.length === 0}>
-              <Switch
-                checked={newBindings.length > 0 && newAutoSwitch}
-                onChange={(v) => setNewAutoSwitch(v)}
-                label="Switch automatically"
-              />
-            </AutoSwitchRow>
+            <Switch
+              checked={newBindings.length > 0 && newAutoSwitch}
+              disabled={newBindings.length === 0}
+              onChange={(v) => setNewAutoSwitch(v)}
+              aria-label="Switch automatically"
+            />
           </Tooltip>
-        </BindingsField>
+        </Grid>
       </Stack>
 
       <Stack as="section" gap="related-comfortable">
         <SectionTitle as="h3" $rule>
           All layouts
         </SectionTitle>
-        <InputNotice>{inputNotice}</InputNotice>
+        <LiveRegion>
+          {inputNotice ? (
+            <Text size="sm" tone="info">
+              {inputNotice}
+            </Text>
+          ) : null}
+        </LiveRegion>
         {profiles.length === 0 ? (
-          <Empty>No layouts yet for this screen</Empty>
+          <EmptyState>No layouts yet for this screen</EmptyState>
         ) : (
-          <List>
+          <Stack gap="related">
             {profiles.map((p) => (
-              <ProfileRow key={p.id}>
-                <ProfileHeader>
-                  {renamingId === p.id ? (
+              <Card
+                key={p.id}
+                title={
+                  renamingId === p.id ? (
                     <Input
                       type="text"
                       value={renameDraft}
@@ -299,84 +304,152 @@ export function MissionProfilesModal({
                       }}
                     />
                   ) : (
-                    <ProfileName>{p.name}</ProfileName>
-                  )}
-                  <ProfileMeta>
-                    {p.id === currentId ? "Current · " : ""}
-                    {p.draft ? "Unnamed · " : ""}
-                    {p.items.length} widget{p.items.length === 1 ? "" : "s"} ·{" "}
-                    <Unit value={value("irl:s", ageSeconds(p.updatedAt))} /> ago
-                  </ProfileMeta>
-                </ProfileHeader>
-                <ProfileActions>{renderRowActions(p)}</ProfileActions>
-                <ProfileInputSlot profile={p} onNotice={setInputNotice} />
-                <BindingsRow>
-                  <BindingsLabel>
-                    {boundScenesText(p.sceneBindings)}
-                  </BindingsLabel>
-                  <Tooltip text="Choose which game scenes offer this layout">
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      aria-expanded={editingScenesId === p.id}
-                      onClick={() =>
-                        setEditingScenesId(
-                          editingScenesId === p.id ? null : p.id,
-                        )
-                      }
-                    >
-                      {editingScenesId === p.id ? "Done" : "Change scenes"}
-                    </Button>
-                  </Tooltip>
-                </BindingsRow>
-                {editingScenesId === p.id && (
-                  <BindingsRow>
-                    {BINDABLE_SCENES.map((scene) => (
-                      <FilterChip
-                        key={scene}
-                        label={SCENE_LABELS[scene]}
-                        selected={p.sceneBindings?.includes(scene) ?? false}
-                        onToggle={() => toggleBindingFor(p, scene)}
-                      />
-                    ))}
-                  </BindingsRow>
-                )}
-                <Tooltip
-                  text={
-                    (p.sceneBindings?.length ?? 0) === 0
-                      ? "Tag at least one scene to enable auto-switch"
-                      : "Skip the prompt and load this layout immediately on a matching scene"
-                  }
-                  focusable
-                >
-                  <AutoSwitchRow
-                    $disabled={(p.sceneBindings?.length ?? 0) === 0}
+                    p.name
+                  )
+                }
+                titleRight={
+                  <Inline gap="related" wrap>
+                    <Text size="sm" level="faint">
+                      {p.id === currentId ? "Current · " : ""}
+                      {p.draft ? "Unnamed · " : ""}
+                      {p.items.length} widget
+                      {p.items.length === 1 ? "" : "s"} ·{" "}
+                      <Unit value={value("irl:s", ageSeconds(p.updatedAt))} />{" "}
+                      ago
+                    </Text>
+                    {pendingDelete?.id === p.id ? null : renderRowActions(p)}
+                  </Inline>
+                }
+                footer={
+                  pendingDelete?.id === p.id ? renderRowActions(p) : undefined
+                }
+              >
+                <Stack gap="related">
+                  {/* Each setting's words in one column and its control in the next, so the controls line up on their left edges. */}
+                  <Grid
+                    cols="fit-content(40%) minmax(0, 1fr)"
+                    gap="related"
+                    align="center"
+                    justify="start"
                   >
-                    <Switch
-                      checked={Boolean(p.autoSwitch)}
-                      onChange={() => toggleAutoSwitchFor(p)}
-                      label="Switch automatically"
+                    <ProfileInputSlot profile={p} onNotice={setInputNotice} />
+                    <Text size="sm" level="muted">
+                      Offered in
+                    </Text>
+                    <SceneChips
+                      selected={p.sceneBindings ?? []}
+                      onToggle={(scene) => toggleBindingFor(p, scene)}
                     />
-                  </AutoSwitchRow>
-                </Tooltip>
-                <LayoutModeControl
-                  profile={p}
-                  onChange={(entersMode) => svc.update(p.id, { entersMode })}
-                />
-              </ProfileRow>
+                    <LayoutModeChoice
+                      profile={p}
+                      onChange={(entersMode) =>
+                        svc.update(p.id, { entersMode })
+                      }
+                    />
+                    <Text size="sm" level="muted">
+                      Switch automatically
+                    </Text>
+                    <Tooltip
+                      text={
+                        (p.sceneBindings?.length ?? 0) === 0
+                          ? "Tag at least one scene to enable auto-switch"
+                          : "Skip the prompt and load this layout immediately on a matching scene"
+                      }
+                      focusable
+                    >
+                      <Switch
+                        checked={Boolean(p.autoSwitch)}
+                        disabled={(p.sceneBindings?.length ?? 0) === 0}
+                        onChange={() => toggleAutoSwitchFor(p)}
+                        aria-label="Switch automatically"
+                      />
+                    </Tooltip>
+                    <LayoutModeSwitch
+                      profile={p}
+                      onChange={(entersMode) =>
+                        svc.update(p.id, { entersMode })
+                      }
+                    />
+                  </Grid>
+                </Stack>
+              </Card>
             ))}
-          </List>
+          </Stack>
         )}
       </Stack>
-    </Wrap>
+    </Stack>
   );
 }
 
-function boundScenesText(bindings: readonly BindableScene[] | undefined) {
-  const bound = BINDABLE_SCENES.filter((s) => bindings?.includes(s));
-  return bound.length === 0
-    ? "Not offered in any scene"
-    : `Offered in: ${bound.map((s) => SCENE_LABELS[s]).join(", ")}`;
+/** A layout's less-used actions behind one button: Duplicate, Rename and Delete. */
+function LayoutMenu({
+  name,
+  onSelect,
+}: Readonly<{ name: string; onSelect: (key: string) => void }>) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const dismiss = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+  const anchor = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    return rect ? { x: rect.right, y: rect.bottom } : null;
+  }, []);
+  return (
+    <>
+      <IconButton
+        ref={triggerRef}
+        type="button"
+        aria-label={`${name} actions`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <MoreIcon />
+      </IconButton>
+      {open && (
+        <Floating anchor={anchor}>
+          <ActionMenu
+            items={[
+              { key: "duplicate", label: "Duplicate" },
+              { key: "rename", label: "Rename" },
+              { key: "delete", label: "Delete" },
+            ]}
+            aria-label={`${name} actions`}
+            style={{ position: "static" }}
+            onSelect={(key) => {
+              setOpen(false);
+              onSelect(key);
+            }}
+            onDismiss={dismiss}
+          />
+        </Floating>
+      )}
+    </>
+  );
+}
+
+/** One chip per scene a layout can be offered in, ticked for the scenes it is. */
+function SceneChips({
+  selected,
+  onToggle,
+}: Readonly<{
+  selected: readonly BindableScene[];
+  onToggle: (scene: BindableScene) => void;
+}>) {
+  return (
+    <Inline gap="related" wrap>
+      {BINDABLE_SCENES.map((scene) => (
+        <FilterChip
+          key={scene}
+          label={SCENE_LABELS[scene]}
+          selected={selected.includes(scene)}
+          onToggle={() => onToggle(scene)}
+        />
+      ))}
+    </Inline>
+  );
 }
 
 /**
@@ -391,119 +464,6 @@ function ageSeconds(ts: number): number {
   return Math.max(0, Math.round((Date.now() - ts) / 1000));
 }
 
-// ── Styles ────────────────────────────────────────────────────────────────────
-
-const Wrap = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-section);
-  min-width: 420px;
-`;
-
-const InputNotice = styled(LiveRegion)`
-  display: block;
-  font-size: var(--font-size-compact);
-  color: var(--color-info-text);
-`;
-
-const CurrentRow = styled.div`
-  display: flex;
-  gap: var(--gap-related);
-  align-items: center;
-`;
-
-const SaveRow = styled.div`
-  display: flex;
-  gap: var(--gap-related);
-  align-items: stretch;
-`;
-
-const ConfirmText = styled.span`
-  align-self: center;
-  font-size: var(--font-size-compact);
-  color: var(--color-text-muted);
-`;
-
-const Hint = styled.p`
-  margin: 0;
-  font-size: var(--font-size-compact);
-  color: var(--color-text-dim);
-`;
-
-const Empty = styled.div`
-  color: var(--color-text-faint);
-  font-size: var(--font-size-compact);
-  padding: var(--inset-empty-note);
-`;
-
-const List = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-related);
-`;
-
-const ProfileRow = styled.div`
-  background: var(--color-surface-raised);
-  border: var(--border-width-hairline) solid var(--color-border-subtle);
-  border-radius: var(--radius-regular);
-  padding: var(--inset-surface);
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-related);
-`;
-
-const ProfileHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--gap-related);
-`;
-
-const ProfileName = styled.span`
-  font-size: var(--font-size-value);
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-`;
-
-const ProfileMeta = styled.span`
-  font-size: var(--font-size-compact);
-  color: var(--color-text-faint);
-`;
-
-const ProfileActions = styled.div`
-  display: flex;
-  gap: var(--gap-related);
-  flex-wrap: wrap;
-`;
-
-const CreateButton = styled(Button)`
-  flex-shrink: 0;
-  white-space: nowrap;
-`;
-
-const DangerButton = styled(Button)`
-  background: var(--color-nogo-muted);
-  border-color: var(--color-nogo-mark);
-  color: var(--color-nogo-text);
-`;
-
-const BindingsField = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-related);
-`;
-
-const BindingsLabel = styled.span`
-  font-size: var(--font-size-compact);
-  color: var(--color-text-muted);
-`;
-
-const BindingsRow = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-related);
-`;
-
 const SCENE_WORDS: Record<string, string> = {
   Editor: "the editor",
   Flight: "flight",
@@ -513,12 +473,54 @@ const SCENE_WORDS: Record<string, string> = {
 const inScenes = (scenes: readonly string[]) =>
   scenes.map((scene) => `in ${SCENE_WORDS[scene] ?? scene}`).join(" or ");
 
+/** The modes a layout can enter, in the order they are listed. */
+function useLayoutModes() {
+  return useModes()
+    .filter(enteredByScreen)
+    .filter((m) => m.screenEntry.layout);
+}
+
 /**
- * The layout's setting for entering a mode by itself. With one mode offering
- * itself to layouts it is a switch named for that mode; with more, one choice
- * of which mode, or none.
+ * The layout's setting for entering a mode by itself, while one mode offers
+ * itself to layouts: a switch named for that mode, as the words and the
+ * control for two cells of the caller's grid. Draws nothing otherwise.
  */
-function LayoutModeControl({
+function LayoutModeSwitch({
+  profile,
+  onChange,
+}: Readonly<{
+  profile: MissionProfile;
+  onChange: (entersMode: string | undefined) => void;
+}>) {
+  const modes = useLayoutModes();
+  if (modes.length !== 1) return null;
+  const [mode] = modes;
+  const on = profile.entersMode === mode.id;
+  return (
+    <>
+      <Text size="sm" level="muted">
+        Enter {mode.name}
+      </Text>
+      <Tooltip
+        text={`Open ${mode.name} on this screen whenever this layout is in use ${inScenes(mode.screenEntry.scenes)}`}
+        focusable
+      >
+        <Switch
+          checked={on}
+          onChange={() => onChange(on ? undefined : mode.id)}
+          aria-label={`Enter ${mode.name}`}
+        />
+      </Tooltip>
+    </>
+  );
+}
+
+/**
+ * The same setting while two or more modes offer themselves to layouts: one
+ * choice of which mode, or none, as the words and the control for two cells
+ * of the caller's grid. Draws nothing otherwise.
+ */
+function LayoutModeChoice({
   profile,
   onChange,
 }: Readonly<{
@@ -526,33 +528,16 @@ function LayoutModeControl({
   onChange: (entersMode: string | undefined) => void;
 }>) {
   const id = useId();
-  const modes = useModes()
-    .filter(enteredByScreen)
-    .filter((m) => m.screenEntry.layout);
-  if (modes.length === 0) return null;
-  if (modes.length === 1) {
-    const [mode] = modes;
-    const on = profile.entersMode === mode.id;
-    return (
-      <Tooltip
-        text={`Open ${mode.name} on this screen whenever this layout is in use ${inScenes(mode.screenEntry.scenes)}`}
-        focusable
-      >
-        <AutoSwitchRow $disabled={false}>
-          <Switch
-            checked={on}
-            onChange={() => onChange(on ? undefined : mode.id)}
-            label={`Enter ${mode.name}`}
-          />
-        </AutoSwitchRow>
-      </Tooltip>
-    );
-  }
+  const modes = useLayoutModes();
+  if (modes.length < 2) return null;
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Enter mode</FieldLabel>
+    <>
+      <Text id={id} size="sm" level="muted">
+        Enter mode
+      </Text>
       <Select
-        id={id}
+        fit
+        aria-labelledby={id}
         value={profile.entersMode ?? ""}
         onChange={(e) => onChange(e.target.value || undefined)}
       >
@@ -563,17 +548,6 @@ function LayoutModeControl({
           </option>
         ))}
       </Select>
-    </Field>
+    </>
   );
 }
-
-const AutoSwitchRow = styled.div<{ $disabled: boolean }>`
-  display: flex;
-  align-items: center;
-  /* The Switch primitive provides its own visual state; when bindings
-     are empty we dim the whole row + intercept pointer events with
-     pointer-events:none so the toggle reads as inert without needing
-     a new disabled mode on Switch. */
-  opacity: ${({ $disabled }) => ($disabled ? 0.4 : 1)};
-  pointer-events: ${({ $disabled }) => ($disabled ? "none" : "auto")};
-`;

@@ -8,6 +8,21 @@ import {
 } from "./gridSquares";
 
 describe("Grid", () => {
+  it("keeps each cell at its own width at its column's start with justify start, and stretches by default", () => {
+    const { rerender } = render(
+      <Grid data-testid="grid" cols="1fr 1fr">
+        <span>a</span>
+      </Grid>,
+    );
+    expect(screen.getByTestId("grid")).toHaveStyle({ justifyItems: "stretch" });
+    rerender(
+      <Grid data-testid="grid" cols="1fr 1fr" justify="start">
+        <span>a</span>
+      </Grid>,
+    );
+    expect(screen.getByTestId("grid")).toHaveStyle({ justifyItems: "start" });
+  });
+
   it("renders its children", () => {
     render(
       <Grid cols="120px 1fr 60px">

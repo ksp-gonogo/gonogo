@@ -213,6 +213,8 @@ const inputBase = css`
   color: var(--color-text-primary);
   font-size: var(--font-size-compact);
   padding: var(--inset-field);
+  /* The kit's one control height, so a field beside a button stands as tall as it. */
+  min-height: var(--control-height);
 
   &:focus {
     /* The accent border on the raised surface clears WCAG 1.4.11's 3:1. */
@@ -284,10 +286,12 @@ export interface CommandedSelectProps
 export type PlainSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   command?: never;
   unavailable?: never;
+  /** Sizes the field to its longest choice rather than the full width of its container. */
+  fit?: boolean;
 };
 
 /**
- * A native `<select>` in the kit's field style, full width. Given a `command`,
+ * A native `<select>` in the kit's field style, full width unless `fit` is set. Given a `command`,
  * a choice sends it and a word inside the field says what became of it. Useful
  * for choosing one value from a short list. Used by the log manager. For a long
  * or searchable list, use {@link ComboboxListbox} with an {@link Input}.
@@ -303,12 +307,14 @@ export const Select = forwardRef<
       <CommandedSelect {...props} command={props.command} forwardedRef={ref} />
     );
   }
-  return <SelectField ref={ref} {...props} />;
+  const { fit, ...rest } = props;
+  return <SelectField ref={ref} $fit={fit === true} {...rest} />;
 });
 
-const SelectField = styled.select`
+const SelectField = styled.select<{ $fit?: boolean }>`
   ${inputBase}
-  width: 100%;
+  width: ${({ $fit }) => ($fit ? "auto" : "100%")};
+  justify-self: ${({ $fit }) => ($fit ? "start" : "stretch")};
   appearance: none;
   /* The native arrow hugs the field's edge and cannot be inset, so the chevron is two gradient strokes drawn clear of it. */
   background-image:

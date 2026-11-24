@@ -107,6 +107,8 @@ namespace Gonogo.DevTools
             }
         }
 
+        private string? _waitingFor;
+
         private void Poll()
         {
             if (string.IsNullOrEmpty(_requestPath) || !File.Exists(_requestPath))
@@ -126,6 +128,20 @@ namespace Gonogo.DevTools
             if (string.IsNullOrEmpty(id))
             {
                 Debug.LogError("[Gonogo] dev-teleport: request has no 'id'; ignoring");
+                return;
+            }
+
+            /* Checked before the ledger stamps the request, so one that waits is applied once the craft is ready rather than lost. */
+            var active = FlightGlobals.ActiveVessel;
+            var waiting = TeleportReadiness.Waiting(
+                FlightGlobals.ready, active != null, active != null && active.loaded, active != null && active.packed);
+            if (waiting != null)
+            {
+                if (_waitingFor != id)
+                {
+                    Debug.Log("[Gonogo] dev-teleport: request id=" + id + " waits: " + waiting);
+                    _waitingFor = id;
+                }
                 return;
             }
 

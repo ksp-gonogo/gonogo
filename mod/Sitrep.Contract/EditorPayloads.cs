@@ -122,6 +122,19 @@ public class EditorCraft
     /// action is bound.
     /// </summary>
     public List<EditorActionGroup> ActionGroups { get; set; } = new();
+
+    /// <summary>
+    /// Every custom action group the craft's action-groups backend lists in the
+    /// editor, each with its 1-based index and name, in the shape of
+    /// <c>vessel.control.actionGroups</c> and with <see cref="ActionGroupState.State"/>
+    /// always <c>null</c> (nothing is engaged in a hangar). Stock lists none here
+    /// and an Action Groups Extended install lists the groups it has assigned, up
+    /// to 250, so a group above 10 appears here and nowhere in
+    /// <see cref="ActionGroups"/>, whose groups come from the stock bitmask.
+    /// <c>null</c> when no backend could be read, which does not mean the craft has
+    /// no groups. Useful for offering the operator every group a plan can fire.
+    /// </summary>
+    public List<ActionGroupState>? CustomGroups { get; set; }
 }
 
 /// <summary>

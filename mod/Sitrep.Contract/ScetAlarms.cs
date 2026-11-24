@@ -583,6 +583,19 @@ public class ScetAlarm
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string Save { get; set; } = "";
+
+    /// <summary>
+    /// Whether this alarm stops time warp when it comes due. True, the default,
+    /// stops the warp at the alarm's step-down instant and again when it fires,
+    /// and slows it on the way in so the instant is not carried past. False
+    /// leaves the warp as the operator set it, for an alarm that is a standing
+    /// instruction to the craft and not something to be told of. An alarm that
+    /// does not stop warp is also not copied into the game's own alarm clock:
+    /// it is not an alarm the player asked to see. Absent from an older save or
+    /// client reads as true.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool StopsWarp { get; set; } = true;
 }
 
 /// <summary>
@@ -724,6 +737,14 @@ public class ScetAlarmArmArgs
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string ActsOn { get; set; } = "";
+
+    /// <summary>
+    /// See <see cref="ScetAlarm.StopsWarp"/>. Absent, or true, is the alarm as
+    /// it has always been: it stops the warp. False arms an alarm that does not
+    /// stop the warp and is not copied into the game's alarm clock.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool StopsWarp { get; set; } = true;
 }
 
 /// <summary>

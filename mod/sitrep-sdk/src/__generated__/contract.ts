@@ -4078,6 +4078,18 @@ export interface EditorCraft
 	* the group. Empty when no action is bound.
 	*/
 	actionGroups: EditorActionGroup[];
+	/**
+	* Every custom action group the craft's action-groups backend lists in the
+	* editor, each with its 1-based index and name, in the shape of
+	* `vessel.control.actionGroups` and with `ActionGroupState.state` always
+	* `null` (nothing is engaged in a hangar). Stock lists none here and an Action
+	* Groups Extended install lists the groups it has assigned, up to 250, so a
+	* group above 10 appears here and nowhere in `EditorCraft.actionGroups`, whose
+	* groups come from the stock bitmask. `null` when no backend could be read,
+	* which does not mean the craft has no groups. Useful for offering the
+	* operator every group a plan can fire.
+	*/
+	customGroups?: ActionGroupState[] | null;
 }
 /**
 * One action group on the editor craft and the part actions that fire with it,
@@ -9448,6 +9460,16 @@ export interface ScetAlarm
 	* never armed into another.
 	*/
 	save: string;
+	/**
+	* Whether this alarm stops time warp when it comes due. True, the default,
+	* stops the warp at the alarm's step-down instant and again when it fires, and
+	* slows it on the way in so the instant is not carried past. False leaves the
+	* warp as the operator set it, for an alarm that is a standing instruction to
+	* the craft and not something to be told of. An alarm that does not stop warp
+	* is also not copied into the game's own alarm clock: it is not an alarm the
+	* player asked to see. Absent from an older save or client reads as true.
+	*/
+	stopsWarp: boolean;
 }
 /**
 * The notice that an alarm judged on the craft's own clock (a SCET alarm, for
@@ -9545,6 +9567,12 @@ export interface ScetAlarmArmArgs
 	* craft, so empty resolves to its subject and any other craft is refused.
 	*/
 	actsOn: string;
+	/**
+	* See `ScetAlarm.stopsWarp`. Absent, or true, is the alarm as it has always
+	* been: it stops the warp. False arms an alarm that does not stop the warp and
+	* is not copied into the game's alarm clock.
+	*/
+	stopsWarp: boolean;
 }
 /**
 * Forget the alarm with this id. Succeeds without an error for an id the host

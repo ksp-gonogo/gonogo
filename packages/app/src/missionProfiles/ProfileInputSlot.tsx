@@ -6,9 +6,8 @@ import {
   SerialDeviceProvider,
   useSerialDeviceService,
 } from "@ksp-gonogo/serial";
-import { Button, useModal } from "@ksp-gonogo/ui";
-import { Cluster, Tooltip } from "@ksp-gonogo/ui-kit";
-import styled from "styled-components";
+import { useModal } from "@ksp-gonogo/ui";
+import { Button, Text, Tooltip } from "@ksp-gonogo/ui-kit";
 import { useMissionProfilesService } from "./MissionProfilesContext";
 import type { MissionProfile } from "./MissionProfilesService";
 
@@ -28,7 +27,9 @@ interface ProfileInputSlotProps {
 /**
  * The input that switches to one layout: what it is now, and a button that
  * opens the same input picker a widget's Inputs tab uses. An input already
- * switching to another layout moves to this one, and the notice says so.
+ * switching to another layout moves to this one, and the notice says so. It
+ * draws the words and the button as two siblings, for the cells of its
+ * caller's grid.
  */
 export function ProfileInputSlot({
   profile,
@@ -68,10 +69,10 @@ export function ProfileInputSlot({
   };
 
   return (
-    <Cluster justify="start" wrap>
-      <Label>
+    <>
+      <Text size="sm" level="muted">
         {label ? `Switch with: ${label}` : "No input switches to this layout"}
-      </Label>
+      </Text>
       <Tooltip text="Choose a key or controller button that switches to this layout">
         <Button
           variant="ghost"
@@ -82,11 +83,6 @@ export function ProfileInputSlot({
           {label ? "Change input" : "Set input"}
         </Button>
       </Tooltip>
-    </Cluster>
+    </>
   );
 }
-
-const Label = styled.span`
-  font-size: var(--font-size-compact);
-  color: var(--color-text-muted);
-`;

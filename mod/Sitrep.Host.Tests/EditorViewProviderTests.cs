@@ -161,6 +161,32 @@ namespace Sitrep.Host.Tests
             Assert.Equal(0, group.Mask);
         }
 
+        [Fact]
+        public void EveryGroupTheBackendListsReachesTheCraftWithItsIndexAndName()
+        {
+            var raw = Craft(3);
+            raw["customGroups"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["index"] = 1, ["name"] = "Landing" },
+                new Dictionary<string, object?> { ["index"] = 37, ["name"] = "Solar" },
+            };
+
+            var groups = EditorViewProvider.BuildCraft(raw, Parts(3))!.CustomGroups!;
+
+            Assert.Equal(new[] { 1, 37 }, groups.Select(g => g.Index).ToArray());
+            Assert.Equal(new[] { "Landing", "Solar" }, groups.Select(g => g.Name).ToArray());
+            Assert.All(groups, g => Assert.Null(g.State));
+            var wire = (List<object?>)EditorViewProvider.BuildCraftWire(raw, Parts(3))!["customGroups"]!;
+            Assert.Equal(37, ((Dictionary<string, object?>)wire[1]!)["index"]);
+        }
+
+        [Fact]
+        public void ABackendThatListedNothingLeavesTheCustomGroupsAbsentRatherThanEmpty()
+        {
+            Assert.Null(EditorViewProvider.BuildCraft(Craft(3), Parts(3))!.CustomGroups);
+            Assert.Null(EditorViewProvider.BuildCraftWire(Craft(3), Parts(3))!["customGroups"]);
+        }
+
         private static VesselPart EditorViewProvider_PartOf(Dictionary<string, object?> row) => VesselPartsViewProvider.MapPart(row);
 
         private static void AssertKeys(Type type, Dictionary<string, object?> emitted)

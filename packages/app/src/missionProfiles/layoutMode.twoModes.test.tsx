@@ -31,7 +31,7 @@ describe("a layout's mode setting, while two modes offer themselves to layouts",
     expect(
       screen.queryByRole("checkbox", { name: "Enter Planning" }),
     ).toBeNull();
-    const choice = screen.getByLabelText("Enter mode");
+    const choice = screen.getByRole("combobox", { name: "Enter mode" });
     expect(
       [...choice.querySelectorAll("option")].map((o) => o.textContent),
     ).toEqual(["None", "Planning", "Rehearsal"]);
