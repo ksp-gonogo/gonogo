@@ -182,7 +182,8 @@
               "atmosphere": {
                 "depth": 70000,
                 "hasOxygen": true
-              }
+              },
+              "initialRotation": 135.522876
             }
           ]
         },

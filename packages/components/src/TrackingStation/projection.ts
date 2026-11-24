@@ -8,7 +8,6 @@ import {
   readFrameChoicesEqual,
   resolveReadFrame,
   type SystemInstant,
-  systemInstantAt,
   TRAJECTORY_SCALE_CONVENTIONS,
   type TrajectoryFrame,
   toFrame,
@@ -182,15 +181,19 @@ export function inertialFrameFor(frameBodyIndex: number): TrajectoryFrame {
  * null, which is also what a stream with no Control Frame reading resolves
  * to, so an existing call site naming no fifth argument keeps its old
  * behaviour exactly.
+ *
+ * `system` places the bodies at `ut`, from the propagation provider's answers.
  */
 export function resolveProjection(
   facts: CelestialFacts | undefined,
   frameBodyIndex: number | undefined,
   entry: TrackingStationProjection | null,
   ut: number | null,
-  controlFrameChoice: ReadFrameChoice | null = null,
+  controlFrameChoice: ReadFrameChoice | null,
+  system: SystemInstant | null,
 ): ResolvedProjection | null {
   if (
+    system === null ||
     facts === undefined ||
     frameBodyIndex === undefined ||
     entry === null ||
@@ -201,7 +204,6 @@ export function resolveProjection(
   }
   const resolvedChoice = resolveReadFrame(entry.choice, controlFrameChoice);
   if (resolvedChoice === null) return null;
-  const system: SystemInstant = systemInstantAt(facts, ut);
   // The diagram's own body-centred frame, which turns its positions into root-centred inertial coordinates the chosen frame accepts.
   const diagram = frameInstantAt(
     facts,

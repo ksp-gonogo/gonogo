@@ -1,11 +1,57 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useBodyEphemerisRevision } from "./body-ephemeris";
 import { useViewClockOptional } from "./context";
 import { buildElements, mag } from "./kepler-reckoning";
 import {
+  arcSpan,
   type OrbitTrajectory,
   type OrbitTrajectoryInput,
-  orbitTrajectory,
+  trajectoryWith,
 } from "./orbit-trajectory";
+import { usePathSource } from "./path-source";
+import {
+  type AnsweredArc,
+  type ArcAsk,
+  answeredArc,
+  arcAsk,
+  arcFromAnswer,
+  arcHeldTo,
+  NO_ARC,
+  ORBIT_ARC_ASKS,
+  providerSystemAt,
+} from "./provider-arc";
+import { NO_PATH_SOURCE, WAITING_FOR_PATH } from "./provider-declines";
+
+type HeldPath = Extract<AnsweredArc, { kind: "path" }>;
+
+/**
+ * The current answer, and the path answered before it for the same orbit,
+ * which the curve is still drawn from while the current one has no arc yet.
+ */
+interface HeldAnswers {
+  current: AnsweredArc | null;
+  prior: HeldPath | null;
+}
+
+/**
+ * The previous path for `next` to fall back on: the one last answered for its
+ * orbit, kept through a provider still working and dropped on a refusal or a
+ * different orbit.
+ */
+function priorFor(was: HeldAnswers, next: AnsweredArc): HeldPath | null {
+  const last = was.current?.kind === "path" ? was.current : was.prior;
+  if (last === null || last.key !== next.key) return null;
+  if (next.kind === "declined") {
+    return next.declined.resolvesByWaiting ? last : null;
+  }
+  return last;
+}
+
+/** The least real time between two asks for one curve, however often its orbit moves under thrust. */
+const LEAST_MS_BETWEEN_ASKS = 1000;
+
+/** How soon a provider still working on a curve is asked again. */
+const STILL_WORKING_MS = 1000;
 
 /** Length of the UT bucket an answer is held for, in game seconds. */
 const BUCKET_SEC = 1;
@@ -100,24 +146,166 @@ export function useOrbitTrajectory(
    */
   const clock = useViewClockOptional();
   const viewUt = clock?.viewUt();
+  const source = usePathSource();
+  const ephemerisRevision = useBodyEphemerisRevision();
+  const [answers_, setAnswers] = useState<HeldAnswers>({
+    current: null,
+    prior: null,
+  });
+  const { current: answered, prior } = answers_;
+  const asking = useRef<{ key: string; sentAt: number } | null>(null);
+  const [retry, setRetry] = useState(0);
   const held = useRef<{
     key: string;
     facts: unknown;
+    held: HeldAnswers;
+    hasSource: boolean;
+    ephemerisRevision: number;
     answer: OrbitTrajectory;
   } | null>(null);
-  if (orbit === undefined) return null;
-  if (viewUt === undefined || !Number.isFinite(viewUt)) return null;
-  const key = orbitKey(orbit, options, Math.floor(viewUt / BUCKET_SEC));
-  const facts = options?.readFrame?.facts;
-  if (held.current?.key === key && held.current.facts === facts) {
-    return held.current.answer;
+
+  const ready =
+    orbit !== undefined && viewUt !== undefined && Number.isFinite(viewUt);
+  const wanted = ready ? wantedFor(orbit, options, viewUt) : null;
+  let answer: OrbitTrajectory | null = null;
+  if (ready) {
+    const key = orbitKey(orbit, options, Math.floor(viewUt / BUCKET_SEC));
+    const facts = options?.readFrame?.facts;
+    const cached = held.current;
+    if (
+      cached?.key === key &&
+      cached.facts === facts &&
+      cached.held === answers_ &&
+      cached.hasSource === (source !== undefined) &&
+      cached.ephemerisRevision === ephemerisRevision
+    ) {
+      answer = cached.answer;
+    } else {
+      answer = trajectoryWith(
+        {
+          orbit,
+          viewUt,
+          samples: options?.samples,
+          readFrame: options?.readFrame,
+        },
+        (elements, horizon, at) => {
+          const span = arcSpan(elements, horizon, at);
+          if (wanted === null || span === null) return NO_ARC;
+          if (source === undefined) return NO_PATH_SOURCE;
+          if (answered === null) return WAITING_FOR_PATH;
+          if (answered.kind === "declined") {
+            if (answered.key !== wanted.key) return WAITING_FOR_PATH;
+            const stillDrawn =
+              prior !== null && answered.declined.resolvesByWaiting
+                ? arcHeldTo(prior, at, span)
+                : null;
+            return stillDrawn ?? answered.declined;
+          }
+          return (
+            arcFromAnswer(answered, at, span) ??
+            arcHeldTo(answered, at, span) ??
+            (prior === null ? null : arcHeldTo(prior, at, span)) ??
+            WAITING_FOR_PATH
+          );
+        },
+        providerSystemAt,
+      );
+      held.current = {
+        key,
+        facts,
+        held: answers_,
+        hasSource: source !== undefined,
+        ephemerisRevision,
+        answer,
+      };
+    }
   }
-  const answer = orbitTrajectory({
-    orbit,
-    viewUt,
-    samples: options?.samples,
-    readFrame: options?.readFrame,
-  });
-  held.current = { key, facts, answer };
+
+  const needsAsking =
+    wanted !== null &&
+    source !== undefined &&
+    !answers(answered, wanted, orbit, viewUt);
+  const wantedKey = needsAsking ? wanted.key : null;
+  const askRef = useRef(wanted);
+  askRef.current = wanted;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` asks again for a provider still working, and `askRef` carries the ask itself
+  useEffect(() => {
+    if (wantedKey === null || source === undefined) return;
+    const ask = askRef.current;
+    if (ask === null) return;
+    const now = performance.now();
+    const since = asking.current;
+    if (since !== null && now - since.sentAt < LEAST_MS_BETWEEN_ASKS) {
+      const timer = setTimeout(
+        () => setRetry((n) => n + 1),
+        LEAST_MS_BETWEEN_ASKS - (now - since.sentAt),
+      );
+      return () => clearTimeout(timer);
+    }
+    asking.current = { key: ask.key, sentAt: now };
+    ORBIT_ARC_ASKS.record(1, performance.now());
+    let live = true;
+    source.paths([ask.ask]).then(
+      (paths) => {
+        if (!live) return;
+        const next = answeredArc(ask.key, paths?.[0]);
+        setAnswers((was) => ({
+          current: next,
+          prior: priorFor(was, next),
+        }));
+        if (next.kind === "declined" && next.declined.resolvesByWaiting) {
+          setTimeout(() => setRetry((n) => n + 1), STILL_WORKING_MS);
+        }
+      },
+      () => {
+        if (live)
+          setAnswers({
+            current: {
+              kind: "declined",
+              key: ask.key,
+              declined: NO_PATH_SOURCE,
+            },
+            prior: null,
+          });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [wantedKey, source, retry]);
+
   return answer;
+}
+
+/** The ask an orbit's curve needs at `viewUt`, or null when its curve needs none. */
+function wantedFor(
+  orbit: OrbitTrajectoryInput["orbit"],
+  options: Pick<OrbitTrajectoryInput, "samples" | "readFrame"> | undefined,
+  viewUt: number,
+): ArcAsk | null {
+  let wanted: ArcAsk | null = null;
+  trajectoryWith(
+    { orbit, viewUt, samples: options?.samples, readFrame: options?.readFrame },
+    (elements, horizon, at, samples, centre) => {
+      wanted = arcAsk(elements, horizon, at, samples, centre);
+      return NO_ARC;
+    },
+    providerSystemAt,
+  );
+  return wanted;
+}
+
+/** Whether what was answered still draws the curve asked for: the same orbit, from before `viewUt` to past the arc's end. */
+function answers(
+  answered: AnsweredArc | null,
+  wanted: ArcAsk,
+  orbit: OrbitTrajectoryInput["orbit"] | undefined,
+  viewUt: number | undefined,
+): boolean {
+  if (answered === null || answered.key !== wanted.key) return false;
+  if (answered.kind === "declined") return !answered.declined.resolvesByWaiting;
+  if (orbit === undefined || viewUt === undefined) return true;
+  const span = arcSpan(buildElements(orbit), orbit.horizon, viewUt);
+  return span === null || arcFromAnswer(answered, viewUt, span) !== null;
 }

@@ -1,4 +1,8 @@
-import { solveAnomalies } from "./kepler";
+import {
+  rotatePerifocalToInertial,
+  solveAnomalies,
+  type Vec3Tuple,
+} from "./kepler";
 
 /**
  * The two celestial-body almanac values the game has no answer for, so the
@@ -77,6 +81,10 @@ function conicHasSize(
  * from the size of its semi-major axis, whichever sign it carries. Returns
  * `null` for a parabolic orbit (`ecc` exactly 1), a missing input, or a
  * non-finite `ut`.
+ *
+ * @deprecated Moves the orbit to `ut` in the browser rather than asking the
+ * propagation provider. Read a body's `BodyPose.trueAnomaly`, or pass a state
+ * the provider answered to {@link trueAnomalyOfStateDeg}.
  */
 export function deriveTrueAnomalyDeg(params: {
   semiMajorAxis: number | null | undefined;
@@ -124,4 +132,40 @@ export function deriveTrueAnomalyDeg(params: {
   const deg = (trueAnomaly * 180) / Math.PI;
   const wrapped = deg % 360;
   return finite(wrapped < 0 ? wrapped + 360 : wrapped);
+}
+
+/**
+ * Where a position lies along an orbit, as the true anomaly in degrees in
+ * `[0, 360)`: the angle from the orbit's periapsis direction to `position`,
+ * measured in the orbit's plane. The periapsis direction comes from the orbit's
+ * orientation (`inc`, `lan` and `argPe`, in degrees), so a circular orbit has
+ * one too. Useful for placing a body or vessel on its drawn orbit from a state
+ * the propagation provider answered. Used by the system view's body poses.
+ *
+ * `position` is relative to the parent, in the same frame as the orientation.
+ * Returns `null` for a position at the parent's centre or a missing input.
+ */
+export function trueAnomalyOfStateDeg(
+  position: Vec3Tuple,
+  orientation: {
+    inc: number | null | undefined;
+    lan: number | null | undefined;
+    argPe: number | null | undefined;
+  },
+): number | null {
+  const toRad = (deg: number | null | undefined) =>
+    typeof deg === "number" && Number.isFinite(deg)
+      ? (deg * Math.PI) / 180
+      : null;
+  const inc = toRad(orientation.inc);
+  const lan = toRad(orientation.lan);
+  const argPe = toRad(orientation.argPe);
+  if (inc === null || lan === null || argPe === null) return null;
+  const p = rotatePerifocalToInertial(1, 0, inc, lan, argPe);
+  const q = rotatePerifocalToInertial(0, 1, inc, lan, argPe);
+  const along = position[0] * p[0] + position[1] * p[1] + position[2] * p[2];
+  const across = position[0] * q[0] + position[1] * q[1] + position[2] * q[2];
+  if (along === 0 && across === 0) return null;
+  const deg = (Math.atan2(across, along) * 180) / Math.PI;
+  return finite(deg < 0 ? deg + 360 : deg);
 }

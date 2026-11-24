@@ -1,5 +1,8 @@
-import { deriveTrueAnomalyDeg } from "@ksp-gonogo/sitrep-client";
-import type { CatalogEntry, Value } from "@ksp-gonogo/sitrep-sdk";
+import type {
+  CatalogEntry,
+  OrbitStatesInput,
+  Value,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   conicElements,
   restsOnBody,
@@ -22,52 +25,74 @@ export interface RecordedCraft {
 }
 
 /**
+ * The record's orbit as the propagation provider is asked about it: its conic,
+ * its place as a mean anomaly at an epoch, its body and that body's pull. Null
+ * when any of them is unread: an unread element is never filled in.
+ */
+export function recordedOrbit({
+  entry,
+  nameOf,
+  muOf,
+}: {
+  entry: CatalogEntry | undefined;
+  nameOf: (bodyIndex: number) => string | undefined;
+  muOf: (bodyName: string) => number | null | undefined;
+}): (OrbitStatesInput & { parentName: string }) | null {
+  if (entry == null || entry.bodyIndex == null) return null;
+  const parentName = nameOf(entry.bodyIndex);
+  if (parentName === undefined) return null;
+  const elements = conicElements(entry);
+  const place = ringPlace(entry);
+  const mu = muOf(parentName);
+  if (elements === null || place === null || mu == null) return null;
+  return {
+    parentName,
+    referenceBodyIndex: entry.bodyIndex,
+    sma: elements.sma,
+    ecc: elements.ecc,
+    inc: elements.inclination,
+    lan: elements.lan,
+    argPe: elements.argPe,
+    meanAnomalyAtEpoch: place.meanAnomalyAtEpoch,
+    epoch: place.epoch,
+    mu,
+  };
+}
+
+/**
  * The flown craft as its command centre's record places it, when the record
  * knows more than the craft's own report: the record's place was fixed after
  * the instant the report's elements are for, which is the case once the centre
  * has seen the craft since it last heard from it. Null when the record is no
- * newer, and when its orbit, its body or that body's gravitational parameter is
- * unread: an unread element is never filled in.
- *
- * Not a reckoner: the record states a mean anomaly at an epoch and the widget
- * carries it to the instant on screen to place a mark; no Topic holds the
- * result, and `registerReckoner` takes a `TopicId`.
+ * newer, when its orbit, its body or that body's gravitational parameter is
+ * unread, and when the propagation provider has not placed the craft at the
+ * instant on screen: `anomalyAt` answers where on the record's orbit it is.
  */
 export function recordedFlownCraft({
   entry,
   reportEpoch,
   nameOf,
   muOf,
-  ut,
+  anomalyAt,
 }: {
   entry: CatalogEntry | undefined;
   /** The instant the craft's own report's elements are for; undefined when no report has arrived. */
   reportEpoch: Value<"ut"> | undefined;
   nameOf: (bodyIndex: number) => string | undefined;
   muOf: (bodyName: string) => number | null | undefined;
-  ut: number | undefined;
+  anomalyAt: (orbit: OrbitStatesInput) => number | null;
 }): RecordedCraft | null {
   const placedAt = entry?.placeAsOfUt;
-  if (entry == null || placedAt == null || ut === undefined) return null;
+  if (entry == null || placedAt == null) return null;
   if (restsOnBody(entry.situation)) return null;
   if (!placedAt.isFinite()) return null;
   if (reportEpoch !== undefined && !placedAt.greaterThan(reportEpoch)) {
     return null;
   }
-  const parentName =
-    entry.bodyIndex == null ? undefined : nameOf(entry.bodyIndex);
-  if (parentName === undefined) return null;
+  const orbit = recordedOrbit({ entry, nameOf, muOf });
   const elements = conicElements(entry);
-  const place = ringPlace(entry);
-  if (elements === null || place === null) return null;
-  const trueAnomaly = deriveTrueAnomalyDeg({
-    semiMajorAxis: elements.sma,
-    eccentricity: elements.ecc,
-    meanAnomalyAtEpoch: place.meanAnomalyAtEpoch,
-    epoch: place.epoch,
-    parentGravParameter: muOf(parentName),
-    ut,
-  });
+  if (orbit === null || elements === null) return null;
+  const trueAnomaly = anomalyAt(orbit);
   if (trueAnomaly === null) return null;
-  return { parentName, ...elements, trueAnomaly };
+  return { parentName: orbit.parentName, ...elements, trueAnomaly };
 }

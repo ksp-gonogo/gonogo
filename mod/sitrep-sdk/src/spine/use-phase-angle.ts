@@ -1,12 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { datedFrom } from "../combine-readings";
 import { deriveReading, observedAt, type Reading } from "../reading";
 import { type Value, value } from "../unit-system/value";
+import { BODY_EPHEMERIS, useBodyEphemerisRevision } from "./body-ephemeris";
 import {
   type BodyPose,
   poseAtIndex,
   type SystemPoses,
-  systemPosesAt,
+  systemPosesFrom,
 } from "./body-pose";
 import {
   CELESTIAL_FACTS,
@@ -14,8 +15,10 @@ import {
   type CelestialFacts,
 } from "./celestial-facts";
 import { useViewUt } from "./context";
-import { canPropagate, solve, type Vec3Tuple } from "./kepler";
+import type { HermiteState } from "./hermite";
+import { canPropagate, type Vec3Tuple } from "./kepler";
 import { buildElements } from "./kepler-reckoning";
+import { useOrbitStates } from "./orbit-states";
 import { phaseAngleBetween } from "./phase-angle";
 import { useProcessor } from "./use-processor";
 import { useSystemInstant } from "./use-system-instant";
@@ -60,16 +63,19 @@ function carriesForwardTo(
 }
 
 /**
- * The angle from the vessel to `body` at `ut`, with the poses it rests on, or
+ * The angle from the vessel to `body`, with the poses it rests on, or
  * undefined where one is missing or the vessel's orbit is not an ellipse.
+ * `vessel` is the vessel's state relative to the body it orbits, at the
+ * instant of `poses`.
  */
 function phaseAngleAt(
+  vessel: HermiteState | null,
   orbit: OrbitInput,
   body: CelestialBody,
   facts: CelestialFacts,
   poses: SystemPoses,
-  ut: number,
 ): { degrees: number; poses: BodyPose[] } | undefined {
+  if (vessel === null) return undefined;
   const elements = buildElements(orbit);
   if (!(elements.ecc >= 0 && elements.ecc < 1)) return undefined;
   const observerIndex =
@@ -82,7 +88,6 @@ function phaseAngleAt(
   if (target === null || observer === null || craftParent === null) {
     return undefined;
   }
-  const vessel = solve(elements, ut);
   const placed = [target, observer, craftParent].map((pose) =>
     pose.position !== null && pose.velocity !== null
       ? { position: pose.position, velocity: pose.velocity }
@@ -105,6 +110,20 @@ function phaseAngleAt(
   );
   if (degrees === null) return undefined;
   return { degrees, poses: [target, observer, craftParent] };
+}
+
+/**
+ * The observation overlaid by what the conic moved (the phase), or undefined
+ * before one arrives; the reckoned part alone is not an orbit. The same curve
+ * as the observation, so the provider's path asked from the observation's
+ * own epoch answers for both.
+ */
+function carriedOrbit<Observed extends object>(
+  observed: Observed | undefined,
+  reckoned: Partial<Observed> | undefined,
+): Observed | undefined {
+  if (observed === undefined) return undefined;
+  return reckoned === undefined ? observed : { ...observed, ...reckoned };
 }
 
 /** A pose that places its body where it is, rather than where it was or nowhere. */
@@ -174,7 +193,14 @@ export function usePhaseAngle(
     catalogue?.state === "held" && catalogue.asOfUt !== undefined
       ? catalogue.asOfUt.valueOf()
       : null;
-  return useMemo(() => {
+  const observed =
+    orbitReading.state === "observed" || orbitReading.state === "held"
+      ? orbitReading.value
+      : undefined;
+  const states = useOrbitStates([observed], ut);
+  const ephemerisRevision = useBodyEphemerisRevision();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer about the bodies is the change `ephemerisRevision` stands for
+  const answered = useMemo(() => {
     if (body === null || ut === undefined) return undefined;
     if (facts === undefined || poses === undefined) return undefined;
     const carried = carriesForwardTo(orbitReading, ut);
@@ -184,15 +210,32 @@ export function usePhaseAngle(
       orbitReading,
       (orbit) => {
         if (!carried) return undefined;
-        const angle = phaseAngleAt(orbit, body, facts, poses, ut);
+        const angle = phaseAngleAt(
+          states.stateAt(orbit, ut),
+          orbit,
+          body,
+          facts,
+          poses,
+        );
         if (angle === undefined) return undefined;
         observedPoses = angle.poses;
         return value("°", wrap180(angle.degrees));
       },
       (orbit, atUt) => {
         const at = atUt.valueOf();
-        const posesAt = systemPosesAt(facts, at, catalogueAsOfUt);
-        const angle = phaseAngleAt(orbit, body, facts, posesAt, at);
+        const posesAt = systemPosesFrom(
+          facts,
+          BODY_EPHEMERIS,
+          at,
+          catalogueAsOfUt,
+        );
+        const angle = phaseAngleAt(
+          states.stateAt(orbit, at),
+          orbit,
+          body,
+          facts,
+          posesAt,
+        );
         if (angle === undefined || angle.poses.some((p) => !isLive(p))) {
           return undefined;
         }
@@ -221,7 +264,54 @@ export function usePhaseAngle(
       reading.value,
     );
     return { ...aged, reckoning: reading.reckoning };
-  }, [body, facts, poses, orbitReading, ut, catalogueAsOfUt]);
+  }, [
+    body,
+    facts,
+    poses,
+    orbitReading,
+    ut,
+    catalogueAsOfUt,
+    states,
+    ephemerisRevision,
+  ]);
+
+  /*
+   * Under thrust the orbit is a new curve every observation, and the provider
+   * answers each a moment later. Until it has, the last angle it answered for
+   * stands, held as of its own instant.
+   */
+  const unanswered =
+    body !== null &&
+    ut !== undefined &&
+    observed !== undefined &&
+    carriesForwardTo(orbitReading, ut) &&
+    states.stateAt(observed, ut) === null;
+  const lastAnswered = useRef<{
+    index: number;
+    reading: Reading<Value<"°">>;
+  } | null>(null);
+  if (answered !== undefined && body !== null) {
+    lastAnswered.current = { index: body.index, reading: answered };
+  }
+  return useMemo(() => {
+    if (answered !== undefined || !unanswered || body === null) {
+      return answered;
+    }
+    const kept = lastAnswered.current;
+    if (kept === null || kept.index !== body.index) return undefined;
+    const { reading } = kept;
+    if (reading.value === undefined) return undefined;
+    return datedFrom(
+      [
+        {
+          state: "held",
+          instant: reading.asOfUt ?? reading.atUt,
+          grade: "held",
+        },
+      ],
+      reading.value,
+    );
+  }, [answered, unanswered, body]);
 }
 
 /**
@@ -249,18 +339,18 @@ export function useLivePhaseAngles(
   const poses = useSystemInstant();
   const facts = useCatalogue();
   const ut = finiteOrNull(useViewUt()?.valueOf());
-  const orbitObserved =
+  const observed =
     orbitReading.state === "observed" || orbitReading.state === "held"
       ? orbitReading.value
       : undefined;
-  // The observation overlaid by what the conic moved (the phase); `reckoning.value` alone is not an orbit.
-  const orbit =
-    orbitObserved === undefined
-      ? undefined
-      : orbitReading.reckoning.status === "available"
-        ? { ...orbitObserved, ...orbitReading.reckoning.value }
-        : orbitObserved;
+  const orbit = carriedOrbit(
+    observed,
+    orbitReading.reckoning.status === "available"
+      ? orbitReading.reckoning.value
+      : undefined,
+  );
   const carriedTo = carriesForwardTo(orbitReading, ut);
+  const states = useOrbitStates([observed], ut ?? undefined);
 
   return useMemo(() => {
     if (!orbit || facts === undefined || poses === undefined) return NO_ANGLES;
@@ -270,10 +360,16 @@ export function useLivePhaseAngles(
 
     const out = new Map<number, number>();
     for (const b of bodies) {
-      const angle = phaseAngleAt(orbit, b, facts, poses, ut);
+      const angle = phaseAngleAt(
+        states.stateAt(orbit, ut),
+        orbit,
+        b,
+        facts,
+        poses,
+      );
       if (angle === undefined || angle.poses.some((p) => !isLive(p))) continue;
       out.set(b.index, wrap360(angle.degrees));
     }
     return out.size > 0 ? out : NO_ANGLES;
-  }, [bodies, facts, poses, orbit, ut, carriedTo]);
+  }, [bodies, facts, poses, orbit, ut, carriedTo, states]);
 }

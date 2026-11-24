@@ -103,7 +103,8 @@
               "radius": 200000,
               "orbit": null,
               "surfaceGravity": 0.166056700098353,
-              "rotationPeriod": 138984.376574476
+              "rotationPeriod": 138984.376574476,
+              "initialRotation": 339.8948
             }
           ]
         }

@@ -1,4 +1,8 @@
-import { deriveTrueAnomalyDeg } from "./body-derivations";
+import {
+  deriveTrueAnomalyDeg,
+  trueAnomalyOfStateDeg,
+} from "./body-derivations";
+import { BODY_EPHEMERIS, type BodyEphemeris } from "./body-ephemeris";
 import {
   elementsOf,
   horizonUt,
@@ -12,6 +16,7 @@ import {
 } from "./celestial-facts";
 import { solve, type Vec3Tuple } from "./kepler";
 import { CORE_UPLINK_CLIENT } from "./uplink-clients";
+import { SYSTEM_UPLINK_HEALTH, type SystemUplinkHealth } from "./uplink-health";
 
 /**
  * How well a body's position is known:
@@ -88,23 +93,22 @@ function withdrawnPose(body: CelestialBody): BodyPose {
   };
 }
 
-/**
- * Places every body at `ut`, from the catalogue's elements.
- *
- * A body is never advanced past what vouches for it. Its instant is the view
- * instant, cut back to the end of its own horizon, to its parent's instant (a
- * moon hangs off wherever its planet is placed), and, for a body whose position
- * is not a fixed fact, to the instant the catalogue was last current:
- * `catalogueAsOfUt`, which is null while the catalogue is arriving. Useful for
- * placing the bodies of the solar system for the operator at one instant. Used
- * by the system view and by the phase angle hook.
- *
- * @category Solar system and fleet
- */
-export function systemPosesAt(
+/** A body's state relative to its parent at `atUt`, with its true anomaly there, or null when it has none. */
+type RelativeStateOf = (
+  body: CelestialBody,
+  parent: CelestialBody,
+  atUt: number,
+) => {
+  position: Vec3Tuple;
+  velocity: Vec3Tuple;
+  trueAnomaly: number | null;
+} | null;
+
+function posesWith(
   facts: CelestialFacts,
   ut: number,
   catalogueAsOfUt: number | null,
+  relativeStateOf: RelativeStateOf,
 ): SystemPoses {
   const poseByIndex: Record<number, BodyPose> = {};
   if (!Number.isFinite(ut)) {
@@ -177,14 +181,10 @@ export function systemPosesAt(
         trueAnomaly: null,
       };
     }
-    const elements = elementsOf(body, parent);
-    if (elements === null || !(elements.ecc >= 0 && elements.ecc < 1)) {
-      return withdrawnPose(body);
-    }
-    const state = solve(elements, atUt);
+    const state = relativeStateOf(body, parent, atUt);
     const parentPosition = parentPose.position;
     const parentVelocity = parentPose.velocity;
-    if (parentPosition === null || parentVelocity === null) {
+    if (state === null || parentPosition === null || parentVelocity === null) {
       return withdrawnPose(body);
     }
     return {
@@ -199,6 +199,45 @@ export function systemPosesAt(
         parentVelocity[1] + state.velocity[1],
         parentVelocity[2] + state.velocity[2],
       ],
+      trueAnomaly: state.trueAnomaly,
+    };
+  };
+
+  for (const body of facts.bodies) placeBody(body, 0);
+  return { ut, poseByIndex };
+}
+
+/**
+ * Places every body at `ut`, from the catalogue's elements.
+ *
+ * A body is never advanced past what vouches for it. Its instant is the view
+ * instant, cut back to the end of its own horizon, to its parent's instant (a
+ * moon hangs off wherever its planet is placed), and, for a body whose position
+ * is not a fixed fact, to the instant the catalogue was last current:
+ * `catalogueAsOfUt`, which is null while the catalogue is arriving. Useful for
+ * placing the bodies of the solar system for the operator at one instant. Used
+ * by the system view and by the phase angle hook.
+ *
+ * @category Solar system and fleet
+ *
+ * @deprecated Moves every body's orbit in the browser rather than asking the
+ * propagation provider. Use {@link systemPosesFrom} with
+ * {@link BODY_EPHEMERIS}, or read {@link SYSTEM_POSES}.
+ */
+export function systemPosesAt(
+  facts: CelestialFacts,
+  ut: number,
+  catalogueAsOfUt: number | null,
+): SystemPoses {
+  return posesWith(facts, ut, catalogueAsOfUt, (body, parent, atUt) => {
+    const elements = elementsOf(body, parent);
+    if (elements === null || !(elements.ecc >= 0 && elements.ecc < 1)) {
+      return null;
+    }
+    const state = solve(elements, atUt);
+    return {
+      position: state.position,
+      velocity: state.velocity,
       trueAnomaly: deriveTrueAnomalyDeg({
         semiMajorAxis: body.semiMajorAxis,
         eccentricity: body.eccentricity,
@@ -208,10 +247,43 @@ export function systemPosesAt(
         ut: atUt,
       }),
     };
-  };
+  });
+}
 
-  for (const body of facts.bodies) placeBody(body, 0);
-  return { ut, poseByIndex };
+/**
+ * Places every body at `ut`, from where the propagation provider placed it.
+ *
+ * A body is never placed past what vouches for it. Its instant is the view
+ * instant, cut back to the end of its own horizon, to its parent's instant (a
+ * moon hangs off wherever its planet is placed), and, for a body whose position
+ * is not a fixed fact, to the instant the catalogue was last current:
+ * `catalogueAsOfUt`, which is null while the catalogue is arriving. A body the
+ * provider has not answered for at its instant, or has refused, is withdrawn,
+ * and so is everything orbiting it; reading it asks the provider, so a later
+ * read places it. Useful for placing the bodies of the solar system for the
+ * operator at one instant. Used by the system view and the patch chain.
+ *
+ * @category Solar system and fleet
+ */
+export function systemPosesFrom(
+  facts: CelestialFacts,
+  ephemeris: BodyEphemeris,
+  ut: number,
+  catalogueAsOfUt: number | null,
+): SystemPoses {
+  return posesWith(facts, ut, catalogueAsOfUt, (body, parent, atUt) => {
+    const state = ephemeris.read(body, parent, atUt);
+    if (state === null) return null;
+    return {
+      position: state.position,
+      velocity: state.velocity,
+      trueAnomaly: trueAnomalyOfStateDeg(state.position, {
+        inc: body.inclination ?? 0,
+        lan: body.lan ?? 0,
+        argPe: body.argumentOfPeriapsis ?? 0,
+      }),
+    };
+  });
 }
 
 /**
@@ -227,6 +299,23 @@ export function poseAtIndex(
 ): BodyPose | null {
   if (!poses || index == null) return null;
   return poses.poseByIndex[index] ?? null;
+}
+
+/** Each Uplink's health as last heard, so a provider that changes state is noticed once. */
+let heardHealth: string | undefined;
+
+/**
+ * Drops the bodies' answers when any Uplink's health changes, since the provider
+ * that gave them may be the one that failed; the next read asks again. The first
+ * health heard drops nothing, as nothing was asked before it.
+ */
+function forgetAnswersOnHealthChange(
+  health: SystemUplinkHealth | null | undefined,
+): void {
+  const now = health?.uplinks.map((u) => `${u.id}:${u.health.state}`).join();
+  if (now === heardHealth) return;
+  if (heardHealth !== undefined) BODY_EPHEMERIS.clear();
+  heardHealth = now;
 }
 
 const NO_POSES: SystemPoses = { ut: Number.NaN, poseByIndex: {} };
@@ -245,8 +334,9 @@ const NO_POSES: SystemPoses = { ut: Number.NaN, poseByIndex: {} };
  */
 export const SYSTEM_POSES = CORE_UPLINK_CLIENT.registerProcessor({
   id: "system-poses",
-  deps: [CELESTIAL_FACTS] as const,
-  compute: ([reading], frame): SystemPoses => {
+  deps: [CELESTIAL_FACTS, SYSTEM_UPLINK_HEALTH] as const,
+  compute: ([reading, health], frame): SystemPoses => {
+    forgetAnswersOnHealthChange(health);
     const facts =
       reading.state === "observed" || reading.state === "held"
         ? reading.value
@@ -256,6 +346,11 @@ export const SYSTEM_POSES = CORE_UPLINK_CLIENT.registerProcessor({
       reading.state === "held" && reading.asOfUt !== undefined
         ? reading.asOfUt.valueOf()
         : null;
-    return systemPosesAt(facts, frame.viewUt, catalogueAsOfUt);
+    return systemPosesFrom(
+      facts,
+      BODY_EPHEMERIS,
+      frame.viewUt,
+      catalogueAsOfUt,
+    );
   },
 });

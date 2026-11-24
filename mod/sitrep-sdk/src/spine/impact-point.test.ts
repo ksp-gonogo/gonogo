@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { type OrbitPatch, Quality } from "../__generated__/contract";
 import { type WireOf, wrapTypePayload } from "../wrap-units";
+import captured from "./__fixtures__/late-first-state-descent.json";
 import {
   findImpactPoint,
   type ImpactPointInput,
+  impactPointOnPath,
   predictImpactPoint,
 } from "./impact-point";
 import {
   PropagationHorizonKindLike as Reach,
   TrajectoryKindLike as Shape,
 } from "./kepler";
+import type { CoastAnswer } from "./path-source";
+import { elementsFromState } from "./powered-reckoning";
 import type {
   SystemBodiesPayload,
   VesselFlightPayload,
@@ -362,5 +366,98 @@ describe("predictImpactPoint: a withheld answer", () => {
         ),
       ),
     ).toBeNull();
+  });
+});
+
+describe("impactPointOnPath: a path whose first state falls after the view instant", () => {
+  const KERBIN_RADIUS = 600_000;
+  const KERBIN_DAY = 21_549.425;
+  const radToDeg = 180 / Math.PI;
+
+  /** The elements of the captured ask's own seed, as the `vessel.orbit` sample that asked it. */
+  function capturedInput(): ImpactPointInput {
+    const { ask, flight, viewUt } = captured;
+    const elements = elementsFromState(
+      { position: [ask.x, ask.y, ask.z], velocity: [ask.vx, ask.vy, ask.vz] },
+      ask.mu,
+      ask.ut,
+    );
+    const wire = {
+      referenceBodyIndex: ask.bodyIndex,
+      sma: elements.sma,
+      ecc: elements.ecc,
+      inc: elements.inc * radToDeg,
+      lan: elements.lan * radToDeg,
+      argPe: elements.argPe * radToDeg,
+      meanAnomalyAtEpoch: elements.meanAnomalyAtEpoch,
+      epoch: elements.epoch,
+      mu: ask.mu,
+      horizon: ANALYTIC,
+      patches: [],
+    };
+    return {
+      orbit: wrapTypePayload<ImpactPointInput["orbit"]>(
+        "VesselOrbit",
+        wire as WireOf<ImpactPointInput["orbit"]>,
+      ),
+      flight: wrapTypePayload<VesselFlightPayload>("VesselFlight", {
+        ...DESCENT,
+        latitude: flight.lat,
+        longitude: flight.lon,
+        altitudeAsl: flight.altAsl,
+        altitudeTerrain: flight.altTerrain,
+        verticalSpeed: flight.vs,
+      }),
+      bodies: {
+        bodies: [
+          {
+            index: ask.bodyIndex,
+            radius: KERBIN_RADIUS,
+            rotationPeriod: KERBIN_DAY,
+          },
+        ],
+      },
+      viewUt,
+    };
+  }
+
+  function answerOf(
+    from: number,
+    to: number = captured.states.length,
+  ): CoastAnswer {
+    return {
+      kind: "integrated",
+      centreBodyIndex: captured.centreBodyIndex,
+      states: captured.states.slice(from, to).map(([ut, x, y, z]) => ({
+        ut,
+        pos: [x, y, z] as const,
+        vel: [0, 0, 0] as const,
+      })),
+    };
+  }
+
+  it("starts after the view instant, as the captured Principia reply does", () => {
+    expect(captured.states[0][0]).toBeGreaterThan(captured.viewUt);
+    expect(captured.states[0][0] - captured.viewUt).toBeCloseTo(1.2578, 3);
+  });
+
+  it("finds the crossing the states contain, where the provider's own steps put it", () => {
+    const point = impactPointOnPath(capturedInput(), answerOf(0));
+    expect(point).not.toBeNull();
+    // The path crosses the 600 km radius at UT 1904.49, 124 s past the view instant, and the surface threshold 100 m below it at UT 1904.59, where the point is read. Calibrated on the observed longitude at the view instant.
+    expect(point?.lat).toBeCloseTo(-23.584, 3);
+    expect(point?.lon).toBeCloseTo(17.3051, 3);
+  });
+
+  it("answers none when the first state is already below the surface, since the crossing may lie before it", () => {
+    const below = captured.states.findIndex(
+      ([, x, y, z]) => Math.hypot(x, y, z) < KERBIN_RADIUS - 100,
+    );
+    expect(below).toBeGreaterThan(0);
+    expect(impactPointOnPath(capturedInput(), answerOf(below))).toBeNull();
+  });
+
+  it("answers none when the answered states stop above the surface", () => {
+    expect(impactPointOnPath(capturedInput(), answerOf(0, 40))).toBeNull();
   });
 });

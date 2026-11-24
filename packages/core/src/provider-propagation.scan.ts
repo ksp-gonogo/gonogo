@@ -49,6 +49,12 @@ const SDK_WRAPPERS: readonly [name: string, definedIn: string][] = [
   ["patchStateAt", "mod/sitrep-sdk/src/spine/orbit-patches.ts"],
   ["patchArc", "mod/sitrep-sdk/src/spine/orbit-patches.ts"],
   ["deriveTrueAnomalyDeg", "mod/sitrep-sdk/src/spine/body-derivations.ts"],
+  ["orbitTrajectory", "mod/sitrep-sdk/src/spine/orbit-trajectory.ts"],
+  ["bodyOrbitCurve", "mod/sitrep-sdk/src/spine/orbit-trajectory.ts"],
+  ["patchChain", "mod/sitrep-sdk/src/spine/patch-chain.ts"],
+  ["groundTrackSamples", "mod/sitrep-sdk/src/spine/orbit-patches.ts"],
+  ["findImpactPoint", "mod/sitrep-sdk/src/spine/impact-point.ts"],
+  ["predictImpactPoint", "mod/sitrep-sdk/src/spine/impact-point.ts"],
 ];
 
 const SDK_WRAPPER_NAMES = new Set(SDK_WRAPPERS.map(([name]) => name));

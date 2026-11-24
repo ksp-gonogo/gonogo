@@ -152,5 +152,7 @@ export function commandArgs<Command extends CommandId>(
   return args as CommandArgs<Command>;
 }
 
+export { installBodyEphemerisStandIn } from "./body-ephemeris-stand-in";
 export type { FakeCommand, FakeCommandOptions } from "./fake-command";
 export { createFakeCommand } from "./fake-command";
+export { pathSourceStandIn } from "./path-source-stand-in";

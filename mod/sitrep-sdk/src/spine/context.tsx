@@ -30,6 +30,7 @@ import {
   LATE_ARRIVAL_DETAIL,
   LATE_ARRIVAL_ERROR_CODE,
 } from "./arrival-deadline";
+import { BODY_EPHEMERIS } from "./body-ephemeris";
 import type { TelemetryClient } from "./client";
 import { noteUndeclaredRead } from "./contribution-scope";
 import { registerCoreReckoners } from "./core-reckoners";
@@ -355,9 +356,12 @@ export function TelemetryProvider({
     // `scheduled` gate, so an ingest and a tick in one animation frame still
     // mint one frame between them, and the ingest path is untouched.
     const unsubscribeClock = store.clock.onFrame(scheduleBeginFrame);
+    // A provider's answer about the bodies changes what the poses compute to, and arrives on no stream.
+    const unsubscribeEphemeris = BODY_EPHEMERIS.subscribe(scheduleBeginFrame);
     return () => {
       unsubscribe();
       unsubscribeClock();
+      unsubscribeEphemeris();
       cancelScheduled?.();
     };
   }, [client, store]);

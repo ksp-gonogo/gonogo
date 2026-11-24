@@ -177,6 +177,16 @@ export interface CelestialBody {
   deterministic: boolean;
   /** Orbital period, seconds, computed from the semi-major axis and the parent's gravitational parameter. */
   period: number | null;
+  /**
+   * The shortest orbital period, seconds, among the orbits this body's place
+   * relative to its parent moves with: its own, those of the bodies orbiting
+   * it, and those of the other bodies orbiting its parent. Where bodies move
+   * under one another's pull, each wobbles about the centre of mass of its
+   * satellites with their periods, and so does the body it is placed against.
+   * Absent where the catalogue was not derived from a body list; null when no
+   * orbit in the system has a period.
+   */
+  systemPeriod?: number | null;
   /** Mass, kilograms. */
   mass: number | null;
   /** Surface gravity, in g. */
@@ -367,6 +377,24 @@ function mapBody(
   };
 }
 
+/** The shortest period among `body`'s own orbit, its satellites' and its parent's satellites', or null when none has one. */
+function shortestSystemPeriod(
+  body: CelestialBody,
+  all: readonly CelestialBody[],
+): number | null {
+  let shortest: number | null = null;
+  for (const other of all) {
+    const takesPart =
+      other.index === body.index ||
+      (body.name !== null && other.referenceBody === body.name) ||
+      (body.referenceBody !== null &&
+        other.referenceBody === body.referenceBody);
+    if (!takesPart || other.period === null || !(other.period > 0)) continue;
+    if (shortest === null || other.period < shortest) shortest = other.period;
+  }
+  return shortest;
+}
+
 /** Nothing known yet. One frozen instance, so an empty catalogue is equal to itself. */
 const NOTHING_KNOWN: CelestialFacts = {
   bodies: [],
@@ -390,7 +418,11 @@ export function deriveCelestialFacts(
   if (!wire || wire.length === 0) return NOTHING_KNOWN;
   const byIndex = new Map<number, BodyEntry>();
   for (const b of wire) byIndex.set(b.index, b);
-  const bodies = wire.map((b) => mapBody(b, byIndex));
+  const mapped = wire.map((b) => mapBody(b, byIndex));
+  const bodies = mapped.map((body) => ({
+    ...body,
+    systemPeriod: shortestSystemPeriod(body, mapped),
+  }));
   const nameByIndex: Record<number, string> = {};
   const indexByName: Record<string, number> = {};
   for (const body of bodies) {

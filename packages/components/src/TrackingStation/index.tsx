@@ -9,6 +9,7 @@ import {
   useOrbitSolveReading,
 } from "@ksp-gonogo/core";
 import {
+  BODY_EPHEMERIS,
   bodyOffsetAt,
   CELESTIAL_FACTS,
   CONTROL_FRAME_TOPIC,
@@ -18,8 +19,13 @@ import {
   poseAtIndex,
   type ReadFrameChoice,
   readFrameChoicesEqual,
+  systemInstantOf,
+  systemPosesFrom,
   trajectoryFrameLabel,
+  trueAnomalyOfStateDeg,
+  useBodyEphemerisRevision,
   useLivePhaseAngles,
+  useOrbitStates,
   useOrbitTrajectory,
   usePatchChain,
   usePhaseAngle,
@@ -28,7 +34,12 @@ import {
   useSystemInstant,
   useViewUt,
 } from "@ksp-gonogo/sitrep-client";
-import type { ControlFrame, VesselOrbit } from "@ksp-gonogo/sitrep-sdk";
+import type {
+  ControlFrame,
+  OrbitStatesInput,
+  SystemEntityOrbitPosition,
+  VesselOrbit,
+} from "@ksp-gonogo/sitrep-sdk";
 import { Panel, useElementSize } from "@ksp-gonogo/ui";
 import {
   DeclinedEmptyState,
@@ -71,8 +82,9 @@ import {
   inertialFrameFor,
   resolveProjection,
 } from "./projection";
-import { recordedFlownCraft } from "./recordedFlownCraft";
+import { recordedFlownCraft, recordedOrbit } from "./recordedFlownCraft";
 import type { SystemOverlayContext } from "./slots";
+import { entityOrbit } from "./systemEntities";
 import { createUtBucketThrottle } from "./utBucketThrottle";
 // The host's own `tracking-station.projection` entries, so the picker and resolver run on a bare install.
 import "./projectionContribution";
@@ -387,15 +399,56 @@ function TrackingStationComponent({
     catalogReading.state === "observed" || catalogReading.state === "held"
       ? catalogReading.value
       : undefined;
+  const flownRecord =
+    vesselGuid === null
+      ? undefined
+      : catalog?.entries?.find((e) => e.vesselId === vesselGuid);
+  const muOfBody = useCallback(
+    (name: string) =>
+      bodies.find((b) => b.name === name)?.gravParameter ?? null,
+    [bodies],
+  );
+  const indexOfBody = useCallback(
+    (name: string) => facts?.indexByName[name],
+    [facts],
+  );
+  // The other craft the diagram marks, and the flown craft's record, placed together by the propagation provider.
+  const otherOrbits = useMemo(() => {
+    const orbits: OrbitStatesInput[] = [];
+    for (const entity of entities) {
+      if (entity.position.kind !== "orbit") continue;
+      const orbit = entityOrbit(entity.position, indexOfBody, muOfBody);
+      if (orbit !== null) orbits.push(orbit);
+    }
+    const record = recordedOrbit({
+      entry: flownRecord,
+      nameOf: (index) => nameByIndex.get(index),
+      muOf: muOfBody,
+    });
+    if (record !== null) orbits.push(record);
+    return orbits;
+  }, [entities, indexOfBody, muOfBody, flownRecord, nameByIndex]);
+  const craftStates = useOrbitStates(otherOrbits, universalTime);
+  const anomalyAt = useCallback(
+    (orbit: OrbitStatesInput) => {
+      if (universalTime === undefined) return null;
+      const state = craftStates.stateAt(orbit, universalTime);
+      return state === null
+        ? null
+        : trueAnomalyOfStateDeg(state.position, {
+            inc: Number(orbit.inc),
+            lan: Number(orbit.lan),
+            argPe: Number(orbit.argPe),
+          });
+    },
+    [craftStates, universalTime],
+  );
   const recorded = recordedFlownCraft({
-    entry:
-      vesselGuid === null
-        ? undefined
-        : catalog?.entries?.find((e) => e.vesselId === vesselGuid),
+    entry: flownRecord,
     reportEpoch: orbitObserved?.epoch ?? undefined,
     nameOf: (index) => nameByIndex.get(index),
-    muOf: (name) => bodies.find((b) => b.name === name)?.gravParameter ?? null,
-    ut: universalTime,
+    muOf: muOfBody,
+    anomalyAt,
   });
   const reportAge =
     recorded !== null && viewUt !== undefined && orbitObserved?.epoch != null
@@ -462,12 +515,14 @@ function TrackingStationComponent({
     return orbitObserved?.patches ?? NO_PATCHES;
   }, [orbitObserved, vesselTrajectory]);
   const catalogueAsOfUt = catalogueHeld?.asOfUt.valueOf() ?? null;
+  const ephemerisRevision = useBodyEphemerisRevision();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer about the bodies is the change `ephemerisRevision` stands for
   const offsetAt = useCallback(
     (bodyName: string, ut: number) =>
       parentName !== null && facts !== undefined
         ? bodyOffsetAt(facts, parentName, bodyName, ut, catalogueAsOfUt)
         : null,
-    [facts, parentName, catalogueAsOfUt],
+    [facts, parentName, catalogueAsOfUt, ephemerisRevision],
   );
   const patchChain = usePatchChain({
     patches: orbitPatches,
@@ -618,7 +673,8 @@ function TrackingStationComponent({
     return allProjectionOptions[0] ?? null;
   }, [allProjectionOptions, config?.projection]);
 
-  // Resolved on the one-second UT bucket, never per render: it solves every body's parent chain and the diagram places thousands of points through it.
+  // Resolved on the one-second UT bucket, never per render: it walks every body's parent chain and the diagram places thousands of points through it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer about the bodies is the change `ephemerisRevision` stands for
   const projection = useMemo(
     () =>
       resolveProjection(
@@ -627,6 +683,12 @@ function TrackingStationComponent({
         chosenProjectionEntry,
         utBucket,
         controlFrameChoice,
+        facts === undefined || utBucket == null
+          ? null
+          : systemInstantOf(
+              facts,
+              systemPosesFrom(facts, BODY_EPHEMERIS, utBucket, null),
+            ),
       ),
     [
       facts,
@@ -634,6 +696,7 @@ function TrackingStationComponent({
       chosenProjectionEntry,
       utBucket,
       controlFrameChoice,
+      ephemerisRevision,
     ],
   );
 
@@ -651,6 +714,10 @@ function TrackingStationComponent({
     () => ({
       ut: universalTime,
       ...lookups,
+      trueAnomalyOf: (position: SystemEntityOrbitPosition) => {
+        const orbit = entityOrbit(position, indexOfBody, muOfBody);
+        return orbit === null ? null : anomalyAt(orbit);
+      },
       bodyPlace: (bodyIndex: number) => {
         const body = poseAtIndex(poses, bodyIndex);
         const frameBody = poseAtIndex(poses, frameBodyIndex);
@@ -665,7 +732,15 @@ function TrackingStationComponent({
         };
       },
     }),
-    [universalTime, lookups, poses, frameBodyIndex],
+    [
+      universalTime,
+      lookups,
+      poses,
+      frameBodyIndex,
+      indexOfBody,
+      muOfBody,
+      anomalyAt,
+    ],
   );
   const fitGeometry = useMemo(
     () =>

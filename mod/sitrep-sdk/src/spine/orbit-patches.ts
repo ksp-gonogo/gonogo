@@ -130,6 +130,10 @@ function patchMeanMotion(patch: PropagablePatch): Value<"rad·s⁻¹"> {
  * patch's window; nothing is clamped, so picking the patch is the caller's.
  * Mean motion comes from the patch's own period, or on an open patch from its
  * own gravitational parameter.
+ *
+ * @deprecated Moves the patch's orbit to `ut` in the browser rather than asking
+ * the propagation provider. Ask `usePathSource().paths` from the patch's state
+ * at its own epoch.
  */
 export function patchStateAt(
   patch: PropagablePatch,
@@ -259,6 +263,10 @@ function instantsEvenInAnomaly(
  * part of a predicted patch still ahead of the vessel. Used by the system
  * diagram's predicted trajectory. The result is empty when nothing of the
  * window is left.
+ *
+ * @deprecated Samples the patch by moving its orbit in the browser rather than
+ * asking the propagation provider. Use `usePatchChain`, whose arcs are the
+ * provider's.
  */
 export function patchArc(
   patch: PatchSpan & PropagablePatch,
@@ -288,6 +296,10 @@ export function patchArc(
  * one of `calibrationPatches` around `bodyId` that holds `ref.ut`, or the first
  * around it; a future chain that does not contain `ref.ut` (a node's post-burn
  * patches) passes the current chain here.
+ *
+ * @deprecated Walks the patches by moving their orbits in the browser rather
+ * than asking the propagation provider. Ask `usePathSource().paths` for the
+ * craft's path and read the surface below each point.
  */
 export function* groundTrackSamples(
   patches: readonly PatchSpan[],

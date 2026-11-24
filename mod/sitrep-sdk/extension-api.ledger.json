@@ -41205,6 +41205,10 @@
         "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
       },
       {
+        "key": "sitrep-sdk . BODY_EPHEMERIS",
+        "note": "The page's table of where the propagation provider placed each body, read by the body poses"
+      },
+      {
         "key": "sitrep-sdk . BiomeCoverage",
         "note": "A grid of the cells of a body whose biome the operator knows"
       },
@@ -41245,6 +41249,178 @@
         "note": "The Topics a body is read from"
       },
       {
+        "key": "sitrep-sdk . BodyAnswer",
+        "note": "The provider's places for a BodyAsk, or its refusal"
+      },
+      {
+        "key": "sitrep-sdk . BodyAsk",
+        "note": "A body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk . BodyAsk#answer",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk . BodyAsk#bodyIndex",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk . BodyAsk#centreBodyIndex",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk . BodyAsk#uts",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris",
+        "note": "The provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris#answer",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris#clear",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris#read",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris#refuse",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris#revision",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris#setSource",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemeris#subscribe",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemerisDemand",
+        "note": "One body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemerisDemand#body",
+        "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemerisDemand#parent",
+        "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemerisDemand#ut",
+        "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemerisSource",
+        "note": "What answers the body table's demands: the elected provider in the app, a stand-in under test"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemerisSource#answersInline?",
+        "note": "Member of BodyEphemerisSource: what answers the body table's demands: the elected provider in the app, a stand-in under test"
+      },
+      {
+        "key": "sitrep-sdk . BodyEphemerisSource#ask",
+        "note": "Member of BodyEphemerisSource: what answers the body table's demands: the elected provider in the app, a stand-in under test"
+      },
+      {
+        "key": "sitrep-sdk . BodyPlace",
+        "note": "A body's place on a provider answer, with how the provider turns it"
+      },
+      {
+        "key": "sitrep-sdk . BodyPlace#orientation?",
+        "note": "Member of BodyPlace: a body's place on a provider answer, with how the provider turns it"
+      },
+      {
+        "key": "sitrep-sdk . CelestialBody#systemPeriod?",
+        "note": "The shortest orbital period among a body's own orbit, its satellites' and its parent's other satellites, which spaces the body ephemeris grid for a body not on rails"
+      },
+      {
+        "key": "sitrep-sdk . CoastAnswer",
+        "note": "The provider's path for a CoastAsk, or its refusal"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk",
+        "note": "A craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#analytic?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#bodyIndex",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#burn?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#centreBodyIndex?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#fromUt?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#maxPoints",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#mu",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#pos",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#spacing?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#toUt",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#ut",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#vel",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastBurnWindow",
+        "note": "One constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk . CoastBurnWindow#force",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk . CoastBurnWindow#mass",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk . CoastBurnWindow#massFlow",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk . CoastBurnWindow#ut",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
         "key": "sitrep-sdk . ComponentDefinition#expandable?",
         "note": "New: a widget opts in to an Expand button that shows it, as the same instance, in a near-fullscreen dialog"
       },
@@ -41279,6 +41455,18 @@
       {
         "key": "sitrep-sdk . DeclaredDelayRoles#keptAtHomePrefixes?",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
+      },
+      {
+        "key": "sitrep-sdk . EphemerisState",
+        "note": "A body's position and velocity relative to its parent, as the provider answered it"
+      },
+      {
+        "key": "sitrep-sdk . EphemerisState#position",
+        "note": "Member of EphemerisState: a body's position and velocity relative to its parent, as the provider answered it"
+      },
+      {
+        "key": "sitrep-sdk . EphemerisState#velocity",
+        "note": "Member of EphemerisState: a body's position and velocity relative to its parent, as the provider answered it"
       },
       {
         "key": "sitrep-sdk . FigureEntry",
@@ -41339,6 +41527,22 @@
       {
         "key": "sitrep-sdk . FlightTagSource#topic",
         "note": "New: the Topic the recorder reads"
+      },
+      {
+        "key": "sitrep-sdk . ListedBody",
+        "note": "A body as the game lists it, for a path source with no list of its own"
+      },
+      {
+        "key": "sitrep-sdk . ListedBody#orbit?",
+        "note": "Member of ListedBody: absent for a body the game lists with no orbit, such as the star"
+      },
+      {
+        "key": "sitrep-sdk . ListedBody#parentMu?",
+        "note": "Member of ListedBody: absent with the orbit, for a body the game lists with no orbit"
+      },
+      {
+        "key": "sitrep-sdk . ListedBody#turning?",
+        "note": "Member of ListedBody: a body as the game lists it, for a path source with no list of its own"
       },
       {
         "key": "sitrep-sdk . MissionMeta#flightId?",
@@ -41675,6 +41879,46 @@
       {
         "key": "sitrep-sdk . ObjectiveMapping#step?",
         "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . OrbitStates",
+        "note": "Where craft on orbits are, read from the provider's paths"
+      },
+      {
+        "key": "sitrep-sdk . OrbitStates#stateAt",
+        "note": "Member of OrbitStates: where craft on orbits are, read from the provider's paths"
+      },
+      {
+        "key": "sitrep-sdk . OrbitStatesInput",
+        "note": "An orbit useOrbitStates places a craft on, a vessel.orbit payload among them"
+      },
+      {
+        "key": "sitrep-sdk . PathSource",
+        "note": "The page's propagation provider for craft paths and body places, lifted from the app so an Uplink can ask it"
+      },
+      {
+        "key": "sitrep-sdk . PathSource#bodies",
+        "note": "Member of PathSource: the page's propagation provider for craft paths and body places, lifted from the app so an Uplink can ask it"
+      },
+      {
+        "key": "sitrep-sdk . PathSource#paths",
+        "note": "Member of PathSource: the page's propagation provider for craft paths and body places, lifted from the app so an Uplink can ask it"
+      },
+      {
+        "key": "sitrep-sdk . PathState",
+        "note": "One state on a provider path"
+      },
+      {
+        "key": "sitrep-sdk . PathState#pos",
+        "note": "Member of PathState: one state on a provider path"
+      },
+      {
+        "key": "sitrep-sdk . PathState#ut",
+        "note": "Member of PathState: one state on a provider path"
+      },
+      {
+        "key": "sitrep-sdk . PathState#vel",
+        "note": "Member of PathState: one state on a provider path"
       },
       {
         "key": "sitrep-sdk . Pilot",
@@ -44277,6 +44521,14 @@
         "note": "New: removes every registered wait-end rule for a test"
       },
       {
+        "key": "sitrep-sdk . createBodyEphemeris",
+        "note": "A fresh body table, for a test that wants one of its own"
+      },
+      {
+        "key": "sitrep-sdk . ephemerisGrid",
+        "note": "The instants a source answers for one demand, so every source fills the same grid"
+      },
+      {
         "key": "sitrep-sdk . getFlightTagSources",
         "note": "New: every registered tag source"
       },
@@ -44289,6 +44541,10 @@
         "note": "Every registered mode, for a test"
       },
       {
+        "key": "sitrep-sdk . getPathSource",
+        "note": "Reads the page's path source"
+      },
+      {
         "key": "sitrep-sdk . isKeptAtHomeTopic",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
       },
@@ -44299,6 +44555,10 @@
       {
         "key": "sitrep-sdk . isWorldTopic",
         "note": "Whether a Topic is about the world or the home command and not a craft, from the delay role the contract gives it"
+      },
+      {
+        "key": "sitrep-sdk . listedBodyOf",
+        "note": "Builds a body's listing from the catalogue, for a path source with no list of its own"
       },
       {
         "key": "sitrep-sdk . onFlightTagSourcesChange",
@@ -44341,8 +44601,36 @@
         "note": "New: adds the end rule of a wait step to the prediction"
       },
       {
+        "key": "sitrep-sdk . setPathSource",
+        "note": "Installs the page's path source"
+      },
+      {
+        "key": "sitrep-sdk . stateAtEpoch",
+        "note": "A craft's state at its orbit's own epoch, the seed a path is asked of the provider from"
+      },
+      {
+        "key": "sitrep-sdk . subscribePathSource",
+        "note": "Follows changes to the page's path source"
+      },
+      {
+        "key": "sitrep-sdk . systemPosesFrom",
+        "note": "Every body's pose from the provider-answered table, replacing the browser-side systemPosesAt"
+      },
+      {
+        "key": "sitrep-sdk . useBodyEphemerisRevision",
+        "note": "Re-renders on each new provider answer about the bodies, for memos placing bodies"
+      },
+      {
         "key": "sitrep-sdk . useModes",
         "note": "Every registered mode, read again when one registers"
+      },
+      {
+        "key": "sitrep-sdk . useOrbitStates",
+        "note": "Places craft on orbits from the provider's paths, asked together in one call, for the phase angle and the system diagram's other craft"
+      },
+      {
+        "key": "sitrep-sdk . usePathSource",
+        "note": "The page's path source as a hook, the published read for an Uplink client"
       },
       {
         "key": "sitrep-sdk . usePlanningResources",
@@ -44363,6 +44651,142 @@
       {
         "key": "sitrep-sdk . ~PredictionConsequenceMark#mark",
         "note": "The Timeline mark text at that level"
+      },
+      {
+        "key": "sitrep-sdk ./frames bodyOrbitCurveFrom",
+        "note": "A body's path from the provider-answered body table, replacing the browser-side bodyOrbitCurve"
+      },
+      {
+        "key": "sitrep-sdk ./frames systemInstantOf",
+        "note": "A frame instant built from provider-answered poses, replacing the browser-side systemInstantAt"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris#answer",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris#clear",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris#read",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris#refuse",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris#revision",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris#setSource",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemeris#subscribe",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisDemand",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisDemand#body",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisDemand#parent",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisDemand#ut",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisSource",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisSource#answersInline?",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisSource#ask",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#asOfUt",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#atUt",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#currency",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#index",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#position",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#trueAnomaly",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#untilUt",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPose#velocity",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~BodyPoseCurrency",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~CelestialBody#systemPeriod?",
+        "note": "The shortest orbital period among a body's own orbit, its satellites' and its parent's other satellites, which spaces the body ephemeris grid for a body not on rails"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~EphemerisState",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~EphemerisState#position",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~EphemerisState#velocity",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~SystemPoses",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~SystemPoses#poseByIndex",
+        "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~SystemPoses#ut",
+        "note": "Now reached from the frames subpath through the provider path additions"
       },
       {
         "key": "sitrep-sdk ./maths OrbitElements",
@@ -47137,8 +47561,236 @@
         "note": "New: the registry copy of WaitEndDefinition"
       },
       {
+        "key": "sitrep-sdk ./spine ArcLookup",
+        "note": "An arc supplied to trajectoryWith, from the provider's answer"
+      },
+      {
+        "key": "sitrep-sdk ./spine BODY_EPHEMERIS",
+        "note": "The page's table of where the propagation provider placed each body, read by the body poses"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyAnswer",
+        "note": "The provider's places for a BodyAsk, or its refusal"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyAsk",
+        "note": "A body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyAsk#answer",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyAsk#bodyIndex",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyAsk#centreBodyIndex",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyAsk#uts",
+        "note": "Member of BodyAsk: a body's places to ask of the provider at chosen instants"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris",
+        "note": "The provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris#answer",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris#clear",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris#read",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris#refuse",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris#revision",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris#setSource",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemeris#subscribe",
+        "note": "Member of BodyEphemeris: the provider-answered body table: read between answers, demands asked of an installed source"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemerisDemand",
+        "note": "One body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemerisDemand#body",
+        "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemerisDemand#parent",
+        "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemerisDemand#ut",
+        "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemerisSource",
+        "note": "What answers the body table's demands: the elected provider in the app, a stand-in under test"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemerisSource#answersInline?",
+        "note": "Member of BodyEphemerisSource: what answers the body table's demands: the elected provider in the app, a stand-in under test"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyEphemerisSource#ask",
+        "note": "Member of BodyEphemerisSource: what answers the body table's demands: the elected provider in the app, a stand-in under test"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyPlace",
+        "note": "A body's place on a provider answer, with how the provider turns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine BodyPlace#orientation?",
+        "note": "Member of BodyPlace: a body's place on a provider answer, with how the provider turns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine CelestialBody#systemPeriod?",
+        "note": "The shortest orbital period among a body's own orbit, its satellites' and its parent's other satellites, which spaces the body ephemeris grid for a body not on rails"
+      },
+      {
         "key": "sitrep-sdk ./spine ClaimObserverContext",
         "note": "New: the widget guard hears the commands a widget claims, to gate it when one is aimed at the craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAnswer",
+        "note": "The provider's path for a CoastAsk, or its refusal"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk",
+        "note": "A craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#analytic?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#bodyIndex",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#burn?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#centreBodyIndex?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#fromUt?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#maxPoints",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#mu",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#pos",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#spacing?",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#toUt",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#ut",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#vel",
+        "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastBurnWindow",
+        "note": "One constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastBurnWindow#force",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastBurnWindow#mass",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastBurnWindow#massFlow",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastBurnWindow#ut",
+        "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk ./spine EPHEMERIS_SAMPLES_PER_ORBIT",
+        "note": "The body table's grid spacing, chosen from the measured error between answers"
+      },
+      {
+        "key": "sitrep-sdk ./spine EphemerisState",
+        "note": "A body's position and velocity relative to its parent, as the provider answered it"
+      },
+      {
+        "key": "sitrep-sdk ./spine EphemerisState#position",
+        "note": "Member of EphemerisState: a body's position and velocity relative to its parent, as the provider answered it"
+      },
+      {
+        "key": "sitrep-sdk ./spine EphemerisState#velocity",
+        "note": "Member of EphemerisState: a body's position and velocity relative to its parent, as the provider answered it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ListedBody",
+        "note": "A body as the game lists it, for a path source with no list of its own"
+      },
+      {
+        "key": "sitrep-sdk ./spine ListedBody#orbit?",
+        "note": "Member of ListedBody: absent for a body the game lists with no orbit, such as the star"
+      },
+      {
+        "key": "sitrep-sdk ./spine ListedBody#parentMu?",
+        "note": "Member of ListedBody: absent with the orbit, for a body the game lists with no orbit"
+      },
+      {
+        "key": "sitrep-sdk ./spine ListedBody#turning?",
+        "note": "Member of ListedBody: a body as the game lists it, for a path source with no list of its own"
+      },
+      {
+        "key": "sitrep-sdk ./spine ORBIT_STATES_ASKS",
+        "note": "The budget for useOrbitStates' asks of the provider"
+      },
+      {
+        "key": "sitrep-sdk ./spine OrbitStates",
+        "note": "Where craft on orbits are, read from the provider's paths"
+      },
+      {
+        "key": "sitrep-sdk ./spine OrbitStates#stateAt",
+        "note": "Member of OrbitStates: where craft on orbits are, read from the provider's paths"
+      },
+      {
+        "key": "sitrep-sdk ./spine OrbitStatesInput",
+        "note": "An orbit useOrbitStates places a craft on, a vessel.orbit payload among them"
       },
       {
         "key": "sitrep-sdk ./spine OverlayRun",
@@ -47175,6 +47827,38 @@
       {
         "key": "sitrep-sdk ./spine OverlaySubsolarPoint#ut",
         "note": "Where the star is overhead at a moment, held on a telemetry overlay for the plan a slot hands its augments"
+      },
+      {
+        "key": "sitrep-sdk ./spine PatchArcLookup",
+        "note": "A patch's states supplied to patchChainWith, from the provider's path"
+      },
+      {
+        "key": "sitrep-sdk ./spine PathSource",
+        "note": "The page's propagation provider for craft paths and body places, lifted from the app so an Uplink can ask it"
+      },
+      {
+        "key": "sitrep-sdk ./spine PathSource#bodies",
+        "note": "Member of PathSource: the page's propagation provider for craft paths and body places, lifted from the app so an Uplink can ask it"
+      },
+      {
+        "key": "sitrep-sdk ./spine PathSource#paths",
+        "note": "Member of PathSource: the page's propagation provider for craft paths and body places, lifted from the app so an Uplink can ask it"
+      },
+      {
+        "key": "sitrep-sdk ./spine PathState",
+        "note": "One state on a provider path"
+      },
+      {
+        "key": "sitrep-sdk ./spine PathState#pos",
+        "note": "Member of PathState: one state on a provider path"
+      },
+      {
+        "key": "sitrep-sdk ./spine PathState#ut",
+        "note": "Member of PathState: one state on a provider path"
+      },
+      {
+        "key": "sitrep-sdk ./spine PathState#vel",
+        "note": "Member of PathState: one state on a provider path"
       },
       {
         "key": "sitrep-sdk ./spine PressureProfile",
@@ -47223,6 +47907,10 @@
       {
         "key": "sitrep-sdk ./spine StreamEvent#ut",
         "note": "A moment worth marking in the craft's history, with a few words on what happened"
+      },
+      {
+        "key": "sitrep-sdk ./spine SystemInstantLookup",
+        "note": "The bodies' places supplied to trajectoryWith, from the provider's answers"
       },
       {
         "key": "sitrep-sdk ./spine TelemetryOverlay",
@@ -47281,16 +47969,36 @@
         "note": "Marks a store as holding a mode's values, so its readings carry from and follow the mode's reckoning switch"
       },
       {
+        "key": "sitrep-sdk ./spine arcSpan",
+        "note": "The span a curve's arc runs over, worked out without stepping the orbit"
+      },
+      {
+        "key": "sitrep-sdk ./spine bodyOrbitCurveFrom",
+        "note": "A body's path from the provider-answered body table, replacing the browser-side bodyOrbitCurve"
+      },
+      {
         "key": "sitrep-sdk ./spine circularSpeed",
         "note": "The speed of a circular orbit at a radius, shared by the app's orbit figures and the flight model"
+      },
+      {
+        "key": "sitrep-sdk ./spine createBodyEphemeris",
+        "note": "A fresh body table, for a test that wants one of its own"
       },
       {
         "key": "sitrep-sdk ./spine enterScreenMode",
         "note": "Puts this screen alone into a mode, leaving every other screen as the mod says"
       },
       {
+        "key": "sitrep-sdk ./spine ephemerisGrid",
+        "note": "The instants a source answers for one demand, so every source fills the same grid"
+      },
+      {
         "key": "sitrep-sdk ./spine exitScreenMode",
         "note": "Takes this screen out of the mode it entered by itself"
+      },
+      {
+        "key": "sitrep-sdk ./spine getPathSource",
+        "note": "Reads the page's path source"
       },
       {
         "key": "sitrep-sdk ./spine getScreenMode",
@@ -47299,6 +48007,14 @@
       {
         "key": "sitrep-sdk ./spine heldFrames",
         "note": "New: the newest frame a client holds of every subscribed Topic, for starting a recording from the state the stream is in"
+      },
+      {
+        "key": "sitrep-sdk ./spine impactPathAsk",
+        "note": "The path to ask the provider for a descending craft's landing site, replacing predictImpactPoint's patch walk"
+      },
+      {
+        "key": "sitrep-sdk ./spine impactPointOnPath",
+        "note": "Where a descending craft meets the surface on the provider's answered path"
       },
       {
         "key": "sitrep-sdk ./spine isDashboardTopic",
@@ -47313,6 +48029,10 @@
         "note": "New: whether a Topic is about the world and not a craft, by the roles the mod has stated to a store"
       },
       {
+        "key": "sitrep-sdk ./spine listedBodyOf",
+        "note": "Builds a body's listing from the catalogue, for a path source with no list of its own"
+      },
+      {
         "key": "sitrep-sdk ./spine modeCursorUt",
         "note": "The moment this screen shows on the mode's timeline"
       },
@@ -47323,6 +48043,10 @@
       {
         "key": "sitrep-sdk ./spine overlayCovers",
         "note": "Whether an overlay answers a Topic, for the app's read routing"
+      },
+      {
+        "key": "sitrep-sdk ./spine patchChainWith",
+        "note": "patchChain with each patch's states supplied, the form usePatchChain uses"
       },
       {
         "key": "sitrep-sdk ./spine planOf",
@@ -47349,8 +48073,40 @@
         "note": "Sends a mode command, which is never signal-delayed"
       },
       {
+        "key": "sitrep-sdk ./spine setPathSource",
+        "note": "Installs the page's path source"
+      },
+      {
         "key": "sitrep-sdk ./spine setScreenModeRange",
         "note": "Sets the stretch of time the screen's own mode covers"
+      },
+      {
+        "key": "sitrep-sdk ./spine stateAtEpoch",
+        "note": "A craft's state at its orbit's own epoch, the seed a path is asked of the provider from"
+      },
+      {
+        "key": "sitrep-sdk ./spine subscribePathSource",
+        "note": "Follows changes to the page's path source"
+      },
+      {
+        "key": "sitrep-sdk ./spine systemInstantOf",
+        "note": "A frame instant built from provider-answered poses, replacing the browser-side systemInstantAt"
+      },
+      {
+        "key": "sitrep-sdk ./spine systemPosesFrom",
+        "note": "Every body's pose from the provider-answered table, replacing the browser-side systemPosesAt"
+      },
+      {
+        "key": "sitrep-sdk ./spine trajectoryWith",
+        "note": "orbitTrajectory with the arc and the bodies' places supplied, the form useOrbitTrajectory uses"
+      },
+      {
+        "key": "sitrep-sdk ./spine trueAnomalyOfStateDeg",
+        "note": "A true anomaly from a provider-answered state and the orbit's orientation, replacing deriveTrueAnomalyDeg"
+      },
+      {
+        "key": "sitrep-sdk ./spine useBodyEphemerisRevision",
+        "note": "Re-renders on each new provider answer about the bodies, for memos placing bodies"
       },
       {
         "key": "sitrep-sdk ./spine useEvents",
@@ -47371,6 +48127,14 @@
       {
         "key": "sitrep-sdk ./spine useModeTimeline",
         "note": "The dashboard mode's timeline with this screen's own position and controls"
+      },
+      {
+        "key": "sitrep-sdk ./spine useOrbitStates",
+        "note": "Places craft on orbits from the provider's paths, asked together in one call, for the phase angle and the system diagram's other craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine usePathSource",
+        "note": "The page's path source as a hook, the published read for an Uplink client"
       },
       {
         "key": "sitrep-sdk ./spine usePlanForSlot",
@@ -48029,12 +48793,132 @@
         "note": "New: names a Topic and optionally one field, for a chart entry to read"
       },
       {
+        "key": "sitrep-sdk ./testing StreamFixtureOptions#paths?",
+        "note": "The path source a stream fixture installs, the stand-in unless given, none with null"
+      },
+      {
         "key": "sitrep-sdk ./testing harnessThemeFull",
         "note": "New: the whole generated test theme, beside harnessTheme which keeps its original shape"
       },
       {
+        "key": "sitrep-sdk ./testing installBodyEphemerisStandIn",
+        "note": "Answers the body table from catalogue conics in a test with no game to ask"
+      },
+      {
+        "key": "sitrep-sdk ./testing pathSourceStandIn",
+        "note": "A stand-in path source answering on conics, for a widget test with no game to ask"
+      },
+      {
         "key": "sitrep-sdk ./testing ~AugmentDefinition#planning?",
         "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyAnswer",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyAsk",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyAsk#answer",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyAsk#bodyIndex",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyAsk#centreBodyIndex",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyAsk#uts",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyPlace",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BodyPlace#orientation?",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAnswer",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#analytic?",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#bodyIndex",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#burn?",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#centreBodyIndex?",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#fromUt?",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#maxPoints",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#mu",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#pos",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#spacing?",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#toUt",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#ut",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#vel",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastBurnWindow",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastBurnWindow#force",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastBurnWindow#mass",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastBurnWindow#massFlow",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastBurnWindow#ut",
+        "note": "Now reached from the testing subpath through the provider path additions"
       },
       {
         "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.objectives\"",
@@ -48097,6 +48981,22 @@
         "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
       },
       {
+        "key": "sitrep-sdk ./testing ~ListedBody",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ListedBody#orbit?",
+        "note": "Now reached from the testing subpath through pathSourceStandIn: member of ListedBody: absent for a body the game lists with no orbit, such as the star"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ListedBody#parentMu?",
+        "note": "Now reached from the testing subpath through pathSourceStandIn: member of ListedBody: absent with the orbit, for a body the game lists with no orbit"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ListedBody#turning?",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
         "key": "sitrep-sdk ./testing ~ModeSectionProps",
         "note": "The props a mode's section is given, to report its state"
       },
@@ -48135,6 +49035,34 @@
       {
         "key": "sitrep-sdk ./testing ~ObjectiveMapping#step?",
         "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PathSource",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PathSource#bodies",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PathSource#paths",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PathState",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PathState#pos",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PathState#ut",
+        "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PathState#vel",
+        "note": "Now reached from the testing subpath through the provider path additions"
       },
       {
         "key": "sitrep-sdk ./testing ~PinnedPlanStep",
@@ -48571,6 +49499,10 @@
       {
         "key": "sitrep-sdk ./testing ~TopicFieldHandle#topic",
         "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Vec3Tuple",
+        "note": "Now reached from the testing subpath through the provider path additions"
       },
       {
         "key": "sitrep-sdk ./testing ~VesselSchematicOverlayContext#project?",

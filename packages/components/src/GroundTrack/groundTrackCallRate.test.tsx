@@ -7,13 +7,20 @@ import {
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
 import {
+  type CoastAsk,
+  type PathSource,
+  setPathSource,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
   createFakeWallClock,
+  pathSourceStandIn,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import launchpad from "./__fixtures__/kerbin-launchpad.json";
 import orbiting from "./__fixtures__/kerbin-lko-equator.json";
+import { GROUND_TRACK_PATH_ASKS } from "./groundTrackPaths";
 import { useGroundTrackPrediction } from "./useGroundTrackPrediction";
 import { useMapTelemetry } from "./useMapTelemetry";
 
@@ -178,9 +185,6 @@ function Probe() {
     orbitPatches: telemetry.orbitPatches,
     maneuverNodes: telemetry.maneuverNodes,
     targetBodyId: telemetry.targetBodyId,
-    body: telemetry.body,
-    lat: telemetry.lat,
-    lon: telemetry.lon,
     universalTime: telemetry.universalTime,
   });
   segments = predictionSegments.length;
@@ -196,14 +200,15 @@ function scheduledFrame(): Promise<void> {
 /**
  * Mounts the map's reads over a scene delivered once, then renders `frames`
  * more frames a sixtieth of a second apart with nothing new arriving, and
- * answers how many times the ground track was predicted across those frames.
+ * answers how many times the modelled position was solved and the track was
+ * asked of the provider across those frames.
  */
 async function predictionsOverIdleFrames(
   scene: Scene,
   frames: number,
   warp = 1,
   settle = true,
-): Promise<number> {
+): Promise<{ solves: number; asks: number }> {
   const budget = PerfBudget.getAll().find((b) =>
     b.name.startsWith("predictGroundTrack"),
   );
@@ -246,7 +251,10 @@ async function predictionsOverIdleFrames(
     wall.advanceBy(1 / 60);
     await frame();
   });
-  if (settle) budget.reset();
+  if (settle) {
+    budget.reset();
+    GROUND_TRACK_PATH_ASKS.reset();
+  }
   for (let i = 0; i < frames; i++) {
     await act(async () => {
       wall.advanceBy(1 / 60);
@@ -264,62 +272,98 @@ async function predictionsOverIdleFrames(
       await frame();
     });
   }
-  return budget.windowTotal();
+  return {
+    solves: budget.windowTotal(),
+    asks: GROUND_TRACK_PATH_ASKS.windowTotal(),
+  };
 }
 
 describe("GroundTrack's ground track prediction", () => {
-  it("is not solved again on a frame whose inputs have not changed", async () => {
+  beforeEach(() => setPathSource(pathSourceStandIn));
+  afterEach(() => setPathSource(undefined));
+
+  it("is not asked for again on a frame whose inputs have not changed", async () => {
     // Thirty frames is half a second: the one-second bucket can turn over once, and nothing else has moved.
-    const calls = await predictionsOverIdleFrames(orbiting, 30);
+    const { solves, asks } = await predictionsOverIdleFrames(orbiting, 30);
     expect(segments).toBeGreaterThan(0);
-    expect(calls).toBeLessThanOrEqual(2);
+    expect(asks).toBe(0);
+    expect(solves).toBeLessThanOrEqual(2);
   });
 
-  it("is solved well inside the budget of thirty a second at 100x warp", async () => {
+  it("is asked for well inside its budget at 100x warp, the track cut to the view time from what was answered", async () => {
     // One second of frames with universal time running a hundred times faster: a one-second bucket would turn over every frame or two.
-    const calls = await predictionsOverIdleFrames(orbiting, 60, 100);
+    const { solves, asks } = await predictionsOverIdleFrames(orbiting, 60, 100);
     expect(segments).toBeGreaterThan(0);
-    expect(calls).toBeGreaterThan(0);
-    // The track and the modelled position each solve on a held bucket, and again on each of the four samples a second.
-    expect(calls).toBeLessThanOrEqual(15);
+    expect(solves).toBeGreaterThan(0);
+    expect(asks).toBeLessThanOrEqual(1);
+    // The modelled position solves on a held bucket, and again on each of the four samples a second.
+    expect(solves).toBeLessThanOrEqual(15);
   });
 
-  it("stays under the budget of thirty a second at 100x warp with five maneuver nodes", async () => {
-    const calls = await predictionsOverIdleFrames(
+  it("asks for five planned burns' tracks in the same round as the track ahead, at 100x warp", async () => {
+    const { solves, asks } = await predictionsOverIdleFrames(
       withFiveNodes(orbiting),
       60,
       100,
     );
     expect(maneuverTracks).toBe(5);
-    expect(calls).toBeLessThanOrEqual(15);
+    expect(asks).toBeLessThanOrEqual(1);
+    expect(solves).toBeLessThanOrEqual(15);
   });
 
-  it("stays under the budget at 100x warp from the first frame after mount, with five maneuver nodes", async () => {
-    const calls = await predictionsOverIdleFrames(
+  it("stays under its budget at 100x warp from the first frame after mount, with five maneuver nodes", async () => {
+    const { solves, asks } = await predictionsOverIdleFrames(
       withFiveNodes(orbiting),
       60,
       100,
       false,
     );
     expect(maneuverTracks).toBe(5);
-    expect(calls).toBeLessThanOrEqual(15);
+    expect(asks).toBeLessThanOrEqual(GROUND_TRACK_PATH_ASKS.threshold);
+    expect(solves).toBeLessThanOrEqual(15);
   });
 
   it("with a stated departure, one tile with five nodes stays near twenty a second, with the track held on the marker's clock at 100x warp", async () => {
-    const calls = await predictionsOverIdleFrames(
+    const { solves } = await predictionsOverIdleFrames(
       withDeparture(withFiveNodes(orbiting)),
       60,
       100,
     );
-    expect(calls).toBeLessThanOrEqual(20);
+    expect(solves).toBeLessThanOrEqual(20);
   });
 
   it("is not asked for at all while the craft is on the ground, where there is no track to lay", async () => {
-    const calls = await predictionsOverIdleFrames(
+    const { solves, asks } = await predictionsOverIdleFrames(
       onTheGroundWithItsPatch(),
       30,
     );
     expect(segments).toBe(0);
-    expect(calls).toBe(0);
+    expect(solves).toBe(0);
+    expect(asks).toBe(0);
+  });
+
+  it("does not ask again for a track whose first state falls after the instant asked from", async () => {
+    const asked: CoastAsk[][] = [];
+    const lateStart: PathSource = {
+      paths: async (asks) => {
+        asked.push([...asks]);
+        const answers = (await pathSourceStandIn.paths(asks)) ?? [];
+        return answers.map((answer) =>
+          answer === undefined || answer.kind === "refused"
+            ? answer
+            : { ...answer, states: answer.states.slice(1) },
+        );
+      },
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    setPathSource(lateStart);
+    await predictionsOverIdleFrames(orbiting, 30);
+    const first = asked.length;
+    expect(first).toBeGreaterThan(0);
+    // Three pauses between rounds with the view time where it is: a track still taken for uncovered would be asked for in each.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3500));
+    });
+    expect(asked.length).toBe(first);
   });
 });

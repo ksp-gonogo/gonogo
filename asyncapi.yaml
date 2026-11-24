@@ -24284,6 +24284,24 @@ components:
             The part of `PartsPower.totalConsumptionEc` that no part on `vessel.parts`
             reports a draw for, in EC per second: the total less the itemised consumers,
             never below zero. Null whenever `PartsPower.netChargeRateEc` is null.
+    PathSpacing:
+      type: integer
+      description: How the points of a `StateSeed`'s path are spread along it.
+      x-sitrep-enum-kind: ordinal
+      oneOf:
+        - const: 0
+          title: Unspecified
+          description: "Nothing was chosen: the provider spreads them as it does."
+        - const: 1
+          title: EvenTime
+          description: The same time apart.
+        - const: 2
+          title: EvenAnomaly
+          description: |-
+            Evenly along the orbit through the seed: the same eccentric anomaly apart on
+            a closed orbit, the same hyperbolic anomaly apart on an open one. A fast
+            periapsis pass gets as many points as the slow far side. A path with no such
+            anomaly, a circular or radial one, is spread in time.
     PayloadMeta:
       type: object
       description: |-
@@ -28067,6 +28085,14 @@ components:
           items:
             $ref: "#/components/schemas/PropagatedPath"
           description: The paths, one for each seed, in the order asked.
+        providerId:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: id
+          description: |-
+            Id of the propagation provider that answered, so a path that looks wrong can
+            be attributed to it. Null when no provider is elected.
     StatePathsRequest:
       type: object
       description: |-
@@ -28161,6 +28187,22 @@ components:
             The engines' force over the path, one window after another, each held
             constant from its own start. Null, or empty, is a coast. The path ends where
             `StateSeed.toUt` says, which for a burn is where its last window ends.
+        fromUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: |-
+            Where the returned points start, at or after `StateSeed.ut` and before
+            `StateSeed.toUt`. Null starts them at `StateSeed.ut`. Ignored on a burn.
+        spacing:
+          description: |-
+            How the returned points are spread along the path. Null, and
+            `PathSpacing.Unspecified`, leave it to the provider. Ignored on a burn.
+          anyOf:
+            - $ref: "#/components/schemas/PathSpacing"
+              x-sitrep-unit: enum
+            - type: "null"
         x:
           type: number
           x-sitrep-unit: m

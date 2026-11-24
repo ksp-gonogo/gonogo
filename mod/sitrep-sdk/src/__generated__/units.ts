@@ -17,6 +17,7 @@
 export type KnownSitrepUnit =
   | "%"
   | "1"
+  | "Hz"
   | "K"
   | "Mit"
   | "W"
@@ -2128,6 +2129,9 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     totalDvAsl: "m/s",
     totalDvVac: "m/s",
   },
+  "StatePathsReply": {
+    providerId: "id",
+  },
   "StatePathsRequest": {
     certification: "enum",
     maxPoints: "count",
@@ -2135,8 +2139,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "StateSeed": {
     bodyIndex: "id",
     centreBodyIndex: "id",
+    fromUt: "ut",
     maxPoints: "count",
     mu: "m³/s²",
+    spacing: "enum",
     toUt: "ut",
     ut: "ut",
     vx: "m/s",
@@ -3471,7 +3477,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "CommsRouteHop": {
     fromHandle: "CommsNodeHandle",
+    fromWorldPosition: "Vector3d",
     toHandle: "CommsNodeHandle",
+    toWorldPosition: "Vector3d",
   },
   "CommsRoutes": {
     routes: "CommsRoute[]",
@@ -4334,6 +4342,9 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
   "StatePathsRequest": {
     certification: "PropagationCertification",
   },
+  "StateSeed": {
+    spacing: "PathSpacing",
+  },
   "SwitchableVessel": {
     vesselType: "VesselType",
   },
@@ -4691,6 +4702,11 @@ export const GENERATED_ENUM_MEMBERS: Readonly<Record<string, Readonly<Record<num
     1: "Active",
     2: "Reached",
     3: "Failed",
+  },
+  "PathSpacing": {
+    0: "Unspecified",
+    1: "EvenTime",
+    2: "EvenAnomaly",
   },
   "PhysicsMode": {
     0: "OnRails",

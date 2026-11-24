@@ -1,4 +1,5 @@
 import { elementsFromState } from "@ksp-gonogo/sitrep-sdk/maths";
+import { pathSourceStandIn } from "@ksp-gonogo/sitrep-sdk/testing";
 import { orbitPeriod } from "../bodyTransfer";
 import { elementsOf, type State, stateOn } from "../conic";
 import type {
@@ -112,10 +113,13 @@ function answer(ask: CoastAsk): CoastAnswer {
     return answerAbout(ask, ask.centreBodyIndex);
   const count = Math.max(2, ask.maxPoints);
   const start: State = { pos: ask.pos, vel: ask.vel };
-  const states = [{ ut: ask.ut, ...start }];
-  let last = start;
+  /* A coast's points start where the ask says, spread in time whatever spacing it asks for. */
+  const from = ask.burn ? ask.ut : (ask.fromUt ?? ask.ut);
+  const first = from === ask.ut ? start : coast(start, ask.mu, from - ask.ut);
+  const states = [{ ut: from, ...first }];
+  let last = first;
   for (let i = 1; i < count; i++) {
-    const ut = ask.ut + ((ask.toUt - ask.ut) * i) / (count - 1);
+    const ut = from + ((ask.toUt - from) * i) / (count - 1);
     last = ask.burn
       ? flyBurn(ask, states[i - 1].ut, last, ut)
       : coast(start, ask.mu, ut - ask.ut);
@@ -143,15 +147,20 @@ export const keplerCoast =
 /** The stand-in as a whole provider, placing the bodies on their listed orbits as the stock provider does. */
 export const keplerSource: PathSource = {
   ...keplerPaths,
-  bodies: (ask, listed) =>
-    Promise.resolve(
-      listed
+  bodies: (ask, listed) => {
+    // A body asked about itself is asked only for how it turns, which the SDK's stand-in answers as stock does.
+    if (ask.bodyIndex === ask.centreBodyIndex)
+      return pathSourceStandIn.bodies(ask, listed);
+    const orbit = listed?.orbit;
+    const parentMu = listed?.parentMu;
+    return Promise.resolve(
+      orbit !== undefined && parentMu !== undefined
         ? {
             kind: "states",
             states: ask.uts.map((ut) => ({
               ut,
-              ...stateOn(elementsOf(listed.orbit, listed.parentMu), ut),
-              ...(listed.turning
+              ...stateOn(elementsOf(orbit, parentMu), ut),
+              ...(listed?.turning
                 ? { orientation: turnedAbout(listed.turning, ut) }
                 : {}),
             })),
@@ -161,7 +170,8 @@ export const keplerSource: PathSource = {
             refusal:
               "The stand-in provider places a body only from the orbit the game lists for it.",
           },
-    ),
+    );
+  },
 };
 
 /** Where a craft coasting from `s` under a body of `mu` alone is `dt` seconds later. */

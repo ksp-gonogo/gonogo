@@ -3,6 +3,7 @@
   "vocabulary": [
     "%",
     "1",
+    "Hz",
     "K",
     "Mit",
     "W",
@@ -2088,6 +2089,9 @@
       "totalDvAsl": "m/s",
       "totalDvVac": "m/s"
     },
+    "StatePathsReply": {
+      "providerId": "id"
+    },
     "StatePathsRequest": {
       "certification": "enum",
       "maxPoints": "count"
@@ -2095,8 +2099,10 @@
     "StateSeed": {
       "bodyIndex": "id",
       "centreBodyIndex": "id",
+      "fromUt": "ut",
       "maxPoints": "count",
       "mu": "m³/s²",
+      "spacing": "enum",
       "toUt": "ut",
       "ut": "ut",
       "vx": "m/s",
@@ -3397,7 +3403,9 @@
     },
     "CommsRouteHop": {
       "fromHandle": "CommsNodeHandle",
-      "toHandle": "CommsNodeHandle"
+      "fromWorldPosition": "Vector3d",
+      "toHandle": "CommsNodeHandle",
+      "toWorldPosition": "Vector3d"
     },
     "CommsRoutes": {
       "routes": "CommsRoute[]"
@@ -4249,6 +4257,9 @@
     "StatePathsRequest": {
       "certification": "PropagationCertification"
     },
+    "StateSeed": {
+      "spacing": "PathSpacing"
+    },
     "SwitchableVessel": {
       "vesselType": "VesselType"
     },
@@ -4569,6 +4580,11 @@
       "1": "Active",
       "2": "Reached",
       "3": "Failed"
+    },
+    "PathSpacing": {
+      "0": "Unspecified",
+      "1": "EvenTime",
+      "2": "EvenAnomaly"
     },
     "PhysicsMode": {
       "0": "OnRails",

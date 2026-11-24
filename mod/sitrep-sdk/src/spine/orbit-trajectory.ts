@@ -50,10 +50,12 @@ import {
 } from "./kepler";
 import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
 import { orbitalPeriod } from "./propagation";
+import { BODIES_NOT_YET_PLACED } from "./provider-declines";
 import {
   frameInstantAt,
   frameSides,
   type ReadFrameChoice,
+  type SystemInstant,
   systemInstantAt,
   TRAJECTORY_SCALE_CONVENTIONS,
   type TrajectoryScaleConvention,
@@ -333,8 +335,51 @@ const FRAME_UNAVAILABLE: ReckoningDecline = {
  * whether these elements can answer for the view instant. `elements.epoch` is the
  * mean-anomaly reference and is never when the sample was taken, so it is not
  * used to build the window.
+ *
+ * @deprecated Samples the arc by moving the orbit in the browser rather than
+ * asking the propagation provider. Use {@link useOrbitTrajectory}, whose arc is
+ * the provider's.
  */
 export function orbitTrajectory(input: OrbitTrajectoryInput): OrbitTrajectory {
+  return trajectoryWith(
+    input,
+    (elements, horizon, viewUt, samples, centre) =>
+      sampleArc(elements, horizon, viewUt, samples, centre) ?? NO_ARC_AVAILABLE,
+    (facts, ut) => systemInstantAt(facts, ut),
+  );
+}
+
+/**
+ * An arc for the trajectory, from whatever answers for it: the provider's, or
+ * the decline to show while there is none.
+ */
+export type ArcLookup = (
+  elements: OrbitElements,
+  horizon: PropagationHorizonLike | undefined,
+  viewUt: number,
+  samples: number | undefined,
+  centreBodyIndex: number | undefined,
+) => TrajectoryArcAnswer | ReckoningDecline;
+
+/** Every body's place at an instant, for re-expressing an arc in a frame. */
+export type SystemInstantLookup = (
+  facts: CelestialFacts,
+  ut: number,
+) => SystemInstant;
+
+/**
+ * {@link orbitTrajectory} with the arc and the bodies' places supplied by the
+ * caller, so neither is worked out here. Useful for deciding how a trajectory
+ * may be drawn from the propagation provider's answers. Used by
+ * {@link useOrbitTrajectory}.
+ *
+ * @category Frames of reference
+ */
+export function trajectoryWith(
+  input: OrbitTrajectoryInput,
+  arcOf: ArcLookup,
+  systemAt: SystemInstantLookup,
+): OrbitTrajectory {
   const { orbit, viewUt } = input;
   const horizon = orbit.horizon;
   const trajectoryKind = horizon?.trajectoryKind;
@@ -346,28 +391,20 @@ export function orbitTrajectory(input: OrbitTrajectoryInput): OrbitTrajectory {
 
   const reframing = wantsReframing(input.readFrame);
 
-  if (trajectoryKind === TrajectoryKindLike.Analytic) {
-    // A conic answer says "the elements ARE the curve", and in a rotating frame
-    // they are not: the ellipse is a shape in one frame and a rosette in
-    // another. So a caller that asked for a different frame gets the conic
-    // sampled and re-expressed, and never the instruction to draw an ellipse.
-    if (reframing === null) return { shape: "conic" };
-    const sampled = sampleArc(
-      buildElements(orbit),
-      horizon,
-      viewUt,
-      input.samples,
-      orbit.referenceBodyIndex,
-    );
-    if (sampled === null) {
-      return withheld(NO_ARC_AVAILABLE);
-    }
-    return reframeArc(sampled, orbit, reframing, viewUt);
+  // A conic answer says "the elements ARE the curve", and in a rotating frame
+  // they are not: the ellipse is a shape in one frame and a rosette in
+  // another. So a caller that asked for a different frame gets the conic
+  // sampled and re-expressed, and never the instruction to draw an ellipse.
+  if (trajectoryKind === TrajectoryKindLike.Analytic && reframing === null) {
+    return { shape: "conic" };
   }
-  if (trajectoryKind !== TrajectoryKindLike.Integrated) {
-    // `Unspecified`, or absent entirely. Both are what a producer that never
-    // stated a shape sends, and reading either as "conic" would restore the
-    // permissive default the enum's zero-value ordering exists to remove.
+  // `Unspecified`, or absent entirely. Both are what a producer that never
+  // stated a shape sends, and reading either as "conic" would restore the
+  // permissive default the enum's zero-value ordering exists to remove.
+  if (
+    trajectoryKind !== TrajectoryKindLike.Analytic &&
+    trajectoryKind !== TrajectoryKindLike.Integrated
+  ) {
     return withheld(SHAPE_NOT_STATED);
   }
 
@@ -375,19 +412,41 @@ export function orbitTrajectory(input: OrbitTrajectoryInput): OrbitTrajectory {
   // at the sample instant, so what is drawn is that conic sampled forward and
   // stopped at the provider's horizon: never a closed ellipse, which would
   // claim a path the craft will not fly.
-  const elements = buildElements(orbit);
-  const arc = sampleArc(
-    elements,
+  const arc = arcOf(
+    buildElements(orbit),
     horizon,
     viewUt,
     input.samples,
     orbit.referenceBodyIndex,
   );
-  if (arc === null) {
-    return withheld(NO_ARC_AVAILABLE);
-  }
+  if (!("shape" in arc)) return withheld(arc);
   if (reframing === null) return arc;
-  return reframeArc(arc, orbit, reframing, viewUt);
+  return reframeArc(arc, orbit, reframing, viewUt, systemAt);
+}
+
+/**
+ * Where an arc for this trajectory would run, or null when there is none to
+ * draw: from `viewUt` to whichever comes first of one revolution and the
+ * horizon the provider named. Useful for asking the provider for exactly the
+ * arc a drawing needs. Used by {@link useOrbitTrajectory}.
+ *
+ * @category Frames of reference
+ */
+export function arcSpan(
+  elements: OrbitElements,
+  horizon: PropagationHorizonLike | undefined,
+  viewUt: number,
+): { toUt: number; farEnd: ArcFarEnd } | null {
+  const closed = elements.ecc >= 0 && elements.ecc < 1;
+  if (!closed && !(elements.ecc > 1)) return null;
+  const period = orbitalPeriod(elements);
+  if (closed && period === null) return null;
+  const horizonUt = horizon === undefined ? undefined : horizonUtOf(horizon);
+  const revolutionUt =
+    period === null ? Number.POSITIVE_INFINITY : viewUt + period;
+  const toUt = Math.min(revolutionUt, horizonUt ?? Number.POSITIVE_INFINITY);
+  if (!(toUt > viewUt) || !Number.isFinite(toUt)) return null;
+  return { toUt, farEnd: toUt < revolutionUt ? "horizon" : "revolution" };
 }
 
 /**
@@ -424,6 +483,7 @@ function reframeArc(
   orbit: OrbitTrajectoryInput["orbit"],
   readFrame: { choice: ReadFrameChoice; facts: CelestialFacts },
   viewUt: number,
+  systemAt: SystemInstantLookup,
 ): OrbitTrajectory {
   const unavailable = withheld(FRAME_UNAVAILABLE);
   const centreIndex = orbit.referenceBodyIndex ?? arc.frame.centreBodyIndex;
@@ -441,9 +501,13 @@ function reframeArc(
   let scaleConvention: TrajectoryScaleConvention =
     TRAJECTORY_SCALE_CONVENTIONS.metres;
   for (const p of arc.points) {
-    const system = systemInstantAt(readFrame.facts, p.ut);
+    const system = systemAt(readFrame.facts, p.ut);
     const centre = system.positionByIndex.get(centreIndex);
-    if (centre === undefined) return unavailable;
+    if (centre === undefined) {
+      return system.withdrawnByIndex.has(centreIndex)
+        ? unavailable
+        : withheld(BODIES_NOT_YET_PLACED);
+    }
     const instant = frameInstantAt(
       readFrame.facts,
       readFrame.choice,
@@ -564,16 +628,10 @@ function sampleArc(
   centreBodyIndex: number | undefined,
 ): TrajectoryArcAnswer | null {
   // `solve` refuses a parabolic or negative eccentricity, so such a set has no arc rather than a thrown render.
-  const closed = elements.ecc >= 0 && elements.ecc < 1;
-  if (!closed && !(elements.ecc > 1)) return null;
-  const period = orbitalPeriod(elements);
-  if (closed && period === null) return null;
-
-  const horizonUt = horizon === undefined ? undefined : horizonUtOf(horizon);
-  const revolutionUt =
-    period === null ? Number.POSITIVE_INFINITY : viewUt + period;
-  const toUt = Math.min(revolutionUt, horizonUt ?? Number.POSITIVE_INFINITY);
-  if (!(toUt > viewUt) || !Number.isFinite(toUt)) return null;
+  const span = arcSpan(elements, horizon, viewUt);
+  if (span === null) return null;
+  const { toUt, farEnd } = span;
+  const closed = elements.ecc < 1;
 
   const count = Math.max(2, Math.floor(samples ?? DEFAULT_ARC_SAMPLES));
   const points: TrajectoryPoint[] = [];
@@ -598,7 +656,7 @@ function sampleArc(
       centreBodyIndex,
       lengthsPulsate: false,
     },
-    farEnd: toUt < revolutionUt ? "horizon" : "revolution",
+    farEnd,
   };
 }
 
@@ -866,6 +924,10 @@ export function bodyOrbitInput(
  *
  * Null where {@link bodyOrbitInput} is. Not a hook, so a diagram can ask for
  * every child body in one pass.
+ *
+ * @deprecated Samples an arc by moving the body's orbit in the browser rather
+ * than asking the propagation provider. Use `bodyOrbitCurveFrom` with
+ * `BODY_EPHEMERIS`.
  *
  * @category Frames of reference
  */

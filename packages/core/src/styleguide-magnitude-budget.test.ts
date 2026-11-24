@@ -222,7 +222,7 @@ const MAGNITUDE_BUDGET: Record<string, number> = {
   "packages/components/src/ManeuverPlanner/PresetInput.tsx": 8,
   "packages/components/src/ManeuverPlanner/usePlannerTelemetry.ts": 4,
   // 3: `predictGroundTrack` is plain-number geometry, so the reference's latitude and longitude unwrap once in `predictionRef`, and the horizon, reckoned as Values, unwraps once in `loopHorizon`.
-  "packages/components/src/GroundTrack/useGroundTrackPrediction.ts": 3,
+  "packages/components/src/GroundTrack/useGroundTrackPrediction.ts": 1,
   // 6: `predictGroundTrack` is plain-number geometry, so the reference latitude, longitude and instant, the reckoned instant, the band half-width, and the elements behind the mean motion unwrap at that boundary.
   "packages/components/src/GroundTrack/modelledSpread.ts": 6,
   "packages/components/src/GroundTrack/useMapPainting.ts": 2,

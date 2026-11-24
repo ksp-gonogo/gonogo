@@ -90,7 +90,9 @@ describe("useSystemInstant", () => {
         }),
       );
     });
-    await waitFor(() => expect(poseAtIndex(result.current, 1)).not.toBeNull());
+    await waitFor(() =>
+      expect(poseAtIndex(result.current, 1)?.currency).not.toBe("withdrawn"),
+    );
     const pose = poseAtIndex(result.current, 1);
     expect(pose?.currency).toBe("held");
     expect(pose?.asOfUt).toBe(HORIZON_UT);
@@ -119,7 +121,9 @@ describe("useSystemInstant", () => {
         }),
       );
     });
-    await waitFor(() => expect(poseAtIndex(result.current, 1)).not.toBeNull());
+    await waitFor(() =>
+      expect(poseAtIndex(result.current, 1)?.currency).not.toBe("withdrawn"),
+    );
     const pose = poseAtIndex(result.current, 1);
     expect(pose?.currency).toBe("modelled");
     expect(pose?.atUt).toBe(VIEW_UT);

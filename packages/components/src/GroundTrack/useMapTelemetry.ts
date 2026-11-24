@@ -1,14 +1,18 @@
 import { PerfBudget, useTelemetry } from "@ksp-gonogo/core";
 import {
+  type ImpactPointInput,
+  impactPathAsk,
+  impactPointOnPath,
   type OrbitTrajectory,
-  predictImpactPoint,
   ROTATION_PERIOD_SECONDS,
   useOrbitTrajectory,
+  usePathSource,
   useStream,
   useViewUt,
   wrap180,
 } from "@ksp-gonogo/sitrep-client";
 import type {
+  CoastAnswer,
   ManeuverNode,
   OrbitPatch,
   Reading,
@@ -17,7 +21,7 @@ import type {
 } from "@ksp-gonogo/sitrep-sdk";
 import { readingSource, unlessLocked } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isGroundedSituation } from "../LandingStatus/grounded";
 import { type EncounterKind, encounterKindOf } from "../shared/encounterKind";
 import { magnitudeOf } from "../shared/magnitude";
@@ -85,14 +89,15 @@ export interface MapTelemetry {
 }
 
 /**
- * Impact predictions per second. One is made per new sample and per held
- * second of view time, ten a second at most; one per frame is the regression.
+ * Impact paths asked of the provider per second. One is asked per held second
+ * of view time, five a second at most at any warp; one per frame is the
+ * regression.
  */
 const IMPACT_PREDICTION_BUDGET = new PerfBudget({
-  name: "predictImpactPoint calls/sec",
+  name: "Impact point provider path asks/sec",
   threshold: 30,
   windowMs: 1000,
-  unit: "calls",
+  unit: "asks",
 });
 
 /**
@@ -260,23 +265,52 @@ export function useMapTelemetry(
   // One-second buckets, solved at most five times a second at any warp.
   const impactBucket = useThrottledBucket(universalTime, 1);
   // biome-ignore lint/correctness/useExhaustiveDependencies: universalTime is read inside, but invalidation is gated on impactBucket
-  const solvedImpact = useMemo(() => {
-    if (
+  const impactInput = useMemo(
+    () =>
       orbitCurrent === undefined ||
       flightCurrent === undefined ||
       universalTime === undefined
-    ) {
-      return null;
+        ? null
+        : {
+            orbit: orbitCurrent,
+            flight: flightCurrent,
+            bodies,
+            viewUt: universalTime,
+          },
+    [orbitCurrent, flightCurrent, bodies, impactBucket],
+  );
+  const paths = usePathSource();
+  const [impactAnswer, setImpactAnswer] = useState<{
+    input: ImpactPointInput;
+    answer: CoastAnswer | undefined;
+  } | null>(null);
+  useEffect(() => {
+    const ask = impactInput === null ? null : impactPathAsk(impactInput);
+    if (impactInput === null || ask === null || paths === undefined) {
+      setImpactAnswer(null);
+      return;
     }
     IMPACT_PREDICTION_BUDGET.record();
-    const point = predictImpactPoint({
-      orbit: orbitCurrent,
-      flight: flightCurrent,
-      bodies,
-      viewUt: universalTime,
-    });
-    return point === null ? null : { point, solvedAtUt: universalTime };
-  }, [orbitCurrent, flightCurrent, bodies, impactBucket]);
+    let live = true;
+    paths.paths([ask]).then(
+      (answers) => {
+        if (live) setImpactAnswer({ input: impactInput, answer: answers?.[0] });
+      },
+      () => {
+        if (live) setImpactAnswer(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [impactInput, paths]);
+  const solvedImpact = useMemo(() => {
+    if (impactAnswer === null) return null;
+    const point = impactPointOnPath(impactAnswer.input, impactAnswer.answer);
+    return point === null
+      ? null
+      : { point, solvedAtUt: impactAnswer.input.viewUt };
+  }, [impactAnswer]);
   /* Between solves the marker is carried east with the turning body, which is the whole of what the unbucketed prediction moves it by between two samples. */
   const impactBodyName = orbitCurrent?.patches?.[0]?.referenceBody ?? "";
   const impactRotationPeriod =

@@ -1,5 +1,6 @@
 import {
-  bodyOrbitCurve,
+  BODY_EPHEMERIS,
+  bodyOrbitCurveFrom,
   type OrbitTrajectory,
   type SystemPoses,
   TrajectoryFrameKindLike,
@@ -163,7 +164,7 @@ function placedBodyRing(
   viewUt: number,
   origin: Metres = ORIGIN,
 ): PlacedRing {
-  const curve = bodyOrbitCurve(body, parent, viewUt);
+  const curve = bodyOrbitCurveFrom(body, parent, viewUt, BODY_EPHEMERIS);
   if (curve === null || curve.shape === "withheld") return NO_RING;
   if (curve.shape === "conic") {
     return placedRingOf(

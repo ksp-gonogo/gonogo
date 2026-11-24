@@ -399,12 +399,24 @@ export {
   withinAtmosphere,
 } from "./spine/atmospheric-reckoning";
 export {
+  BODY_EPHEMERIS,
+  type BodyEphemeris,
+  type BodyEphemerisDemand,
+  type BodyEphemerisSource,
+  createBodyEphemeris,
+  type EphemerisState,
+  ephemerisGrid,
+  listedBodyOf,
+  useBodyEphemerisRevision,
+} from "./spine/body-ephemeris";
+export {
   type BodyPose,
   type BodyPoseCurrency,
   poseAtIndex,
   SYSTEM_POSES,
   type SystemPoses,
   systemPosesAt,
+  systemPosesFrom,
 } from "./spine/body-pose";
 export {
   argsOf,
@@ -505,6 +517,26 @@ export {
 } from "./spine/kepler-reckoning";
 export type { Capability } from "./spine/lock-scope";
 export { DYNAMIC_WHOLE_TOPIC_PREFIXES } from "./spine/map-topic";
+export {
+  type OrbitStates,
+  type OrbitStatesInput,
+  useOrbitStates,
+} from "./spine/orbit-states";
+export {
+  type BodyAnswer,
+  type BodyAsk,
+  type BodyPlace,
+  type CoastAnswer,
+  type CoastAsk,
+  type CoastBurnWindow,
+  getPathSource,
+  type ListedBody,
+  type PathSource,
+  type PathState,
+  setPathSource,
+  subscribePathSource,
+  usePathSource,
+} from "./spine/path-source";
 export { phaseAngleBetween } from "./spine/phase-angle";
 /*
  * The powered-flight model and the pieces of it an Uplink would need to write
@@ -553,6 +585,7 @@ export {
   useSeat,
 } from "./spine/screen";
 export type { StoredStreamBackedSettingOf } from "./spine/settings-registry";
+export { stateAtEpoch } from "./spine/state-at-epoch";
 // The shape of `system.uplinkHealth`, so an Uplink can read the roster it is
 // itself reported on. Published because health is where an Uplink says what it
 // depends on and whether that dependency is usable, which is the sort of thing a

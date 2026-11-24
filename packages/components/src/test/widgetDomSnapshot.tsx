@@ -22,7 +22,11 @@ import {
   setupMockDataSource,
   teardownMockDataSource,
 } from "./setupMockDataSource";
-import { fixtureEmitsMuted, setupStreamFixture } from "./setupStreamFixture";
+import {
+  fixtureEmitsMuted,
+  refusingPaths,
+  setupStreamFixture,
+} from "./setupStreamFixture";
 import {
   extractLegacyPartLiveFromFixture,
   topologyToVesselPartsWire,
@@ -144,6 +148,8 @@ interface StreamFixtureBlock {
    * under, by id. A caller passes one as {@link SnapshotOpts.profile}.
    */
   profiles?: string[];
+  /** The words the elected propagation provider refuses every path and body place in. */
+  pathsRefused?: string;
 }
 
 /** Extracts and narrows the optional `_stream` block off a fixture. */
@@ -354,6 +360,9 @@ function buildStreamWrap(fixture: Fixture, profileId?: string): StreamWrap {
       pinnedUt: streamBlock.pinnedUt ?? resolvePinnedUt(fixture),
       delaySeconds: streamBlock.delaySeconds,
       suspendFrames: true,
+      ...(streamBlock.pathsRefused !== undefined
+        ? { paths: refusingPaths(streamBlock.pathsRefused) }
+        : {}),
     });
     return {
       Wrap: stream.Provider,

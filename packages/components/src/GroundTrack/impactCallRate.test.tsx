@@ -1,5 +1,11 @@
 import { PerfBudget, useTelemetry } from "@ksp-gonogo/core";
-import { predictImpactPoint, wrap180 } from "@ksp-gonogo/sitrep-client";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import {
+  type ImpactPointInput,
+  impactPathAsk,
+  impactPointOnPath,
+  wrap180,
+} from "@ksp-gonogo/sitrep-client";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -8,6 +14,8 @@ import { useMapTelemetry } from "./useMapTelemetry";
 
 const taken = descending._stream.pinnedUt ?? 100;
 const KERBIN_RADIUS = 600_000;
+/** Kerbin's sidereal day, as the fixture's catalogue states it. */
+const KERBIN_DAY = 21549.4251830899;
 
 /**
  * A craft falling to Kerbin's surface from 28 km on a 500 km by 0.3 conic that
@@ -53,9 +61,9 @@ const scene = descending._stream.emits.map((emit) => {
 });
 
 interface Captured {
-  orbit?: Parameters<typeof predictImpactPoint>[0]["orbit"];
-  flight?: Parameters<typeof predictImpactPoint>[0]["flight"];
-  bodies?: Parameters<typeof predictImpactPoint>[0]["bodies"];
+  orbit?: ImpactPointInput["orbit"];
+  flight?: ImpactPointInput["flight"];
+  bodies?: ImpactPointInput["bodies"];
   marker?: { lat: number | undefined; lon: number | undefined };
 }
 const captured: Captured = {};
@@ -72,7 +80,7 @@ function Probe() {
   return null;
 }
 
-function mount() {
+async function mount() {
   const fixture = setupStreamFixture({ pinnedUt: taken, suspendFrames: true });
   for (const emit of scene) fixture.client.subscribe(emit.channel, () => {});
   render(
@@ -88,15 +96,15 @@ function mount() {
       });
     }
   });
+  await act(async () => {});
   return fixture;
 }
 
 function impactBudget(): PerfBudget {
   const budget = PerfBudget.getAll().find((b) =>
-    b.name.startsWith("predictImpactPoint"),
+    b.name.startsWith("Impact point provider path"),
   );
-  if (!budget)
-    throw new Error("the predictImpactPoint budget is not registered");
+  if (!budget) throw new Error("the impact path budget is not registered");
   return budget;
 }
 
@@ -113,9 +121,9 @@ function metresApart(
 }
 
 describe("GroundTrack's impact prediction", () => {
-  it("is not made again on every frame the view clock moves", () => {
+  it("is not asked again on every frame the view clock moves", async () => {
     const budget = impactBudget();
-    const fixture = mount();
+    const fixture = await mount();
     // The scene is observed, so the prediction was asked for at least once.
     expect(budget.windowTotal()).toBeGreaterThan(0);
     budget.reset();
@@ -126,11 +134,12 @@ describe("GroundTrack's impact prediction", () => {
       });
     }
     expect(budget.windowTotal()).toBeLessThanOrEqual(2);
+    await act(async () => {});
   });
 
-  it("is made at most five times a second at 100x warp", () => {
+  it("is asked at most five times a second at 100x warp", async () => {
     const budget = impactBudget();
-    const fixture = mount();
+    const fixture = await mount();
     budget.reset();
     for (let i = 1; i <= 60; i++) {
       act(() => {
@@ -139,33 +148,44 @@ describe("GroundTrack's impact prediction", () => {
       });
     }
     expect(budget.windowTotal()).toBeLessThanOrEqual(6);
+    await act(async () => {});
   });
 
-  it("glides with the body's turning between predictions, within 10 m of a prediction made on every frame", () => {
-    const fixture = mount();
-    expect(captured.marker?.lat).toBeDefined();
+  it("glides with the body's turning between asks, from the point the provider's path answered", async () => {
+    const fixture = await mount();
+    const input = {
+      orbit: captured.orbit as never,
+      flight: captured.flight as never,
+      bodies: captured.bodies,
+      viewUt: taken,
+    };
+    const ask = impactPathAsk(input);
+    if (ask === null) throw new Error("no impact path to ask for");
+    const answered = impactPointOnPath(
+      input,
+      (await keplerSource.paths([ask]))?.[0],
+    );
+    if (answered === null) throw new Error("no impact on the provider's path");
     let worst = 0;
-    for (let i = 1; i <= 60; i++) {
-      act(() => {
+    for (let i = 1; i <= 50; i++) {
+      await act(async () => {
         fixture.wall.advanceBy(1 / 60);
         fixture.scrubTo(taken + i / 60);
       });
-      const everyFrame = predictImpactPoint({
-        orbit: captured.orbit as never,
-        flight: captured.flight as never,
-        bodies: captured.bodies,
-        viewUt: taken + i / 60,
-      });
-      expect(everyFrame).not.toBeNull();
       const marker = captured.marker;
-      if (!everyFrame || marker?.lat === undefined || marker.lon === undefined)
+      if (marker?.lat === undefined || marker.lon === undefined)
         throw new Error("no marker");
+      const carried = {
+        lat: answered.lat,
+        lon: wrap180(answered.lon + (360 / KERBIN_DAY) * (i / 60)),
+      };
       worst = Math.max(
         worst,
-        metresApart(everyFrame, { lat: marker.lat, lon: marker.lon }),
+        metresApart(carried, { lat: marker.lat, lon: marker.lon }),
       );
     }
-    // Held without the carry the same second is about 180 m out at its end.
+    // Held without the carry the marker is about 150 m out by the end.
     expect(worst).toBeLessThan(10);
+    await act(async () => {});
   });
 });

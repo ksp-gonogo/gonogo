@@ -1,4 +1,5 @@
 import { logger } from "@ksp-gonogo/logger";
+import { deriveTrueAnomalyDeg } from "@ksp-gonogo/sitrep-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveSystemEntities } from "./resolveSystemEntities";
 import {
@@ -18,6 +19,16 @@ const CTX: SystemEntitiesContext = {
   center: { x: 0, y: 0 },
   ut: 0,
   muOf: () => 3.5316e12,
+  // A stand-in for the provider: where the conic puts the entity at UT 0.
+  trueAnomalyOf: (position) =>
+    deriveTrueAnomalyDeg({
+      semiMajorAxis: position.sma,
+      eccentricity: position.ecc,
+      meanAnomalyAtEpoch: position.meanAnomalyAtEpoch,
+      epoch: position.epoch,
+      parentGravParameter: 3.5316e12,
+      ut: 0,
+    }),
 };
 
 /** The points of a closed `M x,y L x,y ... Z` ring path. */
@@ -342,6 +353,16 @@ describe("an entity on an open orbit", () => {
     ut: 0,
     muOf: () => MUN_MU,
     soiOf: () => MUN_SOI,
+    // A stand-in for the provider: where the flyby's conic puts the craft at UT 0.
+    trueAnomalyOf: (position) =>
+      deriveTrueAnomalyDeg({
+        semiMajorAxis: position.sma,
+        eccentricity: position.ecc,
+        meanAnomalyAtEpoch: position.meanAnomalyAtEpoch,
+        epoch: position.epoch,
+        parentGravParameter: MUN_MU,
+        ut: 0,
+      }),
   };
 
   it("draws an open arc from one edge of the body's sphere of influence to the other, through periapsis", () => {
@@ -769,10 +790,8 @@ describe("formatEntityLabel", () => {
   });
 });
 
-describe("an orbit position is carried to the instant on screen", () => {
-  const MU = 3.5316e12;
+describe("an orbit position is placed where the provider puts it", () => {
   const SMA = 1_000_000;
-  const QUARTER_TURN_S = Math.PI / 2 / Math.sqrt(MU / SMA ** 3);
   const orbit = {
     kind: "orbit" as const,
     parentName: "Kerbin",
@@ -785,8 +804,11 @@ describe("an orbit position is carried to the instant on screen", () => {
     meanAnomalyAtEpoch: 0,
   };
 
-  it("moves on with the clock, so a stale contribution cannot freeze a marker", () => {
-    const at = projectEntityPosition(orbit, { ...CTX, ut: QUARTER_TURN_S });
+  it("marks the craft at the anomaly the provider answered, so a stale contribution cannot freeze a marker", () => {
+    const at = projectEntityPosition(orbit, {
+      ...CTX,
+      trueAnomalyOf: () => 90,
+    });
     expect(at?.x).toBeCloseTo(0, 4);
     expect(at?.y).toBeCloseTo(10, 4);
   });
@@ -796,10 +818,12 @@ describe("an orbit position is carried to the instant on screen", () => {
     expect(projectEntityPosition(undated, CTX)).toBeNull();
   });
 
-  it("is not placed without an instant to carry it to, or a gravitational parameter to carry it by", () => {
-    expect(projectEntityPosition(orbit, { ...CTX, ut: undefined })).toBeNull();
+  it("is not placed where the provider has not answered, or with nothing to ask", () => {
     expect(
-      projectEntityPosition(orbit, { ...CTX, muOf: () => null }),
+      projectEntityPosition(orbit, { ...CTX, trueAnomalyOf: () => null }),
+    ).toBeNull();
+    expect(
+      projectEntityPosition(orbit, { ...CTX, trueAnomalyOf: undefined }),
     ).toBeNull();
   });
 

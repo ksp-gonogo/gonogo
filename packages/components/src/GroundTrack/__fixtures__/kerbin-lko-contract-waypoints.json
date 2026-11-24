@@ -106,7 +106,8 @@
               },
               "surfaceGravity": 1.00034160493135,
               "rotationPeriod": 21549.4251830899,
-              "isHome": true
+              "isHome": true,
+              "initialRotation": 180.592795
             },
             {
               "name": "Mun",

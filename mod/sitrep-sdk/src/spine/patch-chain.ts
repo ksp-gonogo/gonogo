@@ -25,11 +25,13 @@
  */
 import { type OrbitPatch, TransitionType } from "../__generated__/contract";
 import { type Value, value } from "../unit-system/value";
-import { systemPosesAt } from "./body-pose";
+import { BODY_EPHEMERIS } from "./body-ephemeris";
+import { systemPosesFrom } from "./body-pose";
 import type { CelestialFacts } from "./celestial-facts";
 import {
   canPropagatePatch,
   type PatchSpan,
+  type PropagablePatch,
   patchArc,
   patchHolds,
 } from "./orbit-patches";
@@ -182,9 +184,14 @@ export interface PatchChainInput {
 
 /**
  * Returns where `bodyName` is relative to `frameBodyName` at `ut`, in metres
- * and the catalogue's inertial axes, or `null` when either body has no place
- * at that instant. `catalogueAsOfUt` is when the catalogue stopped arriving,
- * or `null` while it is current.
+ * and the catalogue's inertial axes, from where the propagation provider placed
+ * them, or `null` when either body has no place at that instant.
+ * `catalogueAsOfUt` is when the catalogue stopped arriving, or `null` while it
+ * is current.
+ *
+ * A body the provider has not yet answered for has no place, and asking here
+ * asks the provider; key a memo on `useBodyEphemerisRevision` to see the
+ * answer.
  *
  * @category Orbits and trajectories
  */
@@ -198,7 +205,12 @@ export function bodyOffsetAt(
   const frameIndex = facts.indexByName[frameBodyName];
   const bodyIndex = facts.indexByName[bodyName];
   if (frameIndex === undefined || bodyIndex === undefined) return null;
-  const poses = systemPosesAt(facts, ut, catalogueAsOfUt).poseByIndex;
+  const poses = systemPosesFrom(
+    facts,
+    BODY_EPHEMERIS,
+    ut,
+    catalogueAsOfUt,
+  ).poseByIndex;
   const frame = poses[frameIndex]?.position;
   const body = poses[bodyIndex]?.position;
   if (!frame || !body) return null;
@@ -257,6 +269,10 @@ function frameOffset(
  * cannot place has no arc.
  *
  * @category Orbits and trajectories
+ *
+ * @deprecated Samples each patch by moving its orbit in the browser rather
+ * than asking the propagation provider. Use {@link usePatchChain}, whose arcs
+ * are the provider's.
  */
 export function patchChain({
   patches,
@@ -265,6 +281,39 @@ export function patchChain({
   offsetAt,
   samplesPerPatch = DEFAULT_SAMPLES,
 }: PatchChainInput): PatchChain {
+  return patchChainWith(
+    { patches, frameBodyName, ut, offsetAt, samplesPerPatch },
+    patchArc,
+  );
+}
+
+/**
+ * The states along one patch, from `notBeforeUt` (or the patch's start) to its
+ * end, as answered for it; empty while there is no answer.
+ */
+export type PatchArcLookup = (
+  patch: PatchChainPatch & PropagablePatch,
+  steps: number,
+  notBeforeUt: number | undefined,
+) => readonly { ut: number; state: { x: number; y: number; z: number } }[];
+
+/**
+ * {@link patchChain} with each patch's states supplied by the caller, so none
+ * is worked out here. Useful for drawing a chain from the propagation
+ * provider's paths. Used by {@link usePatchChain}.
+ *
+ * @category Orbits and trajectories
+ */
+export function patchChainWith(
+  {
+    patches,
+    frameBodyName,
+    ut,
+    offsetAt,
+    samplesPerPatch = DEFAULT_SAMPLES,
+  }: PatchChainInput,
+  arcOf: PatchArcLookup,
+): PatchChain {
   const arcs: PatchChainArc[] = [];
   const crossings: SoiCrossing[] = [];
   if (patches.length === 0) {
@@ -293,7 +342,7 @@ export function patchChain({
     if (patch.endUt.lessThan(value("ut", ut))) continue;
 
     // The current patch is sampled from `ut` on: the part behind the craft is its orbit, which a caller draws whole.
-    const arc = patchArc(patch, steps, i === currentIndex ? ut : undefined);
+    const arc = arcOf(patch, steps, i === currentIndex ? ut : undefined);
     if (arc.length === 0) continue;
     const moving = movesWithItsBody(patch, frameBodyName);
     const atStart = moving

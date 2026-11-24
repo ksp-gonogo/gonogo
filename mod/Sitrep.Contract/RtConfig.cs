@@ -628,6 +628,7 @@ public static class RtConfig
                 typeof(TransitionType),
                 typeof(UnreachableReason),
                 typeof(PropagationCertification),
+                typeof(PathSpacing),
                 typeof(PropagationHorizonKind),
                 typeof(TrajectoryKind),
                 typeof(ControlFrameKind),

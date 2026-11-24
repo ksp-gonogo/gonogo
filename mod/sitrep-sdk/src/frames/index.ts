@@ -110,6 +110,7 @@
 import type { Vec3Tuple } from "../spine/kepler";
 import type { Vec3Of } from "../value";
 
+export { bodyOrbitCurveFrom } from "../spine/body-orbit-curve";
 export {
   CONTROL_FRAME_TOPIC,
   controlFrameToReadFrameChoice,
@@ -166,6 +167,7 @@ export {
   resolveReadFrame,
   type SystemInstant,
   systemInstantAt,
+  systemInstantOf,
   TRAJECTORY_SCALE_CONVENTIONS,
   type TrajectoryScaleConvention,
   toFrame,

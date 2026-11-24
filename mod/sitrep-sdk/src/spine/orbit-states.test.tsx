@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, pathSourceStandIn, render, setupStreamFixture } from "../testing";
+import { PropagationHorizonKindLike, TrajectoryKindLike } from "./kepler";
+import { type OrbitStatesInput, useOrbitStates } from "./orbit-states";
+import type { CoastAsk, PathSource } from "./path-source";
+
+const KERBIN_MU = 3.5316e12;
+const KERBIN_SOI = 84_159_286;
+
+/** A path source that records each call's asks and answers as the stock provider would. */
+function recording() {
+  const calls: CoastAsk[][] = [];
+  const source: PathSource = {
+    paths: (asks) => {
+      calls.push([...asks]);
+      return pathSourceStandIn.paths(asks);
+    },
+    bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+  };
+  return { calls, source };
+}
+
+function orbit(over: Partial<OrbitStatesInput> = {}): OrbitStatesInput {
+  return {
+    referenceBodyIndex: 1,
+    sma: 700_000,
+    ecc: 0.01,
+    inc: 0,
+    lan: 0,
+    argPe: 0,
+    meanAnomalyAtEpoch: 0,
+    epoch: 0,
+    mu: KERBIN_MU,
+    ...over,
+  };
+}
+
+function mount(orbits: OrbitStatesInput[], source: PathSource, ut = 100) {
+  const fixture = setupStreamFixture({ pinnedUt: ut, paths: source });
+  const seen: ReturnType<typeof useOrbitStates>[] = [];
+  function Probe() {
+    seen.push(useOrbitStates(orbits, ut));
+    return null;
+  }
+  render(
+    <fixture.Provider>
+      <Probe />
+    </fixture.Provider>,
+  );
+  fixture.subscribe("trackingStation.bodies");
+  act(() => {
+    fixture.emit("trackingStation.bodies", {
+      bodies: [
+        {
+          index: 0,
+          name: "Kerbol",
+          parentIndex: null,
+          radius: 261_600_000,
+          gravParameter: 1.1723328e18,
+          orbit: null,
+        },
+        {
+          index: 1,
+          name: "Kerbin",
+          parentIndex: 0,
+          radius: 600_000,
+          gravParameter: KERBIN_MU,
+          sphereOfInfluence: KERBIN_SOI,
+          orbit: {
+            sma: 13_599_840_256,
+            ecc: 0,
+            inc: 0,
+            lan: 0,
+            argPe: 0,
+            meanAnomalyAtEpoch: 0,
+            epoch: 0,
+          },
+        },
+      ],
+    });
+  });
+  return seen;
+}
+
+/* The table and its gap between new curves are the page's, so each test starts a gap's length after the last. */
+let wallMs = 0;
+beforeEach(() => {
+  wallMs += 60_000;
+  vi.spyOn(performance, "now").mockImplementation(() => wallMs);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("useOrbitStates", () => {
+  it("asks for every orbit in one call, and answers each from the provider's path", async () => {
+    const { calls, source } = recording();
+    const low = orbit();
+    const high = orbit({ sma: 2_000_000, lan: 40 });
+    const seen = mount([low, high], source);
+    await act(async () => {});
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toHaveLength(2);
+    const states = seen[seen.length - 1];
+    const a = states.stateAt(low, 150);
+    const b = states.stateAt(high, 150);
+    if (a === null || b === null) throw new Error("unanswered");
+    const ra = Math.hypot(...a.position);
+    expect(ra).toBeGreaterThan(700_000 * 0.99 - 1);
+    expect(ra).toBeLessThan(700_000 * 1.01 + 1);
+    const rb = Math.hypot(...b.position);
+    expect(rb).toBeGreaterThan(2_000_000 * 0.99 - 1);
+    expect(rb).toBeLessThan(2_000_000 * 1.01 + 1);
+  });
+
+  it("stops at the provider's stated horizon where it comes first", async () => {
+    const { calls, source } = recording();
+    mount(
+      [
+        orbit({
+          lan: 75,
+          horizon: {
+            kind: PropagationHorizonKindLike.Until,
+            trajectoryKind: TrajectoryKindLike.Integrated,
+            untilUt: 160,
+          },
+        }),
+      ],
+      source,
+    );
+    await act(async () => {});
+    expect(calls[0]?.[0]?.toUt).toBe(160);
+  });
+
+  it("asks nothing for an escaping orbit about a body that states no sphere and no horizon", async () => {
+    const { calls, source } = recording();
+    mount(
+      [orbit({ referenceBodyIndex: 0, sma: -2_000_000, ecc: 1.5 })],
+      source,
+    );
+    await act(async () => {});
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("useOrbitStates with a provider that refuses", () => {
+  it("asks once for a curve the provider would not answer, and has no state for it", async () => {
+    const calls: number[] = [];
+    const refusing: PathSource = {
+      paths: (asks) => {
+        calls.push(asks.length);
+        return Promise.resolve(
+          asks.map(() => ({
+            kind: "refused" as const,
+            refusal: "No path.",
+            stillWorking: false,
+          })),
+        );
+      },
+      bodies: () =>
+        Promise.resolve({ kind: "refused" as const, refusal: "No." }),
+    };
+    const refused = orbit({ lan: 123 });
+    const seen = mount([refused], refusing);
+    for (let i = 0; i < 5; i++) await act(async () => {});
+    expect(calls).toEqual([1]);
+    expect(seen[seen.length - 1].stateAt(refused, 150)).toBeNull();
+  });
+});
+
+describe("useOrbitStates with a provider whose first state falls after the instant asked from", () => {
+  it("asks once for a curve it has answered, and has no state until the first one", async () => {
+    const calls: CoastAsk[][] = [];
+    const lateStart: PathSource = {
+      paths: async (asks) => {
+        calls.push([...asks]);
+        const answers = (await pathSourceStandIn.paths(asks)) ?? [];
+        return answers.map((answer) =>
+          answer?.kind === "refused" || answer === undefined
+            ? answer
+            : { ...answer, states: answer.states.slice(1) },
+        );
+      },
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    const craft = orbit({ lan: 211 });
+    const seen = mount([craft], lateStart);
+    for (let i = 0; i < 5; i++) await act(async () => {});
+    expect(calls).toHaveLength(1);
+    expect(seen[seen.length - 1].stateAt(craft, 100)).toBeNull();
+  });
+});

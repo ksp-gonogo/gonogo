@@ -1,3 +1,4 @@
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   poseAtIndex,
   useLivePhaseAngles,
@@ -5,6 +6,7 @@ import {
   useSystemInstant,
 } from "@ksp-gonogo/sitrep-client";
 import { Quality } from "@ksp-gonogo/sitrep-sdk";
+import { installBodyEphemerisStandIn } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { integratedHorizon, UNBOUNDED_HORIZON } from "../test/orbitHorizon";
@@ -399,5 +401,45 @@ describe("phase angles under signal delay", () => {
     expect(result.current?.asOfUt?.magnitude).toBeLessThanOrEqual(UT_NOW);
     await act(async () => {});
     void MUN_SMA;
+  });
+});
+
+describe("a phase angle while the orbit moves under thrust", () => {
+  it("holds the last angle the provider answered for until it answers for the new curve", async () => {
+    let answering = true;
+    const fixture = setupStreamFixture({
+      pinnedUt: 0,
+      suspendFrames: true,
+      paths: {
+        paths: (asks) =>
+          answering
+            ? keplerSource.paths(asks)
+            : new Promise<undefined>(() => {}),
+        bodies: (ask, listed) => keplerSource.bodies(ask, listed),
+      },
+    });
+    installBodyEphemerisStandIn();
+    const { result } = renderHook(
+      () => {
+        const bodies = useCelestialBodies();
+        return usePhaseAngle(bodies.find((b) => b.name === "Mun") ?? null);
+      },
+      { wrapper: fixture.Provider },
+    );
+    act(() => {
+      fixture.emit(
+        "trackingStation.bodies",
+        systemBodies([{ index: 1, name: "Mun", lan: 90 }]),
+      );
+      fixture.emit("vessel.orbit", vesselAtLongitude(0));
+    });
+    await waitFor(() => expect(result.current?.state).toBe("observed"));
+    const answered = result.current?.value?.magnitude;
+
+    answering = false;
+    act(() => fixture.emit("vessel.orbit", vesselAtLongitude(30)));
+    await waitFor(() => expect(result.current?.state).toBe("held"));
+    expect(result.current?.value?.magnitude).toBe(answered);
+    await act(async () => {});
   });
 });

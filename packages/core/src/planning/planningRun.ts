@@ -33,6 +33,7 @@ import {
   type EditorLaunch,
   type EditorParts,
   type EditorPhysics,
+  getPathSource,
   KspEditorFacility,
   type ModeRun,
   type ModeSample,
@@ -45,6 +46,8 @@ import {
   registerModeSource,
   Situation,
   type SystemBodies,
+  setPathSource as setPagePathSource,
+  subscribePathSource,
   type TrackingStationCatalog,
   unlessLocked,
   type VesselControl,
@@ -315,27 +318,12 @@ export function setTerrainSource(next: TerrainSource | undefined): void {
  */
 export function setPathSource(next: PathSource | undefined): void {
   pathSource = next;
+  setPagePathSource(next);
   clientCount += 1;
   refresh?.();
-  for (const listener of pathListeners) listener();
 }
 
-const pathListeners = new Set<() => void>();
-
-/**
- * The elected propagation provider's paths and body places, or `undefined`
- * before the app has given them. Read through {@link subscribePathSource} by a
- * widget that draws where a craft goes.
- */
-export function getPathSource(): PathSource | undefined {
-  return pathSource;
-}
-
-/** Calls `listener` each time the provider's path source is given or taken away, until the returned function is called. */
-export function subscribePathSource(listener: () => void): () => void {
-  pathListeners.add(listener);
-  return () => pathListeners.delete(listener);
-}
+export { getPathSource, subscribePathSource };
 
 /** Sets the Flight Plan steps planning mode predicts the craft through, or `undefined` for no plan. */
 export function setPlanningSteps(steps: readonly PlanStep[] | undefined): void {
@@ -2740,6 +2728,7 @@ export function resetPlanningRun(): void {
   client = undefined;
   terrain = undefined;
   pathSource = undefined;
+  setPagePathSource(undefined);
   warn = undefined;
   setPlanningResources(undefined);
   set(START);

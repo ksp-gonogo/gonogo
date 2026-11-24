@@ -5,6 +5,8 @@
 
 /** Calls that turn elements into a state at their own epoch, so nothing moves through time. */
 export const PROPAGATION_ALLOWED: Readonly<Record<string, string>> = {
+  "mod/sitrep-sdk/src/spine/state-at-epoch.ts#solve":
+    "A craft's elements turned into a state at their own epoch, as the seed the provider is asked from",
   "packages/prediction/src/ephemeris.ts#stateOn":
     "A craft's elements turned into a state at their own epoch, as the seed the provider is asked from",
 };
@@ -15,10 +17,10 @@ export const PROPAGATION_ALLOWED: Readonly<Record<string, string>> = {
  * nothing is added without the operator.
  */
 export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
+  "packages/core/src/calc/trajectory.ts#groundTrackSamples":
+    "The ground track prediction walks the craft's patches on their own conics",
   "packages/components/src/GroundTrack/modelledSpread.ts#predictGroundTrack":
     "Ground Track draws the spread of the modelled track from its own conic",
-  "packages/components/src/GroundTrack/useGroundTrackPrediction.ts#predictGroundTrack":
-    "Ground Track predicts the craft's track ahead from its own conic",
   "packages/components/src/GroundTrack/useModelledPosition.ts#predictGroundTrack":
     "Ground Track places the craft between telemetry samples from its own conic",
   "packages/components/src/Rendezvous/geometry/encounter.ts#trueAnomalyAt":
@@ -43,20 +45,12 @@ export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
     "The orbit curve places its samples by solving Kepler's equation itself",
   "mod/sitrep-sdk/src/spine/orbit-trajectory.ts#instantsEvenInEccentricAnomaly":
     "The orbit curve holds its own iterative solver for Kepler's equation",
-  "mod/sitrep-sdk/src/spine/use-phase-angle.ts#solve":
-    "The phase-angle readout places the vessel at the reckoned time from its elements",
   "packages/app/src/maneuverTriggers/ManeuverTriggerHostService.ts#solveOrbit":
     "Maneuver triggers solve the target's orbit figures at the reckoned time from its own elements",
   "packages/components/src/ManeuverPlanner/LocalManeuverTriggerService.ts#solveOrbit":
     "Maneuver triggers solve the craft's orbit figures at the reckoned time from its own elements",
   "packages/components/src/ManeuverPlanner/usePlannerTelemetry.ts#solveOrbit":
     "Maneuver Planner solves the craft's orbit figures at the reckoned time from its own elements",
-  "packages/components/src/TrackingStation/projection.ts#systemInstantAt":
-    "Tracking Station projects the system from body positions stepped from catalogue elements",
-  "packages/components/src/TrackingStation/recordedFlownCraft.ts#deriveTrueAnomalyDeg":
-    "Tracking Station places a recorded craft on its orbit by stepping its elements",
-  "packages/components/src/TrackingStation/systemEntities.ts#deriveTrueAnomalyDeg":
-    "Tracking Station places each body and craft on its orbit by stepping its elements",
   "packages/components/src/TrackingStation/targetOrbit.ts#solveOrbit":
     "Tracking Station solves the target's orbit figures from its own elements",
   "packages/components/src/shared/craftOnOrbit.ts#solveOrbit":

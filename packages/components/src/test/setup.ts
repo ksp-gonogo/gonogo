@@ -2,12 +2,16 @@ import "@testing-library/jest-dom";
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
   installActGateStretch,
+  installBodyEphemerisStandIn,
   installDomStubs,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { muteFixtureEmits } from "./setupStreamFixture";
 
 installDomStubs();
+
+// Bodies are placed by the propagation provider, so a widget test gets the stock provider's conic answers.
+installBodyEphemerisStandIn();
 
 // Any test pushing a registered PerfBudget over its threshold fails.
 PerfBudget.installTestGate();

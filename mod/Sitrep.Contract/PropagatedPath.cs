@@ -271,6 +271,21 @@ namespace Sitrep.Contract
         /// </summary>
         public List<ThrustWindow>? Burn { get; set; }
 
+        /// <summary>
+        /// Where the returned points start, at or after <see cref="Ut"/> and before
+        /// <see cref="ToUt"/>. Null starts them at <see cref="Ut"/>. Ignored on a burn.
+        /// </summary>
+        [SitrepUnit(Units.UniversalTime)]
+        public double? FromUt { get; set; }
+
+        /// <summary>
+        /// How the returned points are spread along the path. Null, and
+        /// <see cref="PathSpacing.Unspecified"/>, leave it to the provider. Ignored on
+        /// a burn.
+        /// </summary>
+        [SitrepUnit(Units.Enumeration)]
+        public PathSpacing? Spacing { get; set; }
+
         /// <summary>Position along the frame's X axis, metres from the body.</summary>
         [SitrepUnit(Units.Metres)]
         public double X { get; set; }
@@ -297,6 +312,27 @@ namespace Sitrep.Contract
     }
 
     /// <summary>
+    /// How the points of a <see cref="StateSeed"/>'s path are spread along it.
+    /// </summary>
+    /// <category>Command arguments</category>
+    public enum PathSpacing
+    {
+        /// <summary>Nothing was chosen: the provider spreads them as it does.</summary>
+        Unspecified = 0,
+
+        /// <summary>The same time apart.</summary>
+        EvenTime = 1,
+
+        /// <summary>
+        /// Evenly along the orbit through the seed: the same eccentric anomaly apart on
+        /// a closed orbit, the same hyperbolic anomaly apart on an open one. A fast
+        /// periapsis pass gets as many points as the slow far side. A path with no
+        /// such anomaly, a circular or radial one, is spread in time.
+        /// </summary>
+        EvenAnomaly = 2,
+    }
+
+    /// <summary>
     /// The <c>system.trajectory.fromState</c> result: one path for each seed asked,
     /// in the same order. Each path is solved or carries its own refusal; one that
     /// is <see cref="PropagatedPath.StillWorking"/> will be there when asked again.
@@ -310,6 +346,12 @@ namespace Sitrep.Contract
     {
         /// <summary>The paths, one for each seed, in the order asked.</summary>
         public List<PropagatedPath> Paths { get; set; } = new();
+
+        /// <summary>Id of the propagation provider that answered, so a path that
+        /// looks wrong can be attributed to it. Null when no provider is elected.
+        /// </summary>
+        [SitrepUnit(Units.Id)]
+        public string? ProviderId { get; set; }
     }
 
     /// <summary>

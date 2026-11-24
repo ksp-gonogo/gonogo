@@ -64,6 +64,30 @@ namespace Sitrep.Host.Tests
             Assert.Equal(1, provider.Seeds[0].ParentBodyIndex);
         }
 
+        [Fact]
+        public void TheReplyNamesTheProviderThatAnswered()
+        {
+            var provider = new AnsweringProvider();
+            var reply = ChannelEngine.StatePathsFrom(provider, new StatePathsRequest
+            {
+                Seeds = new List<StateSeed> { Seed(100.0, 400.0) },
+            });
+
+            Assert.Equal(provider.ProviderId, reply.ProviderId);
+            Assert.False(string.IsNullOrEmpty(reply.ProviderId));
+        }
+
+        [Fact]
+        public void TheReplyNamesNoProviderWhenNoneIsElected()
+        {
+            var reply = ChannelEngine.StatePathsFrom(null, new StatePathsRequest
+            {
+                Seeds = new List<StateSeed> { Seed(100.0, 400.0) },
+            });
+
+            Assert.Null(reply.ProviderId);
+        }
+
         /// <summary>A provider that also answers about another body, recording the body each ask names.</summary>
         private sealed class AboutProvider : KeplerProvider, IPropagationFromStateAbout
         {
@@ -115,6 +139,82 @@ namespace Sitrep.Host.Tests
             Assert.False(reply.Paths[0].Solved);
             Assert.False(string.IsNullOrEmpty(reply.Paths[0].Refusal));
             Assert.True(reply.Paths[1].Solved, reply.Paths[1].Refusal);
+        }
+
+        [Fact]
+        public void ASpacedSeedIsAnsweredAtInstantsFromItsStartToItsEnd()
+        {
+            var seed = Seed(100.0, 1_100.0);
+            seed.FromUt = 300.0;
+            seed.Spacing = PathSpacing.EvenAnomaly;
+            seed.Vy = 2600.0;
+
+            var reply = ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
+            {
+                Seeds = new List<StateSeed> { seed },
+                MaxPoints = 9,
+                Certification = PropagationCertification.Unbounded,
+            });
+
+            var path = reply.Paths.Single();
+            Assert.True(path.Solved, path.Refusal);
+            Assert.Equal(9, path.States.Count);
+            Assert.Equal(300.0, path.States.First().Ut);
+            Assert.Equal(1_100.0, path.States.Last().Ut);
+        }
+
+        [Fact]
+        public void AProviderThatCannotAnswerAtInstantsGivesItsOwnPointsFromTheStartOn()
+        {
+            var seed = Seed(100.0, 1_100.0);
+            seed.FromUt = 600.0;
+            seed.Spacing = PathSpacing.EvenAnomaly;
+
+            var reply = ChannelEngine.StatePathsFrom(new OwnPointsProvider(), new StatePathsRequest
+            {
+                Seeds = new List<StateSeed> { seed },
+                MaxPoints = 11,
+                Certification = PropagationCertification.Unbounded,
+            });
+
+            var path = reply.Paths.Single();
+            Assert.True(path.Solved, path.Refusal);
+            Assert.NotEmpty(path.States);
+            Assert.All(path.States, state => Assert.True(state.Ut >= 600.0, $"a point at {state.Ut}"));
+        }
+
+        [Theory]
+        [InlineData(50.0)]
+        [InlineData(1_100.0)]
+        public void APathWhosePointsWouldStartOutsideItIsRefused(double fromUt)
+        {
+            var seed = Seed(100.0, 1_100.0);
+            seed.FromUt = fromUt;
+
+            var reply = ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
+            {
+                Seeds = new List<StateSeed> { seed },
+                MaxPoints = 4,
+            });
+
+            Assert.False(reply.Paths.Single().Solved);
+            Assert.False(string.IsNullOrEmpty(reply.Paths.Single().Refusal));
+        }
+
+        /// <summary>A provider that answers from a given state with its own points, and not at instants.</summary>
+        private sealed class OwnPointsProvider : IPropagationProvider, IPropagationFromState
+        {
+            private readonly KeplerProvider _conics = new KeplerProvider();
+
+            public string ProviderId => "own-points";
+            public StateVector Solve(PropagationTarget target, PropagationFrame frame, double ut) => _conics.Solve(target, frame, ut);
+            public void SolveMany(PropagationTarget target, PropagationFrame frame, IReadOnlyList<double> uts, StateVector[] into) => _conics.SolveMany(target, frame, uts, into);
+            public double? CharacteristicCycleSeconds(PropagationTarget target) => _conics.CharacteristicCycleSeconds(target);
+            public bool CanPropagate(PropagationTarget target, PropagationFrame frame, double fromUt, double toUt) => _conics.CanPropagate(target, frame, fromUt, toUt);
+            public RadiusExtremes? RadiusExtremesOf(PropagationTarget target) => _conics.RadiusExtremesOf(target);
+            public ClosestApproach? SolveClosestApproach(PropagationTarget subject, PropagationTarget other, PropagationFrame frame, double fromUt, double toUt) => _conics.SolveClosestApproach(subject, other, frame, fromUt, toUt);
+            public PropagatedPath PropagateFromState(PropagationSeed seed, double toUt, int maxPoints, PropagationCertification certification) =>
+                _conics.PropagateFromState(seed, toUt, maxPoints, certification);
         }
 
         /// <summary>A provider that flies burns, recording the windows each one was asked with.</summary>

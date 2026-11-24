@@ -19,6 +19,7 @@ import type { Meta } from "@ksp-gonogo/sitrep-sdk";
 import {
   createFakeWallClock,
   type FakeWallClock,
+  installBodyEphemerisStandIn,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import type { JSX, ReactNode } from "react";
@@ -77,10 +78,21 @@ export interface StreamFixture {
   scrubTo: (ut: number) => void;
 }
 
+/** The stand-in an earlier fixture installed, taken away before the next fixture decides on its own. */
+let releaseStandIn: (() => void) | undefined;
+
 export function setupStreamFixture(
   opts: StreamFixtureOptions = {},
 ): StreamFixture {
   setPathSource(opts.paths === null ? undefined : (opts.paths ?? keplerSource));
+  /*
+   * The stand-in places the bodies on the same conics, and during the read that
+   * asks, so a fixture whose frames are minted by hand still draws them. A test
+   * that gives its own provider, or none, keeps it.
+   */
+  releaseStandIn?.();
+  releaseStandIn =
+    opts.paths === undefined ? installBodyEphemerisStandIn() : undefined;
   // The real budgets, so the PerfBudget gate sees processor churn.
   setProcessorEvaluationRecorder(() => PROCESSOR_EVAL_BUDGET.record());
   setProcessorNotificationRecorder(() => PROCESSOR_NOTIFY_BUDGET.record());
@@ -170,4 +182,19 @@ export function muteFixtureEmits(): void {
  */
 export function fixtureEmitsMuted(): boolean {
   return emitsMuted;
+}
+
+/** A provider that refuses every path and body place in `words`. */
+export function refusingPaths(words: string): PathSource {
+  return {
+    paths: (asks) =>
+      Promise.resolve(
+        asks.map(() => ({
+          kind: "refused" as const,
+          refusal: words,
+          stillWorking: false,
+        })),
+      ),
+    bodies: () => Promise.resolve({ kind: "refused" as const, refusal: words }),
+  };
 }

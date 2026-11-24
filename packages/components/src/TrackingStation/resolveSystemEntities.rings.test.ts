@@ -44,7 +44,8 @@ describe("an orbit ring across the frames of a ticking clock", () => {
     const frame = (ut: number, plotScale = 0.0001) =>
       resolveSystemEntities(
         [CRAFT],
-        context({ ut, placement, soiOf, plotScale }),
+        // The provider's anomaly moves on with the clock, a degree a second here.
+        context({ ut, placement, soiOf, plotScale, trueAnomalyOf: () => ut }),
         undefined,
         ringOf,
       );

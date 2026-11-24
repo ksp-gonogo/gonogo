@@ -1,22 +1,37 @@
-import { predictGroundTrack } from "@ksp-gonogo/core";
-import type {
-  OrbitTrajectory,
-  PredictionRef,
-  TrackSample,
-} from "@ksp-gonogo/sitrep-client";
+import type { OrbitTrajectory, TrackSample } from "@ksp-gonogo/sitrep-client";
+import { CELESTIAL_FACTS, useProcessor } from "@ksp-gonogo/sitrep-client";
 import {
   type ManeuverNode,
   type OrbitPatch,
+  type ReckoningDecline,
   type Value,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { kspCalendar, splitAtPoleCrossings } from "@ksp-gonogo/ui-kit";
-import { useMemo } from "react";
-import type { bodyNamed } from "../shared/streamBody";
 import {
-  MANEUVER_SOLVE_INTERVAL_MS,
-  useThrottledBucket,
-} from "./predictionThrottle";
+  bodyAtIndex,
+  type CelestialBody,
+  type CoastAsk,
+  getPathSource,
+  listedBodyOf,
+  mag,
+  type PathSource,
+  type PathState,
+  subscribePathSource,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import { kspCalendar, splitAtPoleCrossings } from "@ksp-gonogo/ui-kit";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  answeredStates,
+  GROUND_TRACK_PATH_ASKS,
+  groundPointsOf,
+  patchKey,
+  statesOfArc,
+  TRACK_NO_SOURCE,
+  TRACK_UNTURNED,
+  trackAsk,
+  turnsAt,
+} from "./groundTrackPaths";
+import { useThrottledBucket } from "./predictionThrottle";
 
 interface GroundTrackInputs {
   enabled: boolean;
@@ -24,24 +39,12 @@ interface GroundTrackInputs {
   orbitPatches: readonly OrbitPatch[] | undefined;
   maneuverNodes: readonly ManeuverNode[] | undefined;
   targetBodyId: string | undefined;
-  body: ReturnType<typeof bodyNamed>;
-  lat: { magnitude: number } | undefined;
-  lon: { magnitude: number } | undefined;
   universalTime: number | undefined;
 }
 
-/** The observed ground position the predicted track is calibrated against. */
-function predictionRef(
-  ut: number,
-  lat: { magnitude: number },
-  lon: { magnitude: number },
-): PredictionRef {
-  return { ut, lat: lat.magnitude, lon: lon.magnitude };
-}
-
 /**
- * How far ahead to predict: `lead`, then 1.5 periods to show the closed loop, capped at one calendar day (about one rotation, which a planet pack changes).
- * An open patch has no period and no loop to close, so it is walked to the cap, and the walk itself ends where the patch does.
+ * How far ahead to predict: `lead`, then 1.5 periods to show the closed loop, capped at one calendar day (about one rotation, which a plane
+ * An open patch has no period and no loop to close, so it is walked to the cap, and the path itself ends where the patch does.
  */
 function loopHorizon(
   period: Value<"s"> | null | undefined,
@@ -52,12 +55,159 @@ function loopHorizon(
   return lead.plus(period.scaled(1.5)).min(day).magnitude;
 }
 
+/** An answer is asked this much further than drawn, so the view time moving on asks again only now and then. */
+const ASK_AHEAD = 1.25;
+
+const LEAST_MS_BETWEEN_ASKS = 1000;
+
+/** A turning cache past this many instants is rebuilt from the ones on screen. */
+const MOST_TURNS_HELD = 4000;
+
+/** One track to draw: the current orbit's, or one planned burn's. */
+interface Segment {
+  key: string;
+  /** The path to ask for, or null when the drawn orbit curve already carries it. */
+  ask: CoastAsk | null;
+  /** The drawn orbit curve's states, when they are the track. */
+  arc?: readonly PathState[];
+  /** The game time the drawn track ends at. */
+  toUt: number;
+}
+
+interface Plan {
+  body: CelestialBody;
+  radius: number;
+  main: Segment | null;
+  nodes: (Segment | null)[];
+}
+
+type Held = readonly PathState[] | ReckoningDecline;
+
+function isDecline(held: Held | undefined): held is ReckoningDecline {
+  return held !== undefined && !Array.isArray(held);
+}
+
+/** The tracks the view time asks for, or null when there is no body to draw them over. */
+function planOf(
+  trajectory: OrbitTrajectory | null,
+  orbitPatches: readonly OrbitPatch[] | undefined,
+  maneuverNodes: readonly ManeuverNode[] | undefined,
+  targetBodyId: string | undefined,
+  facts: Parameters<typeof bodyAtIndex>[0],
+  viewUt: number,
+): Plan | null {
+  if (!orbitPatches || !targetBodyId) return null;
+  const first = orbitPatches.find((p) => p.referenceBody === targetBodyId);
+  if (!first) return null;
+  const body = bodyAtIndex(facts, first.referenceBodyIndex);
+  if (!body || body.radius === null) return null;
+  const analytic = trajectory?.shape === "conic";
+
+  const main = mainSegment(trajectory, first, body, viewUt);
+
+  const nodes = (maneuverNodes ?? []).map((node) => {
+    const patch = node.patches?.find((p) => p.referenceBody === targetBodyId);
+    if (!patch) return null;
+    const horizon = loopHorizon(
+      patch.period,
+      node.ut.minus(value("ut", viewUt)),
+    );
+    if (horizon <= 0) return null;
+    const toUt = Math.min(viewUt + horizon, mag(patch.endUt));
+    return segmentOf(
+      `node|${node.id}|${patchKey(patch)}`,
+      patch,
+      viewUt,
+      toUt,
+      analytic,
+    );
+  });
+  return { body, radius: body.radius, main, nodes };
+}
+
+/**
+ * The track ahead: the drawn orbit curve when it is already the provider's path
+ * about this body, else the provider's analytic path when the orbit is a conic,
+ * else none.
+ */
+function mainSegment(
+  trajectory: OrbitTrajectory | null,
+  first: OrbitPatch,
+  body: CelestialBody,
+  viewUt: number,
+): Segment | null {
+  if (
+    trajectory?.shape === "arc" &&
+    trajectory.frame.centreBodyIndex === body.index
+  ) {
+    return {
+      key: "arc",
+      ask: null,
+      arc: statesOfArc(trajectory.points),
+      toUt: trajectory.toUt,
+    };
+  }
+  if (trajectory?.shape !== "conic") return null;
+  const toUt = Math.min(viewUt + loopHorizon(first.period), mag(first.endUt));
+  return segmentOf(`main|${patchKey(first)}`, first, viewUt, toUt, true);
+}
+
+function segmentOf(
+  key: string,
+  patch: OrbitPatch,
+  viewUt: number,
+  toUt: number,
+  analytic: boolean,
+): Segment | null {
+  const reach = viewUt + (toUt - viewUt) * ASK_AHEAD;
+  const ask = trackAsk(
+    patch,
+    viewUt,
+    Math.min(reach, mag(patch.endUt)),
+    analytic,
+  );
+  return ask === null ? null : { key, ask, toUt };
+}
+
+/** The held states from the last one at or before `viewUt` to the first at or past `toUt`. */
+function windowOf(
+  states: readonly PathState[],
+  viewUt: number,
+  toUt: number,
+): readonly PathState[] {
+  let first = 0;
+  while (first + 1 < states.length && states[first + 1].ut <= viewUt) first++;
+  let last = first;
+  while (last < states.length - 1 && states[last].ut < toUt) last++;
+  return states.slice(first, last + 1);
+}
+
+/**
+ * Whether a held answer still covers the segment from the view time to its end:
+ * it was asked from the view time or before and its states reach the end. Its
+ * first state may fall after `askedFromUt`, since a provider answers on its own
+ * steps.
+ */
+function covers(
+  held: Held | undefined,
+  askedFromUt: number | undefined,
+  segment: Segment,
+  viewUt: number,
+) {
+  if (held === undefined) return false;
+  if (isDecline(held)) return !held.resolvesByWaiting;
+  if (held.length < 2 || askedFromUt === undefined) return false;
+  return askedFromUt <= viewUt && held[held.length - 1].ut >= segment.toUt;
+}
+
 /**
  * The predicted ground track of the current orbit, and one per planned
- * manoeuvre, each split where it flies over a pole. The antimeridian is no
- * break: the painter carries a run on into the next repeat of the world.
+ * manoeuvre, each split where it flies over a pole, from the propagation
+ * provider: the path from its own answer (or the drawn orbit curve when that
+ * already is the provider's path), placed over the ground by its own turning
+ * of the body. `declined` is the provider's reason when it gave no track.
  *
- * Not a reckoner: a reckoner carries a Topic's own value forward past its last observation, and this lays out a path of future ground points from the published patch chain, calibrated against one observed position. The output is a polyline on no channel, and a planned manoeuvre's track describes a burn that has not been flown.
+ * Not a reckoner: a reckoner carries a Topic's own value forward past its last observation, and this lays out a path of future ground point
  */
 export function useGroundTrackPrediction({
   enabled,
@@ -65,108 +215,219 @@ export function useGroundTrackPrediction({
   orbitPatches,
   maneuverNodes,
   targetBodyId,
-  body,
-  lat,
-  lon,
   universalTime,
 }: Readonly<GroundTrackInputs>): {
   predictionSegments: TrackSample[][];
   maneuverSegments: TrackSample[][][];
+  declined: ReckoningDecline | null;
 } {
-  // One-second buckets, solved at most four times a second at any warp: body-rotation drift over a second is about 0.1 degree of longitude.
+  // One-second buckets, at most four times a second at any warp: the track is cut to the view time, never asked again for it.
   const utBucket = useThrottledBucket(universalTime, 1, undefined);
-  // Each planned burn is solved on its own, so the set costs one solve per node; it follows the clock on a longer interval.
-  const maneuverBucket = useThrottledBucket(
-    universalTime,
-    1,
-    undefined,
-    MANEUVER_SOLVE_INTERVAL_MS,
+  const viewUt = universalTime === undefined ? undefined : utBucket;
+  const source = useSyncExternalStore(subscribePathSource, getPathSource);
+  const factsReading = useProcessor(CELESTIAL_FACTS);
+  const facts =
+    factsReading?.state === "observed" || factsReading?.state === "held"
+      ? factsReading.value
+      : undefined;
+
+  const paths = useRef(new Map<string, Held>());
+  const askedFrom = useRef(new Map<string, number>());
+  const turns = useRef({
+    bodyIndex: -1,
+    at: new Map<number, readonly [number, number, number, number] | null>(),
+    declined: null as ReckoningDecline | null,
+  });
+  const asking = useRef({ busy: false, resting: false });
+  const [, setRevision] = useState(0);
+  const [retry, setRetry] = useState(0);
+
+  const plan =
+    enabled && viewUt !== undefined && Number.isFinite(viewUt)
+      ? planOf(
+          trajectory,
+          orbitPatches,
+          maneuverNodes,
+          targetBodyId,
+          facts,
+          viewUt,
+        )
+      : null;
+
+  if (plan && turns.current.bodyIndex !== plan.body.index) {
+    turns.current = {
+      bodyIndex: plan.body.index,
+      at: new Map(),
+      declined: null,
+    };
+  }
+
+  const segments = plan
+    ? [plan.main, ...plan.nodes].filter((s): s is Segment => s !== null)
+    : [];
+  const stale = segments.filter(
+    (s) =>
+      s.ask !== null &&
+      !covers(
+        paths.current.get(s.key),
+        askedFrom.current.get(s.key),
+        s,
+        viewUt ?? 0,
+      ),
   );
-  // The shape and nothing else of the trajectory: the object is built afresh on every render, and as a dependency it solved the track again on every frame.
-  const conic = trajectory?.shape === "conic";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: lat/lon/universalTime read inside, but invalidation gated on utBucket; see comment above
-  const predictionSegments = useMemo<TrackSample[][]>(() => {
-    if (!enabled) return [];
-    // Conic only: an integrated path carries no lat/lon on the wire, and a two-body guess would lay a route the craft will not fly.
-    if (!conic) return [];
-    if (
-      !orbitPatches ||
-      orbitPatches.length === 0 ||
-      !targetBodyId ||
-      body?.rotationPeriod === undefined ||
-      lat === undefined ||
-      lon === undefined ||
-      universalTime === undefined
-    ) {
+
+  const windows = new Map<string, readonly PathState[]>();
+  for (const segment of segments) {
+    const held = segment.arc ?? paths.current.get(segment.key);
+    if (held === undefined || isDecline(held)) continue;
+    windows.set(segment.key, windowOf(held, viewUt ?? 0, segment.toUt));
+  }
+  const turnsDeclined = turns.current.declined;
+  const missingTurns =
+    turnsDeclined !== null && !turnsDeclined.resolvesByWaiting
+      ? 0
+      : [...windows.values()].reduce(
+          (n, w) => n + w.filter((s) => !turns.current.at.has(s.ut)).length,
+          0,
+        );
+
+  const needKey =
+    plan && source && (stale.length > 0 || missingTurns > 0)
+      ? `${stale.map((s) => s.key).join(",")}#${missingTurns}`
+      : null;
+  const latest = useRef({ plan, viewUt, stale, windows });
+  latest.current = { plan, viewUt, stale, windows };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` asks again once the pause between rounds has passed, and `latest` carries the round itself
+  useEffect(() => {
+    if (needKey === null || source === undefined) return;
+    if (asking.current.busy || asking.current.resting) return;
+    asking.current = { busy: true, resting: true };
+    setTimeout(() => {
+      asking.current = { ...asking.current, resting: false };
+      setRetry((n) => n + 1);
+    }, LEAST_MS_BETWEEN_ASKS);
+    GROUND_TRACK_PATH_ASKS.record();
+    void askRound(
+      source,
+      latest.current,
+      paths.current,
+      askedFrom.current,
+      turns.current,
+    )
+      .catch(() => {
+        for (const s of latest.current.stale)
+          paths.current.set(s.key, TRACK_NO_SOURCE);
+      })
+      .finally(() => {
+        asking.current = { ...asking.current, busy: false };
+        setRevision((n) => n + 1);
+      });
+  }, [needKey, source, retry]);
+
+  if (!enabled || !plan) {
+    return { predictionSegments: [], maneuverSegments: [], declined: null };
+  }
+  if (!source) {
+    return {
+      predictionSegments: [],
+      maneuverSegments: [],
+      declined: TRACK_NO_SOURCE,
+    };
+  }
+
+  let declined: ReckoningDecline | null = null;
+  const drawn = (segment: Segment | null): TrackSample[][] => {
+    if (segment === null) return [];
+    const held = paths.current.get(segment.key);
+    if (segment.ask !== null && isDecline(held)) {
+      declined ??= held;
       return [];
     }
-    const firstForBody = orbitPatches.find(
-      (p) => p.referenceBody === targetBodyId,
+    const window = windows.get(segment.key);
+    if (!window || window.length < 2) return [];
+    const at = turns.current.at;
+    if (window.some((s) => !at.has(s.ut))) {
+      if (turnsDeclined) declined ??= turnsDeclined;
+      return [];
+    }
+    const samples = groundPointsOf(
+      window,
+      window.map((s) => ({ ...s, orientation: at.get(s.ut) ?? null })),
+      plan.radius,
     );
-    if (!firstForBody) return [];
-    const horizon = loopHorizon(firstForBody.period);
-    // Analytic accepted: a patched-conic preview of the path ahead, gated on the provider saying its path is a conic.
-    const samples = predictGroundTrack(
-      orbitPatches,
-      targetBodyId,
-      body.radius,
-      body.rotationPeriod,
-      predictionRef(universalTime, lat, lon),
-      horizon,
-      10,
-    );
+    if (samples === null) {
+      declined ??= TRACK_UNTURNED;
+      return [];
+    }
     return splitAtPoleCrossings(samples);
-  }, [enabled, orbitPatches, conic, targetBodyId, body, utBucket]);
+  };
 
-  // Each node's patches are the post-burn trajectory, calibrated from the current orbit's patches.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: lat/lon/universalTime read inside, but invalidation gated on utBucket
-  const maneuverSegments = useMemo<TrackSample[][][]>(() => {
-    if (!enabled) return [];
-    if (
-      !orbitPatches ||
-      !maneuverNodes ||
-      maneuverNodes.length === 0 ||
-      !targetBodyId ||
-      body?.rotationPeriod === undefined ||
-      lat === undefined ||
-      lon === undefined ||
-      universalTime === undefined
-    ) {
-      return [];
-    }
-    // Capture past the outer guard so TS doesn't re-widen inside the map callback below.
-    const bodyRadius = body.radius;
-    const rotPeriod = body.rotationPeriod;
-    return maneuverNodes.map((node) => {
-      const patches = node.patches ?? [];
-      const firstPatch = patches.find((p) => p.referenceBody === targetBodyId);
-      if (!firstPatch) return [];
-      // Horizon extends from ref.ut up through the maneuver, then over its first post-burn loop.
-      const horizon = loopHorizon(
-        firstPatch.period,
-        node.ut.minus(value("ut", universalTime)),
-      );
-      if (horizon <= 0) return [];
-      const samples = predictGroundTrack(
-        patches,
-        targetBodyId,
-        bodyRadius,
-        rotPeriod,
-        predictionRef(universalTime, lat, lon),
-        horizon,
-        10,
-        orbitPatches,
-      );
-      return splitAtPoleCrossings(samples);
+  const predictionSegments = drawn(plan.main);
+  const maneuverSegments = plan.nodes.map(drawn);
+  return { predictionSegments, maneuverSegments, declined };
+}
+
+/** One round: the stale paths, then the body's turning at every drawn instant not yet held. */
+async function askRound(
+  source: PathSource,
+  latest: {
+    plan: Plan | null;
+    viewUt: number | undefined;
+    stale: Segment[];
+    windows: Map<string, readonly PathState[]>;
+  },
+  paths: Map<string, Held>,
+  askedFrom: Map<string, number>,
+  turns: {
+    bodyIndex: number;
+    at: Map<number, readonly [number, number, number, number] | null>;
+    declined: ReckoningDecline | null;
+  },
+): Promise<void> {
+  const { plan, viewUt, stale } = latest;
+  if (!plan || viewUt === undefined) return;
+  const windows = new Map(latest.windows);
+  const asks = stale.flatMap((s) => (s.ask === null ? [] : [s.ask]));
+  if (asks.length > 0) {
+    const answers = await source.paths(asks);
+    stale.forEach((segment, i) => {
+      const held = answeredStates(answers?.[i]);
+      paths.set(segment.key, held);
+      if (segment.ask !== null)
+        askedFrom.set(segment.key, segment.ask.fromUt ?? segment.ask.ut);
+      if (!isDecline(held))
+        windows.set(segment.key, windowOf(held, viewUt, segment.toUt));
     });
-  }, [
-    enabled,
-    orbitPatches,
-    maneuverNodes,
-    targetBodyId,
-    body,
-    maneuverBucket,
-  ]);
+  }
 
-  return { predictionSegments, maneuverSegments };
+  const uts = [
+    ...new Set(
+      [...windows.values()].flatMap((w) =>
+        w.filter((s) => !turns.at.has(s.ut)).map((s) => s.ut),
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  if (uts.length === 0 || turns.bodyIndex !== plan.body.index) return;
+  const answer = await turnsAt(
+    source,
+    plan.body,
+    listedBodyOf(plan.body, null),
+    uts,
+  );
+  if (!Array.isArray(answer)) {
+    turns.declined = answer as ReckoningDecline;
+    return;
+  }
+  turns.declined = null;
+  if (turns.at.size + uts.length > MOST_TURNS_HELD) {
+    const onScreen = new Set(
+      [...windows.values()].flatMap((w) => w.map((s) => s.ut)),
+    );
+    for (const ut of turns.at.keys())
+      if (!onScreen.has(ut)) turns.at.delete(ut);
+  }
+  uts.forEach((ut, i) => {
+    turns.at.set(ut, answer[i]?.orientation ?? null);
+  });
 }

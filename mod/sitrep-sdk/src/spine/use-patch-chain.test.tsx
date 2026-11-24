@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { type OrbitPatch, TransitionType } from "../__generated__/contract";
-import { render } from "../testing";
+import { act, pathSourceStandIn, render } from "../testing";
 import { type WireOf, wrapTypePayload } from "../wrap-units";
 import { deriveCelestialFacts } from "./celestial-facts";
 import type { PatchChain } from "./patch-chain";
+import { setPathSource } from "./path-source";
 import { type UsePatchChainInput, usePatchChain } from "./use-patch-chain";
 
 const MUN_SMA = 12_000_000;
@@ -72,16 +73,28 @@ const CHAIN = [
   }),
 ];
 
-function answers(...inputs: UsePatchChainInput[]): (PatchChain | null)[] {
+/** What the hook answers for each input in turn, once the provider has answered for it. */
+async function answers(
+  ...inputs: UsePatchChainInput[]
+): Promise<(PatchChain | null)[]> {
   const seen: (PatchChain | null)[] = [];
   function Probe({ input }: { input: UsePatchChainInput }) {
     seen.push(usePatchChain(input));
     return null;
   }
+  const settled: (PatchChain | null)[] = [];
   const view = render(<Probe input={inputs[0]} />);
-  for (const input of inputs.slice(1)) view.rerender(<Probe input={input} />);
-  return seen;
+  await act(async () => {});
+  settled.push(seen[seen.length - 1]);
+  for (const input of inputs.slice(1)) {
+    view.rerender(<Probe input={input} />);
+    await act(async () => {});
+    settled.push(seen[seen.length - 1]);
+  }
+  return settled;
 }
+
+beforeEach(() => setPathSource(pathSourceStandIn));
 
 const ASKED: UsePatchChainInput = {
   patches: CHAIN,
@@ -91,8 +104,8 @@ const ASKED: UsePatchChainInput = {
 };
 
 describe("usePatchChain", () => {
-  it("draws a patch about a child at the place the catalogue puts that child when the patch begins", () => {
-    const [chain] = answers(ASKED);
+  it("draws a patch about a child at the place the catalogue puts that child when the patch begins", async () => {
+    const [chain] = await answers(ASKED);
     expect(chain?.arcs.map((a) => a.referenceBody)).toEqual(["Kerbin", "Mun"]);
     // The Mun moves along its 12 Mm orbit, so where it is at UT 100 is not where it is at UT 0.
     const munAt100 = {
@@ -113,27 +126,29 @@ describe("usePatchChain", () => {
     });
   });
 
-  it("returns the same chain while nothing it was asked about changes", () => {
-    const [first, second] = answers(ASKED, { ...ASKED });
+  it("returns the same chain while nothing it was asked about changes", async () => {
+    const [first, second] = await answers(ASKED, { ...ASKED });
     expect(first).not.toBeNull();
     expect(second).toBe(first);
   });
 
-  it("samples again at a new instant, and the current patch starts there", () => {
-    const [first, second] = answers(ASKED, { ...ASKED, ut: 40 });
+  it("draws the current patch from the provider's last point at or before a new instant", async () => {
+    const [first, second] = await answers(ASKED, { ...ASKED, ut: 40 });
     expect(second).not.toBe(first);
     expect(first?.arcs[0].isCurrent).toBe(true);
     const start = second?.arcs[0].points[0];
-    // A 100 s circular orbit of 1 Mm, 40 s in: 144 degrees round from +x.
-    expect(start?.x).toBeCloseTo(1_000_000 * Math.cos(0.8 * Math.PI), 3);
-    expect(start?.y).toBeCloseTo(1_000_000 * Math.sin(0.8 * Math.PI), 3);
+    if (start === undefined) throw new Error("no arc");
+    // A 100 s circular orbit of 1 Mm: the point is where the craft is at its own instant, one step or less before 40 s.
+    const at = (Math.atan2(start.y, start.x) / (2 * Math.PI) + 1) % 1;
+    expect(at * 100).toBeLessThanOrEqual(40 + 1e-6);
+    expect(at * 100).toBeGreaterThan(40 - 100 / 64);
   });
 
-  it("takes an instant before the chain's first patch as that patch's start", () => {
+  it("takes an instant before the chain's first patch as that patch's start", async () => {
     const later = CHAIN.map((p, i) =>
       i === 0 ? patch({ startUt: 20, endUt: 100 }) : p,
     );
-    const [chain] = answers({ ...ASKED, patches: later, ut: 5 });
+    const [chain] = await answers({ ...ASKED, patches: later, ut: 5 });
     expect(chain?.arcs[0].isCurrent).toBe(true);
     expect(chain?.arcs[0].points[0].x).toBeCloseTo(
       1_000_000 * Math.cos(0.4 * Math.PI),
@@ -141,8 +156,8 @@ describe("usePatchChain", () => {
     );
   });
 
-  it("leaves out a patch about a body the catalogue cannot place", () => {
-    const [chain] = answers({
+  it("leaves out a patch about a body the catalogue cannot place", async () => {
+    const [chain] = await answers({
       ...ASKED,
       patches: [
         CHAIN[0],
@@ -158,7 +173,18 @@ describe("usePatchChain", () => {
     ["no frame body", { frameBodyName: null }],
     ["no catalogue", { facts: undefined }],
     ["no instant", { ut: null }],
-  ] as const)("is null with %s", (_name, missing) => {
-    expect(answers({ ...ASKED, ...missing })[0]).toBeNull();
+  ] as const)("is null with %s", async (_name, missing) => {
+    expect((await answers({ ...ASKED, ...missing }))[0]).toBeNull();
+  });
+
+  it("draws no arc for a patch the provider has not answered", () => {
+    setPathSource(undefined);
+    const seen: (PatchChain | null)[] = [];
+    function Probe() {
+      seen.push(usePatchChain(ASKED));
+      return null;
+    }
+    render(<Probe />);
+    expect(seen[0]?.arcs).toEqual([]);
   });
 });

@@ -7379,7 +7379,7 @@ namespace Sitrep.Host
             IPropagationProvider? provider,
             StatePathsRequest request)
         {
-            var reply = new StatePathsReply();
+            var reply = new StatePathsReply { ProviderId = provider?.ProviderId };
             foreach (var seed in request.Seeds ?? new List<StateSeed>())
             {
                 if (provider == null)
@@ -7413,16 +7413,85 @@ namespace Sitrep.Host
                     continue;
                 }
 
-                reply.Paths.Add(centre == seed.BodyIndex
-                    && !(provider is IPropagationFromStateAbout)
-                    ? FromState(provider, from, seed.ToUt, points, request.Certification)
-                    : provider is IPropagationFromStateAbout about
-                        ? about.PropagateFromState(from, centre, seed.ToUt, points, AcceptsAnalytic(request.Certification) ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly)
-                        : PropagatedPath.Refused(
-                            "The elected propagation provider cannot read a path about another body."));
+                var spaced = seed.FromUt != null
+                    || (seed.Spacing ?? PathSpacing.Unspecified) != PathSpacing.Unspecified;
+                reply.Paths.Add(spaced
+                    ? SpacedPath(provider, from, seed, centre, points, request.Certification)
+                    : ProvidersPath(provider, from, centre, seed.ToUt, points, request.Certification));
             }
 
             return reply;
+        }
+
+        /// <summary>
+        /// The path from <paramref name="from"/> to <paramref name="toUt"/> with the
+        /// points the provider chooses, about <paramref name="centre"/>.
+        /// </summary>
+        private static PropagatedPath ProvidersPath(
+            IPropagationProvider provider,
+            PropagationSeed from,
+            int centre,
+            double toUt,
+            int points,
+            PropagationCertification certification) =>
+            centre == from.ParentBodyIndex && !(provider is IPropagationFromStateAbout)
+                ? FromState(provider, from, toUt, points, certification)
+                : provider is IPropagationFromStateAbout about
+                    ? about.PropagateFromState(from, centre, toUt, points, AcceptsAnalytic(certification) ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly)
+                    : PropagatedPath.Refused(
+                        "The elected propagation provider cannot read a path about another body.");
+
+        /// <summary>
+        /// The path for a seed that says where its points start or how they are spread:
+        /// the provider's states at the instants <see cref="PathInstants"/> chooses, from
+        /// a provider that answers at instants. From one that does not, its own points,
+        /// with those before the start left out.
+        /// </summary>
+        internal static PropagatedPath SpacedPath(
+            IPropagationProvider provider,
+            PropagationSeed from,
+            StateSeed seed,
+            int centre,
+            int points,
+            PropagationCertification certification)
+        {
+            var fromUt = seed.FromUt ?? seed.Ut;
+            if (!(fromUt >= seed.Ut) || !(fromUt < seed.ToUt))
+            {
+                return PropagatedPath.Refused(
+                    "The points have to start inside the path: at or after its state, and before its end.");
+            }
+            var count = points > 1 ? points : PropagatedPath.DefaultPoints;
+            if (provider is IPropagationStatesAt at)
+            {
+                var uts = seed.Spacing == PathSpacing.EvenAnomaly
+                    ? PathInstants.EvenInAnomaly(from.State, seed.Mu, seed.Ut, fromUt, seed.ToUt, count)
+                    : PathInstants.EvenInTime(fromUt, seed.ToUt, count);
+                return at.StatesAt(
+                    from,
+                    centre,
+                    uts,
+                    AcceptsAnalytic(certification) ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly);
+            }
+
+            var own = ProvidersPath(provider, from, centre, seed.ToUt, count, certification);
+            if (!own.Solved)
+            {
+                return own;
+            }
+            var kept = own.States.Where(state => state.Ut >= fromUt).ToList();
+            if (kept.Count == 0)
+            {
+                return PropagatedPath.Refused("The provider's path ends before the points were to start.");
+            }
+            return new PropagatedPath
+            {
+                Solved = true,
+                Kind = own.Kind,
+                CentreBodyIndex = own.CentreBodyIndex,
+                States = kept,
+                ReachedUt = own.ReachedUt,
+            };
         }
 
         /// <summary>
@@ -7564,6 +7633,7 @@ namespace Sitrep.Host
             new Dictionary<string, object?>
             {
                 ["paths"] = reply.Paths.Select(ToWire).ToList<object?>(),
+                ["providerId"] = reply.ProviderId,
             };
 
         private static Dictionary<string, object?> ToWire(PropagatedPath path) =>

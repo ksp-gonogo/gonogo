@@ -1,110 +1,30 @@
+import type {
+  BodyAnswer,
+  BodyAsk,
+  BodyPlace,
+  CoastAnswer,
+  CoastAsk,
+  ListedBody,
+  PathSource,
+} from "@ksp-gonogo/sitrep-sdk";
 import type { SolarSystem, State } from "./conic";
 import type { Vec3 } from "./math";
 import type { PilotState } from "./providers";
 import { stateOnCoast } from "./suppliedCoast";
-import type { BurnWindow, SuppliedCoast, SystemBody } from "./types";
+import type { BurnWindow, SuppliedCoast } from "./types";
 
-/**
- * A path to ask of the propagation provider: a craft's place and velocity
- * relative to the body it orbits, on the game's non-rotating axes with +Z along
- * the body's pole, at game time `ut`, and the game time `toUt` to run to.
- */
-export interface CoastAsk {
-  /** The body, by its index in the game's list of bodies. */
-  bodyIndex: number;
-  /** The body's gravitational parameter, in m³/s². */
-  mu: number;
-  ut: number;
-  toUt: number;
-  /** In metres. */
-  pos: Vec3;
-  /** In m/s. */
-  vel: Vec3;
-  /** The most points to return. */
-  maxPoints: number;
-  /** The body the returned points are relative to, by its index. Absent is the state's own body. */
-  centreBodyIndex?: number;
-  /** True when the asker wants the provider's analytic answer. */
-  analytic?: boolean;
-  /**
-   * The engines' force over the path, one window after another, on the same
-   * axes as `pos`: each from game time `ut`, force in kN, the craft's mass in
-   * tonnes at its start and the mass it loses in kg/s. Absent is a coast.
-   */
-  burn?: readonly { ut: number; force: Vec3; mass: number; massFlow: number }[];
-}
-
-/**
- * The answer to a {@link CoastAsk}: the path, with whether it was integrated
- * or is analytic, or why there is none and whether asking again shortly will
- * find one.
- */
-export type CoastAnswer =
-  | {
-      kind: "integrated" | "analytic";
-      /** The body the points are relative to, by its index. */
-      centreBodyIndex: number;
-      states: readonly { ut: number; pos: Vec3; vel: Vec3 }[];
-    }
-  | { kind: "refused"; refusal: string; stillWorking: boolean };
-
-/** The propagation provider in use on the install, which a flight asks at each coast and burn. */
-export interface PathSource {
-  /**
-   * The path from each state, in the order asked, with `undefined` for one it
-   * has no answer for. Answers `undefined`, or rejects, when it cannot be asked
-   * at all.
-   */
-  paths(
-    asks: readonly CoastAsk[],
-  ): Promise<readonly (CoastAnswer | undefined)[] | undefined>;
-  /**
-   * Where a body is about another at each game time asked, by the provider's
-   * analytic answer or its accurate one as the ask names, or the provider's
-   * words for why not. `listed` is the body as the game lists it, for a source
-   * that holds no list of its own; a caller with no such listing leaves it out.
-   */
-  bodies(ask: BodyAsk, listed?: ListedBody): Promise<BodyAnswer>;
-}
+export type {
+  BodyAnswer,
+  BodyAsk,
+  BodyPlace,
+  CoastAnswer,
+  CoastAsk,
+  ListedBody,
+  PathSource,
+};
 
 /** The part of a {@link PathSource} a flight asks while it flies. */
 export type CoastSource = Pick<PathSource, "paths">;
-
-/** A body's places to ask of the provider, about `centreBodyIndex`, at each game time of `uts`. */
-export interface BodyAsk {
-  bodyIndex: number;
-  centreBodyIndex: number;
-  uts: readonly number[];
-  /** Which of the provider's answers is asked for. */
-  answer: "analytic" | "accurate";
-}
-
-/** The body as the game lists it, for a source that holds no list of its own. */
-export interface ListedBody {
-  orbit: NonNullable<SystemBody["orbit"]>;
-  /** The gravitational parameter of the body it orbits, in m³/s². */
-  parentMu: number;
-  /** How the game lists the body's turning, for a stand-in that answers its orientation as the game's own provider would. */
-  turning?: { period: number; initialRotation: number };
-}
-
-/**
- * A body's place and velocity at a game time, on the game's axes, with how the
- * provider turns it then: the unit quaternion `[x, y, z, w]` carrying a
- * direction fixed to the body into those axes, absent or null where the
- * provider does not model the body's turning.
- */
-export interface BodyPlace {
-  ut: number;
-  pos: Vec3;
-  vel: Vec3;
-  orientation?: readonly [number, number, number, number] | null;
-}
-
-/** The answer to a {@link BodyAsk}: one state for each time asked, on the game's axes, or a refusal. */
-export type BodyAnswer =
-  | { kind: "states"; states: readonly BodyPlace[] }
-  | { kind: "refused"; refusal: string; stillWorking?: boolean };
 
 /** What a flight is told when there is no provider to ask. */
 export const NO_PROVIDER =

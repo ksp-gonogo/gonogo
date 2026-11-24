@@ -297,7 +297,7 @@ export function paintPrediction(
 
   ctx.setLineDash([]);
 
-  // SOI marker: predictGroundTrack stops at a referenceBody change, so the last sample is the ground point at the transition.
+  // SOI marker: the track ends where its patch does, so the last sample is the ground point at the transition.
   const last = encounterKind === null ? null : lastSample(predictionSegments);
   if (last !== null && Number.isFinite(last.lat) && Number.isFinite(last.lon)) {
     const { x, y: ey } = adjustedMap(WORLD_W, WORLD_H, last.lat, last.lon);

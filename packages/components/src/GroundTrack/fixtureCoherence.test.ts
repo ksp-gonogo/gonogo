@@ -214,6 +214,8 @@ describe("GroundTrack fixtures describe scenes that can exist", () => {
       "kerbin-lko-contract-waypoints-empty-map",
       "kerbin-lko-contract-waypoints-tracking-station-level-1",
       "kerbin-lko-equator",
+      "kerbin-lko-equator-refused",
+      "kerbin-lko-equator-unturned",
       "kerbin-mun-encounter",
       "kerbin-over-desert",
       "kerbin-plane-change-node",

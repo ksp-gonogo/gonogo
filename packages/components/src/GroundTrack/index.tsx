@@ -245,15 +245,16 @@ function GroundTrackComponent({
     }));
   }, [viewMode, latNumber, lonNumber, speed, adjustedMap, baseZoom, setCamera]);
 
-  const { predictionSegments, maneuverSegments } = useGroundTrackPrediction({
+  const {
+    predictionSegments,
+    maneuverSegments,
+    declined: trackDeclined,
+  } = useGroundTrackPrediction({
     enabled: predictionEnabled && telemetry.predictable,
     trajectory: telemetry.trajectory,
     orbitPatches: telemetry.orbitPatches,
     maneuverNodes: telemetry.maneuverNodes,
     targetBodyId,
-    body,
-    lat,
-    lon,
     universalTime: telemetry.universalTime,
   });
 
@@ -403,7 +404,7 @@ function GroundTrackComponent({
       </ToolbarRow>
     ) : undefined;
 
-  const trajectoryWithheld = telemetry.trajectoryWithheld;
+  const trackRefused = telemetry.trajectoryWithheld?.declined ?? trackDeclined;
 
   return (
     <WidgetScopeProvider widget="ground-track" scope={scope}>
@@ -506,12 +507,12 @@ function GroundTrackComponent({
             </MapBody>
           </Section>,
           /* Under the map, not over it: only the forward track is refused. */
-          trajectoryWithheld && predictionEnabled && telemetry.hasPatchChain ? (
+          trackRefused && predictionEnabled && telemetry.hasPatchChain ? (
             <Section key="withheld">
-              <Tooltip text={trajectoryWithheld.declined.note} focusable>
-                <ReadoutCaption role="status">
-                  {declinedState(trajectoryWithheld.declined) ?? "NO DATA"}: no
-                  predicted ground track
+              <Tooltip text={trackRefused.note} focusable placement="above">
+                <ReadoutCaption role="status" data-track-refused>
+                  {declinedState(trackRefused) ?? "NO DATA"}: no predicted
+                  ground track
                 </ReadoutCaption>
               </Tooltip>
             </Section>

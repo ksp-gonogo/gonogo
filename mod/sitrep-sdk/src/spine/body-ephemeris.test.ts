@@ -1,0 +1,417 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  PropagationHorizonKind,
+  TrajectoryKind,
+} from "../__generated__/contract";
+import { standInFor } from "../testing/body-ephemeris-stand-in";
+import { stockBodies } from "./__fixtures__/stock-catalogue";
+import {
+  deriveTrueAnomalyDeg,
+  trueAnomalyOfStateDeg,
+} from "./body-derivations";
+import {
+  type BodyEphemeris,
+  type BodyEphemerisDemand,
+  createBodyEphemeris,
+  ephemerisGrid,
+} from "./body-ephemeris";
+import { bodyOrbitCurveFrom } from "./body-orbit-curve";
+import { systemPosesAt, systemPosesFrom } from "./body-pose";
+import { elementsOf, parentOf } from "./catalogue-elements";
+import { type CelestialFacts, deriveCelestialFacts } from "./celestial-facts";
+import { solve } from "./kepler";
+import { systemInstantAt, systemInstantOf } from "./reference-frame";
+
+const facts = deriveCelestialFacts(stockBodies());
+const UT = 315_000;
+
+function named(name: string) {
+  const body = facts.bodies.find((b) => b.name === name);
+  if (!body) throw new Error(`no ${name}`);
+  const parent = parentOf(facts, body);
+  if (!parent) throw new Error(`${name} has no parent`);
+  return { body, parent };
+}
+
+/** A source that answers only when the test says, the way the game does. */
+function heldSource(ephemeris: BodyEphemeris) {
+  const asked: BodyEphemerisDemand[] = [];
+  ephemeris.setSource({ ask: (demands) => asked.push(...demands) });
+  const answerAll = () => {
+    for (const demand of asked.splice(0)) {
+      const elements = elementsOf(demand.body, demand.parent);
+      if (!elements) throw new Error("no elements");
+      const uts = ephemerisGrid(demand.body, demand.parent, demand.ut);
+      ephemeris.answer(
+        demand,
+        uts,
+        uts.map((ut) => solve(elements, ut)),
+      );
+    }
+  };
+  return { asked, answerAll };
+}
+
+const flush = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+
+describe("BodyEphemeris", () => {
+  it("has no state for a body nobody has answered for, and places nothing", () => {
+    const ephemeris = createBodyEphemeris();
+    const { body, parent } = named("Kerbin");
+    expect(ephemeris.read(body, parent, UT)).toBeNull();
+    const poses = systemPosesFrom(facts, ephemeris, UT, null);
+    expect(poses.poseByIndex[body.index].currency).toBe("withdrawn");
+    expect(poses.poseByIndex[body.index].position).toBeNull();
+  });
+
+  it("asks once per body on a microtask, and reads the answer once it lands", async () => {
+    const ephemeris = createBodyEphemeris();
+    const { asked, answerAll } = heldSource(ephemeris);
+    const { body, parent } = named("Mun");
+    expect(ephemeris.read(body, parent, UT)).toBeNull();
+    expect(ephemeris.read(body, parent, UT + 1)).toBeNull();
+    expect(asked).toHaveLength(0);
+    await flush();
+    expect(asked).toHaveLength(1);
+    answerAll();
+    const read = ephemeris.read(body, parent, UT + 1);
+    const elements = elementsOf(body, parent);
+    if (!read || !elements) throw new Error("unanswered");
+    const exact = solve(elements, UT + 1).position;
+    expect(read.position[0]).toBeCloseTo(exact[0], 0);
+    expect(read.position[1]).toBeCloseTo(exact[1], 0);
+  });
+
+  it("does not ask again while an ask is out, nor while what it holds is well inside the answer", async () => {
+    const ephemeris = createBodyEphemeris();
+    const { asked, answerAll } = heldSource(ephemeris);
+    const { body, parent } = named("Duna");
+    ephemeris.read(body, parent, UT);
+    await flush();
+    answerAll();
+    for (let i = 0; i < 100; i++) ephemeris.read(body, parent, UT + i);
+    await flush();
+    expect(asked).toHaveLength(0);
+  });
+
+  it("asks for the next stretch before a moving read runs off the end of what it holds", async () => {
+    const ephemeris = createBodyEphemeris();
+    const { answerAll } = heldSource(ephemeris);
+    const { body, parent } = named("Ike");
+    ephemeris.read(body, parent, UT);
+    await flush();
+    answerAll();
+    const period = body.period as number;
+    let ut = UT;
+    for (let lap = 0; lap < 1024; lap++) {
+      ut += period / 512;
+      expect(ephemeris.read(body, parent, ut)).not.toBeNull();
+      await flush();
+      answerAll();
+    }
+  });
+
+  it("never reads across a gap between two separate answers", async () => {
+    const ephemeris = createBodyEphemeris();
+    const { answerAll } = heldSource(ephemeris);
+    const { body, parent } = named("Eve");
+    const period = body.period as number;
+    ephemeris.read(body, parent, UT);
+    await flush();
+    answerAll();
+    ephemeris.read(body, parent, UT + period);
+    await flush();
+    answerAll();
+    expect(ephemeris.read(body, parent, UT + period / 2)).toBeNull();
+  });
+
+  it("does not ask again for instants the provider refused, and says nothing there", async () => {
+    const ephemeris = createBodyEphemeris();
+    const asked: BodyEphemerisDemand[] = [];
+    ephemeris.setSource({
+      answersInline: true,
+      ask: (demands) => {
+        for (const demand of demands) {
+          asked.push(demand);
+          ephemeris.refuse(
+            demand,
+            ephemerisGrid(demand.body, demand.parent, demand.ut),
+            "No provider is elected.",
+            null,
+          );
+        }
+      },
+    });
+    const { body, parent } = named("Jool");
+    for (let i = 0; i < 50; i++)
+      expect(ephemeris.read(body, parent, UT + i)).toBeNull();
+    expect(asked).toHaveLength(1);
+  });
+
+  describe("a provider still working", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["performance"] }));
+    afterEach(() => vi.useRealTimers());
+
+    it("is asked again once the retry has passed, and not before", () => {
+      const ephemeris = createBodyEphemeris();
+      let asks = 0;
+      ephemeris.setSource({
+        answersInline: true,
+        ask: (demands) => {
+          for (const demand of demands) {
+            asks++;
+            ephemeris.refuse(
+              demand,
+              ephemerisGrid(demand.body, demand.parent, demand.ut),
+              "Still integrating.",
+              1000,
+            );
+          }
+        },
+      });
+      const { body, parent } = named("Laythe");
+      ephemeris.read(body, parent, UT);
+      ephemeris.read(body, parent, UT);
+      expect(asks).toBe(1);
+      vi.advanceTimersByTime(1001);
+      ephemeris.read(body, parent, UT);
+      expect(asks).toBe(2);
+    });
+  });
+
+  it("holds a body at its horizon without asking again and again", () => {
+    const capped: CelestialFacts = {
+      ...facts,
+      bodies: facts.bodies.map((b) =>
+        b.name === "Kerbin"
+          ? {
+              ...b,
+              deterministic: false,
+              horizon: { ...b.horizon, kind: 2, untilUt: UT + 10 },
+            }
+          : b,
+      ),
+    };
+    const ephemeris = createBodyEphemeris();
+    let asks = 0;
+    ephemeris.setSource({
+      answersInline: true,
+      ask: (demands) => {
+        for (const demand of demands) {
+          asks++;
+          const elements = elementsOf(demand.body, demand.parent);
+          if (!elements) throw new Error("no elements");
+          const uts = ephemerisGrid(demand.body, demand.parent, demand.ut);
+          ephemeris.answer(
+            demand,
+            uts,
+            uts.map((ut) => solve(elements, ut)),
+          );
+        }
+      },
+    });
+    const kerbin = capped.bodies.find((b) => b.name === "Kerbin");
+    for (let i = 0; i < 20; i++) {
+      const poses = systemPosesFrom(capped, ephemeris, UT + 100 + i, null);
+      const pose = poses.poseByIndex[kerbin?.index ?? -1];
+      expect(pose.currency).toBe("held");
+      expect(pose.atUt).toBe(UT + 10);
+      expect(pose.position).not.toBeNull();
+    }
+    expect(asks).toBeLessThanOrEqual(facts.bodies.length);
+  });
+
+  it("keeps two catalogues on one page apart", () => {
+    const ephemeris = createBodyEphemeris();
+    standInFor(ephemeris);
+    const mun = named("Mun");
+    const body = { ...mun.body, deterministic: true };
+    const parent = mun.parent;
+    const wider = { ...body, semiMajorAxis: (body.semiMajorAxis ?? 0) * 2 };
+    const near = ephemeris.read(body, parent, UT);
+    const far = ephemeris.read(wider, parent, UT);
+    const nearAgain = ephemeris.read(body, parent, UT);
+    if (!near || !far || !nearAgain) throw new Error("unanswered");
+    expect(Math.hypot(...far.position)).toBeGreaterThan(
+      1.5 * Math.hypot(...near.position),
+    );
+    expect(nearAgain.position).toEqual(near.position);
+  });
+});
+
+describe("poses and frames from the ephemeris", () => {
+  it("place every stock body where the catalogue's own conic does, to within a kilometre", () => {
+    const ephemeris = createBodyEphemeris();
+    standInFor(ephemeris);
+    const fromProvider = systemPosesFrom(facts, ephemeris, UT + 1234.5, null);
+    const fromCatalogue = systemPosesAt(facts, UT + 1234.5, null);
+    for (const body of facts.bodies) {
+      const a = fromProvider.poseByIndex[body.index];
+      const b = fromCatalogue.poseByIndex[body.index];
+      expect(a.currency).toBe(b.currency);
+      if (!a.position || !b.position) throw new Error(`${body.name} unplaced`);
+      expect(
+        Math.hypot(
+          a.position[0] - b.position[0],
+          a.position[1] - b.position[1],
+          a.position[2] - b.position[2],
+        ),
+      ).toBeLessThan(1_000);
+      if (b.trueAnomaly === null) expect(a.trueAnomaly).toBeNull();
+      else expect(a.trueAnomaly).toBeCloseTo(b.trueAnomaly, 3);
+    }
+  });
+
+  it("build the same frame instant as the catalogue's own", () => {
+    const ephemeris = createBodyEphemeris();
+    standInFor(ephemeris);
+    const ut = UT + 99;
+    const ofPoses = systemInstantOf(
+      facts,
+      systemPosesFrom(facts, ephemeris, ut, null),
+    );
+    const at = systemInstantAt(facts, ut);
+    expect([...ofPoses.positionByIndex.keys()].sort()).toEqual(
+      [...at.positionByIndex.keys()].sort(),
+    );
+    expect(ofPoses.muByIndex).toEqual(at.muByIndex);
+    expect(ofPoses.withdrawnByIndex.size).toBe(0);
+  });
+
+  it("leave a held body out of the instant, naming the body whose horizon ran out", () => {
+    const capped: CelestialFacts = {
+      ...facts,
+      bodies: facts.bodies.map((b) =>
+        b.name === "Kerbin"
+          ? { ...b, horizon: { ...b.horizon, kind: 2, untilUt: UT } }
+          : b,
+      ),
+    };
+    const ephemeris = createBodyEphemeris();
+    standInFor(ephemeris);
+    const instant = systemInstantOf(
+      capped,
+      systemPosesFrom(capped, ephemeris, UT + 50, null),
+    );
+    const kerbin = named("Kerbin").body.index;
+    const mun = named("Mun").body.index;
+    expect(instant.positionByIndex.has(kerbin)).toBe(false);
+    expect(instant.positionByIndex.has(mun)).toBe(false);
+    expect(instant.withdrawnByIndex.get(mun)).toEqual({
+      bodyIndex: kerbin,
+      untilUt: UT,
+    });
+  });
+});
+
+describe("trueAnomalyOfStateDeg", () => {
+  it("agrees with the anomaly solved from the elements, circular orbits included", () => {
+    const orbits = [
+      { sma: 7e5, ecc: 0, inc: 0, lan: 0, argPe: 0, m0: 0.3 },
+      { sma: 7e5, ecc: 0, inc: 28, lan: 40, argPe: 90, m0: 2 },
+      { sma: 1.2e7, ecc: 0.3, inc: 6, lan: 78, argPe: 15, m0: 1.1 },
+      { sma: 9e6, ecc: 0.9, inc: 120, lan: 300, argPe: 270, m0: 5.9 },
+    ];
+    for (const o of orbits) {
+      const elements = {
+        sma: o.sma,
+        ecc: o.ecc,
+        inc: (o.inc * Math.PI) / 180,
+        lan: (o.lan * Math.PI) / 180,
+        argPe: (o.argPe * Math.PI) / 180,
+        meanAnomalyAtEpoch: o.m0,
+        epoch: 0,
+        mu: 3.5316e12,
+      };
+      for (const ut of [0, 500, 3333]) {
+        const fromState = trueAnomalyOfStateDeg(solve(elements, ut).position, {
+          inc: o.inc,
+          lan: o.lan,
+          argPe: o.argPe,
+        });
+        const fromElements = deriveTrueAnomalyDeg({
+          semiMajorAxis: o.sma,
+          eccentricity: o.ecc,
+          meanAnomalyAtEpoch: o.m0,
+          epoch: 0,
+          parentGravParameter: 3.5316e12,
+          ut,
+        });
+        if (fromState === null || fromElements === null)
+          throw new Error("no anomaly");
+        const gap = Math.abs(((fromState - fromElements + 540) % 360) - 180);
+        expect(gap).toBeLessThan(1e-6);
+      }
+    }
+  });
+});
+
+describe("bodyOrbitCurveFrom", () => {
+  const integrating = (name: string) => {
+    const { body, parent } = named(name);
+    return {
+      parent,
+      body: {
+        ...body,
+        deterministic: false,
+        horizon: {
+          ...body.horizon,
+          kind: PropagationHorizonKind.Until,
+          trajectoryKind: TrajectoryKind.Integrated,
+          untilUt: UT + 20_000,
+        },
+      },
+    };
+  };
+
+  it("waits for the provider before it draws an integrating body's arc", async () => {
+    const ephemeris = createBodyEphemeris();
+    const { answerAll } = heldSource(ephemeris);
+    const { body, parent } = integrating("Mun");
+    const waiting = bodyOrbitCurveFrom(body, parent, UT, ephemeris);
+    expect(waiting?.shape).toBe("withheld");
+    if (waiting?.shape === "withheld") {
+      expect(waiting.declined.resolvesByWaiting).toBe(true);
+    }
+    await flush();
+    answerAll();
+    expect(bodyOrbitCurveFrom(body, parent, UT, ephemeris)?.shape).toBe("arc");
+  });
+
+  it("draws the arc where the provider places the body, to its horizon", () => {
+    const ephemeris = createBodyEphemeris();
+    standInFor(ephemeris);
+    const { body, parent } = integrating("Mun");
+    const curve = bodyOrbitCurveFrom(body, parent, UT, ephemeris);
+    if (curve?.shape !== "arc") throw new Error("no arc");
+    expect(curve.farEnd).toBe("horizon");
+    expect(curve.toUt).toBe(UT + 20_000);
+    const elements = elementsOf(body, parent);
+    if (!elements) throw new Error("no elements");
+    for (const p of curve.points) {
+      const exact = solve(elements, p.ut).position;
+      expect(
+        Math.hypot(p.x - exact[0], p.y - exact[1], p.z - exact[2]),
+      ).toBeLessThan(1_000);
+    }
+  });
+
+  it("draws a body on a fixed orbit as its conic, asking nothing", () => {
+    const ephemeris = createBodyEphemeris();
+    const { asked } = heldSource(ephemeris);
+    const mun = named("Mun");
+    const body = {
+      ...mun.body,
+      deterministic: true,
+      horizon: {
+        ...mun.body.horizon,
+        kind: PropagationHorizonKind.Unbounded,
+        trajectoryKind: TrajectoryKind.Analytic,
+      },
+    };
+    expect(bodyOrbitCurveFrom(body, mun.parent, UT, ephemeris)?.shape).toBe(
+      "conic",
+    );
+    expect(asked).toHaveLength(0);
+  });
+});

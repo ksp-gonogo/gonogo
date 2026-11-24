@@ -8,7 +8,10 @@ import {
   TimelineStore,
   ViewClock,
 } from "../spine";
+import { type PathSource, setPathSource } from "../spine/path-source";
+import { installBodyEphemerisStandIn } from "./body-ephemeris-stand-in";
 import { createFakeWallClock, type FakeWallClock } from "./fake-wall-clock";
+import { pathSourceStandIn } from "./path-source-stand-in";
 import { StubTransport } from "./stub-transport";
 
 /**
@@ -36,6 +39,11 @@ export interface StreamFixtureOptions {
   pinnedUt?: number;
   /** Fixed network/display delay in seconds (`ViewClock`'s delay authority). Defaults to 0. */
   delaySeconds?: number;
+  /**
+   * The propagation provider paths and body places are asked of: the stand-in
+   * {@link pathSourceStandIn} unless one is given, and none with `null`.
+   */
+  paths?: PathSource | null;
 }
 
 /**
@@ -87,6 +95,11 @@ export interface StreamFixture {
 export function setupStreamFixture(
   opts: StreamFixtureOptions = {},
 ): StreamFixture {
+  setPathSource(
+    opts.paths === null ? undefined : (opts.paths ?? pathSourceStandIn),
+  );
+  // The stand-in places the bodies during the read that asks, so a test sees them on the frame it renders.
+  if (opts.paths === undefined) installBodyEphemerisStandIn();
   const wall = createFakeWallClock();
   const transport = new StubTransport();
   const client = new TelemetryClient(transport);

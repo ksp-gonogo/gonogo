@@ -1,0 +1,330 @@
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { PathSpacing } from "../__generated__/contract";
+import { PerfBudget } from "../perf/PerfBudget";
+import { CELESTIAL_FACTS, type CelestialFacts } from "./celestial-facts";
+import { type HermiteState, hermiteBetween } from "./hermite";
+import {
+  horizonUtOf,
+  type OrbitElements,
+  type PropagationHorizonLike,
+  type Vec3Tuple,
+} from "./kepler";
+import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
+import { type CoastAsk, type PathSource, usePathSource } from "./path-source";
+import { orbitalPeriod } from "./propagation";
+import { arcKey } from "./provider-arc";
+import { soiExitAfter } from "./soi-exit";
+import { seedAtEpoch } from "./state-at-epoch";
+import { useProcessor } from "./use-processor";
+
+/**
+ * An orbit {@link useOrbitStates} places a craft on: its elements as the wire
+ * carries them, the body it is about, and the horizon its provider states,
+ * where it states one. A `vessel.orbit` payload is one.
+ *
+ * @category Orbits and trajectories
+ */
+export type OrbitStatesInput = WireOrbitElements & {
+  /** The body the orbit is about, by its index in `trackingStation.bodies`. Without it nothing is asked. */
+  referenceBodyIndex?: number | null;
+  /** How far ahead the provider vouches for these elements; absent states no limit. */
+  horizon?: PropagationHorizonLike;
+};
+
+/**
+ * Where craft on orbits are, from the propagation provider's paths. Returned by
+ * {@link useOrbitStates}.
+ *
+ * @category Orbits and trajectories
+ */
+export interface OrbitStates {
+  /**
+   * The craft's position (m) and velocity (m/s) relative to the body its
+   * orbit is about at `ut`, read between the provider's answered states, or
+   * null where the provider has not answered for that curve and instant.
+   */
+  stateAt(
+    orbit: OrbitStatesInput,
+    ut: number,
+  ): { position: Vec3Tuple; velocity: Vec3Tuple } | null;
+}
+
+/** How much of a closed orbit's period each ask covers ahead of the view instant. */
+const SHARE_OF_PERIOD = 0.25;
+
+/** Points in each ask. Even in anomaly at this count an eccentric orbit is read within metres between them. */
+const POINTS = 128;
+
+/** The least real time between asks that bring in a new curve, however often an orbit moves under thrust. */
+const LEAST_MS_BETWEEN_ASKS = 1000;
+
+/** The most curves held, since an orbit under thrust is a new curve every ask. */
+const MOST_ORBITS = 64;
+
+/** Craft path batches asked of the provider per second: at most one a second while orbits change, and a stretch per quarter-orbit while they hold. */
+export const ORBIT_STATES_ASKS = new PerfBudget({
+  name: "Orbit state provider path asks/sec",
+  threshold: 5,
+  windowMs: 1000,
+  unit: "asks",
+});
+
+interface Answered {
+  /** The stretch asked for, which the answer covers even where its first state falls a step after `from`. */
+  from: number;
+  to: number;
+  uts: number[];
+  states: HermiteState[];
+}
+
+interface Entry {
+  answered: Answered | null;
+  asking: boolean;
+  /** The stretch the provider would not answer, which is not asked again until `retryAfterMs`, or ever when that is null. */
+  refused: { from: number; to: number; retryAfterMs: number | null } | null;
+}
+
+/* One table for the page, so every figure reading the same curve shares one ask. */
+const entries = new Map<string, Entry>();
+const asked = new Set<string>();
+const listeners = new Set<() => void>();
+let version = 0;
+let lastAskAt = Number.NEGATIVE_INFINITY;
+let retryQueued = false;
+
+function notify(): void {
+  version++;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const versionNow = () => version;
+
+function keyOf(orbit: OrbitStatesInput): string | null {
+  if (orbit.referenceBodyIndex == null) return null;
+  return arcKey(buildElements(orbit), orbit.referenceBodyIndex);
+}
+
+function stateIn(answered: Answered, ut: number): HermiteState | null {
+  const { uts, states } = answered;
+  if (uts.length < 2 || ut < uts[0] || ut > uts[uts.length - 1]) return null;
+  let hi = 1;
+  while (hi < uts.length - 1 && uts[hi] < ut) hi++;
+  const lo = hi - 1;
+  if (uts[lo] === ut) return states[lo];
+  if (uts[hi] === ut) return states[hi];
+  return hermiteBetween(uts[lo], states[lo], uts[hi], states[hi], ut);
+}
+
+function covers(answered: Answered | null, ut: number): boolean {
+  return answered !== null && ut >= answered.from && ut <= answered.to;
+}
+
+/** Whether `ut` lies in a stretch the provider refused and said not to ask again yet. */
+function heldBack(entry: Entry, ut: number): boolean {
+  const { refused } = entry;
+  if (refused === null || ut < refused.from || ut > refused.to) return false;
+  return (
+    refused.retryAfterMs === null || performance.now() < refused.retryAfterMs
+  );
+}
+
+/**
+ * How far past `from` to ask for: a quarter of a closed orbit's period, and
+ * for an open one as far as its sphere of influence, each cut at the sphere's
+ * edge and at the provider's stated horizon where those come first. Null where
+ * nothing bounds it.
+ */
+function askUntil(
+  orbit: OrbitStatesInput,
+  elements: OrbitElements,
+  from: number,
+  soi: number | null,
+): number | null {
+  const period = orbitalPeriod(elements);
+  const exit = soi === null ? null : soiExitAfter(elements, soi, from);
+  const horizon =
+    orbit.horizon === undefined ? undefined : horizonUtOf(orbit.horizon);
+  const until = Math.min(
+    period === null
+      ? Number.POSITIVE_INFINITY
+      : from + period * SHARE_OF_PERIOD,
+    exit ?? Number.POSITIVE_INFINITY,
+    horizon ?? Number.POSITIVE_INFINITY,
+  );
+  return Number.isFinite(until) && until > from ? until : null;
+}
+
+/**
+ * Asks, in one call, for each orbit around `ut` that what is held does not
+ * cover and no ask is out for. A batch holding a curve never asked before
+ * waits out the least gap; a later stretch of a curve already asked does not.
+ */
+function ensure(
+  source: PathSource,
+  wanted: readonly { orbit: OrbitStatesInput; key: string }[],
+  ut: number,
+  facts: CelestialFacts | undefined,
+): void {
+  const due = wanted.filter(({ key }) => {
+    const entry = entries.get(key);
+    return (
+      entry === undefined ||
+      (!entry.asking && !covers(entry.answered, ut) && !heldBack(entry, ut))
+    );
+  });
+  if (due.length === 0) return;
+  const since = performance.now() - lastAskAt;
+  if (due.some(({ key }) => !asked.has(key)) && since < LEAST_MS_BETWEEN_ASKS) {
+    if (!retryQueued) {
+      retryQueued = true;
+      setTimeout(() => {
+        retryQueued = false;
+        notify();
+      }, LEAST_MS_BETWEEN_ASKS - since);
+    }
+    return;
+  }
+  const asks: CoastAsk[] = [];
+  const askedFor: { entry: Entry; from: number; until: number }[] = [];
+  for (const { orbit, key } of due) {
+    if (orbit.referenceBodyIndex == null) continue;
+    const elements = buildElements(orbit);
+    const seed = seedAtEpoch(elements);
+    if (seed === null) continue;
+    const from = Math.max(seed.ut, ut);
+    const soi =
+      facts?.bodies.find((b) => b.index === orbit.referenceBodyIndex)?.soi ??
+      null;
+    const until = askUntil(orbit, elements, from, soi);
+    if (until === null) continue;
+    let entry = entries.get(key);
+    if (entry === undefined) {
+      entry = { answered: null, asking: false, refused: null };
+      entries.set(key, entry);
+      if (entries.size > MOST_ORBITS) {
+        const oldest = entries.keys().next().value;
+        if (oldest !== undefined) entries.delete(oldest);
+      }
+    }
+    entry.asking = true;
+    asked.add(key);
+    askedFor.push({ entry, from, until });
+    asks.push({
+      bodyIndex: orbit.referenceBodyIndex,
+      mu: elements.mu,
+      ut: seed.ut,
+      toUt: until,
+      fromUt: from > seed.ut ? from : undefined,
+      pos: seed.pos,
+      vel: seed.vel,
+      maxPoints: POINTS,
+      analytic: true,
+      spacing: PathSpacing.EvenAnomaly,
+    });
+  }
+  if (asks.length === 0) return;
+  lastAskAt = performance.now();
+  ORBIT_STATES_ASKS.record(1, performance.now());
+  source.paths(asks).then(
+    (paths) => {
+      askedFor.forEach(({ entry, from, until }, i) => {
+        entry.asking = false;
+        const path = paths?.[i];
+        if (path === undefined || path.kind === "refused") {
+          entry.refused = {
+            from,
+            to: until,
+            retryAfterMs:
+              path?.kind === "refused" && path.stillWorking
+                ? performance.now() + LEAST_MS_BETWEEN_ASKS
+                : null,
+          };
+          return;
+        }
+        entry.refused = null;
+        entry.answered = {
+          from,
+          to: until,
+          uts: path.states.map((s) => s.ut),
+          states: path.states.map((s) => ({
+            position: s.pos,
+            velocity: s.vel,
+          })),
+        };
+      });
+      notify();
+    },
+    () => {
+      for (const { entry, from, until } of askedFor) {
+        entry.asking = false;
+        entry.refused = {
+          from,
+          to: until,
+          retryAfterMs: performance.now() + LEAST_MS_BETWEEN_ASKS,
+        };
+      }
+    },
+  );
+}
+
+/**
+ * Where craft on `orbits` are around `ut`, from the propagation provider's
+ * paths, asked together in one call. Useful for placing a craft, or several,
+ * at the instant on screen from the provider's answer rather than moving an
+ * orbit in the browser. Used by the phase angle and the system diagram's other
+ * craft.
+ *
+ * Each orbit is asked from its elements' own epoch, a quarter of its period
+ * ahead of `ut`, or for an open orbit as far as its body's sphere of
+ * influence, cut where the sphere's edge or the provider's stated horizon
+ * comes first; an open orbit about a body with no sphere and no horizon is not
+ * asked. Asked again when `ut` leaves an answer or an orbit becomes another
+ * curve. One table serves the page, so figures reading the same curve share
+ * one ask. A craft the provider has not answered for has no state.
+ *
+ * @category Orbits and trajectories
+ */
+export function useOrbitStates(
+  orbits: readonly (OrbitStatesInput | undefined)[],
+  ut: number | undefined,
+): OrbitStates {
+  const source = usePathSource();
+  // gonogo:reads trackingStation.bodies
+  const facts = useProcessor(CELESTIAL_FACTS);
+  const catalogue =
+    facts?.state === "observed" || facts?.state === "held"
+      ? facts.value
+      : undefined;
+  const seen = useSyncExternalStore(subscribe, versionNow, versionNow);
+  const wanted = orbits.flatMap((orbit) => {
+    const key = orbit === undefined ? null : keyOf(orbit);
+    return orbit === undefined || key === null ? [] : [{ orbit, key }];
+  });
+  const wantedKeys = wanted.map((w) => w.key).join("\n");
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `wantedKeys` stands for the orbits, and `seen` is the table moving, which can make an ask that was held back due
+  useEffect(() => {
+    if (ut === undefined || source === undefined) return;
+    ensure(source, wanted, ut, catalogue);
+  }, [wantedKeys, ut, source, catalogue, seen]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `seen` is the table moving under the same reader
+  return useMemo(
+    () => ({
+      stateAt: (orbit, at) => {
+        const key = keyOf(orbit);
+        const answered =
+          key === null ? null : (entries.get(key)?.answered ?? null);
+        return answered === null ? null : stateIn(answered, at);
+      },
+    }),
+    [seen],
+  );
+}

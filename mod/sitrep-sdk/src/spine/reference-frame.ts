@@ -60,6 +60,7 @@
  */
 
 import { PerfBudget } from "../perf/PerfBudget";
+import type { SystemPoses } from "./body-pose";
 import {
   elementsOf,
   finite,
@@ -292,6 +293,10 @@ export interface SystemInstant {
  * and listed in `withdrawnByIndex`, and so is any body orbiting it. A body whose
  * parent chain cannot be solved is left out too, never placed at the origin.
  *
+ * @deprecated Moves every body's orbit in the browser rather than asking the
+ * propagation provider. Use {@link systemInstantOf} over the poses
+ * `useSystemInstant` reads.
+ *
  * @category Frames of reference
  */
 export function systemInstantAt(
@@ -384,6 +389,57 @@ export function systemInstantAt(
   };
 
   for (const body of facts.bodies) solveChain(body);
+  return { ut, positionByIndex, velocityByIndex, muByIndex, withdrawnByIndex };
+}
+
+/**
+ * Every body's position and velocity relative to the root body at the instant of
+ * `poses`, from where the propagation provider placed them. Useful for building a
+ * frame of reference at the instant on screen from the poses `useSystemInstant`
+ * reads. Used by the system diagram's projection.
+ *
+ * Only a body placed at that very instant is included. A body held at an
+ * earlier one is left out and listed in `withdrawnByIndex`, naming the body
+ * highest up its chain that is held, and so is a body the provider has not
+ * placed; neither is ever put where it was.
+ *
+ * @category Frames of reference
+ */
+export function systemInstantOf(
+  facts: CelestialFacts,
+  poses: SystemPoses,
+): SystemInstant {
+  const { ut } = poses;
+  const positionByIndex = new Map<number, Vec3Tuple>();
+  const velocityByIndex = new Map<number, Vec3Tuple>();
+  const muByIndex = new Map<number, number>();
+  const withdrawnByIndex = new Map<number, BodyWithdrawal>();
+  for (const body of facts.bodies) {
+    if (finite(body.gravParameter))
+      muByIndex.set(body.index, body.gravParameter);
+  }
+  for (const body of facts.bodies) {
+    const pose = poses.poseByIndex[body.index];
+    if (pose === undefined || pose.position === null || pose.velocity === null)
+      continue;
+    if (pose.atUt === ut) {
+      positionByIndex.set(body.index, pose.position);
+      velocityByIndex.set(body.index, pose.velocity);
+      continue;
+    }
+    if (pose.atUt === null) continue;
+    let heldBy = body;
+    for (let depth = 0; depth < MAX_PARENT_DEPTH; depth++) {
+      const parent = parentOf(facts, heldBy);
+      if (parent === null) break;
+      if (poses.poseByIndex[parent.index]?.atUt !== pose.atUt) break;
+      heldBy = parent;
+    }
+    withdrawnByIndex.set(body.index, {
+      bodyIndex: heldBy.index,
+      untilUt: pose.atUt,
+    });
+  }
   return { ut, positionByIndex, velocityByIndex, muByIndex, withdrawnByIndex };
 }
 

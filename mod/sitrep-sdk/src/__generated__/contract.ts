@@ -8665,6 +8665,16 @@ export interface StateSeed
 	* `StateSeed.toUt` says, which for a burn is where its last window ends.
 	*/
 	burn?: ThrustWindow[] | null;
+	/**
+	* Where the returned points start, at or after `StateSeed.ut` and before
+	* `StateSeed.toUt`. Null starts them at `StateSeed.ut`. Ignored on a burn.
+	*/
+	fromUt?: Value<"ut"> | null;
+	/**
+	* How the returned points are spread along the path. Null, and
+	* `PathSpacing.Unspecified`, leave it to the provider. Ignored on a burn.
+	*/
+	spacing?: PathSpacing | null;
 	/** Position along the frame's X axis, metres from the body. */
 	x: Value<"m">;
 	/** Position along the frame's Y axis, metres from the body. */
@@ -8689,6 +8699,11 @@ export interface StatePathsReply
 {
 	/** The paths, one for each seed, in the order asked. */
 	paths: PropagatedPath[];
+	/**
+	* Id of the propagation provider that answered, so a path that looks wrong can
+	* be attributed to it. Null when no provider is elected.
+	*/
+	providerId?: string | null;
 }
 /**
 * One window of a burn in a `StateSeed`: from its start, the engines' force on
@@ -16301,6 +16316,24 @@ export enum PropagationCertification {
 	* where a time read off an unvouched arc would look certain without being so.
 	*/
 	CertifiedOnly = 2
+}
+/**
+* How the points of a `StateSeed`'s path are spread along it.
+*
+* @category Command arguments
+*/
+export enum PathSpacing {
+	/** Nothing was chosen: the provider spreads them as it does. */
+	Unspecified = 0,
+	/** The same time apart. */
+	EvenTime = 1,
+	/**
+	* Evenly along the orbit through the seed: the same eccentric anomaly apart on
+	* a closed orbit, the same hyperbolic anomaly apart on an open one. A fast
+	* periapsis pass gets as many points as the slow far side. A path with no such
+	* anomaly, a circular or radial one, is spread in time.
+	*/
+	EvenAnomaly = 2
 }
 /**
 * The kinds of reference frame a control frame can be: the five frame types an

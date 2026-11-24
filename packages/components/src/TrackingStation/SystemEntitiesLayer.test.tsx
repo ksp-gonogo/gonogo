@@ -1,3 +1,4 @@
+import { deriveTrueAnomalyDeg } from "@ksp-gonogo/sitrep-client";
 import { fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { describe, expect, it, vi } from "vitest";
@@ -14,6 +15,16 @@ const CTX: SystemEntitiesContext = {
   center: { x: 0, y: 0 },
   ut: 0,
   muOf: () => 3.5316e12,
+  // A stand-in for the provider: where the conic puts the entity at UT 0.
+  trueAnomalyOf: (position) =>
+    deriveTrueAnomalyDeg({
+      semiMajorAxis: position.sma,
+      eccentricity: position.ecc,
+      meanAnomalyAtEpoch: position.meanAnomalyAtEpoch,
+      epoch: position.epoch,
+      parentGravParameter: 3.5316e12,
+      ut: 0,
+    }),
 };
 
 const POINT: SystemEntity = {

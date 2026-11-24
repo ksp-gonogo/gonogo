@@ -92,6 +92,10 @@ function useGamePaths(): void {
             ...(ask.centreBodyIndex !== undefined
               ? { centreBodyIndex: ask.centreBodyIndex }
               : {}),
+            ...(ask.fromUt !== undefined
+              ? { fromUt: value("ut", ask.fromUt) }
+              : {}),
+            ...(ask.spacing !== undefined ? { spacing: ask.spacing } : {}),
             ...(ask.burn
               ? {
                   burn: ask.burn.map((w) => ({

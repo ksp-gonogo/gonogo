@@ -30,7 +30,7 @@ namespace Sitrep.Propagation
     /// own parent frame, which is what the overwhelming majority of callers want and
     /// what the elements alone describe. Asked for any other frame it refuses.</para>
     /// </summary>
-    public class KeplerProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationUnderThrust, IBodyOrientationProvider
+    public class KeplerProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationStatesAt, IPropagationUnderThrust, IBodyOrientationProvider
     {
         private const int MaxNewtonIterations = 50;
         private const double NewtonTolerance = 1e-12;
@@ -527,6 +527,59 @@ namespace Sitrep.Propagation
         }
 
         /// <summary>
+        /// The two-body state at each instant from <paramref name="seed"/>, relative to
+        /// <paramref name="centreBodyIndex"/> on the bodies' own conics. Under two-body
+        /// physics there is one answer, so the certification changes nothing.
+        /// </summary>
+        PropagatedPath IPropagationStatesAt.StatesAt(
+            PropagationSeed seed,
+            int centreBodyIndex,
+            IReadOnlyList<double> uts,
+            PropagationCertification certification)
+        {
+            if (uts == null || uts.Count == 0)
+            {
+                return PropagatedPath.Refused("No instants were asked for.");
+            }
+            if (!IsFlyableSeed(seed))
+            {
+                return PropagatedPath.Refused("That state has no finite place and velocity about a body with gravity.");
+            }
+            var last = uts[uts.Count - 1];
+            if (uts[0] < seed.Ut || double.IsInfinity(last))
+            {
+                return PropagatedPath.Refused("The instants have to run on from the state they start from.");
+            }
+            if (last > seed.Ut + (SecondsToCentre(seed.State, seed.Mu) * ShortOfCentre))
+            {
+                return PropagatedPath.Refused("The craft reaches the body's centre before the last instant asked.");
+            }
+            var about = centreBodyIndex != seed.ParentBodyIndex;
+            if (about && !CanPropagate(
+                    PropagationTarget.Body(seed.ParentBodyIndex),
+                    PropagationFrame.CentredOn(centreBodyIndex),
+                    seed.Ut,
+                    last))
+            {
+                return PropagatedPath.Refused(
+                    "The body table has no conic between the craft's body and the one asked about.");
+            }
+
+            var path = SolvedPath(centreBodyIndex, TrajectoryKind.Analytic, last, uts.Count);
+            foreach (var ut in uts)
+            {
+                var state = Coast(seed.State, seed.Mu, ut - seed.Ut);
+                if (about)
+                {
+                    var offset = OffsetTo(centreBodyIndex, seed.ParentBodyIndex, ut);
+                    state = new StateVector(state.Position + offset.Position, state.Velocity + offset.Velocity);
+                }
+                path.States.Add(ToBodyState(ut, state));
+            }
+            return path;
+        }
+
+        /// <summary>
         /// The body on its rails at each instant, which is where the game puts it. Refused
         /// when the body table has no bound conic between the two.
         /// </summary>
@@ -964,7 +1017,7 @@ namespace Sitrep.Propagation
         /// iteration cap and tolerance below are a guard against pathological
         /// inputs near e -&gt; 1, not the expected case.
         /// </summary>
-        private static double SolveEccentricAnomaly(double meanAnomaly, double ecc)
+        internal static double SolveEccentricAnomaly(double meanAnomaly, double ecc)
         {
             if (ecc < 1e-12)
             {
@@ -1010,7 +1063,7 @@ namespace Sitrep.Propagation
         /// The function is monotonic, so the iteration is started where the curve is
         /// steep enough to land on the root from either side.
         /// </summary>
-        private static double SolveHyperbolicAnomaly(double meanAnomaly, double ecc)
+        internal static double SolveHyperbolicAnomaly(double meanAnomaly, double ecc)
         {
             double ratio = meanAnomaly / ecc;
             double anomaly = Math.Log(ratio + Math.Sqrt((ratio * ratio) + 1.0));

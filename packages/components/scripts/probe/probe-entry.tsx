@@ -33,7 +33,6 @@ import {
   WidgetStreamStatusBridge,
 } from "@ksp-gonogo/core";
 import { BufferedDataSource, MemoryStore } from "@ksp-gonogo/data";
-import type { PathSource } from "@ksp-gonogo/prediction";
 import { type Meta, splitRawFieldSubtopic } from "@ksp-gonogo/sitrep-sdk";
 import { MockDataSource, makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { WidgetAtTileSize } from "@ksp-gonogo/ui";
@@ -64,6 +63,7 @@ import {
   getInstallProfile,
 } from "../../src/test/installProfile";
 import {
+  refusingPaths,
   type StreamFixture,
   setupStreamFixture,
 } from "../../src/test/setupStreamFixture";
@@ -199,21 +199,6 @@ export interface StreamFixtureBlock {
    * fixture that names none renders under the wire it declares, unchanged.
    */
   profiles?: string[];
-}
-
-/** A provider that refuses every path and body place in `words`. */
-function refusingPaths(words: string): PathSource {
-  return {
-    paths: (asks) =>
-      Promise.resolve(
-        asks.map(() => ({
-          kind: "refused" as const,
-          refusal: words,
-          stillWorking: false,
-        })),
-      ),
-    bodies: () => Promise.resolve({ kind: "refused" as const, refusal: words }),
-  };
 }
 
 /**

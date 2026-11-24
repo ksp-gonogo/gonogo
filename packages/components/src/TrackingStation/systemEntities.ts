@@ -1,8 +1,6 @@
-import {
-  type BodyPoseCurrency,
-  deriveTrueAnomalyDeg,
-} from "@ksp-gonogo/sitrep-client";
+import type { BodyPoseCurrency } from "@ksp-gonogo/sitrep-client";
 import type {
+  OrbitStatesInput,
   SystemEntity,
   SystemEntityEmphasis,
   SystemEntityFixedPosition,
@@ -50,8 +48,10 @@ export interface SystemEntitiesContext {
   center: { x: number; y: number };
   /** The frame the diagram draws in, so an entity lands where the bodies do; absent is parent-centred inertial, the frame positions arrive in. */
   placement?: Placement;
-  /** The instant on screen, in seconds: where an orbit position's mean anomaly is carried to. Absent places no orbit marker. */
+  /** The instant on screen, in seconds. */
   ut?: number;
+  /** Where on its orbit an orbit position is at the instant on screen, in degrees, as the propagation provider places it; null where it has not. Absent places no orbit marker. */
+  trueAnomalyOf?: (position: SystemEntityOrbitPosition) => number | null;
   /** A body's gravitational parameter by name, for carrying an orbit position forward. */
   muOf?: (bodyName: string) => number | null;
   /** The radius of a body's sphere of influence by name, metres, which is as far as an open orbit about it is drawn; null where the body states none. */
@@ -69,27 +69,36 @@ function sameParent(a: string, b: string): boolean {
 }
 
 /**
- * Where on its orbit an entity is at the instant on screen, in degrees, or null
- * when it states no epoch, the parent's gravitational parameter is unknown, or
- * there is no instant. A place nobody stated is not guessed.
- *
- * Not a reckoner: the entity states a mean anomaly at an epoch and the widget
- * carries it to the instant on screen; no Topic holds the result, and
- * `registerReckoner` takes a `TopicId`.
+ * An orbit position as the propagation provider is asked about it, or null
+ * when it states no place along its orbit, or its body or that body's pull is
+ * unknown. A place nobody stated is not guessed.
  */
-function trueAnomalyOf(
+export function entityOrbit(
   position: SystemEntityOrbitPosition,
-  ctx: SystemEntitiesContext,
-): number | null {
-  if (ctx.ut === undefined) return null;
-  return deriveTrueAnomalyDeg({
-    semiMajorAxis: position.sma,
-    eccentricity: position.ecc,
+  indexOf: (bodyName: string) => number | undefined,
+  muOf: (bodyName: string) => number | null,
+): OrbitStatesInput | null {
+  const referenceBodyIndex = indexOf(position.parentName);
+  const mu = muOf(position.parentName);
+  if (
+    referenceBodyIndex === undefined ||
+    mu == null ||
+    position.epoch === undefined ||
+    position.meanAnomalyAtEpoch === undefined
+  ) {
+    return null;
+  }
+  return {
+    referenceBodyIndex,
+    sma: position.sma,
+    ecc: position.ecc,
+    inc: position.inclination,
+    lan: position.lan,
+    argPe: position.argPe,
     meanAnomalyAtEpoch: position.meanAnomalyAtEpoch,
     epoch: position.epoch,
-    parentGravParameter: ctx.muOf?.(position.parentName),
-    ut: ctx.ut,
-  });
+    mu,
+  };
 }
 
 /** Whether an entity's place is known to be old: it says so itself, or it is placed by a body whose place is held. */
@@ -122,7 +131,7 @@ export function projectEntityPosition(
   if (!sameParent(position.parentName, ctx.parentName)) return null;
   if (position.kind === "orbit") {
     if (!orbitHasShape(position)) return null;
-    const trueAnomaly = trueAnomalyOf(position, ctx);
+    const trueAnomaly = ctx.trueAnomalyOf?.(position) ?? null;
     if (trueAnomaly === null) return null;
     const at = placement.place(
       orbitPointAt(

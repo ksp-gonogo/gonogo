@@ -57,10 +57,8 @@ const PREDICTING_FILES = [
   "packages/components/src/GroundTrack/useModelledPosition.ts",
   "packages/components/src/FlightPlan/format.ts",
   "packages/components/src/ManeuverPlanner/planning.ts",
-  "packages/components/src/TrackingStation/recordedFlownCraft.ts",
   "packages/components/src/TrackingStation/transferWindow.ts",
   "packages/components/src/TrackingStation/useBodyRotation.ts",
-  "packages/components/src/TrackingStation/systemEntities.ts",
   "packages/components/src/TransferWindow/transferData.ts",
 ];
 

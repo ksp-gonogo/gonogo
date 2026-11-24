@@ -1,0 +1,1607 @@
+{
+  "bodies": [
+    {
+      "name": "Sun",
+      "index": 0,
+      "parentIndex": null,
+      "radius": 261600000,
+      "orbit": null,
+      "horizon": {
+        "kind": 0,
+        "trajectoryKind": 2,
+        "untilUt": null,
+        "departure": null
+      },
+      "gravParameter": 1.1723327948324905e18,
+      "mass": 1.7565459131932647e28,
+      "surfaceGravity": 1.7468465610013681,
+      "hillSphere": null,
+      "sphereOfInfluence": null,
+      "rotationPeriod": 432000,
+      "initialRotation": 0,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_910002",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": {
+        "depth": 600000,
+        "hasOxygen": false,
+        "seaLevelPressure": 16,
+        "pressureAltitudes": [
+          0, 1091, 2182, 4364, 5455, 6546, 7637, 8182, 8728, 9273, 9546, 9819,
+          10091, 10364, 10500, 10637, 10910, 12001, 13092, 17456, 34913, 69826,
+          139653, 209480, 279307, 314220, 349133, 357861, 366589, 384046,
+          401503, 418960, 436416, 453873, 471330, 488787, 497515, 506243,
+          514971, 523700, 532428, 536792, 541157, 545521, 549885, 554249,
+          556431, 558614
+        ],
+        "pressures": [
+          16, 15.3453, 13.7028, 9.3843, 7.59055, 5.82376, 4.04912, 3.19255,
+          2.37197, 1.60354, 1.24176, 0.897628, 0.58216, 0.388171, 0.337388,
+          0.309826, 0.296488, 0.274329, 0.264235, 0.258604, 0.245099, 0.222675,
+          0.19117, 0.167942, 0.141573, 0.123644, 0.100648, 0.0925669, 0.0816106,
+          0.0570464, 0.0389494, 0.0280603, 0.0194119, 0.0127463, 0.00780725,
+          0.00433768, 0.00307374, 0.0020808, 0.00132675, 0.000779435,
+          0.000406854, 0.000276033, 0.00017681, 0.000105228, 5.72391e-5,
+          2.88375e-5, 2.07238e-5, 1.60001e-5
+        ]
+      },
+      "thermal": null
+    },
+    {
+      "name": "Kerbin",
+      "index": 1,
+      "parentIndex": 0,
+      "radius": 600000,
+      "orbit": {
+        "sma": 13595891412.80195,
+        "ecc": 0.0010832229844488252,
+        "inc": 2.1533713109462497e-5,
+        "lan": 61.2632479345483,
+        "argPe": 314.5099296555871,
+        "meanAnomalyAtEpoch": 4.437726415539307,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 14638.676060333057,
+        "departure": null
+      },
+      "gravParameter": 3531599999999.9995,
+      "mass": 5.2915158343921546e22,
+      "surfaceGravity": 1.0003416049313476,
+      "hillSphere": 196414707.77848035,
+      "sphereOfInfluence": 84159286.47963049,
+      "rotationPeriod": 21549.425183089825,
+      "initialRotation": 90,
+      "tidallyLocked": false,
+      "hasOcean": true,
+      "description": "#autoLOC_900101",
+      "isHome": true,
+      "visited": true,
+      "atmosphere": {
+        "depth": 70000,
+        "hasOxygen": true,
+        "seaLevelPressure": 101.324996948242,
+        "pressureAltitudes": [
+          0, 2133, 4266, 6399, 8532, 17064, 25596, 29862, 34129, 38395, 42661,
+          46927, 51193, 55459, 59725, 61858, 62924, 63991, 65057, 65590, 66124,
+          66657, 67191, 67457, 67724, 67991, 68258
+        ],
+        "pressures": [
+          101.325, 73.1459, 51.6935, 35.6579, 23.9199, 4.49117, 0.886796,
+          0.411128, 0.201564, 0.100861, 0.052641, 0.0262282, 0.0125914,
+          0.00577005, 0.0025164, 0.00163884, 0.00130727, 0.000995516,
+          0.000709309, 0.000578786, 0.000458092, 0.000348925, 0.000252127,
+          0.000208994, 0.000169306, 0.000133389, 0.000101399
+        ]
+      },
+      "thermal": {
+        "emissivity": 0.65,
+        "albedo": 0.35,
+        "solarDayLength": 21600.022087055215,
+        "coreTemperatureOffset": 0,
+        "seaLevelTemperature": 288.1499938964844,
+        "latitudeTemperatureBias": [
+          {
+            "angleDegrees": 0,
+            "temperature": 17,
+            "inSlope": 0,
+            "outSlope": -0.33164939284324646
+          },
+          {
+            "angleDegrees": 10,
+            "temperature": 12,
+            "inSlope": -0.6499999761581421,
+            "outSlope": -0.6499999761581421
+          },
+          {
+            "angleDegrees": 18,
+            "temperature": 6.363709926605225,
+            "inSlope": -0.45023131370544434,
+            "outSlope": -0.45023131370544434
+          },
+          {
+            "angleDegrees": 30,
+            "temperature": 0,
+            "inSlope": -1.2999999523162842,
+            "outSlope": -1.2999999523162842
+          },
+          {
+            "angleDegrees": 35,
+            "temperature": -10,
+            "inSlope": -1.649999976158142,
+            "outSlope": -1.649999976158142
+          },
+          {
+            "angleDegrees": 45,
+            "temperature": -23,
+            "inSlope": -1.0499999523162842,
+            "outSlope": -1.0499999523162842
+          },
+          {
+            "angleDegrees": 55,
+            "temperature": -31,
+            "inSlope": -0.6000000238418579,
+            "outSlope": -0.6000000238418579
+          },
+          {
+            "angleDegrees": 70,
+            "temperature": -37,
+            "inSlope": -0.6689382791519165,
+            "outSlope": -0.6689382791519165
+          },
+          {
+            "angleDegrees": 90,
+            "temperature": -50,
+            "inSlope": -0.02418367937207222,
+            "outSlope": 0
+          }
+        ],
+        "latitudeTemperatureSunMult": [
+          {
+            "angleDegrees": 0,
+            "temperature": 9,
+            "inSlope": 0,
+            "outSlope": 0.15549840033054352
+          },
+          {
+            "angleDegrees": 40,
+            "temperature": 14.199999809265137,
+            "inSlope": 0.08154097199440002,
+            "outSlope": 0.08154097199440002
+          },
+          {
+            "angleDegrees": 55,
+            "temperature": 14.899999618530273,
+            "inSlope": -0.006055089179426432,
+            "outSlope": -0.006055089179426432
+          },
+          {
+            "angleDegrees": 68,
+            "temperature": 12.165180206298828,
+            "inSlope": -0.27109119296073914,
+            "outSlope": -0.27109119296073914
+          },
+          {
+            "angleDegrees": 76,
+            "temperature": 8.582908630371094,
+            "inSlope": -0.6021729111671448,
+            "outSlope": -0.6021729111671448
+          },
+          { "angleDegrees": 90, "temperature": 5, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunBias": [
+          { "angleDegrees": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunMult": [
+          { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "eccentricityTemperatureBias": [
+          { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ]
+      }
+    },
+    {
+      "name": "Mun",
+      "index": 2,
+      "parentIndex": 1,
+      "radius": 200000,
+      "orbit": {
+        "sma": 12300219.0907407,
+        "ecc": 0.018446046178803903,
+        "inc": 2.9618725458989465e-7,
+        "lan": 187.63508109351332,
+        "argPe": 0.23525307514446173,
+        "meanAnomalyAtEpoch": 6.283089947952959,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 3898.3056864622577,
+        "departure": null
+      },
+      "gravParameter": 65138397520.78069,
+      "mass": 9.759906611964599e20,
+      "surfaceGravity": 0.1660567000983534,
+      "hillSphere": 3170563.3375711604,
+      "sphereOfInfluence": 2429559.1165647474,
+      "rotationPeriod": 138984.37657447578,
+      "initialRotation": 320,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900090",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.9,
+        "albedo": 0.1,
+        "solarDayLength": 141116.32801353408,
+        "coreTemperatureOffset": 5,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Minmus",
+      "index": 3,
+      "parentIndex": 1,
+      "radius": 60000,
+      "orbit": {
+        "sma": 49717549.00684732,
+        "ecc": 0.05523352452646791,
+        "inc": 5.991742283693308,
+        "lan": 166.09126247982545,
+        "argPe": 58.31285446185029,
+        "meanAnomalyAtEpoch": 0.5172452741748904,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 581.6629236308153,
+        "departure": null
+      },
+      "gravParameter": 1765800026.3124719,
+      "mass": 2.645757956620945e19,
+      "surfaceGravity": 0.05001708099187999,
+      "hillSphere": 3730392.4906543302,
+      "sphereOfInfluence": 2247428.3879023045,
+      "rotationPeriod": 40400,
+      "initialRotation": 230,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900088",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.7,
+        "albedo": 0.5,
+        "solarDayLength": 40578.200206673675,
+        "coreTemperatureOffset": 1,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Moho",
+      "index": 4,
+      "parentIndex": 0,
+      "radius": 250000,
+      "orbit": {
+        "sma": 5263139060.255998,
+        "ecc": 0.19999988808196684,
+        "inc": 7.000000000313991,
+        "lan": 160.00000000068792,
+        "argPe": 14.999999850602123,
+        "meanAnomalyAtEpoch": 3.140505711934737,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 41021.3025158131,
+        "departure": null
+      },
+      "gravParameter": 168609378654.5095,
+      "mass": 2.526331399301619e21,
+      "surfaceGravity": 0.2750939473186207,
+      "hillSphere": 22060314.815546606,
+      "sphereOfInfluence": 9646663.023328105,
+      "rotationPeriod": 1210000,
+      "initialRotation": 190,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900105",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.9,
+        "albedo": 0.1,
+        "solarDayLength": 2665722.75625175,
+        "coreTemperatureOffset": 0,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Eve",
+      "index": 5,
+      "parentIndex": 0,
+      "radius": 700000,
+      "orbit": {
+        "sma": 9832777099.862633,
+        "ecc": 0.009992916445367477,
+        "inc": 2.1000009419545584,
+        "lan": 104.99999956964677,
+        "argPe": 359.9995915830283,
+        "meanAnomalyAtEpoch": 3.140205492538591,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 26012.634354763875,
+        "departure": null
+      },
+      "gravParameter": 8171730229210.872,
+      "mass": 1.2243980038014036e23,
+      "surfaceGravity": 1.7005807760832998,
+      "hillSphere": 185949494.96597227,
+      "sphereOfInfluence": 85109364.73824407,
+      "rotationPeriod": 80500,
+      "initialRotation": 0,
+      "tidallyLocked": false,
+      "hasOcean": true,
+      "description": "#autoLOC_900103",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": {
+        "depth": 90000,
+        "hasOxygen": false,
+        "seaLevelPressure": 506.625,
+        "pressureAltitudes": [
+          0, 5159, 7738, 10318, 12897, 15477, 18057, 20637, 23216, 25796, 28375,
+          29665, 30955, 32244, 33534, 36114, 37404, 38694, 39339, 39984, 41274,
+          42563, 43853, 45143, 45788, 46433, 47077, 47722, 49012, 49334, 49657,
+          49979, 50302, 51592, 56751, 59331, 61911, 67070, 69650, 72230, 77389,
+          79969, 81259, 82549
+        ],
+        "pressures": [
+          506.625, 311.189, 236.364, 175.242, 126.729, 89.5966, 61.0883,
+          39.6788, 24.8179, 15.8273, 10.4207, 8.61936, 7.29512, 6.35485,
+          5.70338, 4.89436, 4.54927, 4.11877, 3.84219, 3.50908, 2.80045,
+          2.15142, 1.57214, 1.07425, 0.859319, 0.668907, 0.504645, 0.367412,
+          0.180427, 0.152956, 0.133456, 0.122221, 0.115781, 0.0930384,
+          0.0387186, 0.0256532, 0.0166376, 0.00694422, 0.0046019, 0.00297486,
+          0.00124607, 0.000824775, 0.000656766, 0.000506668
+        ]
+      },
+      "thermal": {
+        "emissivity": 0.550000011920929,
+        "albedo": 0.44999998807907104,
+        "solarDayLength": 81661.84003959426,
+        "coreTemperatureOffset": 0,
+        "seaLevelTemperature": 420,
+        "latitudeTemperatureBias": [
+          {
+            "angleDegrees": 0,
+            "temperature": 0,
+            "inSlope": 0,
+            "outSlope": -0.11524839699268341
+          },
+          {
+            "angleDegrees": 30,
+            "temperature": -15,
+            "inSlope": -1.1275990009307861,
+            "outSlope": -1.1275990009307861
+          },
+          {
+            "angleDegrees": 55,
+            "temperature": -30,
+            "inSlope": -0.6000000238418579,
+            "outSlope": -0.6000000238418579
+          },
+          {
+            "angleDegrees": 90,
+            "temperature": -60,
+            "inSlope": -0.02418367937207222,
+            "outSlope": 0
+          }
+        ],
+        "latitudeTemperatureSunMult": [
+          { "angleDegrees": 0, "temperature": 9, "inSlope": 0, "outSlope": 0 },
+          {
+            "angleDegrees": 40,
+            "temperature": 11,
+            "inSlope": 0.06693069636821747,
+            "outSlope": 0.06693069636821747
+          },
+          {
+            "angleDegrees": 65,
+            "temperature": 12,
+            "inSlope": 0,
+            "outSlope": 0
+          },
+          { "angleDegrees": 90, "temperature": 8, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunBias": [
+          { "angleDegrees": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunMult": [
+          { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "eccentricityTemperatureBias": [
+          { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ]
+      }
+    },
+    {
+      "name": "Duna",
+      "index": 6,
+      "parentIndex": 0,
+      "radius": 320000,
+      "orbit": {
+        "sma": 20803916955.778416,
+        "ecc": 0.04710469477258792,
+        "inc": 0.05981255963914597,
+        "lan": 225.49803122968316,
+        "argPe": 1.7046034134852064,
+        "meanAnomalyAtEpoch": 3.107448803431094,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 35545.60275792508,
+        "departure": null
+      },
+      "gravParameter": 301363211975.0977,
+      "mass": 4.5154270247749157e21,
+      "surfaceGravity": 0.30010249340440553,
+      "hillSphere": 125063736.74833646,
+      "sphereOfInfluence": 47921949.369738035,
+      "rotationPeriod": 65517.859375,
+      "initialRotation": 90,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900100",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": {
+        "depth": 50000,
+        "hasOxygen": false,
+        "seaLevelPressure": 6.755000114440918,
+        "pressureAltitudes": [
+          0, 3084, 6169, 9254, 12339, 13881, 15424, 18509, 20051, 21594, 24679,
+          27764, 29306, 30849, 33934, 34705, 35476, 37019, 38561, 40104, 41646,
+          42417, 43189, 43960, 44731, 45502, 46274, 46659, 47045, 47430, 47816,
+          48201, 48394, 48587, 48780, 48973, 49069, 49166, 49262, 49359
+        ],
+        "pressures": [
+          6.755, 4.79492, 3.22382, 2.03037, 1.20184, 0.900126, 0.65506,
+          0.326686, 0.238855, 0.180578, 0.0980653, 0.0511939, 0.037493,
+          0.028334, 0.017856, 0.015809, 0.0137119, 0.0100436, 0.0070934,
+          0.00478023, 0.00303013, 0.00234155, 0.00176377, 0.00128866,
+          0.000905791, 0.000605536, 0.000378024, 0.000288907, 0.000214216,
+          0.000153136, 0.000104151, 6.63102e-5, 5.11063e-5, 3.8214e-5,
+          2.74833e-5, 1.87652e-5, 1.51284e-5, 1.19051e-5, 9.13907e-6, 6.75675e-6
+        ]
+      },
+      "thermal": {
+        "emissivity": 0.8299999833106995,
+        "albedo": 0.17000000178813934,
+        "solarDayLength": 65765.30767656064,
+        "coreTemperatureOffset": 0,
+        "seaLevelTemperature": 233,
+        "latitudeTemperatureBias": [
+          {
+            "angleDegrees": 0,
+            "temperature": 20,
+            "inSlope": 0,
+            "outSlope": -0.09571640193462372
+          },
+          {
+            "angleDegrees": 50,
+            "temperature": 0,
+            "inSlope": -0.9502779841423035,
+            "outSlope": -0.9502779841423035
+          },
+          {
+            "angleDegrees": 70,
+            "temperature": -30,
+            "inSlope": -1.9557039737701416,
+            "outSlope": -1.9557039737701416
+          },
+          {
+            "angleDegrees": 90,
+            "temperature": -50,
+            "inSlope": -0.02418367937207222,
+            "outSlope": 0
+          }
+        ],
+        "latitudeTemperatureSunMult": [
+          {
+            "angleDegrees": 0,
+            "temperature": 18,
+            "inSlope": 0,
+            "outSlope": 0.06497125327587128
+          },
+          {
+            "angleDegrees": 40,
+            "temperature": 25,
+            "inSlope": 0,
+            "outSlope": 0
+          },
+          {
+            "angleDegrees": 65,
+            "temperature": 20,
+            "inSlope": -0.5202533006668091,
+            "outSlope": -0.5202533006668091
+          },
+          { "angleDegrees": 90, "temperature": 5, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunBias": [
+          { "angleDegrees": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunMult": [
+          { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "eccentricityTemperatureBias": [
+          { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ]
+      }
+    },
+    {
+      "name": "Ike",
+      "index": 7,
+      "parentIndex": 6,
+      "radius": 130000,
+      "orbit": {
+        "sma": 3476378.0979487235,
+        "ecc": 0.06332978649161813,
+        "inc": 0.20000001752886556,
+        "lan": 89.99997910652792,
+        "argPe": 72.26856541306483,
+        "meanAnomalyAtEpoch": 0.45491454245888824,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 10037.995405144897,
+        "departure": null
+      },
+      "gravParameter": 18568368573.14401,
+      "mass": 2.7821615223587383e20,
+      "surfaceGravity": 0.11203826321056089,
+      "hillSphere": 1225978.5834331543,
+      "sphereOfInfluence": 1049598.939311619,
+      "rotationPeriod": 65517.86213480807,
+      "initialRotation": 0,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900086",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.86,
+        "albedo": 0.14,
+        "solarDayLength": 65765.3104572546,
+        "coreTemperatureOffset": 2,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Jool",
+      "index": 8,
+      "parentIndex": 0,
+      "radius": 6000000,
+      "orbit": {
+        "sma": 69499558160.16393,
+        "ecc": 0.06093108431512884,
+        "inc": 1.2972284938771044,
+        "lan": 141.966090562899,
+        "argPe": 353.4502647763094,
+        "meanAnomalyAtEpoch": 0.19946399585863245,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 29868.740571955426,
+        "departure": null
+      },
+      "gravParameter": 282528004209995.25,
+      "mass": 4.2332127305935086e24,
+      "surfaceGravity": 0.8002732958700793,
+      "hillSphere": 4065824625.343581,
+      "sphereOfInfluence": 2455985185.423469,
+      "rotationPeriod": 36000,
+      "initialRotation": 0,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900096",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": {
+        "depth": 200000,
+        "hasOxygen": false,
+        "seaLevelPressure": 1519.875,
+        "pressureAltitudes": [
+          0, 5902, 8853, 11804, 14755, 17706, 20657, 23609, 29511, 35413, 47218,
+          59022, 70827, 82632, 94437, 106241, 112143, 118046, 120997, 123948,
+          129851, 135753, 141656, 147558, 149033, 150509, 153460, 156411,
+          157886, 159362, 160837, 162313, 163789, 165265, 168216, 168953,
+          169691, 171167, 174118, 177070, 180021, 182972, 184447, 185923,
+          187399, 188875
+        ],
+        "pressures": [
+          5066.25, 2344.21, 1691.88, 1300.54, 1033.28, 859.043, 754.241,
+          695.244, 620.669, 539.93, 401.56, 291.049, 204.811, 139.283, 90.8957,
+          56.0806, 42.6452, 31.2612, 26.2007, 21.4911, 13.6953, 8.1229, 4.47052,
+          2.43818, 2.1479, 1.93068, 1.53186, 1.15051, 0.971722, 0.803523,
+          0.64825, 0.507806, 0.384416, 0.280193, 0.137741, 0.117419, 0.103706,
+          0.0887643, 0.0641749, 0.0446, 0.0294796, 0.018233, 0.0138845,
+          0.0102868, 0.00737136, 0.00506644
+        ]
+      },
+      "thermal": {
+        "emissivity": 0.48,
+        "albedo": 0.52,
+        "solarDayLength": 36012.19339373633,
+        "coreTemperatureOffset": 80,
+        "seaLevelTemperature": 200,
+        "latitudeTemperatureBias": [
+          {
+            "angleDegrees": 0,
+            "temperature": 30,
+            "inSlope": 0,
+            "outSlope": -0.09571640193462372
+          },
+          {
+            "angleDegrees": 50,
+            "temperature": 10,
+            "inSlope": -0.9502779841423035,
+            "outSlope": -0.9502779841423035
+          },
+          {
+            "angleDegrees": 70,
+            "temperature": -20,
+            "inSlope": -1.9557039737701416,
+            "outSlope": -1.9557039737701416
+          },
+          {
+            "angleDegrees": 90,
+            "temperature": -40,
+            "inSlope": -0.02418367937207222,
+            "outSlope": 0
+          }
+        ],
+        "latitudeTemperatureSunMult": [
+          {
+            "angleDegrees": 0,
+            "temperature": 9,
+            "inSlope": 0,
+            "outSlope": 0.02746097929775715
+          },
+          {
+            "angleDegrees": 40,
+            "temperature": 12,
+            "inSlope": 0.2295445054769516,
+            "outSlope": 0.2295445054769516
+          },
+          {
+            "angleDegrees": 65,
+            "temperature": 18,
+            "inSlope": 0,
+            "outSlope": 0
+          },
+          { "angleDegrees": 90, "temperature": 5, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunBias": [
+          { "angleDegrees": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunMult": [
+          { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "eccentricityTemperatureBias": [
+          { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ]
+      }
+    },
+    {
+      "name": "Laythe",
+      "index": 9,
+      "parentIndex": 8,
+      "radius": 500000,
+      "orbit": {
+        "sma": 27437429.70186844,
+        "ecc": 0.006948314120849163,
+        "inc": 5.568918446600192e-9,
+        "lan": 89.71259813687254,
+        "argPe": 181.24108822891105,
+        "meanAnomalyAtEpoch": 0.0028675182738215053,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 630.996397878601,
+        "departure": null
+      },
+      "gravParameter": 1962000029236.0781,
+      "mass": 2.9397310629121586e22,
+      "surfaceGravity": 0.8002732958700793,
+      "hillSphere": 5186318.661594963,
+      "sphereOfInfluence": 3723645.8111330215,
+      "rotationPeriod": 52980.87905937958,
+      "initialRotation": 90,
+      "tidallyLocked": false,
+      "hasOcean": true,
+      "description": "#autoLOC_900084",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": {
+        "depth": 50000,
+        "hasOxygen": true,
+        "seaLevelPressure": 60.795,
+        "pressureAltitudes": [
+          0, 1558, 3117, 6234, 12469, 15586, 18704, 24939, 28056, 29614, 31173,
+          34290, 37408, 38966, 40525, 42084, 42863, 43643, 44422, 45201, 45980,
+          46370, 46760, 47149, 47539, 47929, 48124, 48319, 48513, 48708, 48903,
+          49098, 49195, 49293, 49390, 49488, 49536, 49585, 49634, 49683, 49731,
+          49780, 49804, 49829, 49853, 49878
+        ],
+        "pressures": [
+          60.795, 52.3545, 43.811, 29.4341, 12.8606, 8.66699, 5.58558, 2.69015,
+          1.8984, 1.58224, 1.27908, 0.830576, 0.556627, 0.436854, 0.328455,
+          0.233677, 0.191742, 0.153546, 0.119316, 0.0891277, 0.0631099,
+          0.051691, 0.0413656, 0.0321719, 0.0240789, 0.0171276, 0.0140851,
+          0.011334, 0.00888836, 0.00672477, 0.00485867, 0.00329208, 0.00262493,
+          0.00202692, 0.00151056, 0.00106537, 0.000875413, 0.000700653,
+          0.000545323, 0.000409305, 0.000294924, 0.000197411, 0.00015676,
+          0.000119328, 8.82745e-5, 6.08563e-5
+        ]
+      },
+      "thermal": {
+        "emissivity": 0.7,
+        "albedo": 0.3,
+        "solarDayLength": 53007.29264171363,
+        "coreTemperatureOffset": 80,
+        "seaLevelTemperature": 277,
+        "latitudeTemperatureBias": [
+          {
+            "angleDegrees": 0,
+            "temperature": 5,
+            "inSlope": 0,
+            "outSlope": -0.04354425147175789
+          },
+          {
+            "angleDegrees": 50,
+            "temperature": 1,
+            "inSlope": -0.21320000290870667,
+            "outSlope": -0.21320000290870667
+          },
+          {
+            "angleDegrees": 70,
+            "temperature": -10,
+            "inSlope": -1.128970980644226,
+            "outSlope": -1.128970980644226
+          },
+          {
+            "angleDegrees": 90,
+            "temperature": -30,
+            "inSlope": -0.02418367937207222,
+            "outSlope": 0
+          }
+        ],
+        "latitudeTemperatureSunMult": [
+          {
+            "angleDegrees": 0,
+            "temperature": 6,
+            "inSlope": 0,
+            "outSlope": 0.02746097929775715
+          },
+          {
+            "angleDegrees": 40,
+            "temperature": 9,
+            "inSlope": 0.20940549671649933,
+            "outSlope": 0.20940549671649933
+          },
+          {
+            "angleDegrees": 65,
+            "temperature": 11,
+            "inSlope": 0,
+            "outSlope": 0
+          },
+          { "angleDegrees": 90, "temperature": 2, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunBias": [
+          { "angleDegrees": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "axialTemperatureSunMult": [
+          { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+        ],
+        "eccentricityTemperatureBias": [
+          { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+        ]
+      }
+    },
+    {
+      "name": "Vall",
+      "index": 10,
+      "parentIndex": 8,
+      "radius": 300000,
+      "orbit": {
+        "sma": 49388544.20694263,
+        "ecc": 0.007817142487231855,
+        "inc": 7.850331962637151e-8,
+        "lan": 321.9801167995199,
+        "argPe": 326.66944296428363,
+        "meanAnomalyAtEpoch": 3.7362733418893623,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 325.3461461464024,
+        "departure": null
+      },
+      "gravParameter": 207481499473.75098,
+      "mass": 3.1087655448204243e21,
+      "surfaceGravity": 0.23508027656261707,
+      "hillSphere": 3893201.552624355,
+      "sphereOfInfluence": 2406401.44479404,
+      "rotationPeriod": 105962.08889392365,
+      "initialRotation": 0,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900082",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.7,
+        "albedo": 0.5,
+        "solarDayLength": 106067.79658371997,
+        "coreTemperatureOffset": 40,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Bop",
+      "index": 11,
+      "parentIndex": 8,
+      "radius": 65000,
+      "orbit": {
+        "sma": 147914082.26471087,
+        "ecc": 0.2758928527828977,
+        "inc": 164.89437351947302,
+        "lan": 101.37623410460048,
+        "argPe": 27.897071216789815,
+        "meanAnomalyAtEpoch": 0.8162930839661036,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 313.2720351273706,
+        "departure": null
+      },
+      "gravParameter": 2486834944.4149065,
+      "mass": 3.726108983432783e19,
+      "surfaceGravity": 0.06002049495431823,
+      "hillSphere": 2029674.4421137555,
+      "sphereOfInfluence": 1221060.8628425281,
+      "rotationPeriod": 544507.4285166542,
+      "initialRotation": 230,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_910001",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.800000011920929,
+        "albedo": 0.20000000298023224,
+        "solarDayLength": 547310.343909113,
+        "coreTemperatureOffset": 10,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Tylo",
+      "index": 12,
+      "parentIndex": 8,
+      "radius": 600000,
+      "orbit": {
+        "sma": 95785008.95597191,
+        "ecc": 0.044051436545516895,
+        "inc": 0.024704673721245893,
+        "lan": 89.98310250202564,
+        "argPe": 179.75709859474344,
+        "meanAnomalyAtEpoch": 0.005603362060291818,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 306.647675129299,
+        "departure": null
+      },
+      "gravParameter": 2825280042099.9526,
+      "mass": 4.2332127305935085e22,
+      "surfaceGravity": 0.8002732958700793,
+      "hillSphere": 14757877.626718406,
+      "sphereOfInfluence": 10856518.368358627,
+      "rotationPeriod": 211926.35802123015,
+      "initialRotation": 0,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900080",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.9,
+        "albedo": 0.1,
+        "solarDayLength": 212349.61973466948,
+        "coreTemperatureOffset": 20,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Gilly",
+      "index": 13,
+      "parentIndex": 5,
+      "radius": 13000,
+      "orbit": {
+        "sma": 31500446.735856082,
+        "ecc": 0.5500182125186892,
+        "inc": 12.000257447033563,
+        "lan": 169.99837138331156,
+        "argPe": 10.00126652594285,
+        "meanAnomalyAtEpoch": 0.9028466590071188,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 1277.403099085522,
+        "departure": null
+      },
+      "gravParameter": 8289449.814716351,
+      "mass": 1.2420363278109269e17,
+      "surfaceGravity": 0.00500170791285985,
+      "hillSphere": 142427.42347887522,
+      "sphereOfInfluence": 126123.27170456758,
+      "rotationPeriod": 28255,
+      "initialRotation": 5,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900092",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.85,
+        "albedo": 0.15,
+        "solarDayLength": 28396.806491144704,
+        "coreTemperatureOffset": 20,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Pol",
+      "index": 14,
+      "parentIndex": 8,
+      "radius": 44000,
+      "orbit": {
+        "sma": 182441488.26426643,
+        "ecc": 0.15739241257055242,
+        "inc": 4.2620457628103585,
+        "lan": 93.61976126549683,
+        "argPe": 21.281125999280686,
+        "meanAnomalyAtEpoch": 0.8125961009777167,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 312.370006278934,
+        "departure": null
+      },
+      "gravParameter": 721702080,
+      "mass": 1.081350658068228e19,
+      "surfaceGravity": 0.03801298098739121,
+      "hillSphere": 2038945.4743036495,
+      "sphereOfInfluence": 1042138.8923017805,
+      "rotationPeriod": 901902.6235311733,
+      "initialRotation": 25,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900077",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.5,
+        "albedo": 0.5,
+        "solarDayLength": 909618.6109538142,
+        "coreTemperatureOffset": 7,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Dres",
+      "index": 15,
+      "parentIndex": 0,
+      "radius": 138000,
+      "orbit": {
+        "sma": 40841321771.038765,
+        "ecc": 0.14495127342413525,
+        "inc": 4.999988668576962,
+        "lan": 10.000478819984096,
+        "argPe": 89.99925158260713,
+        "meanAnomalyAtEpoch": 3.140030044433453,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 30783.439600973747,
+        "departure": null
+      },
+      "gravParameter": 21484488600,
+      "mass": 3.2190936578524676e20,
+      "surfaceGravity": 0.11503928456710498,
+      "hillSphere": 92059713.50059639,
+      "sphereOfInfluence": 32832839.576776203,
+      "rotationPeriod": 34800,
+      "initialRotation": 25,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900098",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.88,
+        "albedo": 0.12,
+        "solarDayLength": 34825.302885573146,
+        "coreTemperatureOffset": 0,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    },
+    {
+      "name": "Eeloo",
+      "index": 16,
+      "parentIndex": 0,
+      "radius": 210000,
+      "orbit": {
+        "sma": 90160935186.83182,
+        "ecc": 0.25957567835867673,
+        "inc": 6.149591897269796,
+        "lan": 139.98434525007764,
+        "argPe": 260.0404978345221,
+        "meanAnomalyAtEpoch": 3.1390749555252446,
+        "epoch": 178.3000000000174
+      },
+      "horizon": {
+        "kind": 2,
+        "trajectoryKind": 2,
+        "untilUt": 30993.159704235095,
+        "departure": null
+      },
+      "gravParameter": 74410814527.04958,
+      "mass": 1.1149224241700665e21,
+      "surfaceGravity": 0.1720587618914422,
+      "hillSphere": 266016718.01522258,
+      "sphereOfInfluence": 119082941.64781189,
+      "rotationPeriod": 19460,
+      "initialRotation": 25,
+      "tidallyLocked": false,
+      "hasOcean": false,
+      "description": "#autoLOC_900094",
+      "isHome": false,
+      "visited": false,
+      "atmosphere": null,
+      "thermal": {
+        "emissivity": 0.5,
+        "albedo": 0.5,
+        "solarDayLength": 19462.410779266153,
+        "coreTemperatureOffset": 0,
+        "seaLevelTemperature": null,
+        "latitudeTemperatureBias": [],
+        "latitudeTemperatureSunMult": [],
+        "axialTemperatureSunBias": [],
+        "axialTemperatureSunMult": [],
+        "eccentricityTemperatureBias": []
+      }
+    }
+  ],
+  "answers": [
+    {
+      "bodyIndex": 2,
+      "centreBodyIndex": 1,
+      "uts": [
+        -563.416691786442, 0, 563.416691786442, 1126.833383572884,
+        1690.250075359326, 2253.666767145768, 2817.0834589322103,
+        3380.500150718652, 3898.3056864622577
+      ],
+      "states": [
+        {
+          "ut": -563.416691786442,
+          "x": -12009036.642401759,
+          "y": -1250246.5746454122,
+          "z": -0.020997620034184657,
+          "vx": 57.25352119352002,
+          "vy": -542.7737302972474,
+          "vz": 1.8671975834824663e-5
+        },
+        {
+          "ut": 0,
+          "x": -11972958.17195935,
+          "y": -1555623.7473678067,
+          "z": -0.010471947197383522,
+          "vx": 70.81016900044398,
+          "vy": -541.1876130290304,
+          "vz": 1.8689765005418005e-5
+        },
+        {
+          "ut": 563.416691786442,
+          "x": -11929253.676018504,
+          "y": -1860010.0828000829,
+          "z": 6.03955382962873e-5,
+          "vx": 84.3226447786471,
+          "vy": -539.2566743606811,
+          "vz": 1.8695650846929058e-5
+        },
+        {
+          "ut": 1126.833383572884,
+          "x": -11877950.603570784,
+          "y": -2163211.6465375787,
+          "z": 0.01059269976644478,
+          "vx": 97.78186069224624,
+          "vy": -536.9821770974778,
+          "vz": 1.868962818747158e-5
+        },
+        {
+          "ut": 1690.250075359326,
+          "x": -11819081.513410756,
+          "y": -2465035.287647056,
+          "z": 0.02111825665809628,
+          "vx": 111.17876728047926,
+          "vy": -534.3656393842106,
+          "vz": 1.8671700699419614e-5
+        },
+        {
+          "ut": 2253.666767145768,
+          "x": -11752684.050267892,
+          "y": -2765288.782174571,
+          "z": 0.03163036194457515,
+          "vx": 124.50436142604106,
+          "vy": -531.4088333979951,
+          "vz": 1.8641880897175235e-5
+        },
+        {
+          "ut": 2817.0834589322103,
+          "x": -11678800.91646321,
+          "y": -3063780.975835704,
+          "z": 0.04212232089626248,
+          "vx": 137.74969427077792,
+          "vy": -528.1137837535086,
+          "vz": 1.860019012492578e-5
+        },
+        {
+          "ut": 3380.500150718652,
+          "x": -11597479.839123787,
+          "y": -3360321.925726862,
+          "z": 0.05258745329164999,
+          "vx": 150.9058790665044,
+          "vy": -524.4827656232098,
+          "vz": 1.8546658534412638e-5
+        },
+        {
+          "ut": 3898.3056864622577,
+          "x": -11516228.107321778,
+          "y": -3630973.990461088,
+          "z": 0.062176012869756075,
+          "vx": 162.91082920460377,
+          "vy": -520.8515839497308,
+          "vz": 1.8487052054326948e-5
+        }
+      ]
+    },
+    {
+      "bodyIndex": 7,
+      "centreBodyIndex": 6,
+      "uts": [
+        289.65043789783635, 579.3008757956727, 868.9513136935091,
+        1158.6017515913454, 1448.2521894891818, 1737.9026273870181,
+        2027.5530652848545, 2317.203503182691, 2606.853941080527,
+        2896.5043789783635, 3186.1548168762, 3475.8052547740363,
+        3765.4556926718724, 4055.106130569709, 4344.756568467546,
+        4634.407006365382, 4924.057444263218, 5213.707882161054,
+        5503.358320058891, 5793.008757956727, 6082.659195854563,
+        6372.3096337524, 6661.960071650236, 6951.6105095480725,
+        7241.260947445909, 7530.911385343745, 7820.561823241582,
+        8110.212261139418, 8399.862699037254, 8689.513136935091,
+        8979.163574832926, 9268.814012730763, 9558.4644506286,
+        9848.114888526436, 10037.995405144897
+      ],
+      "states": [
+        {
+          "ut": 289.65043789783635,
+          "x": -3206893.711859337,
+          "y": -703241.5951541984,
+          "z": 11194.21709326852,
+          "vx": 59.01364905242377,
+          "vy": -305.5881573529599,
+          "vz": -0.20599986205866433
+        },
+        {
+          "ut": 579.3008757956727,
+          "x": -3188657.678637875,
+          "y": -791493.780133666,
+          "z": 11130.560337413832,
+          "vx": 66.893596299255,
+          "vy": -303.7465369884086,
+          "vz": -0.23350617976482027
+        },
+        {
+          "ut": 868.9513136935091,
+          "x": -3168148.4507920374,
+          "y": -879181.733115983,
+          "z": 11058.968603121224,
+          "vx": 74.70873300925035,
+          "vy": -301.69263038304325,
+          "vz": -0.26078626329607224
+        },
+        {
+          "ut": 1158.6017515913454,
+          "x": -3145385.6987229357,
+          "y": -966244.343924691,
+          "z": 10979.510553843958,
+          "vx": 82.45287930881734,
+          "vy": -299.4290859271489,
+          "vz": -0.28781854074512214
+        },
+        {
+          "ut": 1448.2521894891818,
+          "x": -3120390.8644675883,
+          "y": -1052621.2987202152,
+          "z": 10892.261037233593,
+          "vx": 90.1199834171791,
+          "vy": -296.95875266647215,
+          "vz": -0.31458188733660253
+        },
+        {
+          "ut": 1737.9026273870181,
+          "x": -3093187.1235150658,
+          "y": -1138253.1370872504,
+          "z": 10797.30095185212,
+          "vx": 97.7041290404581,
+          "vy": -294.2846731200265,
+          "vz": -0.341055651237361
+        },
+        {
+          "ut": 2027.5530652848545,
+          "x": -3063799.344546761,
+          "y": -1223081.30699772,
+          "z": 10694.717106637903,
+          "vx": 105.1995423091083,
+          "vy": -291.4100757987066,
+          "vz": -0.3672196777727186
+        },
+        {
+          "ut": 2317.203503182691,
+          "x": -3032254.047234831,
+          "y": -1307048.2175672823,
+          "z": 10584.602073593367,
+          "vx": 112.60059824676229,
+          "vy": -288.33836745679315,
+          "vz": -0.3930543320070511
+        },
+        {
+          "ut": 2606.853941080527,
+          "x": -2998579.3582359715,
+          "y": -1390097.289532715,
+          "z": 10467.054034173161,
+          "vx": 119.90182676101472,
+          "vy": -285.07312510873635,
+          "vz": -0.41854051965560046
+        },
+        {
+          "ut": 2896.5043789783635,
+          "x": -2962804.965520073,
+          "y": -1472173.0033868726,
+          "z": 10342.176619860002,
+          "vx": 127.09791814908405,
+          "vy": -281.6180878437158,
+          "vz": -0.44365970630288554
+        },
+        {
+          "ut": 3186.1548168762,
+          "x": -2924962.071175012,
+          "y": -1553220.9451173618,
+          "z": 10210.078747421157,
+          "vx": 134.18372811368994,
+          "vy": -277.97714847038765,
+          "vz": -0.4683939349114315
+        },
+        {
+          "ut": 3475.8052547740363,
+          "x": -2885083.342829828,
+          "y": -1633187.8495044052,
+          "z": 10070.874449342267,
+          "vx": 141.15428228680798,
+          "vy": -274.1543450239624,
+          "vz": -0.4927258416126587
+        },
+        {
+          "ut": 3765.4556926718724,
+          "x": -2843202.863838911,
+          "y": -1712021.6409426215,
+          "z": 9924.68269993618,
+          "vx": 148.00478026122718,
+          "vy": -270.153852167309,
+          "vz": -0.5166386697796712
+        },
+        {
+          "ut": 4055.106130569709,
+          "x": -2799356.0823694887,
+          "y": -1789671.471760537,
+          "z": 9771.627237623652,
+          "vx": 154.73059913200984,
+          "vy": -265.97997251717084,
+          "vz": -0.5401162823892713
+        },
+        {
+          "ut": 4344.756568467546,
+          "x": -2753579.759533834,
+          "y": -1866087.758020563,
+          "z": 9611.836383879487,
+          "vx": 161.32729655203212,
+          "vy": -261.6371279258138,
+          "vz": -0.5631431726877907
+        },
+        {
+          "ut": 4634.407006365382,
+          "x": -2705911.91670609,
+          "y": -1941222.2127908021,
+          "z": 9445.442859332421,
+          "vx": 167.7906133077576,
+          "vy": -257.1298507475206,
+          "vz": -0.5857044731822069
+        },
+        {
+          "ut": 4924.057444263218,
+          "x": -2656391.7821615497,
+          "y": -2015027.8768884426,
+          "z": 9272.583597499994,
+          "vx": 174.11647542324894,
+          "vy": -252.4627751183097,
+          "vz": -0.6077859629844957
+        },
+        {
+          "ut": 5213.707882161054,
+          "x": -2605059.7371736877,
+          "y": -2087459.147102518,
+          "z": 9093.399556630577,
+          "vx": 180.30099580215452,
+          "vy": -247.64062827610815,
+          "vz": -0.6293740735432044
+        },
+        {
+          "ut": 5503.358320058891,
+          "x": -2551957.261701139,
+          "y": -2158471.8019115827,
+          "z": 8908.0355301141,
+          "vx": 186.3404754190113,
+          "vy": -242.66822194735292,
+          "vz": -0.6504558928018329
+        },
+        {
+          "ut": 5793.008757956727,
+          "x": -2497126.87979337,
+          "y": -2228023.0247191023,
+          "z": 8716.639955910818,
+          "vx": 192.2314040726651,
+          "vy": -237.550443824661,
+          "vz": -0.6710191678287136
+        },
+        {
+          "ut": 6082.659195854563,
+          "x": -2440612.1048398404,
+          "y": -2296071.424636376,
+          "z": 8519.36472543378,
+          "vx": 197.9704607159439,
+          "vy": -232.29224915878717,
+          "vz": -0.6910523059677254
+        },
+        {
+          "ut": 6372.3096337524,
+          "x": -2382457.384783207,
+          "y": -2362577.0548492456,
+          "z": 8316.364992305811,
+          "vx": 203.5545133769017,
+          "vy": -226.89865248662295,
+          "vz": -0.7105443745633171
+        },
+        {
+          "ut": 6661.960071650236,
+          "x": -2322708.047412531,
+          "y": -2427501.4286109884,
+          "z": 8107.79898139577,
+          "vx": 208.9806186879998,
+          "vy": -221.3747195154629,
+          "vz": -0.7294850993169684
+        },
+        {
+          "ut": 6951.6105095480725,
+          "x": -2261410.2458475675,
+          "y": -2490807.5329093775,
+          "z": 7893.827798521823,
+          "vx": 214.246021040497,
+          "vy": -215.72555918221397,
+          "vz": -0.7478648613353789
+        },
+        {
+          "ut": 7241.260947445909,
+          "x": -2198610.9043200845,
+          "y": -2552459.839861119,
+          "z": 7674.615241191588,
+          "vx": 219.34815138208967,
+          "vy": -209.95631590464467,
+          "vz": -0.7656746929333587
+        },
+        {
+          "ut": 7530.911385343745,
+          "x": -2134357.6643528747,
+          "y": -2612424.315891561,
+          "z": 7450.327610730494,
+          "vx": 224.28462567647108,
+          "vy": -204.07216204018727,
+          "vz": -0.7829062722565919
+        },
+        {
+          "ut": 7820.561823241582,
+          "x": -2068698.8314316105,
+          "y": -2670668.4287618403,
+          "z": 7221.133526130523,
+          "vx": 229.05324304398076,
+          "vy": -198.0782905662214,
+          "vz": -0.7995519167911914
+        },
+        {
+          "ut": 8110.212261139418,
+          "x": -2001683.3222590904,
+          "y": -2727161.152509467,
+          "z": 6987.203739931911,
+          "vx": 233.65198360288653,
+          "vy": -191.97990799419466,
+          "vz": -0.8156045758282601
+        },
+        {
+          "ut": 8399.862699037254,
+          "x": -1933360.6126757218,
+          "y": -2781872.970371671,
+          "z": 6748.710956430461,
+          "vx": 238.07900603109124,
+          "vy": -185.78222752838488,
+          "vz": -0.831057821952548
+        },
+        {
+          "ut": 8689.513136935091,
+          "x": -1863780.6863243575,
+          "y": -2834775.8757637357,
+          "z": 6505.829652483198,
+          "vx": 242.3326448681872,
+          "vy": -179.49046247859252,
+          "vz": -0.8459058416247512
+        },
+        {
+          "ut": 8979.163574832926,
+          "x": -1792993.984131775,
+          "y": -2885843.3713870663,
+          "z": 6258.735901164633,
+          "vx": 246.41140757780926,
+          "vy": -173.10981993456375,
+          "vz": -0.8601434249270908
+        },
+        {
+          "ut": 9268.814012730763,
+          "x": -1721051.3546733686,
+          "y": -2935050.4665437313,
+          "z": 6007.607198506095,
+          "vx": 250.31397139015286,
+          "vy": -166.64549470851472,
+          "vz": -0.873765954541525
+        },
+        {
+          "ut": 9558.4644506286,
+          "x": -1648004.0054818632,
+          "y": -2982373.6727359067,
+          "z": 5752.62229353031,
+          "vx": 254.03917994435136,
+          "vy": -160.1026635507386,
+          "vz": -0.8867693940293317
+        },
+        {
+          "ut": 9848.114888526436,
+          "x": -1573903.4553552028,
+          "y": -3027790.997629867,
+          "z": 5493.9610217738145,
+          "vx": 257.5860397501416,
+          "vy": -153.48647964195402,
+          "vz": -0.8991502754798942
+        },
+        {
+          "ut": 10037.995405144897,
+          "x": -1524780.141976739,
+          "y": -3056520.2179894983,
+          "z": 5322.487289353142,
+          "vx": 259.81399787764155,
+          "vy": -149.11189439084512,
+          "vz": -0.9069273179463382
+        }
+      ]
+    }
+  ]
+}

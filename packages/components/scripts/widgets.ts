@@ -156,6 +156,17 @@ const WIDGETS: WidgetRenderConfig[] = [
         ],
         forFixtures: ["kerbin-over-desert", "kerbin-held-over-desert"],
       })),
+      // The refusal caption under the pointer: its tip gives the provider's reason.
+      {
+        name: "refusal-tip-12x18",
+        w: 12,
+        h: 18,
+        hovers: [{ selector: "[data-track-refused]", awaitMs: 800 }],
+        forFixtures: [
+          "kerbin-lko-equator-refused",
+          "kerbin-lko-equator-unturned",
+        ],
+      },
     ],
   },
   {

@@ -21,10 +21,12 @@
 import {
   type OrbitPatch,
   type OrbitPayloadMeta,
+  PathSpacing,
   Quality,
 } from "../__generated__/contract";
 import { magnitudeOr, type Quantityish } from "../magnitude";
-import { canPropagate, type Vec3Tuple } from "./kepler";
+import { canPropagate, solve, type Vec3Tuple } from "./kepler";
+import { buildElements } from "./kepler-reckoning";
 import {
   groundTrackSamples,
   type PatchSpan,
@@ -39,6 +41,8 @@ import {
   type TrajectoryPoint,
 } from "./orbit-trajectory";
 import { type BodyRadiusTable, bodyRadiusOf } from "./orbital-solve";
+import type { CoastAnswer, CoastAsk } from "./path-source";
+import { seedAtEpoch } from "./state-at-epoch";
 
 function radToDeg(rad: number): number {
   return (rad * 180) / Math.PI;
@@ -77,6 +81,9 @@ export interface ImpactPoint {
  * `null` when the walk never dips below the surface within `horizonSec`. The
  * walk takes `horizonSec / stepSec` steps with no internal cap, so bound both
  * tightly at the call site.
+ *
+ * @deprecated Walks the patches by moving their orbits in the browser rather
+ * than asking the propagation provider. Use {@link impactPointOnPath}.
  */
 export function findImpactPoint(
   patches: readonly PatchSpan[],
@@ -222,49 +229,19 @@ function rotationPeriodOf(
  *
  * The answer holds for the instant it is handed and no other. A caller wanting
  * it for a later instant hands it that instant's samples.
+ *
+ * @deprecated Walks the orbit's patches in the browser rather than asking the
+ * propagation provider. Ask {@link impactPathAsk} of `usePathSource().paths`
+ * and read the answer with {@link impactPointOnPath}.
  */
 export function predictImpactPoint(
   input: ImpactPointInput,
 ): ImpactPoint | null {
-  const { orbit, flight, bodies, viewUt } = input;
-  if (orbit.meta?.quality === Quality.OnRails) return null;
-  const h = mag(flight.altitudeTerrain);
-  const vDown = -mag(flight.verticalSpeed);
-  if (!(h > 0) || !(vDown > 0)) return null;
-
-  const radius = bodyRadiusOf(bodies, orbit.referenceBodyIndex);
-  if (radius == null) return null;
-  const alt = mag(flight.altitudeAsl);
-  const g = mag(orbit.mu) / ((radius + alt) * (radius + alt));
-  if (!(g > 0) || !Number.isFinite(g)) return null;
-
-  // Ballistic no-burn fall to terrain: positive root of ½g·t² + vDown·t − h = 0.
-  // It bounds the search rather than being an answer itself.
-  const timeToImpact = (-vDown + Math.sqrt(vDown * vDown + 2 * g * h)) / g;
-  if (!(timeToImpact > 0) || !Number.isFinite(timeToImpact)) return null;
-  const walkSec = Math.min(
-    timeToImpact * IMPACT_WALK_HORIZON_MULTIPLIER,
-    IMPACT_WALK_MAX_HORIZON_SEC,
-  );
-
+  const setting = impactSetting(input);
+  if (setting === null) return null;
+  const { orbit, viewUt } = input;
   const patches = orbit.patches ?? [];
-  /*
-   * The stream's own figure first. The stock table behind it is keyed by NAME
-   * and only carries stock bodies, so it answers for a stock game whose stream
-   * predates the field and for nothing else.
-   */
-  const rotationPeriod =
-    rotationPeriodOf(bodies, orbit.referenceBodyIndex) ??
-    (patches.length > 0
-      ? ROTATION_PERIOD_SECONDS[patches[0].referenceBody]
-      : undefined);
-  if (rotationPeriod == null) return null;
-
-  const ref: PredictionRef = {
-    ut: viewUt,
-    lat: mag(flight.latitude),
-    lon: mag(flight.longitude),
-  };
+  const { radius, rotationPeriod, ref, walkSec } = setting;
   const trajectory = orbitTrajectory({ orbit, viewUt });
   switch (trajectory.shape) {
     case "withheld":
@@ -330,6 +307,71 @@ function lerpPoint(
 }
 
 /**
+ * Where a walk along `points` begins, and the body-fixed longitude converter it
+ * is read with.
+ *
+ * With a point at or before `ref.ut` and one at or after it, the walk begins at
+ * the craft's place between them. A path whose first point falls after `ref.ut`
+ * (a provider answers on its own steps, so its first state follows the instant
+ * asked from) begins at that first point: nothing is placed before it, so the
+ * stretch from `ref.ut` to it is not walked, and a crossing inside that stretch
+ * is not found. The craft's inertial longitude at `ref.ut`, which the converter
+ * is calibrated on, then comes from the orbit's own elements at that instant.
+ * Null when the points do not reach `ref.ut`, or the elements place the craft
+ * nowhere finite there.
+ */
+function beginWalk(
+  points: readonly TrajectoryPoint[],
+  orbit: ImpactPointInput["orbit"],
+  ref: PredictionRef,
+  rotationPeriod: number,
+): {
+  previous: { at: Vec3Tuple; ut: number };
+  nextIndex: number;
+  toBodyLon: (inertialLon: number, ut: number) => number;
+} | null {
+  const lift = (p: TrajectoryPoint): Vec3Tuple => [p.x, p.y, p.z];
+  if (points.length === 0) return null;
+  if (points[0].ut > ref.ut) {
+    let inertialAtRef: Vec3Tuple;
+    try {
+      inertialAtRef = solve(buildElements(orbit), ref.ut).position;
+    } catch {
+      return null;
+    }
+    if (!Number.isFinite(inertialAtRef[0] + inertialAtRef[1])) return null;
+    return {
+      previous: { at: lift(points[0]), ut: points[0].ut },
+      nextIndex: 1,
+      toBodyLon: calibratedLongitude(
+        radToDeg(Math.atan2(inertialAtRef[1], inertialAtRef[0])),
+        ref,
+        rotationPeriod,
+      ),
+    };
+  }
+  const startAt = points.findIndex(
+    (p, i) => i > 0 && points[i - 1].ut <= ref.ut && p.ut >= ref.ut,
+  );
+  if (startAt < 0) return null;
+  const before = points[startAt - 1];
+  const after = points[startAt];
+  const span = after.ut - before.ut;
+  const start = lift(
+    lerpPoint(before, after, span > 0 ? (ref.ut - before.ut) / span : 0),
+  );
+  return {
+    previous: { at: start, ut: ref.ut },
+    nextIndex: startAt,
+    toBodyLon: calibratedLongitude(
+      radToDeg(Math.atan2(start[1], start[0])),
+      ref,
+      rotationPeriod,
+    ),
+  };
+}
+
+/**
  * The first surface crossing on the provider's sampled arc, inside the fall
  * bound.
  *
@@ -343,8 +385,9 @@ function lerpPoint(
  * The longitude is calibrated the same way as the conic walk's: the craft's
  * inertial longitude at the view instant, read off the arc itself, is its
  * observed longitude, and the surface turns under the path at the body's
- * sidereal rate from there to the crossing instant. An arc that does not span
- * the view instant cannot be calibrated and gives no point.
+ * sidereal rate from there to the crossing instant. An arc that ends before
+ * the view instant gives no point, and one that starts after it is walked from
+ * its first point, as {@link beginWalk} lays out.
  */
 function arcImpact(
   arc: TrajectoryArcAnswer,
@@ -368,24 +411,12 @@ function arcImpact(
   const surface = bodyRadius + MIN_IMPACT_ALT_M;
   const endUt = ref.ut + walkSec;
   const points = arc.points;
-  const startAt = points.findIndex(
-    (p, i) => i > 0 && points[i - 1].ut <= ref.ut && p.ut >= ref.ut,
-  );
-  if (startAt < 0) return null;
-  const before = points[startAt - 1];
-  const after = points[startAt];
-  const span = after.ut - before.ut;
-  const start = lift(
-    lerpPoint(before, after, span > 0 ? (ref.ut - before.ut) / span : 0),
-  );
-  const toBodyLon = calibratedLongitude(
-    radToDeg(Math.atan2(start[1], start[0])),
-    ref,
-    rotationPeriod,
-  );
+  const begun = beginWalk(points, orbit, ref, rotationPeriod);
+  if (begun === null) return null;
+  const { toBodyLon } = begun;
 
-  let previous: { at: Vec3Tuple; ut: number } = { at: start, ut: ref.ut };
-  for (let i = startAt; i < points.length; i++) {
+  let previous = begun.previous;
+  for (let i = begun.nextIndex; i < points.length; i++) {
     const next = { at: lift(points[i]), ut: points[i].ut };
     if (next.ut <= previous.ut) continue;
     const rPrev = Math.hypot(...previous.at);
@@ -409,4 +440,128 @@ function arcImpact(
     previous = next;
   }
   return null;
+}
+
+/** What an impact needs before any path is asked: a descent, the body's size and spin, and how far to look. */
+function impactSetting(input: ImpactPointInput): {
+  radius: number;
+  rotationPeriod: number;
+  ref: PredictionRef;
+  walkSec: number;
+} | null {
+  const { orbit, flight, bodies, viewUt } = input;
+  if (orbit.meta?.quality === Quality.OnRails) return null;
+  const h = mag(flight.altitudeTerrain);
+  const vDown = -mag(flight.verticalSpeed);
+  if (!(h > 0) || !(vDown > 0)) return null;
+  const radius = bodyRadiusOf(bodies, orbit.referenceBodyIndex);
+  if (radius == null) return null;
+  const alt = mag(flight.altitudeAsl);
+  const g = mag(orbit.mu) / ((radius + alt) * (radius + alt));
+  if (!(g > 0) || !Number.isFinite(g)) return null;
+  const timeToImpact = (-vDown + Math.sqrt(vDown * vDown + 2 * g * h)) / g;
+  if (!(timeToImpact > 0) || !Number.isFinite(timeToImpact)) return null;
+  const walkSec = Math.min(
+    timeToImpact * IMPACT_WALK_HORIZON_MULTIPLIER,
+    IMPACT_WALK_MAX_HORIZON_SEC,
+  );
+  const patches = orbit.patches ?? [];
+  const rotationPeriod =
+    rotationPeriodOf(bodies, orbit.referenceBodyIndex) ??
+    (patches.length > 0
+      ? ROTATION_PERIOD_SECONDS[patches[0].referenceBody]
+      : undefined);
+  if (rotationPeriod == null) return null;
+  return {
+    radius,
+    rotationPeriod,
+    walkSec,
+    ref: { ut: viewUt, lat: mag(flight.latitude), lon: mag(flight.longitude) },
+  };
+}
+
+/**
+ * The path to ask the propagation provider for, to find where a descending
+ * craft meets the surface: the craft at its orbit's own epoch, its points from
+ * the view instant out to the fall bound, stopped where the provider's horizon
+ * stops. Null where {@link predictImpactPoint} would have no point before any
+ * path is walked. Useful for marking the operator's predicted landing site from
+ * the provider's own path. Used by the ground track widget's telemetry hook.
+ *
+ * @category Orbits and trajectories
+ */
+export function impactPathAsk(input: ImpactPointInput): CoastAsk | null {
+  const setting = impactSetting(input);
+  const { orbit, viewUt } = input;
+  if (setting === null || orbit.referenceBodyIndex == null) return null;
+  const reach = canPropagate(orbit.horizon, viewUt, viewUt + setting.walkSec);
+  const toUt = reach.propagatable
+    ? viewUt + setting.walkSec
+    : reach.reason === "past-horizon"
+      ? reach.horizonUt
+      : viewUt;
+  const elements = buildElements(orbit);
+  const seed = seedAtEpoch(elements);
+  if (seed === null || seed.ut > viewUt || !(toUt > viewUt)) return null;
+  return {
+    bodyIndex: orbit.referenceBodyIndex,
+    mu: elements.mu,
+    ut: seed.ut,
+    toUt,
+    fromUt: viewUt > seed.ut ? viewUt : undefined,
+    pos: seed.pos,
+    vel: seed.vel,
+    maxPoints: IMPACT_WALK_MIN_STEPS * 2,
+    analytic: true,
+    spacing: PathSpacing.EvenTime,
+  };
+}
+
+/**
+ * Where a descending craft meets the surface on the path the provider answered
+ * for {@link impactPathAsk}, as a latitude and longitude, or `null` when the
+ * path does not reach the surface inside the fall bound, or there is no path.
+ * Useful for marking the operator's predicted landing site. Used by the ground
+ * track widget's telemetry hook.
+ *
+ * Vacuum throughout, ignoring drag, so on an atmospheric body the point is
+ * where a craft with no air would land.
+ *
+ * @category Orbits and trajectories
+ */
+export function impactPointOnPath(
+  input: ImpactPointInput,
+  answer: CoastAnswer | undefined,
+): ImpactPoint | null {
+  const setting = impactSetting(input);
+  if (setting === null || answer === undefined || answer.kind === "refused") {
+    return null;
+  }
+  if (answer.centreBodyIndex !== input.orbit.referenceBodyIndex) return null;
+  const points = answer.states.map((s) => ({
+    x: s.pos[0],
+    y: s.pos[1],
+    z: s.pos[2],
+    ut: s.ut,
+  }));
+  if (points.length < 2) return null;
+  return arcImpact(
+    {
+      shape: "arc",
+      points,
+      fromUt: points[0].ut,
+      toUt: points[points.length - 1].ut,
+      frame: {
+        kind: TrajectoryFrameKindLike.BodyCentredInertial,
+        centreBodyIndex: answer.centreBodyIndex,
+        lengthsPulsate: false,
+      },
+      farEnd: "horizon",
+    },
+    input.orbit,
+    setting.radius,
+    setting.rotationPeriod,
+    setting.ref,
+    setting.walkSec,
+  );
 }

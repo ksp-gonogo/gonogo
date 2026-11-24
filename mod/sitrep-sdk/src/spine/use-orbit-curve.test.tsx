@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from "vitest";
-import { render, setupStreamFixture } from "../testing";
+import { act, render, setupStreamFixture } from "../testing";
 import { deriveCelestialFacts } from "./celestial-facts";
 import { PropagationHorizonKindLike, TrajectoryKindLike } from "./kepler";
 import type { OrbitTrajectory } from "./orbit-trajectory";
@@ -60,12 +60,16 @@ function mount(index: number) {
   );
   const view = render(tree());
   view.rerender(tree());
-  return answers;
+  return Object.assign(answers, { rerender: () => view.rerender(tree()) });
 }
 
 describe("useOrbitCurve for a catalogue body", () => {
-  it("answers an integrating body with an arc to its horizon, held between renders", () => {
-    const [first, second] = mount(2);
+  it("answers an integrating body with an arc to its horizon, held between renders", async () => {
+    const answers = mount(2);
+    await act(async () => {});
+    const answered = answers.length;
+    answers.rerender();
+    const [first, second] = answers.slice(answered - 1);
     expect(first?.shape).toBe("arc");
     if (first?.shape !== "arc") return;
     expect(first.farEnd).toBe("horizon");

@@ -17,10 +17,11 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import { GroundTrackComponent } from "./index";
 
 /**
- * The predicted ground track solves `vessel.orbit.patches` as conics, which
- * is right only when the horizon riding the same reading says the trajectory
- * is a conic; an integrating provider must get no two-body track. The
- * maneuver overlay is not gated here: `vessel.maneuver` names its own planner.
+ * The predicted ground track is the propagation provider's own path: asked of
+ * it when the horizon riding the reading says the trajectory is a conic, and
+ * the drawn orbit curve's answer when the provider integrates. A reading that
+ * states reach but not shape gets no track. The maneuver overlay is not gated
+ * here: `vessel.maneuver` names its own planner.
  */
 
 const KERBIN_MU = 3.5316e12;
@@ -118,10 +119,13 @@ async function mountMap(horizon: PropagationHorizonLike) {
           radius: 600_000,
           gravParameter: KERBIN_MU,
           rotationPeriod: 21_549.425,
+          initialRotation: 90,
         },
       ],
     });
   });
+  await flushFrames();
+  // The track is the provider's answer, asked once the reads above settle, so it lands a frame later.
   await flushFrames();
   return container;
 }
@@ -156,10 +160,9 @@ describe("GroundTrack predicts the ground track only in the shape the provider s
     );
   });
 
-  it("draws no track when the provider integrates, rather than a two-body one", async () => {
-    // Solved as conics, an integrated path is a route the craft will not fly.
+  it("draws the provider's own path when the provider integrates", async () => {
     const container = await mountMap(integratedHorizon(PINNED_UT + 2_000));
-    expect(segments(container)).toBe(0);
+    expect(segments(container)).toBeGreaterThan(0);
   });
 
   it("keeps the vessel marker and the position readouts when the track is refused", async () => {
