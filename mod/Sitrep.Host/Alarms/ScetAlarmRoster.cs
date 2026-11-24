@@ -699,15 +699,18 @@ namespace Sitrep.Host.Alarms
             var lead = condition.LeadSeconds > 0 ? condition.LeadSeconds : 0;
             if (!entry.SteppedDown)
             {
-                if (nowUt >= condition.Ut - lead)
+                var steppingDown = nowUt >= condition.Ut - lead;
+                if (steppingDown)
                 {
                     entry.SteppedDown = true;
-                    if (entry.Alarm.StopsWarp)
-                    {
-                        tick.StopWarp = true;
-                    }
                 }
-                else if (entry.Alarm.StopsWarp)
+
+                if (steppingDown && entry.Alarm.StopsWarp)
+                {
+                    tick.StopWarp = true;
+                }
+
+                if (!steppingDown && entry.Alarm.StopsWarp)
                 {
                     tick.LimitWarpRate((condition.Ut - lead - nowUt) / CaptureCoverSeconds);
                 }

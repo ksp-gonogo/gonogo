@@ -157,6 +157,8 @@ namespace Sitrep.Host
             return new Dictionary<string, object?>
             {
                 ["bodies"] = bodies,
+                ["solarLuminosity"] = GetDouble(snapshot.Values, "solarLuminosity"),
+                ["spaceTemperature"] = GetDouble(snapshot.Values, "spaceTemperature"),
             };
         }
 
@@ -281,7 +283,75 @@ namespace Sitrep.Host
                 // client tells "airless" apart from "no data" (same null-not-
                 // sentinel discipline the orbit block uses for the root star).
                 ["atmosphere"] = BuildAtmosphere(raw),
+                ["thermal"] = BuildBodyThermal(raw),
             };
+        }
+
+        /// <summary>
+        /// The nested <c>thermal</c> object from the raw body dict's flat thermal
+        /// keys, or null when the body carries none. Each curve is unflattened from
+        /// time, value, in tangent, out tangent; a tangent is the curve's change over
+        /// one unit of its time, which is the slope each key carries.
+        /// </summary>
+        private static Dictionary<string, object?>? BuildBodyThermal(IDictionary<string, object?> raw)
+        {
+            var emissivity = GetDouble(raw, "thermalEmissivity");
+            var albedo = GetDouble(raw, "thermalAlbedo");
+            var day = GetDouble(raw, "thermalSolarDayLength");
+            var core = GetDouble(raw, "thermalCoreTemperatureOffset");
+            if (emissivity == null || albedo == null || day == null || core == null)
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["emissivity"] = emissivity,
+                ["albedo"] = albedo,
+                ["solarDayLength"] = day,
+                ["coreTemperatureOffset"] = core,
+                ["seaLevelTemperature"] = GetDouble(raw, "thermalSeaLevelTemperature"),
+                ["latitudeTemperatureBias"] = CurveKeys(raw, "thermalLatitudeBias", BuildAngleTemperatureKey),
+                ["latitudeTemperatureSunMult"] = CurveKeys(raw, "thermalLatitudeSunMult", BuildAngleTemperatureKey),
+                ["axialTemperatureSunBias"] = CurveKeys(raw, "thermalAxialSunBias", BuildAngleTemperatureKey),
+                ["axialTemperatureSunMult"] = CurveKeys(raw, "thermalAxialSunMult", BuildAngleRatioKey),
+                ["eccentricityTemperatureBias"] = CurveKeys(raw, "thermalEccentricityBias", BuildShareTemperatureKey),
+            };
+        }
+
+        /// <summary>One key of a curve of temperature by angle.</summary>
+        private static Dictionary<string, object?> BuildAngleTemperatureKey(double[] k, int i) => new Dictionary<string, object?>
+        {
+            ["at"] = k[i], ["value"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
+        };
+
+        /// <summary>One key of a curve of a multiplier by angle.</summary>
+        private static Dictionary<string, object?> BuildAngleRatioKey(double[] k, int i) => new Dictionary<string, object?>
+        {
+            ["at"] = k[i], ["value"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
+        };
+
+        /// <summary>One key of a curve of temperature by a share from 0 to 1.</summary>
+        private static Dictionary<string, object?> BuildShareTemperatureKey(double[] k, int i) => new Dictionary<string, object?>
+        {
+            ["at"] = k[i], ["value"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
+        };
+
+        /// <summary>A curve's keys, unflattened from time, value, in tangent, out tangent, each built by <paramref name="key"/>.</summary>
+        private static List<object?> CurveKeys(IDictionary<string, object?> raw, string field, Func<double[], int, Dictionary<string, object?>> key)
+        {
+            var keys = new List<object?>();
+            var numbers = GetDoubleArray(raw, field);
+            if (numbers == null)
+            {
+                return keys;
+            }
+
+            for (var i = 0; i + 3 < numbers.Length; i += 4)
+            {
+                keys.Add(key(numbers, i));
+            }
+            return keys;
         }
 
         /// <summary>

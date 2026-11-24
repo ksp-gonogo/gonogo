@@ -118,6 +118,40 @@ namespace Sitrep.Host.Tests
             Assert.Equal(PropagationCertification.Unbounded, elected.Asked);
         }
 
+        private sealed class Oriented : KeplerProvider, IPropagationBodyStates, IBodyOrientationProvider
+        {
+            PropagatedPath IPropagationBodyStates.BodyStatesAt(int bodyIndex, int centreBodyIndex, IReadOnlyList<double> uts) =>
+                TwoStates();
+
+            Rotation? IBodyOrientationProvider.BodyOrientation(int bodyIndex, double ut) =>
+                bodyIndex == 2 && ut < 150.0 ? new Rotation(0.0, 0.0, 0.6, 0.8) : (Rotation?)null;
+        }
+
+        [Fact]
+        public void EachStateCarriesHowTheElectedProviderTurnsTheBody_AndNullWhereItDoesNot()
+        {
+            var reply = ChannelEngine.AccurateBodyStates(new Oriented(), Ask());
+
+            Assert.True(reply.Solved);
+            Assert.Equal(new List<double> { 0.0, 0.0, 0.6, 0.8 }, reply.States[0].Orientation);
+            Assert.Null(reply.States[1].Orientation);
+
+            var wire = ChannelEngine.ToWire(reply);
+            var states = Assert.IsType<List<object?>>(wire["states"]);
+            var first = Assert.IsType<Dictionary<string, object?>>(states[0]);
+            var second = Assert.IsType<Dictionary<string, object?>>(states[1]);
+            Assert.Equal(new List<object?> { 0.0, 0.0, 0.6, 0.8 }, first["orientation"]);
+            Assert.False(second.ContainsKey("orientation"));
+        }
+
+        [Fact]
+        public void AProviderThatDoesNotModelTurningLeavesEveryOrientationNull()
+        {
+            var reply = ChannelEngine.AccurateBodyStates(new Answering(TwoStates), Ask());
+
+            Assert.All(reply.States, s => Assert.Null(s.Orientation));
+        }
+
         [Fact]
         public void APartialAnswerIsARefusal()
         {

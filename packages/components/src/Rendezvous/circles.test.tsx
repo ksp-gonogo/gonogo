@@ -1,8 +1,8 @@
 import { render } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { approachView, farView } from "./circles";
-import { craftGeometry } from "./geometry/craft";
 import type { Elements } from "./geometry/kepler";
+import { conicGeometry } from "./geometry/testing/conicGeometry";
 
 const MU = 3.5316e12;
 const orbit = (m0: number, sma = 700_000): Elements => ({
@@ -15,10 +15,7 @@ const orbit = (m0: number, sma = 700_000): Elements => ({
   epoch: 0,
   mu: MU,
 });
-const geometry = craftGeometry({
-  chaser: orbit(1 - 400 / 700_000),
-  target: orbit(1),
-  ut: 0,
+const geometry = conicGeometry(orbit(1 - 400 / 700_000), orbit(1), 0, {
   approach: { time: 60, distance: 31.5 },
   bodyRadius: 600_000,
 });

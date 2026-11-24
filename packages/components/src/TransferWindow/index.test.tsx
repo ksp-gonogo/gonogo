@@ -81,9 +81,20 @@ const VENUS = {
   },
 };
 
+const isStatesAtArgs = (
+  v: unknown,
+): v is { bodyIndex: number; uts: number[] } =>
+  typeof v === "object" &&
+  v !== null &&
+  "bodyIndex" in v &&
+  typeof v.bodyIndex === "number" &&
+  "uts" in v &&
+  Array.isArray(v.uts);
+
 /** The bodies on their catalogue conics, answering `trackingStation.bodies.statesAt` the way a provider would. */
 function conicProvider(args: unknown) {
-  const { bodyIndex, uts } = args as { bodyIndex: number; uts: number[] };
+  if (!isStatesAtArgs(args)) throw new Error("not a bodies.statesAt ask");
+  const { bodyIndex, uts } = args;
   const body = [EARTH, MARS, VENUS].find((b) => b.index === bodyIndex);
   if (!body) throw new Error(`no fixture body ${bodyIndex}`);
   const elements = { ...body.orbit, mu: SUN.gravParameter };

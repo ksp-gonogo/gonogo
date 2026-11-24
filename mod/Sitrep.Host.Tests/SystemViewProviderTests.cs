@@ -369,6 +369,65 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildSystemBodiesCarriesTheThermalFiguresAndTheStarsOutput()
+        {
+            var snapshot = new KspSnapshot
+            {
+                Ut = 0.0,
+                Values = new Dictionary<string, object?>
+                {
+                    ["solarLuminosity"] = 3.16e24,
+                    ["spaceTemperature"] = 4.0,
+                    ["bodies"] = new List<object?>
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["name"] = "Kerbin",
+                            ["index"] = 1,
+                            ["parentIndex"] = 0,
+                            ["radius"] = 600_000.0,
+                            ["thermalEmissivity"] = 0.9,
+                            ["thermalAlbedo"] = 0.35,
+                            ["thermalSolarDayLength"] = 21_600.0,
+                            ["thermalCoreTemperatureOffset"] = 0.0,
+                            ["thermalSeaLevelTemperature"] = 288.15,
+                            ["thermalLatitudeBias"] = new[] { 0.0, 0.0, 0.0, -0.1, 90.0, -50.0, -0.2, 0.0 },
+                            ["thermalLatitudeSunMult"] = new[] { 0.0, 20.0, 0.0, 0.0 },
+                            ["thermalAxialSunBias"] = new[] { 0.0, 0.0, 0.0, 0.0 },
+                            ["thermalAxialSunMult"] = new[] { 0.0, 0.0, 0.0, 0.0 },
+                            ["thermalEccentricityBias"] = new[] { 0.0, 0.0, 0.0, 0.0 },
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["name"] = "Sun",
+                            ["index"] = 0,
+                            ["parentIndex"] = null,
+                            ["radius"] = 261_600_000.0,
+                        },
+                    },
+                },
+            };
+
+            var payload = Assert.IsType<Dictionary<string, object?>>(
+                SystemViewProvider.BuildSystemBodies(snapshot));
+            Assert.Equal(3.16e24, payload["solarLuminosity"]);
+            Assert.Equal(4.0, payload["spaceTemperature"]);
+            var bodies = Assert.IsType<List<object?>>(payload["bodies"]);
+            var thermal = Assert.IsType<Dictionary<string, object?>>(
+                Assert.IsType<Dictionary<string, object?>>(bodies[0])["thermal"]);
+            Assert.Equal(0.35, thermal["albedo"]);
+            Assert.Equal(288.15, thermal["seaLevelTemperature"]);
+            var latBias = Assert.IsType<List<object?>>(thermal["latitudeTemperatureBias"]);
+            Assert.Equal(2, latBias.Count);
+            var second = Assert.IsType<Dictionary<string, object?>>(latBias[1]);
+            Assert.Equal(90.0, second["at"]);
+            Assert.Equal(-50.0, second["value"]);
+            Assert.Equal(-0.2, second["inSlope"]);
+            Assert.Equal(0.0, second["outSlope"]);
+            Assert.Null(Assert.IsType<Dictionary<string, object?>>(bodies[1])["thermal"]);
+        }
+
+        [Fact]
         public void BuildSystemBodiesDropsAPressureProfileItCannotPairUp()
         {
             /* Half a profile is worse than none: a consumer pairing the two

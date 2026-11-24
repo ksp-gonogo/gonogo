@@ -33,6 +33,7 @@ import {
   WidgetStreamStatusBridge,
 } from "@ksp-gonogo/core";
 import { BufferedDataSource, MemoryStore } from "@ksp-gonogo/data";
+import type { PathSource } from "@ksp-gonogo/prediction";
 import { type Meta, splitRawFieldSubtopic } from "@ksp-gonogo/sitrep-sdk";
 import { MockDataSource, makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { WidgetAtTileSize } from "@ksp-gonogo/ui";
@@ -185,6 +186,12 @@ export interface StreamFixtureBlock {
    */
   readsLink?: boolean;
   /**
+   * The words the elected propagation provider refuses every path and body
+   * place in, as a provider that cannot answer does. Without it the scene's
+   * provider is the stand-in answering on each craft's own conic.
+   */
+  pathsRefused?: string;
+  /**
    * The install profiles this scene is interesting under
    * (`src/test/installProfile.ts`), by id. The scene names them, so the matrix
    * stays a scene's own decision rather than every widget times every install.
@@ -192,6 +199,21 @@ export interface StreamFixtureBlock {
    * fixture that names none renders under the wire it declares, unchanged.
    */
   profiles?: string[];
+}
+
+/** A provider that refuses every path and body place in `words`. */
+function refusingPaths(words: string): PathSource {
+  return {
+    paths: (asks) =>
+      Promise.resolve(
+        asks.map(() => ({
+          kind: "refused" as const,
+          refusal: words,
+          stillWorking: false,
+        })),
+      ),
+    bodies: () => Promise.resolve({ kind: "refused" as const, refusal: words }),
+  };
 }
 
 /**
@@ -496,6 +518,9 @@ async function mountInto(
     ? setupStreamFixture({
         pinnedUt: streamBlock.pinnedUt,
         delaySeconds: streamBlock.delaySeconds,
+        ...(streamBlock.pathsRefused !== undefined
+          ? { paths: refusingPaths(streamBlock.pathsRefused) }
+          : {}),
       })
     : payload.series
       ? setupStreamFixture({

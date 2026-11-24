@@ -148,13 +148,27 @@ namespace Sitrep.Core.Tests
         /// nothing, and a type found here needs no entry in the hand list above.
         /// </summary>
         private static readonly Lazy<HashSet<Type>> InboundCommandElements = new(() =>
-            new HashSet<Type>(
+        {
+            var found = new HashSet<Type>();
+            var pending = new Stack<Type>(
                 typeof(CommsDelay).Assembly.GetTypes()
-                    .Where(t => t.IsDefined(typeof(SitrepCommandAttribute), false))
-                    .SelectMany(t => t.GetProperties())
-                    .Select(p => ElementTypeOf(p.PropertyType))
-                    .Where(e => e != null)
-                    .Select(e => e!)));
+                    .Where(t => t.IsDefined(typeof(SitrepCommandAttribute), false)));
+            while (pending.Count > 0)
+            {
+                foreach (var property in pending.Pop().GetProperties())
+                {
+                    // A list element, and what that element carries in turn: a seed
+                    // inside a request holds its own list of burn windows.
+                    var element = ElementTypeOf(property.PropertyType);
+                    if (element != null && found.Add(element))
+                    {
+                        pending.Push(element);
+                    }
+                }
+            }
+
+            return found;
+        });
 
         private static Type? ElementTypeOf(Type type)
         {

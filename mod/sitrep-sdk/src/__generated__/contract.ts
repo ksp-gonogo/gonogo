@@ -184,6 +184,13 @@ export interface BodyState
 	vy: Value<"m/s">;
 	/** Velocity along the frame's Z (up) axis, m/s, relative to the centre body. */
 	vz: Value<"m/s">;
+	/**
+	* How the body placed is turned at this instant, as the unit quaternion [x, y,
+	* z, w] that carries a direction fixed to the body into the axes of a frame
+	* centred on it, as IBodyOrientationProvider.BodyOrientation gives it. Null
+	* where the elected provider does not model the body's turning.
+	*/
+	orientation?: Value<"1">[] | null;
 }
 /**
 * Activate a strategy at a chosen commitment. Takes the strategy's stable id
@@ -11755,6 +11762,16 @@ export interface SystemBodies
 {
 	/** Every body. The tree is expressed through `BodyEntry.parentIndex`. */
 	bodies: BodyEntry[];
+	/**
+	* The star's total power output the game heats bodies and craft with
+	* (`PhysicsGlobals.SolarLuminosity`). Null when it could not be read.
+	*/
+	solarLuminosity?: Value<"W"> | null;
+	/**
+	* The temperature of empty space the game radiates against
+	* (`PhysicsGlobals.SpaceTemperature`). Null when it could not be read.
+	*/
+	spaceTemperature?: Value<"K"> | null;
 }
 /**
 * One celestial body in the `SystemBodies` tree: an explicit parent-index
@@ -11899,6 +11916,135 @@ export interface BodyEntry
 	* treats as visited rather than as never reached.
 	*/
 	visited?: boolean | null;
+	/**
+	* The figures the game heats a craft near this body with: the heat the body
+	* gives off and the sunlight it reflects, as
+	* `CelestialBody.GetAtmoThermalStats` works them out. Null when the body's
+	* figures could not be read; the root star carries none.
+	*/
+	thermal?: BodyThermal | null;
+}
+/**
+* The figures the game heats a craft near a body with, as
+* `CelestialBody.GetAtmoThermalStats` reads them. A curve with any key the
+* game evaluates other than as a plain cubic Hermite, or any figure it could
+* not read, leaves the whole block null rather than part of it.
+*
+* @category Solar system and fleet
+*/
+export interface BodyThermal
+{
+	/**
+	* How well the body radiates its heat (`CelestialBody.emissivity`), from 0 to
+	* 1.
+	*/
+	emissivity: Value<"ratio">;
+	/**
+	* The share of sunlight the body reflects (`CelestialBody.albedo`), from 0 to
+	* 1.
+	*/
+	albedo: Value<"ratio">;
+	/**
+	* The length of the body's day from one noon to the next
+	* (`CelestialBody.solarDayLength`).
+	*/
+	solarDayLength: Value<"s">;
+	/**
+	* The heat of the body's own interior, added to its surface temperature
+	* (`CelestialBody.coreTemperatureOffset`).
+	*/
+	coreTemperatureOffset: Value<"K">;
+	/**
+	* The air's temperature at sea level (`CelestialBody.GetTemperature(0)`). Null
+	* on a body with no air.
+	*/
+	seaLevelTemperature?: Value<"K"> | null;
+	/**
+	* The temperature added at each latitude (`latitudeTemperatureBiasCurve`), by
+	* latitude in degrees. Empty on a body with no air.
+	*/
+	latitudeTemperatureBias: AngleTemperatureKey[];
+	/**
+	* The temperature added at each latitude in full sun, scaled by how much sun
+	* the place gets (`latitudeTemperatureSunMultCurve`). Empty on a body with no
+	* air.
+	*/
+	latitudeTemperatureSunMult: AngleTemperatureKey[];
+	/**
+	* The temperature added by season, by the body's true anomaly in degrees
+	* (`axialTemperatureSunBiasCurve`). Empty on a body with no air.
+	*/
+	axialTemperatureSunBias: AngleTemperatureKey[];
+	/**
+	* How strongly each latitude feels the season, by latitude in degrees
+	* (`axialTemperatureSunMultCurve`). The game also adds this curve's value to a
+	* temperature in kelvin when it works out the body's day and night extremes,
+	* so its value is read both ways. Empty on a body with no air.
+	*/
+	axialTemperatureSunMult: AngleRatioKey[];
+	/**
+	* The temperature added by where the body is along an eccentric orbit, by 0 at
+	* periapsis to 1 at apoapsis (`eccentricityTemperatureBiasCurve`). Empty on a
+	* body with no air.
+	*/
+	eccentricityTemperatureBias: ShareTemperatureKey[];
+}
+/**
+* One key of a curve of temperature by angle, evaluated as a cubic Hermite
+* between keys and held flat beyond the first and last.
+*
+* @category Solar system and fleet
+*/
+export interface AngleTemperatureKey
+{
+	/** Where the key sits on the curve. */
+	at: Value<"°">;
+	/** The curve's value at the key. */
+	value: Value<"K">;
+	/** The change the curve's slope arriving at the key makes over one degree. */
+	inSlope: Value<"K">;
+	/** The change the curve's slope leaving the key makes over one degree. */
+	outSlope: Value<"K">;
+}
+/**
+* One key of a curve of a multiplier by angle, evaluated as a cubic Hermite
+* between keys and held flat beyond the first and last.
+*
+* @category Solar system and fleet
+*/
+export interface AngleRatioKey
+{
+	/** Where the key sits on the curve. */
+	at: Value<"°">;
+	/** The curve's value at the key. */
+	value: Value<"ratio">;
+	/** The change the curve's slope arriving at the key makes over one degree. */
+	inSlope: Value<"ratio">;
+	/** The change the curve's slope leaving the key makes over one degree. */
+	outSlope: Value<"ratio">;
+}
+/**
+* One key of a curve of temperature by a share from 0 to 1, evaluated as a
+* cubic Hermite between keys and held flat beyond the first and last.
+*
+* @category Solar system and fleet
+*/
+export interface ShareTemperatureKey
+{
+	/** Where the key sits on the curve. */
+	at: Value<"ratio">;
+	/** The curve's value at the key. */
+	value: Value<"K">;
+	/**
+	* The change the curve's slope arriving at the key makes over the whole share,
+	* from 0 to 1.
+	*/
+	inSlope: Value<"K">;
+	/**
+	* The change the curve's slope leaving the key makes over the whole share,
+	* from 0 to 1.
+	*/
+	outSlope: Value<"K">;
 }
 /**
 * A body's atmosphere, present on a `BodyEntry` only when the body actually

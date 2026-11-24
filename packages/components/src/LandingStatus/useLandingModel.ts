@@ -41,8 +41,8 @@ import {
 import { greatCircle } from "./geo";
 import { isGroundedSituation } from "./grounded";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
-import { orbitImpactSeconds } from "./orbitImpact";
 import { widenTrendDomain } from "./trendDomain";
+import { useOrbitImpactSeconds } from "./useOrbitImpact";
 
 const DESCENT_HISTORY_MAX = 60;
 
@@ -94,7 +94,7 @@ export interface LandingModel {
   /** The body has an atmosphere and the craft is below its top, or its height or the craft's altitude is not reported. */
   inAtmosphere: boolean;
   /**
-   * Seconds until the craft's own orbit reaches the surface, when the descent solve has no impact time of its own (the craft is not yet falling toward terrain, or its height above terrain is not reported); null when the orbit stays above the surface or the craft is down.
+   * Seconds until the craft's coast, as the game's propagation provider integrates it, reaches the surface, when the descent solve has no impact time of its own (the craft is not yet falling toward terrain, or its height above terrain is not reported); null when the provider has not answered or refuses, its path stays above the surface, or the craft is down.
    */
   orbitImpactSeconds: number | null;
   targetRange: number | undefined;
@@ -260,14 +260,18 @@ export function useLandingModel(): LandingModel {
 
   const viewUt = mag(useViewUt());
   const radius = body?.radius;
-  const orbitImpact =
-    !landed &&
-    solution.timeToImpact == null &&
-    orbit !== undefined &&
-    radius !== undefined &&
-    Number.isFinite(viewUt)
-      ? orbitImpactSeconds(buildElements(orbit), radius, viewUt)
-      : null;
+  const orbitElements = orbit === undefined ? undefined : buildElements(orbit);
+  const orbitImpact = useOrbitImpactSeconds({
+    elements: orbitElements,
+    referenceBodyIndex: orbit?.referenceBodyIndex,
+    bodyRadius: radius,
+    viewUt,
+    enabled:
+      !landed &&
+      solution.timeToImpact == null &&
+      orbitElements !== undefined &&
+      radius !== undefined,
+  });
 
   const oneWaySeconds = readOneWaySeconds(commsDelay);
   const clocks = deriveDelayClocks({

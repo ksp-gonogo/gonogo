@@ -1184,8 +1184,10 @@ namespace Gonogo.KSP
                                 Combinable = antenna.CommCombinable,
                                 CombinableExponent = antenna.CommCombinableExponent,
                             });
+                            continue;
                         }
-                        else if (module is CommNet.IRelayEnabler enabler && enabler.CanRelay())
+
+                        if (module is CommNet.IRelayEnabler enabler && enabler.CanRelay())
                         {
                             relayEnabler = true;
                         }

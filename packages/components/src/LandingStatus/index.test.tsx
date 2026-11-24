@@ -5,7 +5,7 @@ import {
   registerStockBodies,
 } from "@ksp-gonogo/core";
 import { Quality } from "@ksp-gonogo/sitrep-sdk";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import {
   expectNoA11yViolations,
@@ -136,6 +136,37 @@ describe("the flight gate Landing Status stands behind", () => {
   });
 });
 
+const REFUSED_PATH = {
+  solved: false,
+  stillWorking: false,
+  refusal: "No propagation provider is installed.",
+};
+
+/** A coast the provider answers with: the radius against the instant, relative to the body at `centreBodyIndex`. */
+function coastPath(centreBodyIndex: number, radii: [ut: number, r: number][]) {
+  return {
+    solved: true,
+    seededAtUt: radii[0][0],
+    stillWorking: false,
+    path: {
+      solved: true,
+      kind: 2,
+      centreBodyIndex,
+      stillWorking: false,
+      reachedUt: radii[radii.length - 1][0],
+      states: radii.map(([ut, r]) => ({
+        ut,
+        x: r,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+      })),
+    },
+  };
+}
+
 describe("LandingStatusComponent", () => {
   // A spec replays its scenario inside one rolling second, so the contribution budgets are reset between tests rather than raised.
   let stream: ReturnType<typeof setupStreamFixture>;
@@ -150,6 +181,8 @@ describe("LandingStatusComponent", () => {
       pinnedUt: 10,
       suspendFrames: true,
     });
+    // No propagation provider unless a test elects one: the ask is refused rather than left hanging.
+    stream.transport.setCommandHandler(() => REFUSED_PATH);
     restoreResizeObserver = installSizedResizeObserver({ w: 720, h: 640 });
   });
 
@@ -295,7 +328,15 @@ describe("LandingStatusComponent", () => {
     expect(screen.getByText(/root-part/i)).toBeInTheDocument();
   });
 
-  it("warns of an impact from the craft's own orbit around Minmus before it is falling toward terrain", async () => {
+  it("warns of an impact on the coast the provider integrates around Minmus before the craft is falling toward terrain", async () => {
+    // The provider's path crosses 60 km at 11010 s, 11000 s after the pinned instant.
+    stream.transport.setCommandHandler(() =>
+      coastPath(MINMUS.index, [
+        [10, 100_000],
+        [10_010, 70_000],
+        [12_010, 50_000],
+      ]),
+    );
     renderWidget();
     act(() => {
       emitVessel(stream, {
@@ -312,7 +353,56 @@ describe("LandingStatusComponent", () => {
       });
     });
     await screen.findByText(/minmus · vacuum/i);
-    expect(visibleText()).toMatch(/IMPACT IN\s*3h\s*3m/i);
+    await waitFor(() => expect(visibleText()).toMatch(/IMPACT IN\s*3h\s*3m/i));
+  });
+
+  it("does not know the impact time while the provider refuses, and shows no countdown", async () => {
+    renderWidget();
+    act(() => {
+      emitVessel(stream, {
+        body: MINMUS,
+        quality: Quality.Loaded,
+        orbit: { sma: 200_000, ecc: 0.9, meanAnomalyAtEpoch: 1 },
+        descent: {
+          heightFromTerrain: 100_000,
+          altitudeAsl: 100_000,
+          verticalSpeed: 0,
+          surfaceSpeed: 100,
+        },
+      });
+    });
+    await screen.findByText(/minmus · vacuum/i);
+    await waitFor(() => expect(stream.transport.sentCommands.length).toBe(1));
+    await act(async () => {});
+    expect(visibleText()).not.toMatch(/IMPACT IN/i);
+  });
+
+  it("asks the provider about a coast whose conic clears the surface, and shows nothing when its path does too", async () => {
+    stream.transport.setCommandHandler(() =>
+      coastPath(MINMUS.index, [
+        [10, 100_000],
+        [10_010, 90_000],
+        [12_010, 95_000],
+      ]),
+    );
+    renderWidget();
+    act(() => {
+      emitVessel(stream, {
+        body: MINMUS,
+        quality: Quality.Loaded,
+        orbit: { sma: 400_000, ecc: 0.5, meanAnomalyAtEpoch: 1 },
+        descent: {
+          heightFromTerrain: 100_000,
+          altitudeAsl: 100_000,
+          verticalSpeed: 0,
+          surfaceSpeed: 100,
+        },
+      });
+    });
+    await screen.findByText(/minmus · vacuum/i);
+    await waitFor(() => expect(stream.transport.sentCommands).toHaveLength(1));
+    await act(async () => {});
+    expect(visibleText()).not.toMatch(/IMPACT IN/i);
   });
 
   it("keeps the empty terrain line under the NO SITE pill while the headline shows an impact time", async () => {

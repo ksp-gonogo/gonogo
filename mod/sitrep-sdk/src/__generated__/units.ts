@@ -19,6 +19,7 @@ export type KnownSitrepUnit =
   | "1"
   | "K"
   | "Mit"
+  | "W"
   | "W/m²"
   | "bit"
   | "bit/s"
@@ -112,6 +113,18 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     radialOut: "m/s",
     ut: "ut",
   },
+  "AngleRatioKey": {
+    at: "°",
+    inSlope: "ratio",
+    outSlope: "ratio",
+    value: "ratio",
+  },
+  "AngleTemperatureKey": {
+    at: "°",
+    inSlope: "K",
+    outSlope: "K",
+    value: "K",
+  },
   "ApprovedStationState": {
     approvedAt: "count",
     id: "id",
@@ -161,6 +174,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     visited: "flag",
   },
   "BodyState": {
+    orientation: "1",
     ut: "ut",
     vx: "m/s",
     vy: "m/s",
@@ -180,6 +194,13 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     centreBodyIndex: "id",
     certification: "enum",
     uts: "ut",
+  },
+  "BodyThermal": {
+    albedo: "ratio",
+    coreTemperatureOffset: "K",
+    emissivity: "ratio",
+    seaLevelTemperature: "K",
+    solarDayLength: "s",
   },
   "CapRate": {
     samplesPerSecond: "1",
@@ -2057,6 +2078,12 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     topic: "id",
     vantage: "id",
   },
+  "ShareTemperatureKey": {
+    at: "ratio",
+    inSlope: "K",
+    outSlope: "K",
+    value: "K",
+  },
   "SpaceCenterPartsAvailable": {
     count: "count",
   },
@@ -2140,6 +2167,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     name: "text",
     vesselId: "id",
     vesselType: "enum",
+  },
+  "SystemBodies": {
+    solarLuminosity: "W",
+    spaceTemperature: "K",
   },
   "TankReach": {
     drawsFromSet: "id",
@@ -3031,6 +3062,10 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     warpRateIndex: "id",
     warpRates: "1",
   },
+  "trackingStation.bodies": {
+    solarLuminosity: "W",
+    spaceTemperature: "K",
+  },
   "vessel.attitude": {
     angleOfAttack: "°",
     heading: "°",
@@ -3264,9 +3299,17 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     atmosphere: "AtmosphereEntry",
     horizon: "PropagationHorizon",
     orbit: "OrbitEntry",
+    thermal: "BodyThermal",
   },
   "BodyStatesReply": {
     states: "BodyState[]",
+  },
+  "BodyThermal": {
+    axialTemperatureSunBias: "AngleTemperatureKey[]",
+    axialTemperatureSunMult: "AngleRatioKey[]",
+    eccentricityTemperatureBias: "ShareTemperatureKey[]",
+    latitudeTemperatureBias: "AngleTemperatureKey[]",
+    latitudeTemperatureSunMult: "AngleTemperatureKey[]",
   },
   "CapabilitySelection": {
     descriptor: "CapabilityDescriptor",

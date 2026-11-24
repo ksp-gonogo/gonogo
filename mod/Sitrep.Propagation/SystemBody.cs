@@ -26,14 +26,31 @@ namespace Sitrep.Propagation
         /// <c>ecc = 1</c> and <c>sma = 0</c>, which is not an orbit and must never
         /// reach a solver.
         /// </param>
-        public SystemBody(int parentIndex, OrbitElements? orbit)
+        /// <param name="rotationPeriod">
+        /// The body's sidereal rotation period in seconds, negative for a retrograde
+        /// turn, or null for a body that does not turn or whose turning is not known.
+        /// </param>
+        /// <param name="initialRotation">The body's rotation angle at UT 0, in degrees, or null when not known.</param>
+        public SystemBody(
+            int parentIndex,
+            OrbitElements? orbit,
+            double? rotationPeriod = null,
+            double? initialRotation = null)
         {
             ParentIndex = parentIndex;
             Orbit = orbit;
+            RotationPeriod = rotationPeriod;
+            InitialRotation = initialRotation;
         }
 
         public int ParentIndex { get; }
 
         public OrbitElements? Orbit { get; }
+
+        /// <summary>The sidereal rotation period in seconds, negative for a retrograde turn, or null.</summary>
+        public double? RotationPeriod { get; }
+
+        /// <summary>The rotation angle at UT 0, in degrees, or null.</summary>
+        public double? InitialRotation { get; }
     }
 }

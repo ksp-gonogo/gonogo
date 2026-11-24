@@ -23,22 +23,10 @@ export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
     "Ground Track predicts the craft's track ahead from its own conic",
   "packages/components/src/GroundTrack/useModelledPosition.ts#predictGroundTrack":
     "Ground Track places the craft between telemetry samples from its own conic",
-  "packages/components/src/Rendezvous/geometry/craft.ts#orbitPoints":
-    "Rendezvous draws both orbits from their own conics",
-  "packages/components/src/Rendezvous/geometry/craft.ts#stateAt":
-    "Rendezvous places the chaser and the target from their own conics",
-  "packages/components/src/Rendezvous/geometry/kepler.ts#stateAt":
-    "Rendezvous finds closest approach on both craft's own conics",
-  "packages/components/src/Rendezvous/geometry/kepler.ts#solveKepler":
-    "Rendezvous holds its own Kepler solver, a second copy of the SDK's",
   "packages/components/src/Rendezvous/geometry/encounter.ts#trueAnomalyAt":
     "Rendezvous holds its own Kepler solver for the craft's true anomaly on a patch",
-  "packages/components/src/LandingStatus/orbitImpact.ts#solveAnomalies":
-    "Landing Status solves the coast's surface crossing from the craft's own elements",
   "packages/components/src/ManeuverPlanner/transferPlan.ts#solve":
     "Maneuver Planner steps the craft and both bodies to many future times in its transfer search",
-  "packages/components/src/TransferWindow/transferData.ts#solve":
-    "Transfer Window steps both bodies from their own elements when the provider cannot give the whole grid",
   "packages/core/src/calc/maneuver.ts#solveConic":
     "Maneuver Planner carries the craft from now to the burn time for its burn projection and drag handle",
   "packages/prediction/src/conic.ts#solveAnomalies":

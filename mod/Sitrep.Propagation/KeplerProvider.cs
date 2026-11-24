@@ -30,7 +30,7 @@ namespace Sitrep.Propagation
     /// own parent frame, which is what the overwhelming majority of callers want and
     /// what the elements alone describe. Asked for any other frame it refuses.</para>
     /// </summary>
-    public class KeplerProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationUnderThrust
+    public class KeplerProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationUnderThrust, IBodyOrientationProvider
     {
         private const int MaxNewtonIterations = 50;
         private const double NewtonTolerance = 1e-12;
@@ -548,6 +548,38 @@ namespace Sitrep.Propagation
                 path.States.Add(ToBodyState(ut, Solve(target, frame, ut)));
             }
             return path;
+        }
+
+        /// <summary>
+        /// The body turned about its pole, the frame's +Z, by its rotation angle at
+        /// <paramref name="ut"/>: <c>initialRotation + 360 · ut / rotationPeriod</c>
+        /// degrees, as the game turns it. Null for a body the table does not list, one
+        /// that does not turn, and one whose turning figures were not read.
+        /// </summary>
+        Rotation? IBodyOrientationProvider.BodyOrientation(int bodyIndex, double ut)
+        {
+            var bodies = _bodies == null ? null : _bodies();
+            if (bodies == null || bodyIndex < 0 || bodyIndex >= bodies.Count)
+            {
+                return null;
+            }
+            var body = bodies[bodyIndex];
+            if (!(body.RotationPeriod is double period)
+                || !(body.InitialRotation is double initial)
+                || period == 0.0
+                || double.IsNaN(period)
+                || double.IsInfinity(period)
+                || double.IsNaN(initial)
+                || double.IsInfinity(initial)
+                || double.IsNaN(ut)
+                || double.IsInfinity(ut))
+            {
+                return null;
+            }
+            /* Reduced to one turn before the half angle is taken, so a far UT keeps its digits. */
+            var degrees = (initial + (360.0 * ut / period)) % 360.0;
+            var half = degrees * Math.PI / 360.0;
+            return new Rotation(0.0, 0.0, Math.Sin(half), Math.Cos(half));
         }
 
         /// <summary>

@@ -1,9 +1,10 @@
-import { PerfBudget } from "@ksp-gonogo/core";
+import { PerfBudget, setPathSource } from "@ksp-gonogo/core";
+import type { PathSource } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { TargetKind, type VesselTarget } from "@ksp-gonogo/sitrep-sdk";
-import { act, render } from "@ksp-gonogo/test-utils";
-import { describe, expect, it } from "vitest";
+import { act, render, waitFor } from "@ksp-gonogo/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
-import { craftGeometry, craftOrbitFigure } from "./geometry/craft";
 import {
   type RendezvousGeometry,
   useRendezvousGeometry,
@@ -46,40 +47,107 @@ function Probe() {
   return null;
 }
 
+/* Mounts the probe with `source` as the provider and gives it the chaser's orbit. */
+function mount(source: PathSource) {
+  const fixture = setupStreamFixture({
+    pinnedUt: NOW,
+    suspendFrames: true,
+    paths: source,
+  });
+  fixture.client.subscribe("vessel.orbit", () => {});
+  const { unmount } = render(
+    <fixture.Provider>
+      <Probe />
+    </fixture.Provider>,
+  );
+  act(() => {
+    fixture.emit("vessel.orbit", chaserOrbit);
+  });
+  return { fixture, unmount };
+}
+
+/* Drops what the last probe drew, so the next waits for its own. */
+function forget() {
+  geometry = undefined;
+}
+
+afterEach(() => {
+  setPathSource(undefined);
+  forget();
+});
+
 describe("useRendezvousGeometry", () => {
-  it("builds the two orbit outlines once while the view's instant moves every frame", () => {
-    const budget = PerfBudget.getAll().find((b) =>
+  it("builds the two orbit outlines once, and asks the provider once, while the view's instant moves every frame", async () => {
+    const figures = PerfBudget.getAll().find((b) =>
       b.name.startsWith("craftOrbitFigure"),
     );
-    if (!budget)
+    if (!figures)
       throw new Error("the craftOrbitFigure budget is not registered");
-    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
-    fixture.client.subscribe("vessel.orbit", () => {});
-    render(
-      <fixture.Provider>
-        <Probe />
-      </fixture.Provider>,
-    );
-    act(() => {
-      fixture.emit("vessel.orbit", chaserOrbit);
+    let asks = 0;
+    const { fixture } = mount({
+      ...keplerSource,
+      paths: (a) => {
+        asks += 1;
+        return keplerSource.paths(a);
+      },
     });
-    expect(geometry?.craft).not.toBeNull();
-    budget.reset();
+    await waitFor(() => expect(geometry?.craft).not.toBeNull());
+    figures.reset();
+    const asked = asks;
     const before = geometry?.craft?.relative;
     for (let i = 1; i <= 60; i++) {
       act(() => fixture.scrubTo(NOW + i / 60));
     }
-    expect(budget.windowTotal()).toBe(0);
+    expect(figures.windowTotal()).toBe(0);
+    expect(asks).toBe(asked);
     // The instant still moves the craft: only the outlines are held.
     expect(geometry?.craft?.relative).not.toEqual(before);
   });
 
-  it("gives the same geometry from a held figure as from one built in place", () => {
-    const chaser = chaserOrbit;
-    const theirs = targetOrbit;
-    const input = { chaser, target: theirs, ut: NOW + 12 };
-    expect(
-      craftGeometry({ ...input, figure: craftOrbitFigure(chaser, theirs) }),
-    ).toEqual(craftGeometry(input));
+  it("draws where the provider's path puts the chaser, not where its own orbit would", async () => {
+    const first = mount(keplerSource);
+    await waitFor(() => expect(geometry?.craft).not.toBeNull());
+    const onConic = geometry?.craft?.relative;
+    first.unmount();
+    forget();
+    mount({
+      ...keplerSource,
+      paths: async (a) => {
+        const answers = await keplerSource.paths(a);
+        return answers?.map((answer, i) =>
+          i === 0 && answer && answer.kind !== "refused"
+            ? {
+                ...answer,
+                states: answer.states.map((s) => ({
+                  ...s,
+                  pos: [s.pos[0], s.pos[1], s.pos[2] + 1_000] as const,
+                })),
+              }
+            : answer,
+        );
+      },
+    });
+    await waitFor(() => expect(geometry?.craft).not.toBeNull());
+    expect(geometry?.craft?.relative[2]).toBeCloseTo(
+      (onConic?.[2] ?? Number.NaN) + 1_000,
+      -2,
+    );
+  });
+
+  it("draws nothing and gives the provider's words when it will not give the paths", async () => {
+    const words = "The integrator's build is not available to integrate this.";
+    mount({
+      ...keplerSource,
+      paths: (a) =>
+        Promise.resolve(
+          a.map(() => ({
+            kind: "refused" as const,
+            refusal: words,
+            stillWorking: false,
+          })),
+        ),
+    });
+    await waitFor(() => expect(geometry?.pathRefusal).toBe(words));
+    expect(geometry?.craft).toBeNull();
   });
 });

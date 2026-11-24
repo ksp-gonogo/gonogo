@@ -148,6 +148,9 @@ namespace Sitrep.Contract
         /// <summary>Kilopascals, the unit KSP reports static and dynamic pressure in.</summary>
         public const string Kilopascals = "kPa";
 
+        /// <summary>Watts of power.</summary>
+        public const string Watts = "W";
+
         /// <summary>Kilowatts of power.</summary>
         public const string Kilowatts = "kW";
 

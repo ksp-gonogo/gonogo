@@ -30,7 +30,8 @@ namespace Gonogo.KSP
             Dictionary<string, object?> resources,
             string? name,
             double amount,
-            double maxAmount)
+            double maxAmount,
+            string? displayName = null)
         {
             if (string.IsNullOrEmpty(name) || maxAmount <= 0.0)
             {
@@ -54,6 +55,8 @@ namespace Gonogo.KSP
                 // present-but-empty tank stays distinguishable from one that
                 // stopped being reported.
                 ["active"] = true,
+                // The name the game shows for the resource, or null where the caller has none.
+                ["displayName"] = displayName,
             };
             return true;
         }

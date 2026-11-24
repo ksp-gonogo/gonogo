@@ -1,61 +1,44 @@
-import type { OrbitElements } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
-import { orbitImpactSeconds } from "./orbitImpact";
+import { type PathPoint, surfaceCrossingUt } from "./orbitImpact";
 
-const MINMUS_RADIUS = 60_000;
-const MINMUS_MU = 1.7658e9;
+const RADIUS = 60_000;
 
-const base: OrbitElements = {
-  sma: 200_000,
-  ecc: 0.9,
-  inc: 0,
-  lan: 0,
-  argPe: 0,
-  meanAnomalyAtEpoch: 1,
-  epoch: 0,
-  mu: MINMUS_MU,
-};
+/** Points straight down a line: radius `r` along x at each instant. */
+const along = (...radii: [ut: number, r: number][]): PathPoint[] =>
+  radii.map(([ut, r]) => ({ x: r, y: 0, z: 0, ut }));
 
-describe("orbitImpactSeconds", () => {
-  it("is the time until a closed orbit whose periapsis is under the surface reaches it", () => {
-    // Stepping this orbit second by second first drops under 60 km at 11003 s.
-    expect(orbitImpactSeconds(base, MINMUS_RADIUS, 0)).toBeCloseTo(
-      11_002.65,
-      1,
-    );
+describe("surfaceCrossingUt", () => {
+  it("is the instant between the two points either side of the surface, interpolated", () => {
+    const points = along([0, 80_000], [100, 70_000], [200, 50_000]);
+    // 70 km at 100 s, 50 km at 200 s: 60 km is half way.
+    expect(surfaceCrossingUt(points, RADIUS)).toBeCloseTo(150, 6);
   });
 
-  it("counts down as the clock moves on", () => {
-    expect(orbitImpactSeconds(base, MINMUS_RADIUS, 1_000)).toBeCloseTo(
-      10_002.65,
-      1,
-    );
+  it("reads the radius from all three axes", () => {
+    const points: PathPoint[] = [
+      { x: 0, y: 0, z: 100_000, ut: 10 },
+      { x: 0, y: 30_000, z: 40_000, ut: 20 },
+    ];
+    expect(surfaceCrossingUt(points, RADIUS)).toBeCloseTo(18, 6);
   });
 
-  it("is null for an orbit that stays above the surface", () => {
+  it("is null for a path that stays above the surface", () => {
     expect(
-      orbitImpactSeconds({ ...base, sma: 400_000, ecc: 0.5 }, MINMUS_RADIUS, 0),
+      surfaceCrossingUt(
+        along([0, 90_000], [100, 70_000], [200, 90_000]),
+        RADIUS,
+      ),
     ).toBeNull();
   });
 
-  it("is null once the craft is under the surface", () => {
-    // Mean anomaly 0 is periapsis at 20 km.
+  it("is null for a path that starts at or under the surface", () => {
     expect(
-      orbitImpactSeconds({ ...base, meanAnomalyAtEpoch: 0 }, MINMUS_RADIUS, 0),
+      surfaceCrossingUt(along([0, 60_000], [100, 50_000]), RADIUS),
     ).toBeNull();
   });
 
-  it("finds the impact on an open orbit before periapsis, and none after it", () => {
-    const inbound: OrbitElements = {
-      ...base,
-      sma: -100_000,
-      ecc: 1.4,
-      meanAnomalyAtEpoch: -2,
-    };
-    const seconds = orbitImpactSeconds(inbound, MINMUS_RADIUS, 0);
-    expect(seconds).not.toBeNull();
-    expect(seconds).toBeGreaterThan(0);
-    const outbound = { ...inbound, meanAnomalyAtEpoch: 2 };
-    expect(orbitImpactSeconds(outbound, MINMUS_RADIUS, 0)).toBeNull();
+  it("is null for fewer than two points, and for no radius", () => {
+    expect(surfaceCrossingUt(along([0, 90_000]), RADIUS)).toBeNull();
+    expect(surfaceCrossingUt(along([0, 90_000], [1, 50_000]), 0)).toBeNull();
   });
 });

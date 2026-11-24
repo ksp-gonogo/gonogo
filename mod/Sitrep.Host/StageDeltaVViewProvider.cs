@@ -176,6 +176,7 @@ namespace Sitrep.Host
             ["current"] = amount.Current,
             ["max"] = amount.Max,
             ["active"] = true,
+            ["displayName"] = amount.DisplayName,
         };
 
         /// <summary>
@@ -210,7 +211,12 @@ namespace Sitrep.Host
                     continue;
                 }
 
-                result[kvp.Key] = new ResourceAmount { Current = current.Value, Max = max.Value };
+                result[kvp.Key] = new ResourceAmount
+                {
+                    Current = current.Value,
+                    Max = max.Value,
+                    DisplayName = entry.TryGetValue("displayName", out var shown) ? shown as string : null,
+                };
             }
 
             return result;

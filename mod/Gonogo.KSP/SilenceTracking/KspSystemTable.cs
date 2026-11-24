@@ -61,7 +61,9 @@ namespace Gonogo.KSP.SilenceTracking
                 var parentIndex = parent != null ? bodies.IndexOf(parent) : -1;
                 table.Add(new SystemBody(
                     parentIndex,
-                    body.orbit != null && parentIndex >= 0 ? ElementsOf(body.orbit) : (OrbitElements?)null));
+                    body.orbit != null && parentIndex >= 0 ? ElementsOf(body.orbit) : (OrbitElements?)null,
+                    body.rotates && body.rotationPeriod != 0.0 ? body.rotationPeriod : (double?)null,
+                    body.initialRotation));
             }
             return table;
         }

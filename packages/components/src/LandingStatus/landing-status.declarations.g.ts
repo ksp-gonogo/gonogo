@@ -20,5 +20,9 @@ export default {
     "vessel.target",
   ],
   optionalChannelFamilies: [],
-  commands: ["ksp.revertToEditor", "ksp.revertToLaunch"],
+  commands: [
+    "ksp.revertToEditor",
+    "ksp.revertToLaunch",
+    "vessel.trajectory.fromLastKnown",
+  ],
 } as const;

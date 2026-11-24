@@ -5,6 +5,7 @@
     "1",
     "K",
     "Mit",
+    "W",
     "W/m²",
     "bit",
     "bit/s",
@@ -72,6 +73,18 @@
       "radialOut": "m/s",
       "ut": "ut"
     },
+    "AngleRatioKey": {
+      "at": "°",
+      "inSlope": "ratio",
+      "outSlope": "ratio",
+      "value": "ratio"
+    },
+    "AngleTemperatureKey": {
+      "at": "°",
+      "inSlope": "K",
+      "outSlope": "K",
+      "value": "K"
+    },
     "ApprovedStationState": {
       "approvedAt": "count",
       "id": "id",
@@ -121,6 +134,7 @@
       "visited": "flag"
     },
     "BodyState": {
+      "orientation": "1",
       "ut": "ut",
       "vx": "m/s",
       "vy": "m/s",
@@ -140,6 +154,13 @@
       "centreBodyIndex": "id",
       "certification": "enum",
       "uts": "ut"
+    },
+    "BodyThermal": {
+      "albedo": "ratio",
+      "coreTemperatureOffset": "K",
+      "emissivity": "ratio",
+      "seaLevelTemperature": "K",
+      "solarDayLength": "s"
     },
     "CapRate": {
       "samplesPerSecond": "1",
@@ -2017,6 +2038,12 @@
       "topic": "id",
       "vantage": "id"
     },
+    "ShareTemperatureKey": {
+      "at": "ratio",
+      "inSlope": "K",
+      "outSlope": "K",
+      "value": "K"
+    },
     "SpaceCenterPartsAvailable": {
       "count": "count"
     },
@@ -2100,6 +2127,10 @@
       "name": "text",
       "vesselId": "id",
       "vesselType": "enum"
+    },
+    "SystemBodies": {
+      "solarLuminosity": "W",
+      "spaceTemperature": "K"
     },
     "TankReach": {
       "drawsFromSet": "id",
@@ -2986,6 +3017,10 @@
       "warpRateIndex": "id",
       "warpRates": "1"
     },
+    "trackingStation.bodies": {
+      "solarLuminosity": "W",
+      "spaceTemperature": "K"
+    },
     "vessel.attitude": {
       "angleOfAttack": "°",
       "heading": "°",
@@ -3189,10 +3224,18 @@
     "BodyEntry": {
       "atmosphere": "AtmosphereEntry",
       "horizon": "PropagationHorizon",
-      "orbit": "OrbitEntry"
+      "orbit": "OrbitEntry",
+      "thermal": "BodyThermal"
     },
     "BodyStatesReply": {
       "states": "BodyState[]"
+    },
+    "BodyThermal": {
+      "axialTemperatureSunBias": "AngleTemperatureKey[]",
+      "axialTemperatureSunMult": "AngleRatioKey[]",
+      "eccentricityTemperatureBias": "ShareTemperatureKey[]",
+      "latitudeTemperatureBias": "AngleTemperatureKey[]",
+      "latitudeTemperatureSunMult": "AngleTemperatureKey[]"
     },
     "CapabilitySelection": {
       "descriptor": "CapabilityDescriptor",

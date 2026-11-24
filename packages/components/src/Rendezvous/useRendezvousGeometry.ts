@@ -12,6 +12,7 @@ import {
   encounterGeometry,
   timeToPeriapsis,
 } from "./geometry/encounter";
+import { orbitalPeriod } from "./geometry/kepler";
 import {
   approachOf,
   bodyNumbers,
@@ -20,6 +21,7 @@ import {
   patchNumbers,
 } from "./geometry/telemetry";
 import type { TargetClass } from "./levels";
+import { useRendezvousPaths } from "./useRendezvousPaths";
 import { rendezvousTopics } from "./useRendezvousReading";
 
 /** Inside this range, in metres, a port target's own offset from the target's orbit-frame reading is what the circles draw; beyond it the two frames turn apart and the orbits give the figure. */
@@ -40,6 +42,8 @@ export interface RendezvousGeometry {
   pathEntersBody: boolean;
   /** For a body: seconds to periapsis of the patch around it, and its altitude, metres. */
   periapsis: { inSeconds: number | null; altitude: number } | null;
+  /** The elected propagation provider's own words when it would not give the two craft's paths. */
+  pathRefusal: string | undefined;
 }
 
 const NONE: RendezvousGeometry = {
@@ -51,7 +55,11 @@ const NONE: RendezvousGeometry = {
   rangeInSoi: undefined,
   pathEntersBody: false,
   periapsis: null,
+  pathRefusal: undefined,
 };
+
+/** Seconds of path the circles need when no closest approach is reported and an orbit does not close. */
+const OPEN_REACH_S = 900;
 
 /**
  * Reads the craft's own orbit, the target's and the body table, and works the
@@ -73,15 +81,50 @@ export function useRendezvousGeometry(
       ? bodiesReading.value.bodies
       : undefined;
 
-  const targetOrbit = target?.orbit;
-  /* Held on the two orbits: the outlines and the plane do not move with the instant. */
-  const orbits = useMemo(() => {
+  const targetOrbit = target?.orbit ?? undefined;
+  const sharesBody =
+    targetOrbit !== undefined &&
+    orbit !== undefined &&
+    targetOrbit.referenceBodyIndex === orbit.referenceBodyIndex;
+  const periods = useMemo(() => {
     if (orbit === undefined || !targetOrbit) return null;
     const chaser = elementsOf(orbit);
     const theirs = elementsOf(targetOrbit);
     if (chaser === null || theirs === null) return null;
-    return { chaser, theirs, figure: craftOrbitFigure(chaser, theirs) };
+    return { chaser: orbitalPeriod(chaser), target: orbitalPeriod(theirs) };
   }, [orbit, targetOrbit]);
+  const approach = target ? approachOf(target) : null;
+  /* The paths reach one lap of the longer orbit, and past the closest approach. */
+  /* The paths reach one lap of the longer orbit and the longest track the circles draw; the approach is asked for on its own. */
+  const reachUt =
+    ut === undefined || periods === null
+      ? undefined
+      : ut +
+        Math.max(
+          periods.chaser ?? OPEN_REACH_S,
+          periods.target ?? OPEN_REACH_S,
+          OPEN_REACH_S,
+        );
+  const paths = useRendezvousPaths(
+    sharesBody ? orbit : undefined,
+    sharesBody ? targetOrbit : undefined,
+    ut,
+    reachUt,
+    approach !== null && ut !== undefined && approach.time > ut
+      ? approach.time
+      : undefined,
+  );
+  /* Held on the two paths: the outlines and the plane do not move with the instant. */
+  const figure = useMemo(() => {
+    if (paths.kind !== "paths" || periods === null) return null;
+    const from = Math.max(
+      paths.chaser.states[0]?.t ?? Number.POSITIVE_INFINITY,
+      paths.target.states[0]?.t ?? Number.POSITIVE_INFINITY,
+    );
+    return Number.isFinite(from)
+      ? craftOrbitFigure(paths.chaser, paths.target, from, periods)
+      : null;
+  }, [paths, periods]);
 
   return useMemo(() => {
     if (target === undefined) return NONE;
@@ -90,13 +133,7 @@ export function useRendezvousGeometry(
     if (!targetObserved || orbit === undefined || ut === undefined) {
       return { ...NONE, targetClass };
     }
-    const chaser = orbits?.chaser ?? null;
     const central = bodies?.find((b) => b.index === orbit.referenceBodyIndex);
-    const theirs = orbits?.theirs ?? null;
-    const sharesBody =
-      target.orbit !== undefined &&
-      target.orbit !== null &&
-      target.orbit.referenceBodyIndex === orbit.referenceBodyIndex;
     // Port to port, in the target's frame: the wire gives target minus you, in your orbit frame, which matches the target's within the range.
     const offset = target.orbitRelativePosition;
     const portRelative =
@@ -107,13 +144,14 @@ export function useRendezvousGeometry(
         : Math.hypot(portRelative.x, portRelative.y, portRelative.z);
     // A target round another body than you draws no Far circle: there is no one frame for both paths.
     const craft =
-      chaser !== null && theirs !== null && sharesBody
+      paths.kind === "paths" && figure !== null && sharesBody
         ? craftGeometry({
-            chaser,
-            target: theirs,
-            figure: orbits?.figure,
+            chaser: paths.chaser,
+            target: paths.target,
+            figure,
             ut,
-            approach: targetClass === "craft" ? approachOf(target) : null,
+            approach: targetClass === "craft" ? approach : null,
+            atApproach: paths.atApproach,
             bodyRadius: bodyNumbers(central)?.radius,
             relative:
               portRelative !== undefined &&
@@ -123,7 +161,9 @@ export function useRendezvousGeometry(
                 : null,
           })
         : null;
-    if (targetClass === "craft") return { ...NONE, targetClass, craft };
+    const pathRefusal = paths.kind === "refused" ? paths.refusal : undefined;
+    if (targetClass === "craft")
+      return { ...NONE, targetClass, craft, pathRefusal };
     const bodyIndex = target.bodyIndex ?? undefined;
     const body = bodies?.find((b) => b.index === bodyIndex);
     const numbers = bodyNumbers(body);
@@ -135,6 +175,7 @@ export function useRendezvousGeometry(
       ...NONE,
       targetClass,
       craft,
+      pathRefusal,
       bodyName: body?.name ?? target.name,
       bodyIsMoon:
         body?.parentIndex !== undefined &&
@@ -156,5 +197,16 @@ export function useRendezvousGeometry(
           }
         : null,
     };
-  }, [target, targetObserved, orbit, orbits, bodies, ut, range]);
+  }, [
+    target,
+    targetObserved,
+    orbit,
+    bodies,
+    ut,
+    range,
+    paths,
+    figure,
+    sharesBody,
+    approach,
+  ]);
 }

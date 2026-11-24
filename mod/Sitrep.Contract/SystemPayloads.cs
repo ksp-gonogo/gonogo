@@ -34,6 +34,14 @@ public class SystemBodies
 {
     /// <summary>Every body. The tree is expressed through <see cref="BodyEntry.ParentIndex"/>.</summary>
     public IReadOnlyList<BodyEntry> Bodies { get; set; } = new List<BodyEntry>();
+
+    /// <summary>The star's total power output the game heats bodies and craft with (<c>PhysicsGlobals.SolarLuminosity</c>). Null when it could not be read.</summary>
+    [SitrepUnit(Units.Watts)]
+    public double? SolarLuminosity { get; set; }
+
+    /// <summary>The temperature of empty space the game radiates against (<c>PhysicsGlobals.SpaceTemperature</c>). Null when it could not be read.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double? SpaceTemperature { get; set; }
 }
 
 /// <summary>
@@ -211,6 +219,9 @@ public class BodyEntry
     [SitrepUnit(Units.Flag)]
     public bool? Visited { get; set; }
 
+    /// <summary>The figures the game heats a craft near this body with: the heat the body gives off and the sunlight it reflects, as <c>CelestialBody.GetAtmoThermalStats</c> works them out. Null when the body's figures could not be read; the root star carries none.</summary>
+    public BodyThermal? Thermal { get; set; }
+
     // Deliberately NO "eccentricAnomaly" field: see the class doc.
     //
     // Mass, SurfaceGravity and HillSphere are carried even though a client
@@ -224,6 +235,130 @@ public class BodyEntry
     //                   needs it solved at a view time the game knows nothing
     //                   about, which is what the client's Kepler solve is for
     //   rotates         conveyed by RotationPeriod being finite and non-zero
+}
+
+/// <summary>
+/// The figures the game heats a craft near a body with, as
+/// <c>CelestialBody.GetAtmoThermalStats</c> reads them. A curve with any key the
+/// game evaluates other than as a plain cubic Hermite, or any figure it could not
+/// read, leaves the whole block null rather than part of it.
+/// </summary>
+/// <category>Solar system and fleet</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class BodyThermal
+{
+    /// <summary>How well the body radiates its heat (<c>CelestialBody.emissivity</c>), from 0 to 1.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double Emissivity { get; set; }
+
+    /// <summary>The share of sunlight the body reflects (<c>CelestialBody.albedo</c>), from 0 to 1.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double Albedo { get; set; }
+
+    /// <summary>The length of the body's day from one noon to the next (<c>CelestialBody.solarDayLength</c>).</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double SolarDayLength { get; set; }
+
+    /// <summary>The heat of the body's own interior, added to its surface temperature (<c>CelestialBody.coreTemperatureOffset</c>).</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double CoreTemperatureOffset { get; set; }
+
+    /// <summary>The air's temperature at sea level (<c>CelestialBody.GetTemperature(0)</c>). Null on a body with no air.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double? SeaLevelTemperature { get; set; }
+
+    /// <summary>The temperature added at each latitude (<c>latitudeTemperatureBiasCurve</c>), by latitude in degrees. Empty on a body with no air.</summary>
+    public IReadOnlyList<AngleTemperatureKey> LatitudeTemperatureBias { get; set; } = new List<AngleTemperatureKey>();
+
+    /// <summary>The temperature added at each latitude in full sun, scaled by how much sun the place gets (<c>latitudeTemperatureSunMultCurve</c>). Empty on a body with no air.</summary>
+    public IReadOnlyList<AngleTemperatureKey> LatitudeTemperatureSunMult { get; set; } = new List<AngleTemperatureKey>();
+
+    /// <summary>The temperature added by season, by the body's true anomaly in degrees (<c>axialTemperatureSunBiasCurve</c>). Empty on a body with no air.</summary>
+    public IReadOnlyList<AngleTemperatureKey> AxialTemperatureSunBias { get; set; } = new List<AngleTemperatureKey>();
+
+    /// <summary>How strongly each latitude feels the season, by latitude in degrees (<c>axialTemperatureSunMultCurve</c>). The game also adds this curve's value to a temperature in kelvin when it works out the body's day and night extremes, so its value is read both ways. Empty on a body with no air.</summary>
+    public IReadOnlyList<AngleRatioKey> AxialTemperatureSunMult { get; set; } = new List<AngleRatioKey>();
+
+    /// <summary>The temperature added by where the body is along an eccentric orbit, by 0 at periapsis to 1 at apoapsis (<c>eccentricityTemperatureBiasCurve</c>). Empty on a body with no air.</summary>
+    public IReadOnlyList<ShareTemperatureKey> EccentricityTemperatureBias { get; set; } = new List<ShareTemperatureKey>();
+}
+
+/// <summary>One key of a curve of temperature by angle, evaluated as a cubic Hermite between keys and held flat beyond the first and last.</summary>
+/// <category>Solar system and fleet</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class AngleTemperatureKey
+{
+    /// <summary>Where the key sits on the curve.</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double At { get; set; }
+
+    /// <summary>The curve's value at the key.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double Value { get; set; }
+
+    /// <summary>The change the curve's slope arriving at the key makes over one degree.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double InSlope { get; set; }
+
+    /// <summary>The change the curve's slope leaving the key makes over one degree.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double OutSlope { get; set; }
+}
+
+/// <summary>One key of a curve of a multiplier by angle, evaluated as a cubic Hermite between keys and held flat beyond the first and last.</summary>
+/// <category>Solar system and fleet</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class AngleRatioKey
+{
+    /// <summary>Where the key sits on the curve.</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double At { get; set; }
+
+    /// <summary>The curve's value at the key.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double Value { get; set; }
+
+    /// <summary>The change the curve's slope arriving at the key makes over one degree.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double InSlope { get; set; }
+
+    /// <summary>The change the curve's slope leaving the key makes over one degree.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double OutSlope { get; set; }
+}
+
+/// <summary>One key of a curve of temperature by a share from 0 to 1, evaluated as a cubic Hermite between keys and held flat beyond the first and last.</summary>
+/// <category>Solar system and fleet</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class ShareTemperatureKey
+{
+    /// <summary>Where the key sits on the curve.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double At { get; set; }
+
+    /// <summary>The curve's value at the key.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double Value { get; set; }
+
+    /// <summary>The change the curve's slope arriving at the key makes over the whole share, from 0 to 1.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double InSlope { get; set; }
+
+    /// <summary>The change the curve's slope leaving the key makes over the whole share, from 0 to 1.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double OutSlope { get; set; }
 }
 
 /// <summary>

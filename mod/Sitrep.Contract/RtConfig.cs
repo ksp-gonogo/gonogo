@@ -381,6 +381,10 @@ public static class RtConfig
                 typeof(BodyEntry),
                 typeof(OrbitEntry),
                 typeof(AtmosphereEntry),
+                typeof(BodyThermal),
+                typeof(AngleTemperatureKey),
+                typeof(AngleRatioKey),
+                typeof(ShareTemperatureKey),
                 typeof(TrackingStationCatalog),
                 typeof(CatalogEntry),
                 // career.mode / game.dlc / ksp.revertAvailability / robotics.available

@@ -76,14 +76,14 @@ namespace Sitrep.Host
                 SnapshotDict.GetBool(raw, "isActive"),
                 missionFinished,
                 missionSucceeded),
-            ["test"] = BuildTest(raw),
+            ["test"] = BuildMissionObjectiveTest(raw),
         };
 
         /// <summary>
         /// The objective's test, or <c>null</c> when the capture found none. Every
         /// field the capture did not read stays <c>null</c>: absence is never a zero.
         /// </summary>
-        private static Dictionary<string, object?>? BuildTest(IDictionary<string, object?> raw)
+        private static Dictionary<string, object?>? BuildMissionObjectiveTest(IDictionary<string, object?> raw)
         {
             if (!raw.TryGetValue("test", out var rawTest) || rawTest is not IDictionary<string, object?> test)
             {
@@ -99,18 +99,21 @@ namespace Sitrep.Host
             return new Dictionary<string, object?>
             {
                 ["kind"] = kind,
-                ["fields"] = new Dictionary<string, object?>
-                {
-                    ["altitude"] = SnapshotDict.GetDouble(test, "altitude"),
-                    ["operator"] = SnapshotDict.GetString(test, "operator"),
-                    ["radar"] = SnapshotDict.GetBool(test, "radar"),
-                    ["situation"] = SnapshotDict.GetString(test, "situation"),
-                    ["body"] = SnapshotDict.GetString(test, "body"),
-                    ["ignoreSurfaceVelocity"] = SnapshotDict.GetBool(test, "ignoreSurfaceVelocity"),
-                    ["surfaceVelocity"] = SnapshotDict.GetDouble(test, "surfaceVelocity"),
-                },
+                ["fields"] = BuildMissionTestFields(test),
             };
         }
+
+        /// <summary>The values the objective's test carries, each <c>null</c> for a kind that has none of it.</summary>
+        private static Dictionary<string, object?> BuildMissionTestFields(IDictionary<string, object?> test) => new Dictionary<string, object?>
+        {
+            ["altitude"] = SnapshotDict.GetDouble(test, "altitude"),
+            ["operator"] = SnapshotDict.GetString(test, "operator"),
+            ["radar"] = SnapshotDict.GetBool(test, "radar"),
+            ["situation"] = SnapshotDict.GetString(test, "situation"),
+            ["body"] = SnapshotDict.GetString(test, "body"),
+            ["ignoreSurfaceVelocity"] = SnapshotDict.GetBool(test, "ignoreSurfaceVelocity"),
+            ["surfaceVelocity"] = SnapshotDict.GetDouble(test, "surfaceVelocity"),
+        };
 
         /// <summary>
         /// The state of one objective node: <c>null</c> when whether the mission

@@ -7203,12 +7203,32 @@ namespace Sitrep.Host
                 return ToWire(BodyStatesReply.Refused(ex.Message));
             }
 
+            WithOrientation(provider, bound.BodyIndex, states);
             return ToWire(new BodyStatesReply
             {
                 Solved = true,
                 States = states,
                 ProviderId = provider.ProviderId,
             });
+        }
+
+        /// <summary>
+        /// Gives each state how the body placed is turned at its instant, by the elected
+        /// provider's own model, as [x, y, z, w]. Left null where the provider does not
+        /// model the body's turning.
+        /// </summary>
+        internal static void WithOrientation(IPropagationProvider provider, int bodyIndex, List<BodyState> states)
+        {
+            if (!(provider is IBodyOrientationProvider oriented))
+            {
+                return;
+            }
+            foreach (var state in states)
+            {
+                state.Orientation = oriented.BodyOrientation(bodyIndex, state.Ut) is Rotation q
+                    ? new List<double> { q.X, q.Y, q.Z, q.W }
+                    : null;
+            }
         }
 
         /// <summary>The states of a body by the elected provider's own physics, or why there are none.</summary>
@@ -7237,6 +7257,7 @@ namespace Sitrep.Host
             {
                 return BodyStatesReply.Refused("The elected propagation provider did not place the body at every time asked.");
             }
+            WithOrientation(provider, request.BodyIndex, path.States);
             return new BodyStatesReply { Solved = true, States = path.States, ProviderId = provider.ProviderId };
         }
 
@@ -7569,8 +7590,9 @@ namespace Sitrep.Host
                 ["refusal"] = reply.Refusal,
             };
 
-        private static Dictionary<string, object?> ToWire(BodyState state) =>
-            new Dictionary<string, object?>
+        private static Dictionary<string, object?> ToWire(BodyState state)
+        {
+            var wire = new Dictionary<string, object?>
             {
                 ["ut"] = state.Ut,
                 ["x"] = state.X,
@@ -7580,6 +7602,12 @@ namespace Sitrep.Host
                 ["vy"] = state.Vy,
                 ["vz"] = state.Vz,
             };
+            if (state.Orientation != null)
+            {
+                wire["orientation"] = state.Orientation.Cast<object?>().ToList();
+            }
+            return wire;
+        }
 
         /// <summary>
         /// The sole call site that invokes a registered command handler, shared by

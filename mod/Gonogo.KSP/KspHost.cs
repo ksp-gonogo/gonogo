@@ -374,6 +374,8 @@ namespace Gonogo.KSP
                             }
                         }
                         values["bodies"] = list;
+                        values["solarLuminosity"] = PhysicsGlobals.SolarLuminosity;
+                        values["spaceTemperature"] = PhysicsGlobals.SpaceTemperature;
                     }
                 }
 
@@ -7134,6 +7136,76 @@ namespace Gonogo.KSP
         /// <c>gravParameter</c> key, this body's own µ for satellites
         /// orbiting it).
         /// </summary>
+        /// <summary>
+        /// The figures CelestialBody.GetAtmoThermalStats heats a craft with, as flat
+        /// keys (a nested dict would need special handling across the
+        /// RecordedSessionCodec round trip). Each curve is its keys flattened to
+        /// time, value, in tangent, out tangent. A body with air needs all five
+        /// curves; one that cannot be read, or that holds a weighted key the
+        /// client could not evaluate the same way, leaves out every thermal key.
+        /// </summary>
+        private static void AddThermal(Dictionary<string, object?> entry, CelestialBody body)
+        {
+            try
+            {
+                double[]? latBias = null, latSunMult = null, axialSunBias = null, axialSunMult = null, eccBias = null;
+                double? seaLevel = null;
+                if (body.atmosphere)
+                {
+                    latBias = CurveKeys(body.latitudeTemperatureBiasCurve);
+                    latSunMult = CurveKeys(body.latitudeTemperatureSunMultCurve);
+                    axialSunBias = CurveKeys(body.axialTemperatureSunBiasCurve);
+                    axialSunMult = CurveKeys(body.axialTemperatureSunMultCurve);
+                    eccBias = CurveKeys(body.eccentricityTemperatureBiasCurve);
+                    if (latBias == null || latSunMult == null || axialSunBias == null || axialSunMult == null || eccBias == null)
+                    {
+                        return;
+                    }
+                    seaLevel = body.GetTemperature(0.0);
+                }
+
+                entry["thermalEmissivity"] = body.emissivity;
+                entry["thermalAlbedo"] = body.albedo;
+                entry["thermalSolarDayLength"] = body.solarDayLength;
+                entry["thermalCoreTemperatureOffset"] = body.coreTemperatureOffset;
+                entry["thermalSeaLevelTemperature"] = seaLevel;
+                entry["thermalLatitudeBias"] = latBias;
+                entry["thermalLatitudeSunMult"] = latSunMult;
+                entry["thermalAxialSunBias"] = axialSunBias;
+                entry["thermalAxialSunMult"] = axialSunMult;
+                entry["thermalEccentricityBias"] = eccBias;
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("a body's thermal figures unreadable, omitting them", ex);
+            }
+        }
+
+        /// <summary>A FloatCurve's keys as time, value, in tangent, out tangent in turn, or null when it has a weighted key or none at all.</summary>
+        private static double[]? CurveKeys(FloatCurve? curve)
+        {
+            var keys = curve?.Curve?.keys;
+            if (keys == null || keys.Length == 0)
+            {
+                return null;
+            }
+
+            var flat = new double[keys.Length * 4];
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var k = keys[i];
+                if (k.weightedMode != WeightedMode.None)
+                {
+                    return null;
+                }
+                flat[i * 4] = k.time;
+                flat[i * 4 + 1] = k.value;
+                flat[i * 4 + 2] = k.inTangent;
+                flat[i * 4 + 3] = k.outTangent;
+            }
+            return flat;
+        }
+
         private static Dictionary<string, object?> BuildBodyEntry(CelestialBody body)
         {
             var refBody = body.referenceBody;
@@ -7182,6 +7254,11 @@ namespace Gonogo.KSP
                 var profile = PressureProfileFor(body);
                 entry["atmospherePressureAltitudes"] = profile?.Altitudes;
                 entry["atmospherePressureSamples"] = profile?.Pressures;
+            }
+
+            if (!isRoot)
+            {
+                AddThermal(entry, body);
             }
 
             var orbit = body.orbit;
