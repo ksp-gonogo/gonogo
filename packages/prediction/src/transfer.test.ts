@@ -1,13 +1,18 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
-import { coast, SolarSystem } from "./conic";
+import { SolarSystem } from "./conic";
 import { add, cross, length, normalize, scale, sub, type Vec3 } from "./math";
 import { planPilot } from "./pilot/planPilot";
 import { predict } from "./predict";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
-import { keplerCoast, keplerPaths } from "./testing/keplerPaths";
+import {
+  coast,
+  conicPlaces,
+  keplerCoast,
+  keplerPaths,
+} from "./testing/keplerPaths";
 import {
   arrivalMiss,
   arrivalMisses,
@@ -106,7 +111,12 @@ const toMun = (...more: PlanStep[]): PredictionInput => ({
 });
 
 describe("a transfer from an 80 km circle about Kerbin to the Mun", async () => {
-  const system = new SolarSystem("Kerbin", stockSystem(UT).bodies, UT);
+  const system = new SolarSystem(
+    "Kerbin",
+    stockSystem(UT).bodies,
+    UT,
+    stockSystem(UT).ephemeris,
+  );
   const plan = await planTransfer(
     system,
     "Kerbin",
@@ -353,28 +363,30 @@ describe("circularising after a lofted climb", async () => {
 });
 
 describe("a transfer from a parking orbit tilted out of the Mun's plane", async () => {
+  const bodies = [
+    ...stockSystem(UT).bodies,
+    {
+      name: "Minmus",
+      parent: "Kerbin",
+      radius: 60_000,
+      mu: 1.7658e9,
+      soi: 2_247_428,
+      orbit: {
+        sma: 47_000_000,
+        ecc: 0,
+        inc: 6,
+        lan: 78,
+        argPe: 38,
+        meanAnomalyAtEpoch: 0.9,
+        epoch: 0,
+      },
+    },
+  ];
   const system = new SolarSystem(
     "Kerbin",
-    [
-      ...stockSystem(UT).bodies,
-      {
-        name: "Minmus",
-        parent: "Kerbin",
-        radius: 60_000,
-        mu: 1.7658e9,
-        soi: 2_247_428,
-        orbit: {
-          sma: 47_000_000,
-          ecc: 0,
-          inc: 6,
-          lan: 78,
-          argPe: 38,
-          meanAnomalyAtEpoch: 0.9,
-          epoch: 0,
-        },
-      },
-    ],
+    bodies,
     UT,
+    conicPlaces({ ut: UT, bodies }),
   );
   const tilted = (degrees: number) => {
     const tilt = (degrees * Math.PI) / 180;

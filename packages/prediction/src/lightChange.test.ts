@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { coast, SolarSystem } from "./conic";
+import { SolarSystem } from "./conic";
 import { lastMomentBeforeLightChanges } from "./lightChange";
 import { stateOnCoast } from "./suppliedCoast";
 import { stockSystem } from "./test/system";
+import { coast } from "./testing/keplerPaths";
 import type { SuppliedCoast } from "./types";
 
 const MU = 3.5316e12;
@@ -23,7 +24,7 @@ function circular(until: number, every: number): SuppliedCoast {
     const s = coast({ pos: [...start.pos], vel: [...start.vel] }, MU, t);
     states.push({ t, pos: s.pos, vel: s.vel });
   }
-  return { t: 0, body: "Kerbin", states } as unknown as SuppliedCoast;
+  return { t: 0, body: "Kerbin", states };
 }
 
 describe("the moment before the light changes along a supplied coast", () => {

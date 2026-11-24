@@ -60,7 +60,6 @@ import type {
   PilotCommand,
   PilotLink,
   PilotNode,
-  PilotState,
   PilotTarget,
   PilotTargetOrbit,
 } from "./providers";
@@ -246,8 +245,7 @@ function placeOf(
   }
   const vessel = vessels.find((v) => v.name === picked);
   const about = vessel && system.body(vessel.about);
-  const there =
-    vessel && system.craftAbout(vessel.orbit, vessel.about, t, vessel.name);
+  const there = vessel && system.craftAbout(vessel.about, t, vessel.name);
   if (!vessel || !about || !there) return undefined;
   const orbit = closedOrbit(vessel.orbit, about);
   return {
@@ -595,6 +593,14 @@ export async function simulate(
       liftOffSpeed = LIFT_PROBE * Math.sqrt(weight / lift);
   }
   let command: PilotCommand = { throttle: 0 };
+  /* The throttle the last step flew, which a hold keeps: from the pad nothing has been set, and in flight the craft's own, or undefined where that is not known. */
+  let flownThrottle: number | undefined = flying
+    ? flying.throttle === undefined
+      ? undefined
+      : clamp(flying.throttle, 0, 1)
+    : 0;
+  /* The throttle a hold keeps while it lasts, null with no hold, undefined while the setting it keeps is not known. */
+  let heldThrottle: number | null | undefined = null;
   let nextAsk = 0;
   let nextSample = 0;
   let nextTrack = 0;
@@ -808,6 +814,7 @@ export async function simulate(
       rollUp,
     },
     ...{ maxPitchUp, tailStruck, fastFor, travelled, nextProfile },
+    ...{ flownThrottle, heldThrottle },
     ...{ liftedAt, liftedSpeed, liftOffSpeed, massNow },
     effects: new Set(effects),
     aims: new Map(aims),
@@ -854,6 +861,7 @@ export async function simulate(
     ({ rolling, along, groundSpeed, pitchUp, pitchRate } = saved);
     ({ pivot, ahead, rollUp, maxPitchUp, tailStruck } = saved);
     ({ fastFor, travelled, nextProfile, liftedAt } = saved);
+    ({ flownThrottle, heldThrottle } = saved);
     ({ liftedSpeed, liftOffSpeed, massNow } = saved);
     nodeAhead.clear();
     ({ live, models, hold, coast, burnFlown } = saved.state);
@@ -1041,7 +1049,20 @@ export async function simulate(
     .filter((step) => step.kind === CORE_STEPS.reachOrbit.id)
     .map((step) => step.id);
   let followed = false;
-  while ((t < maxTime && typeof geometry !== "string") || (await rewound())) {
+  /* A millisecond: an epoch closer than this to the run's start is the same moment. */
+  const SAME_INSTANT = 1e-3;
+  const uncarried =
+    flying?.epoch !== undefined &&
+    system !== undefined &&
+    flying.epoch < system.ut - SAME_INSTANT;
+  if (uncarried)
+    refused(
+      "The propagation provider has not carried the craft from its orbit's epoch to the run's start.",
+    );
+  while (
+    !uncarried &&
+    ((t < maxTime && typeof geometry !== "string") || (await rewound()))
+  ) {
     if (window && t >= window.until && (await rewound())) continue;
     /* A plan that has made its orbit is followed on along it. */
     if (!followed && system && orbitSteps.some((id) => run.reached.has(id))) {
@@ -1137,7 +1158,7 @@ export async function simulate(
      * back where a condition has ended. The pilot is asked the moment it is.
      */
     if (!controlled && nextAsk <= t) nextAsk = Number.POSITIVE_INFINITY;
-    else if (controlled && nextAsk === Number.POSITIVE_INFINITY) nextAsk = t;
+    if (controlled && nextAsk === Number.POSITIVE_INFINITY) nextAsk = t;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
       if (
         burnSteps.length > 0 &&
@@ -1238,14 +1259,30 @@ export async function simulate(
       if (command.parachutes) live.armParachutes();
     }
     if (run.error && !error) error = run.error;
-    /* While a model leaves only full and cut, a setting between them is read as the nearer of the two. */
+    /*
+     * While a model holds the throttle it keeps the setting the last step flew;
+     * while one leaves only full and cut, a setting between them is read as the
+     * nearer of the two.
+     */
     const asked = clamp(command.throttle, 0, 1);
+    if (!models.throttleHeld) heldThrottle = null;
+    if (models.throttleHeld && heldThrottle === null)
+      heldThrottle = flownThrottle;
+    if (heldThrottle === undefined && !run.error && !run.finished) {
+      error = "the throttle the game holds is not known";
+      outcome = { kind: "flying", t };
+      if (await rewound()) continue;
+      break;
+    }
     const throttle =
       run.error || run.finished
         ? 0
-        : models.throttleFullOrCut
-          ? Math.round(asked)
-          : asked;
+        : heldThrottle !== null && heldThrottle !== undefined
+          ? heldThrottle
+          : models.throttleFullOrCut
+            ? Math.round(asked)
+            : asked;
+    flownThrottle = throttle;
     if (runway && (run.finished || run.error)) {
       outcome = { kind: "flying", t };
       break;

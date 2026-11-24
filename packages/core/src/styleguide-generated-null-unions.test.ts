@@ -114,6 +114,8 @@ const OMITTED_WHEN_NULL = new Set([
   "CommsContactWindow.toDish",
   // JsonWriter.AppendCommsContactPair writes it only for a pair whose reach model named why nothing reaches.
   "CommsContactPair.noReachReason",
+  // JsonWriter.AppendCommsContactPair writes it only for a pair whose link model could not say, in some stretch, whether the two were in contact.
+  "CommsContactPair.notKnown",
   // JsonWriter.AppendCommandResult writes neither key on a success, rather than putting an empty refusal shape on every ack.
   "CommandResult.breach",
   "CommandResult.detail",

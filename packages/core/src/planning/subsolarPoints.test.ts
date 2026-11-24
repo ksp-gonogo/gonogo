@@ -1,33 +1,36 @@
 // @vitest-environment node
 import { SolarSystem } from "@ksp-gonogo/prediction";
+import { conicPlaces } from "@ksp-gonogo/prediction/testing";
 import { describe, expect, it } from "vitest";
 import { subsolarPoints } from "./planningRun";
 
+const bodies = [
+  { name: "Sun", index: 0, radius: 261_600_000, mu: 1.1723327948324905e18 },
+  {
+    name: "Kerbin",
+    index: 1,
+    parent: "Sun",
+    radius: 600_000,
+    mu: 3.5316e12,
+    soi: 84_159_286,
+    rotationPeriod: 21_549.425183089825,
+    initialRotation: 90,
+    orbit: {
+      sma: 13_599_840_256,
+      ecc: 0,
+      inc: 0,
+      lan: 0,
+      argPe: 0,
+      meanAnomalyAtEpoch: 3.14,
+      epoch: 0,
+    },
+  },
+];
 const system = new SolarSystem(
   "Kerbin",
-  [
-    { name: "Sun", index: 0, radius: 261_600_000, mu: 1.1723327948324905e18 },
-    {
-      name: "Kerbin",
-      index: 1,
-      parent: "Sun",
-      radius: 600_000,
-      mu: 3.5316e12,
-      soi: 84_159_286,
-      rotationPeriod: 21_549.425183089825,
-      initialRotation: 90,
-      orbit: {
-        sma: 13_599_840_256,
-        ecc: 0,
-        inc: 0,
-        lan: 0,
-        argPe: 0,
-        meanAnomalyAtEpoch: 3.14,
-        epoch: 0,
-      },
-    },
-  ],
+  bodies,
   1_000,
+  conicPlaces({ ut: 1_000, bodies }),
 );
 
 describe("where a plan says the sun is overhead", () => {

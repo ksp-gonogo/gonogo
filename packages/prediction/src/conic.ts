@@ -47,15 +47,6 @@ export function stateOn(orbit: OrbitElements, t: number): State {
   return { pos: turn(px, py), vel: turn(vx, vy) };
 }
 
-/** Where a craft coasting from `s` under a body of `mu` alone is `dt` seconds later. */
-export function coast(s: State, mu: number, dt: number): State {
-  if (dt === 0) return s;
-  return stateOn(
-    elementsFromState({ position: s.pos, velocity: s.vel }, mu, 0),
-    dt,
-  );
-}
-
 /** Seconds from now to the next periapsis of a craft at `s`, or `undefined` when it has passed the periapsis of an orbit that does not close. */
 export function timeToPeriapsis(s: State, mu: number): number | undefined {
   const orbit = elementsFromState({ position: s.pos, velocity: s.vel }, mu, 0);
@@ -213,9 +204,7 @@ export class SolarSystem {
   stateAbout(name: string, t: number): State | undefined {
     const orbit = this.orbits.get(name);
     if (!orbit) return undefined;
-    if (this.ephemeris)
-      return this.fromTable(this.ephemeris.bodies[name], name, t);
-    return this.fromGame(stateOn(orbit, this.ut + t));
+    return this.fromTable(this.ephemeris?.bodies[name], name, t);
   }
 
   /* A place the table was not asked for is a refusal, so a flight never reads a conic in its stead. */
@@ -242,19 +231,16 @@ export class SolarSystem {
     return this.fromGame(at);
   }
 
-  /** A craft's position and velocity about the body `about` at run time `t`, on the run's axes, from its orbit as the game lists a body's. */
+  /** Another craft's position and velocity about the body `about` at run time `t`, on the run's axes, from the provider's table of where it is. */
   craftAbout(
-    orbit: NonNullable<SystemBody["orbit"]>,
     about: string,
     t: number,
     /** The craft's name, which the provider's table lists it by. */
-    vessel?: string,
+    vessel: string,
   ): State | undefined {
     const body = this.byName.get(about);
     if (!body) return undefined;
-    if (this.ephemeris && vessel !== undefined)
-      return this.fromTable(this.ephemeris.vessels[vessel], vessel, t);
-    return this.fromGame(stateOn(elementsOf(orbit, body.mu), this.ut + t));
+    return this.fromTable(this.ephemeris?.vessels[vessel], vessel, t);
   }
 
   /** A state on the run's axes as it reads on the game's own non-rotating axes, which differ by a turn about +Z. */

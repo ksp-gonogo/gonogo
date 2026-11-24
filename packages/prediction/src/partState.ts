@@ -16,8 +16,8 @@ export class PartState {
   private readonly held = new Set<string>();
 
   /**
-   * Two models may declare the same device, as the SCANsat and Kerbalism
-   * Uplinks do for one scanner, by the same id. They are one device, and every
+   * Two models may declare the same device, as two Uplinks do for
+   * one scanner, by the same id. They are one device, and every
    * field a later declaration adds joins the first: the actions it names, the
    * start state, and the rule that stops it when a resource runs short. Two
    * declarations that give the same field differently leave the device not known
@@ -36,31 +36,38 @@ export class PartState {
       const actions = [...(had.actions ?? [])];
       for (const a of s.actions ?? []) {
         const same = actions.find((x) => x.label === a.label);
-        if (!same) actions.push(a);
-        else if (
+        if (!same) {
+          actions.push(a);
+          continue;
+        }
+        if (
           same.sets !== a.sets ||
           (same.followsGroup ?? false) !== (a.followsGroup ?? false)
         )
           clash.add(s.id);
       }
       /* Every other field a later declaration gives joins the first, and one given twice differently leaves the device not known. */
-      const merged: Record<string, unknown> = { ...had };
+      const merged: PredictionSwitch = { ...had };
       for (const [key, given] of Object.entries(s)) {
         if (key === "actions" || key === "initially" || key === "label")
           continue;
-        const held = merged[key];
-        if (held === undefined) merged[key] = given;
-        else if (JSON.stringify(held) !== JSON.stringify(given))
-          clash.add(s.id);
+        const held: unknown = Reflect.get(merged, key);
+        if (held === undefined) {
+          Reflect.set(merged, key, given);
+          continue;
+        }
+        if (JSON.stringify(held) !== JSON.stringify(given)) clash.add(s.id);
       }
       this.switches.set(s.id, {
-        ...(merged as unknown as PredictionSwitch),
+        ...merged,
         ...(actions.length > 0 ? { actions } : {}),
       });
       const was = this.now.get(s.id);
-      if (was === undefined) this.now.set(s.id, s.initially);
-      else if (s.initially !== undefined && s.initially !== was)
-        clash.add(s.id);
+      if (was === undefined) {
+        this.now.set(s.id, s.initially);
+        continue;
+      }
+      if (s.initially !== undefined && s.initially !== was) clash.add(s.id);
     }
     for (const id of clash) this.now.set(id, undefined);
   }
@@ -139,11 +146,9 @@ export class PartState {
     if (state && amount <= rule.stopsAtOrBelow) {
       this.now.set(id, false);
       this.held.add(id);
-    } else if (
-      !state &&
-      capacity > 0 &&
-      amount / capacity >= rule.restartsAtShare
-    ) {
+      return;
+    }
+    if (!state && capacity > 0 && amount / capacity >= rule.restartsAtShare) {
       this.now.set(id, true);
       this.held.delete(id);
     }
@@ -180,8 +185,7 @@ export class PartState {
       const action = s.actions?.find((a) => a.label === label);
       if (!action) continue;
       if (action.followsGroup && groupOn !== undefined) this.set(s.id, groupOn);
-      else if (action.sets === "toggle") this.toggle(s.id);
-      else this.set(s.id, action.sets === "on");
+      else this.applyOwn(s.id, action.sets);
       set.push(s.id);
     }
     return set;
@@ -207,11 +211,18 @@ export class PartState {
       if (action.followsGroup) {
         if (target === undefined) this.now.set(s.id, undefined);
         else this.set(s.id, target);
-      } else if (action.sets === "toggle") this.toggle(s.id);
-      else this.set(s.id, action.sets === "on");
+      } else this.applyOwn(s.id, action.sets);
       set.push(s.id);
     }
     return set;
+  }
+
+  private applyOwn(
+    id: string,
+    sets: NonNullable<PredictionSwitch["actions"]>[number]["sets"],
+  ): void {
+    if (sets === "toggle") this.toggle(id);
+    else this.set(id, sets === "on");
   }
 
   /** Makes every device on a part not known: something acted on the part that the prediction cannot read the effect of. */

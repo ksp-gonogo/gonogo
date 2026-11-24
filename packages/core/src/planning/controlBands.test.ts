@@ -67,6 +67,25 @@ describe("the Timeline's bands for a craft a rule finds not controlled", () => {
     expect(plain.label).toMatch(/^No control: /);
   });
 
+  it("says the throttle is held after the state, for a rule that holds it, and holds it over full or cut", () => {
+    const held: PredictionControlRule = {
+      ...rule,
+      throttleHeld: true,
+      fullOrCutThrottle: true,
+      words: {
+        ...rule.words,
+        throttleHeld: "throttle held",
+        fullOrCut: "throttle full or cut only",
+      },
+    };
+    const [locked] = controlBands(run([band()]), 0, [held]);
+    expect(locked.label).toMatch(/^No control, throttle held: .* against the /);
+    const [axial] = controlBands(run([band({ state: "axial-only" })]), 0, [
+      held,
+    ]);
+    expect(axial.label).toMatch(/^Axial only, throttle held: /);
+  });
+
   it("writes the mass and the limit in one unit, the larger one's, where they are compared", () => {
     const [shown] = controlBands(run([band({ mass: 8.5, limit: 0.5 })]), 0, [
       rule,

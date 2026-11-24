@@ -3,19 +3,25 @@ import {
   type PlanStep,
   type PredictionClient,
   type PredictionInput,
+  type PredictionRequest,
   type PredictionRun,
   predict,
   type Vec3,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
+  clearAeroModels,
+  clearPilots,
   clearPredictionModels,
   getModeSource,
   ManeuverFrame,
   type ModeSourceOutput,
+  registerAeroModel,
+  registerPilot,
   registerPredictionModel,
   Situation,
   usePlanningResources,
+  type VesselFlightModel,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -1131,6 +1137,14 @@ const kerbinAndMun = () => ({
   ],
 });
 
+const isWireParts = (
+  v: unknown,
+): v is { parts: { id: string; actionBindings: unknown[] }[] } =>
+  typeof v === "object" && v !== null && "parts" in v && Array.isArray(v.parts);
+
+const isFlightModel = (v: unknown): v is VesselFlightModel =>
+  typeof v === "object" && v !== null && "rootPartId" in v;
+
 describe("a craft's action groups in flight", () => {
   it("binds a module's action, such as a scanner's Stop Scan on Custom01, to the part the group fires it on", () => {
     const wire = flightWire(
@@ -1139,9 +1153,10 @@ describe("a craft's action groups in flight", () => {
       PAD_UT,
       { node: false },
     );
-    const parts = wire["vessel.parts"] as {
-      parts: { id: string; actionBindings: unknown[] }[];
-    };
+    const parts = wire["vessel.parts"];
+    const model = wire["vessel.flightModel"];
+    if (!isWireParts(parts) || !isFlightModel(model))
+      throw new Error("the flight wire has no parts or flight model");
     const scanner = parts.parts[0];
     scanner.actionBindings = [
       {
@@ -1155,7 +1170,7 @@ describe("a craft's action groups in flight", () => {
       {
         orbit: wire["vessel.orbit"] as never,
         parts: parts as never,
-        model: wire["vessel.flightModel"] as never,
+        model,
         stage: 0,
         bodies: kerbinAndMun() as never,
       },
@@ -1268,6 +1283,125 @@ describe("the planning mode's source in flight", () => {
         node,
       },
     );
+
+  /** A client that keeps each request it is asked and flies nothing, for what the flight hands the prediction. */
+  const asking = () => {
+    const requests: PredictionRequest[] = [];
+    const client = {
+      ...inThread(),
+      predict(request: PredictionRequest) {
+        requests.push(request);
+        return Promise.resolve(undefined);
+      },
+      idle: () => Promise.resolve(),
+    };
+    return { client, requests };
+  };
+  const underFar = () => {
+    const wire = craftInOrbit(false);
+    const model = wire["vessel.flightModel"];
+    return {
+      ...wire,
+      "vessel.flightModel":
+        typeof model === "object" && model !== null
+          ? { ...model, aerodynamics: "test-far" }
+          : model,
+    };
+  };
+
+  it("flies a craft the game flies with a mod's aerodynamics by that mod's aero model, as the editor does", async () => {
+    clearAeroModels();
+    registerAeroModel({
+      id: "test-far",
+      module: { url: "blob:test-far", export: "far" },
+      deps: [],
+      data: () => ({ value: { tables: "the vessel's" } }),
+    });
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    await flown(client as never, () => flying(host as never, underFar()));
+    expect(requests.at(-1)?.aero).toEqual({
+      module: { url: "blob:test-far", export: "far" },
+      data: { tables: "the vessel's" },
+    });
+    clearAeroModels();
+  });
+
+  it("says no aero model flies the craft when none is registered for its aerodynamics", async () => {
+    clearAeroModels();
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    await flown(client as never, () => flying(host as never, underFar()));
+    expect(requests).toHaveLength(0);
+    expect(screen.getByTestId("status").textContent).toBe("unsupported");
+  });
+
+  it("starts the run from the throttle the craft holds, as the game reports it, for a model that holds it", async () => {
+    clearPredictionModels();
+    registerPredictionModel({
+      id: "test.hold",
+      deps: [],
+      build: () => ({
+        id: "test.hold",
+        controlRules: [
+          {
+            id: "hold",
+            units: [],
+            throttleHeld: true,
+            words: {
+              locked: "No control",
+              axialOnly: "Axial only",
+              overLimit: "over",
+              noUnits: "none",
+              outOfRange: "out",
+            },
+          },
+        ],
+      }),
+    });
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    await flown(client as never, () => {
+      flying(host as never, craftInOrbit(false));
+      host?.say("vessel.control", { throttle: value("ratio", 0.4) });
+    });
+    expect(requests.at(-1)?.input.start?.throttle).toBe(0.4);
+    clearPredictionModels();
+  });
+
+  it("hands the prediction the pilot an Uplink registered for the plan's steps", async () => {
+    clearPilots();
+    registerPilot({
+      id: "test.ascent",
+      steps: ["launch"],
+      module: { url: "blob:test-ascent", export: "ascent" },
+      deps: [],
+      settings: () => ({ fromThe: "vessel" }),
+    });
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    await flown(client as never, () =>
+      flying(host as never, craftInOrbit(false)),
+    );
+    expect(requests.at(-1)?.pilot).toEqual({
+      url: "blob:test-ascent",
+      export: "ascent",
+    });
+    expect(requests.at(-1)?.pilotSettings).toEqual({ fromThe: "vessel" });
+    clearPilots();
+  });
 
   it("watches the craft as it flies, and nothing of the editor", () => {
     host = started("Flight");

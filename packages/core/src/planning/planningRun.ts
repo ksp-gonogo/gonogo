@@ -3,6 +3,7 @@ import {
   actionGroupOf,
   type Balance,
   balanceOf,
+  carryStart,
   flownDrawnRuns,
   judgedRuns,
   loadEphemeris,
@@ -305,16 +306,32 @@ export function setTerrainSource(next: TerrainSource | undefined): void {
 }
 
 /**
- * Gives planning mode where a craft coasts from a given state, from the
- * propagation provider in use on the install. With one whose answers are
- * integrated, the prediction is flown again with each run's coasts in vacuum
- * on the provider's path, the main run's first and the drawn runs' as far as
- * a round's budget goes. Without one, every coast is the conic.
+ * Gives planning mode, and every widget that draws where a craft goes, the
+ * paths and body places of the propagation provider elected on the install.
+ * Without one, a planned flight is refused and a widget draws no path.
  */
 export function setPathSource(next: PathSource | undefined): void {
   pathSource = next;
   clientCount += 1;
   refresh?.();
+  for (const listener of pathListeners) listener();
+}
+
+const pathListeners = new Set<() => void>();
+
+/**
+ * The elected propagation provider's paths and body places, or `undefined`
+ * before the app has given them. Read through {@link subscribePathSource} by a
+ * widget that draws where a craft goes.
+ */
+export function getPathSource(): PathSource | undefined {
+  return pathSource;
+}
+
+/** Calls `listener` each time the provider's path source is given or taken away, until the returned function is called. */
+export function subscribePathSource(listener: () => void): () => void {
+  pathListeners.add(listener);
+  return () => pathListeners.delete(listener);
 }
 
 /** Sets the Flight Plan steps planning mode predicts the craft through, or `undefined` for no plan. */
@@ -1541,7 +1558,8 @@ function newRound(of: RoundOf) {
     const flying = client;
     if (!flying) return undefined;
     chuteCount = input.craft.parts.filter((p) => p.parachute).length;
-    system = SolarSystem.of(input);
+    /* No body is placed until the provider has said where, so the sun and the contacts wait for its table. */
+    system = undefined;
     launchBody = input.body.name;
     planSteps = input.plan.steps;
     say({ status: "running" });
@@ -1655,13 +1673,17 @@ function newRound(of: RoundOf) {
       say({ status: "ready", prediction: second }, reading);
       if (asked !== undefined) pick(asked);
     };
-    /* The provider places the bodies before the flight starts, and the flight reads them from what it said. */
+    /* The provider carries a flying craft to the run's start and places the bodies before the flight starts, and the flight reads them from what it said. */
     let placed = input;
-    loadEphemeris(input, paths)
+    carryStart(input, paths)
+      .then((carried) => {
+        placed = carried;
+        return stale ? undefined : loadEphemeris(carried, paths);
+      })
       .then((ephemeris) => {
         if (stale) return undefined;
-        if (ephemeris && input.system)
-          placed = { ...input, system: { ...input.system, ephemeris } };
+        if (ephemeris && placed.system)
+          placed = { ...placed, system: { ...placed.system, ephemeris } };
         /* The contact sweep reads the bodies from the same answers as the flight. */
         system = SolarSystem.of(placed);
         return flying.predict({
@@ -2410,6 +2432,10 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       num(identity?.launchUt),
       /* The groups the craft binds, which decide whether the action-groups gap is kept. */
       JSON.stringify(flightBoundGroups(parts, heard.control)),
+      /* The throttle a model's hold would keep, which only such a model makes part of the flight. */
+      models.build().some((m) => m.controlRules?.some((r) => r.throttleHeld))
+        ? (num(heard.control?.throttle) ?? null)
+        : undefined,
       getPredictionModels().map((d) => d.id),
       vessels,
       clientCount,
@@ -2429,6 +2455,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       bodies,
       maneuver: heard.maneuver,
       launchUt: num(identity?.launchUt),
+      throttle: num(heard.control?.throttle),
     };
     const made = flightPredictionInput(readings, baseUt, steps);
     /* The next reading of the parts brings the two Topics back to one list. */
@@ -2509,25 +2536,36 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       round.say({ status: "none" });
       return;
     }
-    /* A table of a mod's aerodynamics is made in the editor, so a craft in flight under one has no model to fly by. */
-    if (made.input.craft.aerodynamics !== "stock") {
-      round.say({ status: "unsupported", why: "aero-no-model" });
+    const aeroChoice = models.aero(made.input.craft.aerodynamics, undefined);
+    if (aeroChoice.kind === "none" || aeroChoice.kind === "waiting") {
+      round.say({
+        status: "unsupported",
+        why: aeroChoice.kind === "none" ? "aero-no-model" : "aero-waiting",
+      });
       return;
     }
+    const pilotChosen = models.pilot(state.steps);
+    const chosen: ChosenPilot | undefined =
+      aeroChoice.kind === "ready"
+        ? { ...pilotChosen, aero: aeroChoice.aero }
+        : pilotChosen;
     const stock = stockPowerModel(
       { parts: parts.parts },
       { parts: model.parts },
       true,
     );
     const flown = [...(stock ? [stock] : []), ...models.build()];
-    endRound = round.fly({
-      ...made.input,
-      craft: { ...made.input.craft, name: identity?.name ?? "" },
-      ...(vessels.length > 0 ? { vessels } : {}),
-      ...(flown.length > 0 ? { models: flown } : {}),
-      ...(Object.keys(biomeMaps).length > 0 ? { biomeMaps } : {}),
-      ...(biomeKnown ? { biomeKnown } : {}),
-    });
+    endRound = round.fly(
+      {
+        ...made.input,
+        craft: { ...made.input.craft, name: identity?.name ?? "" },
+        ...(vessels.length > 0 ? { vessels } : {}),
+        ...(flown.length > 0 ? { models: flown } : {}),
+        ...(Object.keys(biomeMaps).length > 0 ? { biomeMaps } : {}),
+        ...(biomeKnown ? { biomeKnown } : {}),
+      },
+      chosen,
+    );
   };
 
   const hear =

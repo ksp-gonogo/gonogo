@@ -5,7 +5,7 @@ import {
   type PredictionInput,
   predict,
 } from "@ksp-gonogo/prediction";
-import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import { conicPlaces, keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   PropagationHorizonKind,
   Situation,
@@ -48,6 +48,12 @@ interface Frame {
   };
   meta: { validAt: number };
 }
+
+/* The bodies as Planning hands them to a flight: with the provider's table of where they are, here the stand-in's. */
+const placedSystem = () => {
+  const system = systemOf(BODIES, 1_000);
+  return { ...system, ephemeris: conicPlaces(system) };
+};
 
 describe("a predicted flight as Topic frames", () => {
   it("drops a stage's parts from vessel.parts when it fires, and drains the tanks as the model does", async () => {
@@ -120,9 +126,7 @@ describe("a predicted flight as Topic frames", () => {
       steps,
       resourceNames: { LiquidFuel: "Combustible líquido" },
     }).frames.map((f) => JSON.parse(f));
-    const held = frames.find((f) => f.topic === "vessel.resources") as {
-      payload: { resources: Record<string, { displayName?: string }> };
-    };
+    const held = frames.find((f) => f.topic === "vessel.resources");
     expect(held.payload.resources.LiquidFuel?.displayName).toBe(
       "Combustible líquido",
     );
@@ -298,7 +302,7 @@ describe("a predicted transfer as Topic frames", () => {
     ];
     const made = predictionInput(craft, parts, physics, launch, body, plan);
     if (typeof made === "string") throw new Error(made);
-    const input = { ...toTheMun(made), system: systemOf(BODIES, 1_000) };
+    const input = { ...toTheMun(made), system: placedSystem() };
     const prediction = await predict(input, {
       paths: keplerSource,
       batches: 0,
@@ -356,7 +360,7 @@ describe("a predicted transfer as Topic frames", () => {
     ];
     const made = predictionInput(craft, parts, physics, launch, body, plan);
     if (typeof made === "string") throw new Error(made);
-    const input = { ...toTheMun(made), system: systemOf(BODIES, 1_000) };
+    const input = { ...toTheMun(made), system: placedSystem() };
     const prediction = await predict(input, {
       paths: keplerSource,
       batches: 0,
@@ -399,7 +403,7 @@ describe("a predicted flight's power as Topic frames", () => {
     if (!probe) throw new Error("no probe core");
     const input = {
       ...toTheMun(made),
-      system: systemOf(BODIES, 1_000),
+      system: placedSystem(),
       models: [
         {
           id: "test.drain",
@@ -481,7 +485,7 @@ describe("a resource the run does not know", () => {
     if (!probe) throw new Error("no probe core");
     const input = {
       ...toTheMun(made),
-      system: systemOf(BODIES, 1_000),
+      system: placedSystem(),
       models: [
         {
           id: "test.unknown-scanner",

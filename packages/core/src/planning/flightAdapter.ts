@@ -31,6 +31,8 @@ export interface FlightReadings {
   maneuver?: VesselManeuver;
   /** The game time the craft launched at, which a plan burn's time counts from. Absent counts it from `ut`. */
   launchUt?: number;
+  /** The throttle setting the craft holds now, 0 to 1, from `vessel.control`. Absent where it is not known. */
+  throttle?: number;
 }
 
 /** Why a flying craft cannot be predicted, when it cannot. */
@@ -200,7 +202,13 @@ export function flightPredictionInput(
       launch: { latitude: 0, longitude: 0, altitude: 0 },
       plan: { steps: ordered },
       system,
-      start: { ...start, stage: readings.stage },
+      start: {
+        ...start,
+        stage: readings.stage,
+        ...(readings.throttle === undefined
+          ? {}
+          : { throttle: readings.throttle }),
+      },
     },
   };
 }

@@ -1,4 +1,8 @@
-import { coastOnConic, flightState, SolarSystem } from "@ksp-gonogo/prediction";
+import { flightState, SolarSystem } from "@ksp-gonogo/prediction";
+import {
+  coast as coastOnConic,
+  conicPlaces,
+} from "@ksp-gonogo/prediction/testing";
 import {
   type EditorLaunch,
   type EditorParts,
@@ -106,7 +110,12 @@ export function flightWire(
   const start = home ? flightState({ ...orbit, mu }, home, ut) : undefined;
   if (node && home && start) {
     /* A fixture has no game to ask, so its node is the planner's own answer on the craft's and the Mun's conics. */
-    const kerbin = new SolarSystem("Kerbin", system.bodies, ut);
+    const kerbin = new SolarSystem(
+      "Kerbin",
+      system.bodies,
+      ut,
+      conicPlaces({ ut, bodies: system.bodies }),
+    );
     const moon = system.bodies.find((b) => b.name === "Mun");
     const from = { pos: start.position, vel: start.velocity };
     const found =

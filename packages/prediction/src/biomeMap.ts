@@ -185,6 +185,30 @@ export function biomeAt(
   return map.attributes[biomeIndexAt(map, latDegrees, lonDegrees)].name;
 }
 
+function isBiomeMapHeader(v: unknown): v is BiomeMapHeader {
+  if (typeof v !== "object" || v === null) return false;
+  const numbers = [
+    "width",
+    "height",
+    "bytesPerPixel",
+    "nonExactThreshold",
+    "neighborColorThresh",
+    "paletteLength",
+    "runCount",
+  ];
+  return (
+    "body" in v &&
+    typeof v.body === "string" &&
+    "contentHash" in v &&
+    typeof v.contentHash === "string" &&
+    "exactSearch" in v &&
+    typeof v.exactSearch === "boolean" &&
+    "attributes" in v &&
+    Array.isArray(v.attributes) &&
+    numbers.every((k) => k in v && typeof Reflect.get(v, k) === "number")
+  );
+}
+
 /** What the header segment of a published map holds, besides the pixels. */
 interface BiomeMapHeader {
   body: string;
@@ -230,9 +254,8 @@ export function decodeBiomeMap(
 ): PublishedBiomeMap | null {
   if (!segments || segments.length < 3) return null;
   try {
-    const header = JSON.parse(
-      new TextDecoder().decode(segments[0]),
-    ) as BiomeMapHeader;
+    const header: unknown = JSON.parse(new TextDecoder().decode(segments[0]));
+    if (!isBiomeMapHeader(header)) return null;
     const palette = segments[1];
     const runs = segments[2];
     const { width, height } = header;

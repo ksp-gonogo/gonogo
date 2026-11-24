@@ -1,6 +1,8 @@
-import { flightState } from "./flight";
+import { carryStart, flightState } from "./ephemeris";
 import { DEG, length } from "./math";
+import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerSource } from "./testing/keplerPaths";
 
 /* One moment of a craft coming down to Kerbin's sea, as the game sent `vessel.orbit` and `vessel.flight` together. */
 const UT = 637_584_390.6491523;
@@ -22,10 +24,25 @@ const FLIGHT = {
 };
 
 describe("a flying craft's state on a run's axes", () => {
-  it("puts the craft over the latitude and longitude the game reported, at its height and speed", () => {
-    const kerbin = stockSystem().bodies.find((b) => b.name === "Kerbin");
+  it("puts the craft over the latitude and longitude the game reported, at its height and speed, once the provider carries it to the run's start", async () => {
+    const system = stockSystem(UT);
+    const kerbin = system.bodies.find((b) => b.name === "Kerbin");
     if (!kerbin) throw new Error("no Kerbin");
-    const { position, velocity } = flightState(ORBIT, kerbin, UT);
+    const held = flightState(ORBIT, kerbin, UT);
+    expect(held.epoch).toBe(ORBIT.epoch);
+    const carried = await carryStart(
+      {
+        ...munCraft(),
+        body: { ...munCraft().body, name: "Kerbin" },
+        system: { ut: UT, bodies: system.bodies },
+        start: { ...held, stage: 1 },
+        plan: { steps: [] },
+      },
+      keplerSource,
+    );
+    if (!carried.start) throw new Error("no start");
+    expect(carried.start.epoch).toBeUndefined();
+    const { position, velocity } = carried.start;
     const r = length(position);
     expect(Math.asin(position[2] / r) / DEG).toBeCloseTo(FLIGHT.latitude, 2);
     /* The run's +X is the prime meridian at the moment it starts, so the longitude is read straight off the axes. */

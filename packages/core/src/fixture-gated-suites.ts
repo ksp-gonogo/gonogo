@@ -60,6 +60,13 @@ export const FIXTURE_GATED_SUITES: readonly FixtureGatedSuite[] = [
     covers:
       "WarpControl's render golden taken off a real recording's wire, across the recording's three rewinds",
   },
+  {
+    file: "packages/prediction/src/biomeMap.rig.test.ts",
+    fixture: "the folders named by BIOME_CAPTURE_DIR and BIOME_POINTS_DIR",
+    tests: 1,
+    covers:
+      "the biome map port checked against the game's own GetAtt answers at recorded points, one case per captured body",
+  },
 ];
 
 /** Total `it()` bodies that do not run when the fixtures are absent. */

@@ -232,8 +232,13 @@ interface Scene {
   /** The step the to-orbit-and-a-module-step plan ends with, of a kind a loaded module contributes. */
   moduleStep?: { kind: string; inputs: Record<string, number | string> };
   extraWorld?: Record<string, unknown>;
-  /** A scanner that draws `perSecond` charge through a scan step and stops itself once the craft is out of it: the part it is on and its draw. It joins the SCANsat model's device by the shared id. */
-  scannerStops?: { partId: string; perSecond: number };
+  /** A scanner that draws `perSecond` charge through a scan step and stops itself once the craft is out of it: the part it is on, its draw, the shared id of its device and the kind of the scan step it draws through. */
+  scannerStops?: {
+    partId: string;
+    perSecond: number;
+    device: string;
+    stepKind: string;
+  };
   heading?: number;
   /** RCS on the upper stack as the stock parts are configured: four RV-105 thruster blocks, or a Vernor Engine. */
   rcs?: "blocks" | "vernor";
@@ -1658,8 +1663,7 @@ async function render(scene: Scene): Promise<void> {
   }
   for (const model of FROM_MODULES) registerPredictionModel(model);
   if (scene.scannerStops) {
-    const { partId, perSecond } = scene.scannerStops;
-    const device = `device:${partId}:SCANsat:0`;
+    const { partId, perSecond, device, stepKind } = scene.scannerStops;
     registerPredictionModel({
       id: "probe.scanner-stops",
       deps: [],
@@ -1686,7 +1690,7 @@ async function render(scene: Scene): Promise<void> {
             switch: device,
             when: {
               kind: "plan-step" as const,
-              stepKind: "scansat.scan.altimetry-low",
+              stepKind,
             },
           },
         ],

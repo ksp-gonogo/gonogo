@@ -1,7 +1,6 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { stockAero } from "./aero/stock";
-import { coast } from "./conic";
 import type { CoastAnswer, CoastAsk, CoastSource } from "./flightPaths";
 import { NO_PROVIDER } from "./flightPaths";
 import { length } from "./math";
@@ -10,7 +9,7 @@ import { predict } from "./predict";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
-import { keplerPaths } from "./testing/keplerPaths";
+import { coast, keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;

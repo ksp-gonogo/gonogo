@@ -42773,6 +42773,10 @@
         "note": "The resource a unit needs to work"
       },
       {
+        "key": "sitrep-sdk . PredictionControlRule#throttleHeld?",
+        "note": "A rule can hold the throttle at its setting while the craft is not controlled"
+      },
+      {
         "key": "sitrep-sdk . PredictionControlRule#units",
         "note": "The units that give control"
       },
@@ -42835,6 +42839,10 @@
       {
         "key": "sitrep-sdk . PredictionControlWords#overLimit",
         "note": "The cause when the craft is heavier than the units control"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#throttleHeld?",
+        "note": "What the band says of a held throttle"
       },
       {
         "key": "sitrep-sdk . PredictionControlWords#unpowered?",
@@ -45721,6 +45729,10 @@
         "note": "The resource a unit needs to work"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule#throttleHeld?",
+        "note": "A rule can hold the throttle at its setting while the craft is not controlled"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionControlRule#units",
         "note": "The units that give control"
       },
@@ -45783,6 +45795,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionControlWords#overLimit",
         "note": "The cause when the craft is heavier than the units control"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#throttleHeld?",
+        "note": "What the band says of a held throttle"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionControlWords#unpowered?",

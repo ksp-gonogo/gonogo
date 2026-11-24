@@ -119,16 +119,20 @@ export function placeMarks(
     if (row) {
       taken[row].push([at, at + w]);
       labels[i] = { left: at, above: row === "above" };
-    } else if (sev(i) === 3) {
-      const found = ROWS.map((r) => ({
-        r,
-        at: spot(taken[r], x, w, total),
-      })).find((f) => f.at !== undefined);
-      const r = found?.r ?? "above";
-      const placedAt = found?.at ?? at;
-      taken[r].push([placedAt, placedAt + w]);
-      labels[i] = { left: placedAt, above: r === "above" };
-    } else left.push(i);
+      continue;
+    }
+    if (sev(i) !== 3) {
+      left.push(i);
+      continue;
+    }
+    const found = ROWS.map((r) => ({
+      r,
+      at: spot(taken[r], x, w, total),
+    })).find((f) => f.at !== undefined);
+    const r = found?.r ?? "above";
+    const placedAt = found?.at ?? at;
+    taken[r].push([placedAt, placedAt + w]);
+    labels[i] = { left: placedAt, above: r === "above" };
   }
 
   const units: Unit[] = [];

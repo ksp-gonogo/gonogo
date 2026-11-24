@@ -1,13 +1,17 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
-import { coast as coastOn, SolarSystem } from "./conic";
+import { SolarSystem } from "./conic";
 import { add, length, scale as scaleV, sub, type Vec3, ZERO } from "./math";
 import { planPilot } from "./pilot/planPilot";
 import { type SimulateOptions, simulate } from "./simulate";
 import { stateOnCoast } from "./suppliedCoast";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
-import { keplerCoast, keplerPaths } from "./testing/keplerPaths";
+import {
+  coast as coastOn,
+  keplerCoast,
+  keplerPaths,
+} from "./testing/keplerPaths";
 import { planTransfer } from "./transfer";
 import type {
   BurnSeed,

@@ -6,6 +6,17 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { quantityScale, writeQuantity } from "@ksp-gonogo/ui-kit";
 
+/** What a band says of the throttle after its state: a hold first, since a rule that holds it holds it whatever else it sets. */
+const throttleWords = (
+  rule: PredictionControlRule | undefined,
+  words: PredictionControlRule["words"],
+): string =>
+  rule?.throttleHeld && words.throttleHeld
+    ? `, ${words.throttleHeld}`
+    : rule?.fullOrCutThrottle && !rule.throttleHeld && words.fullOrCut
+      ? `, ${words.fullOrCut}`
+      : "";
+
 /**
  * The Timeline's bands for the stretches of a run a control rule finds the
  * craft not controlled: each reads the rule's own words for the state and the
@@ -42,11 +53,10 @@ export function controlBands(
       {
         startUt: baseUt + band.from,
         endUt: baseUt + band.to,
-        label: `${band.state === "locked" ? words.locked : words.axialOnly}${
-          byId.get(band.rule)?.fullOrCutThrottle && words.fullOrCut
-            ? `, ${words.fullOrCut}`
-            : ""
-        }: ${cause
+        label: `${band.state === "locked" ? words.locked : words.axialOnly}${throttleWords(
+          byId.get(band.rule),
+          words,
+        )}: ${cause
           .replaceAll("{mass}", tonnes(band.mass))
           .replaceAll("{limit}", tonnes(band.limit))}`,
         tone: "no-go" as const,

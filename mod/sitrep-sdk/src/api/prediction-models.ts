@@ -650,6 +650,8 @@ export interface PredictionControlWords {
   leavesRange?: string;
   /** What the band says of the throttle, such as "throttle full or cut only", after its state, for a rule with `fullOrCutThrottle`. Absent says nothing of it. */
   fullOrCut?: string;
+  /** What the band says of the throttle, such as "throttle held", after its state, for a rule with `throttleHeld`. Absent says nothing of it. */
+  throttleHeld?: string;
 }
 
 /**
@@ -676,6 +678,16 @@ export interface PredictionControlRule {
   needs?: string;
   /** True when the game also limits the throttle while the craft is not controlled: full and cut are honoured, a setting between them is refused, and staging still works. The prediction reads a setting between as the nearer of the two. Absent leaves the throttle to the pilot. */
   fullOrCutThrottle?: boolean;
+  /**
+   * True when the game holds the throttle while the craft is not controlled: it
+   * stays at the setting it had when control was lost until control returns, and
+   * staging still works. A craft already not controlled when the prediction
+   * starts holds the throttle the game reports for it, and a prediction that
+   * cannot read that setting stops there. A rule that sets this and
+   * `fullOrCutThrottle` holds the throttle. Absent leaves the throttle to the
+   * pilot.
+   */
+  throttleHeld?: boolean;
   /** The words shown. */
   words: PredictionControlWords;
 }

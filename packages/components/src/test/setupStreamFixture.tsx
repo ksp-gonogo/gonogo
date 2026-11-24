@@ -1,7 +1,10 @@
 import {
   PROCESSOR_EVAL_BUDGET,
   PROCESSOR_NOTIFY_BUDGET,
+  setPathSource,
 } from "@ksp-gonogo/core";
+import type { PathSource } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   CORE_PUBLISHED_PROCESSORS,
   DYNAMIC_WHOLE_TOPIC_PREFIXES,
@@ -43,6 +46,12 @@ export interface StreamFixtureOptions {
   delaySeconds?: number;
   /** Stop the view clock's frame loop before anything subscribes, leaving `emitFrame()` the only frame source. */
   suspendFrames?: boolean;
+  /**
+   * The propagation provider the fixture answers paths and body places with:
+   * the stand-in answering on each craft's own conic, as the stock provider
+   * does, unless one is given. `null` gives none.
+   */
+  paths?: PathSource | null;
   /** Published processors not to register, by topic: an address on one then resolves to a topic nothing publishes. */
   withoutDerivedChannels?: readonly string[];
   /** Have the stub answer for topic ownership: a subscribe the test never acks reads as a topic nothing publishes. */
@@ -71,6 +80,7 @@ export interface StreamFixture {
 export function setupStreamFixture(
   opts: StreamFixtureOptions = {},
 ): StreamFixture {
+  setPathSource(opts.paths === null ? undefined : (opts.paths ?? keplerSource));
   // The real budgets, so the PerfBudget gate sees processor churn.
   setProcessorEvaluationRecorder(() => PROCESSOR_EVAL_BUDGET.record());
   setProcessorNotificationRecorder(() => PROCESSOR_NOTIFY_BUDGET.record());

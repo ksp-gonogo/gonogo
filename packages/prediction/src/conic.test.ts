@@ -3,7 +3,12 @@ import { SolarSystem } from "./conic";
 import { stockSystem } from "./test/system";
 
 describe("where the star is overhead", () => {
-  const system = new SolarSystem("Kerbin", stockSystem(0).bodies, 0);
+  const system = new SolarSystem(
+    "Kerbin",
+    stockSystem(0).bodies,
+    0,
+    stockSystem(0).ephemeris,
+  );
 
   it("is on Kerbin's equator, whose axis stands square to its orbit", () => {
     const sun = system.subsolar("Kerbin", 0);

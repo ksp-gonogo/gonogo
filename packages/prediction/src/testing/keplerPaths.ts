@@ -1,4 +1,6 @@
-import { coast, elementsOf, type State, stateOn } from "../conic";
+import { elementsFromState } from "@ksp-gonogo/sitrep-sdk/maths";
+import { orbitPeriod } from "../bodyTransfer";
+import { elementsOf, type State, stateOn } from "../conic";
 import type {
   CoastAnswer,
   CoastAsk,
@@ -7,6 +9,11 @@ import type {
 } from "../flightPaths";
 import { add, length, scale, type Vec3 } from "../math";
 import type { CoastReader } from "../transfer";
+import type {
+  PredictionEphemeris,
+  PredictionSystem,
+  PredictionVessel,
+} from "../types";
 
 const gravity = (pos: Vec3, mu: number): Vec3 =>
   scale(pos, -mu / length(pos) ** 3);
@@ -137,11 +144,73 @@ export const keplerCoast =
 export const keplerSource: PathSource = {
   ...keplerPaths,
   bodies: (ask, listed) =>
-    Promise.resolve({
-      kind: "states",
-      states: ask.uts.map((ut) => ({
-        ut,
-        ...stateOn(elementsOf(listed.orbit, listed.parentMu), ut),
-      })),
-    }),
+    Promise.resolve(
+      listed
+        ? {
+            kind: "states",
+            states: ask.uts.map((ut) => ({
+              ut,
+              ...stateOn(elementsOf(listed.orbit, listed.parentMu), ut),
+            })),
+          }
+        : {
+            kind: "refused",
+            refusal:
+              "The stand-in provider places a body only from the orbit the game lists for it.",
+          },
+    ),
 };
+
+/** Where a craft coasting from `s` under a body of `mu` alone is `dt` seconds later. */
+export function coast(s: State, mu: number, dt: number): State {
+  if (dt === 0) return s;
+  return stateOn(
+    elementsFromState({ position: s.pos, velocity: s.vel }, mu, 0),
+    dt,
+  );
+}
+
+/** Seconds ahead of the run's start the stand-in's table of places reaches. */
+const PLACES_SPAN = 3_456_000;
+/** Points the stand-in's table holds for each turn of a body about its parent. */
+const PLACES_PER_ORBIT = 600;
+
+/**
+ * The stand-in provider's table of where each body, and each other craft
+ * named, is over the run: each on its own conic, as the stock provider places
+ * them. A test that flies without asking a provider takes its places from here.
+ */
+export function conicPlaces(
+  system: PredictionSystem,
+  vessels: readonly PredictionVessel[] = [],
+  span = PLACES_SPAN,
+): PredictionEphemeris {
+  const byName = new Map(system.bodies.map((b) => [b.name, b]));
+  const table = (elements: ReturnType<typeof elementsOf>, period: number) => {
+    const step = Math.max(1, period / PLACES_PER_ORBIT);
+    const count = Math.ceil(span / step) + 1;
+    return Array.from({ length: count }, (_, i) => {
+      const ut = system.ut + Math.min(span, i * step);
+      return { ut, ...stateOn(elements, ut) };
+    });
+  };
+  const bodies: Record<string, { ut: number; pos: Vec3; vel: Vec3 }[]> = {};
+  for (const body of system.bodies) {
+    const parent = body.parent ? byName.get(body.parent) : undefined;
+    if (!body.orbit || !parent) continue;
+    bodies[body.name] = table(
+      elementsOf(body.orbit, parent.mu),
+      orbitPeriod(body.orbit.sma, parent.mu),
+    );
+  }
+  const craft: Record<string, { ut: number; pos: Vec3; vel: Vec3 }[]> = {};
+  for (const vessel of vessels) {
+    const about = byName.get(vessel.about);
+    if (!about) continue;
+    const elements = elementsOf(vessel.orbit, about.mu);
+    const period =
+      vessel.orbit.sma > 0 ? orbitPeriod(vessel.orbit.sma, about.mu) : span;
+    craft[vessel.name] = table(elements, period);
+  }
+  return { bodies, analyticBodies: bodies, vessels: craft };
+}

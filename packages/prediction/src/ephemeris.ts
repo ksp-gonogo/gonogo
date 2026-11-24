@@ -1,5 +1,5 @@
 import { orbitPeriod } from "./bodyTransfer";
-import { elementsOf, stateOn } from "./conic";
+import { elementsOf, SolarSystem, stateOn } from "./conic";
 import {
   type BodyAsk,
   type CoastAsk,
@@ -7,10 +7,15 @@ import {
   PathRefused,
   type PathSource,
 } from "./flightPaths";
+import { DEG, type Vec3 } from "./math";
 import { amount } from "./pilot/inputs";
 import { timedHold } from "./pilot/wait";
-import type { PredictionEphemeris, PredictionInput } from "./types";
+import type { PredictionEphemeris, PredictionInput, SystemBody } from "./types";
 
+/** Points the path carrying a flying craft to the run's start is asked for: only its last is read. */
+const CARRY_POINTS = 16;
+/** Seconds short of the run's start the carried path may end and still stand for it. */
+const CARRY_REACH = 1e-3;
 /** Seconds a flight can coast on past each of its holds. */
 const HOLD_SPAN = 72 * 3_600;
 const POINTS_PER_ORBIT = 128;
@@ -132,4 +137,111 @@ export async function loadEphemeris(
     analyticBodies: Object.fromEntries(analyticPlaced),
     vessels: Object.fromEntries(vessels.flatMap((v) => (v ? [v] : []))),
   };
+}
+
+/**
+ * A flying craft's orbit as the game reports it: the semi-major axis in
+ * metres, the inclination, longitude of the ascending node and argument of
+ * periapsis in degrees, the mean anomaly in radians at `epoch`, a UT, and the
+ * gravitational parameter of the body it is about, in m³/s².
+ */
+export interface FlightOrbit {
+  sma: number;
+  ecc: number;
+  inc: number;
+  lan: number;
+  argPe: number;
+  meanAnomalyAtEpoch: number;
+  epoch: number;
+  mu: number;
+}
+
+/**
+ * Where a craft on `orbit` is at the orbit's own epoch, and how fast it moves,
+ * relative to the centre of the body it is about, on the game's own
+ * non-rotating axes. Metres and m/s. The seed a propagation provider is asked
+ * to carry the craft on from.
+ */
+export function stateAtEpoch(orbit: FlightOrbit): { pos: Vec3; vel: Vec3 } {
+  return stateOn(
+    {
+      sma: orbit.sma,
+      ecc: orbit.ecc,
+      inc: orbit.inc * DEG,
+      lan: orbit.lan * DEG,
+      argPe: orbit.argPe * DEG,
+      meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch,
+      epoch: orbit.epoch,
+      mu: orbit.mu,
+    },
+    orbit.epoch,
+  );
+}
+
+/**
+ * Where a craft on `orbit` is at the orbit's own epoch, and how fast it moves,
+ * relative to the centre of `body`, the body it is about, on the axes a run
+ * starting at `ut` flies on: +Z along the body's pole and +X through its
+ * prime meridian at `ut`. Metres and m/s. The epoch comes back with it, for
+ * {@link carryStart} to carry the craft from there to `ut`.
+ */
+export function flightState(
+  orbit: FlightOrbit,
+  body: SystemBody,
+  ut: number,
+): { position: Vec3; velocity: Vec3; epoch: number } {
+  const s = stateAtEpoch(orbit);
+  /* The body's prime meridian lies this far east of the game's reference direction at `ut`. */
+  const turn = body.rotationPeriod
+    ? ((body.initialRotation ?? 0) + (360 * ut) / body.rotationPeriod) * DEG
+    : 0;
+  const c = Math.cos(-turn);
+  const sn = Math.sin(-turn);
+  const spin = (v: Vec3): Vec3 => [
+    v[0] * c - v[1] * sn,
+    v[0] * sn + v[1] * c,
+    v[2],
+  ];
+  return { position: spin(s.pos), velocity: spin(s.vel), epoch: orbit.epoch };
+}
+
+/**
+ * The input with its flying craft carried by the provider from the epoch its
+ * start holds at to the run's start, or the input as it is when the start
+ * already holds there. Throws {@link PathRefused} with the provider's words.
+ */
+export async function carryStart(
+  input: PredictionInput,
+  source: PathSource,
+): Promise<PredictionInput> {
+  const start = input.start;
+  if (start?.epoch === undefined) return input;
+  const { epoch, ...held } = start;
+  const system = SolarSystem.of(input);
+  const about = input.system?.bodies.find((b) => b.name === input.body.name);
+  if (!system || about?.index === undefined)
+    throw new PathRefused(
+      "The game has not said where the bodies are, so nothing can say where the craft goes.",
+    );
+  if (epoch >= system.ut) return { ...input, start: held };
+  const seed = system.toGame({ pos: start.position, vel: start.velocity });
+  const ask: CoastAsk = {
+    bodyIndex: about.index,
+    mu: about.mu,
+    ut: epoch,
+    toUt: system.ut,
+    pos: seed.pos,
+    vel: seed.vel,
+    maxPoints: CARRY_POINTS,
+  };
+  const [answer] = (await source.paths([ask])) ?? [];
+  if (!answer) throw new PathRefused("No path was given for the craft.");
+  if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+  const last = answer.states.at(-1);
+  if (!last || last.ut < system.ut - CARRY_REACH)
+    throw new PathRefused(
+      "The propagation provider's path ends before the run's start.",
+    );
+  const now = system.fromGame({ pos: last.pos, vel: last.vel });
+  return { ...input, start: { ...held, position: now.pos, velocity: now.vel } };
 }

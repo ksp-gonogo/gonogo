@@ -217,13 +217,11 @@ describe("the state of the craft's devices", () => {
       const state = new PartState(order as never);
       expect(state.snapshot()).toHaveLength(1);
       expect(state.state("g")).toBe(true);
-      expect(
-        (
-          state as unknown as {
-            switches: Map<string, { whileChanging?: unknown }>;
-          }
-        ).switches.get("g")?.whileChanging,
-      ).toEqual(other.whileChanging);
+      const held: Map<string, { whileChanging?: unknown }> = Reflect.get(
+        state,
+        "switches",
+      );
+      expect(held.get("g")?.whileChanging).toEqual(other.whileChanging);
     }
   });
 });

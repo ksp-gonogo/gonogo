@@ -195,7 +195,7 @@ export function Tabs({
    * is a new function every render, and React detaches then reattaches a ref
    * whose identity changed, so an inline callback that calls a state setter
    * fires that setter on every render it causes, which is the render it just
-   * caused: an infinite loop, React error #185.
+   * caused: an infinite loop, React's maximum update depth error.
    */
   const scrollerRef = useCallback((el: HTMLDivElement | null) => {
     barRef.current = el;

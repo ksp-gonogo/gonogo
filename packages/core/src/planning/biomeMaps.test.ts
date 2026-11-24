@@ -3,6 +3,7 @@ import type { PredictionModel } from "@ksp-gonogo/sitrep-sdk";
 import {
   clearBiomeKnowledge,
   registerBiomeKnowledge,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -15,8 +16,11 @@ import {
   watchBiomes,
 } from "./biomeMaps";
 
-const step = (kind: string, inputs: Record<string, unknown>): PlanStep =>
-  ({ id: kind, kind, inputs }) as unknown as PlanStep;
+const step = (kind: string, inputs: PlanStep["inputs"]): PlanStep => ({
+  id: kind,
+  kind,
+  inputs,
+});
 
 describe("the biome maps a planning run asks for", () => {
   it("names the topic of a body as the mod escapes it", () => {
@@ -39,7 +43,7 @@ describe("the biome maps a planning run asks for", () => {
 
   it("takes the launch body and each body a step names", () => {
     const steps = [
-      step("launch", { heading: { unit: "°" } }),
+      step("launch", { heading: value("°", 90) }),
       step("transfer", { target: "Mun" }),
       step("reach-orbit", { body: "Mun", note: "not a body" }),
     ];

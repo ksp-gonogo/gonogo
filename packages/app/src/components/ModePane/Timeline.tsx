@@ -530,7 +530,7 @@ const Timeline__Event = styled.button`
     display: block;
     mask-image: radial-gradient(
       circle at calc(1px + var(--dx)) ${TICK_PX / 2}px,
-      #000 ${THUMB_PX / 2 - 0.5}px,
+      black ${THUMB_PX / 2 - 0.5}px,
       transparent ${THUMB_PX / 2}px
     );
   }
@@ -564,7 +564,6 @@ const Timeline__Mark = styled.label`
   font-size: var(--font-size-2xs);
   cursor: pointer;
   padding: 0 var(--gap-related-compact);
-  box-sizing: border-box;
   &[data-cut="true"] {
     overflow: hidden;
     text-overflow: ellipsis;

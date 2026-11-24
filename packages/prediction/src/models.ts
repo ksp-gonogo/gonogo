@@ -438,6 +438,13 @@ export class ModelRun {
     return out;
   }
 
+  /** True while a control rule that holds the throttle finds the craft not controlled. */
+  get throttleHeld(): boolean {
+    return this.controlRules.some(
+      (r) => r.throttleHeld && this.locking.has(r.id),
+    );
+  }
+
   /** True while a control rule that leaves only full and cut finds the craft not controlled. */
   get throttleFullOrCut(): boolean {
     return this.controlRules.some(
@@ -848,8 +855,10 @@ export class ModelRun {
       if (c.controlKeptBy?.some((id) => live.has(id))) this.kept.add(c.id);
       else this.kept.delete(c.id);
       const began = this.since.get(c.id);
-      if (builds(c)) this.build(c, step, dt);
-      else if (
+      const building = builds(c);
+      if (building) this.build(c, step, dt);
+      if (
+        !building &&
         c.followedBy &&
         began !== undefined &&
         !this.consequent.has(c.id) &&
@@ -878,7 +887,7 @@ export class ModelRun {
       } else {
         this.active.delete(c.id);
         this.since.delete(c.id);
-        if (!builds(c)) this.consequent.delete(c.id);
+        if (!building) this.consequent.delete(c.id);
         if (c.restoredMark)
           this.events.push({
             t: step.t,

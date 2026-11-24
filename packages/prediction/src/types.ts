@@ -321,8 +321,17 @@ export interface PredictionEphemeris {
 export interface FlightStart {
   position: Vec3;
   velocity: Vec3;
+  /**
+   * The game time, in UT seconds, `position` and `velocity` hold at, when
+   * that is earlier than the run's start. The propagation provider carries the
+   * craft from there to the run's start before the run flies, and a run handed
+   * a start nothing carried is refused. Absent, they hold at the run's start.
+   */
+  epoch?: number;
   /** The next stage to fire is this minus one, as in the game's staging list. */
   stage: number;
+  /** The throttle setting the craft holds now, 0 to 1. Absent where it is not known. */
+  throttle?: number;
 }
 
 export interface PredictionInput {

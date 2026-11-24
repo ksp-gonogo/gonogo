@@ -5,7 +5,7 @@ import type { Pilot, PilotState } from "./providers";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
-import { keplerPaths } from "./testing/keplerPaths";
+import { conicPlaces, keplerPaths } from "./testing/keplerPaths";
 import type { PredictionInput, PredictionVessel } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
@@ -31,7 +31,10 @@ const station = (meanAnomaly: number): PredictionVessel => ({
 function input(picked: string, vessels: PredictionVessel[]): PredictionInput {
   return {
     ...munCraft(),
-    system: stockSystem(UT),
+    system: {
+      ...stockSystem(UT),
+      ephemeris: conicPlaces(stockSystem(UT), vessels, 3_600),
+    },
     start: {
       position: [RADIUS, 0, 0],
       velocity: [0, SPEED, 0],

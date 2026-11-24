@@ -195,7 +195,6 @@ function useGamePaths(): void {
 function Predicting() {
   usePlanningCentreOnLandings();
   useGameTerrain();
-  useGamePaths();
   useEffect(() => {
     // A browser without workers still shows the craft; it predicts nothing.
     if (typeof Worker === "undefined") return;
@@ -214,10 +213,13 @@ function Predicting() {
 }
 
 /**
- * Gives planning mode's source the worker its predictions fly in, for as long
- * as planning mode is on at mission control. Renders nothing. Mount it inside
- * the telemetry provider.
+ * Gives core the elected propagation provider's paths and body places for as
+ * long as it is mounted, and planning mode's source the worker its predictions
+ * fly in for as long as planning mode is on at mission control. Renders
+ * nothing. Mount it inside the telemetry provider.
  */
 export function PlanningPredictionFeeder() {
+  /* The provider's paths serve the flight widgets as well as Planning, so they are given whether or not a plan is predicted. */
+  useGamePaths();
   return usePlanningActive() ? <Predicting /> : null;
 }

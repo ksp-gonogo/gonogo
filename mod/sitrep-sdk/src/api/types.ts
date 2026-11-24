@@ -1321,7 +1321,7 @@ export interface PlanDeviceOn {
  * @category Extensions
  */
 export interface PlanDevice {
-  /** The device's shared id, such as `"device:<partId>:SCANsat:0"`. */
+  /** The device's shared id, such as `"device:<partId>:<Module>:0"`. */
   id: string;
   /** The device's name as the part names it. */
   label: string;
@@ -1338,7 +1338,9 @@ export interface PlanDevice {
  * @category Extensions
  */
 export interface PlanSubsolarPoint {
+  /** The latitude of the point, in degrees north of the equator. */
   latitude: number;
+  /** The longitude of the point, in degrees east of the body's prime meridian. */
   longitude: number;
 }
 
@@ -1353,7 +1355,7 @@ export interface PlanSubsolarPoint {
 export interface PlanStepSpan {
   /** The step's id in the plan. */
   id: string;
-  /** The step's kind, such as `"scansat.scan-altimetry-low"`. */
+  /** The step's kind, such as `"<uplink>.scan-altimetry-low"`. */
   kind: string;
   /** The game time the step begins, in seconds. */
   fromUt: number;
@@ -1384,6 +1386,7 @@ export interface SlotPlan {
  * @category Extensions
  */
 export type PlanningSlotProps<Slot extends string> = SlotProps<Slot> & {
+  /** The plan the slot's widget draws, with what the prediction shows of its flights. */
   plan: SlotPlan;
 };
 

@@ -641,7 +641,12 @@ describe("a model's limits on engines", () => {
 });
 
 describe("sunlight", () => {
-  const system = new SolarSystem("Kerbin", stockSystem(0).bodies, 0);
+  const system = new SolarSystem(
+    "Kerbin",
+    stockSystem(0).bodies,
+    0,
+    stockSystem(0).ephemeris,
+  );
   it("is full on the star's side of the launch body, and none in its shadow", () => {
     const sunlight = (p: readonly [number, number, number]) => {
       const star = system.star("Kerbin", p, 0);

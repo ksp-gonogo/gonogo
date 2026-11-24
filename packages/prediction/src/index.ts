@@ -23,15 +23,21 @@ export {
   closestApproach,
   evaluateCondition,
 } from "./condition";
-export { coast as coastOnConic, SolarSystem } from "./conic";
+export { SolarSystem } from "./conic";
 export type { CurveKey } from "./curve";
-export { flightSpan, loadEphemeris } from "./ephemeris";
+export {
+  carryStart,
+  type FlightOrbit,
+  flightSpan,
+  flightState,
+  loadEphemeris,
+  stateAtEpoch,
+} from "./ephemeris";
 export {
   type Distribution,
   ERROR_SOURCES,
   type ErrorSource,
 } from "./errorSources";
-export { type FlightOrbit, flightState } from "./flight";
 export {
   type BodyAnswer,
   type BodyAsk,

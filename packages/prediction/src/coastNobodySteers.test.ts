@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Pilot, PilotCommand, PilotRun, PilotState } from "./providers";
 import { simulate } from "./simulate";
 import { tableAero } from "./test/tableAero";
-import { keplerPaths } from "./testing/keplerPaths";
+import { conicPlaces, keplerPaths } from "./testing/keplerPaths";
 import type { PilotEvent, PredictionInput } from "./types";
 
 const load = (name: string): unknown =>
@@ -60,7 +60,13 @@ const pilot = (holds: boolean): Pilot => ({
 describe("a craft left to follow its aerodynamics", () => {
   const recorded = load("kerbal1-far.input.json");
   if (!isPredictionInput(recorded)) throw new Error("not a prediction input");
-  const input = recorded;
+  const input = {
+    ...recorded,
+    system: recorded.system && {
+      ...recorded.system,
+      ephemeris: conicPlaces(recorded.system),
+    },
+  };
   const data = load("kerbal1-far-tables.json");
   const fly = (holds: boolean) =>
     simulate(input, {

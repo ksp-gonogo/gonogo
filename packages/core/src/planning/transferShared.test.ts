@@ -1,12 +1,15 @@
 // @vitest-environment node
 import {
-  coastOnConic,
   planMoonTransfer,
   planTransfer,
   SolarSystem,
   type Vec3,
   velocityAfterBurn,
 } from "@ksp-gonogo/prediction";
+import {
+  coast as coastOnConic,
+  conicPlaces,
+} from "@ksp-gonogo/prediction/testing";
 import { describe, expect, it } from "vitest";
 
 const KERBIN = {
@@ -21,26 +24,28 @@ const PARKING = KERBIN.radius + 100_000;
 
 describe("the Flight Plan's and the Maneuver Planner's transfer to the Mun", () => {
   it("is the same burn from a 100 km orbit of Kerbin", async () => {
+    const bodies = [
+      KERBIN,
+      {
+        ...MUN,
+        name: "Mun",
+        parent: KERBIN.name,
+        orbit: {
+          sma: MUN_SMA,
+          ecc: 0,
+          inc: 0,
+          lan: 0,
+          argPe: 0,
+          meanAnomalyAtEpoch: 1.7,
+          epoch: 0,
+        },
+      },
+    ];
     const system = new SolarSystem(
       KERBIN.name,
-      [
-        KERBIN,
-        {
-          ...MUN,
-          name: "Mun",
-          parent: KERBIN.name,
-          orbit: {
-            sma: MUN_SMA,
-            ecc: 0,
-            inc: 0,
-            lan: 0,
-            argPe: 0,
-            meanAnomalyAtEpoch: 1.7,
-            epoch: 0,
-          },
-        },
-      ],
+      bodies,
       0,
+      conicPlaces({ ut: 0, bodies }),
     );
     const rate = Math.sqrt(KERBIN.mu / PARKING ** 3);
     const speed = Math.sqrt(KERBIN.mu / PARKING);

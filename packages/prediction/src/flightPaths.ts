@@ -61,9 +61,10 @@ export interface PathSource {
   /**
    * Where a body is about another at each game time asked, by the provider's
    * analytic answer or its accurate one as the ask names, or the provider's
-   * words for why not.
+   * words for why not. `listed` is the body as the game lists it, for a source
+   * that holds no list of its own; a caller with no such listing leaves it out.
    */
-  bodies(ask: BodyAsk, listed: ListedBody): Promise<BodyAnswer>;
+  bodies(ask: BodyAsk, listed?: ListedBody): Promise<BodyAnswer>;
 }
 
 /** The part of a {@link PathSource} a flight asks while it flies. */
