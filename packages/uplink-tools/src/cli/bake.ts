@@ -175,6 +175,12 @@ export function bakeUplink(inputs: BakeInputs): BakeResult {
   const declared = readJson(declaredPath);
   const id = text(declared.id);
   if (!id) throw new Error(`${declaredPath} declares no id`);
+  if (!text(declared.name).trim()) {
+    throw new Error(
+      `${declaredPath} declares no "name". Set it to the name the operator knows the Uplink by: ` +
+        "the app and the mod both refuse an Uplink without one.",
+    );
+  }
 
   const namespace = text(declared.csharpNamespace);
   if (!namespace) {

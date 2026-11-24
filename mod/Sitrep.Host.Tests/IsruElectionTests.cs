@@ -58,7 +58,7 @@ namespace Sitrep.Host.Tests
         private sealed class CapabilityOwningUplink : ISitrepUplink, IUplinkCapabilityDeclarer
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "isru", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "isru", Name = "isru", Version = "1.0.0" };
             public void DeclareCapabilities(Kernel kernel) =>
                 IsruElection.RegisterCapability(kernel, _ => new FakeBackend("stock"));
             public void Register(IUplinkHost host) { }
@@ -69,7 +69,7 @@ namespace Sitrep.Host.Tests
         private sealed class ProviderOnlyUplink : ISitrepUplink
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "fake-isru-mod", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "fake-isru-mod", Name = "fake-isru-mod", Version = "1.0.0" };
             public void Register(IUplinkHost host) =>
                 host.Kernel.RegisterProvider(new ProviderRegistration
                 {

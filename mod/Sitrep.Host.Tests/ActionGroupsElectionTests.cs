@@ -41,7 +41,7 @@ namespace Sitrep.Host.Tests
         private sealed class CapabilityOwningUplink : ISitrepUplink, IUplinkCapabilityDeclarer
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "vessel", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "vessel", Name = "vessel", Version = "1.0.0" };
             public void DeclareCapabilities(Kernel kernel) =>
                 ActionGroupsElection.RegisterCapability(kernel, _ => new FakeBackend("stock"));
             public void Register(IUplinkHost host) { }
@@ -60,7 +60,7 @@ namespace Sitrep.Host.Tests
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
             public UplinkManifest Manifest { get; } =
-                new UplinkManifest { Id = "actionGroupsProvider", Version = "1.0.0" };
+                new UplinkManifest { Id = "actionGroupsProvider", Name = "actionGroupsProvider", Version = "1.0.0" };
 
             public void Register(IUplinkHost host)
             {

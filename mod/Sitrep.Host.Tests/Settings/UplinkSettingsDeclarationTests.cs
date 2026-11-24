@@ -19,7 +19,7 @@ namespace Sitrep.Host.Tests.Settings
 
             internal SettingsUplink(string id, string version, Action<IUplinkSettings> declare)
             {
-                Manifest = new UplinkManifest { Id = id, Version = version };
+                Manifest = new UplinkManifest { Id = id, Name = id, Version = version };
                 _declare = declare;
             }
 
@@ -52,7 +52,7 @@ namespace Sitrep.Host.Tests.Settings
 
         private sealed class CapabilityThrowingUplink : ISitrepUplink, IUplinkCapabilityDeclarer, IUplinkSettingsDeclarer
         {
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "Broken", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "Broken", Name = "Broken", Version = "1.0.0" };
 
             public bool DeclareSettingsRan { get; private set; }
 

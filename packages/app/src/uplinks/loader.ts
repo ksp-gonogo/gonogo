@@ -367,6 +367,11 @@ function checkCompat(
   ctx: LoaderContext,
   roster: RosterEntry | undefined,
 ): CompatVerdict {
+  /* The operator is told which Uplink to update by its name, so one with no name cannot load. */
+  if (!descriptor.name?.trim())
+    refuse(
+      `${descriptor.id}'s gonogo-uplink.json declares no display name: set "name" to the name the operator knows the Uplink by`,
+    );
   const local = isLocal(descriptor);
   const manifest = toCompatManifest(descriptor, version);
   const app: AppCompatIdentity = {

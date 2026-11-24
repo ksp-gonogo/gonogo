@@ -29,7 +29,7 @@ export function UplinkHealthReport({ entry }: { entry: UplinkHealthEntry }) {
       <ConnectionRow>
         <Indicator $color={healthColor[entry.health.state]} />
         <Name>Mod</Name>
-        <Version>v{entry.version}</Version>
+        {entry.version && <Version>v{entry.version}</Version>}
         <StatusLabel $color={healthColor[entry.health.state]}>
           {entry.health.state}
         </StatusLabel>

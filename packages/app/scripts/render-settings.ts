@@ -287,6 +287,63 @@ const UPLINK_EMIT = {
   "settings.streamer": STREAMER_SETTINGS,
 };
 
+/* The reason the mod gives, on the entry it lists for an Uplink it refused at load. */
+const NAMELESS_REASON =
+  "its manifest declares no display name: set UplinkManifest.Name to the name the operator knows the Uplink by";
+
+/* An Uplink whose manifest names it nowhere: the mod refuses it, and the app refuses its client. */
+const NAMELESS_EMIT = {
+  ...UPLINK_EMIT,
+  "system.uplinks": {
+    uplinks: [
+      ...UPLINKS.uplinks,
+      {
+        id: "legacy",
+        version: "",
+        name: null,
+        available: false,
+        reason: NAMELESS_REASON,
+        modSettings: false,
+        health: { state: 2, detail: NAMELESS_REASON, facts: [] },
+      },
+    ],
+  },
+};
+
+const NAMELESS_OUTCOMES = [
+  ...OUTCOMES,
+  {
+    id: "legacy",
+    version: "1.0.0",
+    status: "quarantined",
+    reason:
+      'legacy\'s gonogo-uplink.json declares no display name: set "name" to the name the operator knows the Uplink by',
+  },
+];
+
+/* The reason the mod gives for an Uplink built after 1.0 whose manifest carries no version. */
+const VERSIONLESS_REASON =
+  "its manifest declares no version: set UplinkManifest.Version, which uplink-tools bake writes";
+
+/* An Uplink that names itself but carries no version: the mod refuses it. */
+const VERSIONLESS_EMIT = {
+  ...UPLINK_EMIT,
+  "system.uplinks": {
+    uplinks: [
+      ...UPLINKS.uplinks,
+      {
+        id: "unversioned",
+        version: "",
+        name: "Unversioned",
+        available: false,
+        reason: VERSIONLESS_REASON,
+        modSettings: false,
+        health: { state: 2, detail: VERSIONLESS_REASON, facts: [] },
+      },
+    ],
+  },
+};
+
 interface Scene {
   name: string;
   emit?: Record<string, unknown>;
@@ -504,6 +561,28 @@ const SCENES: Scene[] = [
     tab: "uplinks",
     connected: true,
     emit: UPLINK_EMIT,
+    outcomes: OUTCOMES,
+    pxW: 900,
+    pxH: 620,
+  },
+  {
+    // An Uplink that names itself nowhere, refused by the mod and its client refused by the app.
+    name: "uplinks-nameless",
+    tab: "uplinks",
+    clickTab: "legacy",
+    connected: true,
+    emit: NAMELESS_EMIT,
+    outcomes: NAMELESS_OUTCOMES,
+    pxW: 900,
+    pxH: 620,
+  },
+  {
+    // An Uplink built after 1.0 with no version, refused by the mod.
+    name: "uplinks-versionless",
+    tab: "uplinks",
+    clickTab: "Unversioned",
+    connected: true,
+    emit: VERSIONLESS_EMIT,
     outcomes: OUTCOMES,
     pxW: 900,
     pxH: 620,

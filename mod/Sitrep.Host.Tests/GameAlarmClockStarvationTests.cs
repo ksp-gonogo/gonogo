@@ -100,7 +100,7 @@ namespace Sitrep.Host.Tests
                 }, "KSC");
             }
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "planted.alarms", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "planted.alarms", Name = "planted.alarms", Version = "1.0.0" };
 
             public CountingClock Clock { get; } = new CountingClock();
 

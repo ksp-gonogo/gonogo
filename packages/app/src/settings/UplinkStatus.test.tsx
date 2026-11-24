@@ -113,6 +113,17 @@ describe("UplinkHealthReport", () => {
     ).toBeInTheDocument();
     await expectNoA11yViolations(container);
   });
+
+  it("shows no version for a mod half that declares none", () => {
+    render(
+      <ul>
+        <UplinkHealthReport entry={{ ...starting, version: "" }} />
+      </ul>,
+    );
+
+    expect(screen.getByText("Mod")).toBeInTheDocument();
+    expect(screen.queryByText("v")).toBeNull();
+  });
 });
 
 describe("statusNeedsAttention", () => {

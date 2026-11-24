@@ -67,14 +67,6 @@ namespace Sitrep.Host.Tests
             Assert.Equal(words, reply.Refusal);
         }
 
-        [Theory]
-        [InlineData("", "1.0.2")]
-        [InlineData("Principia", "")]
-        public void AnUplinkWithNoNameOrNoVersionIsNotNamed(string name, string version)
-        {
-            Assert.Null(ChannelEngine.UpdateWordsFor(new UplinkManifest { Id = "principia", Name = name, Version = version }));
-        }
-
         /* A provider from before body tables: the base interface and nothing more. */
         private sealed class OnlyConics : IPropagationProvider
         {

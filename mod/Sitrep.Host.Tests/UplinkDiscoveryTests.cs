@@ -206,7 +206,7 @@ namespace Sitrep.Host.Tests
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
             public UplinkManifest Manifest { get; } =
-                new UplinkManifest { Id = "discovery-test-loaded-line", Version = "4.5.6" };
+                new UplinkManifest { Id = "discovery-test-loaded-line", Name = "discovery-test-loaded-line", Version = "4.5.6" };
             public void Register(IUplinkHost host) { }
         }
 
@@ -447,6 +447,7 @@ namespace Sitrep.Host.Tests
             public UplinkManifest Manifest { get; } = new UplinkManifest
             {
                 Id = "discovery-test-normal",
+                Name = "discovery-test-normal",
                 Version = "1.0.0",
                 Channels = Array.Empty<ChannelDeclaration>(),
                 Commands = Array.Empty<CommandDeclaration>(),
@@ -460,7 +461,7 @@ namespace Sitrep.Host.Tests
             // Mandatory health floor (test double).
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-unattributed" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-unattributed" , Name = "discovery-test-unattributed"};
             public void Register(IUplinkHost host) { }
         }
 
@@ -471,7 +472,7 @@ namespace Sitrep.Host.Tests
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
             public NoParameterlessCtorUplink(string _) { }
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-no-parameterless-ctor" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-no-parameterless-ctor" , Name = "discovery-test-no-parameterless-ctor"};
             public void Register(IUplinkHost host) { }
         }
 
@@ -482,7 +483,7 @@ namespace Sitrep.Host.Tests
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
             public ThrowingCtorUplink() => throw new InvalidOperationException("boom");
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-throwing-ctor" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-throwing-ctor" , Name = "discovery-test-throwing-ctor"};
             public void Register(IUplinkHost host) { }
         }
 
@@ -496,7 +497,7 @@ namespace Sitrep.Host.Tests
             // Mandatory health floor (test double).
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-stale" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-stale" , Name = "discovery-test-stale"};
             public void Register(IUplinkHost host) { }
         }
 
@@ -510,7 +511,7 @@ namespace Sitrep.Host.Tests
 
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-newer-minor" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "discovery-test-newer-minor" , Name = "discovery-test-newer-minor"};
             public void Register(IUplinkHost host) { }
         }
     }

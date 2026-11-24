@@ -254,6 +254,31 @@ describe("loadEnabledUplinks", () => {
     expect(importBundle).not.toHaveBeenCalled();
   });
 
+  it("refuses an Uplink whose manifest declares no display name, before fetching bytes", async () => {
+    const importBundle = vi.fn<
+      (bytes: ArrayBuffer, url: string) => Promise<unknown>
+    >(async () => ({}));
+    const fetchBytes = vi.fn<(url: string) => Promise<ArrayBuffer>>(
+      async () => BUNDLE_BYTES,
+    );
+    const index = indexWith(goodHash);
+    index.uplinks[0].name = " ";
+    stubRegistryFetch(index);
+    const outcomes = await loadEnabledUplinks({
+      registrySource: { url: "/uplinks/registry.local.json" },
+      override: ["scansat"],
+      hostCompat: HOST,
+      appVersion: "1.0.0",
+      ensureConsent: async () => true,
+      fetchBytes,
+      importBundle,
+    });
+    expect(outcomes[0].status).toBe("quarantined");
+    expect(outcomes[0].reason).toMatch(/declares no display name/);
+    expect(fetchBytes).not.toHaveBeenCalled();
+    expect(importBundle).not.toHaveBeenCalled();
+  });
+
   it("refuses a contractMajor mismatch", async () => {
     const importBundle = vi.fn<
       (bytes: ArrayBuffer, url: string) => Promise<unknown>

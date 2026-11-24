@@ -62,7 +62,7 @@ namespace Sitrep.Host.Tests
             // Mandatory health floor (test double).
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "science", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "science", Name = "science", Version = "1.0.0" };
             public void DeclareCapabilities(Kernel kernel) =>
                 ScienceElection.RegisterCapability(kernel, new FakeScienceActuator());
             public void Register(IUplinkHost host) { }
@@ -75,7 +75,7 @@ namespace Sitrep.Host.Tests
             // Mandatory health floor (test double).
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "fake-science-mod", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "fake-science-mod", Name = "fake-science-mod", Version = "1.0.0" };
             public void Register(IUplinkHost host) =>
                 host.Kernel.RegisterProvider(new ProviderRegistration
                 {

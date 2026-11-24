@@ -1200,9 +1200,11 @@ namespace Sitrep.Contract
 
         /// <summary> The Uplink's human-facing name. With <see cref="Author"/>
         /// and <see cref="Repo"/> it is emitted on <c>system.uplinks</c>, so
-        /// the consent dialog can say who wrote the bundle it is asking to run.
+        /// the consent dialog can say who wrote the bundle it is asking to run,
+        /// and the operator is told which Uplink to update by it.
         ///
-        /// <para>Empty when not declared, which renders as absent.</para>
+        /// <para>Required: an Uplink whose manifest has no name is refused at
+        /// load. <c>uplink-tools bake</c> writes it from <c>uplink.json</c>.</para>
         /// </summary>
         public string Name { get; set; } = "";
         /// <summary>Who wrote the Uplink, shown beside <see cref="Name"/>.

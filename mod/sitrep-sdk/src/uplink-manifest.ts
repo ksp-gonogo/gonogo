@@ -82,7 +82,9 @@ export interface UplinkDeclaration {
    */
   id?: string;
   /**
-   * The name an operator sees, as `defineUplinkClient` gives it.
+   * The name an operator sees, as `defineUplinkClient` gives it. Required:
+   * `bake` and `page` stop without it, and the app and the mod refuse to load
+   * an Uplink that has none.
    *
    * @readBy bake, bundle, check, docs, page
    */
@@ -532,10 +534,19 @@ export function buildUplinkManifest(
     );
   }
 
+  const name = declared.name ?? registered?.name ?? carried.name;
+  if (!name?.trim()) {
+    throw new Error(
+      'uplink-tools: nothing declares this Uplink\'s display name. Set "name" in ' +
+        "uplink.json to the name the operator knows the Uplink by. The app and the mod " +
+        "both refuse an Uplink without one, because it is how the operator is told " +
+        "which Uplink to update.",
+    );
+  }
+
   return {
     id,
-    // The id is a fallback, not a name: an Uplink that names itself nowhere is better shown as its id than as a plausible-looking invention.
-    name: declared.name ?? registered?.name ?? carried.name ?? id,
+    name,
     description: registered?.description ?? carried.description,
     widgets: registered?.widgets
       ? [...registered.widgets].sort()

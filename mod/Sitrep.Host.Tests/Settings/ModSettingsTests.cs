@@ -35,7 +35,7 @@ namespace Sitrep.Host.Tests.Settings
         {
             internal ModUplink(string id, params ModSetting[] settings)
             {
-                Manifest = new UplinkManifest { Id = id, Version = "1.0.0" };
+                Manifest = new UplinkManifest { Id = id, Name = id, Version = "1.0.0" };
                 Listed = settings;
             }
 
@@ -201,7 +201,7 @@ namespace Sitrep.Host.Tests.Settings
 
         private sealed class ModUplink2 : ISitrepUplink
         {
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "plain", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "plain", Name = "plain", Version = "1.0.0" };
 
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
@@ -280,7 +280,7 @@ namespace Sitrep.Host.Tests.Settings
 
         private sealed class ThrowingReadUplink : ISitrepUplink, IModSettingsSource
         {
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "odd", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "odd", Name = "odd", Version = "1.0.0" };
 
             public UplinkHealth Health() => UplinkHealth.Healthy;
 

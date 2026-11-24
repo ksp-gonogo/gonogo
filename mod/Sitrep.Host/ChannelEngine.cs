@@ -3314,7 +3314,7 @@ namespace Sitrep.Host
                     continue;
                 }
                 var uplink = d.Uplink!;
-                var refusal = ManifestRefusal(uplink, d.Id, all, out var id);
+                var refusal = ManifestRefusal(uplink, d.Id, all, out var id, d.ContractMajor, d.ContractMinor);
                 if (refusal == null && TakenByRegisteredUplink(id, uplink))
                 {
                     continue;
@@ -3711,7 +3711,9 @@ namespace Sitrep.Host
             ISitrepUplink uplink,
             string? declaredId,
             IReadOnlyList<UplinkDiscovery.DiscoveredUplink> all,
-            out string? id)
+            out string? id,
+            int contractMajor = int.MaxValue,
+            int contractMinor = int.MaxValue)
         {
             id = declaredId;
             string manifestId;
@@ -3727,6 +3729,22 @@ namespace Sitrep.Host
             if (declaredId != null && !string.Equals(manifestId, declaredId, StringComparison.Ordinal))
             {
                 return $"its manifest id \"{manifestId}\" differs from its [SitrepUplink] id \"{declaredId}\"";
+            }
+
+            /*
+             * The operator is told which Uplink to update by its name and version, so one built
+             * after 1.0 without either cannot load. One built against the 1.0 contract loads
+             * under its id, since some 1.0 Uplinks never passed their name to the mod.
+             */
+            var namesRequired = contractMajor > FirstReleaseContract.Major
+                || (contractMajor == FirstReleaseContract.Major && contractMinor > FirstReleaseContract.Minor);
+            if (namesRequired && string.IsNullOrWhiteSpace(uplink.Manifest.Name))
+            {
+                return "its manifest declares no display name: set UplinkManifest.Name to the name the operator knows the Uplink by";
+            }
+            if (namesRequired && string.IsNullOrWhiteSpace(uplink.Manifest.Version))
+            {
+                return "its manifest declares no version: set UplinkManifest.Version, which uplink-tools bake writes";
             }
 
             var claimants = new List<string>();
@@ -7225,8 +7243,7 @@ namespace Sitrep.Host
         /// <summary>
         /// What to tell the operator when the elected provider's Uplink is too old to
         /// place the bodies accurately: that Uplink by its name and version, and that it
-        /// needs updating. Null when the provider came from no registered Uplink, or the
-        /// Uplink declares no name or no version.
+        /// needs updating. Null when the provider came from no registered Uplink.
         /// </summary>
         private string? UpdateWords(IPropagationProvider provider)
         {
@@ -7242,11 +7259,13 @@ namespace Sitrep.Host
             return null;
         }
 
-        /// <summary>"Principia Uplink 1.0.2 cannot model this, please update.", or null without a name and a version to put in it.</summary>
-        internal static string? UpdateWordsFor(UplinkManifest manifest) =>
-            string.IsNullOrWhiteSpace(manifest.Name) || string.IsNullOrWhiteSpace(manifest.Version)
-                ? null
-                : manifest.Name + " Uplink " + manifest.Version + " cannot model this, please update.";
+        /// <summary>"Principia Uplink 1.0.2 cannot model this, please update.", under its id for a 1.0 Uplink that declares no name.</summary>
+        internal static string UpdateWordsFor(UplinkManifest manifest) =>
+            (string.IsNullOrWhiteSpace(manifest.Name) ? manifest.Id : manifest.Name)
+            + " Uplink " + manifest.Version + " cannot model this, please update.";
+
+        /// <summary>The contract the 1.0 release shipped, the last an Uplink could be built against without declaring its name to the mod.</summary>
+        private static readonly (int Major, int Minor) FirstReleaseContract = (52, 2);
 
         /// <summary>
         /// Answer <see cref="LastKnownPathCommand"/>: the path from the newest

@@ -70,7 +70,7 @@ namespace Sitrep.Host.Tests
             // Mandatory health floor (test double).
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "comms", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "comms", Name = "comms", Version = "1.0.0" };
             public void DeclareCapabilities(Kernel kernel) =>
                 CommsElection.RegisterCapability(kernel, _ => new FakeBackend("commnet"));
             public void Register(IUplinkHost host) { }
@@ -83,7 +83,7 @@ namespace Sitrep.Host.Tests
             // Mandatory health floor (test double).
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "realantennas", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "realantennas", Name = "realantennas", Version = "1.0.0" };
             public void Register(IUplinkHost host) =>
                 host.Kernel.RegisterProvider(new ProviderRegistration
                 {

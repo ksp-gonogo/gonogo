@@ -37,8 +37,8 @@ const RAIL_OPT_OUTS: Record<string, number> = {
   "packages/app/src/logs/GithubIssueForm.tsx": 1,
   // A background read with no control: every outcome is logged, and a failed read is retried on the next poll.
   "packages/app/src/analytics/ModLogForwarder.tsx": 1,
-  // Questions, not commands to a craft: Planning reads the ground's height and a coast's path, and a failed read leaves the run on the datum and the conic.
-  "packages/app/src/telemetry/PlanningPredictionFeeder.tsx": 2,
+  // Questions, not commands to a craft: Planning reads the ground's height, a coast's path and where the bodies are. A failed height leaves the run on the datum, and a refused path or body place ends the plan in the provider's words.
+  "packages/app/src/telemetry/PlanningPredictionFeeder.tsx": 3,
 };
 
 /** Widget-root files allowed to dispatch past `useCommand`, each with how many times. */

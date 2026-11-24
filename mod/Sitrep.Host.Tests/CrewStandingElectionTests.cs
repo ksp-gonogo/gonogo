@@ -50,7 +50,7 @@ namespace Sitrep.Host.Tests
         private sealed class CapabilityOwningUplink : ISitrepUplink, IUplinkCapabilityDeclarer
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "spaceCenter", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "spaceCenter", Name = "spaceCenter", Version = "1.0.0" };
             public void DeclareCapabilities(Kernel kernel) => CrewStandingElection.RegisterCapability(kernel);
             public void Register(IUplinkHost host) { }
         }
@@ -58,7 +58,7 @@ namespace Sitrep.Host.Tests
         private sealed class ProviderOnlyUplink : ISitrepUplink
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "planted", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "planted", Name = "planted", Version = "1.0.0" };
             public void Register(IUplinkHost host) =>
                 host.Kernel.RegisterProvider(new ProviderRegistration
                 {

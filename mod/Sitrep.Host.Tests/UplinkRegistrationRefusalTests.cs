@@ -54,6 +54,7 @@ namespace Sitrep.Host.Tests
         private static UplinkManifest Manifest(string id, string? topic = null, string? command = null) => new UplinkManifest
         {
             Id = id,
+            Name = id,
             Version = "1.0.0",
             Channels = topic == null ? new List<ChannelDeclaration>() : new List<ChannelDeclaration> { Channel(topic) },
             Commands = command == null
@@ -90,6 +91,7 @@ namespace Sitrep.Host.Tests
             var uplink = new TestUplink(new UplinkManifest
             {
                 Id = "quiet",
+                Name = "quiet",
                 Version = "1.0.0",
                 Channels = new List<ChannelDeclaration> { channel },
                 Commands = new List<CommandDeclaration>(),
@@ -265,6 +267,60 @@ namespace Sitrep.Host.Tests
             Assert.Contains("2 installed Uplinks claim the id \"twin\"", availability.Reason);
             Assert.False(first.Registered);
             Assert.False(second.Registered);
+        }
+
+        [Fact]
+        public void A_manifest_with_no_display_name_is_refused_and_the_rest_still_register()
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0");
+            var named = new TestUplink(Manifest("named", topic: "named.topic"));
+            var unnamed = Manifest("unnamed", topic: "unnamed.topic");
+            unnamed.Name = "";
+            var nameless = new TestUplink(unnamed);
+
+            engine.RegisterDiscoveredUplinks(new[] { Discovered(nameless, "unnamed"), Discovered(named, "named") });
+
+            var availability = engine.AvailabilityOf("unnamed");
+            Assert.False(availability.IsAvailable);
+            Assert.Contains("declares no display name", availability.Reason);
+            Assert.False(nameless.Registered);
+            Assert.True(named.Registered);
+        }
+
+        [Fact]
+        public void An_Uplink_built_against_the_1_0_contract_with_no_display_name_still_loads()
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0");
+            var manifest = Manifest("released", topic: "released.topic");
+            manifest.Name = "";
+            var uplink = new TestUplink(manifest);
+
+            engine.RegisterDiscoveredUplinks(new[]
+            {
+                new UplinkDiscovery.DiscoveredUplink(uplink, 52, 2, "released"),
+            });
+
+            Assert.True(engine.AvailabilityOf("released").IsAvailable);
+            Assert.True(uplink.Registered);
+            Assert.Equal(
+                "released Uplink 1.0.0 cannot model this, please update.",
+                ChannelEngine.UpdateWordsFor(manifest));
+        }
+
+        [Fact]
+        public void A_manifest_with_no_version_is_refused()
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0");
+            var manifest = Manifest("unversioned", topic: "unversioned.topic");
+            manifest.Version = "";
+            var uplink = new TestUplink(manifest);
+
+            engine.RegisterDiscoveredUplinks(new[] { Discovered(uplink, "unversioned") });
+
+            var availability = engine.AvailabilityOf("unversioned");
+            Assert.False(availability.IsAvailable);
+            Assert.Contains("declares no version", availability.Reason);
+            Assert.False(uplink.Registered);
         }
 
         [Fact]
