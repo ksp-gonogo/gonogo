@@ -33,6 +33,8 @@ export interface PlanLive {
 export interface PlanProgress {
   /** Mission time each completed step finished at, by step id. */
   doneAt: ReadonlyMap<string, Value<"s">>;
+  /** Mission time each step finished failed at, by step id: a step whose objective the game failed. Absent when none has. */
+  failedAt?: ReadonlyMap<string, Value<"s">>;
   /** The craft's vacuum Δv on the pad, before lift-off. `undefined` when the flight was first seen already flying. */
   vacuumDvAtLaunch: Value<"m/s"> | undefined;
 }
@@ -41,10 +43,17 @@ export interface PlanProgress {
 export interface PredictedStep {
   met: number;
   of: number;
+  /** True when a run does not know whether it met the step: no verdict is drawn for it. */
+  unknown?: true;
+  /** The Δv left in vacuum, in m/s, when the runs that met the step reached it: their median and the lowest and highest. */
+  dvLeft?: { median: number; min: number; max: number };
+  /** The Δv used in vacuum, in m/s, between the step before and this one by the runs that met it: their median and the lowest and highest. */
+  dvUsed?: { median: number; min: number; max: number };
 }
 
 export type StepStatus =
   | { kind: "done"; at: Value<"s"> }
+  | { kind: "failed"; at: Value<"s"> }
   | { kind: "current" }
   | { kind: "met" }
   | { kind: "marginal" }
@@ -59,6 +68,8 @@ export interface ScoredStep {
   flagged: boolean;
   /** True for a manual step flown now whose target time has passed with the step not done. */
   late?: boolean;
+  /** True when the prediction does not know whether the step is met. */
+  unknown?: true;
   /** The Δv left when the step starts, for a step still ahead. */
   has?: Value<"m/s">;
   /** How many of a prediction's runs met the step. */
@@ -69,7 +80,9 @@ export type PlanState =
   | { kind: "on-plan" }
   | { kind: "marginal" }
   | { kind: "off-plan" }
-  | { kind: "fails-at"; step: number };
+  | { kind: "fails-at"; step: number }
+  /** A step's verdict rests on a resource the prediction does not know, so the plan has none. */
+  | { kind: "unknown" };
 
 export interface ScoredPlan {
   steps: readonly ScoredStep[];
@@ -141,6 +154,8 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
       if (!spec) return false;
       if (live.firedAt.has(spec.group)) return true;
       if (spec.when === "none") return true;
+      /* The command centre acts on what it hears, so the condition holding is not the group firing: only its change, once heard, is. */
+      if (spec.when === "threshold" && spec.vantage === "command") return false;
       if (spec.when === "time") {
         return (
           live.missionTime !== undefined &&
@@ -165,7 +180,10 @@ export function currentStepIndex(
 ): number | undefined {
   /* An Action group step carries on: while its condition has not held the plan is still on the step before it. */
   const i = plan.steps.findIndex(
-    (s) => !progress.doneAt.has(s.id) && s.kind !== ACTION_GROUP_KIND,
+    (s) =>
+      !progress.doneAt.has(s.id) &&
+      !progress.failedAt?.has(s.id) &&
+      s.kind !== ACTION_GROUP_KIND,
   );
   return i < 0 ? undefined : i;
 }
@@ -205,6 +223,7 @@ export function scorePlan(
     let has: Value<"m/s"> | undefined;
     let status: StepStatus = positionStatus(
       progress.doneAt.get(step.id),
+      progress.failedAt?.get(step.id),
       i === current,
     ) ?? { kind: "unscored" };
     if (
@@ -222,6 +241,18 @@ export function scorePlan(
       carry = after;
     }
     const p = predicted?.get(step.id);
+    /* A step whose verdict rests on a resource the prediction does not know has none: not met, not marginal, not likely to fail. A shortfall in m/s does not rest on it and stands. */
+    if (p?.unknown && status.kind !== "short") {
+      return {
+        step,
+        status: { kind: "unscored" },
+        flagged,
+        late,
+        has,
+        runs: p,
+        unknown: true,
+      };
+    }
     if (
       p !== undefined &&
       p.of > 0 &&
@@ -247,6 +278,16 @@ export function scorePlan(
           : p.met / p.of < 0.5
             ? { kind: "likely-to-fail", met: p.met, of: p.of }
             : { kind: "marginal" };
+    }
+    /* A step with no Δv of its own that fewer than half the runs got through fails on the prediction alone. */
+    if (
+      step.kind !== "take-off" &&
+      status.kind === "unscored" &&
+      p !== undefined &&
+      p.of > 0 &&
+      p.met / p.of < 0.5
+    ) {
+      status = { kind: "likely-to-fail", met: p.met, of: p.of };
     }
     // Enough Δv is not a step met: with a prediction in hand, a step none of its runs flew has no result.
     if (predicted !== undefined && p === undefined && status.kind === "met") {
@@ -295,10 +336,14 @@ function isLate(
 /** The plan's state: the first step that fails, else a late intent, else a marginal step, else on plan. */
 function planState(steps: readonly ScoredStep[]): PlanState {
   const failing = steps.findIndex(
-    (s) => s.status.kind === "short" || s.status.kind === "likely-to-fail",
+    (s) =>
+      s.status.kind === "short" ||
+      s.status.kind === "likely-to-fail" ||
+      s.status.kind === "failed",
   );
   if (failing >= 0) return { kind: "fails-at", step: failing + 1 };
   if (steps.some((s) => s.flagged)) return { kind: "off-plan" };
+  if (steps.some((s) => s.unknown)) return { kind: "unknown" };
   return steps.some((s) => s.status.kind === "marginal")
     ? { kind: "marginal" }
     : { kind: "on-plan" };
@@ -323,9 +368,11 @@ function startingCarry(
 /** A step's status from where the flight is: done, current, or `undefined` for one still ahead. */
 function positionStatus(
   doneAt: Value<"s"> | undefined,
+  failedAt: Value<"s"> | undefined,
   current: boolean,
 ): StepStatus | undefined {
   if (doneAt !== undefined) return { kind: "done", at: doneAt };
+  if (failedAt !== undefined) return { kind: "failed", at: failedAt };
   return current ? { kind: "current" } : undefined;
 }
 

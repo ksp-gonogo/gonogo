@@ -4,6 +4,9 @@ import {
   type CareerContractParameter,
   getBody,
   KspParameterState,
+  MissionObjectiveState,
+  type MissionObjectiveTest,
+  type MissionStatus,
   type ObjectiveMapper,
   type ObjectiveMapping,
   type PlanCondition,
@@ -15,23 +18,47 @@ import {
   onContributionsChange,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 
+import type { ObjectiveGlyphState } from "@ksp-gonogo/ui-kit";
+import { MANUAL_KIND } from "./manualStep";
+
 export const OBJECTIVES_SLOT = "flight-plan.objectives";
 
 /** How far above the air a periapsis is set for an orbit step that must clear it. */
 const ABOVE_THE_AIR = value("m", 10_000);
 
-/** An objective of an active contract, with what the plan can say about it. */
+/** Where an objective comes from, and what the stream carries of it there. */
+export type ObjectiveSource =
+  | {
+      kind: "contract";
+      contract: CareerContract;
+      objective: CareerContractParameter;
+    }
+  | {
+      kind: "mission";
+      /** The mission's title. */
+      mission: string;
+      /** The objective's node id in the mission. */
+      node: string;
+      /** What the objective tests for, or `undefined` when the stream carries no test for it. */
+      test: MissionObjectiveTest | undefined;
+    };
+
+/** An objective of an active contract or of the running mission, with what the plan can say about it. */
 export interface PlanObjective {
-  /** Stable across sessions: the contract's id and the objective's place in its tree. */
+  /** Stable across sessions: the contract's id and the objective's place in its tree, or `mh:` and the mission node's id. */
   key: string;
-  contract: string;
-  /** The objective as the stream carries it. */
-  objective: CareerContractParameter;
+  /** What the objective asks for, as its source words it. */
+  title: string;
+  /** The contract's or the mission's title, which names what the objective belongs to. */
+  group: string;
+  source: ObjectiveSource;
   /** What the plan does about it, or `undefined` for an objective it cannot predict. */
   mapping: ObjectiveMapping | undefined;
   /** What the game says of it: still to be met, already complete, or failed. */
   state: "incomplete" | "complete" | "failed";
-  /** Whether the contract can be completed without it. */
+  /** The same, as the Objectives widget marks it, which also tells an objective under way from one not yet started. */
+  mark: ObjectiveGlyphState;
+  /** Whether the contract can be completed without it. A mission objective is never optional. */
   optional: boolean;
 }
 
@@ -67,14 +94,19 @@ function heights(min: Height, max: Height, body?: string): PlanCondition[] {
   return parts;
 }
 
-/** The surface speed limits an objective sets. */
-function speeds(min: Speed, max: Speed, body?: string): PlanCondition[] {
+/** The speed limits an objective sets, as conditions on the surface speed, or on the speed the game's own speed objectives read where `quantity` is `vessel speed`. */
+function speeds(
+  min: Speed,
+  max: Speed,
+  body?: string,
+  quantity: "surface speed" | "vessel speed" = "surface speed",
+): PlanCondition[] {
   const at = body === undefined ? {} : { body };
   const parts: PlanCondition[] = [];
   if (min)
     parts.push({
       kind: "value",
-      quantity: "surface speed",
+      quantity,
       op: ">=",
       value: min,
       ...at,
@@ -82,7 +114,7 @@ function speeds(min: Speed, max: Speed, body?: string): PlanCondition[] {
   if (max)
     parts.push({
       kind: "value",
-      quantity: "surface speed",
+      quantity,
       op: "<=",
       value: max,
       ...at,
@@ -234,7 +266,12 @@ const STOCK_OBJECTIVES: ObjectiveMapper = {
       }
       case "ReachSpeedEnvelope": {
         const condition = together(
-          speeds(o.requiredMinSpeed, o.requiredMaxSpeed),
+          speeds(
+            o.requiredMinSpeed,
+            o.requiredMaxSpeed,
+            undefined,
+            "vessel speed",
+          ),
         );
         return condition ? { condition } : undefined;
       }
@@ -305,40 +342,130 @@ export function mapObjective(
 }
 
 /**
+ * What the plan does about one mission objective: the mapping of the first
+ * mapper that answers for the kind of its test, or `undefined` when the
+ * objective has no test, no mapper answers for its kind, or the one that does
+ * cannot predict this objective.
+ */
+export function mapMissionTest(
+  test: MissionObjectiveTest | null | undefined,
+): ObjectiveMapping | undefined {
+  const kind = test?.kind;
+  if (!test || !kind) return undefined;
+  for (const mapper of readMappers()) {
+    if (mapper.mapTest && mapper.testKinds?.includes(kind)) {
+      return mapper.mapTest(test);
+    }
+  }
+  return undefined;
+}
+
+/* The game makes an objective the mission's active node when its test passes, so Active is a met objective. */
+const MISSION_STATES: Record<MissionObjectiveState, PlanObjective["state"]> = {
+  [MissionObjectiveState.Pending]: "incomplete",
+  [MissionObjectiveState.Active]: "complete",
+  [MissionObjectiveState.Reached]: "complete",
+  [MissionObjectiveState.Failed]: "failed",
+};
+
+const MISSION_MARKS: Record<MissionObjectiveState, ObjectiveGlyphState> = {
+  [MissionObjectiveState.Pending]: "pending",
+  [MissionObjectiveState.Active]: "reached",
+  [MissionObjectiveState.Reached]: "reached",
+  [MissionObjectiveState.Failed]: "failed",
+};
+
+/** The rows of the running mission's objectives, in the order the mission flows. */
+function missionObjectives(
+  mission: MissionStatus | null | undefined,
+): PlanObjective[] {
+  const name = mission?.name || "Mission";
+  return (mission?.objectives ?? []).map((o, index) => {
+    const title = o.title || "Objective";
+    const node = o.id || `${index}:${o.title ?? ""}`;
+    const test = o.test ?? undefined;
+    /* A mission that has finished with the objective not reached will not reach it: its step fails rather than waiting for ever. */
+    const ended =
+      mission?.finished === true && o.state !== MissionObjectiveState.Reached;
+    return {
+      key: `mh:${node}`,
+      title,
+      group: name,
+      source: { kind: "mission", mission: name, node, test },
+      mapping: mapMissionTest(test),
+      /* A withheld state is not claimed as reached or failed. */
+      state: ended
+        ? "failed"
+        : (o.state != null && MISSION_STATES[o.state]) || "incomplete",
+      mark: ended
+        ? "failed"
+        : (o.state != null && MISSION_MARKS[o.state]) || "pending",
+      optional: false,
+    };
+  });
+}
+
+/**
  * The objectives of the active contracts, in the order the contracts list them,
- * a nested objective after the one it sits under, each with the state the game
- * gives it.
+ * a nested objective after the one it sits under, then those of the running
+ * mission in the order its flow chart leads through them, each with the state
+ * the game gives it. `heard` gives a contract objective the state this command
+ * centre has heard from a vessel ahead of home, which the Objectives widget
+ * shows in place of home's state.
  */
 export function planObjectives(
   contracts: readonly CareerContract[] | null | undefined,
+  mission?: MissionStatus | null,
+  heard?: (
+    contractId: string,
+    path: string,
+  ) => { state: "pending" | "active" | "reached" | "failed" } | undefined,
 ): readonly PlanObjective[] {
   const out: PlanObjective[] = [];
   const walk = (
     contract: CareerContract,
     list: readonly CareerContractParameter[] | null | undefined,
     path: string,
+    slashed: string,
   ) => {
     (list ?? []).forEach((objective, i) => {
       const at = `${path}${i}`;
+      const across = slashed === "" ? `${i}` : `${slashed}/${i}`;
+      const change = heard?.(contract.id ?? "", across)?.state;
       out.push({
         key: `${contract.id}:${at}`,
-        contract: contract.title ?? "",
-        objective,
+        title: objective.title ?? "",
+        group: contract.title ?? "",
+        source: { kind: "contract", contract, objective },
         mapping: mapObjective(objective),
         state:
-          objective.stateOrdinal === KspParameterState.Complete
+          change === "reached"
             ? "complete"
+            : change === "failed"
+              ? "failed"
+              : change === "pending"
+                ? "incomplete"
+                : objective.stateOrdinal === KspParameterState.Complete
+                  ? "complete"
+                  : objective.stateOrdinal === KspParameterState.Failed
+                    ? "failed"
+                    : "incomplete",
+        mark:
+          change ??
+          (objective.stateOrdinal === KspParameterState.Complete
+            ? "reached"
             : objective.stateOrdinal === KspParameterState.Failed
               ? "failed"
-              : "incomplete",
+              : "pending"),
         optional: objective.optional === true,
       });
-      walk(contract, objective.children, `${at}.`);
+      walk(contract, objective.children, `${at}.`, across);
     });
   };
   for (const contract of contracts ?? []) {
-    walk(contract, contract.parameters, "");
+    walk(contract, contract.parameters, "", "");
   }
+  out.push(...missionObjectives(mission));
   return out;
 }
 
@@ -354,4 +481,19 @@ export function manualStepFor(
   if ((objective.children ?? []).length > 0 || !objective.title)
     return undefined;
   return { kind: "manual", inputs: { label: objective.title } };
+}
+
+/**
+ * The manual step to add for an objective of either source the plan cannot
+ * predict, or `undefined` for one that is only a container of other objectives.
+ */
+export function manualStepForObjective(
+  objective: PlanObjective,
+): ObjectiveMapping["step"] | undefined {
+  if (objective.source.kind === "contract") {
+    return manualStepFor(objective.source.objective);
+  }
+  return objective.title
+    ? { kind: MANUAL_KIND, inputs: { label: objective.title } }
+    : undefined;
 }

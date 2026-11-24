@@ -41008,6 +41008,182 @@
     "breaks": [],
     "additions": [
       {
+        "key": "sitrep-sdk . AeroConfiguration",
+        "note": "New: a model set up for one arrangement of parts"
+      },
+      {
+        "key": "sitrep-sdk . AeroConfiguration#centreOfLift?",
+        "note": "New: a model set up for one arrangement of parts (centreOfLift)"
+      },
+      {
+        "key": "sitrep-sdk . AeroConfiguration#loads",
+        "note": "New: a model set up for one arrangement of parts (loads)"
+      },
+      {
+        "key": "sitrep-sdk . AeroConfiguration#pitchControl?",
+        "note": "New: a model set up for one arrangement of parts (pitchControl)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow",
+        "note": "New: the air meeting the craft at one instant"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#angularVelocity",
+        "note": "New: the air meeting the craft at one instant (angularVelocity)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#centreOfMass",
+        "note": "New: the air meeting the craft at one instant (centreOfMass)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#density",
+        "note": "New: the air meeting the craft at one instant (density)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#mach",
+        "note": "New: the air meeting the craft at one instant (mach)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#partMass",
+        "note": "New: the air meeting the craft at one instant (partMass)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#pitchAxis?",
+        "note": "New: the air meeting the craft at one instant (pitchAxis)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#pitchControl?",
+        "note": "New: the air meeting the craft at one instant (pitchControl)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#pressure",
+        "note": "New: the air meeting the craft at one instant (pressure)"
+      },
+      {
+        "key": "sitrep-sdk . AeroFlow#velocity",
+        "note": "New: the air meeting the craft at one instant (velocity)"
+      },
+      {
+        "key": "sitrep-sdk . AeroLoads",
+        "note": "New: the air's force and torque on the craft"
+      },
+      {
+        "key": "sitrep-sdk . AeroLoads#force",
+        "note": "New: the air's force and torque on the craft (force)"
+      },
+      {
+        "key": "sitrep-sdk . AeroLoads#torque",
+        "note": "New: the air's force and torque on the craft (torque)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModel",
+        "note": "New: the model the prediction worker loads"
+      },
+      {
+        "key": "sitrep-sdk . AeroModel#configure",
+        "note": "New: the model the prediction worker loads (configure)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModel#gaps?",
+        "note": "New: the model the prediction worker loads (gaps)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModel#id",
+        "note": "New: the model the prediction worker loads (id)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModel#parachutes?",
+        "note": "New: the model the prediction worker loads (parachutes)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelDefinition",
+        "note": "New: the registration an Uplink makes for a mod's aerodynamics"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelDefinition#data",
+        "note": "New: the registration an Uplink makes for a mod's aerodynamics (data)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelDefinition#deps",
+        "note": "New: the registration an Uplink makes for a mod's aerodynamics (deps)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelDefinition#id",
+        "note": "New: the registration an Uplink makes for a mod's aerodynamics (id)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelDefinition#module",
+        "note": "New: the registration an Uplink makes for a mod's aerodynamics (module)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelDefinition#requires?",
+        "note": "New: the registration an Uplink makes for a mod's aerodynamics (requires)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelInput",
+        "note": "New: what a registration builds for the craft now"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelInput#forRevision?",
+        "note": "New: what a registration builds for the craft now (forRevision)"
+      },
+      {
+        "key": "sitrep-sdk . AeroModelInput#value",
+        "note": "New: what a registration builds for the craft now (value)"
+      },
+      {
+        "key": "sitrep-sdk . AeroParachute",
+        "note": "New: a parachute a model opens"
+      },
+      {
+        "key": "sitrep-sdk . AeroParachute#deployAltitude",
+        "note": "New: a parachute a model opens (deployAltitude)"
+      },
+      {
+        "key": "sitrep-sdk . AeroParachute#minPressure",
+        "note": "New: a parachute a model opens (minPressure)"
+      },
+      {
+        "key": "sitrep-sdk . AeroParachute#partId",
+        "note": "New: a parachute a model opens (partId)"
+      },
+      {
+        "key": "sitrep-sdk . AeroPart",
+        "note": "New: the fields of a part a model may read"
+      },
+      {
+        "key": "sitrep-sdk . AeroPart#id",
+        "note": "New: the fields of a part a model may read (id)"
+      },
+      {
+        "key": "sitrep-sdk . AeroPart#position",
+        "note": "New: the fields of a part a model may read (position)"
+      },
+      {
+        "key": "sitrep-sdk . AeroPart#rotation",
+        "note": "New: the fields of a part a model may read (rotation)"
+      },
+      {
+        "key": "sitrep-sdk . AeroPartState",
+        "note": "New: a part and its parachute state"
+      },
+      {
+        "key": "sitrep-sdk . AeroPartState#parachute?",
+        "note": "New: a part and its parachute state (parachute)"
+      },
+      {
+        "key": "sitrep-sdk . AeroPartState#part",
+        "note": "New: a part and its parachute state (part)"
+      },
+      {
+        "key": "sitrep-sdk . AeroRotation",
+        "note": "New: a part's turn to the craft frame"
+      },
+      {
+        "key": "sitrep-sdk . AeroVector",
+        "note": "New: a vector in the craft frame"
+      },
+      {
         "key": "sitrep-sdk . ComponentDefinition#expandable?",
         "note": "New: a widget opts in to an Expand button that shows it, as the same instance, in a near-fullscreen dialog"
       },
@@ -41276,6 +41452,10 @@
         "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
       },
       {
+        "key": "sitrep-sdk . ModeScreenEntry#notOnSeats?",
+        "note": "Optional list of seats a mode is not offered on; left out, the mode is offered on every connection"
+      },
+      {
         "key": "sitrep-sdk . ModeScreenEntry#scenes",
         "note": "How one screen enters a mode by itself: what it answers for, its scenes, and whether a layout or a shortcut can enter it"
       },
@@ -41398,6 +41578,14 @@
       {
         "key": "sitrep-sdk . ObjectiveMapper#map",
         "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . ObjectiveMapper#mapTest?",
+        "note": "Optional mapper for a mission objective's test, beside map for a contract objective"
+      },
+      {
+        "key": "sitrep-sdk . ObjectiveMapper#testKinds?",
+        "note": "Optional names of the mission test kinds a mapper answers for, beside types for contract objectives"
       },
       {
         "key": "sitrep-sdk . ObjectiveMapper#types",
@@ -41544,8 +41732,16 @@
         "note": "New: a mark can carry a reading the label writes after its text in the reader's units"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#seconds?",
+        "note": "Seconds a marked action lasted, such as a settling burn"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#source?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#step?",
+        "note": "The plan step a mark is for, so the Flight Plan can show a settling step's own burn"
       },
       {
         "key": "sitrep-sdk . PilotEvent#t",
@@ -41738,6 +41934,10 @@
       {
         "key": "sitrep-sdk . PilotState#burnoutMass?",
         "note": "What a pilot needs to solve a rocket-equation landing burn from the lit engines"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#clampsAhead?",
+        "note": "Whether a stage still to fire releases a launch clamp that still holds the craft"
       },
       {
         "key": "sitrep-sdk . PilotState#dynamicPressure",
@@ -42160,6 +42360,10 @@
         "note": "The names a string input of a Flight Plan step kind is picked from"
       },
       {
+        "key": "sitrep-sdk . PlanStepInput#optionsFrom?",
+        "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
+      },
+      {
         "key": "sitrep-sdk . PlanStepKind",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
@@ -42218,6 +42422,10 @@
       {
         "key": "sitrep-sdk . PlanningResourceMark#label",
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResourceMark#priority?",
+        "note": "An optional rank of a Timeline mark: when labels cannot all print, a higher one is labelled first"
       },
       {
         "key": "sitrep-sdk . PlanningResourceMark#projected?",
@@ -42336,6 +42544,102 @@
         "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
+        "key": "sitrep-sdk . PredictionControlRange",
+        "note": "New: where a prediction control unit works, a body and the height up to which"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRange#altitude",
+        "note": "The height in metres above the body up to which the unit works"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRange#body",
+        "note": "The body the unit works about"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRule",
+        "note": "New: a rule that a craft is controlled only while its control units cover its mass, which a prediction model can add"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRule#fullOrCutThrottle?",
+        "note": "Whether the rule also leaves only full and cut for the craft throttle while it is not controlled"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRule#id",
+        "note": "The rule id, unique within the model"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRule#needs?",
+        "note": "The resource a unit needs to work"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRule#units",
+        "note": "The units that give control"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRule#unlimitedBy?",
+        "note": "Parts that give control at any mass"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlRule#words",
+        "note": "The words the rule shows"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlUnit",
+        "note": "New: a part that gives a craft control up to a mass, in a prediction control rule"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlUnit#allowsAxial?",
+        "note": "Whether the craft keeps forward and reverse movement while over the unit mass"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlUnit#massLimit?",
+        "note": "The craft mass in tonnes the unit controls"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlUnit#partId",
+        "note": "The part carrying the unit"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlUnit#within?",
+        "note": "Where the unit works"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords",
+        "note": "New: the words a prediction control rule puts on the Timeline for the state, the cause and the mark"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#axialOnly",
+        "note": "The band state when the craft can move forward and reverse only"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#fullOrCut?",
+        "note": "What the band says of the throttle after its state, for a rule that leaves only full and cut"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#leavesRange?",
+        "note": "The Timeline mark where the craft leaves a unit range"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#locked",
+        "note": "The band state when nothing steers or rolls the craft"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#noUnits",
+        "note": "The cause when no unit is left on the craft"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#outOfRange",
+        "note": "The cause when every unit left is out of range"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#overLimit",
+        "note": "The cause when the craft is heavier than the units control"
+      },
+      {
+        "key": "sitrep-sdk . PredictionControlWords#unpowered?",
+        "note": "The cause when the units have no charge"
+      },
+      {
         "key": "sitrep-sdk . PredictionEffect",
         "note": "New: no-control, no-steering, no-sas, no-staging, no-relight, no-kos and no-transmit"
       },
@@ -42430,6 +42734,10 @@
       {
         "key": "sitrep-sdk . PredictionModel#conditions?",
         "note": "States that take something away from the craft, with Timeline marks"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#controlRules?",
+        "note": "Control rules a model adds to the prediction"
       },
       {
         "key": "sitrep-sdk . PredictionModel#engines?",
@@ -42552,20 +42860,108 @@
         "note": "When the rate runs; absent is always"
       },
       {
+        "key": "sitrep-sdk . PredictionThrottleResponse",
+        "note": "New: how an engine's thrust builds after a light"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#clamp",
+        "note": "Gap to fully open below which the throttle snaps open"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#igniteLevelMultiplier",
+        "note": "Factor on the just-lit throttle fraction, in hundredths"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#instant",
+        "note": "True for an engine whose throttle opens at once"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#pressureFed",
+        "note": "True for a pressure-fed engine"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#pressureFedStartupMultiplier",
+        "note": "Extra factor on a pressure-fed engine start-up rate"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#responseRate",
+        "note": "How fast the throttle moves toward open, per second"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#startedMultiplier",
+        "note": "Factor on the response rate once past just lit"
+      },
+      {
+        "key": "sitrep-sdk . PredictionThrottleResponse#startupMultiplier",
+        "note": "Factor on the response rate while just lit"
+      },
+      {
         "key": "sitrep-sdk . PredictionUllage",
-        "note": "New: settling acceleration, unsettling time and fail-chance points for a relight"
+        "note": "New: the game's propellant settings and throttle response of an engine whose propellant can unsettle, and the propellants whose boiling holds it"
       },
       {
-        "key": "sitrep-sdk . PredictionUllage#failChance",
-        "note": "Points of stability against the chance a light fails"
+        "key": "sitrep-sdk . PredictionUllage#settings",
+        "note": "The game's propellant simulation settings"
       },
       {
-        "key": "sitrep-sdk . PredictionUllage#settledAbove",
-        "note": "m/s² of acceleration at which the propellant counts as settled"
+        "key": "sitrep-sdk . PredictionUllage#throttle?",
+        "note": "How the engine's thrust builds; absent reads full thrust at once"
       },
       {
-        "key": "sitrep-sdk . PredictionUllage#unsettleSeconds",
-        "note": "Seconds over which stability falls once the craft coasts"
+        "key": "sitrep-sdk . PredictionUllage#ventedBy?",
+        "note": "Names of the propellants whose boil-off holds the propellant settled through a coast"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings",
+        "note": "New: the game's propellant simulation settings for an engine"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionAccThreshold",
+        "note": "m/s² below which the propellant drifts"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionRateX",
+        "note": "Drift rate of the radial bounds"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionRateY",
+        "note": "Drift rate of the height bounds"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#rotateRollCoefficientX",
+        "note": "Radial bound movement per radian of roll"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#rotateRollCoefficientY",
+        "note": "Height bound movement per radian of roll"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#rotateYawPitchCoefficientX",
+        "note": "Radial bound movement per frame per rad/s of turn across the axis"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#rotateYawPitchCoefficientY",
+        "note": "Height bound movement per frame per rad/s of turn across the axis"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#stabilityPower",
+        "note": "Power the stability is raised to for the chance an engine keeps running a frame"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#translateAxialCoefficientX",
+        "note": "Radial bound movement per m/s gained along the axis"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#translateAxialCoefficientY",
+        "note": "Height bound movement per m/s gained along the axis"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#translateSidewayCoefficientX",
+        "note": "Radial bound movement per m/s gained across the axis"
+      },
+      {
+        "key": "sitrep-sdk . PredictionUllageSettings#translateSidewayCoefficientY",
+        "note": "Height bound movement per m/s gained across the axis"
       },
       {
         "key": "sitrep-sdk . PredictionWhen",
@@ -43348,6 +43744,10 @@
         "note": "New: kind on WaitEndStep"
       },
       {
+        "key": "sitrep-sdk . clearAeroModels",
+        "note": "New: removes every registered aero model for a test"
+      },
+      {
         "key": "sitrep-sdk . clearPilots",
         "note": "New: clears the registered pilots"
       },
@@ -43390,6 +43790,10 @@
       {
         "key": "sitrep-sdk . readingSource",
         "note": "New: the mode that supplied a reading, or undefined for a reading of the live game"
+      },
+      {
+        "key": "sitrep-sdk . registerAeroModel",
+        "note": "New: adds an aero model for an aerodynamics id"
       },
       {
         "key": "sitrep-sdk . registerFlightTagSource",
@@ -44136,6 +44540,10 @@
         "note": "Carried by the new ./maths entry through a type it exports"
       },
       {
+        "key": "sitrep-sdk ./registry getAeroModels",
+        "note": "New: reads the registered aero models on /registry"
+      },
+      {
         "key": "sitrep-sdk ./registry getPilots",
         "note": "New: lists the registered pilots"
       },
@@ -44146,6 +44554,10 @@
       {
         "key": "sitrep-sdk ./registry getWaitEnds",
         "note": "New: every registered wait-end rule, read by core"
+      },
+      {
+        "key": "sitrep-sdk ./registry onAeroModelsChange",
+        "note": "New: calls back when an aero model is registered on /registry"
       },
       {
         "key": "sitrep-sdk ./registry onPilotsChange",
@@ -44162,6 +44574,42 @@
       {
         "key": "sitrep-sdk ./registry setPlanningResources",
         "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelDefinition",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelDefinition#data",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelDefinition#deps",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelDefinition#id",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelDefinition#module",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelDefinition#requires?",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelInput",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelInput#forRevision?",
+        "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~AeroModelInput#value",
+        "note": "New: the registered aero model as /registry returns it"
       },
       {
         "key": "sitrep-sdk ./registry ~ComponentDefinition#expandable?",
@@ -44234,6 +44682,14 @@
       {
         "key": "sitrep-sdk ./registry ~ObjectiveMapper#map",
         "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapper#mapTest?",
+        "note": "Optional mapper for a mission objective's test, beside map for a contract objective"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ObjectiveMapper#testKinds?",
+        "note": "Optional names of the mission test kinds a mapper answers for, beside types for contract objectives"
       },
       {
         "key": "sitrep-sdk ./registry ~ObjectiveMapper#types",
@@ -44500,6 +44956,10 @@
         "note": "The names a string input of a Flight Plan step kind is picked from"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanStepInput#optionsFrom?",
+        "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanStepKind",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
@@ -44558,6 +45018,10 @@
       {
         "key": "sitrep-sdk ./registry ~PlanningResourceMark#label",
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#priority?",
+        "note": "An optional rank of a Timeline mark: when labels cannot all print, a higher one is labelled first"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanningResourceMark#projected?",
@@ -44676,6 +45140,102 @@
         "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionControlRange",
+        "note": "New: where a prediction control unit works, a body and the height up to which"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRange#altitude",
+        "note": "The height in metres above the body up to which the unit works"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRange#body",
+        "note": "The body the unit works about"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule",
+        "note": "New: a rule that a craft is controlled only while its control units cover its mass, which a prediction model can add"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule#fullOrCutThrottle?",
+        "note": "Whether the rule also leaves only full and cut for the craft throttle while it is not controlled"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule#id",
+        "note": "The rule id, unique within the model"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule#needs?",
+        "note": "The resource a unit needs to work"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule#units",
+        "note": "The units that give control"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule#unlimitedBy?",
+        "note": "Parts that give control at any mass"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlRule#words",
+        "note": "The words the rule shows"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlUnit",
+        "note": "New: a part that gives a craft control up to a mass, in a prediction control rule"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlUnit#allowsAxial?",
+        "note": "Whether the craft keeps forward and reverse movement while over the unit mass"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlUnit#massLimit?",
+        "note": "The craft mass in tonnes the unit controls"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlUnit#partId",
+        "note": "The part carrying the unit"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlUnit#within?",
+        "note": "Where the unit works"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords",
+        "note": "New: the words a prediction control rule puts on the Timeline for the state, the cause and the mark"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#axialOnly",
+        "note": "The band state when the craft can move forward and reverse only"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#fullOrCut?",
+        "note": "What the band says of the throttle after its state, for a rule that leaves only full and cut"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#leavesRange?",
+        "note": "The Timeline mark where the craft leaves a unit range"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#locked",
+        "note": "The band state when nothing steers or rolls the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#noUnits",
+        "note": "The cause when no unit is left on the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#outOfRange",
+        "note": "The cause when every unit left is out of range"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#overLimit",
+        "note": "The cause when the craft is heavier than the units control"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionControlWords#unpowered?",
+        "note": "The cause when the units have no charge"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionEffect",
         "note": "Reached from getPredictionModels on /registry: new: no-control, no-steering, no-sas, no-staging, no-relight, no-kos and no-transmit"
       },
@@ -44770,6 +45330,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#conditions?",
         "note": "Reached from getPredictionModels on /registry: states that take something away from the craft, with Timeline marks"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#controlRules?",
+        "note": "Control rules a model adds to the prediction"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#engines?",
@@ -44892,24 +45456,116 @@
         "note": "Reached from getPredictionModels on /registry: when the rate runs; absent is always"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse",
+        "note": "New: how an engine's thrust builds after a light"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#clamp",
+        "note": "Gap to fully open below which the throttle snaps open"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#igniteLevelMultiplier",
+        "note": "Factor on the just-lit throttle fraction, in hundredths"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#instant",
+        "note": "True for an engine whose throttle opens at once"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#pressureFed",
+        "note": "True for a pressure-fed engine"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#pressureFedStartupMultiplier",
+        "note": "Extra factor on a pressure-fed engine start-up rate"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#responseRate",
+        "note": "How fast the throttle moves toward open, per second"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#startedMultiplier",
+        "note": "Factor on the response rate once past just lit"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionThrottleResponse#startupMultiplier",
+        "note": "Factor on the response rate while just lit"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionUllage",
-        "note": "Reached from getPredictionModels on /registry: new: settling acceleration, unsettling time and fail-chance points for a relight"
+        "note": "New: the game's propellant settings and throttle response of an engine whose propellant can unsettle, and the propellants whose boiling holds it"
       },
       {
-        "key": "sitrep-sdk ./registry ~PredictionUllage#failChance",
-        "note": "Reached from getPredictionModels on /registry: points of stability against the chance a light fails"
+        "key": "sitrep-sdk ./registry ~PredictionUllage#settings",
+        "note": "The game's propellant simulation settings"
       },
       {
-        "key": "sitrep-sdk ./registry ~PredictionUllage#settledAbove",
-        "note": "Reached from getPredictionModels on /registry: m/s² of acceleration at which the propellant counts as settled"
+        "key": "sitrep-sdk ./registry ~PredictionUllage#throttle?",
+        "note": "How the engine's thrust builds; absent reads full thrust at once"
       },
       {
-        "key": "sitrep-sdk ./registry ~PredictionUllage#unsettleSeconds",
-        "note": "Reached from getPredictionModels on /registry: seconds over which stability falls once the craft coasts"
+        "key": "sitrep-sdk ./registry ~PredictionUllage#ventedBy?",
+        "note": "Reached from getPredictionModels on /registry: names of the propellants whose boil-off holds the propellant settled through a coast"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings",
+        "note": "New: the game's propellant simulation settings for an engine"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionAccThreshold",
+        "note": "m/s² below which the propellant drifts"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionRateX",
+        "note": "Drift rate of the radial bounds"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionRateY",
+        "note": "Drift rate of the height bounds"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#rotateRollCoefficientX",
+        "note": "Radial bound movement per radian of roll"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#rotateRollCoefficientY",
+        "note": "Height bound movement per radian of roll"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#rotateYawPitchCoefficientX",
+        "note": "Radial bound movement per frame per rad/s of turn across the axis"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#rotateYawPitchCoefficientY",
+        "note": "Height bound movement per frame per rad/s of turn across the axis"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#stabilityPower",
+        "note": "Power the stability is raised to for the chance an engine keeps running a frame"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#translateAxialCoefficientX",
+        "note": "Radial bound movement per m/s gained along the axis"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#translateAxialCoefficientY",
+        "note": "Height bound movement per m/s gained along the axis"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#translateSidewayCoefficientX",
+        "note": "Radial bound movement per m/s gained across the axis"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionUllageSettings#translateSidewayCoefficientY",
+        "note": "Height bound movement per m/s gained across the axis"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionWhen",
         "note": "Reached from getPredictionModels on /registry: new: always, sunlit, engine-lit, below-altitude or steering, the terms a rate runs on"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~RegisteredAeroModel",
+        "note": "New: the registered aero model as /registry returns it"
       },
       {
         "key": "sitrep-sdk ./registry ~SectionStatus",
@@ -45768,6 +46424,10 @@
         "note": "Test-only reset of the screen's own mode"
       },
       {
+        "key": "sitrep-sdk ./spine screenMarkPriority",
+        "note": "The rank the screen's own mode gave a Timeline mark, which the mark has no field for over the wire"
+      },
+      {
         "key": "sitrep-sdk ./spine seekScreenMode",
         "note": "Moves the screen's own mode's timeline, on this screen only"
       },
@@ -45992,6 +46652,14 @@
         "note": "New: part of the objective mapper API of the Flight Plan"
       },
       {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapper#mapTest?",
+        "note": "Optional mapper for a mission objective's test, beside map for a contract objective"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~ObjectiveMapper#testKinds?",
+        "note": "Optional names of the mission test kinds a mapper answers for, beside types for contract objectives"
+      },
+      {
         "key": "sitrep-sdk ./spine ~ObjectiveMapper#types",
         "note": "New: part of the objective mapper API of the Flight Plan"
       },
@@ -46208,6 +46876,10 @@
         "note": "The names a string input of a Flight Plan step kind is picked from"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepInput#optionsFrom?",
+        "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepKind",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
       },
@@ -46402,6 +47074,14 @@
       {
         "key": "sitrep-sdk ./testing ~ObjectiveMapper#map",
         "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapper#mapTest?",
+        "note": "Optional mapper for a mission objective's test, beside map for a contract objective"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ObjectiveMapper#testKinds?",
+        "note": "Optional names of the mission test kinds a mapper answers for, beside types for contract objectives"
       },
       {
         "key": "sitrep-sdk ./testing ~ObjectiveMapper#types",
@@ -46618,6 +47298,10 @@
       {
         "key": "sitrep-sdk ./testing ~PlanStepInput#options?",
         "note": "The names a string input of a Flight Plan step kind is picked from"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepInput#optionsFrom?",
+        "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepKind",
@@ -46872,6 +47556,10 @@
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
       },
       {
+        "key": "ui-kit . GroupedFilterListProps#maxLines?",
+        "note": "How many lines of buttons a group shows before Show N more, 4 by default"
+      },
+      {
         "key": "ui-kit . GroupedFilterListProps#placeholder?",
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
       },
@@ -46926,6 +47614,66 @@
       {
         "key": "ui-kit . MoreIcon",
         "note": "Three dots, for the button that opens a record's less-used actions in a menu"
+      },
+      {
+        "key": "ui-kit . ObjectiveGlyph",
+        "note": "The small round mark for where an objective stands, shared by the Objectives widget and the tick box"
+      },
+      {
+        "key": "ui-kit . ObjectiveGlyphState",
+        "note": "Where an objective stands: pending, active, reached or failed"
+      },
+      {
+        "key": "ui-kit . ObjectiveRow",
+        "note": "One objective as a row, shared by the Objectives widget and the Flight Plan step card"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps",
+        "note": "Props of the ObjectiveRow"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#as?",
+        "note": "The element drawn, li or div"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#depth?",
+        "note": "Nesting indent"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#description?",
+        "note": "The author's longer words"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#expectedToFail?",
+        "note": "Marks an open objective as expected to fail, drawn as a solid no-go circle; an optional prop, so the mark states are unchanged"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#held?",
+        "note": "The grade the reading is held at"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#lead?",
+        "note": "What sits before the mark"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#optional?",
+        "note": "Marks the objective optional"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#source?",
+        "note": "A caption under the title"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#state",
+        "note": "Where the objective stands"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#title",
+        "note": "What the objective asks for"
+      },
+      {
+        "key": "ui-kit . ObjectiveRowProps#trailing?",
+        "note": "What sits at the end of the row"
       },
       {
         "key": "ui-kit . PlanIcon",

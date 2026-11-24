@@ -919,6 +919,13 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     name: "text",
     ratio: "ratio",
   },
+  "EditorRcs": {
+    fullThrust: "flag",
+    fullThrustMin: "1",
+    thrustPercentage: "%",
+    thrusterDirections: "1",
+    thrusterPower: "kN",
+  },
   "EditorReactionWheel": {
     pitchTorque: "kN",
     rollTorque: "kN",
@@ -1350,6 +1357,9 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     state: "enum",
     title: "text",
   },
+  "MissionObjectiveTest": {
+    kind: "text",
+  },
   "MissionStatus": {
     finished: "flag",
     maxScore: "count",
@@ -1359,6 +1369,15 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     scoreEnabled: "flag",
     started: "flag",
     succeeded: "flag",
+  },
+  "MissionTestFields": {
+    altitude: "m",
+    body: "text",
+    ignoreSurfaceVelocity: "flag",
+    operator: "enum",
+    radar: "flag",
+    situation: "enum",
+    surfaceVelocity: "m/s",
   },
   "ModSettingRow": {
     description: "text",
@@ -2234,6 +2253,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     z: "n/a",
   },
   "VesselAttitude": {
+    angleOfAttack: "°",
     heading: "°",
     headingRootFrame: "°",
     pitch: "°",
@@ -3001,6 +3021,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     warpRates: "1",
   },
   "vessel.attitude": {
+    angleOfAttack: "°",
     heading: "°",
     headingRootFrame: "°",
     pitch: "°",
@@ -3474,6 +3495,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     liftingSurface: "EditorLiftingSurface",
     parachute: "EditorParachute",
     power: "EditorPowerFlow[]",
+    rcs: "EditorRcs[]",
     reactionWheel: "EditorReactionWheel",
     resources: "EditorResourceDensity[]",
     stackAttachments: "EditorStackAttachment[]",
@@ -3487,6 +3509,10 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "EditorPowerFlow": {
     panel: "EditorSolarPanel",
+  },
+  "EditorRcs": {
+    ispCurve: "EditorCurveKey[]",
+    propellants: "EditorPropellant[]",
   },
   "EditorSolarPanel": {
     sunCurve: "EditorCurveKey[]",
@@ -3557,6 +3583,12 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "ManeuverNode": {
     patches: "OrbitPatch[]",
+  },
+  "MissionObjectiveEntry": {
+    test: "MissionObjectiveTest",
+  },
+  "MissionObjectiveTest": {
+    fields: "MissionTestFields",
   },
   "MissionStatus": {
     objectives: "MissionObjectiveEntry[]",
@@ -4173,6 +4205,10 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
   },
   "MissionObjectiveEntry": {
     state: "MissionObjectiveState",
+  },
+  "MissionTestFields": {
+    operator: null,
+    situation: null,
   },
   "ModSettingRow": {
     kind: "SettingKind",

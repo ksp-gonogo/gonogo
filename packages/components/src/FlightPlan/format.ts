@@ -1,3 +1,8 @@
+/**
+ * Words for the Flight Plan's steps and figures, pure so the card, the heading and the tests share them.
+ *
+ * Not a reckoner: the Δv figures here are the median and range of what the predicted runs already measured at each step, written as text. Nothing is advanced from a reading with time, and the figures sit on the plan's own prediction, which is no channel, while `registerReckoner` takes a `TopicId`.
+ */
 import {
   ACTION_GROUP_KIND,
   ACTION_GROUP_READINGS,
@@ -30,6 +35,37 @@ const WHOLE = { decimals: 0 } as const;
 /** A figure, or the null display when there is none. */
 export const wholeFigure = (v: Value<string> | undefined): string =>
   v === undefined ? NULL_DISPLAY : writeQuantity(v, WHOLE);
+
+const wholeDv = (m: number): string =>
+  wholeFigure(value("m/s", Math.max(0, m)));
+
+/** The median Δv, left or used, of the predicted runs that reached a step. */
+export const dvLeftMedian = (left: { median: number }): string =>
+  wholeDv(left.median);
+
+/** The lowest and highest Δv, left or used, across the runs that reached the step, or `undefined` when they agree. */
+export const dvLeftRange = (left: {
+  min: number;
+  max: number;
+}): string | undefined =>
+  left.min === left.max
+    ? undefined
+    : `${wholeDv(left.min)} to ${wholeDv(left.max)}`;
+
+/**
+ * The heading's Δv figure before a flight: the Δv the predicted runs had left
+ * after the last step any run reached, with the step named when it is not the
+ * plan's last. `undefined` when no run reached a step.
+ */
+export function forecastDvDetail(
+  steps: readonly { runs?: { dvLeft?: { median: number } } }[],
+): string | undefined {
+  const at = steps.reduce((last, s, i) => (s.runs?.dvLeft ? i : last), -1);
+  const left = steps[at]?.runs?.dvLeft;
+  if (!left) return undefined;
+  const after = at < steps.length - 1 ? ` after step ${at + 1}` : "";
+  return `Δv left ${dvLeftMedian(left)}${after}`;
+}
 
 /** A Δv margin, signed so a surplus reads as one. */
 export function signed(v: Value<"m/s"> | undefined): string {
@@ -72,8 +108,11 @@ export function stepTargetHint(step: PlanStep): string | undefined {
   return duration === undefined ? undefined : speakFullDuration(duration);
 }
 
-/** The step's own target, drawn beside its name. */
-export function stepTarget(step: PlanStep): string | undefined {
+/** The step's own target, drawn beside its name. `burned` is the time a settling step's source burns in the prediction, which stands in for the time the step was given. */
+export function stepTarget(
+  step: PlanStep,
+  burned?: number,
+): string | undefined {
   const quantity = (k: string, options?: typeof WHOLE) => {
     const v = quantityOf(step, k);
     return v === undefined ? undefined : writeQuantity(v, options);
@@ -141,6 +180,17 @@ export function stepTarget(step: PlanStep): string | undefined {
         ? `${angle} to ${to}`
         : undefined;
     }
+    case "settle-propellant": {
+      const source = textOf(step, "source");
+      const time =
+        burned === undefined
+          ? quantity("duration")
+          : writeQuantity(value("s", burned));
+      const motors = countOf(step, "count");
+      return source === undefined || time === undefined
+        ? undefined
+        : `${motors !== undefined && motors > 1 ? `${motors} × ` : ""}${source}, ${time}`;
+    }
     case "target":
       return textOf(step, "target");
     case MANEUVER: {
@@ -195,6 +245,12 @@ export function stepBadge(
         tone: "neutral",
         figure: missionClock(status.at),
       };
+    case "failed":
+      return {
+        label: "Failed",
+        tone: "nogo",
+        figure: missionClock(status.at),
+      };
     case "met":
       return { label: "Met", tone: "go", figure: count(runs) };
     case "marginal":
@@ -229,6 +285,8 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
       return { label: "Off plan", tone: "caution" };
     case "fails-at":
       return { label: `${FAIL_LABEL} ${state.step}`, tone: "nogo" };
+    case "unknown":
+      return { label: "Not known", tone: "neutral" };
   }
 }
 
@@ -241,14 +299,21 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
 export function planVerdict(
   state: PlanState,
   loss: { runs: number; of: number } | undefined,
-  noPrediction = false,
+  noPrediction: boolean | string = false,
+  /** True when the prediction's main run is a plan that can never end. */
+  neverEnds = false,
 ): { label: string; tone: Tone } {
-  if (noPrediction) return { label: NO_PREDICTION, tone: "caution" };
+  if (noPrediction)
+    return {
+      label: typeof noPrediction === "string" ? noPrediction : NO_PREDICTION,
+      tone: "caution",
+    };
   if (loss)
     return {
       label: "Control loss",
       tone: loss.runs >= loss.of ? "nogo" : "caution",
     };
+  if (neverEnds) return { label: "Does not end", tone: "caution" };
   return planBadge(state);
 }
 

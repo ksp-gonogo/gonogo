@@ -41,6 +41,7 @@ import {
   AlarmsModal,
   FiredAlarmPills,
   NO_ALARM_SERVICE,
+  PlanAlarmSync,
   SafetyMarginPill,
   UnscheduledWarpPill,
   useAlarmHost,
@@ -77,6 +78,7 @@ import { StationBuildMismatchNotice } from "../components/StationBuildMismatchNo
 import { SustainedFailureBanner } from "../components/SustainedFailureBanner";
 import { UpdateBanner } from "../components/UpdateBanner";
 import { FirstRunSetupHost } from "../firstRun/FirstRunSetupHost";
+import { followFlightPlans } from "../flightPlans/link";
 import {
   GoNoGoHostProvider,
   MainPollHeader,
@@ -400,6 +402,16 @@ function MainScreenDisplay({
     };
   }, []);
 
+  /* A screen joined to a host, such as the pilot seat, shows the host's plans read-only; the screen that owns the mesh keeps its own. */
+  const joinedHost = hosts?.alarmHost ? undefined : (hostLink ?? joinedVia);
+  useEffect(
+    () =>
+      joinedHost
+        ? followFlightPlans(joinedHost, { writable: false })
+        : undefined,
+    [joinedHost],
+  );
+
   if (!hosts) return null;
   const { goNoGoHost, pushHost, notesHost, maneuverTriggerHost } = hosts;
   const alarmHost = hosts.alarmHost ?? alarmClient ?? NO_ALARM_SERVICE;
@@ -468,6 +480,7 @@ function MainScreenDisplay({
                           <MissionProfilesProvider service={missionProfiles}>
                             <GoNoGoHostProvider service={goNoGoHost}>
                               <StageCountdownBridge />
+                              <PlanAlarmSync service={alarmHost} />
                               <PushHostProvider service={pushHost}>
                                 <CoverageMaskCacheProvider>
                                   <SerialDeviceProvider service={serialService}>

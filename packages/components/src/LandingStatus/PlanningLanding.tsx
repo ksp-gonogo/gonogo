@@ -1,4 +1,5 @@
 import {
+  AERO_WORDS,
   type PlanningLanding,
   type PlanningRun,
   shareOfRuns,
@@ -20,6 +21,8 @@ export function planningLandingReason(
   run: PlanningRun,
   landing: PlanningLanding | undefined,
 ): string | undefined {
+  if (run.status === "unsupported" && AERO_WORDS[run.why])
+    return AERO_WORDS[run.why];
   if (run.status === "running" && !landing) return "Simulating runs";
   if (run.status !== "ready" || !landing) return "No simulated run";
   return landing.touchdown ? undefined : "No simulated run comes down";

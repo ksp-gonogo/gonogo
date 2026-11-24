@@ -101,6 +101,9 @@ export function withActionGroupSteps(pilot: Pilot): Pilot {
   return {
     ...pilot,
     begin(plan, hand, flying, settings, link) {
+      /* The wrapper's reads copy the inner run's maps on every tick, so a plan with no such step does not pay for them. */
+      if (!plan.some((s) => s.kind === ACTION_GROUP_KIND))
+        return pilot.begin(plan, hand, flying, settings, link);
       const flown = plan.filter((s) => s.kind !== ACTION_GROUP_KIND);
       return new Fires(
         pilot.begin(flown, hand, flying, settings, link),

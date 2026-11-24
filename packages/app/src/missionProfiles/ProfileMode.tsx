@@ -3,7 +3,7 @@ import { useModes } from "@ksp-gonogo/sitrep-sdk";
 import { useScreenMode } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useSyncExternalStore } from "react";
 import {
-  enterableIn,
+  enterableBy,
   enteredByScreen,
   enterModeHere,
 } from "../modes/screenModes";
@@ -27,10 +27,7 @@ export function ProfileMode() {
     .filter(enteredByScreen)
     .find((m) => m.screenEntry.layout && m.id === current?.entersMode);
   const inMode = useScreenMode()?.mode === mode?.id;
-  const wanted =
-    mode !== undefined &&
-    enterableIn(mode, scene) &&
-    seat === "mission-control";
+  const wanted = mode !== undefined && enterableBy(mode, scene, seat);
   const id = current?.id;
   // biome-ignore lint/correctness/useExhaustiveDependencies: entered once per layout and arrival in the scene, not again when the operator leaves the mode
   useEffect(() => {

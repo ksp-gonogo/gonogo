@@ -60,7 +60,7 @@ describe("the plan pilot", () => {
      * 3,103 m/s of vacuum Δv falls short of an orbit. The craft tumbles and
      * tops out near 10 km, so two of these eight hands leave it under that.
      */
-    expect(prediction?.feasibility).toEqual([
+    expect(prediction?.feasibility).toMatchObject([
       { stepId: "up", met: 6, of: 8 },
       { stepId: "orbit", met: 0, of: 8 },
     ]);
@@ -133,6 +133,38 @@ describe("the plan pilot", () => {
     expect(steady.samples).toHaveLength(0);
     expect(steady.track.at(-1)?.t).toBe(steady.outcome.t);
   });
+
+  it("lets go of a launch clamp whose stage lights no engine once the engines are up, rather than holding the craft on the pad", async () => {
+    const base = recordedCraft();
+    const root = base.craft.parts[0];
+    const input = {
+      ...base,
+      craft: {
+        ...base.craft,
+        parts: [
+          ...base.craft.parts,
+          {
+            ...root,
+            id: "clamp",
+            parentId: root.id,
+            launchClamp: true,
+            stage: 0,
+            engine: undefined,
+            parachute: undefined,
+          },
+        ],
+      },
+      plan: { steps: [toOrbit.steps[0]] },
+    };
+    const run = await simulate(input, {
+      aero: stockAero,
+      pilot: planPilot(input.body),
+    });
+    expect(run.stages.map((s) => s.t)).toHaveLength(2);
+    expect(run.stages[1].t).toBeGreaterThan(1);
+    expect(run.stages[1].t).toBeLessThan(3);
+    expect(run.apex?.altitude).toBeGreaterThan(100);
+  }, 60_000);
 
   it("stops asking anything of the craft once a plan that ends at its launch is flown", async () => {
     const input = {

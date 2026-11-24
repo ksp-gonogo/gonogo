@@ -79,12 +79,17 @@ import type {
   TakeoffPoint,
   TrackPoint,
 } from "./types";
+import { freeFallPerturbation } from "./ullage";
 
 /** The air pressure above which a crew can breathe it, in kPa. */
 const BREATHABLE_KPA = 25;
 
 export interface SimulateOptions {
   aero: AeroModel;
+  /** What the aero model's registration built for this craft. */
+  aeroData?: unknown;
+  /** The parachutes the aero model opens, by part id, where the craft's own part data has none. */
+  chutes?: ReadonlyMap<string, { minPressure: number; deployAltitude: number }>;
   pilot: Pilot;
   /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
   pilotSettings?: unknown;
@@ -301,7 +306,7 @@ export async function simulate(
   /* The one ground height is the landing place's, so it is the launch body's alone, and a craft climbing past it from a lower pad has not met it. */
   const floor = () => (body === home ? (options.ground ?? 0) : 0);
 
-  let live = new LiveCraft(craft);
+  let live = new LiveCraft(craft, options.chutes);
   if (flying) live.resumeAt(flying.stage);
   let run = options.pilot.begin(
     plan.steps,
@@ -315,10 +320,14 @@ export async function simulate(
     craft.parts,
     options.ullage,
     full,
+    plan.steps,
   );
   let effects = models.effects();
   /* The acceleration the craft felt at the last step, gravity aside, and the time the models were last run to. */
   let lastFelt = 0;
+  /* What the craft felt and how it turned over the last step, in its own frame. */
+  let lastFeltBody: Vec3 = ZERO;
+  let lastTurn: Vec3 = ZERO;
   let modelledTo = 0;
   let untilCondition = Number.POSITIVE_INFINITY;
   /* A run whose pilot flies a transfer may coast for as long as the target takes to go once round. */
@@ -354,13 +363,16 @@ export async function simulate(
       : sum;
   }, 0);
   const ruled = plan.steps.filter((s) => options.waitKinds?.has(s.kind)).length;
+  const waitsOnly =
+    plan.steps.length > 0 &&
+    plan.steps.every((s) => s.kind === "wait-time" || s.kind === "wait-ut");
   const maxTime =
     options.maxTime ??
     3_600 +
       transferTime +
       ruled * FLIGHT_COAST_LIMIT +
       (flying ? lastBurn + waited + FLIGHT_COAST_LIMIT : waited);
-  let config = options.aero.configure(live.aeroParts());
+  let config = options.aero.configure(live.aeroParts(), options.aeroData);
   let shape = live.shapeVersion;
 
   const root = craft.parts.find((p) => p.id === craft.rootPartId);
@@ -381,12 +393,7 @@ export async function simulate(
       "the craft has no wheels to roll on, fore and aft of its centre of mass";
   const axisA = roll ? roll.lateral : perpendicular(forward);
   const axisB = cross(forward, axisA);
-  const elevators = craft.parts.some(
-    (p) =>
-      (p.liftingSurface?.controlArea ?? 0) > 0 &&
-      (p.liftingSurface?.controlRange ?? 0) > 0 &&
-      !p.liftingSurface?.ignorePitch,
-  );
+  const elevators = config.pitchControl === true;
 
   const frameAt = (p: Vec3) => {
     const up = normalize(p);
@@ -558,6 +565,38 @@ export async function simulate(
   let nextSample = 0;
   let nextTrack = 0;
   const track: TrackPoint[] = [];
+  /*
+   * The vacuum Δv the craft has left at each sample, so a step's figure is read
+   * at the moment it was reached and not at whichever pass the pilot reported
+   * it on, which a pilot answered ahead of time reports later.
+   */
+  const dvTotal = () =>
+    live.remainingDv(0).reduce((sum, row) => sum + row.dvVac, 0);
+  const dvStart = dvTotal();
+  const dvHistory: { t: number; dv: number }[] = [];
+  const dvAt = (time: number): number => {
+    for (let i = dvHistory.length - 1; i >= 0; i--)
+      if (dvHistory[i].t <= time) return dvHistory[i].dv;
+    return dvTotal();
+  };
+  const dvLeftAt = new Map<string, number>();
+  const dvUsedAt = new Map<string, number>();
+  const noteReached = (final = false) => {
+    for (const id of [...dvLeftAt.keys()])
+      if (!run.reached.has(id)) {
+        dvLeftAt.delete(id);
+        dvUsedAt.delete(id);
+      }
+    for (const [id, at] of [...run.reached].sort((x, y) => x[1] - y[1])) {
+      if (dvLeftAt.has(id)) continue;
+      /* A pilot answered ahead of time can report a step reached at a moment the run has not flown to, so it waits until the samples up to that moment exist. */
+      if (!final && at >= t) break;
+      const left = dvAt(at);
+      const before = Math.min(dvStart, ...dvLeftAt.values());
+      dvLeftAt.set(id, left);
+      dvUsedAt.set(id, Math.max(0, before - left));
+    }
+  };
   const point = (time: number, at: ReturnType<typeof geo>): TrackPoint =>
     body === home ? { t: time, ...at } : { t: time, ...at, body: body.name };
   const encounters: PilotEvent[] = [];
@@ -576,6 +615,7 @@ export async function simulate(
     | undefined;
   /* The craft's mass at the start of the last step flown. */
   let massNow = 0;
+  /* The throttle the craft flew at last step, and the one it is held at while a model takes the throttle from the pilot. */
   const closeWindow = () => {
     const w = burnFlown?.window;
     if (!burnFlown || !w || w.span <= 0) return;
@@ -640,12 +680,26 @@ export async function simulate(
    * every piece of state the loop changes, so a run that goes back flies on
    * exactly as it first did.
    */
-  const inputs = reachable(input, options.aero, options.pilotSettings);
+  const inputs = reachable(
+    input,
+    options.aero,
+    options.aeroData,
+    options.pilotSettings,
+  );
   const shared = (o: object) => inputs.has(o) || o instanceof SolarSystem;
   const save = () => ({
     ...{ t, pos, vel, attitude, rate, onPad, command, control, apex, arrival },
     ...{ nextAsk, nextSample, nextTrack, body, depth, spinRate, spin },
-    ...{ lastFelt, modelledTo, untilCondition, config, shape, periapsisDue },
+    ...{
+      lastFelt,
+      lastFeltBody,
+      lastTurn,
+      modelledTo,
+      untilCondition,
+      config,
+      shape,
+      periapsisDue,
+    },
     ...{ departedAt, maxAngleOfAttack, outcome, error, dvCache },
     ...{
       rolling,
@@ -661,6 +715,8 @@ export async function simulate(
     ...{ liftedAt, liftedSpeed, liftOffSpeed, massNow },
     effects: new Set(effects),
     aims: new Map(aims),
+    dvLeft: new Map(dvLeftAt),
+    dvUsed: new Map(dvUsedAt),
     thrusting,
     lengths: [
       track.length,
@@ -670,6 +726,7 @@ export async function simulate(
       groundEvents.length,
       profile.length,
       parachutes.length,
+      dvHistory.length,
     ],
     /* Copied together so the burn under way stays the same object as its entry in the list of burns. */
     state: deepCopy(
@@ -681,11 +738,23 @@ export async function simulate(
   const restore = (saved: ReturnType<typeof save>) => {
     ({ t, pos, vel, attitude, rate, onPad, command, control, apex } = saved);
     ({ arrival, nextAsk, nextSample, nextTrack, body, depth } = saved);
-    ({ spinRate, spin, lastFelt, modelledTo, untilCondition } = saved);
+    ({
+      spinRate,
+      spin,
+      lastFelt,
+      lastFeltBody,
+      lastTurn,
+      modelledTo,
+      untilCondition,
+    } = saved);
     ({ config, shape, periapsisDue, departedAt, maxAngleOfAttack } = saved);
     ({ outcome, error, dvCache, effects, run, thrusting } = saved);
     aims.clear();
     for (const [id, aim] of saved.aims) aims.set(id, aim);
+    dvLeftAt.clear();
+    for (const [id, dv] of saved.dvLeft) dvLeftAt.set(id, dv);
+    dvUsedAt.clear();
+    for (const [id, dv] of saved.dvUsed) dvUsedAt.set(id, dv);
     ({ rolling, along, groundSpeed, pitchUp, pitchRate } = saved);
     ({ pivot, ahead, rollUp, maxPitchUp, tailStruck } = saved);
     ({ fastFor, travelled, nextProfile, liftedAt } = saved);
@@ -693,9 +762,10 @@ export async function simulate(
     ({ live, models, hold, coast, burnFlown } = saved.state);
     coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
     burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
-    const [tracked, sampled, staged, met, grounded, profiled, opened] =
+    const [tracked, sampled, staged, met, grounded, profiled, opened, dvKept] =
       saved.lengths;
     parachutes.length = opened;
+    dvHistory.length = dvKept;
     track.length = tracked;
     samples.length = sampled;
     stages.length = staged;
@@ -855,10 +925,18 @@ export async function simulate(
       zeroG: !onPad && !(depth > here.altitude),
       breathable:
         body.atmosphere?.hasOxygen === true && air.pressure > BREATHABLE_KPA,
+      clamped: live.clamped,
       felt: lastFelt,
+      onRails: coast !== undefined && !onPad,
       up,
       bodyRadius: body.radius,
       ...(air.temperature > 0 ? { airTemperature: air.temperature } : {}),
+      burnAcceleration: 0,
+      pushed: onPad ? ZERO : rotate(attitude, lastFeltBody),
+      lag: onPad ? ZERO : freeFallPerturbation(pos, vel, body.mu),
+      rate: lastTurn,
+      mass: massNow,
+      inFlight: plan.steps.find((s) => !run.reached.has(s.id))?.id,
     };
     if (models.any) {
       models.advance(live, modelStep, t - modelledTo);
@@ -871,8 +949,8 @@ export async function simulate(
     const available = atFull.reduce((s, b) => s + b.thrust, 0) * thrustScale;
     const fullFlow = atFull.reduce((s, b) => s + b.massFlow, 0) * flowScale;
 
-    /* With no control the pilot has nothing to act with, so the last command stands. */
-    const controlled = !effects.has("no-control");
+    /* With no control the pilot has nothing to act with, so the last command stands. A plan of timed waits asks nothing of the craft, so its waits end by time whatever the craft can do. */
+    const controlled = !effects.has("no-control") || waitsOnly;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
       const state: PilotState = {
         t,
@@ -909,6 +987,7 @@ export async function simulate(
         stageResources: live.stageResources(),
         enginesAhead: live.enginesAhead,
         parachutesAhead: live.parachutesAhead,
+        clampsAhead: live.clampsAhead,
         pressure: air.pressure,
         dynamicPressure: q,
         heading: headingNow,
@@ -932,6 +1011,7 @@ export async function simulate(
       };
       const answer = run.step(state);
       command = answer instanceof Promise ? await answer : answer;
+      noteReached();
       if (run.cannotFollow) {
         error = run.cannotFollow;
         outcome = { kind: "flying", t };
@@ -949,8 +1029,14 @@ export async function simulate(
       if (command.parachutes) live.armParachutes();
     }
     if (run.error && !error) error = run.error;
+    /* While a model leaves only full and cut, a setting between them is read as the nearer of the two. */
+    const asked = clamp(command.throttle, 0, 1);
     const throttle =
-      run.error || run.finished ? 0 : clamp(command.throttle, 0, 1);
+      run.error || run.finished
+        ? 0
+        : models.throttleFullOrCut
+          ? Math.round(asked)
+          : asked;
     if (runway && (run.finished || run.error)) {
       outcome = { kind: "flying", t };
       break;
@@ -968,13 +1054,33 @@ export async function simulate(
       });
     if (live.shapeVersion !== shape) {
       shape = live.shapeVersion;
-      config = options.aero.configure(live.aeroParts());
+      config = options.aero.configure(live.aeroParts(), options.aeroData);
     }
 
-    if (models.any) models.ignite(live, throttle, modelStep);
+    if (models.any)
+      models.ignite(live, throttle, {
+        ...modelStep,
+        mass: mass.mass,
+        burnAcceleration:
+          mass.mass > 0
+            ? (live
+                .wanting(throttle)
+                .reduce(
+                  (sum, part) =>
+                    sum +
+                    (part.engine?.maxThrust ?? 0) *
+                      (part.engine?.thrustLimiter ?? 1) *
+                      (part.engine?.throttleLocked ? 1 : throttle),
+                  0,
+                ) *
+                thrustScale) /
+              mass.mass
+            : 0,
+      });
     live.spool(throttle, dtFlight);
     const burns = live.burns(throttle, pressureAtm, intake);
     thrusting = burns.length > 0;
+    /* A craft whose throttle is held, with nothing burning and no engine left to light, has no choice to make, so it is asked as seldom as a coast is sampled and rides the coast. */
     if (thrustScale !== 1 || flowScale !== 1) {
       for (const burn of burns) {
         burn.thrust *= thrustScale;
@@ -1127,6 +1233,18 @@ export async function simulate(
       airSpeed > 1
         ? Math.acos(clamp(dot(nose, airVel) / airSpeed, -1, 1)) / DEG
         : 0;
+    /*
+     * The angle in the plane of the craft's nose and its up (the root part's -Z,
+     * where the editor puts a craft's top), positive when the nose is above the
+     * airflow. Absent while the craft is not moving through the air.
+     */
+    const signedAngle =
+      airSpeed > 0.01
+        ? Math.atan2(
+            dot(airFlow.velocity, rotate(rootRotation, [0, 0, 1])),
+            dot(airFlow.velocity, forward),
+          ) / DEG
+        : null;
     if (inAir) {
       const loads = config.loads(
         elevators
@@ -1143,7 +1261,12 @@ export async function simulate(
       torque = add(torque, scale(loads.torque, aeroScale));
       if (!onPad && q > PRESSING) {
         if (angleOfAttack > maxAngleOfAttack) maxAngleOfAttack = angleOfAttack;
-        if (angleOfAttack > DEPARTED && departedAt === undefined)
+        /* A craft nobody is steering follows its aerodynamics, which is what its model says, so only a craft the pilot is holding to an attitude can lose control of it. */
+        if (
+          command.attitude &&
+          angleOfAttack > DEPARTED &&
+          departedAt === undefined
+        )
           departedAt = t;
       }
     }
@@ -1154,6 +1277,8 @@ export async function simulate(
     const gravity = scale(up, -pull);
     const felt = scale(pushedWorld, 1 / mass.mass);
     lastFelt = length(felt);
+    lastFeltBody = scale(force, 1 / mass.mass);
+    lastTurn = coasting ? ZERO : rate;
 
     /* A coast handed over by the pilot is sampled less often, the more so the higher the craft. */
     const longCoast =
@@ -1192,6 +1317,10 @@ export async function simulate(
       if (dvCache?.key !== key)
         dvCache = { key, rows: live.remainingDv(pressureAtm) };
       const rows = dvCache.rows;
+      dvHistory.push({
+        t,
+        dv: rows.reduce((sum, row) => sum + row.dvVac, 0),
+      });
       samples.push({
         t,
         body: body.name,
@@ -1235,7 +1364,11 @@ export async function simulate(
           yaw: control[1],
           roll: control[2],
         },
-        attitude: { heading: headingNow, pitch: pitchNow, angleOfAttack },
+        attitude: {
+          heading: headingNow,
+          pitch: pitchNow,
+          angleOfAttack: signedAngle,
+        },
         structure: { currentStage: live.stage, partCount: live.partCount },
         resources: live.resourceTotals(),
         tanks: live.tanks(),
@@ -1629,12 +1762,19 @@ export async function simulate(
         attitude,
         steering: 0,
         onPad: false,
+        clamped: false,
         landed: false,
         zeroG: !(depth > length(state.pos) - body.radius),
         breathable: false,
         felt: 0,
+        onRails: true,
         up: normalize(state.pos),
         bodyRadius: body.radius,
+        burnAcceleration: 0,
+        pushed: ZERO,
+        lag: freeFallPerturbation(state.pos, state.vel, body.mu),
+        rate: ZERO,
+        mass: massNow,
       });
       let state: State = { pos, vel };
       models.advance(live, coastStep(t, state), t - modelledTo, true);
@@ -1647,8 +1787,10 @@ export async function simulate(
     }
     /* A closed orbit's period takes a whole orbit's sunlight and shadow into the rate a resource falls at past the end. */
     models.project(until, period);
+    models.closeBands(until);
   }
 
+  noteReached(true);
   return {
     run: 0,
     weight: 0,
@@ -1659,11 +1801,26 @@ export async function simulate(
     ...(parachutes.length > 0 ? { parachutes } : {}),
     apex,
     outcome: outcome ?? { kind: "flying", t },
-    steps: plan.steps.map((step) => ({
-      stepId: step.id,
-      covered: run.covers.has(step.id),
-      reachedAt: run.reached.get(step.id),
-    })),
+    steps: plan.steps.map((step, i) => {
+      /* A step flown while a model takes the craft's controls away is not met: the flight did not do what the plan asked of it. A launch is the exception: it asks for a height, which an unsteered craft under thrust still reaches, and the steps after it carry what needs steering. */
+      const began = i === 0 ? 0 : run.reached.get(plan.steps[i - 1].id);
+      const ended = run.reached.get(step.id);
+      const lost =
+        step.kind !== "launch" &&
+        began !== undefined &&
+        models.controlBands.some(
+          (band) =>
+            band.from >= began && (ended === undefined || band.from < ended),
+        );
+      return {
+        stepId: step.id,
+        covered: run.covers.has(step.id),
+        reachedAt: lost ? undefined : ended,
+        ...(dvLeftAt.has(step.id)
+          ? { dvLeft: dvLeftAt.get(step.id), dvUsed: dvUsedAt.get(step.id) }
+          : {}),
+      };
+    }),
     events: [
       ...run.events,
       ...encounters,
@@ -1675,6 +1832,9 @@ export async function simulate(
     ].sort((a, b) => a.t - b.t),
     ...(arrival ? { arrival } : {}),
     ...(models.series.length > 0 ? { resources: models.series } : {}),
+    ...(models.controlBands.length > 0
+      ? { controlBands: models.controlBands }
+      : {}),
     ...(attitudeHeldFrom !== undefined ? { attitudeHeldFrom } : {}),
     ...(coastSeeds.length > 0 ? { coasts: coastSeeds } : {}),
     ...(burnSeeds.length > 0 ? { burns: burnSeeds } : {}),

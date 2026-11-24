@@ -56,6 +56,16 @@ public class VesselAttitude
     [SitrepUnit(Units.Degrees)]
     public double RollRootFrame { get; set; }
 
+    /// <summary>
+    /// The angle between where the vessel's nose points and the way it moves
+    /// through the air, in the plane of its nose and its up, in degrees, -180 to
+    /// 180: positive when the nose is above the airflow, negative below it, 0
+    /// flying nose-first along it. Absent while the vessel is not moving through
+    /// the air, and absence is not zero.
+    /// </summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? AngleOfAttack { get; set; }
+
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>
     public PayloadMeta Meta { get; set; } = new();
 }

@@ -326,6 +326,8 @@ public static class RtConfig
                 // missions.active payload and its objective rows
                 typeof(MissionStatus),
                 typeof(MissionObjectiveEntry),
+                typeof(MissionObjectiveTest),
+                typeof(MissionTestFields),
                 // science.experimentBreakdown per-subject rollup
                 typeof(ExperimentBreakdownEntry),
                 // science.archive per-subject career-wide archive entry

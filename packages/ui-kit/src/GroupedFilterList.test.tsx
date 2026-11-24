@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GroupedFilterList } from "./GroupedFilterList";
 
 const groups = [
@@ -72,5 +72,75 @@ describe("a grouped filter list", () => {
     });
     expect(screen.getByRole("button", { name: "Launch" })).toBeTruthy();
     expect(screen.queryByText("Wait")).toBeNull();
+  });
+});
+
+describe("a group longer than its line limit", () => {
+  const many = [
+    {
+      id: "g",
+      label: "Mission objectives",
+      items: Array.from({ length: 14 }, (_, i) => ({
+        id: `i${i}`,
+        label: `Item ${i}`,
+        onSelect: vi.fn(),
+      })),
+    },
+  ];
+
+  /* jsdom lays nothing out: put three buttons on each line, as a narrow list would wrap them. */
+  const original = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "offsetTop",
+  );
+  function wrapThreeAcross() {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 300,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", {
+      configurable: true,
+      get(this: HTMLElement) {
+        const at = Array.from(this.parentElement?.children ?? []).indexOf(this);
+        return Math.floor(at / 3) * 10;
+      },
+    });
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+    if (original) {
+      Object.defineProperty(HTMLElement.prototype, "offsetTop", original);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, "offsetTop");
+    }
+  });
+
+  it("ends its fourth line in a Show more button that opens the rest in place", () => {
+    wrapThreeAcross();
+    render(<GroupedFilterList groups={many} label="Add step" />);
+    expect(screen.queryByRole("button", { name: "Item 13" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Item 10" })).toBeTruthy();
+    const more = screen.getByRole("button", { name: "Show 3 more" });
+    fireEvent.click(more);
+    expect(screen.getByRole("button", { name: "Item 13" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Show \d+ more/ })).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Item 11");
+  });
+
+  it("shows every match while the filter is narrowing the list", () => {
+    wrapThreeAcross();
+    render(<GroupedFilterList groups={many} label="Add step" />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Add step" }), {
+      target: { value: "item" },
+    });
+    expect(screen.getByRole("button", { name: "Item 13" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Show \d+ more/ })).toBeNull();
+  });
+
+  it("shows no button for a group that fits", () => {
+    wrapThreeAcross();
+    const few = [{ ...many[0], items: many[0].items.slice(0, 6) }];
+    render(<GroupedFilterList groups={few} label="Add step" />);
+    expect(screen.queryByRole("button", { name: /Show \d+ more/ })).toBeNull();
   });
 });

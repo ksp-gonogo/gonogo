@@ -358,7 +358,8 @@ class PlanRun implements PilotRun {
         this.waits.push({ step: steps[next] });
         this.covers.add(steps[next].id);
       }
-    if (!this.launch) this.finished = true;
+    /* A plan of waits alone holds the craft on the pad for them and is done when they end. */
+    if (!this.launch && this.padWaits.length === 0) this.finished = true;
   }
 
   private ruleFor(kind: string): WaitEndRule | undefined {
@@ -514,7 +515,7 @@ class PlanRun implements PilotRun {
       horizon: s.t + FOLLOW_LIMIT,
     });
     if (wait.until === undefined) {
-      this.note(s.t, "note", "The wait does not end");
+      this.note(s.t, "note", "The wait does not end", wait.step.id);
       this.finished = true;
       return { throttle: 0 };
     }
@@ -558,7 +559,7 @@ class PlanRun implements PilotRun {
           ...(n.quantity ? { quantity: n.quantity } : {}),
         });
       if (answer.cannotEnd !== undefined) {
-        this.note(s.t, "note", answer.cannotEnd);
+        this.note(s.t, "note", answer.cannotEnd, wait.step.id);
         this.finished = true;
         return { throttle: 0 };
       }
@@ -568,7 +569,7 @@ class PlanRun implements PilotRun {
         return this.inFlight(s);
       }
       if (s.t >= began + FOLLOW_LIMIT) {
-        this.note(s.t, "note", "The wait does not end");
+        this.note(s.t, "note", "The wait does not end", wait.step.id);
         this.finished = true;
         return { throttle: 0 };
       }
@@ -734,13 +735,28 @@ class PlanRun implements PilotRun {
     return { throttle: 0 };
   }
 
-  private note(t: number, kind: PilotEvent["kind"], text: string): void {
-    this.events.push({ t, kind, text });
+  private note(
+    t: number,
+    kind: PilotEvent["kind"],
+    text: string,
+    step?: string,
+  ): void {
+    this.events.push({
+      t,
+      kind,
+      text,
+      ...(step !== undefined ? { step } : {}),
+    });
   }
 
   step(s: PilotState): PilotCommand | Promise<PilotCommand> {
     if (this.flying) return this.inFlight(s);
-    if (!this.launch) return { throttle: 0 };
+    if (!this.launch) {
+      const held = this.padWait(s);
+      if (held) return held;
+      this.finished = true;
+      return { throttle: 0 };
+    }
     const hold = this.padWait(s);
     if (hold) return hold;
     const depth = this.body.atmosphere?.depth ?? 0;
@@ -750,7 +766,10 @@ class PlanRun implements PilotRun {
     const clear =
       qty(this.launch, LAUNCH, "clearAltitude", "m") ??
       defaultQuantity(LAUNCH, "clearAltitude", "m");
-    const target = qty(this.orbit, ORBIT, "periapsis", "m");
+    const target = this.orbit
+      ? (qty(this.orbit, ORBIT, "periapsis", "m") ??
+        defaultQuantity(ORBIT, "periapsis", "m"))
+      : undefined;
 
     if (!this.reached.has(this.launch.id) && s.altitude >= clear)
       this.reached.set(this.launch.id, s.t);
@@ -820,7 +839,7 @@ class PlanRun implements PilotRun {
       this.lastStaged = s.t;
       this.note(s.t, "stage", "Launch");
     }
-    /* Stages on to the next engine once the lit ones are spent, or while the craft is still held on the pad. */
+    /* Stages on to the next engine once the lit ones are spent, or while the craft is still held on the pad: a stage that releases its launch clamp is fired too, as a player lets go once the engines are up. */
     const stageOn = (): number => {
       const held = s.status === "prelaunch" && s.t > 1;
       if (s.availableThrust > 0) this.dryAt = undefined;
@@ -828,7 +847,7 @@ class PlanRun implements PilotRun {
       if (
         stage > 0 ||
         s.stage <= 0 ||
-        !s.enginesAhead ||
+        !(s.enginesAhead || (held && s.clampsAhead)) ||
         s.t - this.lastStaged < STAGING_COOLDOWN ||
         (s.availableThrust > 0 && !held) ||
         (!held && s.t - (this.dryAt ?? s.t) < this.hand.stageDelay)

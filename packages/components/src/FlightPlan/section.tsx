@@ -4,8 +4,9 @@ import {
   useGameContext,
   usePlanningActive,
   usePlanningControlLoss,
-  usePlanningGaps,
   usePlanningModelGaps,
+  usePlanningNeverEnds,
+  usePlanningSettleBurns,
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { useManeuverNodes } from "@ksp-gonogo/data";
@@ -39,7 +40,7 @@ import {
 import { useEffect, useState } from "react";
 import {
   controlLossLabel,
-  needsAnyDv,
+  forecastDvDetail,
   planVerdict,
   signed,
   stepBadge,
@@ -73,8 +74,11 @@ import {
 } from "./planStore";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
 import { StepCard } from "./steps";
-import { TakeoffReadout } from "./takeoff";
-import { UnsupportedRun, useNoPredictionReason } from "./unsupported";
+import {
+  predictionLabel,
+  UnsupportedRun,
+  useNoPredictionReason,
+} from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
 
 /** The craft a plan is applied to: the craft in the editor, or the active vessel in flight. */
@@ -174,18 +178,24 @@ function useReportStatus(
   report: ModeSectionProps["reportStatus"] | undefined,
   planning: boolean,
   loss: { runs: number; of: number } | undefined,
-  noPrediction: boolean,
+  noReason: ReturnType<typeof useNoPredictionReason>,
+  neverEnds: boolean,
 ): void {
   const badge = scored
-    ? planVerdict(scored.state, loss, noPrediction)
+    ? planVerdict(
+        scored.state,
+        loss,
+        noReason !== undefined && predictionLabel(noReason),
+        neverEnds,
+      )
     : undefined;
   const label = badge?.label;
   const tone: Tone | undefined = badge?.tone;
-  // Before a flight the margin is the craft's on the pad, which a tile moved through a predicted flight will not repeat.
-  const detail =
-    scored?.margin === undefined || (planning && !needsAnyDv(scored.steps))
+  const detail = planning
+    ? forecastDvDetail(scored?.steps ?? [])
+    : scored?.margin === undefined
       ? undefined
-      : `margin ${signed(scored.margin)}${planning ? " on the pad" : ""}`;
+      : `margin ${signed(scored.margin)}`;
   useEffect(() => {
     report?.(
       label !== undefined && tone !== undefined
@@ -257,15 +267,18 @@ function FlightPlanSectionBody({
   const hangar =
     stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
     KspEditorFacility.SPH;
-  const modded = usePlanningGaps().includes("aerodynamics-differ");
   const modelGaps = usePlanningModelGaps();
+  const burns = usePlanningSettleBurns();
   const loss = usePlanningControlLoss();
+  const noReason = useNoPredictionReason();
+  const neverEnds = usePlanningNeverEnds();
   useReportStatus(
     scored,
     reportStatus,
     planning,
     planning ? loss : undefined,
-    useNoPredictionReason() !== undefined,
+    noReason,
+    planning && neverEnds,
   );
   useManeuversFollowNodes(plan);
   const nodes = useManeuverNodes();
@@ -324,6 +337,7 @@ function FlightPlanSectionBody({
                 data-failed={
                   s.status.kind === "short" ||
                   s.status.kind === "likely-to-fail" ||
+                  s.status.kind === "failed" ||
                   undefined
                 }
               >
@@ -364,7 +378,7 @@ function FlightPlanSectionBody({
                 ) : (
                   <span>{stepName(s.step)}</span>
                 )}
-                <span>{stepTarget(s.step)}</span>
+                <span>{stepTarget(s.step, burns.get(s.step.id))}</span>
                 <span>
                   {s.status.kind === "done" ? undefined : badge?.figure}
                 </span>
@@ -396,14 +410,8 @@ function FlightPlanSectionBody({
       <Inline gap="related-compact">
         <Button onClick={openSave}>Save plan</Button>
         <Button onClick={openApply}>Apply plan</Button>
-        {planning && modded ? (
-          <Badge size="sm" tone="caution">
-            Less accurate: modded aero
-          </Badge>
-        ) : undefined}
       </Inline>
       <UnsupportedRun />
-      {planning ? <TakeoffReadout /> : undefined}
       {planning && modelGaps.length > 0 ? (
         <Stack gap="related-dense">
           {modelGaps.map((gap) => (
@@ -491,7 +499,10 @@ function ApplySheet({
     ? scorePlan(plan, live, progress, undefined, true)
     : undefined;
   const firstFailing = scored?.steps.findIndex(
-    (s) => s.status.kind === "short" || s.status.kind === "likely-to-fail",
+    (s) =>
+      s.status.kind === "short" ||
+      s.status.kind === "likely-to-fail" ||
+      s.status.kind === "failed",
   );
   if (plans.length === 0) return <EmptyState>No saved plans</EmptyState>;
   return (

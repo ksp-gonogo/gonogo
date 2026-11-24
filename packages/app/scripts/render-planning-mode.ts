@@ -1,12 +1,21 @@
 #!/usr/bin/env tsx
-import { createReadStream, existsSync, mkdirSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { makeTempDir } from "../../../scripts/temp-dir.mjs";
+import rigS from "../../core/src/planning/__fixtures__/editor-rig-rf-s.json" with {
+  type: "json",
+};
+import { sceneFromCapture } from "./probe/capture";
+
+/** The Domains of the Uplink Topics the recorded craft came with, which a scene makes available. */
+const RIG_S_DOMAINS = Object.keys(rigS.uplinkTopics).map((topic) =>
+  topic.slice(0, topic.indexOf(".")),
+);
 
 /*
  * Renders planning mode over a recorded craft's editor Topics, with the real
@@ -72,6 +81,27 @@ const uplinkTiles = (process.env.RENDER_UPLINK_TILES ?? "")
     const [id, width] = entry.split(":");
     return { id, w: Number(width) || 380, h: 300 };
   });
+
+/** The mod's generated delay lists, with `held` added to those held at the home command and `now` to those read with no delay. */
+async function declaredDelayRoles(
+  held: readonly string[],
+  now: readonly string[],
+) {
+  const generated = (await import(
+    /* @vite-ignore */ pathToFileURL(
+      resolve(HERE, "../../../mod/sitrep-sdk/src/__generated__/delay-roles.ts"),
+    ).href
+  )) as {
+    GENERATED_TRUENOW_TOPICS: readonly string[];
+    GENERATED_HELD_AT_HOME_TOPICS: readonly string[];
+    GENERATED_ADDRESSED_TOPICS: readonly string[];
+  };
+  return {
+    trueNow: [...generated.GENERATED_TRUENOW_TOPICS, ...now],
+    heldAtHome: [...generated.GENERATED_HELD_AT_HOME_TOPICS, ...held],
+    addressed: [...generated.GENERATED_ADDRESSED_TOPICS],
+  };
+}
 
 async function page(): Promise<string> {
   const result = await build({
@@ -227,6 +257,44 @@ const balanceTiles = [
 /** A scroller's lower edge glow, the last of its layers after the inner scroll element. */
 const GLOW = "[data-scroll-area-inner] ~ div:last-child";
 
+/* A helicopter launches to 200 m, holds two minutes and lands. A rover has no drive step to plan, so it waits ten minutes with its arm's servos at rest. */
+const heliSteps = [
+  {
+    id: "h1",
+    kind: "launch",
+    inputs: {
+      heading: { magnitude: 90, unit: "°" },
+      clearAltitude: { magnitude: 200, unit: "m" },
+    },
+    intents: [],
+  },
+  {
+    id: "h2",
+    kind: "wait-time",
+    inputs: { duration: { magnitude: 120, unit: "s" } },
+    intents: [],
+  },
+  { id: "h3", kind: "land", inputs: { on: "Kerbin" }, intents: [] },
+];
+const roverSteps = [
+  {
+    id: "r1",
+    kind: "wait-time",
+    inputs: { duration: { magnitude: 600, unit: "s" } },
+    intents: [],
+  },
+];
+
+/* The recorded electric helicopter with its rotor engaged, held on the pad for five minutes: a plan the model can predict, with no launch to fly. */
+const rotorWaitSteps = [
+  {
+    id: "w1",
+    kind: "wait-time",
+    inputs: { duration: { magnitude: 300, unit: "s" } },
+    intents: [],
+  },
+];
+
 const SCENES: Record<string, Record<string, unknown>> = {
   "balance-good-plane": { ...takeoff, tiles: balanceTiles },
   "balance-aft-gear-plane": {
@@ -255,7 +323,32 @@ const SCENES: Record<string, Record<string, unknown>> = {
   "after-plan-launch-only": { ...base, plan: "to-10km", cursor: 40 },
   "after-no-plan": { ...base, plan: "none" },
   "after-craft-only-no-figures": { ...base, physics: false },
-  "after-modded-aerodynamics": { ...base, aerodynamics: "far", cursor: 30 },
+  "far-rocket-waiting": {
+    ...base,
+    aerodynamics: "far",
+    aeroModel: "waiting",
+  },
+  "far-rocket-no-model": { ...base, aerodynamics: "far" },
+  "far-landing-waiting": {
+    ...base,
+    plan: "to-10km",
+    aerodynamics: "far",
+    aeroModel: "waiting",
+    tiles: [{ id: "landing-status", w: 380, h: 300 }],
+  },
+  "far-landing-no-model": {
+    ...base,
+    plan: "to-10km",
+    aerodynamics: "far",
+    tiles: [{ id: "landing-status", w: 380, h: 300 }],
+  },
+  "far-plane-waiting": {
+    ...takeoff,
+    aerodynamics: "far",
+    aeroModel: "waiting",
+    cursor: 0,
+  },
+  "far-plane-no-model": { ...takeoff, aerodynamics: "far", cursor: 0 },
   "after-graph-plots-altitude": {
     ...base,
     cursor: 10_000,
@@ -421,6 +514,92 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  /* The Terrier stage lights on separation, as the booster falls away still in air, which unsettles its propellant. */
+  "seam-ullage-unsettled-end": {
+    ...base,
+    plan: "to-orbit",
+    cursor: 10_000,
+    propellant: { fuelTankSmallFlat: 4, "fuelTank.long": 2 },
+    thrust: { "liquidEngine2.v2": 1.7 },
+    engineModel: "ullage",
+    rcs: "vernor",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "seam-ullage-rcs-settled-end": {
+    ...base,
+    plan: "to-orbit-settled",
+    cursor: 10_000,
+    propellant: { fuelTankSmallFlat: 4, "fuelTank.long": 2 },
+    thrust: { "liquidEngine2.v2": 1.7 },
+    engineModel: "ullage",
+    rcs: "vernor",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "seam-ullage-rcs-weak-end": {
+    ...base,
+    plan: "to-orbit-settled",
+    cursor: 10_000,
+    propellant: { fuelTankSmallFlat: 4, "fuelTank.long": 2 },
+    thrust: { "liquidEngine2.v2": 1.7 },
+    engineModel: "ullage",
+    rcs: "blocks",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "seam-ullage-motor-settled-end": {
+    ...base,
+    plan: "to-orbit-settled-motor",
+    cursor: 10_000,
+    propellant: { fuelTankSmallFlat: 4, "fuelTank.long": 2 },
+    thrust: { "liquidEngine2.v2": 1.7 },
+    engineModel: "ullage",
+    motor: true,
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  /* The craft recorded on the Deck as rig-rf-S, which reaches orbit as built; the Uplink its Topics come from is loaded from RENDER_EXTRA_MODULES. */
+  ...Object.fromEntries(
+    (
+      [
+        ["rig-s-unsettled", "rig-s-unsettled"],
+        ["rig-s-settled-once", "rig-s-settled-once"],
+        ["rig-s-settled-twice", "rig-s-settled-twice"],
+        ["rig-s-settled-odd", "rig-s-settled-odd"],
+      ] as const
+    ).map(([name, plan]) => [
+      `${name}-end`,
+      {
+        ...base,
+        plan,
+        cursor: 10_000,
+        rigS: true,
+        available: RIG_S_DOMAINS,
+        tiles: [
+          { id: "flight-plan", w: 380, h: 400 },
+          { id: "orbit-view", w: 600, h: 400 },
+        ],
+      },
+    ]),
+  ),
+  "rig-s-settle-edit": {
+    ...base,
+    plan: "rig-s-settled-twice",
+    cursor: 10_000,
+    rigS: true,
+    available: RIG_S_DOMAINS,
+    click: "Settle propellant",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
+  "settle-step-edit": {
+    ...base,
+    plan: "to-orbit-settled",
+    cursor: 10_000,
+    propellant: { fuelTankSmallFlat: 4, "fuelTank.long": 2 },
+    thrust: { "liquidEngine2.v2": 1.7 },
+    engineModel: "ullage",
+    rcs: "vernor",
+    motor: true,
+    click: "Settle propellant",
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }],
+  },
   ...Object.fromEntries(
     (
       [
@@ -892,6 +1071,42 @@ const SCENES: Record<string, Record<string, unknown>> = {
     clickTabs: ["Resources"],
     tiles: [{ id: "ground-track", w: 520, h: 300 }],
   },
+  "bg-rotor-draw": {
+    ...base,
+    cursor: 10_000,
+    figures: true,
+    craft: "heli-electric",
+    steps: rotorWaitSteps,
+    clickTabs: ["Resources"],
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "bg-rotor-electric": {
+    ...base,
+    cursor: 0,
+    figures: true,
+    craft: "heli-electric",
+    steps: heliSteps,
+    clickTabs: ["Resources"],
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "bg-rotor-engine": {
+    ...base,
+    cursor: 0,
+    figures: true,
+    craft: "heli-engine",
+    steps: heliSteps,
+    clickTabs: ["Resources"],
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
+  "bg-servo-arm": {
+    ...base,
+    cursor: 10_000,
+    figures: true,
+    craft: "arm-rover",
+    steps: roverSteps,
+    clickTabs: ["Resources"],
+    tiles: [{ id: "ground-track", w: 520, h: 300 }],
+  },
   "figures-plan-tabs": {
     ...base,
     cursor: 10_000,
@@ -980,6 +1195,46 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  "ag-scet": {
+    ...base,
+    plan: "ag-scet",
+    cursor: 0,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [{ id: "flight-plan", w: 380, h: 440 }],
+  },
+  "ag-received-delay": {
+    ...base,
+    plan: "ag-received",
+    cursor: 0,
+    comms: "two-stations",
+    signalSpeed: 2_000,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [{ id: "flight-plan", w: 380, h: 440 }],
+  },
+  "ag-received-no-model": {
+    ...base,
+    plan: "ag-received",
+    cursor: 0,
+    comms: "no-station",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [{ id: "flight-plan", w: 380, h: 440 }],
+  },
+  "kos-wait-no-target": {
+    ...base,
+    plan: "script-after-orbit",
+    cursor: 60,
+    kosWait: true,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [{ id: "flight-plan", w: 380, h: 440 }],
+  },
+  "kos-wait-target-picked": {
+    ...base,
+    plan: "script-after-target",
+    cursor: 60,
+    kosWait: true,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [{ id: "flight-plan", w: 380, h: 440 }],
+  },
   "comparison-real-flight-overlaid": {
     ...base,
     plan: "to-10km",
@@ -1106,6 +1361,13 @@ try {
           cause: e,
         });
       });
+    /* A scene that names Topics held at the home command or read with no delay gets the mod's own delay lists with them added. */
+    const held = scene.heldAtHome as string[] | undefined;
+    const now = (scene.trueNow as string[] | undefined) ?? [];
+    const roles =
+      held?.length || now.length
+        ? await declaredDelayRoles(held ?? [], now)
+        : undefined;
     await tab
       .evaluate(
         (s) =>
@@ -1114,7 +1376,20 @@ try {
               __renderPlanning: (s: unknown) => Promise<void>;
             }
           ).__renderPlanning(s),
-        { ...scene, bodies: `${origin}/bodies`, maps: MAPS },
+        {
+          ...scene,
+          ...(roles ? { delayRoles: roles } : {}),
+          /* A scene with a `captureFile` flies the craft and the world a recording of a game's wire holds. */
+          ...(typeof scene.captureFile === "string"
+            ? {
+                capture: sceneFromCapture(
+                  readFileSync(resolve(scene.captureFile), "utf8"),
+                ),
+              }
+            : {}),
+          bodies: `${origin}/bodies`,
+          maps: MAPS,
+        },
       )
       .catch((e: unknown) => {
         throw new Error(
@@ -1125,7 +1400,14 @@ try {
         );
       });
     if (typeof scene.hover === "string") {
-      await tab.locator(scene.hover).first().hover();
+      await tab
+        .locator(scene.hover)
+        .first()
+        .hover(
+          scene.hoverAt
+            ? { position: scene.hoverAt as { x: number; y: number } }
+            : undefined,
+        );
       await tab.waitForTimeout(1200);
     }
     if (scene.term && scene.term !== "now")

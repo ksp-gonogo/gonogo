@@ -430,6 +430,7 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     emit("vessel.attitude", s.t, {
       heading: s.attitude.heading,
       pitch: s.attitude.pitch,
+      angleOfAttack: s.attitude.angleOfAttack,
     });
     emit("vessel.resources", s.t, { resources: withActive(s.resources) });
     if (s.t === 0 && padDv()) continue;

@@ -168,7 +168,7 @@ export function EditActionGroup({
           unit="s"
           rungs={["min", "s"]}
           value={dynamicValue("s", draft.after ?? 0)}
-          onChange={(v) => set({ after: v.magnitude })}
+          onChange={(v) => set({ after: v.in("s").valueOf() })}
         />
       ) : null}
       {draft.when === "threshold" ? (
@@ -232,14 +232,16 @@ export function EditActionGroup({
             label="Value"
             unit={unit}
             value={dynamicValue(unit, draft.limit ?? 0)}
-            onChange={(v) => set({ limit: v.magnitude })}
+            onChange={(v) => set({ limit: v.valueOf() })}
           />
           <Stack gap="related-dense">
             <UnitInput
               label="Sustain"
               unit="s"
               value={dynamicValue("s", draft.sustain)}
-              onChange={(v) => set({ sustain: Math.max(0, v.magnitude) })}
+              onChange={(v) =>
+                set({ sustain: Math.max(0, v.in("s").valueOf()) })
+              }
             />
             <FieldHint>0 = fire on first match.</FieldHint>
           </Stack>

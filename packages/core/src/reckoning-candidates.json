@@ -166,6 +166,11 @@
     "reason": "`scienceRate` is the rate of `storedScience`. Conditional: a non-stock provider produces no science itself, leaves `scienceRate` null and carries its own rate in `Extensions`, so a model must gate on the value model rather than assume the field is populated.",
     "verdict": "real-but-unmodelled"
   },
+  "MissionTestFields.altitude": {
+    "rates": ["surfaceVelocity"],
+    "reason": "The altitude is the threshold a mission node's test compares the craft's height against, and the surface velocity is the speed that other test compares against. Neither is the other's rate: integrating one would invent motion for a number the mission author typed.",
+    "verdict": "coincidence"
+  },
   "ModeRangeArgs.endUt": {
     "rates": ["rates"],
     "reason": "A moment of the range a mode's source states for its timeline, sent once as a command's argument. The list beside it is the speeds the operator can pick from, and none of them is the rate of a moment.",

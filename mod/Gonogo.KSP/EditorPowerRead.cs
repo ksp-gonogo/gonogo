@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Expansions.Serenity;
 using UnityEngine;
 
 namespace Gonogo.KSP
@@ -37,9 +38,16 @@ namespace Gonogo.KSP
             {
                 foreach (var alternator in part.Modules.GetModules<ModuleAlternator>())
                 {
-                    if (alternator != null && alternator.outputRate > 0f)
+                    if (alternator == null)
                     {
-                        rows.Add(Flow(alternator, "alternator", alternator.outputRate, true, "engine"));
+                        continue;
+                    }
+
+                    var rating = HandlerRate(alternator.resHandler?.outputResources);
+                    if (rating > 0.0)
+                    {
+                        var turning = !alternator.roboticRotorMode || RotorTurns(part);
+                        rows.Add(Flow(alternator, "alternator", rating, turning, alternator.roboticRotorMode ? "rotor" : "engine"));
                     }
                 }
             });
@@ -99,6 +107,16 @@ namespace Gonogo.KSP
                     }
                 }
             });
+            Collect(rows, "servo", () =>
+            {
+                foreach (var servo in part.Modules.GetModules<BaseServo>())
+                {
+                    if (servo != null)
+                    {
+                        AddServo(rows, servo);
+                    }
+                }
+            });
             Collect(rows, "transmitter", () =>
             {
                 foreach (var transmitter in part.Modules.GetModules<ModuleDataTransmitter>())
@@ -110,6 +128,57 @@ namespace Gonogo.KSP
                 }
             });
             return rows;
+        }
+
+        /*
+         * The game draws baseResourceConsumptionRate * motorOutput * (velocity / referenceConsumptionVelocity)
+         * / efficiency of the servo's input rate while the motor engages and moves. A rotor turns at its rpm
+         * limit, in the units its reference velocity is given in. A hinge, piston or rotation servo moves only
+         * when commanded and never faster than its traverse velocity, held between the part's traverse limits,
+         * so its rating is the draw at that speed and its demand says so.
+         */
+        private static void AddServo(List<object?> rows, BaseServo servo)
+        {
+            var input = HandlerRate(servo.resHandler?.inputResources);
+            if (input <= 0.0 || servo.efficiency <= 0f || servo.referenceConsumptionVelocity <= 0f)
+            {
+                return;
+            }
+
+            var output = servo.servoMotorSize * 0.01 * servo.maxMotorOutput * servo.servoMotorLimit * 0.01;
+            var rotor = servo as ModuleRoboticServoRotor;
+            var speed = rotor != null ? rotor.rpmLimit : TraverseSpeed(servo);
+            var rate = input * servo.baseResourceConsumptionRate * output * (speed / servo.referenceConsumptionVelocity) / servo.efficiency;
+            if (rate > 0.0)
+            {
+                rows.Add(Flow(servo, "servo", -rate, rotor != null && RotorTurns(servo.part), rotor != null ? "rotor" : "servoMotion"));
+            }
+        }
+
+        private static float TraverseSpeed(BaseServo servo)
+        {
+            var set = servo switch
+            {
+                ModuleRoboticServoHinge hinge => hinge.traverseVelocity,
+                ModuleRoboticServoPiston piston => piston.traverseVelocity,
+                ModuleRoboticRotationServo rotation => rotation.traverseVelocity,
+                _ => servo.referenceConsumptionVelocity,
+            };
+            return Mathf.Clamp(set, servo.traverseVelocityLimits.x, servo.traverseVelocityLimits.y);
+        }
+
+        /* A rotor turns as the craft starts when its motor is on and engaged and its torque limit is above nothing. */
+        private static bool RotorTurns(Part part)
+        {
+            foreach (var rotor in part.Modules.GetModules<ModuleRoboticServoRotor>())
+            {
+                if (rotor != null && rotor.servoIsMotorized && rotor.servoMotorIsEngaged && rotor.servoMotorLimit > 0f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void Collect(List<object?> rows, string what, Action read)

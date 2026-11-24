@@ -6,7 +6,7 @@ import { MarkedIconButton, PlanIcon } from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef } from "react";
 import { useOtherPlanners, usePlannerLink } from "../modes/planners";
 import {
-  enterableIn,
+  enterableBy,
   enteredByScreen,
   enterModeHere,
   shortcutWords,
@@ -32,7 +32,7 @@ function markWords(
  * the pad in the editor and from where it flies now in flight, while every
  * other screen stays as it was; pressed again, the game as it is. A mark on
  * it says another screen is planning, or that a Flight Plan is applied to the
- * craft. Draws nothing in other scenes and at the pilot seat.
+ * craft. Draws nothing in other scenes or on a seat the mode opts out of.
  */
 export function PlanFlightButton() {
   const { seat, scene } = useGameContext();
@@ -83,8 +83,7 @@ export function PlanFlightButton() {
   }, [link, planning, name]);
   useEffect(() => () => link?.report(null), [link]);
 
-  if (!mode || !enterableIn(mode, scene) || seat !== "mission-control")
-    return null;
+  if (!mode || !enterableBy(mode, scene, seat)) return null;
   const words = markWords(others, applied);
   const shortcut = shortcutWords(mode);
   return (

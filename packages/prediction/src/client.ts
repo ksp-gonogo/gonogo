@@ -1,5 +1,12 @@
-import type { Prediction, PredictionInput, PredictionRun } from "./types";
+import type { Balance } from "./balance";
 import type {
+  Prediction,
+  PredictionCraft,
+  PredictionInput,
+  PredictionRun,
+} from "./types";
+import type {
+  AeroRef,
   ProviderModule,
   WaitEndRef,
   WorkerRequest,
@@ -18,7 +25,8 @@ export interface WorkerLike {
 
 export interface PredictionRequest {
   input: PredictionInput;
-  aeroModels?: readonly ProviderModule[];
+  /** The aero model for a craft the game flies with a mod's aerodynamics, and the data its registration built for this craft. */
+  aero?: AeroRef;
   pilot?: ProviderModule;
   /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
   pilotSettings?: unknown;
@@ -29,6 +37,15 @@ export interface PredictionRequest {
   onProgress?: (done: number, of: number) => void;
   /** Called with the prediction so far: after its main run, then after each batch of drawn runs. */
   onPartial?: (prediction: Prediction) => void;
+}
+
+/** What {@link PredictionClient.balance} asks. */
+export interface BalanceRequest {
+  craft: PredictionCraft;
+  /** Degrees of angle of attack the lift is read at. Absent reads {@link balanceOf}'s own. */
+  attack?: number;
+  hangar?: boolean;
+  aero?: AeroRef;
 }
 
 /** A prediction worker as a page holds it. Made by {@link createPredictionClient}. */
@@ -47,6 +64,12 @@ export interface PredictionClient {
    * is still gaining runs, and is answered between two of them.
    */
   full(run: number): Promise<PredictionRun | undefined>;
+  /**
+   * The craft's balance under the aero model that flies it, worked out in the
+   * worker because a mod's model loads only there. Answers `undefined` when
+   * no model flies the craft or the worker could not answer.
+   */
+  balance(request: BalanceRequest): Promise<Balance | undefined>;
   /** Stops the prediction in flight, whose promise answers `undefined`. */
   cancel(): void;
   dispose(): void;
@@ -90,7 +113,19 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     current = undefined;
   };
 
+  /* Balance questions waiting on the worker, by request id. */
+  const balances = new Map<number, (balance: Balance | undefined) => void>();
+
   worker.addEventListener("message", ({ data }) => {
+    if (
+      data.type === "balance" ||
+      (data.type === "error" && balances.has(data.id))
+    ) {
+      const answer = balances.get(data.id);
+      balances.delete(data.id);
+      answer?.(data.type === "balance" ? data.balance : undefined);
+      return;
+    }
     if (!current || data.id !== current.id) return;
     if (data.type === "pilot-send") {
       const { id, ask } = data;
@@ -148,7 +183,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
   return {
     predict({
       input,
-      aeroModels,
+      aero,
       pilot,
       pilotSettings,
       relay,
@@ -172,7 +207,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           type: "predict",
           id,
           input,
-          aeroModels,
+          aero,
           pilot,
           pilotSettings,
           ...(relay ? { relayed: true } : {}),
@@ -192,9 +227,18 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       worker.postMessage({ type: "full", id: current.id, run });
       return promise;
     },
+    balance(request) {
+      const id = nextId++;
+      return new Promise((resolve) => {
+        balances.set(id, resolve);
+        worker.postMessage({ type: "balance", id, ...request });
+      });
+    },
     cancel,
     dispose() {
       drop();
+      for (const answer of balances.values()) answer(undefined);
+      balances.clear();
       worker.terminate();
     },
   };

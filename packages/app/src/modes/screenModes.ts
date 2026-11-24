@@ -1,4 +1,9 @@
-import type { ModeDefinition, ModeScreenEntry } from "@ksp-gonogo/sitrep-sdk";
+import { modeOnSeat } from "@ksp-gonogo/core";
+import type {
+  ModeDefinition,
+  ModeScreenEntry,
+  Seat,
+} from "@ksp-gonogo/sitrep-sdk";
 import { enterScreenMode } from "@ksp-gonogo/sitrep-sdk/spine";
 import { type KeyboardSystem, modKeyName } from "../keyboardSystem";
 
@@ -24,6 +29,13 @@ export function enterModeHere(mode: ScreenEnteredMode): void {
 /** Whether this screen can enter `mode` in `scene`. */
 export const enterableIn = (mode: ScreenEnteredMode, scene: string) =>
   mode.screenEntry.scenes.includes(scene);
+
+/** Whether a screen at `seat` can enter `mode` in `scene`: in a scene it lists, and on a seat it does not opt out of. */
+export const enterableBy = (
+  mode: ScreenEnteredMode,
+  scene: string,
+  seat: Seat,
+) => enterableIn(mode, scene) && modeOnSeat(mode, seat);
 
 /** A mode's shortcut as the operator presses it, such as "Ctrl+P", or `undefined` when it has none. */
 export function shortcutWords(

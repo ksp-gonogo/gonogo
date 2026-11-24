@@ -1,7 +1,9 @@
+export { resolveAero } from "./aero/resolve";
 export { stockAero } from "./aero/stock";
 export { type Balance, balanceOf } from "./balance";
 export * from "./bodyTransfer";
 export {
+  type BalanceRequest,
   createPredictionClient,
   type PredictionClient,
   type PredictionRequest,
@@ -9,6 +11,7 @@ export {
 } from "./client";
 export {
   type ConditionRun,
+  closestApproach,
   evaluateCondition,
 } from "./condition";
 export { SolarSystem } from "./conic";
@@ -122,6 +125,7 @@ export type {
   TrackPoint,
 } from "./types";
 export type {
+  AeroRef,
   ProviderModule,
   WaitEndRef,
   WorkerRequest,

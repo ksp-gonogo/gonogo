@@ -1,4 +1,8 @@
-import "@ksp-gonogo/components";
+import {
+  applyPlan,
+  setFlightPlanWriter,
+  setRemoteFlightPlans,
+} from "@ksp-gonogo/components";
 import {
   getComponent,
   getModes,
@@ -11,6 +15,7 @@ import type {
   ModeDefinition,
   ModeTimeline,
 } from "@ksp-gonogo/sitrep-sdk";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   registerContribution,
   type TelemetryOverlay,
@@ -41,6 +46,7 @@ import { ThemeProvider } from "styled-components";
 import lowpass from "../../../components/src/LandingStatus/__fixtures__/rig/landing-lowpass.replay.json";
 import { ModePane } from "../../src/components/ModePane/ModePane";
 import { TileRegion } from "../../src/components/ModePane/TileRegion";
+import { ActionGroupDialogMock, SliderFigureMock } from "./ag-dialog-mock";
 
 /* Probe: the built Flight Plan widget and the mode pane over stream fixtures, for the round's renders. */
 
@@ -70,63 +76,156 @@ const PLAN = {
     {
       id: "s1",
       kind: "launch",
+      inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+    },
+    {
+      id: "s2",
+      kind: "reach-orbit",
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+      needsDv: value("m/s", 3_400),
+      script: { name: "ascent.ks", cpu: "main" },
+    },
+    {
+      id: "g1",
+      kind: "action-group",
+      inputs: {
+        group: 2,
+        label: "Jettison fairing",
+        when: "threshold",
+        reading: "vessel.flight.altitudeAsl",
+        op: ">=",
+        limit: value("m", 55_000),
+        sustain: value("s", 0),
+        vantage: "scet",
+      },
+    },
+    {
+      id: "g2",
+      kind: "action-group",
+      inputs: {
+        group: 4,
+        label: "Thermometer report",
+        when: "time",
+        after: value("s", 330),
+      },
+    },
+    {
+      id: "s3",
+      kind: "transfer",
+      inputs: { to: "Mun", arrivalPeriapsis: value("m", 15_000) },
+      needsDv: value("m/s", 860),
+    },
+    {
+      id: "s4",
+      kind: "land",
+      inputs: { on: "Mun" },
+      needsDv: value("m/s", 890),
+    },
+    {
+      id: "g3",
+      kind: "action-group",
+      inputs: { group: 1, label: "Extend landing legs", when: "none" },
+    },
+    {
+      id: "g4",
+      kind: "action-group",
+      inputs: {
+        group: 3,
+        label: "Deploy panels",
+        when: "threshold",
+        reading: "vessel.flight.altitudeAsl",
+        op: ">=",
+        limit: value("m", 70_000),
+        sustain: value("s", 0),
+        vantage: "command",
+      },
+    },
+  ],
+};
+
+const DUNA_RADIUS = 320_000;
+/** Mission time of the arrival at Duna in the delay scenes. */
+const DUNA_ARRIVAL = 3_000_000;
+
+/** A flight to Duna whose Received Action group step waits on the approach altitude. */
+const DUNA_PLAN = {
+  id: PLAN.id,
+  name: "Duna landing",
+  reserve: 0.1,
+  steps: [
+    {
+      id: "s1",
+      kind: "launch",
       inputs: { heading: 90, clearAltitude: 10_000 },
-      intents: [],
     },
     {
       id: "s2",
       kind: "reach-orbit",
       inputs: { body: "Kerbin", periapsis: 80_000 },
       needsDv: 3_400,
-      script: { name: "ascent.ks", cpu: "main" },
-      intents: [
-        {
-          group: 2,
-          label: "Jettison fairing",
-          trigger: {
-            kind: "value",
-            quantity: "altitude",
-            op: ">=",
-            value: 55_000,
-          },
-        },
-        {
-          group: 4,
-          label: "Thermometer report",
-          trigger: { kind: "time", at: 330 },
-        },
-      ],
     },
     {
       id: "s3",
       kind: "transfer",
-      inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
-      needsDv: 860,
-      intents: [],
+      inputs: { to: "Duna", arrivalPeriapsis: 60_000 },
+      needsDv: 1_060,
     },
     {
-      id: "s4",
-      kind: "land",
-      inputs: { on: "Mun" },
-      needsDv: 890,
-      intents: [
-        {
-          group: 1,
-          label: "Extend landing legs",
-          trigger: {
-            kind: "value",
-            quantity: "altitude",
-            op: "<=",
-            value: 2_000,
-            body: "Mun",
-          },
-        },
-      ],
+      id: "g1",
+      kind: "action-group",
+      inputs: {
+        group: 3,
+        label: "Deploy chutes",
+        when: "threshold",
+        reading: "vessel.flight.altitudeAsl",
+        op: "<=",
+        limit: 400_000,
+        sustain: 0,
+        vantage: "command",
+      },
     },
+    { id: "s4", kind: "land", inputs: { on: "Duna" }, needsDv: 400 },
   ],
 };
 
+/** The plan with a manual step after the orbit: a label, and a game time it is due by (`due` seconds after lift-off). */
+function planWithManual(due: number | undefined) {
+  const [launch, orbit, ...rest] = PLAN.steps;
+  return {
+    ...PLAN,
+    steps: [
+      launch,
+      orbit,
+      {
+        id: "m1",
+        kind: "manual",
+        inputs: {
+          label: "Check antenna deployed",
+          ...(due === undefined ? {} : { ut: value("ut", LAUNCH_UT + due) }),
+        },
+      },
+      ...rest,
+    ],
+  };
+}
+
 interface Scene {
+  /** Flies the Duna plan to its approach. "transit" has the Received step's condition heard `heardAgo` seconds before the scene's time. */
+  duna?: { stage: "pending" | "transit"; heardAgo?: number };
+  /** Which plan the scene holds: the default, or one with a manual step due this many seconds after lift-off (`null` for none). */
+  manual?: number | null;
+  /** A station or pilot screen: "waiting" has been told no plan, "told" shows the main screen's read-only. */
+  peer?: "waiting" | "told" | "station";
+  /** On a station: apply the plan to the editor craft through the writer, as the Apply plan dialog does. */
+  applyHere?: boolean;
+  /** Draws the proposed Action group step's dialog alone, with this trigger. */
+  agMock?: "none" | "time" | "threshold";
+  /** Draws a part window slider alone, its figure written the old way or through the kit. */
+  sliderMock?: "old" | "kit";
+  /** Names of buttons the driver presses once the scene is up, in order. */
+  click?: string[];
+  /** Replaces the Timeline's marks. */
+  marks?: { t: number; label: string }[];
   /** "editor" puts the game in the VAB; "flight" puts a vessel in flight at `t` seconds after lift-off. */
   game: "editor" | "flight";
   t: number;
@@ -167,6 +266,8 @@ interface Scene {
   chrome?: boolean;
   /** Add a section to the default mode, as an Uplink would. */
   defaultSection?: boolean;
+  /** The custom action groups the editor craft's backend lists, as with a backend that has more than the stock ten. */
+  editorGroups?: ReadonlyArray<{ index: number; name: string }>;
 }
 
 function deliveredAt(raw: string): number | undefined {
@@ -219,17 +320,54 @@ function emitWorld(f: StreamFixture, s: Scene): void {
         surfaceGravity: 0.166,
         orbit: null,
       },
+      {
+        name: "Duna",
+        index: 3,
+        parentIndex: 0,
+        radius: DUNA_RADIUS,
+        surfaceGravity: 0.3,
+        orbit: null,
+      },
     ],
   });
 }
 
-function emitCraft(f: StreamFixture, s: Scene): void {
+/** Flies the craft through each step of the Duna plan on the scene's clock, so every time the plan latches is one the flight reached. */
+async function flyToDuna(
+  f: StreamFixture,
+  s: Scene & { duna: NonNullable<Scene["duna"]> },
+): Promise<void> {
+  const leg = async (t: number, over: Partial<Scene>, bodyIndex = 1) => {
+    f.store.clock.scrubTo(LAUNCH_UT + t);
+    await new Promise((r) => setTimeout(r, 80));
+    emitCraft(f, { ...s, ...over, t, bodyIndex });
+    await new Promise((r) => setTimeout(r, 120));
+  };
+  await leg(90, { altitude: 12_000, ap: 20_000, pe: -500_000, dv: 4_900 });
+  await leg(540, { altitude: 80_000, ap: 81_000, pe: 79_000, dv: 2_220 });
+  const approach = { ap: 2_000_000, pe: 60_000, dv: 1_160 };
+  await leg(DUNA_ARRIVAL, { ...approach, altitude: 900_000 }, 3);
+  if (s.duna.stage === "transit") {
+    await leg(
+      s.t - (s.duna.heardAgo ?? 0),
+      { ...approach, altitude: 395_000 },
+      3,
+    );
+    await leg(s.t, { ...approach, altitude: 372_000 }, 3);
+  } else {
+    await leg(s.t, { ...approach, altitude: 640_000 }, 3);
+  }
+}
+
+function emitCraft(f: StreamFixture, s: Scene & { bodyIndex?: number }): void {
+  const bodyIndex = s.bodyIndex ?? 1;
+  const radius = bodyIndex === 3 ? DUNA_RADIUS : KERBIN_R;
   f.emit("vessel.identity", {
     vesselId: "v1",
     name: "Mun Hopper Mk2",
     vesselType: 0,
     situation: s.game === "editor" ? 2 : 6,
-    parentBodyIndex: 1,
+    parentBodyIndex: bodyIndex,
     launchUt: LAUNCH_UT,
   });
   f.emit("vessel.flight", {
@@ -248,10 +386,10 @@ function emitCraft(f: StreamFixture, s: Scene): void {
     atmosphericTemperature: 250,
   });
   if (s.ap !== undefined && s.pe !== undefined) {
-    const ra = KERBIN_R + s.ap;
-    const rp = KERBIN_R + s.pe;
+    const ra = radius + s.ap;
+    const rp = radius + s.pe;
     f.emit("vessel.orbit", {
-      referenceBodyIndex: 1,
+      referenceBodyIndex: bodyIndex,
       sma: (ra + rp) / 2,
       ecc: (ra - rp) / (ra + rp),
       inc: 0,
@@ -435,11 +573,50 @@ async function render(scene: Scene): Promise<void> {
   const detent = localStorage.getItem("gonogo.modePane.detent");
   localStorage.clear();
   if (detent) localStorage.setItem("gonogo.modePane.detent", detent);
-  localStorage.setItem("gonogo.flightPlans", JSON.stringify([PLAN]));
+  const plan = scene.duna
+    ? DUNA_PLAN
+    : scene.manual === undefined
+      ? PLAN
+      : planWithManual(scene.manual === null ? undefined : scene.manual);
+  localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
   localStorage.setItem(
     "gonogo.flightPlans.applied",
     JSON.stringify({ editor: PLAN.id, v1: PLAN.id }),
   );
+  /* A station or pilot screen has no plan of its own: it shows the main screen's, once told, or none before. */
+  setRemoteFlightPlans(undefined);
+  setFlightPlanWriter(undefined);
+  if (scene.peer === "station") {
+    /* The main screen's round trip stood in by the writer: it stores the change and tells the set back. */
+    let held = {
+      plans: [plan as never],
+      applied: {} as Record<string, string>,
+    };
+    setRemoteFlightPlans(held);
+    setFlightPlanWriter({
+      save: () => {},
+      remove: () => {},
+      carry: () => {},
+      apply: (craft, id) => {
+        const applied = { ...held.applied };
+        if (id === undefined) delete applied[craft];
+        else applied[craft] = id;
+        held = { ...held, applied };
+        setRemoteFlightPlans(held);
+      },
+    });
+    if (scene.applyHere) applyPlan("editor", PLAN.id);
+  }
+  if (!(scene.peer === "station") && scene.peer) {
+    localStorage.removeItem("gonogo.flightPlans");
+    localStorage.removeItem("gonogo.flightPlans.applied");
+    if (scene.peer === "told") {
+      setRemoteFlightPlans({
+        plans: [plan as never],
+        applied: { editor: PLAN.id, v1: PLAN.id },
+      });
+    }
+  }
   const host = document.getElementById("root");
   if (!host) throw new Error("#root missing");
   root?.unmount();
@@ -468,11 +645,13 @@ async function render(scene: Scene): Promise<void> {
         setT(ut - LAUNCH_UT);
         planning.store.clock.scrubTo(ut);
       },
-      marks: [
-        { ut: LAUNCH_UT + 58, label: "1" },
-        { ut: LAUNCH_UT + 232, label: "2" },
-        { ut: LAUNCH_UT + 330, label: "AG4" },
-      ],
+      marks: (
+        scene.marks ?? [
+          { t: 58, label: "1" },
+          { t: 232, label: "2" },
+          { t: 330, label: "AG4" },
+        ]
+      ).map((m) => ({ ut: LAUNCH_UT + m.t, label: m.label })),
     };
   };
   const core = (id: string): ModeDefinition => {
@@ -485,7 +664,9 @@ async function render(scene: Scene): Promise<void> {
       ? scene.series
         ? { ...core("planning"), useTimeline: seriesTimeline }
         : core("planning")
-      : core(scene.replay !== undefined ? "replay" : "default");
+      : scene.pane
+        ? core(scene.replay !== undefined ? "replay" : "default")
+        : core("planning");
   const widget = scene.widget ? (
     <Tile w={scene.widget.w} h={scene.widget.h}>
       <TelemetryOverlayProvider overlay={overlay}>
@@ -523,6 +704,26 @@ async function render(scene: Scene): Promise<void> {
     });
   }
   root = createRoot(host);
+  if (scene.sliderMock) {
+    root.render(
+      <ThemeProvider theme={harnessThemeFull}>
+        <div style={{ padding: 16 }}>
+          <SliderFigureMock how={scene.sliderMock} />
+        </div>
+      </ThemeProvider>,
+    );
+    return;
+  }
+  if (scene.agMock) {
+    root.render(
+      <ThemeProvider theme={harnessThemeFull}>
+        <div style={{ padding: 16 }}>
+          <ActionGroupDialogMock trigger={scene.agMock} />
+        </div>
+      </ThemeProvider>,
+    );
+    return;
+  }
   root.render(
     <ThemeProvider theme={harnessThemeFull}>
       <ScreenProvider value="main">
@@ -667,7 +868,26 @@ async function render(scene: Scene): Promise<void> {
     emitPad(target, scene);
     await new Promise((r) => setTimeout(r, 120));
   }
-  emitCraft(target, scene);
+  if (scene.duna) await flyToDuna(target, { ...scene, duna: scene.duna });
+  else emitCraft(target, scene);
+  if (scene.editorGroups) {
+    target.subscribe("editor.craft");
+    target.emit("editor.craft", {
+      revision: 1,
+      facility: 1,
+      name: "Mun Hopper Mk2",
+      mass: 10,
+      dryMass: 8,
+      centreOfMass: null,
+      dvReady: true,
+      dvBody: "Kerbin",
+      dvAltitude: 0,
+      stages: [],
+      deltaV: null,
+      actionGroups: [],
+      customGroups: scene.editorGroups.map((g) => ({ ...g, state: null })),
+    } as never);
+  }
 
   await new Promise((r) => setTimeout(r, 200));
 

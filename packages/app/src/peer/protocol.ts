@@ -205,6 +205,27 @@ export type PeerMessage =
   // screen, sent on connect and whenever the set changes. Empty while the main
   // screen is running normally.
   | { type: "host-uplink-failures"; failures: HostUplinkFailure[] }
+  // Host -> peer: the main screen's saved flight plans and which is applied to
+  // which craft, sent on connect and whenever either changes. A station or
+  // pilot screen shows them and cannot change them.
+  // Station -> host: a change to the flight plans, which the main screen stores
+  // and tells every peer, as it does an alarm added on a station. A pilot seat's
+  // are refused: it shows plans and does not make them.
+  | {
+      type: "flight-plan-save";
+      plan: import("@ksp-gonogo/components").FlightPlan;
+    }
+  | { type: "flight-plan-remove"; id: string }
+  | { type: "flight-plan-apply"; craft: string; planId?: string; atUt?: number }
+  | {
+      type: "flight-plan-carry";
+      craft: { vesselId: string; onPad: boolean; launchUt?: number };
+    }
+  | {
+      type: "flight-plans";
+      plans: import("@ksp-gonogo/components").FlightPlan[];
+      applied: Record<string, string>;
+    }
   // Station → host on connect and whenever the user renames the station.
   // Host keys peer id → name for grid attribution and abort reporting.
   // `version` + `buildTime` are optional so a pre-versioned station still

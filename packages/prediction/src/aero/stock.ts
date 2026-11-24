@@ -7,6 +7,7 @@ import {
   DEG,
   dot,
   length,
+  normalize,
   rotate,
   scale,
   sub,
@@ -130,9 +131,45 @@ function faceCurve(along: number, mach: number): number {
 
 class StockConfiguration implements AeroConfiguration {
   private readonly parts: Configured[];
+  private readonly states: readonly AeroPartState[];
+  readonly pitchControl: boolean;
 
   constructor(states: readonly AeroPartState[]) {
+    this.states = states;
     this.parts = occlude(states);
+    this.pitchControl = states.some(
+      ({ part: p }) =>
+        (p.liftingSurface?.controlArea ?? 0) > 0 &&
+        (p.liftingSurface?.controlRange ?? 0) > 0 &&
+        !p.liftingSurface?.ignorePitch,
+    );
+  }
+
+  /**
+   * The game's own centre of lift: each lifting surface's centre of lift
+   * weighted by the lift that surface alone gives across the craft's path.
+   * Drag and the body lift of the other parts do not move it.
+   */
+  centreOfLift(flow: AirFlow): Vec3 | undefined {
+    const along = normalize(flow.velocity);
+    let total = 0;
+    let moment: Vec3 = ZERO;
+    for (const state of this.states) {
+      const part = state.part;
+      if (!part.liftingSurface) continue;
+      const force = new StockConfiguration([state]).loads({
+        ...flow,
+        partMass: [1],
+      }).force;
+      const lift = length(sub(force, scale(along, dot(force, along))));
+      if (lift <= 0) continue;
+      const at = part.centreOfLiftOffset
+        ? add(part.position, rotate(part.rotation, part.centreOfLiftOffset))
+        : part.position;
+      total += lift;
+      moment = add(moment, scale(at, lift));
+    }
+    return total > 0 ? scale(moment, 1 / total) : undefined;
   }
 
   loads(flow: AirFlow): AeroLoads {

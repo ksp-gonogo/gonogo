@@ -119,6 +119,20 @@ describe("axis titles", () => {
     expect(after.height).toBeLessThan(before.height);
   });
 
+  it("writes a bare unit upright, with room for it, and a longer title turned up the strip", () => {
+    const unit = render(chart({ yAxisLabel: "EC" }));
+    const short = unit.container.querySelector('[data-axis-title="y"]');
+    expect(short?.textContent).toBe("EC");
+    expect(short?.getAttribute("transform")).toBeNull();
+    unit.unmount();
+    const long = render(chart({ yAxisLabel: "Speed (m/s)" }));
+    expect(
+      long.container
+        .querySelector('[data-axis-title="y"]')
+        ?.getAttribute("transform"),
+    ).toContain("rotate(-90");
+  });
+
   it("draws none on a plot of a place", () => {
     const { container } = render(
       chart({ spatial: true, xAxisLabel: "X", yAxisLabel: "Y" }),

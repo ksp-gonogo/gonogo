@@ -13,6 +13,7 @@ import {
 import {
   exitScreenMode,
   getScreenMode,
+  screenMarkPriority,
   seekScreenMode,
   useScreenMode,
 } from "./screen-mode";
@@ -340,11 +341,17 @@ export function useModeTimeline(): ModeTimeline | undefined {
   // The same array for as long as the mod states the same timeline, so a reader that keys work on the marks does it once.
   const marks = useMemo(
     () =>
-      (timeline?.marks ?? []).map((m) => ({
-        ut: Number(m.ut),
-        label: m.label,
-      })),
-    [timeline],
+      (timeline?.marks ?? []).map((m) => {
+        const priority = own
+          ? screenMarkPriority(Number(m.ut), m.label)
+          : undefined;
+        return {
+          ut: Number(m.ut),
+          label: m.label,
+          ...(priority !== undefined ? { priority } : {}),
+        };
+      }),
+    [timeline, own],
   );
 
   if (!timeline || !anchor) return undefined;

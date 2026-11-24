@@ -1,15 +1,22 @@
-import type { PredictionModel, PredictionPanel } from "@ksp-gonogo/sitrep-sdk";
+import type {
+  PredictionModel,
+  PredictionPanel,
+  PredictionUllageSettings,
+} from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { SolarSystem } from "./conic";
 import { LiveCraft } from "./liveCraft";
 import { ModelRun, type ModelStep } from "./models";
+import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot } from "./pilot/planPilot";
 import { predict } from "./predict";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { SHIPPED_ULLAGE } from "./test/ullageSettings";
 import type { PlanStep, PredictionInput, PredictionRun } from "./types";
+import { advanceTrack, relightFailChance, settledTrack } from "./ullage";
 
 const PROBE = "236635546";
 const TERRIER = "2886162814";
@@ -40,6 +47,12 @@ const input = (...models: PredictionModel[]): PredictionInput => ({
 const fly = (i: PredictionInput) =>
   simulate(i, { aero: stockAero, pilot: planPilot(i.body, i.system) });
 
+const flyInstant = (i: PredictionInput) =>
+  simulate(i, {
+    aero: stockAero,
+    pilot: withInstantSteps(planPilot(i.body, i.system)),
+  });
+
 const outOfPower = (
   perSecond: number,
   effects: NonNullable<PredictionModel["conditions"]>[number]["effects"],
@@ -68,10 +81,16 @@ const step = (over: Partial<ModelStep> = {}): ModelStep => ({
   attitude: [0, 0, 0, 1],
   steering: 0,
   onPad: false,
+  clamped: false,
   landed: false,
   zeroG: true,
   breathable: false,
   felt: 0,
+  burnAcceleration: 0,
+  pushed: [0, 0, 0],
+  lag: [0, 0, 0],
+  rate: [0, 0, 0],
+  mass: 10,
   ...over,
 });
 
@@ -202,7 +221,7 @@ describe("a model's resource rates and conditions", () => {
 });
 
 describe("a model's limits on engines", () => {
-  it("does not light an engine that lights on the ground only, once the craft has left it", async () => {
+  it("does not light an engine that lights on a launch clamp only, once no clamp holds the craft", async () => {
     const run = await fly(
       input({
         id: "test.rf",
@@ -230,41 +249,374 @@ describe("a model's limits on engines", () => {
     expect(refused[0].t).toBeGreaterThan(staged + 30);
   }, 30_000);
 
-  const unsettled = (chance: number): PredictionModel => ({
+  const ullage = (
+    over: Partial<PredictionUllageSettings> = {},
+    ventedBy?: string[],
+  ): PredictionModel => ({
     id: "test.ullage",
     engines: [
       {
         partId: TERRIER,
         ullage: {
-          settledAbove: 0.5,
-          unsettleSeconds: 5,
-          failChance: [
-            { x: 0, y: chance },
-            { x: 1, y: 0 },
-          ],
+          settings: { ...SHIPPED_ULLAGE, ...over },
+          ...(ventedBy ? { ventedBy } : {}),
         },
       },
     ],
   });
 
-  it("fails a relight in free fall on the main run when failing is the likelier outcome, and lights it when it is not", async () => {
-    const likely = await fly(input(unsettled(0.9)));
-    expect(marks(likely, "ignition").map((e) => e.text)).toEqual([
-      `Ignition failed: ${TERRIER_TITLE}`,
-    ]);
-    const unlikely = await fly(input(unsettled(0.4)));
-    expect(marks(unlikely, "ignition")).toEqual([]);
+  it("holds the propellant where the last burn left it while a boiling propellant is aboard, and lets it unsettle when none is", async () => {
+    const aboard = munCraft().craft.parts.flatMap((p) =>
+      p.resources.filter((r) => r.amount > 0).map((r) => r.name),
+    )[0];
+    const vented = await fly(input(ullage({}, [aboard])));
+    expect(marks(vented, "ignition")).toEqual([]);
     expect(
-      unlikely.steps.find((s) => s.stepId === "orbit")?.reachedAt,
+      vented.steps.find((s) => s.stepId === "orbit")?.reachedAt,
     ).toBeDefined();
-  }, 30_000);
+    const dry = await fly(input(ullage({}, ["Missing"])));
+    expect(marks(dry, "ignition").map((e) => e.text)).toEqual([
+      `Propellants floating: ${TERRIER_TITLE}`,
+    ]);
+  }, 60_000);
 
-  it("rolls each drawn run's relights from its own draw, so some of them light and some do not", async () => {
-    const prediction = await predict(input(unsettled(0.4)), { batches: 1 });
+  it("fails a relight in free fall on the main run when the coast has left the propellant unsettled, and lights it when the game's stability power makes failing unlikely", async () => {
+    const failing = await fly(input(ullage()));
+    expect(marks(failing, "ignition").map((e) => e.text)).toEqual([
+      `Propellants floating: ${TERRIER_TITLE}`,
+    ]);
+    const sturdy = await fly(input(ullage({ stabilityPower: 0 })));
+    expect(marks(sturdy, "ignition")).toEqual([]);
+    expect(
+      sturdy.steps.find((s) => s.stepId === "orbit")?.reachedAt,
+    ).toBeDefined();
+  }, 60_000);
+
+  it("judges each relight by the run's own draw: a propellant the coast left part-settled fails the light for a low draw and holds for a high one", () => {
+    const still = { along: 0, across: 0, turn: 0, roll: 0 };
+    /* The coast, found from the port itself, at which the chance is neither nought nor one. */
+    let coast = 1;
+    while (coast < 120) {
+      const bounds = advanceTrack(
+        settledTrack(),
+        coast,
+        still,
+        SHIPPED_ULLAGE,
+        true,
+      ).bounds;
+      const chance = relightFailChance(bounds, 5, SHIPPED_ULLAGE);
+      if (chance > 0.3 && chance < 0.7) break;
+      coast += 1;
+    }
+    expect(coast).toBeLessThan(120);
+    const light = (draw: number) => {
+      const run = new ModelRun([ullage()], munCraft().craft.parts, draw);
+      const live = new LiveCraft(munCraft().craft);
+      for (
+        let i = 0;
+        i < 8 && !live.wanting(1).some((p) => p.id === TERRIER);
+        i++
+      )
+        live.fireStage();
+      run.advance(live, step({ t: 0, onPad: true }), 0);
+      run.advance(live, step({ t: coast }), coast);
+      run.ignite(live, 1, step({ t: coast, burnAcceleration: 5 }));
+      return run.events.map((e) => e.text);
+    };
+    expect(light(0.05)).toEqual([`Propellants floating: ${TERRIER_TITLE}`]);
+    expect(light(0.95)).toEqual([]);
+  });
+
+  it("keeps the propellant settled for the 0.4 s the game's average of the acceleration takes to forget a thrust, and not past it", () => {
+    /* A burn of 20 m/s² for a second, then the stage decelerating in air at 4 m/s² for `gap` seconds before the next engine lights. */
+    const lightAfter = (gap: number) => {
+      const run = new ModelRun([ullage()], munCraft().craft.parts, 0.5);
+      const live = new LiveCraft(munCraft().craft);
+      for (
+        let i = 0;
+        i < 8 && !live.wanting(1).some((p) => p.id === TERRIER);
+        i++
+      )
+        live.fireStage();
+      run.advance(live, step({ t: 0, onPad: true }), 0);
+      run.advance(live, step({ t: 1, pushed: [0, 20, 0] }), 1);
+      run.advance(live, step({ t: 1 + gap, pushed: [0, -4, 0] }), gap);
+      run.ignite(live, 1, step({ t: 1 + gap, burnAcceleration: 5 }));
+      return run.events.map((e) => e.text);
+    };
+    expect(lightAfter(0.3)).toEqual([]);
+    expect(lightAfter(0.6)).toEqual([`Propellants floating: ${TERRIER_TITLE}`]);
+  });
+
+  describe("a step that settles the propellant before the relight", () => {
+    /* Four RV-105 blocks on the probe core, as the stock part is configured, and the monopropellant they burn. */
+    const parts = (power: number, mono: number) =>
+      munCraft().craft.parts.map((p) =>
+        p.id === PROBE
+          ? {
+              ...p,
+              rcs: Array.from({ length: 4 }, () => ({
+                thrusterPower: power,
+                thrustLimiter: 1,
+                fullThrust: false,
+                fullThrustMin: 0.2,
+                isp: [
+                  { x: 0, y: 240 },
+                  { x: 1, y: 100 },
+                ],
+                propellants: [{ name: "MonoPropellant", ratio: 1 }],
+                thrusterDirections: [
+                  [0, 1, 0] as [number, number, number],
+                  [0, -1, 0] as [number, number, number],
+                  [1, 0, 0] as [number, number, number],
+                  [-1, 0, 0] as [number, number, number],
+                ],
+              })),
+              resources: [
+                ...p.resources,
+                {
+                  name: "MonoPropellant",
+                  amount: mono,
+                  maxAmount: 30,
+                  density: 0.004,
+                },
+              ],
+            }
+          : p,
+      );
+    const plan = (settle: boolean): PlanStep[] => [
+      { id: "up", kind: "launch", inputs: { heading: 90 } },
+      ...(settle
+        ? [
+            {
+              id: "settle",
+              kind: "settle-propellant",
+              inputs: { source: "RCS", duration: value("s", 5) },
+            },
+          ]
+        : []),
+      { id: "orbit", kind: "reach-orbit", inputs: { body: "Kerbin" } },
+    ];
+    /* Coasts a minute with nothing acting, which leaves the propellant unsettled, then lights the engine. */
+    const relight = (power: number, mono: number, settle: boolean) => {
+      const craft = parts(power, mono);
+      const run = new ModelRun([ullage()], craft, 0.5, false, plan(settle));
+      const live = new LiveCraft({ ...munCraft().craft, parts: craft });
+      for (
+        let i = 0;
+        i < 8 && !live.wanting(1).some((p) => p.id === TERRIER);
+        i++
+      )
+        live.fireStage();
+      run.advance(live, step({ t: 0, onPad: true }), 0);
+      run.advance(live, step({ t: 60, inFlight: "orbit", mass: 4 }), 60);
+      run.ignite(
+        live,
+        1,
+        step({ t: 60, inFlight: "orbit", mass: 4, burnAcceleration: 5 }),
+      );
+      return run.events.map((e) =>
+        e.quantity
+          ? `${e.text} ${e.quantity.magnitude} ${e.quantity.unit}`
+          : e.text,
+      );
+    };
+    const floating = `Propellants floating: ${TERRIER_TITLE}`;
+
+    it("flies a plan with the step to an orbit its engine reaches, where the same craft without it fails the relight", async () => {
+      const craft = parts(1, 30);
+      const flown = (settle: boolean) =>
+        flyInstant({
+          ...input(ullage()),
+          craft: { ...munCraft().craft, parts: craft },
+          plan: {
+            steps: [
+              toOrbit[0],
+              /* One step for the light at staging and one for the relight after the coast. */
+              ...(settle ? ["settleA", "settleB"] : []).map((id) => ({
+                id,
+                kind: "settle-propellant",
+                inputs: { source: "RCS", duration: value("s", 5) },
+              })),
+              toOrbit[1],
+            ],
+          },
+        });
+      const without = await flown(false);
+      expect(marks(without, "ignition").map((e) => e.text)).toEqual([
+        `Propellants floating: ${TERRIER_TITLE}`,
+      ]);
+      const settled = await flown(true);
+      expect(marks(settled, "ignition")).toEqual([]);
+      expect(
+        settled.steps.find((x) => x.stepId === "orbit")?.reachedAt,
+      ).toBeDefined();
+    }, 120_000);
+
+    it("names the settling step and the seconds its source burned on the mark", async () => {
+      const craft = parts(1, 30);
+      const flown = await flyInstant({
+        ...input(ullage()),
+        craft: { ...munCraft().craft, parts: craft },
+        plan: {
+          steps: [
+            toOrbit[0],
+            {
+              id: "settleA",
+              kind: "settle-propellant",
+              inputs: { source: "RCS", duration: value("s", 5) },
+            },
+            toOrbit[1],
+          ],
+        },
+      });
+      expect(
+        flown.events.find((e) => e.text.startsWith("Settle propellant")),
+      ).toMatchObject({ step: "settleA", seconds: 5 });
+    }, 120_000);
+
+    it("fails the relight with no step and holds it with the thrusters firing ahead of it", () => {
+      expect(relight(1, 30, false)).toEqual([floating]);
+      expect(relight(1, 30, true)).toEqual(["Settle propellant: RCS for 5 s"]);
+    });
+
+    it("uses its settling steps one to a light, in the order they stand, and leaves a light after the last unsettled", () => {
+      const craft = parts(1, 30);
+      const twice: PlanStep[] = [
+        plan(false)[0],
+        ...[1, 2].map((i) => ({
+          id: `settle${i}`,
+          kind: "settle-propellant",
+          inputs: { source: "RCS", duration: value("s", 5) },
+        })),
+        plan(false)[1],
+      ];
+      const run = new ModelRun([ullage()], craft, 0.5, false, twice);
+      const live = new LiveCraft({ ...munCraft().craft, parts: craft });
+      for (
+        let i = 0;
+        i < 8 && !live.wanting(1).some((p) => p.id === TERRIER);
+        i++
+      )
+        live.fireStage();
+      run.advance(live, step({ t: 0, onPad: true }), 0);
+      let t = 0;
+      const light = () => {
+        run.ignite(live, 0, step({ t: t + 1, inFlight: "orbit", mass: 4 }));
+        t += 61;
+        run.advance(live, step({ t, inFlight: "orbit", mass: 4 }), 60);
+        run.ignite(
+          live,
+          1,
+          step({ t, inFlight: "orbit", mass: 4, burnAcceleration: 5 }),
+        );
+      };
+      const settles = () =>
+        run.events.filter((e) => e.text.startsWith("Settle propellant")).length;
+      light();
+      light();
+      expect(settles()).toBe(2);
+      expect(run.events.filter((e) => e.kind === "ignition")).toEqual([]);
+      light();
+      expect(settles()).toBe(2);
+      expect(run.events.map((e) => e.text).slice(-1)).toEqual([
+        `Propellants floating: ${TERRIER_TITLE}`,
+      ]);
+    });
+
+    it("fires only the motors it is asked for and lets them burn out, so the next pair is left for the next light", () => {
+      const craft = munCraft().craft.parts.map((p) => (p.id === PROBE ? p : p));
+      const motors = ["m1", "m2", "m3", "m4"].map((id) => ({
+        ...craft[0],
+        id,
+        title: "Sepratron I",
+        parentId: PROBE,
+        stage: -1,
+        engine: {
+          maxThrust: 18,
+          thrustLimiter: 1,
+          throttleLocked: true,
+          isp: [{ x: 0, y: 250 }],
+          propellants: [{ name: "SolidFuel", ratio: 1 }],
+          gimbalRange: 0,
+          thrustPosition: [0, 0, 0] as [number, number, number],
+          thrustDirection: [0, 1, 0] as [number, number, number],
+        },
+        resources: [
+          { name: "SolidFuel", amount: 34, maxAmount: 34, density: 0.0075 },
+        ],
+        rcs: undefined,
+      }));
+      const all = [...munCraft().craft.parts, ...motors] as never;
+      const steps: PlanStep[] = [
+        plan(false)[0],
+        {
+          id: "a",
+          kind: "settle-propellant",
+          inputs: { source: "Sepratron I", duration: value("s", 1), count: 2 },
+        },
+        plan(false)[1],
+      ];
+      const run = new ModelRun([ullage()], all, 0.5, false, steps);
+      const live = new LiveCraft({ ...munCraft().craft, parts: all });
+      for (
+        let i = 0;
+        i < 8 && !live.wanting(1).some((p) => p.id === TERRIER);
+        i++
+      )
+        live.fireStage();
+      run.advance(live, step({ t: 0, onPad: true }), 0);
+      run.advance(live, step({ t: 60, inFlight: "orbit", mass: 4 }), 60);
+      run.ignite(
+        live,
+        1,
+        step({ t: 60, inFlight: "orbit", mass: 4, burnAcceleration: 5 }),
+      );
+      const left = live.tanks();
+      /* A motor that cannot be shut down burns out whatever time was asked: the first two are empty, the other two untouched. */
+      expect(left.m1.SolidFuel).toBeLessThan(1e-6);
+      expect(left.m2.SolidFuel).toBeLessThan(1e-6);
+      expect(left.m3.SolidFuel).toBe(34);
+      expect(left.m4.SolidFuel).toBe(34);
+      expect(run.events).toMatchObject([
+        {
+          text: "Settle propellant: Sepratron I for",
+          quantity: { unit: "s" },
+        },
+      ]);
+    });
+
+    it("still fails the relight, and says why, when the thrusters give too little thrust", () => {
+      expect(relight(0.0001, 30, true)).toEqual([
+        "Settle propellant: RCS for 5 s",
+        "Settling too weak: RCS gives 0.0001 m/s²",
+        floating,
+      ]);
+    });
+
+    it("says there is no propellant to settle with when the tanks hold none", () => {
+      expect(relight(1, 0, true)).toEqual([
+        "No propellant to settle with: RCS",
+        floating,
+      ]);
+    });
+
+    it("says how long the thrusters burned when the propellant ran out before the time asked", () => {
+      /* The monopropellant for two seconds of four blocks at 0.01 kN a thruster. */
+      const twoSeconds =
+        2 * ((4 * 0.01 * 1000) / (240 * 9.80665) / 1000 / 0.004);
+      expect(relight(0.01, twoSeconds, true)).toEqual([
+        "Settle propellant: RCS for 2 s",
+        "Settling cut short: RCS burns 2 s",
+        floating,
+      ]);
+    });
+  });
+
+  it("gives each drawn run a draw of its own for the relights, and the main run none", async () => {
+    const prediction = await predict(input(ullage()), { batches: 1 });
     const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
-    const failed = drawn.filter((r) => marks(r, "ignition").length > 0);
-    expect(failed.length).toBeGreaterThan(0);
-    expect(failed.length).toBeLessThan(drawn.length);
+    expect(drawn.length).toBeGreaterThan(1);
     expect(drawn.every((r) => r.draws.ullage !== undefined)).toBe(true);
     const plain = await predict(input(), { batches: 1 });
     expect(plain?.runs[1].draws.ullage).toBeUndefined();

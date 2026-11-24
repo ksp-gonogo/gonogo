@@ -1,5 +1,10 @@
 import type { DataKey } from "@ksp-gonogo/core";
-import { PerfBudget, safeRandomUuid } from "@ksp-gonogo/core";
+import {
+  getModes,
+  modeOnSeat,
+  PerfBudget,
+  safeRandomUuid,
+} from "@ksp-gonogo/core";
 import type {
   ContractFinish,
   DataKeyMeta,
@@ -340,6 +345,19 @@ type AlarmAddListener = (
   peerId: string,
   msg: Extract<PeerMessage, { type: "alarm-add" }>,
 ) => void;
+type FlightPlanWriteListener = (
+  peerId: string,
+  msg: Extract<
+    PeerMessage,
+    {
+      type:
+        | "flight-plan-save"
+        | "flight-plan-remove"
+        | "flight-plan-apply"
+        | "flight-plan-carry";
+    }
+  >,
+) => void;
 type AlarmUpdateListener = (
   peerId: string,
   msg: Extract<PeerMessage, { type: "alarm-update" }>,
@@ -449,6 +467,10 @@ const STATION_WRITES: ReadonlySet<PeerMessage["type"]> = new Set([
   "widget-push",
   "widget-recall",
   "alarm-add",
+  "flight-plan-save",
+  "flight-plan-remove",
+  "flight-plan-apply",
+  "flight-plan-carry",
   "alarm-update",
   "alarm-delete",
   "alarm-acknowledge",
@@ -519,6 +541,7 @@ type HostEventMap = {
   widgetPush: Parameters<WidgetPushListener>;
   widgetRecall: Parameters<WidgetRecallListener>;
   alarmAdd: Parameters<AlarmAddListener>;
+  flightPlanWrite: Parameters<FlightPlanWriteListener>;
   alarmUpdate: Parameters<AlarmUpdateListener>;
   alarmDelete: Parameters<AlarmDeleteListener>;
   alarmAcknowledge: Parameters<AlarmAcknowledgeListener>;
@@ -642,6 +665,11 @@ export class PeerHostService {
   /** The planner id each station's connection reported under. */
   private readonly connPlanner = new Map<string, string>();
   private runningUplinks: RunningUplink[] | null = null;
+  /** The main screen's flight plans and applied map, told to every approved peer. Absent until the screen has said. */
+  private flightPlans: {
+    plans: import("@ksp-gonogo/components").FlightPlan[];
+    applied: Record<string, string>;
+  } | null = null;
   private uplinkFailures: HostUplinkFailure[] = [];
   // peerId → stationKey, populated from incoming station-info. Used to
   // evict the ghost connection when a refreshed station rejoins with a
@@ -1362,6 +1390,12 @@ export class PeerHostService {
       type: "host-uplink-failures",
       failures: this.uplinkFailures,
     } satisfies PeerMessage);
+    if (this.flightPlans) {
+      conn.send({
+        type: "flight-plans",
+        ...this.flightPlans,
+      } satisfies PeerMessage);
+    }
     // Missions have no live "currently recording" concept: a mission only
     // exists once StreamRecorder finishes and saveMission is called, so
     // there is never an in-progress flight to report. Send a
@@ -2165,6 +2199,21 @@ export class PeerHostService {
   }
 
   /**
+   * Record the main screen's flight plans and which is applied to which craft,
+   * and tell every approved peer when either changes. A peer waiting for
+   * approval is told nothing, as it is of the alarms.
+   */
+  setFlightPlans(set: {
+    plans: readonly import("@ksp-gonogo/components").FlightPlan[];
+    applied: Readonly<Record<string, string>>;
+  }): void {
+    const next = { plans: [...set.plans], applied: { ...set.applied } };
+    if (JSON.stringify(this.flightPlans) === JSON.stringify(next)) return;
+    this.flightPlans = next;
+    this.broadcast({ type: "flight-plans", ...next });
+  }
+
+  /**
    * Record the installed Uplinks that failed to load on this screen and tell
    * every peer when the set changes. Empty while the screen runs normally.
    */
@@ -2671,6 +2720,10 @@ export class PeerHostService {
     "alarm-add": (msg, conn) => {
       this.events.emit("alarmAdd", conn.peer, msg);
     },
+    "flight-plan-save": (msg, conn) => this.flightPlanWrite(msg, conn),
+    "flight-plan-remove": (msg, conn) => this.flightPlanWrite(msg, conn),
+    "flight-plan-apply": (msg, conn) => this.flightPlanWrite(msg, conn),
+    "flight-plan-carry": (msg, conn) => this.flightPlanWrite(msg, conn),
     "alarm-update": (msg, conn) => {
       this.events.emit("alarmUpdate", conn.peer, msg);
     },
@@ -3096,6 +3149,34 @@ export class PeerHostService {
 
   onAlarmAdd(cb: AlarmAddListener): () => void {
     return this.events.on("alarmAdd", cb);
+  }
+
+  onFlightPlanWrite(cb: FlightPlanWriteListener): () => void {
+    return this.events.on("flightPlanWrite", cb);
+  }
+
+  /** A station's change to the flight plans, passed on for the main screen to store; a pilot seat's is refused. */
+  private flightPlanWrite(
+    msg: Parameters<FlightPlanWriteListener>[1],
+    conn: StationLink,
+  ): void {
+    const seat: Seat = this.connSeat.get(conn) ?? "mission-control";
+    if (
+      !modeOnSeat(
+        getModes().find((m) => m.id === "planning"),
+        seat,
+      )
+    ) {
+      logger.warn(
+        "[PeerHost] a flight plan change from a seat planning opts out of is refused",
+        {
+          peer: conn.peer,
+          type: msg.type,
+        },
+      );
+      return;
+    }
+    this.events.emit("flightPlanWrite", conn.peer, msg);
   }
 
   onAlarmUpdate(cb: AlarmUpdateListener): () => void {

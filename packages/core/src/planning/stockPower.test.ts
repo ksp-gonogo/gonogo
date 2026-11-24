@@ -1,7 +1,14 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { type PlanStep, predict } from "@ksp-gonogo/prediction";
-import type { EditorParts, EditorPhysics } from "@ksp-gonogo/sitrep-sdk";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import type {
+  EditorCraft,
+  EditorLaunch,
+  EditorParts,
+  EditorPhysics,
+} from "@ksp-gonogo/sitrep-sdk";
+import { value, wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { predictionInput } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
@@ -196,4 +203,183 @@ describe("the craft's electric charge as a prediction model", () => {
     expect(mark?.t).toBeGreaterThan(30);
     expect(mark?.t).toBeLessThan(60);
   });
+});
+
+describe("a craft with robotic rotors and servos", () => {
+  const rotorPart = { rotor: ["ModuleRoboticServoRotor"] };
+
+  it("draws a turning rotor's charge at every step and makes its alternator's output with it", () => {
+    const { parts, physics } = craft(
+      {
+        rotor: [flow("servo", -2.5, "rotor"), flow("alternator", 0.4, "rotor")],
+      },
+      rotorPart,
+    );
+    const model = stockPowerModel(parts, physics, true);
+    expect(model?.resources).toEqual([
+      { partId: "rotor", resource: "ElectricCharge", perSecond: -2.5 },
+      { partId: "rotor", resource: "ElectricCharge", perSecond: 0.4 },
+    ]);
+  });
+
+  it("makes no alternator charge from a rotor that does not turn, and says it stays off", () => {
+    const { parts, physics } = craft(
+      {
+        rotor: [flow("alternator", 0.4, "rotor", { onByDefault: false })],
+      },
+      rotorPart,
+    );
+    const model = stockPowerModel(parts, physics, true);
+    expect(model?.resources).toEqual([]);
+    expect(model?.gaps?.map((g) => g.id)).toContain("power-switched-off");
+  });
+
+  it("marks the servos losing their motor once the charge is gone and short", () => {
+    const { parts, physics } = craft(
+      { rotor: [flow("servo", -2.5, "rotor")] },
+      rotorPart,
+    );
+    const lock = stockPowerModel(parts, physics, true)?.conditions?.find(
+      (c) => c.id === "servos-unpowered",
+    );
+    expect(lock).toMatchObject({
+      resource: "ElectricCharge",
+      atOrBelow: 0,
+      supplyBelow: 0.999,
+      effects: [],
+      mark: "Servos unpowered",
+      restoredMark: "Servos powered",
+    });
+  });
+
+  it("has no servo power mark for a craft whose servos draw no charge", () => {
+    const { parts, physics } = craft({ core: [flow("command", -0.5)] });
+    expect(
+      stockPowerModel(parts, physics, true)?.conditions?.map((c) => c.id),
+    ).not.toContain("servos-unpowered");
+  });
+
+  it("leaves out a hinge's or piston's draw, which waits on a movement the plan does not make, and says so", () => {
+    const { parts, physics } = craft(
+      { arm: [flow("servo", -1, "servoMotion", { onByDefault: false })] },
+      { arm: ["ModuleRoboticServoHinge"] },
+    );
+    const model = stockPowerModel(parts, physics, true);
+    expect(model?.resources).toEqual([]);
+    expect(model?.gaps?.map((g) => g.id)).toContain("servo-motion-unplanned");
+  });
+
+  it("lists the thrust of the blades as a gap even when the rotor draws no charge", () => {
+    const { parts, physics } = craft({ rotor: [] }, rotorPart);
+    const model = stockPowerModel(parts, physics, true);
+    expect(model?.resources).toEqual([]);
+    expect(model?.gaps?.map((g) => g.id)).toEqual(["rotor-lift"]);
+  });
+
+  it("lists the fuel a rotor engine burns, and that a rotor is taken to turn at its limit", () => {
+    const { parts, physics } = craft(
+      { rotor: [flow("alternator", 0.4, "rotor")] },
+      { rotor: ["ModuleRoboticServoRotor", "ModuleResourceIntake"] },
+    );
+    expect(
+      stockPowerModel(parts, physics, true)?.gaps?.map((g) => g.id),
+    ).toEqual(expect.arrayContaining(["rotor-engine-fuel", "rotor-at-limit"]));
+  });
+
+  it("has no rotor gap for a craft without a rotor", () => {
+    const { parts, physics } = craft({ core: [flow("command", -0.5)] });
+    expect(
+      stockPowerModel(parts, physics, true)?.gaps?.map((g) => g.id),
+    ).not.toContain("rotor-lift");
+  });
+
+  it("marks where the servos lose power in a predicted flight that runs the charge out", async () => {
+    const steps: PlanStep[] = [
+      {
+        id: "up",
+        kind: "launch",
+        inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+      },
+    ];
+    const {
+      craft: c,
+      parts,
+      physics,
+      launch,
+      body,
+    } = editorReadings("editor-two-stage");
+    const first = parts.parts[0].id;
+    const withPower = {
+      ...physics,
+      parts: physics.parts.map((p) =>
+        p.id === first
+          ? { ...p, power: [flow("servo", -5, "rotor")] }
+          : { ...p, power: [] },
+      ),
+    } as never as EditorPhysics;
+    const model = stockPowerModel(parts, withPower, true);
+    const input = predictionInput(c, parts, withPower, launch, body, steps);
+    if (typeof input === "string" || !model) throw new Error("no input");
+    const prediction = await predict(
+      { ...input, models: [model] },
+      { batches: 0 },
+    );
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const mark = run.events.find((e) => e.text === "Servos unpowered");
+    expect(mark).toBeDefined();
+    expect(mark?.t).toBeGreaterThan(30);
+    expect(mark?.t).toBeLessThan(60);
+  });
+});
+
+describe("a plan of waits alone on a craft that runs out of power", () => {
+  it("ends its 5 min wait at 5 min, with the power marks inside it", async () => {
+    const wire = JSON.parse(
+      readFileSync(
+        join(
+          process.cwd(),
+          "src/planning/__fixtures__/editor-bg-heli-electric.json",
+        ),
+        "utf8",
+      ),
+    );
+    wire.craft.facility = 1;
+    const craft: EditorCraft = wrapTopicPayload("editor.craft", wire.craft);
+    const parts: EditorParts = wrapTopicPayload("editor.parts", wire.parts);
+    const physics: EditorPhysics = wrapTopicPayload(
+      "editor.physics",
+      wire.physics,
+    );
+    const launch: EditorLaunch = wrapTopicPayload("editor.launch", wire.launch);
+    const steps: PlanStep[] = [
+      { id: "w1", kind: "wait-time", inputs: { duration: value("s", 300) } },
+    ];
+    const input = predictionInput(
+      craft,
+      parts,
+      physics,
+      launch,
+      wire.body,
+      steps,
+    );
+    const model = stockPowerModel(parts, physics, true);
+    if (typeof input === "string" || !model) throw new Error("no input");
+    const prediction = await predict(
+      { ...input, models: [model] },
+      { batches: 0 },
+    );
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const last = run.samples[run.samples.length - 1];
+    expect(last.t).toBeGreaterThanOrEqual(299);
+    expect(last.t).toBeLessThan(310);
+    expect(run.steps.find((s) => s.stepId === "w1")?.reachedAt).toBeCloseTo(
+      300,
+      0,
+    );
+    const marks = run.events.map((e) => e.text);
+    expect(marks).toContain("Out of power");
+    expect(marks).toContain("Servos unpowered");
+  }, 120_000);
 });

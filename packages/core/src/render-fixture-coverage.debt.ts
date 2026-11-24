@@ -96,20 +96,10 @@ export const COINCIDENTAL: readonly string[] = [
   /*
    * Flight Plan locals that share a name with a career.status field now that its
    * fixture emits that Topic: `all.filter((k) => !k.group)` is the step kinds
-   * list, `held.key === key` and `o.key` are cache and React keys,
-   * `e.category` is a plan figure's tab, and `editorAppliedAtCache.ut` is the
-   * plan store's own apply time. None dereferences a payload.
+   * list and `e.category` is a plan figure's tab. Neither dereferences a payload.
    */
   "packages/components/src/FlightPlan#all",
   "packages/components/src/FlightPlan#category",
-  "packages/components/src/FlightPlan#key",
-  "packages/components/src/FlightPlan#ut",
-  /*
-   * `run.outcome.kind === "impact"`: how a predicted run ended, read off the
-   * prediction's own run, not a field of `career.contractEvent`, which carries an
-   * `outcome` of its own.
-   */
-  "packages/components/src/FlightPlan#outcome",
 ];
 
 /**

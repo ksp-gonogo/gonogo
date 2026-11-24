@@ -30,6 +30,8 @@ interface LivePart {
   lit: boolean;
   amounts: number[];
   chute: ChuteState;
+  /** When the part's parachute opens: the part's own, or the one the aero model names for it. Absent for a part with no parachute. */
+  spec?: { minPressure: number; deployAltitude: number };
   /** The stage this part leaves the craft at, or -1. */
   dropStage: number;
   isp: Curve | undefined;
@@ -38,7 +40,7 @@ interface LivePart {
   vel: Curve | undefined;
   /** The fraction of full throttle a spooling engine is at, from 0 to 1. */
   response: number;
-  /** The parts this one shares propellant with, itself included. */
+  /** The parts this one can draw propellant from, itself included: what the game's request graph reaches from it. */
   pool: LivePart[];
 }
 
@@ -73,7 +75,13 @@ export class LiveCraft {
   /** Engines kept from burning, by part id, whatever the throttle: ones that did not light. */
   held: ReadonlySet<string> = new Set();
 
-  constructor(source: PredictionCraft | LiveCraft) {
+  constructor(
+    source: PredictionCraft | LiveCraft,
+    chutes?: ReadonlyMap<
+      string,
+      { minPressure: number; deployAltitude: number }
+    >,
+  ) {
     if (source instanceof LiveCraft) {
       const copies = new Map<LivePart, LivePart>();
       this.parts = source.parts.map((l) => {
@@ -95,6 +103,7 @@ export class LiveCraft {
       lit: false,
       amounts: part.resources.map((r) => r.amount),
       chute: "stowed" as ChuteState,
+      spec: part.parachute ?? chutes?.get(part.id),
       dropStage: -1,
       isp: part.engine ? makeCurve(part.engine.isp) : undefined,
       atm: part.engine?.atmCurve ? makeCurve(part.engine.atmCurve) : undefined,
@@ -129,34 +138,58 @@ export class LiveCraft {
     this.poolParts(byId);
   }
 
-  /** Groups the attached parts that propellant flows between: joined parts with nothing between them that stops it. */
+  /**
+   * Finds, for each attached part, the parts it can draw propellant from, as
+   * the game's request graph does: a part asks across each
+   * stack node it has, when it lets fuel cross (`crossfeed`), and a part
+   * attached to another by its surface and a part with a fuel line asks of
+   * the part the line is attached to. A part that does not let fuel cross
+   * (a decoupler) is asked of but passes nothing on. The reach is transitive
+   * and one way, so a fuel line's target draws from the line's host and from
+   * whatever the host draws from, and not the other way round.
+   */
   private poolParts(byId?: Map<string, LivePart>): void {
     const ids = byId ?? new Map(this.parts.map((l) => [l.part.id, l]));
-    const group = new Map<LivePart, LivePart>();
-    const find = (l: LivePart): LivePart => {
-      let root = l;
-      while (group.get(root) !== undefined) root = group.get(root) as LivePart;
-      return root;
+    const asks = new Map<LivePart, Set<LivePart>>();
+    const link = (from: LivePart, to: LivePart) => {
+      if (from === to || !from.attached || !to.attached) return;
+      const set = asks.get(from) ?? new Set<LivePart>();
+      set.add(to);
+      asks.set(from, set);
     };
     for (const l of this.parts) {
-      if (!l.attached || l.part.crossfeed === false || !l.part.parentId)
+      if (!l.attached) continue;
+      const parent = l.part.parentId ? ids.get(l.part.parentId) : undefined;
+      const target = l.part.fuelLineTargetId
+        ? ids.get(l.part.fuelLineTargetId)
+        : undefined;
+      if (parent && target) link(target, parent);
+      if (!parent?.attached) continue;
+      const stacked =
+        parent.part.stackAttachments.some((a) => a.partId === l.part.id) ||
+        l.part.stackAttachments.some((a) => a.partId === parent.part.id);
+      const parentLets = parent.part.crossfeed !== false;
+      if (!stacked) {
+        if (!parentLets) continue;
+        link(l, parent);
+        link(parent, l);
         continue;
-      const parent = ids.get(l.part.parentId);
-      if (!parent?.attached || parent.part.crossfeed === false) continue;
-      const a = find(l);
-      const b = find(parent);
-      if (a !== b) group.set(a, b);
+      }
+      if (parentLets) link(parent, l);
+      if (l.part.crossfeed !== false) link(l, parent);
     }
-    const pools = new Map<LivePart, LivePart[]>();
     for (const l of this.parts) {
       if (!l.attached) continue;
-      const root = find(l);
-      const members = pools.get(root) ?? [];
-      members.push(l);
-      pools.set(root, members);
+      const reach = new Set<LivePart>([l]);
+      const queue = [l];
+      for (let next = queue.pop(); next; next = queue.pop())
+        for (const to of asks.get(next) ?? [])
+          if (!reach.has(to)) {
+            reach.add(to);
+            queue.push(to);
+          }
+      l.pool = [...reach];
     }
-    for (const members of pools.values())
-      for (const l of members) l.pool = members;
   }
 
   get partCount(): number {
@@ -185,12 +218,23 @@ export class LiveCraft {
     );
   }
 
+  /** True while a stage still to fire holds a launch clamp that is still on the craft. */
+  get clampsAhead(): boolean {
+    return this.parts.some(
+      (l) =>
+        l.attached &&
+        l.part.launchClamp &&
+        l.part.stage >= 0 &&
+        l.part.stage < this.stage,
+    );
+  }
+
   /** True while a stage still to fire holds a parachute that is stowed and still on the craft. */
   get parachutesAhead(): boolean {
     return this.parts.some(
       (l) =>
         l.attached &&
-        !!l.part.parachute &&
+        !!l.spec &&
         l.chute === "stowed" &&
         l.part.stage >= 0 &&
         l.part.stage < this.stage &&
@@ -204,12 +248,31 @@ export class LiveCraft {
       .filter((l) => l.attached)
       .map((l) => ({
         part: l.part,
-        parachute: l.part.parachute
+        parachute: l.spec
           ? l.chute === "armed"
             ? "stowed"
             : l.chute
           : undefined,
       }));
+  }
+
+  /** The ids of the parts still on the craft once every stage still to fire has fired. */
+  survivors(): Set<string> {
+    return new Set(
+      this.parts
+        .filter(
+          (l) => l.attached && (l.dropStage < 0 || l.dropStage >= this.stage),
+        )
+        .map((l) => l.part.id),
+    );
+  }
+
+  /** The mass in tonnes of what is still attached, less launch clamps and what they hold. */
+  massLessClamps(): number {
+    return this.parts.reduce(
+      (sum, l) => (l.attached && !l.part.launchClamp ? sum + partMass(l) : sum),
+      0,
+    );
   }
 
   massProperties(): MassProperties {
@@ -317,6 +380,11 @@ export class LiveCraft {
       .map((l) => l.part);
   }
 
+  /** The part by its id, or `undefined` when it is not on the craft. */
+  partOf(partId: string): CraftPart | undefined {
+    return this.parts.find((l) => l.part.id === partId)?.part;
+  }
+
   /** True while the part is on the craft. */
   has(partId: string): boolean {
     return this.parts.some((l) => l.attached && l.part.id === partId);
@@ -331,6 +399,37 @@ export class LiveCraft {
       if (r) sum += r.maxAmount;
     }
     return sum;
+  }
+
+  /**
+   * The fraction of its propellant the tanks that feed `part` hold: the
+   * smallest, over the propellants it draws, of what the tanks reaching it hold
+   * against what they can.
+   */
+  propellantFill(part: CraftPart): number {
+    const l = this.parts.find((x) => x.part.id === part.id);
+    if (!l?.part.engine) return 1;
+    let fill = 1;
+    for (const p of l.part.engine.propellants) {
+      let have = 0;
+      let room = 0;
+      for (const tank of l.pool) {
+        const i = tank.part.resources.findIndex((r) => r.name === p.name);
+        if (i < 0) continue;
+        have += tank.amounts[i];
+        room += tank.part.resources[i].maxAmount;
+      }
+      if (room > 0) fill = Math.min(fill, have / room);
+    }
+    return fill;
+  }
+
+  /** Takes up to `units` of the resource out of the part's own tank, and no more than it holds. */
+  drain(partId: string, resource: string, units: number): void {
+    const l = this.parts.find((x) => x.part.id === partId);
+    const i = l?.part.resources.findIndex((r) => r.name === resource) ?? -1;
+    if (!l || i < 0) return;
+    l.amounts[i] = Math.max(0, l.amounts[i] - units);
   }
 
   /** Units of the resource on the craft. */
@@ -481,7 +580,12 @@ export class LiveCraft {
     return out;
   }
 
-  /** Takes the propellant the burns use over `dt` seconds from each engine's pool, each tank in proportion to what it holds. */
+  /**
+   * Takes the propellant the burns use over `dt` seconds from the parts each
+   * engine can draw from, as the game's request does: the parts whose stage
+   * number is highest first, each stage's parts in proportion to what they
+   * hold, and the next stage only once the one before is empty.
+   */
   consume(burns: readonly EngineBurn[], dt: number): void {
     for (const burn of burns) {
       const l = this.parts.find((p) => p.part === burn.part);
@@ -494,13 +598,23 @@ export class LiveCraft {
       if (mixture <= 0) continue;
       for (const p of e.propellants) {
         if (p.name === INTAKE_AIR) continue;
-        const need = ((burn.massFlow * p.ratio) / mixture) * dt;
-        const have = this.reach(l, p.name);
-        if (have <= 0) continue;
-        const share = Math.min(1, need / have);
-        for (const tank of l.pool) {
-          const i = tank.part.resources.findIndex((r) => r.name === p.name);
-          if (i >= 0) tank.amounts[i] -= tank.amounts[i] * share;
+        let need = ((burn.massFlow * p.ratio) / mixture) * dt;
+        const holders = l.pool
+          .map((tank) => ({
+            tank,
+            i: tank.part.resources.findIndex((r) => r.name === p.name),
+          }))
+          .filter((h) => h.i >= 0 && h.tank.amounts[h.i] > 0);
+        const stages = [...new Set(holders.map((h) => h.tank.part.stage))].sort(
+          (a, b) => b - a,
+        );
+        for (const stage of stages) {
+          if (need <= 0) break;
+          const group = holders.filter((h) => h.tank.part.stage === stage);
+          const have = group.reduce((s, h) => s + h.tank.amounts[h.i], 0);
+          const share = Math.min(1, need / have);
+          for (const h of group) h.tank.amounts[h.i] *= 1 - share;
+          need -= have * share;
         }
       }
     }
@@ -524,7 +638,7 @@ export class LiveCraft {
         l.lit = true;
         activated.push(l.part.id);
       }
-      if (l.part.parachute && l.chute === "stowed") {
+      if (l.spec && l.chute === "stowed") {
         l.chute = "armed";
         activated.push(l.part.id);
       }
@@ -547,14 +661,13 @@ export class LiveCraft {
     for (const l of this.parts) {
       if (!l.attached || l.part.stage < this.stage) continue;
       if (l.part.engine) l.lit = true;
-      if (l.part.parachute && l.chute === "stowed") l.chute = "armed";
+      if (l.spec && l.chute === "stowed") l.chute = "armed";
     }
   }
 
   armParachutes(): void {
     for (const l of this.parts)
-      if (l.attached && l.part.parachute && l.chute === "stowed")
-        l.chute = "armed";
+      if (l.attached && l.spec && l.chute === "stowed") l.chute = "armed";
   }
 
   /** Opens each armed parachute as the air and the height allow, and answers with each opening this made, in the order it happened. */
@@ -564,7 +677,7 @@ export class LiveCraft {
   ): { partId: string; state: ParachuteMark["state"] }[] {
     const opened: { partId: string; state: ParachuteMark["state"] }[] = [];
     for (const l of this.parts) {
-      const chute = l.part.parachute;
+      const chute = l.spec;
       if (!chute || !l.attached || l.chute === "stowed") continue;
       const before = l.chute;
       if (l.chute === "armed" && pressureAtm >= chute.minPressure) {

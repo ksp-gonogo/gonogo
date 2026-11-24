@@ -129,9 +129,11 @@ describe("a command sent while the delay is unknown", () => {
       });
     }
     client.dispatch("x.do").result.catch(() => {});
+    // biome-ignore lint/complexity/useLiteralKeys: the brackets are how a test reads a private member
     const stillTracked = [...client["commands"].values()].filter(
       (c) => c.awaitingDelay,
     ).length;
+    // biome-ignore lint/complexity/useLiteralKeys: the brackets are how a test reads a private member
     expect(client["awaitingDelayCount"]).toBe(stillTracked);
     for (const budget of PerfBudget.getAll()) budget.reset();
     warn.mockRestore();

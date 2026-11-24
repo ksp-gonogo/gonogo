@@ -1,5 +1,10 @@
 import type {
+  AeroFlow,
   PilotHandSlack,
+  AeroConfiguration as SdkAeroConfiguration,
+  AeroLoads as SdkAeroLoads,
+  AeroModel as SdkAeroModel,
+  AeroPartState as SdkAeroPartState,
   Pilot as SdkPilot,
   PilotAttitude as SdkPilotAttitude,
   PilotCommand as SdkPilotCommand,
@@ -11,47 +16,22 @@ import type {
   PilotTarget as SdkPilotTarget,
   PilotTargetOrbit as SdkPilotTargetOrbit,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { Vec3 } from "./math";
 import type { CraftPart } from "./types";
 
 /** A part still on the craft, with the state that changes how the air meets it. */
-export interface AeroPartState {
-  part: CraftPart;
-  parachute?: "stowed" | "semi-deployed" | "deployed";
-}
+export type AeroPartState = SdkAeroPartState<CraftPart>;
 
 /**
  * The air meeting the craft at one instant. Vectors are in the craft's frame.
  * Speeds are in m/s, density in kg/m³, pressure in kPa and masses in tonnes.
  */
-export interface AirFlow {
-  /** The craft's velocity through the air, at its centre of mass. */
-  velocity: Vec3;
-  /** The craft's rate of turn, in rad/s. */
-  angularVelocity: Vec3;
-  centreOfMass: Vec3;
-  density: number;
-  pressure: number;
-  mach: number;
-  /** Each part's mass now, in the order the parts were given to {@link AeroModel.configure}. */
-  partMass: readonly number[];
-  /** The pitch control, -1 to 1, with a positive turn pitching the nose up about `pitchAxis`. Absent leaves every control surface neutral. */
-  pitchControl?: number;
-  /** The axis in the craft's frame a nose-up turn is about, for `pitchControl`. */
-  pitchAxis?: Vec3;
-}
+export type AirFlow = AeroFlow;
 
 /** The air's push on the craft, in the craft's frame: force in kN and torque about the centre of mass in kN·m. */
-export interface AeroLoads {
-  force: Vec3;
-  torque: Vec3;
-}
+export type AeroLoads = SdkAeroLoads;
 
 /** An aero model set up for one arrangement of the craft's parts. Made by {@link AeroModel.configure}. */
-export interface AeroConfiguration {
-  /** The loads for this flow, or `undefined` where the model has no answer, which ends the run there. */
-  loads(flow: AirFlow): AeroLoads | undefined;
-}
+export type AeroConfiguration = SdkAeroConfiguration;
 
 /**
  * How the air acts on a craft. Core's own follows the game's stock
@@ -59,11 +39,7 @@ export interface AeroConfiguration {
  * registering one under the id the editor craft reports as its
  * `aerodynamics`.
  */
-export interface AeroModel {
-  id: string;
-  /** Called at the start of a run and again whenever a part leaves or a parachute changes state. */
-  configure(parts: readonly AeroPartState[]): AeroConfiguration;
-}
+export type AeroModel = SdkAeroModel<CraftPart>;
 
 /** The predicted craft at one step, as a pilot reads it to decide what to do. */
 export type PilotState = SdkPilotState;

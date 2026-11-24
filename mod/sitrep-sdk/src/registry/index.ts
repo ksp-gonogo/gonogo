@@ -18,6 +18,7 @@
 // The app reaches these through `@ksp-gonogo/core`'s re-export, unchanged.
 // ---------------------------------------------------------------------------
 
+export { getAeroModels, onAeroModelsChange } from "../api/aero-models";
 /**
  * The planning source's half of `registerPredictionModel`: the read that builds
  * each model into a prediction, for the same reason as the reads above.

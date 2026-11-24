@@ -31,21 +31,37 @@ export function layoutMarks(
 /**
  * Which labels print when they cannot all fit a track `total` wide, and where:
  * each is centred on its own moment, held inside the track's ends, and printed
- * only if it clears the label last printed before it by `gap`. The earliest
- * of a crowd is the one that prints. `centres` must rise.
+ * only if it clears the labels already printed by `gap`. The labels with a
+ * higher `priority` are placed first, earliest first within one priority, so
+ * a mark that happens once is not hidden by a name that repeats. Without
+ * `priority` the earliest of a crowd is the one that prints. `centres` must
+ * rise.
  */
 export function fittingMarks(
   centres: readonly number[],
   widths: readonly number[],
   total: number,
   gap: number,
+  priority: readonly number[] = [],
 ): { left: number; shown: boolean }[] {
-  let free = Number.NEGATIVE_INFINITY;
-  return centres.map((c, i) => {
+  const spots = centres.map((c, i) => {
     const w = widths[i] ?? 0;
-    const left = Math.min(Math.max(c - w / 2, 0), Math.max(total - w, 0));
-    const shown = left >= free;
-    if (shown) free = left + w + gap;
-    return { left, shown };
+    return {
+      left: Math.min(Math.max(c - w / 2, 0), Math.max(total - w, 0)),
+      shown: false,
+    };
   });
+  const placed: { from: number; to: number }[] = [];
+  const order = centres
+    .map((_, i) => i)
+    .sort((a, b) => (priority[b] ?? 0) - (priority[a] ?? 0) || a - b);
+  for (const i of order) {
+    const from = spots[i].left;
+    const to = from + (widths[i] ?? 0);
+    if (placed.every((p) => to + gap <= p.from || from >= p.to + gap)) {
+      spots[i].shown = true;
+      placed.push({ from, to });
+    }
+  }
+  return spots;
 }

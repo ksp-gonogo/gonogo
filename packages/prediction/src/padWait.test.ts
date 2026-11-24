@@ -79,3 +79,21 @@ describe("a pad wait longer than the hour the run is otherwise given", () => {
     if (series) expect(series.at(-1)?.t).toBeGreaterThan(7_200);
   }, 120_000);
 });
+
+describe("a plan of waits alone", () => {
+  it("holds the craft on the pad for the length of the waits and then ends", async () => {
+    const run = await flown([
+      { id: "w1", kind: "wait-time", inputs: { duration: value("s", 120) } },
+      { id: "w2", kind: "wait-time", inputs: { duration: value("s", 180) } },
+    ]);
+    const last = run.samples[run.samples.length - 1];
+    expect(last.t).toBeGreaterThanOrEqual(299);
+    expect(last.t).toBeLessThan(310);
+    const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
+    expect(reached.get("w1")).toBeCloseTo(120, 0);
+    expect(reached.get("w2")).toBeCloseTo(300, 0);
+    expect(
+      Math.max(...run.samples.map((s) => s.flight.altitudeAsl)),
+    ).toBeCloseTo(run.samples[0].flight.altitudeAsl, 3);
+  }, 60_000);
+});

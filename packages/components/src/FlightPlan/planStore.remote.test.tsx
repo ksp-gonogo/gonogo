@@ -1,3 +1,4 @@
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { act, renderHook } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FlightPlan } from "./plan";
@@ -28,6 +29,32 @@ describe("the plan a joined screen is told of", () => {
   afterEach(() => {
     setFlightPlanWriter(undefined);
     setRemoteFlightPlans(undefined);
+  });
+
+  it("gives a plan's quantities their methods back after the peer link, on the main screen and on a joined one", () => {
+    const sent: FlightPlan = {
+      ...PLAN,
+      steps: [
+        {
+          id: "s1",
+          kind: "reach-orbit",
+          inputs: { periapsis: value("km", 80) },
+          needsDv: value("m/s", 3_400),
+        },
+      ],
+    };
+    const received: FlightPlan = JSON.parse(JSON.stringify(sent));
+    const metres = (plan: FlightPlan | undefined) =>
+      (plan?.steps[0].inputs.periapsis as Value<"km">).in("m").valueOf();
+
+    savePlan(received);
+    expect(metres(readFlightPlanSet().plans[0])).toBe(80_000);
+    expect(
+      readFlightPlanSet().plans[0].steps[0].needsDv?.in("m/s").valueOf(),
+    ).toBe(3_400);
+
+    act(() => setRemoteFlightPlans({ plans: [received], applied: {} }));
+    expect(metres(readFlightPlanSet().plans[0])).toBe(80_000);
   });
 
   it("is the plan the widget reads, in place of this screen's own, and goes when the screen is not joined", () => {

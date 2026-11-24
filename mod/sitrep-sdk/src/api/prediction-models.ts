@@ -14,6 +14,9 @@ import type { TopicId, TopicPayload } from "../topics";
  *   datum of the body named `body`
  * - `"steering"`: the rate times how hard the craft is being turned, the sum of
  *   its steering commands about its three axes, each from 0 to 1
+ * - `"on-rails"`: while the craft coasts in vacuum along its orbit with no
+ *   engine lit, where the game holds a craft on rails under time warp
+ * - `"off-rails"`: at every step that `"on-rails"` does not hold
  * - `"plan-step"`: while the Flight Plan's step the craft is flying is of one
  *   named kind, such as a scanner that draws charge only through a scan step
  *
@@ -48,6 +51,14 @@ export type PredictionWhen =
   | {
       /** Runs as hard as the craft is being turned. */
       kind: "steering";
+    }
+  | {
+      /** Runs while the craft coasts in vacuum with no engine lit. */
+      kind: "on-rails";
+    }
+  | {
+      /** Runs at every step the craft is not coasting in vacuum with no engine lit. */
+      kind: "off-rails";
     }
   | {
       /** Runs while the plan's current step is of one kind. */
@@ -105,32 +116,97 @@ export interface PredictionResourceRate {
 }
 
 /**
- * How an engine's propellant settles, for a predicted relight: the chance the
- * engine fails to light, against how settled the propellant is. Settled is 1
- * while the craft accelerates at `settledAbove` m/s² or more along any axis
- * (another engine burning, the air pushing on it, or the pad holding it), and
- * falls as `exp(-coast / unsettleSeconds)` over the seconds the craft has
- * coasted since. `failChance` maps that figure, from 0 to 1, to the chance of
- * a failed light, as points joined by straight lines. Useful for predicting
- * how likely a relight in free fall is to fail. Used by
+ * The settings of the game's propellant simulation for an engine whose
+ * propellant can unsettle in free fall: how fast it drifts while the craft is
+ * at rest, how far an acceleration or a turn moves it, and how steeply an
+ * unsettled propellant fails a light. Useful for predicting how likely a relight
+ * in free fall is to fail. Used by {@link PredictionUllage}.
+ *
+ * @category Prediction
+ */
+export interface PredictionUllageSettings {
+  /** The power the stability is raised to for the chance an engine keeps running a frame. */
+  stabilityPower: number;
+  /** The acceleration, in m/s², below which the propellant drifts. */
+  naturalDiffusionAccThreshold: number;
+  /** The drift rate of the radial bounds, per second of drift. */
+  naturalDiffusionRateX: number;
+  /** The drift rate of the height bounds, per second of drift. */
+  naturalDiffusionRateY: number;
+  /** How far the radial bounds move per m/s of velocity gained along the engine's axis. */
+  translateAxialCoefficientX: number;
+  /** How far the height bounds move per m/s of velocity gained along the engine's axis. */
+  translateAxialCoefficientY: number;
+  /** How far the radial bounds move per m/s of velocity gained across the engine's axis. */
+  translateSidewayCoefficientX: number;
+  /** How far the height bounds move per m/s of velocity gained across the engine's axis. */
+  translateSidewayCoefficientY: number;
+  /** How far the radial bounds move each frame, per rad/s of turn about an axis across the engine's. */
+  rotateYawPitchCoefficientX: number;
+  /** How far the height bounds move each frame, per rad/s of turn about an axis across the engine's. */
+  rotateYawPitchCoefficientY: number;
+  /** How far the radial bounds move per radian of turn about the engine's axis. */
+  rotateRollCoefficientX: number;
+  /** How far the height bounds move per radian of turn about the engine's axis. */
+  rotateRollCoefficientY: number;
+}
+
+/**
+ * How an engine's thrust builds after it lights, from the game's own throttle
+ * response: the figures that move its throttle from closed to open a physics
+ * frame at a time. Useful for predicting how long the propellant stays
+ * unsettled while a relit engine is still building thrust. Used by
+ * {@link PredictionUllage}.
+ *
+ * @category Prediction
+ */
+export interface PredictionThrottleResponse {
+  /** How fast the throttle moves toward open, per second, before the start-up and started factors scale it. */
+  responseRate: number;
+  /** The factor on the throttle fraction, in hundredths, below which the engine counts as just lit. */
+  igniteLevelMultiplier: number;
+  /** The factor on the response rate while the engine is just lit. */
+  startupMultiplier: number;
+  /** The factor on the response rate once the engine is past just lit. */
+  startedMultiplier: number;
+  /** The gap to fully open, below which the throttle snaps open. */
+  clamp: number;
+  /** The extra factor on the start-up rate of a pressure-fed engine. */
+  pressureFedStartupMultiplier: number;
+  /** True for a pressure-fed engine. */
+  pressureFed: boolean;
+  /** True for an engine whose throttle opens at once. */
+  instant: boolean;
+}
+
+/**
+ * How an engine's propellant settles, for a predicted relight. The flight
+ * follows the propellant of each engine through its own acceleration and turning,
+ * frame by frame as the game does: a burn settles it against the outlet, a
+ * coast lets it drift, and the chance a light fails reads how far it has
+ * drifted and how the thrust then builds. While the craft carries any of the
+ * propellants in `ventedBy`, the tanks that hold them boil off and the venting
+ * stops the propellant drifting, until the craft no longer has them aboard (a
+ * stage that carried them separates, or they are used up). Useful for
+ * predicting how likely a relight in free fall is to fail. Used by
  * {@link PredictionEngineRule}.
  *
  * @category Prediction
  */
 export interface PredictionUllage {
-  /** m/s². */
-  settledAbove: number;
-  /** Seconds. */
-  unsettleSeconds: number;
-  /** Points of stability `x`, from 0 to 1, against the chance of failing `y`, from 0 to 1, in rising `x`. */
-  failChance: readonly { x: number; y: number }[];
+  /** The game's settings for the propellant simulation. */
+  settings: PredictionUllageSettings;
+  /** How the engine's thrust builds after a light. Absent reads the thrust as full from the first frame. */
+  throttle?: PredictionThrottleResponse;
+  /** Names of the propellants whose tanks boil off, as the craft's resources name them. Absent is none. */
+  ventedBy?: readonly string[];
 }
 
 /**
  * What limits when an engine can light in a predicted flight. An engine
  * lights each time its throttle opens from closed, which spends one of its
- * ignitions. One with none left, or one that lights on the ground only and is
- * off it, does not light, and the flight shows a mark where it did not. Useful
+ * ignitions. One with none left, or one that lights on a launch clamp only and
+ * has none holding the craft, does not light, and the flight shows a mark where it did not. Useful
  * for predicting a flight with engines that have a set number of ignitions.
  * Used by {@link PredictionModel}.
  *
@@ -141,7 +217,7 @@ export interface PredictionEngineRule {
   partId: string;
   /** How many times the engine can light. Absent is no limit. */
   ignitions?: number;
-  /** True for an engine that lights only while the craft is on the ground. */
+  /** True for an engine that lights only while a launch clamp holds the craft. */
   groundOnly?: boolean;
   /** How its propellant settles. Absent is an engine that lights whatever the craft is doing. */
   ullage?: PredictionUllage;
@@ -290,6 +366,99 @@ export interface PredictionProcess {
 }
 
 /**
+ * A part of the craft that gives it control, up to a mass: while it is on the
+ * craft and works, the craft is controlled if it weighs no more than
+ * `massLimit`. Useful for predicting a career game's rule that a craft heavier
+ * than the control units fitted to it cannot be steered. Used by
+ * {@link PredictionControlRule}.
+ *
+ * @category Prediction
+ */
+export interface PredictionControlUnit {
+  /** The part, by its id in `editor.parts`. */
+  partId: string;
+  /** The craft mass in tonnes the unit controls. Absent controls any mass. */
+  massLimit?: number;
+  /** Where the unit works. Absent works everywhere. Outside it the unit controls nothing. */
+  within?: PredictionControlRange;
+  /** True when the craft can still move forward and reverse, and not be steered or rolled, while this unit is on it and the craft is over the limit. */
+  allowsAxial?: boolean;
+}
+
+/**
+ * Where a {@link PredictionControlUnit} works: about the body named `body`, up
+ * to `altitude` metres above its datum. Elsewhere the unit controls nothing,
+ * which the flight shows as a Timeline mark where the craft first leaves it.
+ * Useful for units rated for the neighbourhood of the launch body only. Used
+ * by {@link PredictionControlUnit}.
+ *
+ * @category Prediction
+ */
+export interface PredictionControlRange {
+  /** The body, by name. */
+  body: string;
+  /** Metres above the body's datum. */
+  altitude: number;
+}
+
+/**
+ * The words a {@link PredictionControlRule} puts on the Timeline, such as
+ * "No control" and "no control unit left on the craft". The band reads
+ * `"<state>: <cause>"`. A cause may hold `{mass}` and `{limit}`, which are
+ * written as the craft's mass and the most mass the units still working
+ * control, each with its unit. Useful for telling the operator why a craft
+ * cannot be controlled. Used by {@link PredictionControlRule}.
+ *
+ * @category Prediction
+ */
+export interface PredictionControlWords {
+  /** The band's state when nothing steers or rolls the craft, such as "No control". */
+  locked: string;
+  /** The band's state when the craft can move forward and reverse only, such as "Axial only". */
+  axialOnly: string;
+  /** The cause when the craft is heavier than the units on it control, such as "{mass} against the {limit} the control units hold". */
+  overLimit: string;
+  /** The cause when no unit is left on the craft. */
+  noUnits: string;
+  /** The cause when every unit left is out of its range. */
+  outOfRange: string;
+  /** The cause when the units are on the craft and in range but the resource they need is gone. Absent reads as `noUnits`. */
+  unpowered?: string;
+  /** The mark where the craft first leaves the range of a unit that is on it. Absent marks nothing. */
+  leavesRange?: string;
+  /** What the band says of the throttle, such as "throttle full or cut only", after its state, for a rule with `fullOrCutThrottle`. Absent says nothing of it. */
+  fullOrCut?: string;
+}
+
+/**
+ * A rule that a craft is controlled only while the units that give it control
+ * cover its mass: the craft is not controlled while its mass, with launch
+ * clamps left out, is over the most the working units control, unless a part of
+ * `unlimitedBy` is on it or it is still on the pad, where its launch clamps hold
+ * it. While it is not controlled the craft cannot be steered and its SAS holds
+ * nothing, and with `fullOrCutThrottle` its throttle can only be full or cut.
+ * The flight shows a Timeline band over each such stretch, with its cause, and a mark where the craft leaves the range of
+ * a unit. Useful for predicting a career game that grounds a craft heavier than
+ * its control units rate. Used by {@link PredictionModel}.
+ *
+ * @category Prediction
+ */
+export interface PredictionControlRule {
+  /** Stable id, unique within the model. */
+  id: string;
+  /** The units that give control. */
+  units: readonly PredictionControlUnit[];
+  /** Parts, by their ids in `editor.parts`, that give control at any mass while they are on the craft. */
+  unlimitedBy?: readonly string[];
+  /** A resource a unit needs to work, by the game's name for it: no unit works while the craft holds none. Absent needs none. */
+  needs?: string;
+  /** True when the game also limits the throttle while the craft is not controlled: full and cut are honoured, a setting between them is refused, and staging still works. The prediction reads a setting between as the nearer of the two. Absent leaves the throttle to the pilot. */
+  fullOrCutThrottle?: boolean;
+  /** The words shown. */
+  words: PredictionControlWords;
+}
+
+/**
  * Something a {@link PredictionModel} knows it leaves out, as the prediction
  * lists it beside its own, such as random failures. Useful for telling the
  * operator what a prediction cannot see coming.
@@ -306,8 +475,8 @@ export interface PredictionGap {
 /**
  * What one model adds to the prediction of a flight from the vehicle editor,
  * as plain data the prediction runs at every step: resource rates, limits on
- * engines, conditions that take something away from the craft, and what it
- * leaves out. Every part is optional. Useful for predicting the effects of a
+ * engines, conditions that take something away from the craft, rules for
+ * the control it keeps, and what it leaves out. Every part is optional. Useful for predicting the effects of a
  * mod that changes how a craft flies, such as a power or life support model
  * or engines with a set number of ignitions. Returned by a
  * {@link PredictionModelDefinition}'s `build`.
@@ -327,6 +496,8 @@ export interface PredictionModel {
   engines?: readonly PredictionEngineRule[];
   /** States that take something away from the craft. */
   conditions?: readonly PredictionCondition[];
+  /** Rules that the craft is controlled only while the units on it cover its mass. */
+  controlRules?: readonly PredictionControlRule[];
   /** What the model leaves out. */
   gaps?: readonly PredictionGap[];
   /** What the prediction needs to work out the temperature of the craft's surroundings, for a recipe under a `"temperature-difference"` factor. */

@@ -1,5 +1,6 @@
 import {
   type ConditionRun,
+  closestApproach,
   evaluateCondition,
   type PredictionRun,
   usePlanningCentre,
@@ -12,7 +13,9 @@ import {
   type Value,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
+import type { ObjectiveGlyphState } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
+import { useHeardChanges } from "../Objectives/ContractsObjectiveSource";
 import { type PlanObjective, planObjectives } from "./objectives";
 import type { FlightPlan, PlanStep } from "./plan";
 
@@ -22,8 +25,18 @@ export interface ObjectiveRow {
   title: string;
   /** Whether the contract can be completed without it. */
   optional: boolean;
+  /** Where the game has the objective, as the Objectives widget draws it. */
+  mark: ObjectiveGlyphState;
   /** For a landing objective the prediction judged, the speed over the ground the run touches down at. */
   touchdown?: Value<"m/s">;
+  /** For a landing the prediction judged, the fastest touchdown the craft survives, which the touchdown is judged against. */
+  touchdownLimit?: Value<"m/s">;
+  /** For a floor the run misses, the most it reaches and the floor it is judged against, with the quantity they are of. */
+  shortfall?: {
+    quantity: "altitude" | "apoapsis" | "periapsis" | "speed";
+    reached: Value<"m"> | Value<"m/s">;
+    needs: Value<"m"> | Value<"m/s">;
+  };
   /**
    * Met at a time since lift-off, or missed, as predicted; or complete or
    * failed, as the game already has it. An objective the prediction cannot
@@ -46,6 +59,12 @@ export interface ObjectiveChecks {
 
 const NONE: ObjectiveChecks = { rows: new Map() };
 
+const SPEED_QUANTITIES = new Set([
+  "surface speed",
+  "orbital speed",
+  "vessel speed",
+]);
+
 /**
  * Judges the objective each step was added for, and gives that step the row. An
  * objective has a row only on the step added for it: nothing is placed on a
@@ -65,8 +84,9 @@ export function checkObjectives(
     if (!step) continue;
     const base = {
       key: o.key,
-      title: o.objective.title ?? "",
+      title: o.title,
       optional: o.optional,
+      mark: o.mark,
     };
     let result: ObjectiveRow["result"] | undefined;
     if (o.state !== "incomplete") result = { kind: o.state };
@@ -82,21 +102,50 @@ export function checkObjectives(
       judged.kind !== "unknown"
         ? value("m/s", run.outcome.speed)
         : undefined;
+    const touchdownLimit =
+      touchdown && run.outcome.kind === "impact" && run.outcome.touchdownLimit
+        ? value("m/s", run.outcome.touchdownLimit)
+        : undefined;
+    const condition = o.mapping?.condition;
+    const reached =
+      result?.kind === "missed" && condition?.kind === "value"
+        ? closestApproach(condition, run)
+        : undefined;
+    const shortfall =
+      reached && condition?.kind === "value" && condition.op === ">="
+        ? {
+            quantity: SPEED_QUANTITIES.has(condition.quantity)
+              ? ("speed" as const)
+              : (condition.quantity as "altitude" | "apoapsis" | "periapsis"),
+            reached,
+            needs: condition.value,
+          }
+        : undefined;
     if (result)
       rows.set(step.id, {
         ...base,
         ...(touchdown ? { touchdown } : {}),
+        ...(touchdownLimit ? { touchdownLimit } : {}),
+        ...(shortfall ? { shortfall } : {}),
         result,
       });
   }
   return { rows };
 }
 
-/** The active contracts' objectives, as the stream last carried them. */
+/** The objectives of the active contracts and of the running mission, as the stream last carried them. */
 export function useContractObjectives(): readonly PlanObjective[] {
   const contracts = stillTrue(useTelemetry("career.status"), undefined)
     ?.contracts?.active;
-  return useMemo(() => planObjectives(contracts), [contracts]);
+  /* A mission changes only on events, so the last frame received is still the mission. */
+  const mission = stillTrue(useTelemetry("missions.active"), undefined);
+  const settled = stillTrue(
+    useTelemetry("career.status"),
+    undefined,
+  )?.objectivesSettled;
+  const heard = useHeardChanges(settled);
+  /* `heard` is rebuilt each render from the stream, so the rows are too. */
+  return planObjectives(contracts, mission, heard);
 }
 
 /** The plan's objectives judged over the prediction's main run. Empty until a prediction is ready. */

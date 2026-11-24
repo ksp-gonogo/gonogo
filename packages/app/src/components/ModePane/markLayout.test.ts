@@ -44,4 +44,26 @@ describe("fittingMarks", () => {
     const placed = fittingMarks([100, 120, 160], [40, 40, 40], 600, 6);
     expect(placed.map((p) => p.shown)).toEqual([true, false, true]);
   });
+
+  it("places a mark that happens once before names that repeat, so a crowd does not hide it", () => {
+    // Three repeating marks and one that happens once, all within a label's width.
+    const placed = fittingMarks(
+      [100, 110, 120, 125],
+      [40, 40, 40, 40],
+      600,
+      6,
+      [0, 0, 0, 1],
+    );
+    expect(placed.map((p) => p.shown)).toEqual([false, false, false, true]);
+  });
+
+  it("prints the repeating names that clear the one that happens once", () => {
+    const placed = fittingMarks([100, 300], [40, 40], 600, 6, [0, 1]);
+    expect(placed.map((p) => p.shown)).toEqual([true, true]);
+  });
+
+  it("places a higher priority before a lower one that comes earlier", () => {
+    const placed = fittingMarks([100, 110], [40, 40], 600, 6, [1, 3]);
+    expect(placed.map((p) => p.shown)).toEqual([false, true]);
+  });
 });

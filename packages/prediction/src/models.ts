@@ -1,5 +1,6 @@
 import type {
   PredictionCondition,
+  PredictionControlRule,
   PredictionEffect,
   PredictionEngineRule,
   PredictionEnvironment,
@@ -11,8 +12,35 @@ import type {
   PredictionResourceRate,
 } from "@ksp-gonogo/sitrep-sdk";
 import type { LiveCraft } from "./liveCraft";
-import { clamp, conjugate, dot, type Quat, rotate, type Vec3 } from "./math";
-import type { CraftPart, PilotEvent, ResourceSample } from "./types";
+import {
+  add,
+  clamp,
+  conjugate,
+  dot,
+  normalize,
+  type Quat,
+  rotate,
+  scale,
+  type Vec3,
+  ZERO,
+} from "./math";
+import { amount, count as numberOf, text as textOf } from "./pilot/inputs";
+import { settleSource } from "./settle";
+import type {
+  ControlBand,
+  CraftPart,
+  PilotEvent,
+  PlanStep,
+  ResourceSample,
+} from "./types";
+import {
+  advanceTrack,
+  motionAlong,
+  PHYSICS_STEP_SECONDS,
+  relightFailChance,
+  settledTrack,
+  type UllageTrack,
+} from "./ullage";
 
 /** Where the star is from the craft, in the frame the run is flown in. */
 export interface StarSight {
@@ -56,9 +84,55 @@ export interface ModelStep {
   up?: Vec3;
   /** The radius in metres of the body the craft is about. */
   bodyRadius?: number;
+  /** True while a launch clamp still holds the craft. */
+  clamped: boolean;
   /** The size of the acceleration the craft feels, gravity aside, in m/s². */
   felt: number;
+  /** True while the craft coasts in vacuum with no engine lit, where the game holds it on rails under time warp. */
+  onRails?: boolean;
+  /** The acceleration the craft's engines give it at the step's throttle, in m/s², as an engine lights. */
+  burnAcceleration: number;
+  /** What the craft feels, gravity aside, as an acceleration in the run's axes in m/s². */
+  pushed: Vec3;
+  /**
+   * The lag of the game's average of the craft's last velocity changes behind
+   * gravity, as an acceleration in the run's axes in m/s²: the part of the
+   * acceleration the game reports that free fall leaves.
+   */
+  lag: Vec3;
+  /** The craft's turn in its own frame, in rad/s. */
+  rate: Vec3;
+  /** The craft's mass, in tonnes. */
+  mass: number;
+  /** The plan step in flight: the first not yet reached. Absent once every step is. */
+  inFlight?: string;
 }
+
+/**
+ * A plan step that settles the propellant ahead of a light in the step after
+ * it. Settling steps in a row are used one to a light, in the order they stand,
+ * each fired whether or not its light needed it, as a player who plans an
+ * ullage motor for a light fires it.
+ */
+interface Settle {
+  /** The id of the settling step. */
+  id: string;
+  /** The step the light belongs to: the first that is not a settling step. */
+  next: string;
+  source: string;
+  duration: number;
+  /** How many of a motor's parts are fired. */
+  count: number;
+}
+
+/** The kind of plan step that settles the propellant. */
+export const SETTLE_STEP = "settle-propellant";
+
+/** The velocity changes the game averages for the craft's acceleration, one for each physics frame. */
+const SMOOTHING_FRAMES = 20;
+
+/** The longest a settling burn is kept the propellant's state ahead of, in seconds. */
+const HISTORY_SECONDS = 600;
 
 /** The passes a step makes over the processes, and the share below which one is taken as not running. */
 const PROCESS_PASSES = 5;
@@ -120,6 +194,12 @@ export function modelGaps(models: readonly PredictionModel[]): PredictionGap[] {
  * The models of one run as it flies: the resources they draw and make, the
  * engines they limit and the conditions they hold the craft to.
  */
+/** What fell short of a settling burn, as a mark: the words and the figure the Timeline writes after them. */
+interface SettleReason {
+  text: string;
+  quantity?: { magnitude: number; unit: string };
+}
+
 export class ModelRun {
   private readonly rates: PredictionResourceRate[];
   private readonly environment: PredictionEnvironment | undefined;
@@ -136,7 +216,21 @@ export class ModelRun {
   /* Engines burning at the last step, and those held dark until their throttle next closes. */
   private readonly burning = new Set<string>();
   private readonly holding = new Set<string>();
-  private readonly settledAt = new Map<string, number>();
+  /* Where the propellant of each engine with an ullage rule has got to, and the direction each pushes the craft in the craft's frame. */
+  private readonly tracks = new Map<string, UllageTrack>();
+  private readonly trackHistory = new Map<
+    string,
+    { t: number; track: UllageTrack }[]
+  >();
+  private readonly settles: Settle[];
+  /* How many of the settling steps before each step have been used. */
+  private readonly settled = new Map<string, number>();
+  /* What the craft felt over its last frames, as the game's twenty-frame average of its acceleration keeps it, and the acceleration the game reports from it. */
+  private readonly felt: Vec3[] = [];
+  private feltOwed = 0;
+  private perturbation: Vec3 = ZERO;
+  private readonly parts: readonly CraftPart[];
+  private readonly axes = new Map<string, Vec3>();
   private readonly active = new Set<string>();
   /* When each condition that holds began, and the conditions whose consequence has been marked. */
   private readonly since = new Map<string, number>();
@@ -145,6 +239,13 @@ export class ModelRun {
   private readonly roll: Sequence;
   private rolled = false;
   readonly events: PilotEvent[] = [];
+  private readonly controlRules: PredictionControlRule[];
+  /* The control rules that find the craft not controlled now, the band each has open, and the rules whose range mark has been shown. */
+  private readonly locking = new Set<string>();
+  private readonly open = new Map<string, Omit<ControlBand, "to">>();
+  private readonly outOfRange = new Set<string>();
+  /** The stretches the control rules found the craft not controlled, closed ones only until {@link closeBands}. */
+  readonly controlBands: ControlBand[] = [];
 
   constructor(
     models: readonly PredictionModel[],
@@ -153,13 +254,43 @@ export class ModelRun {
     private readonly ullageDraw: number | undefined,
     /** True records the resource series, as a run flown for its samples does. */
     private readonly recording = false,
+    /** The plan's steps, for the ones that settle the propellant. */
+    plan: readonly PlanStep[] = [],
   ) {
+    this.parts = parts;
+    this.settles = plan.flatMap((step, i) => {
+      const next = plan.slice(i + 1).find((x) => x.kind !== SETTLE_STEP)?.id;
+      const source = textOf(step, "source");
+      const duration = amount(step, "duration", "s");
+      const count = numberOf(step, "count");
+      return step.kind === SETTLE_STEP &&
+        next !== undefined &&
+        source !== undefined &&
+        duration !== undefined
+        ? [
+            {
+              id: step.id,
+              next,
+              source,
+              duration,
+              count: count === undefined ? 1 : Math.max(1, Math.round(count)),
+            },
+          ]
+        : [];
+    });
     const inForce = modelsInForce(models);
     this.environment = inForce.find((m) => m.environment)?.environment;
     this.rates = inForce.flatMap((m) => m.resources ?? []);
     this.processes = inForce.flatMap((m) => m.processes ?? []);
     this.conditions = inForce.flatMap((m) => m.conditions ?? []);
+    this.controlRules = inForce.flatMap((m) => m.controlRules ?? []);
     this.rotations = new Map(parts.map((p) => [p.id, p.rotation]));
+    for (const p of parts)
+      if (p.engine)
+        this.axes.set(
+          p.id,
+          normalize(rotate(p.rotation, p.engine.thrustDirection)),
+        );
     this.tracked = [
       ...new Set([
         ...this.rates.map((r) => r.resource),
@@ -190,7 +321,8 @@ export class ModelRun {
       this.rates.length > 0 ||
       this.processes.length > 0 ||
       this.rules.size > 0 ||
-      this.conditions.length > 0
+      this.conditions.length > 0 ||
+      this.controlRules.length > 0
     );
   }
 
@@ -205,7 +337,18 @@ export class ModelRun {
         if (!kept) out.add(e);
       }
     }
+    if (this.locking.size > 0) {
+      out.add("no-steering");
+      out.add("no-sas");
+    }
     return out;
+  }
+
+  /** True while a control rule that leaves only full and cut finds the craft not controlled. */
+  get throttleFullOrCut(): boolean {
+    return this.controlRules.some(
+      (r) => r.fullOrCutThrottle && this.locking.has(r.id),
+    );
   }
 
   /** The value in 0 to 1 the next light that can fail is judged against: the run's draw first, then a sequence from it. The main run takes the middle each time. */
@@ -219,13 +362,167 @@ export class ModelRun {
   }
 
   /**
+   * Fires the settling source the plan names ahead of a light of `part`, for
+   * the plan step in flight: the source burns for the last seconds of the
+   * coast, with the thrust it gives along the engine's axis and for as long as
+   * its propellant lasts. Moves the engine's propellant through that burn and
+   * says what fell short, if anything did.
+   */
+  private settleBurn(
+    part: CraftPart,
+    ullage: NonNullable<PredictionEngineRule["ullage"]>,
+    live: LiveCraft,
+    step: ModelStep,
+  ):
+    | { why?: SettleReason; weak?: SettleReason; drag?: SettleReason }
+    | undefined {
+    const chain = this.settles.filter((x) => x.next === step.inFlight);
+    const used = this.settled.get(step.inFlight ?? "") ?? 0;
+    const settle = chain[used];
+    if (!settle) return undefined;
+    this.settled.set(step.inFlight ?? "", used + 1);
+    const axis = this.axes.get(part.id) ?? [0, 1, 0];
+    const tanks = live.tanks();
+    const source = settleSource(
+      this.parts,
+      (id) => live.has(id),
+      settle.source,
+      axis,
+      {
+        count: settle.count,
+        fuelled: (p) =>
+          (tanks[p.id]?.[p.engine?.propellants[0]?.name ?? ""] ?? 0) > 1e-9,
+      },
+    );
+    if (!source)
+      return { why: { text: `Settling source not aboard: ${settle.source}` } };
+    /* The ratios are volumes, so a unit of the mixture weighs the sum of each propellant's ratio and density. */
+    const densityOf = (name: string) =>
+      this.parts.flatMap((p) => p.resources).find((r) => r.name === name)
+        ?.density ?? 0;
+    const perUnit = source.propellants.reduce(
+      (sum, p) => sum + p.ratio * densityOf(p.name),
+      0,
+    );
+    const mixtures = perUnit > 0 ? source.massFlow / 1000 / perUnit : 0;
+    /* Motors share the burn evenly; RCS draws on whatever the craft holds. */
+    const holders = source.own.length > 0 ? source.own : [undefined];
+    const have = (holder: string | undefined, name: string) =>
+      holder ? (tanks[holder]?.[name] ?? 0) : live.amountOf(name);
+    const lasts =
+      mixtures > 0
+        ? Math.min(
+            ...holders.flatMap((holder) =>
+              source.propellants.map((p) =>
+                p.ratio > 0
+                  ? have(holder, p.name) /
+                    ((p.ratio * mixtures) / holders.length)
+                  : Number.POSITIVE_INFINITY,
+              ),
+            ),
+          )
+        : Number.POSITIVE_INFINITY;
+    /* A motor that cannot be shut down burns until its propellant is out. */
+    const burn =
+      source.locked && Number.isFinite(lasts)
+        ? lasts
+        : Math.min(settle.duration, lasts);
+    if (!(burn >= 0.5))
+      return {
+        why: { text: `No propellant to settle with: ${settle.source}` },
+      };
+    const acceleration = step.mass > 0 ? source.thrust / step.mass : 0;
+    const seen = this.trackHistory.get(part.id) ?? [];
+    const from =
+      [...seen].reverse().find((h) => h.t <= step.t - burn) ?? seen[0];
+    const base = this.motionOf(part.id, step);
+    const track = advanceTrack(
+      from?.track ?? settledTrack(),
+      burn,
+      { ...base, along: base.along + acceleration },
+      ullage.settings,
+      true,
+    );
+    this.tracks.set(part.id, track);
+    if (mixtures > 0)
+      for (const p of source.propellants)
+        if (source.own.length > 0)
+          for (const holder of source.own)
+            live.drain(
+              holder,
+              p.name,
+              (p.ratio * mixtures * burn) / source.own.length,
+            );
+        else live.adjust(p.name, -p.ratio * mixtures * burn);
+    this.events.push({
+      t: step.t - burn,
+      kind: "action",
+      text: `Settle propellant: ${settle.source} for`,
+      quantity: { magnitude: Math.round(burn), unit: "s" },
+      step: settle.id,
+      seconds: burn,
+    });
+    if (burn < settle.duration)
+      return {
+        why: {
+          text: `Settling cut short: ${settle.source} burns`,
+          quantity: { magnitude: Math.round(burn), unit: "s" },
+        },
+      };
+    /* Drag along the engine's axis works against the source, so the figure that decides is what is left of it. */
+    const against = Math.max(0, -base.along);
+    return {
+      weak: {
+        text: `Settling too weak: ${settle.source} gives`,
+        quantity: { magnitude: acceleration, unit: "m/s²" },
+      },
+      ...(against > 0
+        ? {
+            drag: {
+              text: "Drag along the engine's axis works against it by",
+              quantity: { magnitude: against, unit: "m/s²" },
+            },
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Takes the `dt` seconds up to `step` into the game's average of the craft's
+   * acceleration: the mean of the last twenty frames, so a thrust that stops
+   * is still read for the 0.4 s it takes to leave the average. The acceleration
+   * the game reports is that mean and the lag of gravity.
+   */
+  private smooth(step: ModelStep, dt: number): void {
+    if (step.onPad) {
+      this.felt.length = 0;
+      this.feltOwed = 0;
+    } else {
+      const wanted = this.feltOwed + dt / PHYSICS_STEP_SECONDS;
+      const frames = Math.floor(wanted + 1e-9);
+      this.feltOwed = Math.max(0, wanted - frames);
+      for (let i = 0; i < Math.min(frames, SMOOTHING_FRAMES); i++)
+        this.felt.push(step.pushed);
+      while (this.felt.length > SMOOTHING_FRAMES) this.felt.shift();
+    }
+    const sum = this.felt.reduce<Vec3>((total, v) => add(total, v), ZERO);
+    this.perturbation = add(scale(sum, 1 / SMOOTHING_FRAMES), step.lag);
+  }
+
+  /** How the craft moves in the frame of the engine `partId`, which pushes it along the engine's axis. */
+  private motionOf(partId: string, step: ModelStep) {
+    return motionAlong(
+      this.axes.get(partId) ?? [0, 1, 0],
+      rotate(conjugate(step.attitude), this.perturbation),
+      step.rate,
+    );
+  }
+
+  /**
    * Lets the engines that want to light now do so or not, and marks the ones
    * that cannot. Engines held dark are kept from burning through `live`.
    */
   ignite(live: LiveCraft, throttle: number, step: ModelStep): void {
-    for (const [partId, rule] of this.rules)
-      if (rule.ullage && (step.onPad || step.felt >= rule.ullage.settledAbove))
-        this.settledAt.set(partId, step.t);
     const wanting = live.wanting(throttle);
     const ids = new Set(wanting.map((p) => p.id));
     for (const id of [...this.burning, ...this.holding])
@@ -245,7 +542,7 @@ export class ModelRun {
         refuse(`${part.title} did not light`);
         continue;
       }
-      if (rule?.groundOnly && !step.onPad) {
+      if (rule?.groundOnly && !step.clamped) {
         refuse(`Ground ignition only: ${part.title}`);
         continue;
       }
@@ -255,14 +552,24 @@ export class ModelRun {
         continue;
       }
       if (left !== undefined) this.ignitionsLeft.set(part.id, left - 1);
-      if (rule?.ullage && !step.onPad) {
-        const coast = step.t - (this.settledAt.get(part.id) ?? step.t);
-        const stability = Math.exp(
-          -coast / Math.max(rule.ullage.unsettleSeconds, 1e-9),
-        );
-        const chance = interpolate(rule.ullage.failChance, stability);
+      const ullage = rule?.ullage;
+      if (ullage && !step.onPad) {
+        const chanceNow = () =>
+          relightFailChance(
+            (this.tracks.get(part.id) ?? settledTrack()).bounds,
+            step.burnAcceleration,
+            ullage.settings,
+            live.propellantFill(part),
+            ullage.throttle,
+            { ...this.motionOf(part.id, step), along: 0 },
+          );
+        /* Each settling step fires ahead of the light it stands for, whether or not that light needed it. */
+        const settled = this.settleBurn(part, ullage, live, step);
+        const chance = chanceNow();
         if (chance > 0 && this.nextRoll() < chance) {
-          refuse(`Ignition failed: ${part.title}`);
+          for (const why of [settled?.why ?? settled?.weak, settled?.drag])
+            if (why) this.events.push({ t: step.t, kind: "ignition", ...why });
+          refuse(`Propellants floating: ${part.title}`);
           continue;
         }
       }
@@ -279,6 +586,32 @@ export class ModelRun {
    */
   advance(live: LiveCraft, stepIn: ModelStep, dt: number, force = false): void {
     const step = this.withTemperature(stepIn);
+    this.smooth(step, dt);
+    for (const [partId, rule] of this.rules) {
+      const ullage = rule.ullage;
+      if (!ullage) continue;
+      const track = this.tracks.get(partId) ?? settledTrack();
+      if (step.onPad) {
+        this.tracks.set(partId, settledTrack());
+        continue;
+      }
+      const lit = this.burning.has(partId);
+      const part = lit ? live.partOf(partId) : undefined;
+      const moved = advanceTrack(
+        track,
+        dt,
+        this.motionOf(partId, step),
+        ullage.settings,
+        !ullage.ventedBy?.some((name) => live.amountOf(name) > 0),
+        part ? live.propellantFill(part) : 1,
+      );
+      this.tracks.set(partId, moved);
+      const seen = this.trackHistory.get(partId) ?? [];
+      seen.push({ t: step.t, track: moved });
+      while (seen.length > 1 && seen[0].t < step.t - HISTORY_SECONDS)
+        seen.shift();
+      this.trackHistory.set(partId, seen);
+    }
     /* Netted per resource, so what one part makes covers what another draws over the same step. */
     const made = new Map<string, number>();
     const drawn = new Map<string, number>();
@@ -347,6 +680,7 @@ export class ModelRun {
           });
       }
     }
+    this.judgeControl(live, step);
     const last = this.history[this.history.length - 1];
     if (!last || step.t - last.t >= 10 || dt === 0) {
       const amounts = new Map<string, number>();
@@ -439,6 +773,81 @@ export class ModelRun {
       });
       if (!progressed) break;
     }
+  }
+
+  /**
+   * Weighs the craft against each control rule at the step: whether the
+   * working units cover its mass, opening or closing the rule's band as that
+   * changes, and marking where the craft first leaves the range of a unit
+   * that is on it.
+   */
+  private judgeControl(live: LiveCraft, step: ModelStep): void {
+    if (this.controlRules.length === 0) return;
+    const mass = live.massLessClamps();
+    for (const rule of this.controlRules) {
+      const present = rule.units.filter((u) => live.has(u.partId));
+      const inRange = (u: PredictionControlRule["units"][number]) =>
+        !u.within ||
+        (step.body === u.within.body && step.altitude <= u.within.altitude);
+      if (
+        rule.words.leavesRange &&
+        !this.outOfRange.has(rule.id) &&
+        present.some((u) => u.within && !inRange(u))
+      ) {
+        this.outOfRange.add(rule.id);
+        this.events.push({
+          t: step.t,
+          kind: "condition",
+          text: rule.words.leavesRange,
+          condition: `${rule.id}.range`,
+        });
+      }
+      const powered = rule.needs === undefined || live.amountOf(rule.needs) > 0;
+      const working = powered ? present.filter(inRange) : [];
+      const limit = Math.max(0, ...working.map((u) => u.massLimit ?? Infinity));
+      const unlimited = rule.unlimitedBy?.some((id) => live.has(id)) ?? false;
+      const found =
+        unlimited || step.onPad || mass <= limit + 1e-9
+          ? undefined
+          : {
+              state:
+                powered && present.some((u) => u.allowsAxial)
+                  ? ("axial-only" as const)
+                  : ("locked" as const),
+              cause:
+                present.length === 0
+                  ? ("no-units" as const)
+                  : !powered
+                    ? ("unpowered" as const)
+                    : working.length === 0
+                      ? ("out-of-range" as const)
+                      : ("over-limit" as const),
+            };
+      const was = this.open.get(rule.id);
+      if (was && was.state === found?.state && was.cause === found.cause)
+        continue;
+      if (was) {
+        this.controlBands.push({ ...was, to: step.t });
+        this.open.delete(rule.id);
+      }
+      if (found) {
+        this.locking.add(rule.id);
+        this.open.set(rule.id, {
+          from: step.t,
+          rule: rule.id,
+          ...found,
+          mass,
+          limit,
+        });
+      } else this.locking.delete(rule.id);
+    }
+  }
+
+  /** Ends the bands still open at `t`, where the flight ends. */
+  closeBands(t: number): void {
+    for (const band of this.open.values())
+      this.controlBands.push({ ...band, to: Math.max(t, band.from) });
+    this.open.clear();
   }
 
   /** True once a condition with a mark holds. */
@@ -538,6 +947,10 @@ export class ModelRun {
         return this.burning.has(when.partId) ? 1 : 0;
       case "below-altitude":
         return step.body === when.body && step.altitude < when.altitude ? 1 : 0;
+      case "on-rails":
+        return step.onRails ? 1 : 0;
+      case "off-rails":
+        return step.onRails ? 0 : 1;
       case "plan-step":
         return step.planKind === when.stepKind ? 1 : 0;
     }

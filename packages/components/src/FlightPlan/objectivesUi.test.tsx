@@ -67,6 +67,7 @@ describe("a step card's contract objective rows", () => {
         objective={{
           key: "1:0",
           optional: false,
+          mark: "pending",
           title: "Reach an altitude of 70 km",
           result: { kind: "met", at: value("s", 754) },
         }}
@@ -74,10 +75,10 @@ describe("a step card's contract objective rows", () => {
     );
     expect(screen.getByText("Reach an altitude of 70 km")).toBeTruthy();
     expect(visibleText()).toMatch(/T\+/);
-    expect(screen.queryByText("Misses")).toBeNull();
+    expect(screen.queryByText("expected to fail")).toBeNull();
   });
 
-  it("shows an objective the prediction misses as a badge", () => {
+  it("shows an objective the prediction misses as a mark expected to fail", () => {
     render(
       <StepCard
         index={0}
@@ -88,13 +89,14 @@ describe("a step card's contract objective rows", () => {
         objective={{
           key: "1:1",
           optional: true,
+          mark: "pending",
           title: "Enter orbit of Kerbin",
           result: { kind: "missed" },
         }}
       />,
     );
     expect(screen.getByText("Enter orbit of Kerbin")).toBeTruthy();
-    expect(screen.getByText("Misses")).toBeTruthy();
+    expect(screen.getByText("expected to fail")).toBeTruthy();
     expect(screen.getByText("Optional objective")).toBeTruthy();
   });
 
@@ -110,6 +112,7 @@ describe("a step card's contract objective rows", () => {
           objective={{
             key: "1:2",
             optional: false,
+            mark: "reached",
             title: "Done one",
             result: { kind: "complete" },
           }}
@@ -123,6 +126,7 @@ describe("a step card's contract objective rows", () => {
           objective={{
             key: "1:3",
             optional: false,
+            mark: "failed",
             title: "Lost one",
             result: { kind: "failed" },
           }}
@@ -130,16 +134,22 @@ describe("a step card's contract objective rows", () => {
       </>,
     );
     expect(screen.getAllByText("Objective")).toHaveLength(2);
-    expect(screen.getByText("Met")).toBeTruthy();
-    expect(screen.getByText("Failed")).toBeTruthy();
+    expect(screen.getByText("reached")).toBeTruthy();
+    expect(screen.getByText("failed")).toBeTruthy();
   });
 });
 
 const objective: PlanObjective = {
   key: "1:0",
-  contract: "Reach the Mun",
-  objective: { title: "Get to the Mun", children: [] },
+  title: "Get to the Mun",
+  group: "Reach the Mun",
+  source: {
+    kind: "contract",
+    contract: { id: "1", title: "Reach the Mun", parameters: [] },
+    objective: { title: "Get to the Mun", children: [] },
+  },
   state: "incomplete",
+  mark: "pending",
   optional: false,
   mapping: {
     condition: { kind: "body", body: "Mun" },
@@ -169,6 +179,52 @@ describe("Add step's Contract objectives group", () => {
       screen.getByRole("button", { name: "+ Reach the Mun: Get to the Mun" }),
     );
     expect(added).toEqual([["1:0", "wait-orbit"]]);
+  });
+
+  it("lists a mission objective in its own group, by its mission and title", () => {
+    const added: unknown[] = [];
+    const mission: PlanObjective = {
+      key: "mh:a",
+      title: "Reach Altitude 5000",
+      group: "Dawn of the Space Age",
+      source: {
+        kind: "mission",
+        mission: "Dawn of the Space Age",
+        node: "a",
+        test: undefined,
+      },
+      state: "incomplete",
+      mark: "pending",
+      optional: false,
+      mapping: undefined,
+    };
+    render(
+      <AddStep
+        kinds={[]}
+        objectives={[
+          {
+            objective,
+            step: { kind: "wait-orbit", inputs: {} },
+            manual: false,
+          },
+          {
+            objective: mission,
+            step: { kind: "manual", inputs: { label: "Reach Altitude 5000" } },
+            manual: true,
+          },
+        ]}
+        onAdd={() => {}}
+        onAddObjective={(o) => added.push(o.key)}
+      />,
+    );
+    expect(screen.getByText("Contract objectives")).toBeTruthy();
+    expect(screen.getByText("Mission objectives")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /\+ Dawn of the Space Age: Reach Altitude 5000/,
+      }),
+    );
+    expect(added).toEqual(["mh:a"]);
   });
 
   it("is absent with no objective to offer", () => {
@@ -249,9 +305,9 @@ describe("the editor's Add step with a contract active", () => {
     const manual = screen.getByRole("button", {
       name: /^\+ Fly high: Collect science/,
     });
-    expect(within(manual).getByText("Objective")).toBeTruthy();
+    expect(within(manual).getByText("Manual")).toBeTruthy();
     expect(within(manual).getByText("Optional")).toBeTruthy();
-    expect(within(add).queryByText("Objective")).toBeNull();
+    expect(within(add).queryByText("Manual")).toBeNull();
     fireEvent.click(manual);
     await waitFor(() => expect(visibleText()).toContain("Manual step"));
     fireEvent.click(add);

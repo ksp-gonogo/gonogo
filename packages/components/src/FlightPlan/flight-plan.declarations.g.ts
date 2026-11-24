@@ -2,13 +2,17 @@
 export default {
   optionalChannels: [
     "career.mode",
+    "career.status",
+    "commandCentre.roster",
     "dv.stages",
     "dv.summary",
     "editor.craft",
+    "missions.active",
     "mode.state",
     "spaceCenter.scene",
     "spaceCenter.state",
     "trackingStation.bodies",
+    "trackingStation.catalog",
     "vessel.structure",
   ],
   optionalChannelFamilies: [],

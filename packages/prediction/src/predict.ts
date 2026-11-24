@@ -1,4 +1,4 @@
-import { stockAero } from "./aero/stock";
+import { chutesOf, resolveAero } from "./aero/resolve";
 import {
   drawRuns,
   ERROR_SOURCES,
@@ -15,12 +15,14 @@ import { handOver } from "./pilot/handOver";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot, type WaitEndRule } from "./pilot/planPilot";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
+import { settleGaps } from "./settle";
 import { simulate } from "./simulate";
 import type {
   ModelGap,
   Prediction,
   PredictionInput,
   PredictionRun,
+  RunStep,
   StepFeasibility,
 } from "./types";
 
@@ -30,8 +32,10 @@ export const RUNS_PER_BATCH = 8;
 export const BATCHES = 12;
 
 export interface PredictOptions {
-  /** Aero models beyond the stock one, each for the `aerodynamics` id it registers under. */
-  aeroModels?: readonly AeroModel[];
+  /** The aero model for a craft the game flies with a mod's aerodynamics, flown when its id is the craft's `aerodynamics`. Stock flies a `"stock"` craft without it. */
+  aero?: AeroModel;
+  /** What the aero model's registration built for this craft, handed to `aero.configure`. */
+  aeroData?: unknown;
   /**
    * A pilot that flies the steps it covers, from the start of the plan, before
    * core's own pilot flies the rest from the craft in flight. Absent flies the
@@ -65,9 +69,13 @@ const draw = (draws: Readonly<Record<string, number>>, id: string) =>
 
 /** The aero model, the pilot and the draws of a prediction, with the way to fly any one of its runs. */
 function flights(input: PredictionInput, options: PredictOptions) {
-  const models = [stockAero, ...(options.aeroModels ?? [])];
-  const aero =
-    models.find((m) => m.id === input.craft.aerodynamics) ?? stockAero;
+  const aero = resolveAero(input.craft.aerodynamics, options.aero);
+  if (!aero)
+    throw new Error(
+      `no aero model flies a craft the game flies with "${input.craft.aerodynamics}" aerodynamics`,
+    );
+  const { aeroData } = options;
+  const chutes = chutesOf(aero, aeroData);
   const waitKinds = new Set(
     (options.waitEnds ?? []).flatMap((r) => [...r.steps]),
   );
@@ -130,6 +138,8 @@ function flights(input: PredictionInput, options: PredictOptions) {
     if (run === 0)
       return simulate(input, {
         aero,
+        aeroData,
+        chutes,
         pilot,
         pilotSettings,
         link,
@@ -141,6 +151,8 @@ function flights(input: PredictionInput, options: PredictOptions) {
     const draws = drawn[run - 1];
     const flown = await simulate(input, {
       aero,
+      aeroData,
+      chutes,
       pilot,
       pilotSettings,
       link,
@@ -166,7 +178,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
     });
     return { ...flown, run, weight: 1, draws };
   };
-  return { aero, pilot, planned: 1 + drawn.length, fly };
+  return { aero, aeroData, pilot, planned: 1 + drawn.length, fly };
 }
 
 /**
@@ -183,21 +195,25 @@ function flights(input: PredictionInput, options: PredictOptions) {
  * The main run carries full samples and the drawn runs their tracks alone.
  * {@link flyRun} flies any one of them again with its samples.
  *
- * The craft's `aerodynamics` picks the aero model. When no model is
- * registered for it, the stock model flies the runs and the prediction lists
- * the gap `"aerodynamics-differ"`.
+ * The craft's `aerodynamics` picks the aero model: stock for `"stock"`, the
+ * given model when its id matches, and otherwise no model, which throws,
+ * because the stock model must not stand in for another's air.
  */
 export async function predict(
   input: PredictionInput,
   options: PredictOptions = {},
 ): Promise<Prediction | undefined> {
-  const { aero, pilot, planned, fly } = flights(input, options);
+  const { aero, aeroData, pilot, planned, fly } = flights(input, options);
 
   const gaps: ModelGap[] = [];
-  if (aero.id !== input.craft.aerodynamics) gaps.push("aerodynamics-differ");
-  if (input.craft.parts.some((p) => p.liftingSurface?.controlRange))
+  const stock = aero.id === "stock";
+  if (stock && input.craft.parts.some((p) => p.liftingSurface?.controlRange))
     gaps.push("control-surfaces");
-  if (input.craft.parts.some((p) => p.parachute)) gaps.push("parachute-safety");
+  if (
+    input.craft.parts.some((p) => p.parachute) ||
+    (aero.parachutes?.(aeroData).length ?? 0) > 0
+  )
+    gaps.push("parachute-safety");
   if (input.launch.runway) gaps.push("ground-handling");
   if (
     input.craft.parts.some((p) =>
@@ -207,7 +223,7 @@ export async function predict(
     gaps.push("intake-air");
   if (input.plan.steps.some((s) => s.kind === ACTION_GROUP_KIND))
     gaps.push("action-groups");
-  if (input.craft.parts.some((p) => !p.dragCube && !p.liftingSurface))
+  if (stock && input.craft.parts.some((p) => !p.dragCube && !p.liftingSurface))
     gaps.push("parts-without-drag");
 
   const runs: PredictionRun[] = [];
@@ -219,7 +235,11 @@ export async function predict(
     pilot: pilot.id,
     feasibility: feasibilityOf(input, runs),
     gaps,
-    modelGaps: modelGaps(input.models ?? []),
+    modelGaps: [
+      ...modelGaps(input.models ?? []),
+      ...settleGaps(input.craft.parts, input.plan.steps),
+    ],
+    aeroGaps: aero.gaps?.(input.craft.parts, aeroData) ?? [],
   });
 
   /* The answer is the last prediction handed to `onPartial`, the same object. */
@@ -262,7 +282,7 @@ export async function flyRun(
   run: number,
   options: Pick<
     PredictOptions,
-    "aeroModels" | "pilot" | "pilotSettings" | "link" | "batches"
+    "aero" | "aeroData" | "pilot" | "pilotSettings" | "link" | "batches"
   > = {},
 ): Promise<PredictionRun | undefined> {
   const { planned, fly } = flights(input, options);
@@ -286,12 +306,33 @@ function feasibilityOf(
       r.steps.some((s) => s.stepId === step.id && s.covered),
     );
     if (judged.length === 0) continue;
+    const spread = (pick: (s: RunStep) => number | undefined) => {
+      const xs = judged
+        .flatMap((r) =>
+          r.steps
+            .filter((s) => s.stepId === step.id && s.reachedAt !== undefined)
+            .map(pick),
+        )
+        .filter((x): x is number => x !== undefined)
+        .sort((a, b) => a - b);
+      return xs.length > 0
+        ? {
+            median: (xs[(xs.length - 1) >> 1] + xs[xs.length >> 1]) / 2,
+            min: xs[0],
+            max: xs[xs.length - 1],
+          }
+        : undefined;
+    };
+    const dvLeft = spread((s) => s.dvLeft);
+    const dvUsed = spread((s) => s.dvUsed);
     feasibility.push({
       stepId: step.id,
       of: judged.length,
       met: judged.filter((r) =>
         r.steps.some((s) => s.stepId === step.id && s.reachedAt !== undefined),
       ).length,
+      ...(dvLeft ? { dvLeft } : {}),
+      ...(dvUsed ? { dvUsed } : {}),
     });
   }
 

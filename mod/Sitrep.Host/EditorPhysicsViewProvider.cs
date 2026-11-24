@@ -107,6 +107,7 @@ namespace Sitrep.Host
             Engines = Rows(raw, "engines").Select(ReadEngine).ToList(),
             LiftingSurface = Row(raw, "liftingSurface") is { } lift ? ReadLift(lift) : null,
             ReactionWheel = Row(raw, "reactionWheel") is { } wheel ? ReadWheel(wheel) : null,
+            Rcs = Rows(raw, "rcs").Select(ReadRcs).ToList(),
             Parachute = Row(raw, "parachute") is { } chute ? ReadParachute(chute) : null,
             Wheel = Row(raw, "wheel") is { } ground ? ReadGroundWheel(ground) : null,
             Power = Rows(raw, "power").Select(ReadPowerFlow).ToList(),
@@ -173,6 +174,32 @@ namespace Sitrep.Host
             BrakeTorque = SnapshotDict.GetDouble(raw, "brakeTorque"),
             Deployed = SnapshotDict.GetBool(raw, "deployed") ?? true,
         };
+
+        private static EditorRcs ReadRcs(IDictionary<string, object?> raw) => new EditorRcs
+        {
+            ThrusterPower = SnapshotDict.GetDouble(raw, "thrusterPower") ?? 0.0,
+            ThrustPercentage = SnapshotDict.GetDouble(raw, "thrustPercentage") ?? 100.0,
+            FullThrust = SnapshotDict.GetBool(raw, "fullThrust") ?? false,
+            FullThrustMin = SnapshotDict.GetDouble(raw, "fullThrustMin") ?? 0.0,
+            Propellants = Rows(raw, "propellants").Select(r => new EditorPropellant
+            {
+                Name = SnapshotDict.GetString(r, "name") ?? "",
+                Ratio = SnapshotDict.GetDouble(r, "ratio") ?? 0.0,
+            }).ToList(),
+            IspCurve = Rows(raw, "ispCurve").Select(ReadCurveKey).ToList(),
+            ThrusterDirections = Vectors(raw, "thrusterDirections").ToList(),
+        };
+
+        private static IEnumerable<Vec3> Vectors(IDictionary<string, object?> raw, string key)
+        {
+            if (raw.TryGetValue(key, out var value) && value is IEnumerable<object?> list)
+            {
+                foreach (var entry in list)
+                {
+                    yield return SnapshotDict.GetVec3(new Dictionary<string, object?> { ["v"] = entry }, "v") ?? new Vec3();
+                }
+            }
+        }
 
         private static EditorReactionWheel ReadWheel(IDictionary<string, object?> raw) => new EditorReactionWheel
         {
@@ -281,6 +308,7 @@ namespace Sitrep.Host
             ["engines"] = part.Engines.Select(e => (object?)ToWire(e)).ToList(),
             ["liftingSurface"] = part.LiftingSurface != null ? ToWire(part.LiftingSurface) : null,
             ["reactionWheel"] = part.ReactionWheel != null ? ToWire(part.ReactionWheel) : null,
+            ["rcs"] = part.Rcs.Select(r => (object?)ToWire(r)).ToList(),
             ["parachute"] = part.Parachute != null ? ToWire(part.Parachute) : null,
             ["wheel"] = part.Wheel != null ? ToWire(part.Wheel) : null,
             ["power"] = part.Power.Select(p => (object?)ToWire(p)).ToList(),
@@ -371,6 +399,17 @@ namespace Sitrep.Host
             ["centre"] = VesselPartsViewProvider.ToWire(wheel.Centre),
             ["brakeTorque"] = wheel.BrakeTorque,
             ["deployed"] = wheel.Deployed,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorRcs rcs) => new Dictionary<string, object?>
+        {
+            ["thrusterPower"] = rcs.ThrusterPower,
+            ["thrustPercentage"] = rcs.ThrustPercentage,
+            ["fullThrust"] = rcs.FullThrust,
+            ["fullThrustMin"] = rcs.FullThrustMin,
+            ["propellants"] = rcs.Propellants.Select(p => (object?)ToWire(p)).ToList(),
+            ["ispCurve"] = rcs.IspCurve.Select(k => (object?)ToWire(k)).ToList(),
+            ["thrusterDirections"] = rcs.ThrusterDirections.Select(d => (object?)VesselPartsViewProvider.ToWire(d)).ToList(),
         };
 
         private static Dictionary<string, object?> ToWire(EditorReactionWheel wheel) => new Dictionary<string, object?>

@@ -89,4 +89,19 @@ describe("an Action group step", () => {
       ),
     ).toBe(true);
   });
+
+  it("set to fire on what is received, is not reached by its condition holding, only by its group's change being heard", () => {
+    const received = step({
+      group: 2,
+      when: "threshold",
+      reading: "vessel.flight.altitudeAsl",
+      op: ">=",
+      limit: 55_000,
+      vantage: "command",
+    });
+    expect(stepReached(received, live())).toBe(false);
+    expect(
+      stepReached(received, live({ firedAt: new Map([[2, value("s", 90)]]) })),
+    ).toBe(true);
+  });
 });

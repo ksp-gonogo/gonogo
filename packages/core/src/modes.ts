@@ -1,4 +1,9 @@
-import { registerMode, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type ModeDefinition,
+  registerMode,
+  type Seat,
+  stillTrue,
+} from "@ksp-gonogo/sitrep-sdk";
 import { useModeState, useSeat } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useTelemetry } from "./hooks/useTelemetry";
 
@@ -29,20 +34,31 @@ export function useReplayActive(): boolean {
 }
 
 /**
- * Whether planning mode is on at mission control: in the vehicle editor or in
- * flight, once this screen has entered it, with Plan or by its layout. The
- * pilot seat flies the craft as it is and is never given a predicted one, so
- * planning mode is mission control's alone.
+ * Whether a screen at `seat` may use `mode`: every seat may, unless the mode
+ * lists it in `screenEntry.notOnSeats`. A mode with no screen entry is not
+ * restricted by seat.
+ */
+export function modeOnSeat(
+  mode: Pick<ModeDefinition, "screenEntry"> | undefined,
+  seat: Seat,
+): boolean {
+  return !mode?.screenEntry?.notOnSeats?.includes(seat);
+}
+
+/**
+ * Whether planning mode is on: in the vehicle editor or in
+ * flight, once this screen has entered it, with Plan or by its layout, on a
+ * seat the mode is offered on.
  */
 export function usePlanningActive(): boolean {
   const seat = useSeat();
   const scene = useScene();
   const entered = useModeState()?.mode === "planning";
-  if (seat !== "mission-control") return false;
+  if (!modeOnSeat(PLANNING, seat)) return false;
   return (scene === "Editor" || scene === "Flight") && entered;
 }
 
-registerMode({
+const PLANNING: ModeDefinition = {
   id: "planning",
   name: "Planning",
   order: 10,
@@ -55,8 +71,10 @@ registerMode({
     scenes: ["Editor", "Flight"],
     layout: true,
     shortcutKey: "p",
+    notOnSeats: ["pilot"],
   },
-});
+};
+registerMode(PLANNING);
 
 /*
  * The mod says when a replay is on and holds its timeline. What is registered

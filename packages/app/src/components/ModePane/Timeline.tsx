@@ -151,6 +151,8 @@ export function Timeline({
 }
 
 const MARK_GAP_PX = 4;
+/** The most characters a label prints before it is cut short with an ellipsis. */
+const MARK_MAX_CH = 24;
 /** How far an event may fall from a mark of the same name and still be that mark's event, in seconds. */
 const SAME_EVENT_SECONDS = 5;
 /** The height the leaders have between the track and the labels. */
@@ -164,7 +166,8 @@ const THUMB_PX = 16;
  * Track ticks. Each is a short bar across the track that says what happened
  * on hover or focus and moves the Timeline to its moment when pressed. Each
  * is also labelled under the track where its label has room: one that would
- * run into the label before it is left out, and its bar stays.
+ * run into a label already placed is left out, and its bar stays. A mark that
+ * happens once is placed before marks whose name repeats.
  */
 function Events({
   timeline,
@@ -225,6 +228,9 @@ function Events({
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
+    const labelCounts = new Map<string, number>();
+    for (const e of events)
+      labelCounts.set(e.label, (labelCounts.get(e.label) ?? 0) + 1);
     const measure = () => {
       const total = el.clientWidth;
       const widths = Array.from(
@@ -243,7 +249,18 @@ function Events({
             left,
             shown: true,
           }))
-        : fittingMarks(moments, widths, total, MARK_GAP_PX);
+        : fittingMarks(
+            moments,
+            widths,
+            total,
+            MARK_GAP_PX,
+            events.map(
+              (e) =>
+                ("priority" in e && typeof e.priority === "number"
+                  ? e.priority
+                  : 0) + (labelCounts.get(e.label) === 1 ? 1 : 0),
+            ),
+          );
       const labels = spots.map(({ left, shown }, i) => ({
         left,
         centre: left + (widths[i] ?? 0) / 2,
@@ -280,16 +297,21 @@ function Events({
           const to = Math.min(band.endUt, end);
           if (to <= from) return null;
           return (
-            <Timeline__Band
+            <Tooltip
               key={`${band.startUt}:${band.endUt}:${band.label}`}
-              role="img"
-              aria-label={band.label}
-              data-tone={band.tone}
-              style={{
-                left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(from - start) / span})`,
-                width: `calc((100% - ${THUMB_PX}px) * ${(to - from) / span})`,
-              }}
-            />
+              text={band.label}
+              announce={false}
+            >
+              <Timeline__Band
+                role="img"
+                aria-label={band.label}
+                data-tone={band.tone}
+                style={{
+                  left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(from - start) / span})`,
+                  width: `calc((100% - ${THUMB_PX}px) * ${(to - from) / span})`,
+                }}
+              />
+            </Tooltip>
           );
         })}
         <Slider
@@ -348,6 +370,7 @@ function Events({
                 <Timeline__Mark
                   key={`${event.label}-${event.ut}`}
                   data-mark
+                  title={event.label}
                   data-left-out={
                     placed?.labels[i]?.shown === false || undefined
                   }
@@ -433,13 +456,17 @@ const Timeline__Slider = styled.div`
   display: flex;
 `;
 
-/* A stretch of the track the mode shades, drawn along the foot of the slider and never pressed. */
+/* A stretch of the track the mode shades, drawn along the foot of the slider. Never pressed, it says what it is on hover through a taller hit area than its own thin bar. */
 const Timeline__Band = styled.span`
   position: absolute;
   bottom: 0;
   height: 4px;
   border-radius: var(--radius-regular);
-  pointer-events: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0 -4px;
+  }
   &[data-tone="no-go"] {
     background: var(--color-nogo-mark);
   }
@@ -510,6 +537,10 @@ const Timeline__Mark = styled.label`
   position: absolute;
   top: ${LEADER_PX}px;
   white-space: nowrap;
+  /* A long label, such as a step's failure reason, is cut short so it does not push every other label out of the row; its bar and the label's title carry the whole text. */
+  max-width: ${MARK_MAX_CH}ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-regular);
   background: var(--color-surface-raised);

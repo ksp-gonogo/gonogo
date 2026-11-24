@@ -53,6 +53,9 @@ export const GENERATED_TYPE_FRAMES = {
     centreOfMassOffset: { frame: "part-local" },
     centreOfPressureOffset: { frame: "part-local" },
   },
+  "EditorRcs": {
+    thrusterDirections: { frame: "part-local" },
+  },
   "EditorSolarPanel": {
     normal: { frame: "part-local" },
   },

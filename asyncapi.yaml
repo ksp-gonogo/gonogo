@@ -18365,12 +18365,12 @@ components:
             Every custom action group the craft's action-groups backend lists in the
             editor, each with its 1-based index and name, in the shape of
             `vessel.control.actionGroups` and with `ActionGroupState.state` always
-            `null` (nothing is engaged in a hangar). Stock lists none here and an Action
-            Groups Extended install lists the groups it has assigned, up to 250, so a
-            group above 10 appears here and nowhere in `EditorCraft.actionGroups`, whose
-            groups come from the stock bitmask. `null` when no backend could be read,
-            which does not mean the craft has no groups. Useful for offering the
-            operator every group a plan can fire.
+            `null` (nothing is engaged in a hangar). Stock lists none here and a backend
+            with more groups lists the ones it has assigned, up to 250, so a group above
+            10 appears here and nowhere in `EditorCraft.actionGroups`, whose groups come
+            from the stock bitmask. `null` when no backend could be read, which does not
+            mean the craft has no groups. Useful for offering the operator every group a
+            plan can fire.
     EditorCurveKey:
       type: object
       description: |-
@@ -18707,6 +18707,7 @@ components:
         - resources
         - stackAttachments
         - engines
+        - rcs
         - power
         - decoupler
         - launchClamp
@@ -18837,6 +18838,13 @@ components:
           anyOf:
             - $ref: "#/components/schemas/EditorReactionWheel"
             - type: "null"
+        rcs:
+          type: array
+          items:
+            $ref: "#/components/schemas/IEditorRcs"
+          description: |-
+            The part's reaction-control thrusters, one per RCS module. Empty for a part
+            with none.
         parachute:
           description: The part's parachute, or `null` when it has none.
           anyOf:
@@ -18967,17 +18975,19 @@ components:
           description: |-
             What the module is. `"solarPanel"`, `"alternator"`, `"generator"` and
             `"converter"` make charge (a converter or generator that also takes charge
-            in carries the net); `"command"`, `"reactionWheel"`, `"light"` and
-            `"transmitter"` draw it. A converter's inputs other than charge are not
-            carried.
+            in carries the net); `"command"`, `"reactionWheel"`, `"light"`, `"servo"` (a
+            robotic motor) and `"transmitter"` draw it. A converter's inputs other than
+            charge are not carried.
         rate:
           type: number
           x-sitrep-unit: units/s
           description: |-
             Charge per second at the module's rating: positive makes it, negative draws
-            it. A solar panel's is its output facing the star head on at the distance
-            where the sun curve reads 1; a reaction wheel's is its draw under full
-            steering demand; a transmitter's is its draw while sending.
+            it. A servo's is its draw at full motor output, as the game figures it from
+            the servo's base rate, motor output, speed and efficiency. A solar panel's
+            is its output facing the star head on at the distance where the sun curve
+            reads 1; a reaction wheel's is its draw under full steering demand; a
+            transmitter's is its draw while sending.
         onByDefault:
           type: boolean
           x-sitrep-unit: flag
@@ -18991,6 +19001,10 @@ components:
             What the module's rate depends on. `"constant"`: the rate while it is on.
             `"steering"`: the share of full steering demand. `"transmission"`: only
             while data is sent. `"engine"`: while an engine on the craft is burning.
+            `"rotor"`: while the robotic rotor on the part turns, read at its rpm limit;
+            an alternator's output falls in proportion to the rotor's rpm below it.
+            `"servoMotion"`: only while a hinge, piston or rotation servo moves, at the
+            draw for its traverse velocity, the fastest it moves.
         panel:
           description: |-
             The panel's own figures. `null` unless `EditorPowerFlow.kind` is
@@ -21035,6 +21049,53 @@ components:
           type: string
           x-sitrep-unit: id
           description: The token the screen keeps for itself.
+    IEditorRcs:
+      type: object
+      description: "One RCS module of a part: the thrusters it fires and what they burn."
+      required:
+        - thrusterPower
+        - thrustPercentage
+        - fullThrust
+        - fullThrustMin
+        - propellants
+        - ispCurve
+        - thrusterDirections
+      properties:
+        thrusterPower:
+          type: number
+          description: The thrust of one thruster at full power, the game's `thrusterPower` (kN).
+        thrustPercentage:
+          type: number
+          description: The thrust limiter, 0 to 100.
+        fullThrust:
+          type: boolean
+          description: |-
+            Whether a thruster that is asked for any share of its power above
+            `IEditorRcs.fullThrustMin` fires at full power.
+        fullThrustMin:
+          type: number
+          description: |-
+            The share of its power a thruster is asked for, from 0 to 1, from which it
+            fires at full power when `IEditorRcs.fullThrust` is set.
+        propellants:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorPropellant"
+          description: The propellants the thrusters burn and their ratios.
+        ispCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorCurveKey"
+          description: |-
+            Specific impulse against air pressure: the keys of the game's curve, with
+            the tangents it interpolates by.
+        thrusterDirections:
+          type: array
+          items:
+            $ref: "#/components/schemas/Vec3"
+          description: |-
+            The way each thruster pushes the craft, as unit vectors in the part's frame,
+            one per thruster.
     InboundFrame:
       description: |-
         Every frame the mod sends, told apart by `type`.
@@ -22743,6 +22804,13 @@ components:
             - $ref: "#/components/schemas/MissionObjectiveState"
               x-sitrep-unit: enum
             - type: "null"
+        test:
+          description: |-
+            What the objective tests for. `null` when its node carries no single test
+            the game could read.
+          anyOf:
+            - $ref: "#/components/schemas/MissionObjectiveTest"
+            - type: "null"
     MissionObjectiveState:
       type: integer
       description: |-
@@ -22758,9 +22826,9 @@ components:
         - const: 1
           title: Active
           description: |-
-            The mission is on this objective now and is still running. Once the mission
-            ends, the objective it ended on is `MissionObjectiveState.Reached` or
-            `MissionObjectiveState.Failed` instead.
+            The objective's test has been met and the mission is waiting at it, still
+            running. Once the mission ends, the objective it ended on is
+            `MissionObjectiveState.Reached` or `MissionObjectiveState.Failed` instead.
         - const: 2
           title: Reached
           description: |-
@@ -22769,6 +22837,31 @@ components:
         - const: 3
           title: Failed
           description: The mission ended without success before this objective was met.
+    MissionObjectiveTest:
+      type: object
+      description: |-
+        What one Making History objective tests for: the kind of test the mission
+        author set on the objective's node and the numbers that test carries. Useful
+        for a client that can say when a flight meets the objective, such as the
+        Flight Plan, which predicts an altitude, a landing or an orbit and falls
+        back to a step the operator marks done for any other kind.
+      required:
+        - fields
+      properties:
+        kind:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The game's class name of the test, without its namespace, for example
+            `TestVesselAltitude`. A kind a client does not know is still named here.
+        fields:
+          description: |-
+            The numbers and names the test carries. A member the kind does not carry is
+            `null`, never 0.
+          allOf:
+            - $ref: "#/components/schemas/MissionTestFields"
     MissionStatus:
       type: object
       description: |-
@@ -22851,6 +22944,65 @@ components:
             The mission's objectives in the order its flow chart leads through them. A
             node that nothing in the flow chart leads to is left out. Empty when it has
             none.
+    MissionTestFields:
+      type: object
+      description: |-
+        The values the test of a mission objective carries. Each is set only for the
+        kinds that have it and `null` otherwise, which is never the same as 0.
+      properties:
+        altitude:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The altitude a vessel altitude test compares against, above sea level, or
+            above the ground when `MissionTestFields.radar` is true.
+        operator:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: enum
+          description: |-
+            Whether a vessel altitude test needs the altitude to be above (`greater`) or
+            below (`less`) `MissionTestFields.altitude`.
+        radar:
+          type:
+            - boolean
+            - "null"
+          x-sitrep-unit: flag
+          description: |-
+            Whether a vessel altitude test reads the radar altitude, the height above
+            the ground, rather than the altitude above sea level.
+        situation:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: enum
+          description: |-
+            The situation a landed or splashed test needs the vessel in, as the game
+            names it, for example `LANDED`.
+        body:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The celestial body a landed, splashed or orbit test is about, by its name.
+            `null` when the test accepts any body or its place is an area or a launch
+            site.
+        ignoreSurfaceVelocity:
+          type:
+            - boolean
+            - "null"
+          x-sitrep-unit: flag
+          description: Whether a landed or splashed test accepts any surface speed.
+        surfaceVelocity:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: The fastest surface speed a landed or splashed test accepts.
     ModeDeclaration:
       type: object
       description: |-
@@ -28956,6 +29108,30 @@ components:
           description: |-
             Its place on its lane, the ordered run of delayed commands one command
             centre sends to one craft, as `PendingUplink.laneSeq`.
+    Vec3:
+      type: object
+      description: |-
+        The one 3-vector shape on the wire: an `{x, y, z}` object. Every
+        vector-valued field in the contract uses this type. The unit and the
+        reference frame are documented on the field that holds a `Vec3`, never
+        implied by the shape itself.
+      required:
+        - x
+        - y
+        - z
+      properties:
+        x:
+          type: number
+          x-sitrep-unit: n/a
+          description: The x component, in the unit and frame of the field holding this vector.
+        y:
+          type: number
+          x-sitrep-unit: n/a
+          description: The y component, in the unit and frame of the field holding this vector.
+        z:
+          type: number
+          x-sitrep-unit: n/a
+          description: The z component, in the unit and frame of the field holding this vector.
     VesselAttitude:
       type: object
       description: |-
@@ -29010,6 +29186,17 @@ components:
           type: number
           x-sitrep-unit: °
           description: As `VesselAttitude.roll`, measured at the root part. Degrees, -180 to 180.
+        angleOfAttack:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: °
+          description: |-
+            The angle between where the vessel's nose points and the way it moves
+            through the air, in the plane of its nose and its up, in degrees, -180 to
+            180: positive when the nose is above the airflow, negative below it, 0
+            flying nose-first along it. Absent while the vessel is not moving through
+            the air, and absence is not zero.
         meta:
           description: The payload's provenance (`"vessel:<guid>"`).
           allOf:

@@ -41,6 +41,10 @@ export const CORE_STEPS = {
   },
   target: { id: "target", inputs: { target: "Mun" } },
   land: { id: "land", inputs: { on: "Mun" } },
+  settle: {
+    id: "settle-propellant",
+    inputs: { source: "RCS", duration: value("s", 5), count: 1 },
+  },
   manual: {
     id: "manual",
     inputs: {

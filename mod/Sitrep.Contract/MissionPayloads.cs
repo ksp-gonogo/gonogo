@@ -30,7 +30,12 @@ public enum MissionObjectiveState
     /// <summary>The mission has not reached this objective yet.</summary>
     Pending,
 
-    /// <summary>The mission is on this objective now and is still running. Once the mission ends, the objective it ended on is <see cref="Reached"/> or <see cref="Failed"/> instead.</summary>
+    /// <summary>
+    /// The objective's test has been met and the mission is waiting at it, still running. Once the mission ends, the objective it ended on is <see cref="Reached"/> or <see cref="Failed"/> instead.
+    /// <internal>
+    /// The game makes an objective node the mission's active node when its own test passes, so a node that is active has been met rather than attempted. On a recorded mission the first objective read Active from the moment its altitude test passed until the mission ended.
+    /// </internal>
+    /// </summary>
     Active,
 
     /// <summary>The mission reached this objective and has moved past it, or ended successfully on it.</summary>
@@ -38,6 +43,73 @@ public enum MissionObjectiveState
 
     /// <summary>The mission ended without success before this objective was met.</summary>
     Failed,
+}
+
+/// <summary>
+/// What one Making History objective tests for: the kind of test the mission
+/// author set on the objective's node and the numbers that test carries.
+/// Useful for a client that can say when a flight meets the objective, such as
+/// the Flight Plan, which predicts an altitude, a landing or an orbit and
+/// falls back to a step the operator marks done for any other kind.
+/// <internal>
+/// Read by Gonogo.KSP.MissionCapture from the first test module of the node's
+/// first test group. A node with more than one module sends none, so a client
+/// does not predict half of an all-of or any-of test.
+/// </internal>
+/// </summary>
+/// <category>Missions</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class MissionObjectiveTest
+{
+    /// <summary>The game's class name of the test, without its namespace, for example <c>TestVesselAltitude</c>. A kind a client does not know is still named here.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Kind { get; set; }
+
+    /// <summary>The numbers and names the test carries. A member the kind does not carry is <c>null</c>, never 0.</summary>
+    public MissionTestFields Fields { get; set; } = new();
+}
+
+/// <summary>
+/// The values the test of a mission objective carries. Each is set only for the
+/// kinds that have it and <c>null</c> otherwise, which is never the same as 0.
+/// </summary>
+/// <category>Missions</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class MissionTestFields
+{
+    /// <summary>The altitude a vessel altitude test compares against, above sea level, or above the ground when <see cref="Radar"/> is true.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? Altitude { get; set; }
+
+    /// <summary>Whether a vessel altitude test needs the altitude to be above (<c>greater</c>) or below (<c>less</c>) <see cref="Altitude"/>.</summary>
+    [SitrepUnit(Units.Enumeration)]
+    public string? Operator { get; set; }
+
+    /// <summary>Whether a vessel altitude test reads the radar altitude, the height above the ground, rather than the altitude above sea level.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Radar { get; set; }
+
+    /// <summary>The situation a landed or splashed test needs the vessel in, as the game names it, for example <c>LANDED</c>.</summary>
+    [SitrepUnit(Units.Enumeration)]
+    public string? Situation { get; set; }
+
+    /// <summary>The celestial body a landed, splashed or orbit test is about, by its name. <c>null</c> when the test accepts any body or its place is an area or a launch site.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Body { get; set; }
+
+    /// <summary>Whether a landed or splashed test accepts any surface speed.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? IgnoreSurfaceVelocity { get; set; }
+
+    /// <summary>The fastest surface speed a landed or splashed test accepts.</summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? SurfaceVelocity { get; set; }
 }
 
 /// <summary>
@@ -67,6 +139,9 @@ public class MissionObjectiveEntry
     /// <summary>Where the objective stands. <c>null</c> when the mission's state could not be read.</summary>
     [SitrepUnit(Units.Enumeration)]
     public MissionObjectiveState? State { get; set; }
+
+    /// <summary>What the objective tests for. <c>null</c> when its node carries no single test the game could read.</summary>
+    public MissionObjectiveTest? Test { get; set; }
 }
 
 /// <summary>

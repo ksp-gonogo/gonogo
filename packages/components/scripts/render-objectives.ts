@@ -63,7 +63,7 @@ async function main(theme: string): Promise<void> {
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
-    page.on("pageerror", (err) => console.error("  [page error]", err.message));
+    page.on("pageerror", (err) => console.error("  [page error]", err.stack));
     await page.goto(pathToFileURL(file).toString(), {
       waitUntil: "domcontentloaded",
     });
@@ -83,12 +83,18 @@ async function main(theme: string): Promise<void> {
     );
     await page.waitForTimeout(500);
     for (const slug of [
-      "add-step",
+      "add-step-capped",
+      "compare-widget",
+      "obj-step-pending",
+      "obj-step-reached-by-game",
+      "obj-step-failed-by-game",
+      "obj-step-mission-ended",
+      "plain-manual-before",
+      "plain-manual-after",
       "row-met",
-      "row-orbit-met",
       "row-misses",
-      "row-game-failed",
-      "row-game-met",
+      "value-altitude-miss",
+      "value-speed-miss",
     ]) {
       for (const side of ["before", "after"]) {
         const el = page.locator(
@@ -100,6 +106,23 @@ async function main(theme: string): Promise<void> {
           for (const other of node.querySelectorAll<HTMLElement>("[data-side]"))
             other.style.display = other.dataset.side === s ? "" : "none";
         }, side);
+        if (slug === "add-step-expanded") {
+          const more = frame.getByRole("button", { name: /^Show \d+ more$/ });
+          while ((await more.count()) > 0) await more.first().click();
+        }
+        /* A list scrolls inside its card; the render shows every row, except the one that shows the scrolled list. */
+        await frame.evaluate((node, scrolled) => {
+          for (const el of node.querySelectorAll<HTMLElement>("*")) {
+            if (getComputedStyle(el).overflowY === "visible") continue;
+            if (scrolled) {
+              el.scrollTop = el.scrollHeight;
+            } else {
+              el.style.maxHeight = "none";
+              el.style.overflowY = "visible";
+              el.style.height = "auto";
+            }
+          }
+        }, slug === "add-step-scrolled");
         await frame.screenshot({ path: join(OUT_DIR, `${slug}-${side}.png`) });
         console.log(`  ${slug}-${side}.png`);
         void el;

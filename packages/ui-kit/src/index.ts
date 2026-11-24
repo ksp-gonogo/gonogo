@@ -568,6 +568,8 @@ export {
 } from "./magnitude";
 export { Notice, type NoticeProps } from "./Notice";
 export { NULL_DISPLAY, NullValue } from "./NullValue";
+export { ObjectiveGlyph, type ObjectiveGlyphState } from "./ObjectiveGlyph";
+export { ObjectiveRow, type ObjectiveRowProps } from "./ObjectiveRow";
 /*
  * `Panel` is the only door to its parts (`Panel.Context`, `.Delay`,
  * `.Container`, `.Header`, `.Toolbar`, `.Footer`, `.Title`, `.Glow`, `.Body`,

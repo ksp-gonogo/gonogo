@@ -41,6 +41,7 @@ interface Frame {
       resources?: Record<string, { amount: number }>;
     }>;
     currentStage?: number;
+    angleOfAttack?: number;
     resources?: Record<string, { current: number }>;
   };
   meta: { validAt: number };
@@ -86,6 +87,16 @@ describe("a predicted flight as Topic frames", () => {
       );
     expect(fuel(before[before.length - 1])).toBeLessThan(fuel(before[0]) / 2);
     expect(fuel(after[after.length - 1])).toBeCloseTo(0, 3);
+
+    /* The simulation's own angle of attack rides on vessel.attitude, sample for sample. */
+    const attitude = frames.filter((f) => f.topic === "vessel.attitude");
+    expect(attitude.length).toBeGreaterThan(0);
+    for (const f of attitude) {
+      const sample = run.samples.find(
+        (s) => Math.abs(1_000 + s.t - f.meta.validAt) < 1e-6,
+      );
+      expect(f.payload.angleOfAttack).toBe(sample?.attitude.angleOfAttack);
+    }
   });
 
   it("leaves the reference body out of vessel.orbit while it is not known, as the contract has no null for it", async () => {

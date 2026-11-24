@@ -25,7 +25,14 @@
       "settings": []
     }
   ],
-  "contributions": [],
+  "contributions": [
+    {
+      "id": "makingHistory:flight-plan-mission-objectives",
+      "contributes": "flight-plan.objectives",
+      "deps": [],
+      "settings": []
+    }
+  ],
   "models": {
     "processors": [],
     "forwardModels": [],

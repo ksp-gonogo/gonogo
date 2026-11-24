@@ -13,6 +13,9 @@ export const STOCK_ELECTRIC = "stock.electric";
 
 const ELECTRIC_CHARGE = "ElectricCharge";
 
+/* The share of what it asks for below which a servo's motor cannot run and the servo locks (BaseServo). */
+const SERVO_SHARE = 0.999;
+
 /* The share of what it asks for below which a command module gives no control (ModuleCommand). */
 const COMMAND_SHARE = 0.9;
 
@@ -25,19 +28,27 @@ const COMMAND_SHARE = 0.9;
  * - A solar panel makes its rating in sunlight, by how its face meets the star
  *   in the craft's attitude and its output curve at the star's distance
  * - A reaction wheel draws its rating times how hard the craft is steered
- * - An alternator makes its rating while its engine burns
+ * - An alternator makes its rating while its engine burns, or, on a robotic
+ *   rotor, while the rotor turns, which it does from the start when its motor
+ *   is on and engaged
+ * - A robotic rotor draws charge at its rpm limit while it turns. A hinge,
+ *   piston or rotation servo draws only while it moves, and no movement is
+ *   planned, so it draws nothing and the model says so
  * - Command modules, lights and generators run at their rating while the
  *   editor has them on
  * - Transmitters draw nothing, as the flight sends no data
  *
  * With the charge gone and less made than drawn, the craft is out of power:
- * its reaction wheels and SAS stop and its antennas send nothing. A command
+ * its reaction wheels and SAS stop, its antennas send nothing and a servo
+ * that draws charge loses its motor. A command
  * module that gets under 90 % of what it asks for gives no control, so the
  * craft takes no command unless a command part that needs no charge, such as
  * a crewed pod without a charge draw, is on it. A panel's temperature and
  * age efficiency are taken as 1.
  *
- * `undefined` when no part of the craft draws or makes charge. `starKnown`
+ * The thrust a rotor's blades make from the air is not modelled, and the model
+ * lists the gap for every craft with a rotor. `undefined` when no part of the
+ * craft draws or makes charge and no part is a rotor. `starKnown`
  * false lists the gap that panels are taken to face the light.
  */
 export function stockPowerModel(
@@ -59,7 +70,18 @@ export function stockPowerModel(
   let switchedOff = false;
   let transmitting = false;
   let burningAlternator = false;
+  let servoUnplanned = false;
+  let servoDraw = false;
   let any = false;
+  const rotors = parts.parts.some((p) =>
+    p.modules.includes("ModuleRoboticServoRotor"),
+  );
+  const rotorEngine = parts.parts.some(
+    (p) =>
+      p.modules.includes("ModuleRoboticServoRotor") &&
+      p.modules.includes("ModuleResourceIntake"),
+  );
+  let rotorAtLimit = false;
   const add = (
     partId: string,
     perSecond: number,
@@ -80,10 +102,16 @@ export function stockPowerModel(
         transmitting = true;
         continue;
       }
+      if (flow.kind === "servo" && flow.demand === "servoMotion") {
+        servoUnplanned = true;
+        continue;
+      }
       if (!flow.onByDefault) {
         switchedOff = true;
         continue;
       }
+      if (flow.demand === "rotor") rotorAtLimit = true;
+      if (flow.kind === "servo") servoDraw = true;
       if (flow.kind === "command" && rate < 0) drawsForCommand.add(part.id);
       if (flow.kind === "solarPanel" && flow.panel) {
         panels = true;
@@ -125,7 +153,26 @@ export function stockPowerModel(
       add(part.id, rate, { when: { kind: "engine-lit", partId: part.id } });
     }
   }
-  if (!any) return undefined;
+  const fuelGap: PredictionGap = {
+    id: "rotor-engine-fuel",
+    label:
+      "A rotor engine burns fuel while its rotor turns, which is not modelled",
+  };
+  const rotorGap: PredictionGap = {
+    id: "rotor-lift",
+    label:
+      "The thrust a rotor's blades make from the air is not modelled, so a rotor adds none",
+  };
+  if (!any) {
+    return rotors
+      ? {
+          id: STOCK_ELECTRIC,
+          resources: [],
+          conditions: [],
+          gaps: [rotorGap, ...(rotorEngine ? [fuelGap] : [])],
+        }
+      : undefined;
+  }
 
   /* A command part on the craft that asks no charge keeps control however short the craft runs. */
   const keptBy = parts.parts
@@ -154,7 +201,39 @@ export function stockPowerModel(
       ...(keptBy.length > 0 ? { controlKeptBy: keptBy } : {}),
     });
 
+  /*
+   * The mark is where the servo's motor loses its supply. A hinge, piston or
+   * rotation servo stops and locks there. A rotor locks only once it has
+   * slowed to 0.5 rpm or less, braked at its brake torque, and only if the
+   * charge running out is what emptied it, so its lock follows the mark by
+   * its spin-down time.
+   */
+  if (servoDraw)
+    conditions.push({
+      id: "servos-unpowered",
+      resource: ELECTRIC_CHARGE,
+      atOrBelow: 0,
+      supplyBelow: SERVO_SHARE,
+      effects: [],
+      mark: "Servos unpowered",
+      restoredMark: "Servos powered",
+    });
+
   const gaps: PredictionGap[] = [];
+  if (rotors) gaps.push(rotorGap);
+  if (rotorEngine) gaps.push(fuelGap);
+  if (rotorAtLimit)
+    gaps.push({
+      id: "rotor-at-limit",
+      label:
+        "A turning rotor is taken to run at its rpm limit, so its draw and alternator output are at their most",
+    });
+  if (servoUnplanned)
+    gaps.push({
+      id: "servo-motion-unplanned",
+      label:
+        "Hinges, pistons and rotation servos draw charge only while they move, and no movement is planned",
+    });
   if (panels && !starKnown)
     gaps.push({
       id: "star-unknown",

@@ -879,6 +879,13 @@
       "name": "text",
       "ratio": "ratio"
     },
+    "EditorRcs": {
+      "fullThrust": "flag",
+      "fullThrustMin": "1",
+      "thrustPercentage": "%",
+      "thrusterDirections": "1",
+      "thrusterPower": "kN"
+    },
     "EditorReactionWheel": {
       "pitchTorque": "kN",
       "rollTorque": "kN",
@@ -1310,6 +1317,9 @@
       "state": "enum",
       "title": "text"
     },
+    "MissionObjectiveTest": {
+      "kind": "text"
+    },
     "MissionStatus": {
       "finished": "flag",
       "maxScore": "count",
@@ -1319,6 +1329,15 @@
       "scoreEnabled": "flag",
       "started": "flag",
       "succeeded": "flag"
+    },
+    "MissionTestFields": {
+      "altitude": "m",
+      "body": "text",
+      "ignoreSurfaceVelocity": "flag",
+      "operator": "enum",
+      "radar": "flag",
+      "situation": "enum",
+      "surfaceVelocity": "m/s"
     },
     "ModSettingRow": {
       "description": "text",
@@ -2194,6 +2213,7 @@
       "z": "n/a"
     },
     "VesselAttitude": {
+      "angleOfAttack": "°",
       "heading": "°",
       "headingRootFrame": "°",
       "pitch": "°",
@@ -2956,6 +2976,7 @@
       "warpRates": "1"
     },
     "vessel.attitude": {
+      "angleOfAttack": "°",
       "heading": "°",
       "headingRootFrame": "°",
       "pitch": "°",
@@ -3400,6 +3421,7 @@
       "liftingSurface": "EditorLiftingSurface",
       "parachute": "EditorParachute",
       "power": "EditorPowerFlow[]",
+      "rcs": "EditorRcs[]",
       "reactionWheel": "EditorReactionWheel",
       "resources": "EditorResourceDensity[]",
       "stackAttachments": "EditorStackAttachment[]",
@@ -3413,6 +3435,10 @@
     },
     "EditorPowerFlow": {
       "panel": "EditorSolarPanel"
+    },
+    "EditorRcs": {
+      "ispCurve": "EditorCurveKey[]",
+      "propellants": "EditorPropellant[]"
     },
     "EditorSolarPanel": {
       "sunCurve": "EditorCurveKey[]"
@@ -3483,6 +3509,12 @@
     },
     "ManeuverNode": {
       "patches": "OrbitPatch[]"
+    },
+    "MissionObjectiveEntry": {
+      "test": "MissionObjectiveTest"
+    },
+    "MissionObjectiveTest": {
+      "fields": "MissionTestFields"
     },
     "MissionStatus": {
       "objectives": "MissionObjectiveEntry[]"
@@ -4088,6 +4120,10 @@
     },
     "MissionObjectiveEntry": {
       "state": "MissionObjectiveState"
+    },
+    "MissionTestFields": {
+      "operator": null,
+      "situation": null
     },
     "ModSettingRow": {
       "kind": "SettingKind"

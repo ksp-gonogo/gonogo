@@ -113,7 +113,17 @@
             "offered": [],
             "completedRecent": [],
             "failedRecent": []
-          }
+          },
+          "objectivesSettled": [
+            {
+              "key": "contract-7-earlier",
+              "outcome": "Applied",
+              "ut": {
+                "magnitude": 1000,
+                "unit": "ut"
+              }
+            }
+          ]
         }
       }
     ],

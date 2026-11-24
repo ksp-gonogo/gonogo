@@ -95,6 +95,17 @@ describe("ModePane", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("gives a section that reports a verdict its second heading row even when it reports no detail", () => {
+    mockWidth(false);
+    renderPane(DESIGN);
+    const heading = screen.getByRole("heading", { name: /Test Plan/ });
+    // The title, the verdict and the detail row, which is there empty so the heading's height does not depend on the plan.
+    expect(heading.children).toHaveLength(3);
+    expect(heading.lastElementChild).toBeEmptyDOMElement();
+    const bare = screen.getByRole("heading", { name: /Test Boot/ });
+    expect(bare.children).toHaveLength(1);
+  });
+
   it("keeps the Timeline on screen in planning mode, saying so while there is no run", () => {
     mockWidth(false);
     renderPane(DESIGN);

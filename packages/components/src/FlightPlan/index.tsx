@@ -3,6 +3,8 @@ import {
   ACTION_GROUP_KIND,
   registerComponent,
   usePlanningControlLoss,
+  usePlanningModelGaps,
+  usePlanningNeverEnds,
 } from "@ksp-gonogo/core";
 import type { Value } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -32,7 +34,12 @@ import { useFlightPlan } from "./planStore";
 import type { ScoredPlan } from "./scoring";
 import { useCraftPlanId } from "./section";
 import { StepCard } from "./steps";
-import { UnsupportedRun, useNoPredictionReason } from "./unsupported";
+import {
+  isAeroReason,
+  predictionLabel,
+  UnsupportedRun,
+  useNoPredictionReason,
+} from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
 
 interface FlightPlanConfig {
@@ -57,6 +64,7 @@ function FlightPlanComponent({
     plan?.id === applied,
   );
   const predicted = usePlanningControlLoss();
+  const neverEnds = usePlanningNeverEnds();
   /* The prediction is of the plan applied to the craft, so a tile following another plan says nothing of it. */
   const loss = plan?.id === applied ? predicted : undefined;
   const reason = useNoPredictionReason();
@@ -73,7 +81,12 @@ function FlightPlanComponent({
       />
     );
   }
-  const badge = planVerdict(scored.state, loss, noPrediction);
+  const badge = planVerdict(
+    scored.state,
+    loss,
+    noPrediction && predictionLabel(reason),
+    plan.id === applied && neverEnds,
+  );
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
   return (
     <Panel
@@ -85,7 +98,7 @@ function FlightPlanComponent({
             <Section fill>
               <SmallPlan plan={plan} scored={scored} />
             </Section>
-            {noPrediction ? (
+            {noPrediction && !isAeroReason(reason) ? (
               <Section>
                 <UnsupportedRun />
               </Section>
@@ -113,7 +126,7 @@ function FlightPlanComponent({
                 <DvFigures scored={scored} time={live.missionTime} />
               </Section>
             ) : null}
-            {noPrediction ? (
+            {noPrediction && !isAeroReason(reason) ? (
               <Section>
                 <UnsupportedRun />
               </Section>
@@ -171,18 +184,20 @@ function SmallPlan({ plan, scored }: { plan: FlightPlan; scored: ScoredPlan }) {
   const short = scored.margin?.isNegative() === true;
   return (
     <DataLineGroup>
-      <DataLine label={cur ? stepName(cur.step) : "Done"}>
+      <DataLine aligned label={cur ? stepName(cur.step) : "Done"}>
         {scored.current === undefined
           ? ""
           : `${scored.current + 1} of ${plan.steps.length}`}
       </DataLine>
-      <DataLine label="Δv margin" tone={short ? "nogo" : undefined}>
+      <DataLine aligned label="Δv margin" tone={short ? "nogo" : undefined}>
         {signed(scored.margin)}
       </DataLine>
       {failing !== undefined ? (
-        <DataLine label="Short from">{`step ${failing}`}</DataLine>
+        <DataLine aligned label="Short from">{`step ${failing}`}</DataLine>
       ) : next ? (
-        <DataLine label="Next">{stepTarget(next) ?? ""}</DataLine>
+        <DataLine aligned label="Next">
+          {stepTarget(next) ?? ""}
+        </DataLine>
       ) : null}
     </DataLineGroup>
   );

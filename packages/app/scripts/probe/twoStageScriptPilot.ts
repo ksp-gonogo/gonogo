@@ -4,6 +4,7 @@ import type {
   PilotEvent,
   PilotRun,
   PilotState,
+  PlanStep,
 } from "@ksp-gonogo/prediction";
 
 /*
@@ -77,4 +78,51 @@ class TwoStageRun implements PilotRun {
 export const twoStagePilot: Pilot = {
   id: "test:two-stage",
   begin: () => new TwoStageRun(),
+};
+
+/** The step kind of a script the plan starts. */
+export const SCRIPT_KIND = "mock.script";
+
+/*
+ * A script the plan starts, from its own step. It needs a target: with none
+ * picked by a step before it, it waits for one from the moment it starts, and
+ * the plan flies on while it does.
+ */
+class WaitingRun implements PilotRun {
+  readonly reached = new Map<string, number>();
+  readonly covers: Set<string>;
+  readonly events: PilotEvent[] = [];
+  readonly error = undefined;
+  readonly finished = false;
+  private started = false;
+  private readonly targeted: boolean;
+
+  constructor(plan: readonly PlanStep[]) {
+    this.covers = new Set(
+      plan.filter((x) => x.kind === SCRIPT_KIND).map((x) => x.id),
+    );
+    const first = plan.findIndex((x) => x.kind === SCRIPT_KIND);
+    this.targeted = plan.slice(0, first).some((x) => x.kind === "target");
+  }
+
+  step(s: PilotState): PilotCommand {
+    if (!this.started) {
+      this.started = true;
+      for (const id of this.covers) this.reached.set(id, s.t);
+      if (!this.targeted)
+        this.events.push({
+          t: s.t,
+          kind: "action",
+          text: "",
+          source: "rendezvous.ks",
+          waits: "a target to be picked",
+        });
+    }
+    return { throttle: 0, leaves: ["throttle", "attitude"] };
+  }
+}
+
+export const waitingPilot: Pilot = {
+  id: "test:waiting-script",
+  begin: (plan) => new WaitingRun(plan),
 };

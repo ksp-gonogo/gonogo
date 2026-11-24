@@ -1,7 +1,14 @@
 import type { WaitEnd } from "@ksp-gonogo/sitrep-sdk";
+import { resolveAero } from "./aero/resolve";
+import { type Balance, balanceOf } from "./balance";
 import { flyRun, type PredictOptions, predict } from "./predict";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
-import type { Prediction, PredictionInput, PredictionRun } from "./types";
+import type {
+  Prediction,
+  PredictionCraft,
+  PredictionInput,
+  PredictionRun,
+} from "./types";
 
 /**
  * A provider the worker loads for itself: the address of a module and the
@@ -24,6 +31,12 @@ export interface WaitEndRef {
   relayed?: boolean;
 }
 
+/** The aero model a page hands the worker: where to load it, and the data it flies this craft by. */
+export interface AeroRef {
+  module: ProviderModule;
+  data: unknown;
+}
+
 /** What a page asks the prediction worker. */
 export type WorkerRequest =
   | {
@@ -31,7 +44,8 @@ export type WorkerRequest =
       /** Echoed on every answer to this request. */
       id: number;
       input: PredictionInput;
-      aeroModels?: readonly ProviderModule[];
+      /** The aero model for a craft the game flies with a mod's aerodynamics, and what its registration built for this craft. */
+      aero?: AeroRef;
       pilot?: ProviderModule;
       /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
       pilotSettings?: unknown;
@@ -41,6 +55,15 @@ export type WorkerRequest =
       waitEnds?: readonly WaitEndRef[];
     }
   | { type: "cancel"; id: number }
+  | {
+      /** Asks for the craft's balance under an aero model, which only the worker can load. */
+      type: "balance";
+      id: number;
+      craft: PredictionCraft;
+      attack?: number;
+      hangar?: boolean;
+      aero?: AeroRef;
+    }
   | {
       /** The page's answer to a pilot's `"pilot-send"`. */
       type: "pilot-answer";
@@ -76,6 +99,7 @@ export type WorkerResponse =
   | { type: "result"; id: number }
   | { type: "run"; id: number; number: number; run: PredictionRun | undefined }
   | { type: "error"; id: number; message: string }
+  | { type: "balance"; id: number; balance: Balance | undefined }
   | {
       /** A message a pilot run sends through its link, for the page's relay to answer with a `"pilot-answer"` of the same `ask`. */
       type: "pilot-send";
@@ -140,7 +164,8 @@ export function createRequestHandler(
         input: PredictionInput;
         options: Pick<
           PredictOptions,
-          | "aeroModels"
+          | "aero"
+          | "aeroData"
           | "pilot"
           | "pilotSettings"
           | "link"
@@ -173,9 +198,12 @@ export function createRequestHandler(
       let sent = 0;
       const loaded = {
         ...defaults,
-        aeroModels: await Promise.all(
-          (request.aeroModels ?? []).map((ref) => provider<AeroModel>(ref)),
-        ),
+        ...(request.aero
+          ? {
+              aero: await provider<AeroModel>(request.aero.module),
+              aeroData: request.aero.data,
+            }
+          : {}),
         pilot: request.pilot ? await provider<Pilot>(request.pilot) : undefined,
         pilotSettings: request.pilotSettings,
         ...(request.relayed ? { link: linkFor(id) } : {}),
@@ -229,6 +257,33 @@ export function createRequestHandler(
       if (request.error !== undefined)
         pending?.reject(new Error(request.error));
       else pending?.resolve(request.answer);
+      return;
+    }
+    if (request.type === "balance") {
+      queue = queue.then(async () => {
+        try {
+          const model = request.aero
+            ? await provider<AeroModel>(request.aero.module)
+            : undefined;
+          const found = resolveAero(request.craft.aerodynamics, model);
+          post({
+            type: "balance",
+            id: request.id,
+            balance: found
+              ? balanceOf(request.craft, request.attack, request.hangar, {
+                  model: found,
+                  data: request.aero?.data,
+                })
+              : undefined,
+          });
+        } catch (e) {
+          post({
+            type: "error",
+            id: request.id,
+            message: e instanceof Error ? e.message : String(e),
+          });
+        }
+      });
       return;
     }
     if (request.type === "full") {

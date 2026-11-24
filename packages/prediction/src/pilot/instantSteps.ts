@@ -2,9 +2,10 @@ import type { Pilot, PilotRun, PilotState } from "../providers";
 import type { PilotEvent, PlanStep } from "../types";
 import { CORE_STEPS } from "./stepVocabulary";
 
-/** Plan steps that take no flying: picking a target. They are reached the moment the step before them is. */
+/** Plan steps that take no flying: picking a target, and settling the propellant, which the models fly. They are reached the moment the step before them is. */
 export const INSTANT_STEPS: ReadonlySet<string> = new Set([
   CORE_STEPS.target.id,
+  CORE_STEPS.settle.id,
 ]);
 
 class Instant implements PilotRun {

@@ -1,5 +1,11 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
-import { type ConditionRun, evaluateCondition } from "./condition";
+import { registerStockBodies, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type ConditionRun,
+  closestApproach,
+  evaluateCondition,
+} from "./condition";
+
+registerStockBodies();
 
 type Sample = ConditionRun["samples"][number];
 
@@ -10,6 +16,7 @@ const sample = (
     body: string;
     periapsis: number;
     surfaceSpeed: number;
+    orbitalSpeed: number;
   }> = {},
 ): Sample => ({
   t,
@@ -17,7 +24,7 @@ const sample = (
   flight: {
     altitudeAsl: altitude,
     surfaceSpeed: extra.surfaceSpeed ?? 0,
-    orbitalSpeed: 0,
+    orbitalSpeed: extra.orbitalSpeed ?? 0,
   },
   orbit: { apoapsis: altitude, periapsis: extra.periapsis ?? -500_000 },
 });
@@ -217,5 +224,91 @@ describe("a condition checked over a run", () => {
     expect(
       evaluateCondition({ kind: "landed", body: "Kerbin" }, onMun),
     ).toEqual({ kind: "missed" });
+  });
+});
+
+describe("the speed the game's speed objectives read", () => {
+  const atLeast = (v: number) =>
+    ({
+      kind: "value",
+      quantity: "vessel speed",
+      op: ">=",
+      value: value("m/s", v),
+    }) as const;
+
+  it("is the surface speed in the air, whatever the orbital speed is", () => {
+    const r = run([
+      sample(0, 0),
+      sample(10, 30_000, { surfaceSpeed: 400, orbitalSpeed: 2_500 }),
+      sample(20, 60_000, { surfaceSpeed: 900, orbitalSpeed: 2_900 }),
+    ]);
+    expect(evaluateCondition(atLeast(2_000), r)).toEqual({ kind: "missed" });
+    expect(evaluateCondition(atLeast(800), r)).toEqual({
+      kind: "met",
+      at: value("s", 20),
+    });
+  });
+
+  it("is the orbital speed once the craft is above the air, whatever the surface speed is", () => {
+    const r = run([
+      sample(0, 0),
+      sample(20, 60_000, { surfaceSpeed: 900, orbitalSpeed: 1_900 }),
+      sample(40, 90_000, { surfaceSpeed: 100, orbitalSpeed: 2_400 }),
+    ]);
+    expect(evaluateCondition(atLeast(2_000), r)).toEqual({
+      kind: "met",
+      at: value("s", 40),
+    });
+    expect(evaluateCondition(atLeast(3_000), r)).toEqual({ kind: "missed" });
+  });
+
+  it("is the surface speed on the last sample of a run that lands on a body with no air", () => {
+    const r = run(
+      [
+        sample(0, 20_000, {
+          body: "Mun",
+          surfaceSpeed: 300,
+          orbitalSpeed: 560,
+        }),
+        sample(30, 0, { body: "Mun", surfaceSpeed: 1, orbitalSpeed: 0 }),
+      ],
+      {
+        outcome: {
+          kind: "impact",
+          t: 30,
+          latitude: 0,
+          longitude: 0,
+          speed: 1,
+          body: "Mun",
+        },
+      },
+    );
+    expect(evaluateCondition(atLeast(500), r)).toEqual({
+      kind: "met",
+      at: value("s", 0),
+    });
+    expect(
+      evaluateCondition(
+        { ...atLeast(1), op: "<=", value: value("m/s", 2) },
+        run([r.samples[1] as Sample], { outcome: r.outcome }),
+      ),
+    ).toEqual({ kind: "met", at: value("s", 30) });
+  });
+});
+
+describe("how near a run comes to a value condition", () => {
+  it("is the highest figure for a floor and the lowest for a ceiling", () => {
+    expect(closestApproach(above(200_000), LOB)).toEqual(value("m", 100_000));
+    expect(
+      closestApproach(
+        { kind: "value", quantity: "altitude", op: "<=", value: value("m", 1) },
+        LOB,
+      ),
+    ).toEqual(value("m", 0));
+  });
+
+  it("is nothing for a condition that is not a value comparison, or a body the run never visits", () => {
+    expect(closestApproach({ kind: "landed" }, LOB)).toBeUndefined();
+    expect(closestApproach(above(1, { body: "Mun" }), LOB)).toBeUndefined();
   });
 });

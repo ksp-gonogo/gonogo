@@ -18,6 +18,11 @@ export interface AlarmService {
     patch: Parameters<AlarmHostService["updateAlarm"]>[1],
   ): void;
   deleteAlarm(id: string): void;
+  /** Held by the host's service only: a station has no alarms of its own to arm. */
+  syncPlanAlarms?: (
+    scope: import("./types").PlanAlarmScope,
+    wanted: readonly import("./types").PlanAlarmWant[],
+  ) => void;
   acknowledgeAlarm(id: string): void;
   acknowledgeUnscheduledWarp(): void;
   acknowledgeAlarmsCancelled(): void;

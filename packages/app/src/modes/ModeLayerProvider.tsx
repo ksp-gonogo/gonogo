@@ -1,3 +1,4 @@
+import { getModes, modeOnSeat } from "@ksp-gonogo/core";
 import {
   buildModeLayer,
   getModeLayer,
@@ -45,7 +46,7 @@ function ModeCursor({ overlay }: { overlay: TelemetryOverlay }) {
  * Topic the mode answers is read from the mode's own store, at this screen's
  * place on the mode's timeline, and every other Topic from the live game.
  * Mount it once per screen, inside the telemetry provider and around the
- * tiles. In live mode, and at the pilot seat, it changes nothing.
+ * tiles. In live mode, and on a seat the mode opts out of, it changes nothing.
  */
 export function ModeLayerProvider({ children }: { children: ReactNode }) {
   const layer = useSyncExternalStore(onModeLayerChange, getModeLayer);
@@ -59,7 +60,10 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   const store = useTelemetryStoreOptional();
   const shown =
     layer &&
-    seat === "mission-control" &&
+    modeOnSeat(
+      getModes().find((m) => m.id === mode),
+      seat,
+    ) &&
     layer.mode === mode &&
     layer.entry === entry
       ? layer

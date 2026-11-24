@@ -7,7 +7,9 @@ export {
   MissionObjectivesSource,
   missionObjectiveItems,
 } from "./ObjectivesSource";
+export { MISSION_TESTS } from "./PlanObjectives";
 
 // Bare imports, so bundlers do not tree-shake the registrations away.
 import "./uplink";
 import "./ObjectivesSource";
+import "./PlanObjectives";

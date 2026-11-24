@@ -18,6 +18,7 @@ import {
   ScrollArea,
   Tabs,
   TONE_MARK,
+  Tooltip,
   useAugmentAvailable,
 } from "@ksp-gonogo/ui-kit";
 import {
@@ -460,11 +461,15 @@ function PaneSection({
         {tabbed ? <span /> : <span>{augment.label}</span>}
         {status ? (
           <ModePane__Status>
-            {status.detail ? <span>{status.detail}</span> : null}
             <Badge size="sm" tone={status.tone}>
               {status.label}
             </Badge>
           </ModePane__Status>
+        ) : null}
+        {status ? (
+          <Tooltip text={status.detail}>
+            <ModePane__StatusDetail>{status.detail}</ModePane__StatusDetail>
+          </Tooltip>
         ) : null}
       </ModePane__SectionHeading>
       <Body {...props} />
@@ -916,6 +921,7 @@ const ModePane__Section = styled.section`
 
 const ModePane__SectionHeading = styled.h2`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--gap-related-compact);
@@ -925,6 +931,9 @@ const ModePane__SectionHeading = styled.h2`
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-text-dim);
+  > span:first-child {
+    white-space: nowrap;
+  }
   &[data-lead="true"] > span:first-child {
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -932,10 +941,26 @@ const ModePane__SectionHeading = styled.h2`
   }
 `;
 
+/* A reported status always has its second row, empty or not, so the heading is two rows whatever the verdict or its detail. The detail shortens with an ellipsis, its full text on hover, rather than wrapping. */
+const ModePane__StatusDetail = styled.span`
+  flex-basis: 100%;
+  order: 3;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-transform: none;
+  letter-spacing: normal;
+  &:empty::before {
+    content: "\\00a0";
+  }
+`;
+
 const ModePane__Status = styled.span`
   display: inline-flex;
   align-items: center;
   gap: var(--gap-related-compact);
+  white-space: nowrap;
   text-transform: none;
   letter-spacing: normal;
 `;

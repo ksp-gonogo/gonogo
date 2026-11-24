@@ -1,0 +1,52 @@
+{
+  "source": "Copied from uplinks/ferramaerospaceresearch/mod-tests/fixtures/part-sets.json in the gonogo-uplinks repository, where the FAR Uplink's AeroConfigurations.Walk is tested against it. Change both together.",
+  "parts": [
+    {
+      "id": "a",
+      "parentId": null,
+      "stage": 0
+    },
+    {
+      "id": "b",
+      "parentId": "a",
+      "stage": -1
+    },
+    {
+      "id": "c",
+      "parentId": "b",
+      "stage": 1,
+      "decoupler": true
+    },
+    {
+      "id": "d",
+      "parentId": "c",
+      "stage": -1
+    },
+    {
+      "id": "e",
+      "parentId": "d",
+      "stage": 2
+    },
+    {
+      "id": "f",
+      "parentId": "d",
+      "stage": 2,
+      "decoupler": true
+    },
+    {
+      "id": "g",
+      "parentId": "f",
+      "stage": -1
+    },
+    {
+      "id": "h",
+      "parentId": "g",
+      "stage": 2
+    }
+  ],
+  "configurations": [
+    ["a", "b", "c", "d", "e", "f", "g", "h"],
+    ["a", "b", "c", "d", "e"],
+    ["a", "b"]
+  ]
+}

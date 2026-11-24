@@ -25,6 +25,7 @@ import { flightPredictionInput } from "./flightAdapter";
 import { flightWire } from "./flightFixture";
 import {
   delayLookup,
+  engineRefusals,
   markLabel,
   marksOf,
   pilotConflicts,
@@ -36,6 +37,7 @@ import {
   setPlanningSteps,
   setPredictionClient,
   setTerrainSource,
+  settleBurns,
   usePlanningCentre,
   usePlanningContacts,
   usePlanningFeasibility,
@@ -77,6 +79,7 @@ function inThread(): PredictionClient & {
       return flown;
     },
     idle: () => flying,
+    balance: () => Promise.resolve(undefined),
     full(run) {
       if (!newest) return Promise.resolve(undefined);
       const asked = fulls.get(run);
@@ -318,6 +321,43 @@ describe("the planning mode's source", () => {
     });
     /* A run already published is the same object in the next publish. */
     expect(later[1].runs?.[0].samples).toBe(later[0].runs?.[0].samples);
+    await act(async () => {});
+  });
+
+  it("has no prediction, and says why, for a launch of a craft with no engine", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    function Gaps() {
+      return (
+        <output data-testid="gaps">
+          {usePlanningModelGaps()
+            .map((g) => g.id)
+            .join(",")}
+        </output>
+      );
+    }
+    render(
+      <>
+        <Screen />
+        <Gaps />
+      </>,
+    );
+    await flown(client, () => {
+      const wire = editorWire();
+      host?.say("trackingStation.bodies", kerbin());
+      host?.say("editor.craft", wire.craft);
+      host?.say("editor.parts", wire.parts);
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", {
+        ...wire.physics,
+        parts: wire.physics.parts.map((p) => ({ ...p, engines: [] })),
+      });
+    });
+    expect(screen.getByTestId("status").textContent).toBe("unsupported");
+    expect(screen.getByTestId("gaps").textContent).toBe("");
+    expect(client.asked).toBe(0);
     await act(async () => {});
   });
 
@@ -725,6 +765,30 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
     ]);
   });
 
+  it("puts an engine that did not light at the step in flight, as the Timeline words it", () => {
+    const refusals = engineRefusals(
+      {
+        ...run([], { boot: 30, up: 40 }),
+        events: [
+          { t: 10, kind: "note", text: "Engines cut" },
+          {
+            t: 90,
+            kind: "ignition",
+            text: "Propellants floating: Terrier",
+          },
+        ],
+      },
+      steps,
+    );
+    expect(refusals).toEqual([
+      {
+        stepId: "orbit",
+        text: "Propellants floating: Terrier",
+        t: 90,
+      },
+    ]);
+  });
+
   it("says nothing of a wait before any script step has started, or while the script's own step is current", () => {
     const wait = [
       {
@@ -751,6 +815,23 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
         new Set(["kos.boot-file"]),
       ).waiting.map((w) => w.stepId),
     ).toEqual(["up", "orbit"]);
+  });
+
+  it("gives each settling step the seconds its source burned for", () => {
+    const burns = settleBurns({
+      events: [
+        {
+          t: 50,
+          kind: "action",
+          text: "Settle propellant: Sepratron I for 8 s",
+          step: "z1",
+          seconds: 8,
+        },
+        { t: 60, kind: "action", text: "Something else" },
+        { t: 70, kind: "note", text: "n", step: "z2", seconds: 3 },
+      ],
+    });
+    expect([...burns]).toEqual([["z1", 8]]);
   });
 
   it("says nothing of a step reached the moment it began, such as picking a target", () => {
@@ -817,6 +898,7 @@ describe("an Uplink's prediction model", () => {
         asked.push(input);
         return new Promise(() => {});
       },
+      balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
       dispose: () => {},
@@ -901,6 +983,7 @@ describe("an Uplink's prediction model", () => {
         asked.push(input);
         return new Promise(() => {});
       },
+      balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
       dispose: () => {},
@@ -1053,6 +1136,7 @@ describe("a model Topic that answers as soon as it is watched", () => {
         asked.push(input);
         return new Promise(() => {});
       },
+      balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
       dispose: () => {},
@@ -1931,12 +2015,12 @@ describe("the Timeline's mark for an Action group step", () => {
     ]);
   });
 
-  it("marks one set to fire on what is received where it holds, and says the delay is not predicted, with no delay model", () => {
+  it("marks one set to fire on what is received where it holds, with its plain label, with no delay model", () => {
     expect(marksOf(run, 1_000, [group("command")])).toEqual([
-      { ut: 1_100, label: "Fairing (delay not predicted)" },
+      { ut: 1_100, label: "Fairing" },
     ]);
     expect(
       marksOf(run, 1_000, [group("command")], delayLookup({ delay: [] })),
-    ).toEqual([{ ut: 1_100, label: "Fairing (delay not predicted)" }]);
+    ).toEqual([{ ut: 1_100, label: "Fairing" }]);
   });
 });

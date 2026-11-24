@@ -1,11 +1,13 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type {
   CareerContractParameter,
+  MissionObjectiveTest,
   Quality,
 } from "../__generated__/contract";
 import type { TopicFieldHandle } from "../flight/types";
 import type { Value } from "../value";
 import type { Tone } from "./tone";
+import type { Seat } from "./types";
 
 /*
  * The mode registry lives here, not in core, because an Uplink may declare a
@@ -90,8 +92,12 @@ export interface ModeTimeline {
   at: number;
   /** Moves every tile in the mode to `ut`. */
   seek: (ut: number) => void;
-  /** Moments the operator can jump to, such as each plan step reached. */
-  marks?: readonly { ut: number; label: string }[];
+  /**
+   * Moments the operator can jump to, such as each plan step reached. When
+   * the labels cannot all be printed, a mark with a higher `priority` is
+   * placed first; one with none counts as 0.
+   */
+  marks?: readonly { ut: number; label: string; priority?: number }[];
   /** The first moment counts as T+0 when set, so times read as mission time; otherwise they read from `start`. */
   launchUt?: number;
   /** Present for a recording, which plays back; absent for a timeline only moved by hand. */
@@ -167,6 +173,15 @@ export interface ModeScreenEntry {
   layout?: boolean;
   /** The letter that, with Cmd on a Mac and Ctrl elsewhere, enters and leaves the mode, such as `"p"`. */
   shortcutKey?: string;
+  /**
+   * The seats the mode is not offered on, such as `["pilot"]` for a mode that
+   * only makes sense at mission control. Left out, the mode is offered on
+   * every connection: the main screen, stations and the pilot seat. Useful for
+   * a mode that has no meaning at a seat that flies the craft as it is. Used by
+   * the Plan button, the mode's keyboard shortcut and its dashboard layout
+   * entry, which all hide it on a listed seat.
+   */
+  notOnSeats?: readonly Seat[];
 }
 
 /**
@@ -231,6 +246,8 @@ export interface PlanStepInput {
   optional?: boolean;
   /** The names a string input is picked from, such as the moments of an orbit. Absent takes any name. */
   options?: readonly string[];
+  /** Names the craft adds to `options`: `"engines"` adds the title of each engine part on the craft in the editor. */
+  optionsFrom?: "engines";
 }
 
 /**
@@ -458,8 +475,14 @@ export interface PlanHeightCondition extends PlanConditionHold {
 export interface PlanSpeedCondition extends PlanConditionHold {
   /** Names this as a comparison of a speed. */
   kind: "value";
-  /** The speed compared: through the air at the craft's place, or relative to the body's centre. */
-  quantity: "surface speed" | "orbital speed";
+  /**
+   * The speed compared: through the air at the craft's place (`surface speed`),
+   * relative to the body's centre (`orbital speed`), or the one a speed
+   * objective of the game reads, which is the surface speed while the craft is
+   * in the air or on the ground and the orbital speed once it is above the air
+   * (`vessel speed`).
+   */
+  quantity: "surface speed" | "orbital speed" | "vessel speed";
   /** Whether the speed has to be at least, or at most, `value`. */
   op: ">=" | "<=";
   /** The speed compared against. */
@@ -589,18 +612,23 @@ export interface ObjectiveMapping {
 }
 
 /**
- * Turns one contract objective into an {@link ObjectiveMapping}, or `undefined`
- * for an objective the Flight Plan cannot predict. Useful for an Uplink that
- * teaches the plan the objective types of its own mod. The entry of the Flight
- * Plan's objectives contribution slot.
+ * Turns one objective into an {@link ObjectiveMapping}, or `undefined` for an
+ * objective the Flight Plan cannot predict. A contract objective is mapped by
+ * `map` and a mission objective by `mapTest`. Useful for an Uplink that teaches
+ * the plan the objective types of its own mod. The entry of the Flight Plan's
+ * objectives contribution slot.
  *
  * @category Flight plan
  */
 export interface ObjectiveMapper {
-  /** The game's class names of the objectives the mapper answers for, as `ParameterType` on the objective. */
+  /** The game's class names of the contract objectives the mapper answers for, as `ParameterType` on the objective. Empty for a mapper that answers only for mission tests. */
   types: readonly string[];
-  /** The mapping for an objective whose type is one of `types`, or `undefined` when this objective cannot be predicted. */
+  /** The mapping for a contract objective whose type is one of `types`, or `undefined` when this objective cannot be predicted. */
   map(objective: CareerContractParameter): ObjectiveMapping | undefined;
+  /** The game's class names of the mission objective tests the mapper answers for, as `kind` on {@link MissionObjectiveTest}. Absent for a mapper that answers only for contract objectives. */
+  testKinds?: readonly string[];
+  /** The mapping for a mission objective whose test is one of `testKinds`, or `undefined` when this test cannot be predicted and the objective is left to a step the operator marks done. */
+  mapTest?(test: MissionObjectiveTest): ObjectiveMapping | undefined;
 }
 
 /**
@@ -696,9 +724,10 @@ declare module "./types" {
      */
     "flight-plan.pinned-steps": { entry: PinnedPlanStep };
     /**
-     * Mappers from a contract objective to the condition that says when a
+     * Mappers from an objective to the condition that says when a
      * flight meets it, each an {@link ObjectiveMapper}. Core answers for the
-     * stock and FinePrint objective types. Name no `deps`: a mapper reads the
+     * stock and FinePrint objective types, and the Making History Uplink for
+     * its mission tests. Name no `deps`: a mapper reads the
      * objective it is given.
      */
     "flight-plan.objectives": { entry: ObjectiveMapper };
@@ -871,8 +900,12 @@ export interface ModeSourceOutput {
   frames?: readonly string[];
   /** The speeds the Timeline can play at, as multiples of real time. Absent offers the mod's own. */
   rates?: readonly number[];
-  /** Moments the operator can jump to, such as each stage of a recorded flight. */
-  marks?: readonly { ut: number; label: string }[];
+  /**
+   * Moments the operator can jump to, such as each stage of a recorded flight.
+   * When the labels cannot all be printed, a mark with a higher `priority` is
+   * placed first; one with none counts as 0.
+   */
+  marks?: readonly { ut: number; label: string; priority?: number }[];
   /** Stretches of the timeline the Timeline shades, such as the time the craft is out of contact. */
   bands?: readonly ModeBand[];
   /** The moment that counts as T+0, so times read as mission time. */

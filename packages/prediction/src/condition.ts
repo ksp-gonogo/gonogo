@@ -1,4 +1,5 @@
 import {
+  getBody,
   type PlanCondition,
   type PlanConditionResult,
   type Value,
@@ -29,20 +30,33 @@ interface Moment {
   periapsis?: number;
   surfaceSpeed?: number;
   orbitalSpeed?: number;
+  /** The speed the game's speed objectives read at this moment: the surface speed in the air and on the ground, the orbital speed above the air. */
+  vesselSpeed?: number;
 }
 
 /** The moments of a run: its full samples, else its track, which holds the altitude alone. */
 function momentsOf(run: ConditionRun): readonly Moment[] {
   if (run.samples.length > 0) {
-    return run.samples.map((s) => ({
-      t: s.t,
-      body: s.body,
-      altitude: s.flight.altitudeAsl,
-      apoapsis: s.orbit.apoapsis,
-      periapsis: s.orbit.periapsis,
-      surfaceSpeed: s.flight.surfaceSpeed,
-      orbitalSpeed: s.flight.orbitalSpeed,
-    }));
+    const last = run.samples.length - 1;
+    const touchesDown = run.outcome.kind === "impact";
+    return run.samples.map((s, i) => {
+      const def = getBody(s.body);
+      /* The run does not record the game's situation, so it is told from where the craft is: in the air of a body with one, or on the ground at the end of a run that lands. */
+      const onSurface =
+        def?.hasAtmosphere === true
+          ? s.flight.altitudeAsl < def.maxAtmosphere
+          : touchesDown && i === last;
+      return {
+        t: s.t,
+        body: s.body,
+        altitude: s.flight.altitudeAsl,
+        apoapsis: s.orbit.apoapsis,
+        periapsis: s.orbit.periapsis,
+        surfaceSpeed: s.flight.surfaceSpeed,
+        orbitalSpeed: s.flight.orbitalSpeed,
+        vesselSpeed: onSurface ? s.flight.surfaceSpeed : s.flight.orbitalSpeed,
+      };
+    });
   }
   return run.track.map((p) => ({ t: p.t, body: p.body, altitude: p.altitude }));
 }
@@ -89,6 +103,8 @@ function holds(c: PlanCondition, m: Moment): boolean | undefined {
           return againstSpeed(m.surfaceSpeed, c.op, c.value);
         case "orbital speed":
           return againstSpeed(m.orbitalSpeed, c.op, c.value);
+        case "vessel speed":
+          return againstSpeed(m.vesselSpeed, c.op, c.value);
       }
       return undefined;
     }
@@ -132,6 +148,54 @@ function landing(
   )
     ? { kind: "met", at: value("s", end.t) }
     : MISSED;
+}
+
+/** The figure of a moment that a value condition reads, or `undefined` when the run did not record it. */
+function figureOf(
+  quantity: Extract<PlanCondition, { kind: "value" }>["quantity"],
+  m: Moment,
+): number | undefined {
+  switch (quantity) {
+    case "altitude":
+      return m.altitude;
+    case "apoapsis":
+      return m.apoapsis;
+    case "periapsis":
+      return m.periapsis;
+    case "surface speed":
+      return m.surfaceSpeed;
+    case "orbital speed":
+      return m.orbitalSpeed;
+    case "vessel speed":
+      return m.vesselSpeed;
+  }
+  return undefined;
+}
+
+/**
+ * How near a run comes to a single value condition: the highest figure it
+ * reaches for a floor (`>=`), the lowest for a ceiling (`<=`), over the moments
+ * it is about the condition's body. `undefined` for any other condition, or
+ * when the run recorded no such figure. Useful for telling the operator what a
+ * run that misses a condition did reach. Used by the Flight Plan's objective
+ * rows.
+ */
+export function closestApproach(
+  c: PlanCondition,
+  run: ConditionRun,
+): Value<"m"> | Value<"m/s"> | undefined {
+  if (c.kind !== "value") return undefined;
+  const figures = momentsOf(run)
+    .filter((m) => c.body === undefined || m.body === c.body)
+    .map((m) => figureOf(c.quantity, m))
+    .filter((f): f is number => f !== undefined && Number.isFinite(f));
+  if (figures.length === 0) return undefined;
+  const best = c.op === ">=" ? Math.max(...figures) : Math.min(...figures);
+  return c.quantity === "altitude" ||
+    c.quantity === "apoapsis" ||
+    c.quantity === "periapsis"
+    ? value("m", best)
+    : value("m/s", best);
 }
 
 const MISSED: PlanConditionResult = { kind: "missed" };

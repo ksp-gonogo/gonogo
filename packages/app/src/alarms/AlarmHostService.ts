@@ -286,6 +286,7 @@ export class AlarmHostService {
       () =>
         this.alarmsWithFollowedInstants().filter(
           (alarm) =>
+            !alarm.owner &&
             !this.scetArmRefusals.has(alarm.id) &&
             this.scetBridge.holdsAlarm(alarm.id) !== false,
         ),
@@ -405,7 +406,8 @@ export class AlarmHostService {
 
   snapshot(): AlarmSnapshot {
     return {
-      alarms: this.alarmsWithFollowedInstants(),
+      /* An alarm a plan step armed is not the operator's to read, hear or delete. */
+      alarms: this.alarmsWithFollowedInstants().filter((a) => !a.owner),
       ut: this.observedUT,
       warp: this.warpObserver.getWarp(),
       unscheduledWarp: this.warpObserver.getUnscheduled(),
@@ -542,6 +544,74 @@ export class AlarmHostService {
         a.requestedBy?.uplinkId === requestedBy.uplinkId &&
         a.requestedBy?.key === requestedBy.key,
     );
+  }
+
+  /** The alarms plan steps have armed, which the operator's list leaves out. */
+  plannedAlarms(): readonly Alarm[] {
+    return this.alarms.filter((a) => a.owner);
+  }
+
+  /**
+   * Makes the alarms `scope.plan` has armed on `scope.vessel` be exactly
+   * `wanted`: one per Action group step with a condition, each asking the craft
+   * to fire the step's group. A step no longer wanted, or armed for another
+   * flight of the craft, has its alarm removed; a step whose condition changed
+   * has it retargeted; one that has already fired is left as it is, so it does
+   * not fire again. A second screen asking for the same plan on the same craft
+   * and flight changes nothing, so a plan loaded twice makes one alarm a step.
+   */
+  syncPlanAlarms(
+    scope: import("./types").PlanAlarmScope,
+    wanted: readonly import("./types").PlanAlarmWant[],
+  ): void {
+    const want = new Map(wanted.map((w) => [w.step, w]));
+    const held = this.alarms.filter(
+      (a) => a.owner?.vessel === scope.vessel && a.owner.plan === scope.plan,
+    );
+    for (const alarm of held) {
+      if (
+        alarm.owner &&
+        (alarm.owner.flight !== scope.flight || !want.has(alarm.owner.step))
+      )
+        this.deleteAlarm(alarm.id);
+    }
+    for (const [step, w] of want) {
+      const onFire = [
+        { kind: "action-group" as const, action: `AG${w.group}` },
+      ];
+      const existing = held.find(
+        (a) => a.owner?.step === step && a.owner.flight === scope.flight,
+      );
+      if (existing) {
+        if (hasFired(existing.state)) continue;
+        if (
+          JSON.stringify(existing.trigger) !== JSON.stringify(w.trigger) ||
+          existing.name !== w.name ||
+          existing.onFire?.[0]?.action !== onFire[0].action
+        )
+          this.updateAlarm(existing.id, {
+            name: w.name,
+            trigger: w.trigger,
+            onFire,
+          });
+        continue;
+      }
+      const alarm: Alarm = {
+        id: generateId(),
+        name: w.name.trim() || "Action group",
+        trigger: w.trigger,
+        state: "pending",
+        createdBy: "main",
+        owner: { ...scope, step },
+        createdAt: this.opts.nowMs(),
+        matchSinceUT: null,
+        onFire,
+      };
+      this.alarms.push(alarm);
+      this.persist();
+      this.scetBridge.owe(alarm);
+      this.tick();
+    }
   }
 
   updateAlarm(

@@ -1,4 +1,5 @@
 import {
+  AERO_WORDS,
   type NoFlightPrediction,
   type NoPrediction,
   usePlanningRun,
@@ -23,7 +24,19 @@ export const UNSUPPORTED: Readonly<Record<Reason, string>> = {
   "no-parts": "The craft has no parts",
   failed: "The prediction stopped on an error",
   "no-body": "The craft's body has no figures to fly it by",
+  "no-thrust":
+    "No part of the craft has an engine, so a Launch or Take off cannot be flown. A rotor's blades are not modelled",
+  "aero-waiting": "Waiting for aero data",
+  "aero-no-model": "No aero model for this craft",
 };
+
+/** True for a reason that is about the craft's aerodynamics, which the badge, the landing body and the timeline each say once and no line repeats. */
+export const isAeroReason = (reason: Reason | undefined): boolean =>
+  reason !== undefined && AERO_WORDS[reason] !== undefined;
+
+/** The badge label for a plan the prediction cannot fly: the aero state when that is why, otherwise {@link NO_PREDICTION}. */
+export const predictionLabel = (reason: Reason | undefined): string =>
+  (reason !== undefined && AERO_WORDS[reason]) || NO_PREDICTION;
 
 /** The reason the planning prediction cannot fly the craft, or `undefined` while it can or the editor's readings still disagree about the revision. */
 export function useNoPredictionReason(): Reason | undefined {
@@ -41,7 +54,7 @@ export function useNoPredictionReason(): Reason | undefined {
  */
 export function UnsupportedRun() {
   const reason = useNoPredictionReason();
-  if (!reason) return null;
+  if (!reason || isAeroReason(reason)) return null;
   return (
     <Text size="sm" tone="caution" role="status">
       {UNSUPPORTED[reason]}

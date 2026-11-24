@@ -84,7 +84,7 @@ if (process.argv.includes("--trace")) {
       Math.abs(s.t - real.t) < Math.abs(best.t - real.t) ? s : best,
     );
     console.log(
-      `${real.t.toFixed(1).padStart(7)} | ${real.altitude.toFixed(0).padStart(8)} ${m.flight.altitudeAsl.toFixed(0).padStart(7)} | ${real.surfaceSpeed.toFixed(0).padStart(7)} ${m.flight.surfaceSpeed.toFixed(0).padStart(6)} | ${real.verticalSpeed.toFixed(0).padStart(6)} ${m.flight.verticalSpeed.toFixed(0).padStart(6)} | ${m.attitude.angleOfAttack.toFixed(0).padStart(3)} | ${m.control.pitch.toFixed(2)} ${m.control.yaw.toFixed(2)}`,
+      `${real.t.toFixed(1).padStart(7)} | ${real.altitude.toFixed(0).padStart(8)} ${m.flight.altitudeAsl.toFixed(0).padStart(7)} | ${real.surfaceSpeed.toFixed(0).padStart(7)} ${m.flight.surfaceSpeed.toFixed(0).padStart(6)} | ${real.verticalSpeed.toFixed(0).padStart(6)} ${m.flight.verticalSpeed.toFixed(0).padStart(6)} | ${(m.attitude.angleOfAttack ?? 0).toFixed(0).padStart(3)} | ${m.control.pitch.toFixed(2)} ${m.control.yaw.toFixed(2)}`,
     );
   }
 }

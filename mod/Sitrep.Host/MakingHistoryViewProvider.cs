@@ -14,7 +14,8 @@ namespace Sitrep.Host
     /// <code>
     /// snapshot.Values["missions"] = { "name", "phase", "started" (bool?), "finished" (bool?),
     ///     "succeeded" (bool?), "scoreEnabled" (bool?), "score" (double?), "maxScore" (double?),
-    ///     "objectives": [ { "id", "title", "description", "hasBeenActivated" (bool?), "isActive" (bool?) }, ... ] }
+    ///     "objectives": [ { "id", "title", "description", "hasBeenActivated" (bool?), "isActive" (bool?),
+    ///         "test": { "kind", "altitude", "operator", "radar", "situation", "body", "ignoreSurfaceVelocity", "surfaceVelocity" } }, ... ] }
     /// </code>
     ///
     /// The group is absent when there is no mission to report, which maps to a
@@ -75,7 +76,41 @@ namespace Sitrep.Host
                 SnapshotDict.GetBool(raw, "isActive"),
                 missionFinished,
                 missionSucceeded),
+            ["test"] = BuildTest(raw),
         };
+
+        /// <summary>
+        /// The objective's test, or <c>null</c> when the capture found none. Every
+        /// field the capture did not read stays <c>null</c>: absence is never a zero.
+        /// </summary>
+        private static Dictionary<string, object?>? BuildTest(IDictionary<string, object?> raw)
+        {
+            if (!raw.TryGetValue("test", out var rawTest) || rawTest is not IDictionary<string, object?> test)
+            {
+                return null;
+            }
+
+            var kind = SnapshotDict.GetString(test, "kind");
+            if (string.IsNullOrEmpty(kind))
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["kind"] = kind,
+                ["fields"] = new Dictionary<string, object?>
+                {
+                    ["altitude"] = SnapshotDict.GetDouble(test, "altitude"),
+                    ["operator"] = SnapshotDict.GetString(test, "operator"),
+                    ["radar"] = SnapshotDict.GetBool(test, "radar"),
+                    ["situation"] = SnapshotDict.GetString(test, "situation"),
+                    ["body"] = SnapshotDict.GetString(test, "body"),
+                    ["ignoreSurfaceVelocity"] = SnapshotDict.GetBool(test, "ignoreSurfaceVelocity"),
+                    ["surfaceVelocity"] = SnapshotDict.GetDouble(test, "surfaceVelocity"),
+                },
+            };
+        }
 
         /// <summary>
         /// The state of one objective node: <c>null</c> when whether the mission
@@ -84,7 +119,8 @@ namespace Sitrep.Host
         ///
         /// <para>A node the mission never reached is Pending, or Failed once the
         /// mission has ended without success. A reached node that is still the
-        /// active node is Active while the mission runs, and on a finished
+        /// active node is Active while the mission runs (the game makes a node
+        /// active when its test passes, so Active means met, not being attempted), and on a finished
         /// mission is Reached when it succeeded and Failed when it did not. A
         /// reached node the mission has moved past is Reached.</para>
         /// </summary>

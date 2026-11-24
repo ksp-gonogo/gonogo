@@ -110,6 +110,30 @@ describe("the editor Topics as the flight model's input", () => {
     ).toBe("revisions-differ");
   });
 
+  it("predicts nothing for a launch or a take-off of a craft with no engine, and still predicts a plan of waits for it", () => {
+    const { craft, parts, physics, launch, body } = editorReadings();
+    const engineless = {
+      ...physics,
+      parts: physics.parts.map((p) => ({ ...p, engines: [] })),
+    } as typeof physics;
+    expect(predictionInput(craft, parts, engineless, launch, body, steps)).toBe(
+      "no-thrust",
+    );
+    expect(
+      predictionInput(craft, parts, engineless, launch, body, [
+        { id: "off", kind: "take-off", inputs: {} },
+      ]),
+    ).toBe("no-thrust");
+    expect(
+      typeof predictionInput(craft, parts, engineless, launch, body, [
+        { id: "w", kind: "wait-time", inputs: { duration: value("s", 60) } },
+      ]),
+    ).toBe("object");
+    expect(
+      typeof predictionInput(craft, parts, physics, launch, body, steps),
+    ).toBe("object");
+  });
+
   it("predicts nothing for a craft in the Spaceplane Hangar whose plan does not start with a take-off", () => {
     const { craft, parts, physics, launch, body } = editorReadings();
     expect(

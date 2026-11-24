@@ -25,14 +25,14 @@ const input = (): PredictionInput => ({
 });
 
 describe("choosing the aero model", () => {
-  it("flies the stock model, and says so, for aerodynamics no model is registered for", async () => {
+  it("flies no model for aerodynamics no model is registered for, rather than the stock one", async () => {
     const base = input();
-    const prediction = await predict(
-      { ...base, craft: { ...base.craft, aerodynamics: "other" } },
-      { batches: 0 },
-    );
-    expect(prediction?.aeroModel).toBe("stock");
-    expect(prediction?.gaps).toContain("aerodynamics-differ");
+    await expect(
+      predict(
+        { ...base, craft: { ...base.craft, aerodynamics: "other" } },
+        { batches: 0 },
+      ),
+    ).rejects.toThrow(/no aero model flies/);
   });
 
   it("flies the model registered for the craft's aerodynamics", async () => {
@@ -47,10 +47,9 @@ describe("choosing the aero model", () => {
     const base = input();
     const prediction = await predict(
       { ...base, craft: { ...base.craft, aerodynamics: "other" } },
-      { aeroModels: [other], batches: 1 },
+      { aero: other, batches: 1 },
     );
     expect(prediction?.aeroModel).toBe("other");
-    expect(prediction?.gaps).not.toContain("aerodynamics-differ");
     expect(configured).toBeGreaterThanOrEqual(9);
   });
 
@@ -83,7 +82,7 @@ describe("choosing the aero model", () => {
     const base = input();
     const prediction = await predict(
       { ...base, craft: { ...base.craft, aerodynamics: "other" } },
-      { aeroModels: [silent], batches: 0 },
+      { aero: silent, batches: 0 },
     );
     const run = prediction?.runs[0];
     expect(run?.outcome.kind).toBe("flying");

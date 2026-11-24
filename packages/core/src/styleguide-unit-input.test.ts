@@ -67,9 +67,10 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
     if (statSync(full).isDirectory()) {
       if (!["node_modules", "dist", "build", "coverage"].includes(entry))
         sourceFiles(full, out);
-    } else if (/\.(ts|tsx)$/.test(entry) && !/\.(test|spec)\./.test(entry)) {
-      out.push(full);
+      continue;
     }
+    if (/\.(ts|tsx)$/.test(entry) && !/\.(test|spec)\./.test(entry))
+      out.push(full);
   }
   return out;
 }

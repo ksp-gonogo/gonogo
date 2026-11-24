@@ -15,19 +15,26 @@ import {
   unsettledBurnsLabel,
 } from "@ksp-gonogo/core";
 import {
+  type AeroModel,
+  balanceOf,
   flyRun,
   type Pilot,
   type PilotLink,
   type PredictionClient,
   type PredictionInput,
   type PredictionRequest,
+  type PredictOptions,
   predict,
+  resolveAero,
 } from "@ksp-gonogo/prediction";
 import { SerialDeviceProvider, SerialDeviceService } from "@ksp-gonogo/serial";
 import {
+  clearAeroModels,
   clearPredictionModels,
   type PredictionEngineRule,
+  registerAeroModel,
   registerMode,
+  registerPilot,
   registerPredictionModel,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -45,12 +52,21 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ReplaySessionProvider } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
-import { ScrollArea, setQuantityLocale } from "@ksp-gonogo/ui-kit";
+import {
+  createDomainAvailabilityStore,
+  DomainAvailabilityContext,
+  ScrollArea,
+  setQuantityLocale,
+} from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
+import armRoverEditor from "../../../core/src/planning/__fixtures__/editor-bg-arm-rover.json";
+import heliElectricEditor from "../../../core/src/planning/__fixtures__/editor-bg-heli-electric.json";
+import heliEngineEditor from "../../../core/src/planning/__fixtures__/editor-bg-heli-engine.json";
 import highlandEditor from "../../../core/src/planning/__fixtures__/editor-highland-launch.json";
 import planeWire from "../../../core/src/planning/__fixtures__/editor-plane.json";
+import rigS from "../../../core/src/planning/__fixtures__/editor-rig-rf-s.json";
 import chuteEditor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import editor from "../../../core/src/planning/__fixtures__/editor-two-stage.json";
 import { WidgetShell } from "../../src/components/Dashboard/TileWidget";
@@ -68,8 +84,13 @@ import {
   PlannerLinkProvider,
 } from "../../src/modes/planners";
 import { usePlanningCentreOnLandings } from "../../src/telemetry/usePlanningCentreOnLandings";
+import { worldEmitOptions } from "./capture";
 import world from "./planning-mode-world.json";
-import { twoStagePilot } from "./twoStageScriptPilot";
+import {
+  SCRIPT_KIND,
+  twoStagePilot,
+  waitingPilot,
+} from "./twoStageScriptPilot";
 
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface ModeRegistry {
@@ -133,20 +154,54 @@ interface Scene {
   physics: boolean;
   /** The aerodynamics the game says it flies the craft with. */
   aerodynamics?: string;
+  /** With a non-stock `aerodynamics`: `"waiting"` registers a model whose data has not arrived, absent registers none. */
+  aeroModel?: "waiting";
+  /**
+   * A model module whose data has arrived: an ES module's source exporting `model`
+   * (the `AeroModel`) and `input(topics)` (its data from the Topics named in `deps`),
+   * registered under `aerodynamics`. The Topics it reads come in `extraTopics`.
+   */
+  aeroModule?: { source: string; deps: string[]; requires?: string };
+  /**
+   * How the running mod would declare each Topic's delay, as `system.uplinks`
+   * carries it, so a section reading an Uplink's Topic reads it as received. The
+   * render driver fills it from the mod's own lists and the Topics `heldAtHome` adds.
+   */
+  delayRoles?: {
+    trueNow: string[];
+    heldAtHome: string[];
+    addressed: string[];
+  };
+  /** The bodies, launch sites and places of interest of another game, such as an RSS one, in place of the Kerbin system's. */
+  world?: Record<string, unknown>;
+  /** The editor's payloads as a game sent them for the craft, in place of the recorded two-stage craft. */
+  editorWire?: unknown;
   /** Seconds after the pad the Timeline's cursor is moved to. */
   cursor: number;
   /** The plan applied to the craft. */
   plan:
     | "to-10km"
     | "to-orbit"
+    | "to-orbit-settled"
+    | "to-orbit-settled-motor"
+    | "rig-s-unsettled"
+    | "rig-s-settled-once"
+    | "rig-s-settled-twice"
+    | "rig-s-settled-odd"
     | "to-orbit-and-a-module-step"
     | "to-orbit-and-a-maneuver"
+    | "ag-scet"
+    | "ag-received"
+    | "script-after-orbit"
+    | "script-after-target"
     | "to-mun"
     | "to-mun-landing"
     | "take-off"
     | "none";
   /** A jet plane in the Spaceplane Hangar, on the Space Center's runway, in place of the two-stage craft. */
   plane?: "plain" | "late-gear" | "aft-gear" | "no-wheels" | "island";
+  /** Metres a second a signal travels, in a scene with two stations; the default is fast enough that the delay passes a second. */
+  signalSpeed?: number;
   /** The comms Topics the game sends: ground stations and occlusion with an antenna on the craft, with no antenna, or with no ground station. Absent sends none. */
   comms?: "ksc" | "no-antenna" | "no-station" | "two-stations";
   /** A mark on the Timeline to press, by its label, in place of moving the cursor to a time. `cursor` is then seconds past that mark. */
@@ -169,6 +224,20 @@ interface Scene {
   };
   /** The step the to-orbit-and-a-module-step plan ends with, of a kind a loaded module contributes. */
   moduleStep?: { kind: string; inputs: Record<string, number | string> };
+  extraWorld?: Record<string, unknown>;
+  heading?: number;
+  /** RCS on the upper stack as the stock parts are configured: four RV-105 thruster blocks, or a Vernor Engine. */
+  rcs?: "blocks" | "vernor";
+  /** A Sepratron I on the upper stack, never staged. */
+  motor?: boolean;
+  /**
+   * The craft recorded on the Deck as rig-rf-S, which reaches orbit as built,
+   * with the wire the engine mod's Uplink sent. Its four
+   * Sepratron I motors stand in the stage the Terrier lights in, and the
+   * Deck's ascent fired them by hand in pairs, so the scene takes them out
+   * of the staging for the plan's settling steps to fire.
+   */
+  rigS?: boolean;
   /**
    * Multiplies the propellant in each named part, by the part's internal
    * name. The craft is then not the one the game sent: its mass is added up
@@ -180,7 +249,7 @@ interface Scene {
   /**
    * A rule for the upper stage's engine, registered as an Uplink registers a
    * prediction model: `"ground-only"` lights it on the ground only, and
-   * `"ullage"` gives a relight in free fall a 45% chance of failing.
+   * `"ullage"` follows the propellant through the coast with a career install's ullage settings, so a relight after a long coast fails.
    */
   engineModel?: "ground-only" | "ullage";
   /**
@@ -191,6 +260,10 @@ interface Scene {
    * battery bank to the probe core.
    */
   power?: "drain" | "panels";
+  /** With `power`, leaves the probe core's command module drawing nothing, as a mod that moves the draw to its own part leaves it. */
+  commandDrawMoved?: boolean;
+  /** A Breaking Ground craft's editor payloads, in place of the two-stage craft. */
+  craft?: "heli-electric" | "heli-engine" | "arm-rover";
   /** Gaps-only models, registered as an Uplink for an n-body mod or a failure mod registers its own. */
   gapModels?: (
     | "nbody"
@@ -213,6 +286,8 @@ interface Scene {
    * script, so the two are the same flight.
    */
   realTrack?: { lat: number; lon: number }[];
+  /** A second script waits for a target part-way through the predicted flight. */
+  kosWait?: boolean;
   /** The single-stage craft with a parachute, in place of the two-stage craft. */
   chute?: boolean;
   /**
@@ -265,6 +340,13 @@ interface Scene {
   extraTopics?: Record<string, unknown>;
   /** Seconds after the manoeuvre node the Timeline's cursor is moved to, in a flight scene. */
   cursorFromNode?: number;
+  /**
+   * The editor's Topics and the world's, as a real game sent them and the
+   * capture loader read them from a recording, in place of the recorded
+   * two-stage craft and the stock world. The scene's plan, its steps and its
+   * names are then the scene's to give for that world.
+   */
+  capture?: { editor: unknown; world: Record<string, unknown> };
   /** The craft whose finless upper stage tumbles, on a launch site 736 m up, in place of the two-stage craft. */
   highland?: boolean;
   /**
@@ -286,13 +368,13 @@ const WAIT_PLAN = {
     {
       id: "w1",
       kind: "wait-phase",
-      inputs: { to: "Mun", angle: 110 },
+      inputs: { to: "Mun", angle: value("°", 110) },
     },
     {
       id: "t1",
       kind: "transfer",
-      inputs: { to: "Mun", arrivalPeriapsis: 20_000 },
-      needsDv: 860,
+      inputs: { to: "Mun", arrivalPeriapsis: value("m", 20_000) },
+      needsDv: value("m/s", 860),
     },
   ],
 };
@@ -443,6 +525,29 @@ function registerStandInFigures(): void {
 }
 
 /* The proposed "Wait until a place on the orbit", as a step kind in Add step, for a mock of how it reads. */
+/* A script step, flown by a registered pilot, which the plan starts and the prediction then follows while it waits. */
+function registerMockScript(): void {
+  registerPilot({
+    id: waitingPilot.id,
+    steps: [SCRIPT_KIND],
+    module: { url: "", export: "" },
+    deps: [],
+    settings: () => ({}),
+  } as never);
+  CORE_UPLINK_CLIENT.registerContribution({
+    id: "mock.script-step",
+    contributes: "flight-plan.steps",
+    compute: () => [
+      {
+        id: SCRIPT_KIND,
+        name: "Run rendezvous.ks",
+        group: "Scripts",
+        inputs: {},
+      },
+    ],
+  } as never);
+}
+
 function registerMockPlaceStep(): void {
   CORE_UPLINK_CLIENT.registerContribution({
     id: "mock.wait-place-step",
@@ -543,7 +648,7 @@ const PLANS = {
       {
         id: "s1",
         kind: "launch",
-        inputs: { heading: 90, clearAltitude: 10_000 },
+        inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
       },
     ],
   },
@@ -555,13 +660,13 @@ const PLANS = {
       {
         id: "s1",
         kind: "launch",
-        inputs: { heading: 90, clearAltitude: 10_000 },
+        inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
       },
       {
         id: "s2",
         kind: "reach-orbit",
-        inputs: { body: "Kerbin", periapsis: 80_000 },
-        needsDv: 3_400,
+        inputs: { body: "Kerbin", periapsis: value("km", 80) },
+        needsDv: value("m/s", 3_400),
       },
     ],
   },
@@ -570,6 +675,192 @@ const PLANS = {
 const TO_ORBIT = PLANS["to-orbit"];
 const ALL_PLANS = {
   ...PLANS,
+  "ag-scet": {
+    id: "ag-scet",
+    name: "Launch, a fairing, then orbit",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "g1",
+        kind: "action-group",
+        inputs: {
+          group: 2,
+          label: "Jettison fairing",
+          when: "threshold",
+          reading: "vessel.flight.altitudeAsl",
+          op: ">=",
+          limit: value("m", 20_000),
+          sustain: value("s", 0),
+          vantage: "scet",
+        },
+      },
+      TO_ORBIT.steps[1],
+    ],
+  },
+  "ag-received": {
+    id: "ag-received",
+    name: "Launch, a fairing on receipt, then orbit",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "g1",
+        kind: "action-group",
+        inputs: {
+          group: 2,
+          label: "Jettison fairing",
+          when: "threshold",
+          reading: "vessel.flight.altitudeAsl",
+          op: ">=",
+          limit: value("m", 20_000),
+          sustain: value("s", 0),
+          vantage: "command",
+        },
+      },
+      TO_ORBIT.steps[1],
+    ],
+  },
+  /* rig-rf-S reaches a 150 km orbit by the planner's two burns, with a coast of over two minutes between them, which is long enough for the propellant to unsettle. */
+  "rig-s-unsettled": {
+    id: "rig-s-unsettled",
+    name: "Kerbin orbit, propellant not settled",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "s2",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("km", 150) },
+        needsDv: value("m/s", 3_400),
+        intents: [],
+      },
+    ],
+  },
+  "rig-s-settled-once": {
+    id: "rig-s-settled-once",
+    name: "Kerbin orbit, propellant settled once",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "z1",
+        kind: "settle-propellant",
+        inputs: { source: "Sepratron I", duration: value("s", 5), count: 2 },
+        intents: [],
+      },
+      {
+        id: "s2",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("km", 150) },
+        needsDv: value("m/s", 3_400),
+        intents: [],
+      },
+    ],
+  },
+  "rig-s-settled-twice": {
+    id: "rig-s-settled-twice",
+    name: "Kerbin orbit, propellant settled twice",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "z1",
+        kind: "settle-propellant",
+        inputs: { source: "Sepratron I", duration: value("s", 5), count: 2 },
+        intents: [],
+      },
+      {
+        id: "z2",
+        kind: "settle-propellant",
+        inputs: { source: "Sepratron I", duration: value("s", 5), count: 2 },
+        intents: [],
+      },
+      {
+        id: "s2",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("km", 150) },
+        needsDv: value("m/s", 3_400),
+        intents: [],
+      },
+    ],
+  },
+  "rig-s-settled-odd": {
+    id: "rig-s-settled-odd",
+    name: "Kerbin orbit, one motor fired",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "z1",
+        kind: "settle-propellant",
+        inputs: { source: "Sepratron I", duration: value("s", 5), count: 1 },
+        intents: [],
+      },
+      {
+        id: "s2",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("km", 150) },
+        needsDv: value("m/s", 3_400),
+        intents: [],
+      },
+    ],
+  },
+  "script-after-orbit": {
+    id: "script-after-orbit",
+    name: "Orbit, then a script",
+    reserve: 0.1,
+    steps: [
+      ...TO_ORBIT.steps,
+      { id: "k1", kind: SCRIPT_KIND, inputs: {} },
+      { id: "w1", kind: "wait-time", inputs: { duration: 600 } },
+    ],
+  },
+  "script-after-target": {
+    id: "script-after-target",
+    name: "Orbit, a target, then a script",
+    reserve: 0.1,
+    steps: [
+      ...TO_ORBIT.steps,
+      {
+        id: "p1",
+        kind: "target",
+        inputs: { target: "Kerbin Station" },
+      },
+      { id: "k1", kind: SCRIPT_KIND, inputs: {} },
+      { id: "w1", kind: "wait-time", inputs: { duration: 600 } },
+    ],
+  },
+  "to-orbit-settled-motor": {
+    id: "orbit-settled-motor",
+    name: "Kerbin orbit, propellant settled",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "s1b",
+        kind: "settle-propellant",
+        inputs: { source: "Sepratron I", duration: value("s", 5), count: 1 },
+        intents: [],
+      },
+      TO_ORBIT.steps[1],
+    ],
+  },
+  "to-orbit-settled": {
+    id: "orbit-settled",
+    name: "Kerbin orbit, propellant settled",
+    reserve: 0.1,
+    steps: [
+      TO_ORBIT.steps[0],
+      {
+        id: "s1b",
+        kind: "settle-propellant",
+        inputs: { source: "RCS", duration: value("s", 1), count: 1 },
+        intents: [],
+      },
+      TO_ORBIT.steps[1],
+    ],
+  },
   "take-off": {
     id: "take-off",
     name: "Take off",
@@ -578,7 +869,7 @@ const ALL_PLANS = {
       {
         id: "s1",
         kind: "take-off",
-        inputs: { pitch: 12, until: 150 },
+        inputs: { pitch: value("°", 12), until: value("m", 150) },
       },
     ],
   },
@@ -591,8 +882,8 @@ const ALL_PLANS = {
       {
         id: "s3",
         kind: "transfer",
-        inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
-        needsDv: 860,
+        inputs: { to: "Mun", arrivalPeriapsis: value("m", 15_000) },
+        needsDv: value("m/s", 860),
       },
     ],
   },
@@ -605,24 +896,187 @@ const ALL_PLANS = {
       {
         id: "s3",
         kind: "transfer",
-        inputs: { to: "Mun", arrivalPeriapsis: 15_000 },
-        needsDv: 860,
+        inputs: { to: "Mun", arrivalPeriapsis: value("m", 15_000) },
+        needsDv: value("m/s", 860),
       },
       {
         id: "s4",
         kind: "reach-orbit",
-        inputs: { body: "Mun", periapsis: 10_000 },
-        needsDv: 310,
+        inputs: { body: "Mun", periapsis: value("m", 10_000) },
+        needsDv: value("m/s", 310),
       },
       {
         id: "s5",
         kind: "land",
         inputs: { on: "Mun" },
-        needsDv: 580,
+        needsDv: value("m/s", 580),
       },
     ],
   },
 };
+
+/**
+ * The editor's payloads with a part added to the upper stack, on the probe
+ * core and never staged, with the figures the part's config gives. `resources`
+ * are its tanks, by name, with the amount, the most it holds and the density
+ * in tonnes a unit.
+ */
+function withPart(
+  wire: typeof editor,
+  spec: {
+    name: string;
+    title: string;
+    dryMass: number;
+    resources?: Record<string, { amount: number; density: number }>;
+    engines?: unknown[];
+    rcs?: unknown[];
+  },
+): typeof editor {
+  const core = wire.parts.parts.find((p) => p.name.startsWith("probeCoreOcto"));
+  const physics = wire.physics.parts.find((p) => p.id === core?.id);
+  if (!core || !physics) return wire;
+  const id = String(1_000_300_000 + wire.parts.parts.length);
+  const resources = spec.resources ?? {};
+  wire.parts.parts.push({
+    ...structuredClone(core),
+    id,
+    parentId: core.id,
+    name: spec.name,
+    title: spec.title,
+    dryMass: spec.dryMass,
+    inverseStage: -1,
+    modules: [],
+    resources: Object.fromEntries(
+      Object.entries(resources).map(([name, r]) => [
+        name,
+        { amount: r.amount, maxAmount: r.amount },
+      ]),
+    ),
+  } as never);
+  wire.physics.parts.push({
+    ...structuredClone(physics),
+    id,
+    resources: Object.entries(resources).map(([name, r]) => ({
+      name,
+      density: r.density,
+    })),
+    stackAttachments: [],
+    engines: spec.engines ?? [],
+    rcs: spec.rcs ?? [],
+    reactionWheel: null,
+    power: [],
+  } as never);
+  const held = Object.values(resources).reduce(
+    (sum, r) => sum + r.amount * r.density,
+    0,
+  );
+  return {
+    ...wire,
+    craft: {
+      ...wire.craft,
+      mass: wire.craft.mass + spec.dryMass + held,
+      centreOfMass: null,
+      dvReady: false,
+      deltaV: null,
+      stages: [],
+    },
+  } as unknown as typeof editor;
+}
+
+const key = (time: number, value: number) => ({
+  time,
+  value,
+  inTangent: 0,
+  outTangent: 0,
+});
+const push = (x: number, y: number, z: number) => ({ x, y, z });
+
+/** The RV-105 RCS thruster block as its config gives it: 1 kN a thruster, 240 s in vacuum, burning MonoPropellant at 0.004 t a unit. Four blocks, each with a thruster pushing each way along the craft and across it, and 30 units of monopropellant on the first. */
+function withBlocks(wire: typeof editor): typeof editor {
+  let out = wire;
+  for (let i = 0; i < 4; i++)
+    out = withPart(out, {
+      name: "rcsBlockRV-105",
+      title: "RV-105 RCS Thruster Block",
+      dryMass: 0.04,
+      resources:
+        i === 0 ? { MonoPropellant: { amount: 30, density: 0.004 } } : {},
+      rcs: [
+        {
+          thrusterPower: 1,
+          thrustPercentage: 100,
+          fullThrust: false,
+          fullThrustMin: 0.2,
+          propellants: [{ name: "MonoPropellant", ratio: 1 }],
+          ispCurve: [key(0, 240), key(1, 100), key(4, 0.001)],
+          thrusterDirections: [
+            push(0, 1, 0),
+            push(0, -1, 0),
+            push(1, 0, 0),
+            push(-1, 0, 0),
+          ],
+        },
+      ],
+    });
+  return out;
+}
+
+/** The Vernor Engine as its config gives it: an RCS module of 12 kN, 260 s in vacuum, drawing LiquidFuel and Oxidizer from the craft's tanks at 0.9 to 1.1. One thruster along the craft. */
+function withVernor(wire: typeof editor): typeof editor {
+  return withPart(wire, {
+    name: "vernierEngine",
+    title: "Vernor Engine",
+    dryMass: 0.08,
+    rcs: [
+      {
+        thrusterPower: 12,
+        thrustPercentage: 100,
+        fullThrust: false,
+        fullThrustMin: 0.2,
+        propellants: [
+          { name: "LiquidFuel", ratio: 0.9 },
+          { name: "Oxidizer", ratio: 1.1 },
+        ],
+        ispCurve: [key(0, 260), key(1, 140), key(5, 0.001)],
+        thrusterDirections: [push(0, 1, 0)],
+      },
+    ],
+  });
+}
+
+/** The Sepratron I as its config gives it: a solid motor of 18 kN, 154 s in vacuum, with 8 units of SolidFuel at 0.0075 t a unit, which burns about five seconds. */
+function withMotor(wire: typeof editor): typeof editor {
+  return withPart(wire, {
+    name: "sepMotor1",
+    title: "Sepratron I",
+    dryMass: 0.0125,
+    resources: { SolidFuel: { amount: 8, density: 0.0075 } },
+    engines: [
+      {
+        maxThrust: 18,
+        thrustPercentage: 100,
+        throttleLocked: true,
+        propellants: [{ name: "SolidFuel", ratio: 1 }],
+        ispCurve: [key(0, 154), key(1, 118), key(6, 0.001)],
+        gimbalRange: 0,
+        thrustPosition: push(0, 0, 0),
+        thrustDirection: push(0, 1, 0),
+        atmCurve: [],
+        velCurve: [],
+        accelerationSpeed: null,
+        decelerationSpeed: null,
+      },
+    ],
+  });
+}
+
+/** rig-rf-S's payloads with its Sepratron I motors out of the staging. */
+function unstageMotors(wire: typeof editor): typeof editor {
+  for (const part of wire.parts.parts)
+    if (part.title === "Sepratron I")
+      (part as { inverseStage: number }).inverseStage = -1;
+  return wire;
+}
 
 /** The editor's payloads with the propellant of the named parts multiplied, weighed again, and without the game's Δv rows, which were for the craft as sent. */
 function withPropellant(
@@ -671,6 +1125,7 @@ function withPropellant(
 function withPower(
   wire: typeof editor,
   kind: "drain" | "panels",
+  commandDrawMoved = false,
 ): typeof editor {
   const flow = (
     module: string,
@@ -681,7 +1136,12 @@ function withPower(
   ) => ({ module, kind: flowKind, rate, onByDefault: true, demand, panel });
   const rows: Record<string, unknown[]> = {
     probeCoreOcto: [
-      flow("ModuleCommand", "command", -0.0277778, "constant"),
+      flow(
+        "ModuleCommand",
+        "command",
+        commandDrawMoved ? 0 : -0.0277778,
+        "constant",
+      ),
       flow("ModuleReactionWheel", "reactionWheel", -0.03, "steering"),
       ...(kind === "panels"
         ? [
@@ -735,35 +1195,97 @@ function planeWith(
 let flownByScript = false;
 let wanted = 0;
 let newest: PredictionInput | undefined;
-const pilotNow = () => (flownByScript ? twoStagePilot : undefined);
+let waitingScript = false;
+const pilotNow = () =>
+  waitingScript ? waitingPilot : flownByScript ? twoStagePilot : undefined;
 /* The newest prediction asked for, which settles once every one of its runs has flown. */
 let flying: Promise<unknown> | undefined;
 /* The pilot the newest prediction asked for, as the worker would be asked to load it. */
-let asked: Pick<PredictionRequest, "pilot" | "pilotSettings" | "relay"> = {};
+let asked: Pick<
+  PredictionRequest,
+  "pilot" | "pilotSettings" | "relay" | "aero" | "waitEnds"
+> = {};
+/* The aero model a request names, loaded as the worker would load it. */
+async function aeroOf(
+  ref: PredictionRequest["aero"],
+): Promise<{ aero?: AeroModel; aeroData?: unknown }> {
+  if (!ref) return {};
+  const loaded = (await import(/* @vite-ignore */ ref.module.url)) as Record<
+    string,
+    AeroModel
+  >;
+  return { aero: loaded[ref.module.export], aeroData: ref.data };
+}
 async function registered(
-  request: Pick<PredictionRequest, "pilot" | "pilotSettings" | "relay">,
+  request: Pick<
+    PredictionRequest,
+    "pilot" | "pilotSettings" | "relay" | "aero" | "waitEnds"
+  >,
 ): Promise<{
+  waitEnds?: PredictOptions["waitEnds"];
   pilot: Pilot | undefined;
   pilotSettings?: unknown;
   link?: PilotLink;
+  aero?: AeroModel;
+  aeroData?: unknown;
 }> {
-  if (!request.pilot) return { pilot: pilotNow() };
+  const aero0 = await aeroOf(request.aero);
+  const waitEnds = await Promise.all(
+    (request.waitEnds ?? []).map(async (ref) => {
+      const held = (
+        globalThis as unknown as {
+          __waitEndModules?: Record<string, Record<string, unknown>>;
+        }
+      ).__waitEndModules?.[ref.id]?.[ref.module.export];
+      const provider = (held ??
+        (
+          (await import(/* @vite-ignore */ ref.module.url)) as Record<
+            string,
+            unknown
+          >
+        )[ref.module.export]) as never;
+      const send = request.relay;
+      return {
+        steps: new Set(ref.steps),
+        provider,
+        settings: ref.settings,
+        ...(ref.relayed && send
+          ? {
+              link: {
+                send: (message: unknown) => send({ waitEnd: ref.id, message }),
+              },
+            }
+          : {}),
+      };
+    }),
+  );
+  const aero = { ...aero0, ...(waitEnds.length > 0 ? { waitEnds } : {}) };
+  if (!request.pilot || waitingScript) return { pilot: pilotNow(), ...aero };
   const loaded = (await import(/* @vite-ignore */ request.pilot.url)) as Record<
     string,
     Pilot
   >;
   const relay = request.relay;
   return {
+    ...aero,
     pilot: loaded[request.pilot.export],
     pilotSettings: request.pilotSettings,
     ...(relay ? { link: { send: relay } } : {}),
   };
 }
 const inThread: PredictionClient = {
-  predict: ({ input, onPartial, pilot, pilotSettings, relay }) => {
+  predict: ({
+    input,
+    onPartial,
+    pilot,
+    pilotSettings,
+    relay,
+    aero,
+    waitEnds,
+  }) => {
     const mine = ++wanted;
     newest = input;
-    asked = { pilot, pilotSettings, relay };
+    asked = { pilot, pilotSettings, relay, aero, waitEnds };
     const flight = (async () =>
       predict(input, {
         ...(await registered(asked)),
@@ -772,6 +1294,13 @@ const inThread: PredictionClient = {
       }))();
     flying = flight;
     return flight;
+  },
+  balance: async ({ craft, attack, hangar, aero }) => {
+    const { aero: model, aeroData } = await aeroOf(aero);
+    const found = resolveAero(craft.aerodynamics, model);
+    return found
+      ? balanceOf(craft, attack, hangar, { model: found, data: aeroData })
+      : undefined;
   },
   full: async (run) =>
     newest ? flyRun(newest, run, await registered(asked)) : undefined,
@@ -908,7 +1437,14 @@ function storeScenePlan(
               ...TO_ORBIT,
               id: "orbit-and-module-step",
               steps: [
-                ...TO_ORBIT.steps,
+                {
+                  ...TO_ORBIT.steps[0],
+                  inputs: {
+                    ...TO_ORBIT.steps[0].inputs,
+                    heading: value("°", scene.heading ?? 90),
+                  },
+                },
+                ...TO_ORBIT.steps.slice(1),
                 {
                   id: "s3",
                   kind: scene.moduleStep?.kind ?? "",
@@ -969,8 +1505,37 @@ async function render(scene: Scene): Promise<void> {
   nodeAt = undefined;
   localStorage.clear();
 
+  /* What the scene draws from: its capture when it has one, else the recorded two-stage craft and the stock world. */
+  const baseEditor = (scene.capture?.editor ?? editor) as typeof editor;
+  const baseWorld = (scene.capture?.world ?? world) as typeof world;
+
   registerStockBodies(scene.bodies);
   clearPredictionModels();
+  clearAeroModels();
+  if (scene.aeroModel === "waiting" && scene.aerodynamics)
+    registerAeroModel({
+      id: scene.aerodynamics,
+      module: { url: "data:text/javascript,", export: "none" },
+      deps: [],
+      data: () => null,
+    });
+  if (scene.aeroModule && scene.aerodynamics) {
+    const url = URL.createObjectURL(
+      new Blob([scene.aeroModule.source], { type: "text/javascript" }),
+    );
+    const loaded = (await import(/* @vite-ignore */ url)) as {
+      input: (topics: Record<string, unknown>) => unknown;
+    };
+    registerAeroModel({
+      id: scene.aerodynamics,
+      module: { url, export: "model" },
+      deps: scene.aeroModule.deps as never,
+      ...(scene.aeroModule.requires
+        ? { requires: scene.aeroModule.requires }
+        : {}),
+      data: loaded.input as never,
+    });
+  }
   for (const model of FROM_MODULES) registerPredictionModel(model);
   if (scene.engineModel) {
     const rule: Omit<PredictionEngineRule, "partId"> =
@@ -978,12 +1543,20 @@ async function render(scene: Scene): Promise<void> {
         ? { groundOnly: true }
         : {
             ullage: {
-              settledAbove: 0.5,
-              unsettleSeconds: 5,
-              failChance: [
-                { x: 0, y: 0.45 },
-                { x: 1, y: 0 },
-              ],
+              settings: {
+                stabilityPower: 0.5,
+                naturalDiffusionAccThreshold: 0.005,
+                naturalDiffusionRateX: 0.05,
+                naturalDiffusionRateY: 0.06,
+                translateAxialCoefficientX: 0.3,
+                translateAxialCoefficientY: 1.5,
+                translateSidewayCoefficientX: 0.05,
+                translateSidewayCoefficientY: 0.03,
+                rotateYawPitchCoefficientX: 0.018,
+                rotateYawPitchCoefficientY: 0.012,
+                rotateRollCoefficientX: 0.018,
+                rotateRollCoefficientY: 0.024,
+              },
             },
           };
     registerPredictionModel({
@@ -1036,8 +1609,10 @@ async function render(scene: Scene): Promise<void> {
   if (scene.uplinkSteps) registerStandInSteps();
   if (scene.figures) registerStandInFigures();
   if (scene.mockPlaceStep) registerMockPlaceStep();
+  if (scene.kosWait) registerMockScript();
   realTrack = scene.realTrack ?? [];
   flownByScript = scene.realTrack !== undefined;
+  waitingScript = scene.kosWait === true;
   const live = setupStreamFixture({ pinnedUt: NOW_UT });
   setPredictionClient(scene.wired ? inThread : undefined);
   setTerrainSource(
@@ -1054,8 +1629,8 @@ async function render(scene: Scene): Promise<void> {
   const aloftWire = scene.flight
     ? integrated(
         flightWire(
-          structuredClone(editor) as never,
-          structuredClone(world["trackingStation.bodies"]) as never,
+          structuredClone(baseEditor) as never,
+          structuredClone(baseWorld["trackingStation.bodies"]) as never,
           NOW_UT,
           { node: scene.flight.node },
         ),
@@ -1117,69 +1692,77 @@ async function render(scene: Scene): Promise<void> {
     );
   });
 
+  /* The Domains the scene says are present, so a section an extra module gates on one is offered in the pane. */
+  const domains = createDomainAvailabilityStore();
+  for (const domain of scene.available ?? [])
+    domains.setAvailable(domain, true);
   root = createRoot(host);
   root.render(
     <ThemeProvider theme={harnessTheme}>
-      <ScreenProvider value="main">
-        <ModalProvider>
-          <live.Provider>
-            <ReplaySessionProvider>
-              <ModeHost />
-              {scene.wired ? <CentreOnLandings /> : null}
-              <div
-                data-screen=""
-                style={{
-                  width: scene.screen.w,
-                  height: scene.screen.h,
-                  position: "relative",
-                  // Anchors the pane and the Timeline, which are fixed to the screen, to this box.
-                  transform: "translateZ(0)",
-                  overflow: "hidden",
-                  // The screen's own layout keeps clear of the Timeline, and its tiles of the docked pane, as the main screen's do.
-                  padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) 8px`,
-                  boxSizing: "border-box",
-                }}
-              >
-                <ModeFrame
-                  titleFor={() =>
-                    scene.flight
-                      ? "Two Stage"
-                      : scene.plane
-                        ? "Test plane"
-                        : editor.craft.name
-                  }
+      <DomainAvailabilityContext.Provider value={domains}>
+        <ScreenProvider value="main">
+          <ModalProvider>
+            <live.Provider>
+              <ReplaySessionProvider>
+                <ModeHost />
+                {scene.wired ? <CentreOnLandings /> : null}
+                <div
+                  data-screen=""
+                  style={{
+                    width: scene.screen.w,
+                    height: scene.screen.h,
+                    position: "relative",
+                    // Anchors the pane and the Timeline, which are fixed to the screen, to this box.
+                    transform: "translateZ(0)",
+                    overflow: "hidden",
+                    // The screen's own layout keeps clear of the Timeline, and its tiles of the docked pane, as the main screen's do.
+                    padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) 8px`,
+                    boxSizing: "border-box",
+                  }}
                 >
-                  {scene.flight ? (
-                    <PlannerLinkProvider link={othersLink(scene.others)}>
-                      <MissionBanner
-                        actions={
-                          <span data-plan-button="" style={{ padding: 6 }}>
-                            <PlanFlightButton />
-                          </span>
-                        }
-                      />
-                    </PlannerLinkProvider>
-                  ) : null}
-                  <ClearOfPane>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: 8,
-                        alignContent: "flex-start",
-                      }}
-                    >
-                      <OverlayAs mode={scene.overlayMode}>
-                        {layouts ?? tiles}
-                      </OverlayAs>
-                    </div>
-                  </ClearOfPane>
-                </ModeFrame>
-              </div>
-            </ReplaySessionProvider>
-          </live.Provider>
-        </ModalProvider>
-      </ScreenProvider>
+                  <ModeFrame
+                    titleFor={() =>
+                      scene.flight
+                        ? "Two Stage"
+                        : scene.craft
+                          ? scene.craft
+                          : scene.plane
+                            ? "Test plane"
+                            : baseEditor.craft.name
+                    }
+                  >
+                    {scene.flight ? (
+                      <PlannerLinkProvider link={othersLink(scene.others)}>
+                        <MissionBanner
+                          actions={
+                            <span data-plan-button="" style={{ padding: 6 }}>
+                              <PlanFlightButton />
+                            </span>
+                          }
+                        />
+                      </PlannerLinkProvider>
+                    ) : null}
+                    <ClearOfPane>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 8,
+                          alignContent: "flex-start",
+                        }}
+                      >
+                        <OverlayAs mode={scene.overlayMode}>
+                          {layouts ?? tiles}
+                        </OverlayAs>
+                      </div>
+                    </ClearOfPane>
+                  </ModeFrame>
+                </div>
+              </ReplaySessionProvider>
+            </live.Provider>
+          </ModalProvider>
+        </ScreenProvider>
+      </DomainAvailabilityContext.Provider>
     </ThemeProvider>,
   );
   await new Promise((r) => setTimeout(r, 50));
@@ -1217,9 +1800,19 @@ async function render(scene: Scene): Promise<void> {
   /* The planning source starts once the mode is on, and hears what is sent after that. */
   await new Promise((r) => setTimeout(r, 100));
   /* The bodies, launch sites and places of interest as a real game sent them. */
-  for (const [topic, payload] of Object.entries(world)) {
+  for (const [topic, payload] of Object.entries(scene.world ?? baseWorld)) {
     live.subscribe(topic as never);
-    live.emit(topic as never, structuredClone(payload) as never);
+    live.emit(
+      topic as never,
+      structuredClone(payload) as never,
+      worldEmitOptions(scene.capture !== undefined, NOW_UT),
+    );
+  }
+  for (const [topic, payload] of Object.entries(scene.extraWorld ?? {})) {
+    live.subscribe(topic as never);
+    live.emit(topic as never, structuredClone(payload) as never, {
+      validAt: NOW_UT,
+    });
   }
   /* Each body's map as the mod sends it: one PNG segment on its texture Topic. */
   for (const body of scene.maps ? ["Kerbin", "Mun"] : []) {
@@ -1244,27 +1837,59 @@ async function render(scene: Scene): Promise<void> {
     const ut = wire["vessel.maneuver"].nodes[0]?.ut;
     nodeAt = typeof ut === "number" ? ut : undefined;
   }
-  const staged = scene.propellant
-    ? withPropellant(structuredClone(editor), scene.propellant, scene.thrust)
-    : scene.plane
-      ? planeWith(
-          scene.plane === "aft-gear"
-            ? -2.8
-            : scene.plane === "late-gear"
-              ? -2.4
-              : undefined,
-          scene.plane === "no-wheels" || scene.plane === "island"
-            ? scene.plane
-            : undefined,
-        )
-      : structuredClone(
-          scene.highland
-            ? (highlandEditor as unknown as typeof editor)
-            : scene.chute
-              ? (chuteEditor as unknown as typeof editor)
-              : editor,
-        );
-  const wire = scene.power ? withPower(staged, scene.power) : staged;
+  const roboticsCrafts = {
+    "heli-electric": heliElectricEditor,
+    "heli-engine": heliEngineEditor,
+    "arm-rover": armRoverEditor,
+  };
+  /* The recorded crafts were loaded in the hangar, where only a runway take-off is predicted; they are drawn as built in the assembly building so their own plans can be flown from the launch pad. */
+  const roboticsCraft = (name: NonNullable<Scene["craft"]>) => {
+    const wire = structuredClone(
+      roboticsCrafts[name],
+    ) as unknown as typeof editor;
+    wire.craft.facility = 1;
+    return wire;
+  };
+  const staged = scene.editorWire
+    ? (structuredClone(scene.editorWire) as typeof editor)
+    : scene.rigS
+      ? unstageMotors(structuredClone(rigS) as unknown as typeof editor)
+      : scene.craft
+        ? roboticsCraft(scene.craft)
+        : scene.propellant
+          ? withPropellant(
+              structuredClone(baseEditor),
+              scene.propellant,
+              scene.thrust,
+            )
+          : scene.plane
+            ? planeWith(
+                scene.plane === "aft-gear"
+                  ? -2.8
+                  : scene.plane === "late-gear"
+                    ? -2.4
+                    : undefined,
+                scene.plane === "no-wheels" || scene.plane === "island"
+                  ? scene.plane
+                  : undefined,
+              )
+            : structuredClone(
+                scene.highland
+                  ? (highlandEditor as unknown as typeof editor)
+                  : scene.chute
+                    ? (chuteEditor as unknown as typeof editor)
+                    : baseEditor,
+              );
+  const powered = scene.power
+    ? withPower(staged, scene.power, scene.commandDrawMoved)
+    : staged;
+  const withRcsParts =
+    scene.rcs === "blocks"
+      ? withBlocks(powered)
+      : scene.rcs === "vernor"
+        ? withVernor(powered)
+        : powered;
+  const wire = scene.motor ? withMotor(withRcsParts) : withRcsParts;
   if (scene.comms && !aloft) {
     const isAntenna = (m: string) =>
       m === "ModuleDataTransmitter" ||
@@ -1287,7 +1912,7 @@ async function render(scene: Scene): Promise<void> {
         modelId: "commnet",
         modelName: "CommNet",
         bodies: (
-          world["trackingStation.bodies"] as {
+          baseWorld["trackingStation.bodies"] as {
             bodies: { name: string; index: number; radius: number }[];
           }
         ).bodies.map((b) => ({
@@ -1332,7 +1957,7 @@ async function render(scene: Scene): Promise<void> {
       live.emit(
         "comms.editorLinks" as never,
         {
-          signalSpeed: 3e5,
+          signalSpeed: scene.signalSpeed ?? 3e5,
           nodes: [
             { id: "ksc", name: "Kerbal Space Center", reachMeters: null },
             { id: "woomerang", name: "Woomerang", reachMeters: null },
@@ -1349,6 +1974,22 @@ async function render(scene: Scene): Promise<void> {
     live.emit("editor.craft", wire.craft as never);
     live.emit("editor.parts", wire.parts as never);
     live.emit("editor.launch", wire.launch as never);
+  }
+  if (scene.rigS) {
+    for (const [topic, payload] of Object.entries(rigS.uplinkTopics)) {
+      live.subscribe(topic as never);
+      live.emit(topic as never, structuredClone(payload) as never);
+    }
+  }
+  if (scene.delayRoles) {
+    live.subscribe("system.uplinks" as never);
+    live.emit(
+      "system.uplinks" as never,
+      {
+        uplinks: [],
+        delayRoles: { ...scene.delayRoles, trueNowPrefixes: [] },
+      } as never,
+    );
   }
   for (const [topic, payload] of Object.entries(scene.extraTopics ?? {})) {
     live.subscribe(topic as never);

@@ -43,6 +43,7 @@
 
     <!-- DragCubeBlend.cs averages a part's drag cubes by weight and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\DragCubeBlend.cs" />
+    <Compile Include="..\Gonogo.KSP\PitchPlaneAngle.cs" />
 
     <!-- AtmosphereHeating.cs does the sun and latitude geometry of the air temperature offset and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\AtmosphereHeating.cs" />

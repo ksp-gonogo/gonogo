@@ -157,6 +157,25 @@ export class SolarSystem {
     return body ? this.rotationAngle(body, t) - this.frameAngle : 0;
   }
 
+  /**
+   * Where the star is straight overhead on the body at run time `t`, in
+   * degrees: latitude north of its equator and longitude east of its prime
+   * meridian. `undefined` about the star itself, or with no star listed.
+   */
+  subsolar(
+    name: string,
+    t: number,
+  ): { latitude: number; longitude: number } | undefined {
+    const star = this.star(name, ZERO, t);
+    if (!star) return undefined;
+    const [x, y, z] = star.direction;
+    const east = (Math.atan2(y, x) - this.meridian(name, t)) / DEG;
+    return {
+      latitude: Math.asin(Math.max(-1, Math.min(1, z))) / DEG,
+      longitude: ((((east + 180) % 360) + 360) % 360) - 180,
+    };
+  }
+
   /** The body's position and velocity about its parent at run time `t`, on the run's axes. */
   stateAbout(name: string, t: number): State | undefined {
     const orbit = this.orbits.get(name);

@@ -555,6 +555,21 @@ export { SettingsService } from "./settings/SettingsService";
 import { getSetting as readSetting } from "./settings/store";
 
 export {
+  type AeroConfiguration,
+  type AeroFlow,
+  type AeroLoads,
+  type AeroModel,
+  type AeroModelDefinition,
+  type AeroModelInput,
+  type AeroParachute,
+  type AeroPart,
+  type AeroPartState,
+  type AeroRotation,
+  type AeroVector,
+  clearAeroModels,
+  registerAeroModel,
+} from "./aero-models";
+export {
   clearPilots,
   type Pilot,
   type PilotAttitude,
@@ -587,6 +602,10 @@ export {
   type PredictionBodyThermal,
   type PredictionCondition,
   type PredictionConsequence,
+  type PredictionControlRange,
+  type PredictionControlRule,
+  type PredictionControlUnit,
+  type PredictionControlWords,
   type PredictionEffect,
   type PredictionEngineRule,
   type PredictionEnvironment,
@@ -598,7 +617,9 @@ export {
   type PredictionPanel,
   type PredictionProcess,
   type PredictionResourceRate,
+  type PredictionThrottleResponse,
   type PredictionUllage,
+  type PredictionUllageSettings,
   type PredictionWhen,
   registerPredictionModel,
 } from "./prediction-models";

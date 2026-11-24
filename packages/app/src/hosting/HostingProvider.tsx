@@ -16,6 +16,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createAlarmHost } from "../alarms";
+import {
+  acceptFlightPlanWrites,
+  publishFlightPlans,
+} from "../flightPlans/link";
 import { GoNoGoHostService } from "../goNoGo";
 import { createManeuverTriggerHost } from "../maneuverTriggers";
 import { ModeHost } from "../modes/ModeHost";
@@ -227,7 +231,15 @@ export function HostingProvider({
       maneuverTriggerHost: createManeuverTriggerHost(peerHostService),
     };
     setHosts(built);
+    /* The plans are made and applied on the screen that owns the mesh, and every peer shows them. */
+    const stopPlans = ownsMesh
+      ? [
+          publishFlightPlans(peerHostService),
+          acceptFlightPlanWrites(peerHostService),
+        ]
+      : [];
     return () => {
+      for (const stop of stopPlans) stop();
       built.goNoGoHost.dispose();
       built.pushHost.dispose();
       built.alarmHost?.dispose();

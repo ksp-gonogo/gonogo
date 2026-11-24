@@ -329,6 +329,7 @@ namespace Gonogo.KSP
                 ["engines"] = engines,
                 ["liftingSurface"] = LiftingSurface(part),
                 ["reactionWheel"] = ReactionWheel(part),
+                ["rcs"] = Rcs(part),
                 ["parachute"] = Parachute(part),
                 ["wheel"] = Wheel(part),
                 ["power"] = EditorPowerRead.Rows(part),
@@ -460,6 +461,48 @@ namespace Gonogo.KSP
                 ["thrustPosition"] = Vec(position),
                 ["thrustDirection"] = Vec(direction),
             };
+        }
+
+        /* A thruster pushes the craft opposite to the axis its transform points the exhaust along, which is the transform's forward when the module uses it and its up otherwise. */
+        private static List<object?> Rcs(Part part)
+        {
+            var modules = new List<object?>();
+            foreach (var rcs in part.Modules.GetModules<ModuleRCS>())
+            {
+                var directions = new List<object?>();
+                if (rcs.thrusterTransforms != null)
+                {
+                    foreach (var thruster in rcs.thrusterTransforms)
+                    {
+                        if (thruster == null)
+                        {
+                            continue;
+                        }
+
+                        var exhaust = rcs.useZaxis ? thruster.forward : thruster.up;
+                        directions.Add(Vec(part.transform.InverseTransformDirection(-exhaust).normalized));
+                    }
+                }
+
+                var propellants = new List<object?>();
+                foreach (var propellant in rcs.propellants)
+                {
+                    propellants.Add(new Dictionary<string, object?> { ["name"] = propellant.name, ["ratio"] = (double)propellant.ratio });
+                }
+
+                modules.Add(new Dictionary<string, object?>
+                {
+                    ["thrusterPower"] = (double)rcs.thrusterPower,
+                    ["thrustPercentage"] = (double)rcs.thrustPercentage,
+                    ["fullThrust"] = rcs.fullThrust,
+                    ["fullThrustMin"] = (double)rcs.fullThrustMin,
+                    ["propellants"] = propellants,
+                    ["ispCurve"] = CurveKeys(rcs.atmosphereCurve),
+                    ["thrusterDirections"] = directions,
+                });
+            }
+
+            return modules;
         }
 
         private static List<object?> CurveKeys(FloatCurve curve)

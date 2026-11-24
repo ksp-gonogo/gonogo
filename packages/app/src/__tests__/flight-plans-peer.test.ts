@@ -1,0 +1,247 @@
+import {
+  applyPlan,
+  type FlightPlan,
+  readFlightPlanSet,
+  resetPlanStoreCache,
+  savePlan,
+  setRemoteFlightPlans,
+} from "@ksp-gonogo/components";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  acceptFlightPlanWrites,
+  followFlightPlans,
+  publishFlightPlans,
+} from "../flightPlans/link";
+import { PeerClientService } from "../peer/PeerClientService";
+import { PeerHostService } from "../peer/PeerHostService";
+import { asPeerMessage, type PeerMessage } from "../peer/protocol";
+import type { StationLink } from "../peer/stationLink";
+import { approveConnection } from "../test/approveStation";
+
+type Listener = (...args: unknown[]) => void;
+
+const { FakePeer } = vi.hoisted(() => {
+  class FakePeer {
+    private listeners = new Map<string, Listener[]>();
+    static last: FakePeer | null = null;
+    constructor(_id?: string) {
+      FakePeer.last = this;
+      queueMicrotask(() => this.emit("open", "FAKE-PEER-ID"));
+    }
+    on(event: string, cb: Listener) {
+      const bucket = this.listeners.get(event) ?? [];
+      bucket.push(cb);
+      this.listeners.set(event, bucket);
+    }
+    emit(event: string, ...args: unknown[]) {
+      this.listeners.get(event)?.forEach((cb) => {
+        cb(...args);
+      });
+    }
+    reconnect() {}
+    destroy() {}
+  }
+  return { FakePeer };
+});
+
+vi.mock("peerjs", () => ({ default: FakePeer }));
+
+/** The host's end of a station's link: what the station sends is emitted as data, and what the host sends is kept. */
+class HostEnd {
+  private listeners = new Map<string, Listener[]>();
+  peer = "station-peer";
+  sent: unknown[] = [];
+  on(event: string, cb: Listener) {
+    const bucket = this.listeners.get(event) ?? [];
+    bucket.push(cb);
+    this.listeners.set(event, bucket);
+  }
+  emit(event: string, ...args: unknown[]) {
+    this.listeners.get(event)?.forEach((cb) => {
+      cb(...args);
+    });
+  }
+  send(msg: unknown) {
+    this.sent.push(msg);
+  }
+  close() {}
+}
+
+/** The station's end: what it sends reaches the host's end as data. */
+function stationLink(to: HostEnd): StationLink {
+  return {
+    peer: "host-peer",
+    open: true,
+    send: (data) => to.emit("data", data),
+    close: () => {},
+    on: () => undefined,
+  };
+}
+
+const PLAN: FlightPlan = {
+  id: "p1",
+  name: "Mun landing",
+  reserve: 0.1,
+  steps: [
+    { id: "s1", kind: "launch", inputs: { heading: 90 } },
+    {
+      id: "s2",
+      kind: "reach-orbit",
+      inputs: { body: "Kerbin", periapsis: 80_000 },
+    },
+  ],
+};
+
+describe("the main screen's flight plan, on a station and a pilot screen", () => {
+  let host: PeerHostService | null = null;
+  let stop: (() => void) | null = null;
+
+  beforeEach(() => {
+    FakePeer.last = null;
+    localStorage.clear();
+    resetPlanStoreCache();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new Error("no network in test"))),
+    );
+  });
+  afterEach(() => {
+    stop?.();
+    setRemoteFlightPlans(undefined);
+    host?.stop();
+    vi.unstubAllGlobals();
+  });
+
+  async function start() {
+    host = new PeerHostService();
+    await host.start();
+    const stops = [publishFlightPlans(host), acceptFlightPlanWrites(host)];
+    stop = () => {
+      for (const s of stops) s();
+    };
+    return host;
+  }
+
+  /** A peer linked to the main screen by the real peer classes; approved unless it is left waiting. */
+  function join(seat: "pilot" | undefined, approved = true) {
+    const end = new HostEnd();
+    FakePeer.last?.emit("connection", end);
+    end.emit("open");
+    if (approved) approveConnection(end);
+    const peer = new PeerClientService(seat ? { seat } : {});
+    peer["conn"] = stationLink(end);
+    const delivered = new Set<unknown>();
+    const pump = () => {
+      for (const raw of end.sent) {
+        if (delivered.has(raw)) continue;
+        delivered.add(raw);
+        const msg = asPeerMessage(raw);
+        if (msg) peer["handleMessage"](msg as PeerMessage);
+      }
+    };
+    return { end, peer, pump };
+  }
+
+  const told = (end: HostEnd) =>
+    (end.sent as { type?: string }[]).filter((m) => m.type === "flight-plans");
+
+  it.each([
+    ["station", undefined],
+    ["pilot screen", "pilot"],
+  ] as const)("reaches a %s with the plan applied on the main screen, and a change there updates it", async (_name, seat) => {
+    await start();
+    savePlan(PLAN);
+    applyPlan("craft-1", "p1");
+    const { peer, pump } = join(seat);
+    pump();
+    const seen: { plans: FlightPlan[]; applied: Record<string, string> }[] = [];
+    peer.onFlightPlansChange((set) => seen.push(set));
+
+    expect(seen.at(-1)?.applied).toEqual({ "craft-1": "p1" });
+    expect(seen.at(-1)?.plans.map((p) => p.name)).toEqual(["Mun landing"]);
+
+    /* The main screen renames the plan and applies it to another craft. */
+    savePlan({ ...PLAN, name: "Mun landing, east" });
+    applyPlan("craft-2", "p1");
+    pump();
+    expect(seen.at(-1)?.plans.map((p) => p.name)).toEqual([
+      "Mun landing, east",
+    ]);
+    expect(seen.at(-1)?.applied).toEqual({ "craft-1": "p1", "craft-2": "p1" });
+  });
+
+  it("is shown there read-only: a joined screen reads the main screen's plan and cannot save or apply one", async () => {
+    await start();
+    savePlan(PLAN);
+    applyPlan("craft-1", "p1");
+    const { peer, pump } = join("pilot");
+    pump();
+    const stopFollowing = followFlightPlans(peer, { writable: false });
+
+    expect(readFlightPlanSet().applied).toEqual({ "craft-1": "p1" });
+    savePlan({ ...PLAN, id: "mine", name: "Mine" });
+    applyPlan("craft-1", undefined);
+    const after = readFlightPlanSet();
+    expect(after.plans.map((p) => p.id)).toEqual(["p1"]);
+    expect(after.applied).toEqual({ "craft-1": "p1" });
+
+    stopFollowing();
+  });
+
+  it("is told to a peer only once the main screen has approved it, the gate alarms have", async () => {
+    await start();
+    savePlan(PLAN);
+    applyPlan("craft-1", "p1");
+
+    const waiting = join(undefined, false);
+    const approved = join("pilot");
+    savePlan({ ...PLAN, name: "Changed" });
+
+    expect(told(waiting.end)).toEqual([]);
+    expect(told(approved.end).length).toBeGreaterThan(0);
+  });
+
+  it("saves and applies from a station through the main screen, which stores it and tells every screen", async () => {
+    await start();
+    const first = join(undefined);
+    const second = join(undefined);
+    first.pump();
+    second.pump();
+    const seen: { plans: FlightPlan[]; applied: Record<string, string> }[] = [];
+    second.peer.onFlightPlansChange((set) => seen.push(set));
+
+    first.peer.sendFlightPlanSave(PLAN);
+    first.peer.sendFlightPlanApply("craft-1", "p1");
+
+    /* The main screen holds it, in its own store. */
+    const main = readFlightPlanSet();
+    expect(main.plans.map((p) => p.name)).toEqual(["Mun landing"]);
+    expect(main.applied).toEqual({ "craft-1": "p1" });
+    /* And a second station is told it, as is the station that asked. */
+    second.pump();
+    first.pump();
+    expect(seen.at(-1)?.applied).toEqual({ "craft-1": "p1" });
+    expect(seen.at(-1)?.plans.map((p) => p.id)).toEqual(["p1"]);
+
+    first.peer.sendFlightPlanRemove("p1");
+    expect(readFlightPlanSet().plans).toEqual([]);
+  });
+
+  it("refuses a pilot seat's change, which only shows plans", async () => {
+    await start();
+    const pilot = join("pilot");
+    /* The host learns a screen's seat from the station-info it sends on joining. */
+    pilot.end.emit("data", {
+      type: "station-info",
+      name: "Pilot",
+      seat: "pilot",
+    });
+    pilot.pump();
+
+    pilot.peer.sendFlightPlanSave(PLAN);
+    pilot.peer.sendFlightPlanApply("craft-1", "p1");
+
+    expect(readFlightPlanSet().plans).toEqual([]);
+    expect(readFlightPlanSet().applied).toEqual({});
+  });
+});

@@ -20,6 +20,22 @@ describe("the craft through a run", () => {
     expect(stage.endMass).toBeCloseTo(2.3696, 3);
   });
 
+  it("knows a stage still to fire releases a launch clamp, until that stage is fired", () => {
+    const { craft } = recordedCraft();
+    const held = {
+      ...craft,
+      parts: craft.parts.map((p) =>
+        p.stage === 0 ? { ...p, launchClamp: true } : p,
+      ),
+    };
+    const live = new LiveCraft(held);
+    expect(live.clampsAhead).toBe(true);
+    live.fireStage();
+    live.fireStage();
+    expect(live.clampsAhead).toBe(false);
+    expect(new LiveCraft(craft).clampsAhead).toBe(false);
+  });
+
   it("lights the engine on the first stage and arms the parachute on the last", () => {
     const live = new LiveCraft(recordedCraft().craft);
     expect(live.stage).toBe(2);

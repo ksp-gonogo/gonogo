@@ -27,10 +27,10 @@ export interface HoverActionProps extends ComponentPropsWithoutRef<"div"> {
  */
 export function HoverAction({ action, children, ...row }: HoverActionProps) {
   return (
-    <Row {...row}>
+    <HoverRow {...row}>
       <Gutter>{action}</Gutter>
       {children}
-    </Row>
+    </HoverRow>
   );
 }
 
@@ -38,17 +38,18 @@ const Gutter = styled.div`
   position: absolute;
   top: calc(0.5rem - 1px);
   left: 0.8rem;
-  z-index: 1;
+  z-index: var(--z-sticky);
   transform: translateX(-50%);
   opacity: 0;
-  transition: opacity 0.1s;
+  transition: opacity var(--duration-instant);
   @media (hover: none) {
     opacity: 1;
   }
 `;
 
-const Row = styled.div`
+const HoverRow = styled.div`
   position: relative;
+  isolation: isolate;
   &:hover > ${Gutter}, &:focus-within > ${Gutter} {
     opacity: 1;
   }

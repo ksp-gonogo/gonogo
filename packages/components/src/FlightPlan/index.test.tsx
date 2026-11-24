@@ -162,6 +162,95 @@ describe("FlightPlanComponent", () => {
     expect(visibleText()).toContain("5620 m/s");
   });
 
+  it.each([
+    { cursor: 150, done: 1 },
+    { cursor: 250, done: 2 },
+  ])("holds a received step in a predicted run until its group changes, at the cursor $cursor", async ({
+    cursor,
+    done,
+  }) => {
+    const received: FlightPlan = {
+      id: "received",
+      name: "Received",
+      reserve: 0.1,
+      steps: [
+        { id: "s1", kind: "launch", inputs: { heading: 90 } },
+        {
+          id: "g1",
+          kind: "action-group",
+          inputs: {
+            group: 2,
+            label: "Fairing",
+            when: "threshold",
+            reading: "vessel.flight.altitudeAsl",
+            op: ">=",
+            limit: value("m", 50_000),
+            sustain: 0,
+            vantage: "command",
+          },
+        },
+        { id: "s2", kind: "land", inputs: { on: "Mun" } },
+      ],
+    };
+    savePlan(received);
+    const live = setupStreamFixture({
+      pinnedUt: cursor,
+      suspendFrames: true,
+    });
+    const planning = setupStreamFixture({
+      pinnedUt: cursor,
+      suspendFrames: true,
+    });
+    render(
+      <live.Provider>
+        <planning.Provider>
+          <span />
+        </planning.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel", "dv"],
+            client: planning.client,
+            store: planning.store,
+          }}
+        >
+          <DashboardItemContext.Provider
+            value={{ instanceId: "plan-received" }}
+          >
+            <FlightPlanComponent
+              config={{ planId: received.id }}
+              id="plan-received"
+              h={12}
+            />
+          </DashboardItemContext.Provider>
+        </TelemetryOverlayProvider>
+      </live.Provider>,
+    );
+    const at = (validAt: number) => ({
+      validAt,
+      deliveredAt: validAt * 1000,
+    });
+    const group = (state: boolean, validAt: number) =>
+      planning.emit(
+        "vessel.control",
+        { actionGroups: [{ index: 2, name: "AG2", state }] },
+        at(validAt),
+      );
+    act(() => {
+      planning.emit(
+        "vessel.identity",
+        { vesselId: "v1", situation: 6, parentBodyIndex: 1, launchUt: 10 },
+        at(10),
+      );
+      group(false, 10);
+      planning.emit("vessel.flight", { altitudeAsl: 60_000 }, at(100));
+      group(true, 200);
+    });
+    await waitFor(() =>
+      expect(visibleText().match(/Done/gi)).toHaveLength(done),
+    );
+  });
+
   it("keeps the orbit of the launch body done once a predicted flight is at the Mun", async () => {
     savePlan(plan);
     const live = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });

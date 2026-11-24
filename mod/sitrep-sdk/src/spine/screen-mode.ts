@@ -59,6 +59,18 @@ export function exitScreenMode(): void {
   if (own) changed(undefined);
 }
 
+/* The rank each of the screen's own marks was given, by moment and label, for the Timeline to read: the mark a mode's timeline carries over the wire has no rank. */
+let priorities = new Map<string, number>();
+const markKey = (ut: number, label: string) => `${ut}\u0000${label}`;
+
+/** The rank the screen's own mode gave the mark at `ut` with `label`, or `undefined` when it gave none. */
+export function screenMarkPriority(
+  ut: number,
+  label: string,
+): number | undefined {
+  return priorities.get(markKey(ut, label));
+}
+
 /**
  * Sets the stretch of time the screen's own mode covers, as a mode source says
  * it does, keeping the moment shown where it was when that is inside it. An
@@ -68,7 +80,7 @@ export function setScreenModeRange(range: {
   startUt: number;
   endUt: number;
   launchUt: number | null;
-  marks: readonly { ut: number; label: string }[];
+  marks: readonly { ut: number; label: string; priority?: number }[];
   noTimeline: string;
 }): void {
   if (!own) return;
@@ -76,6 +88,11 @@ export function setScreenModeRange(range: {
     changed({ ...own, timeline: null, noTimeline: range.noTimeline });
     return;
   }
+  priorities = new Map(
+    range.marks.flatMap((m) =>
+      m.priority === undefined ? [] : [[markKey(m.ut, m.label), m.priority]],
+    ),
+  );
   const was = own.timeline ? Number(own.timeline.atUt) : range.startUt;
   const at = was < range.startUt || was > range.endUt ? range.startUt : was;
   changed({

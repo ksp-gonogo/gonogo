@@ -694,6 +694,7 @@ namespace Sitrep.Host
                 PitchRootFrame = pitchRootFrame.Value,
                 HeadingRootFrame = headingRootFrame.Value,
                 RollRootFrame = rollRootFrame.Value,
+                AngleOfAttack = GetDouble(attitude, "angleOfAttack"),
                 Meta = BuildMeta(vesselId),
             };
         }
@@ -1992,6 +1993,7 @@ namespace Sitrep.Host
             ["pitchRootFrame"] = attitude.PitchRootFrame,
             ["headingRootFrame"] = attitude.HeadingRootFrame,
             ["rollRootFrame"] = attitude.RollRootFrame,
+            ["angleOfAttack"] = attitude.AngleOfAttack,
             ["meta"] = ToWire(attitude.Meta),
         };
 

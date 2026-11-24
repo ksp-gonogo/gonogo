@@ -33,6 +33,8 @@ export interface PlanningResourceMark {
   consequence?: boolean;
   /** True when the moment is projected past the end of the predicted flight from the last rates, rather than flown. */
   projected?: boolean;
+  /** When the Timeline cannot print every label, a mark with a higher `priority` is labelled first. Absent counts as 0. */
+  priority?: number;
 }
 
 /**

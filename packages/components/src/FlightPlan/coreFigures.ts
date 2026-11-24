@@ -122,7 +122,12 @@ const STEP_FIGURES: readonly StepFigureEntry[] = [
     series: [DELTA_V_LEFT],
     unit: "m/s",
   },
-  { step: ["launch", "reach-orbit"], subject: "charge", series: [CHARGE] },
+  {
+    step: ["launch", "reach-orbit"],
+    subject: "charge",
+    series: [CHARGE],
+    unit: "EC",
+  },
   {
     step: "land",
     subject: "touchdown",
@@ -154,7 +159,7 @@ const PLAN_FIGURES: readonly PlanFigureEntry[] = [
     series: [PROPELLANT],
     unit: "t",
   },
-  { category: "Resources", subject: "charge", series: [CHARGE] },
+  { category: "Resources", subject: "charge", series: [CHARGE], unit: "EC" },
 ];
 
 CORE_UPLINK_CLIENT.registerContribution({

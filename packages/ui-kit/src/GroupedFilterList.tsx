@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Inline } from "./Inline";
@@ -60,6 +60,8 @@ export interface GroupedFilterListProps {
   placeholder?: string;
   /** The tallest the list grows before it scrolls, as a CSS length. Defaults to `14rem`. */
   maxHeight?: string;
+  /** How many lines of buttons a group shows before its last line ends in a "Show N more" button, as lines are drawn at the list's width. While the filter is narrowing the list, every match is shown. Defaults to 4. */
+  maxLines?: number;
   /** Shown when no item matches. Defaults to "Nothing matches the filter". */
   emptyLabel?: ReactNode;
   /** The contribution segment to pull toggle terms from. Defaults to the universal `filters`. */
@@ -74,6 +76,9 @@ export interface GroupedFilterListProps {
  * from several sources, and still find one fast. Used by the Flight Plan's
  * Add step, whose groups are core's steps, the waits and each Uplink's steps.
  *
+ * A group that runs past `maxLines` lines ends its last line in a "Show N
+ * more" button, which opens the rest in place.
+ *
  * Its filter is the one {@link FilterList} uses, so toggle terms come
  * through the same `filters` contribution segment.
  *
@@ -84,6 +89,7 @@ export function GroupedFilterList({
   label,
   placeholder = "Filter...",
   maxHeight = "14rem",
+  maxLines = 4,
   emptyLabel = "Nothing matches the filter",
   segment = "filters",
 }: GroupedFilterListProps) {
@@ -108,37 +114,124 @@ export function GroupedFilterList({
                 <Text size="xs" level="muted">
                   {g.label}
                 </Text>
-                <Inline gap="related-dense" wrap>
-                  {g.items.map((item) => (
-                    <Button
-                      key={item.id}
-                      variant="ghost"
-                      onClick={item.onSelect}
-                    >
-                      {item.tags && item.tags.length > 0 ? (
-                        <span
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "var(--gap-glyph)",
-                          }}
-                        >
-                          {item.label}
-                          {item.tags.map((tag) => (
-                            <Tag key={tag} label={tag} />
-                          ))}
-                        </span>
-                      ) : (
-                        item.label
-                      )}
-                    </Button>
-                  ))}
-                </Inline>
+                <CappedRun
+                  items={g.items}
+                  maxLines={maxLines}
+                  unbounded={filter.active}
+                />
               </Stack>
             ))
           )}
         </Stack>
       </ScrollArea>
     </FilterRegion>
+  );
+}
+
+/** One group's buttons, cut to `maxLines` lines as they wrap with the last line ending in a "Show N more" button. */
+function CappedRun({
+  items,
+  maxLines,
+  unbounded,
+}: {
+  items: readonly FilterGroupItem[];
+  maxLines: number;
+  unbounded: boolean;
+}) {
+  /* How many items fit above the button, or `undefined` while every item is drawn to be measured. */
+  const [limit, setLimit] = useState<number | undefined>(undefined);
+  const [expanded, setExpanded] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const run = useRef<HTMLSpanElement>(null);
+  const focusAt = useRef<number | undefined>(undefined);
+  const open = expanded || unbounded;
+  const shown = open || limit === undefined ? items : items.slice(0, limit);
+  const hidden = items.length - shown.length;
+  const key = items.map((i) => i.id).join("\u0000");
+  const seen = useRef(key);
+
+  useLayoutEffect(() => {
+    if (seen.current !== key) {
+      seen.current = key;
+      if (limit !== undefined) {
+        setLimit(undefined);
+        return;
+      }
+    }
+    const el = run.current;
+    /* A list that is not laid out, such as one in a hidden tab, has nothing to measure. */
+    if (open || !el || !box.current?.clientWidth) return;
+    const kids = Array.from(el.children) as HTMLElement[];
+    const tops = [...new Set(kids.map((k) => k.offsetTop))].sort(
+      (a, b) => a - b,
+    );
+    if (tops.length <= maxLines) return;
+    if (limit === undefined) {
+      const lastLine = tops[maxLines - 1] ?? 0;
+      const inLines = kids.filter((k) => k.offsetTop <= lastLine).length;
+      setLimit(Math.max(1, inLines - 1));
+    } else {
+      setLimit(Math.max(0, limit - 1));
+    }
+  });
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (open || !el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === 0 || el.clientWidth === width) return;
+      width = el.clientWidth;
+      setLimit(undefined);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!expanded || focusAt.current === undefined) return;
+    const target = run.current?.children[focusAt.current];
+    focusAt.current = undefined;
+    if (target instanceof HTMLElement) target.focus();
+  }, [expanded]);
+
+  return (
+    <div ref={box}>
+      <Inline gap="related-dense" wrap>
+        <span ref={run} style={{ display: "contents" }}>
+          {shown.map((item) => (
+            <Button key={item.id} variant="ghost" onClick={item.onSelect}>
+              {item.tags && item.tags.length > 0 ? (
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "var(--gap-glyph)",
+                  }}
+                >
+                  {item.label}
+                  {item.tags.map((tag) => (
+                    <Tag key={tag} label={tag} />
+                  ))}
+                </span>
+              ) : (
+                item.label
+              )}
+            </Button>
+          ))}
+          {hidden > 0 ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                focusAt.current = shown.length;
+                setExpanded(true);
+              }}
+            >
+              {`Show ${hidden} more`}
+            </Button>
+          ) : null}
+        </span>
+      </Inline>
+    </div>
   );
 }

@@ -24,6 +24,7 @@ export { AlarmsFab } from "./AlarmsFab";
 export { AlarmsLauncherBridge } from "./AlarmsLauncherBridge";
 export type { AlarmDraftPrefill } from "./AlarmsModal";
 export { AlarmsModal } from "./AlarmsModal";
+export { PlanAlarmSync } from "./PlanAlarmSync";
 export { StationAlarmBanner } from "./StationAlarmBanner";
 export type {
   Alarm,

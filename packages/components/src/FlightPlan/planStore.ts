@@ -97,7 +97,8 @@ export function savePlan(plan: FlightPlan): void {
     writer?.save(plan);
     return;
   }
-  write([...read().filter((p) => p.id !== plan.id), plan]);
+  /* A station's plan reaches the main screen through the peer link, which keeps a quantity's figures and drops its methods. */
+  write([...read().filter((p) => p.id !== plan.id), hydratePlan(plan)]);
 }
 
 /** Saves the plan with this id as `change` makes it from the plan as it stands now, or does nothing when there is none. */

@@ -476,6 +476,8 @@ export class ScetAlarmBridge {
     const outcome = this.dispatch(SCET_ARM_COMMAND, {
       ...armed,
       save: alarm.save ?? "",
+      /* An alarm a plan step armed is an instruction to the craft, not something to be told of, so it leaves the warp alone. Absent is today's behaviour. */
+      ...(alarm.owner ? { stopsWarp: false } : {}),
     });
     if (!outcome.routed) {
       logger.warn("alarm-host: SCET arm not routed", { id: alarm.id });

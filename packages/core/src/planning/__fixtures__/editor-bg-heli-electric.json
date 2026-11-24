@@ -1,0 +1,579 @@
+{
+  "craft": {
+    "revision": 2,
+    "facility": 2,
+    "name": "bg-heli-electric",
+    "mass": 0.5146418213844299,
+    "dryMass": 0.5146418213844299,
+    "centreOfMass": {
+      "x": -2.044898650410687e-8,
+      "y": 0.09266544133424759,
+      "z": 8.595846701098253e-9
+    },
+    "dvReady": false,
+    "dvBody": "Kerbin",
+    "dvAltitude": 0,
+    "stages": [],
+    "deltaV": null,
+    "actionGroups": []
+  },
+  "parts": {
+    "revision": 2,
+    "parts": [
+      {
+        "id": "1000",
+        "parentId": null,
+        "name": "probeCoreOcto2.v2",
+        "title": "Probodobodyne OKTO2",
+        "position": { "x": 0, "y": 0, "z": 0 },
+        "up": { "x": 0, "y": 1, "z": 0 },
+        "forward": { "x": 0, "y": 0, "z": 1 },
+        "bounds": {
+          "size": {
+            "x": 0.5828216075897217,
+            "y": 0.12063883990049362,
+            "z": 0.5828233361244202
+          },
+          "center": {
+            "x": 1.2516975402832031e-6,
+            "y": -3.725290298461914e-9,
+            "z": -3.0100345611572266e-6
+          }
+        },
+        "shape": "probeCoreOcto2%2Ev2",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.05464179813861847,
+        "inverseStage": -1,
+        "maxTemp": 1200,
+        "skinMaxTemp": 1200,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Pods",
+        "categoryOrdinal": 6,
+        "modules": [
+          "ModuleCommand",
+          "ModuleSAS",
+          "ModuleKerbNetAccess",
+          "ModuleCargoPart",
+          "Configure",
+          "HardDrive",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "MechJebCore",
+          "KOSNameTag",
+          "ModuleRealAntenna",
+          "Sensor",
+          "Sensor",
+          "ModuleTripLogger"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": true,
+        "fuelLineTargetId": null,
+        "resources": {
+          "ElectricCharge": {
+            "amount": 5,
+            "maxAmount": 5,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1001",
+        "parentId": "1000",
+        "name": "batteryBank",
+        "title": "Z-1k Rechargeable Battery Bank",
+        "position": { "x": 0, "y": -0.17191696166992188, "z": 0 },
+        "up": { "x": 0, "y": 1, "z": 0 },
+        "forward": { "x": 0, "y": 0, "z": 1 },
+        "bounds": {
+          "size": { "x": 1.25, "y": 0.2199999988079071, "z": 1.25 },
+          "center": { "x": 0, "y": 0, "z": 0 }
+        },
+        "shape": "batteryBank",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.05000000074505806,
+        "inverseStage": -1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Electrical",
+        "categoryOrdinal": 10,
+        "modules": ["ModuleCargoPart", "KOSNameTag"],
+        "isRobotics": false,
+        "isPowerRelated": true,
+        "fuelLineTargetId": null,
+        "resources": {
+          "ElectricCharge": {
+            "amount": 1000,
+            "maxAmount": 1000,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1002",
+        "parentId": "1000",
+        "name": "rotor.02",
+        "title": "EM-32 Standard Rotor",
+        "position": { "x": 0, "y": 0.061061859130859375, "z": 0 },
+        "up": { "x": 0, "y": 1, "z": 0 },
+        "forward": { "x": 0, "y": 0, "z": 1 },
+        "bounds": {
+          "size": {
+            "x": 0.6249990463256836,
+            "y": 0.42333224415779114,
+            "z": 0.625
+          },
+          "center": {
+            "x": 4.917383193969727e-7,
+            "y": 0.21166612207889557,
+            "z": 1.4901161193847656e-8
+          }
+        },
+        "shape": "rotor%2E02.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.3100000023841858,
+        "inverseStage": -1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Robotics",
+        "categoryOrdinal": 16,
+        "modules": [
+          "ModuleDynamicNodes",
+          "ModuleRoboticServoRotor",
+          "ModulePartVariants",
+          "ModuleResourceAutoShiftState",
+          "ModuleCargoPart",
+          "KOSNameTag"
+        ],
+        "isRobotics": true,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1003",
+        "parentId": "1002",
+        "name": "mediumHeliBlade",
+        "title": "Helicopter Blade Type B",
+        "position": {
+          "x": -2.9491882713728046e-8,
+          "y": 0.3735618591308594,
+          "z": 0.3125000596046448
+        },
+        "up": { "x": 0, "y": 1, "z": 0 },
+        "forward": {
+          "x": 1.0000001192092896,
+          "y": 0,
+          "z": -1.1920928955078125e-7
+        },
+        "bounds": {
+          "size": {
+            "x": 3.8291265964508057,
+            "y": 0.2823687493801117,
+            "z": 0.14485271275043488
+          },
+          "center": {
+            "x": -1.882536768913269,
+            "y": -0.010588392615318298,
+            "z": 3.725290298461914e-8
+          }
+        },
+        "shape": "mediumHeliBlade.Clockwise",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.05000000074505806,
+        "inverseStage": -1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Aero",
+        "categoryOrdinal": 3,
+        "modules": [
+          "ModuleControlSurface",
+          "ModulePartVariants",
+          "ModuleMirrorPlacement",
+          "ModuleCargoPart",
+          "KOSNameTag"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1004",
+        "parentId": "1002",
+        "name": "mediumHeliBlade",
+        "title": "Helicopter Blade Type B",
+        "position": {
+          "x": -2.1722639242938158e-9,
+          "y": 0.3735618591308594,
+          "z": -0.3124999403953552
+        },
+        "up": { "x": 0, "y": 1, "z": 0 },
+        "forward": { "x": -1, "y": 0, "z": -5.960464477539062e-7 },
+        "bounds": {
+          "size": {
+            "x": 3.8291265964508057,
+            "y": 0.2823687493801117,
+            "z": 0.14485271275043488
+          },
+          "center": {
+            "x": -1.882536768913269,
+            "y": -0.010588392615318298,
+            "z": 3.725290298461914e-8
+          }
+        },
+        "shape": "mediumHeliBlade.Clockwise",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.05000000074505806,
+        "inverseStage": -1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Aero",
+        "categoryOrdinal": 3,
+        "modules": [
+          "ModuleControlSurface",
+          "ModulePartVariants",
+          "ModuleMirrorPlacement",
+          "ModuleCargoPart",
+          "KOSNameTag"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      }
+    ]
+  },
+  "physics": {
+    "revision": 2,
+    "rootPartId": "1000",
+    "aerodynamics": "stock",
+    "parts": [
+      {
+        "id": "1000",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 1.5,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfPressureOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfLiftOffset": { "x": 0, "y": 0, "z": 0 },
+        "dragCube": {
+          "area": [
+            0.068790003657341, 0.068790003657341, 0.28040000796318054,
+            0.28040000796318054, 0.068790003657341, 0.068790003657341
+          ],
+          "drag": [
+            0.7835999727249146, 0.7838000059127808, 0.9779999852180481,
+            0.9779999852180481, 0.7803000211715698, 0.7799999713897705
+          ],
+          "depth": [
+            0.2854999899864197, 0.2854999899864197, 0.11190000176429749,
+            0.11190000176429749, 0.2854999899864197, 0.2854999899864197
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [{ "name": "ElectricCharge", "density": 0 }],
+        "stackAttachments": [
+          { "partId": "1001", "direction": { "x": 0, "y": -1, "z": 0 } },
+          { "partId": "1002", "direction": { "x": 0, "y": 1, "z": 0 } }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "parachute": null,
+        "wheel": null,
+        "power": [
+          {
+            "module": "ModuleCommand",
+            "kind": "command",
+            "rate": -0.03,
+            "onByDefault": true,
+            "demand": "constant",
+            "panel": null
+          },
+          {
+            "module": "ModuleRealAntenna",
+            "kind": "transmitter",
+            "rate": -1,
+            "onByDefault": false,
+            "demand": "transmission",
+            "panel": null
+          }
+        ],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1001",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 1,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfPressureOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfLiftOffset": { "x": 0, "y": 0, "z": 0 },
+        "dragCube": {
+          "area": [
+            0.2808000147342682, 0.2808000147342682, 1.2130000591278076,
+            1.2130000591278076, 0.2808000147342682, 0.2808000147342682
+          ],
+          "drag": [
+            0.7807999849319458, 0.7807999849319458, 0.9749000072479248,
+            0.9749000072479248, 0.7807999849319458, 0.7807999849319458
+          ],
+          "depth": [
+            0.7050999999046326, 0.7050999999046326, 0.14000000059604645,
+            0.14000000059604645, 0.7050999999046326, 0.7050999999046326
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [{ "name": "ElectricCharge", "density": 0 }],
+        "stackAttachments": [
+          { "partId": "1000", "direction": { "x": 0, "y": 1, "z": 0 } }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1002",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 1,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfPressureOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfLiftOffset": { "x": 0, "y": 0, "z": 0 },
+        "dragCube": {
+          "area": [
+            0.24379999935626984, 0.24379999935626984, 0.30329999327659607,
+            0.30329999327659607, 0.24660000205039978, 0.24660000205039978
+          ],
+          "drag": [
+            0.7177000045776367, 0.7177000045776367, 0.9811999797821045, 1,
+            0.7166000008583069, 0.7159000039100647
+          ],
+          "depth": [
+            0.4108999967575073, 0.4108999967575073, 0.10760000348091125,
+            0.10019999742507935, 0.4108999967575073, 0.4108999967575073
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [
+          { "partId": "1000", "direction": { "x": 0, "y": -1, "z": 0 } },
+          { "partId": "1003", "direction": { "x": 0, "y": 0, "z": 1 } },
+          {
+            "partId": "1004",
+            "direction": { "x": 4.999999987376214e-7, "y": 0, "z": -1 }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "parachute": null,
+        "wheel": null,
+        "power": [
+          {
+            "module": "ModuleRoboticServoRotor",
+            "kind": "servo",
+            "rate": -5.599999874830246,
+            "onByDefault": true,
+            "demand": "rotor",
+            "panel": null
+          }
+        ],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1003",
+        "rotation": [0, 0.7071068286895752, 0, 0.7071068286895752],
+        "crossfeed": true,
+        "angularDrag": 3,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": { "x": 0.27000001072883606, "y": 0, "z": 0 },
+        "centreOfPressureOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfLiftOffset": { "x": -0.6000000238418579, "y": 0, "z": 0 },
+        "dragCube": null,
+        "dragModel": "none",
+        "resources": [],
+        "stackAttachments": [
+          { "partId": "1002", "direction": { "x": 1, "y": 0, "z": 0 } }
+        ],
+        "engines": [],
+        "liftingSurface": {
+          "deflectionLiftCoeff": 0.4000000059604645,
+          "normal": { "x": 1.4210851327070215e-14, "y": 0, "z": 1 },
+          "useInternalDragModel": true,
+          "ctrlSurfaceRange": 15,
+          "ctrlSurfaceArea": 1,
+          "ignorePitch": false
+        },
+        "reactionWheel": null,
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1004",
+        "rotation": [0, -0.7071070075035095, 0, 0.7071065902709961],
+        "crossfeed": true,
+        "angularDrag": 3,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": { "x": 0.27000001072883606, "y": 0, "z": 0 },
+        "centreOfPressureOffset": { "x": 0, "y": 0, "z": 0 },
+        "centreOfLiftOffset": { "x": -0.6000000238418579, "y": 0, "z": 0 },
+        "dragCube": null,
+        "dragModel": "none",
+        "resources": [],
+        "stackAttachments": [
+          { "partId": "1002", "direction": { "x": 1, "y": 0, "z": 0 } }
+        ],
+        "engines": [],
+        "liftingSurface": {
+          "deflectionLiftCoeff": 0.4000000059604645,
+          "normal": { "x": 0, "y": 0, "z": 1 },
+          "useInternalDragModel": true,
+          "ctrlSurfaceRange": 15,
+          "ctrlSurfaceArea": 1,
+          "ignorePitch": false
+        },
+        "reactionWheel": null,
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      }
+    ]
+  },
+  "launch": {
+    "siteName": "LaunchPad",
+    "latitude": -0.09720778934734453,
+    "longitude": -74.55768122924317,
+    "altitude": 72.55645565397572,
+    "bodyName": "Kerbin",
+    "atmosphere": {
+      "depth": 70000,
+      "molarMass": 0.0289644002914429,
+      "adiabaticIndex": 1.39999997615814,
+      "altitude": [
+        0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000,
+        12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000,
+        22000, 23000, 24000, 25000, 26000, 27000, 28000, 29000, 30000, 31000,
+        32000, 33000, 34000, 35000, 36000, 37000, 38000, 39000, 40000, 41000,
+        42000, 43000, 44000, 45000, 46000, 47000, 48000, 49000, 50000, 51000,
+        52000, 53000, 54000, 55000, 56000, 57000, 58000, 59000, 60000, 61000,
+        62000, 63000, 64000, 65000, 66000, 67000, 68000, 69000, 70000
+      ],
+      "pressure": [
+        101.32499694824219, 87.18505096435547, 74.69171905517578,
+        63.69330596923828, 54.0482063293457, 45.62451171875, 38.29958724975586,
+        31.959735870361328, 26.499759674072266, 21.82522964477539,
+        17.932945251464844, 14.737439155578613, 12.111675262451172,
+        9.954399108886719, 8.180893898010254, 6.72216272354126,
+        5.527553558349609, 4.547659397125244, 3.741572380065918,
+        3.082768201828003, 2.546128034591675, 2.1065328121185303,
+        1.741326093673706, 1.4390490055084229, 1.1911365985870361,
+        0.9890135526657104, 0.8241039514541626, 0.6878327131271362,
+        0.5737024545669556, 0.4790741205215454, 0.40130019187927246,
+        0.33773326873779297, 0.28572574257850647, 0.2426302433013916,
+        0.20590534806251526, 0.17453274130821228, 0.14803005754947662,
+        0.1258106231689453, 0.10728780180215836, 0.09187489748001099,
+        0.07898525893688202, 0.06803222000598907, 0.05842912197113037,
+        0.04987345635890961, 0.04245610535144806, 0.036065518856048584,
+        0.03058839589357376, 0.02591143175959587, 0.021921321749687195,
+        0.01850477233529091, 0.015558721497654915, 0.013033758848905563,
+        0.010887272655963898, 0.009075704030692577, 0.007555491290986538,
+        0.00628307368606329, 0.005214891396462917, 0.004308593459427357,
+        0.0035443215165287256, 0.002907799556851387, 0.0023817680776119232,
+        0.001948969205841422, 0.0015921436715871096, 0.001284442376345396,
+        0.000992979621514678, 0.0007238105754368007, 0.00048515317030251026,
+        0.0002852256875485182, 0.0001322454772889614, 3.443111199885607e-5, 0
+      ],
+      "temperature": [
+        288.1499938964844, 280.0265808105469, 271.9063720703125,
+        263.7893371582031, 255.67547607421875, 247.56480407714844,
+        239.45730590820312, 231.35299682617188, 223.25186157226562,
+        216.64999389648438, 216.64999389648438, 216.64999389648438,
+        216.64999389648438, 216.64999389648438, 216.64999389648438,
+        216.64999389648438, 216.64999389648438, 217.829345703125,
+        219.07080078125, 220.31178283691406, 221.55227661132812,
+        222.7922821044922, 224.03179931640625, 225.27084350585938,
+        226.50938415527344, 227.74746704101562, 229.588134765625,
+        233.05203247070312, 236.51455688476562, 239.9757537841797,
+        243.43557739257812, 246.89405822753906, 250.3511962890625,
+        253.80699157714844, 257.26141357421875, 260.7145080566406,
+        264.166259765625, 267.6166687011719, 270.6499938964844,
+        270.6499938964844, 270.6499938964844, 270.6499938964844,
+        267.65142822265625, 264.2090759277344, 260.76806640625,
+        257.3283996582031, 253.8900604248047, 250.45306396484375,
+        247.01739501953125, 243.58306884765625, 240.15008544921875,
+        236.71841430664062, 233.2880859375, 229.85910034179688,
+        226.4314422607422, 223.00509643554688, 219.58010864257812,
+        216.15643310546875, 213.281494140625, 210.83790588378906,
+        208.395263671875, 205.95358276367188, 203.51283264160156,
+        201.0730438232422, 198.63418579101562, 196.1962890625,
+        193.7593231201172, 191.32330322265625, 188.8882293701172,
+        186.9459991455078, 0
+      ]
+    }
+  },
+  "body": {
+    "radius": 600000,
+    "mu": 3531599999999.9995,
+    "rotationPeriod": 21549.425183089825
+  }
+}

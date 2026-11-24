@@ -193,6 +193,26 @@ export type AlarmFireAction = {
   action: string;
 };
 
+/** The plan step an alarm belongs to, on the craft the plan was applied to. */
+export interface AlarmOwner {
+  plan: string;
+  step: string;
+  vessel: string;
+  /** The craft's launch time, so a craft launched again from the same plan is a new flight with its own alarms. */
+  flight: number;
+}
+
+/** One alarm a plan asks for: the step it belongs to, the group it fires and what fires it. */
+export interface PlanAlarmWant {
+  step: string;
+  name: string;
+  group: number;
+  trigger: AlarmTrigger;
+}
+
+/** Where a plan's alarms belong: the plan, the craft it is applied to, and that craft's flight. */
+export type PlanAlarmScope = Omit<AlarmOwner, "step">;
+
 export interface Alarm {
   id: string;
   name: string;
@@ -217,6 +237,13 @@ export interface Alarm {
    * produces both: the station's peer id here, and the Uplink there.
    */
   requestedBy?: AlarmRequestedBy;
+  /**
+   * The plan step that armed this alarm, when one did: an Action group step of
+   * the plan applied to a craft, which asks the craft to fire its group when
+   * the step's condition holds. Such an alarm is held and armed like any other
+   * but is not listed, announced or given a warp lead, and goes with the plan.
+   */
+  owner?: AlarmOwner;
   /** Wall-clock `Date.now()` when created. */
   createdAt: number;
   /**
@@ -472,6 +499,7 @@ export function parseAlarm(raw: unknown): Alarm | null {
     state,
     createdBy: r.createdBy,
     requestedBy: parseRequestedBy(r.requestedBy),
+    ...(parseOwner(r.owner) ? { owner: parseOwner(r.owner) } : {}),
     createdAt: r.createdAt,
     save: typeof r.save === "string" && r.save !== "" ? r.save : undefined,
     gameEditsSeen:
@@ -591,6 +619,23 @@ export function parseTrigger(raw: unknown): AlarmTrigger | null {
  * is dropped whole rather than half-kept, because a row that says "requested by"
  * and cannot say by whom is worse than one that says nothing.
  */
+function parseOwner(raw: unknown): AlarmOwner | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  if (
+    typeof r.plan !== "string" ||
+    typeof r.step !== "string" ||
+    typeof r.vessel !== "string"
+  )
+    return undefined;
+  return {
+    plan: r.plan,
+    step: r.step,
+    vessel: r.vessel,
+    flight: typeof r.flight === "number" ? r.flight : 0,
+  };
+}
+
 function parseRequestedBy(raw: unknown): AlarmRequestedBy | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;

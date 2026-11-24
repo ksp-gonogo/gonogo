@@ -176,6 +176,60 @@ describe("scorePlan", () => {
     expect(scored.state).toEqual({ kind: "fails-at", step: 3 });
   });
 
+  it("gives no verdict, pass or fail, to a step whose result rests on a resource the prediction does not know", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 5_620 }),
+      progress,
+      new Map([["s3", { met: 0, of: 9, unknown: true as const }]]),
+    );
+    expect(scored.steps[2]?.status).toEqual({ kind: "unscored" });
+    expect(scored.steps[2]?.unknown).toBe(true);
+    expect(scored.state).toEqual({ kind: "unknown" });
+  });
+
+  it("still fails a step that is short in m/s whatever else is not known", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 100 }),
+      progress,
+      new Map([["s3", { met: 9, of: 9, unknown: true as const }]]),
+      true,
+    );
+    expect(scored.state.kind).toBe("fails-at");
+  });
+
+  describe("a step with no Δv of its own", () => {
+    const launch: FlightPlan = {
+      id: "launch",
+      name: "Launch",
+      reserve: 0.1,
+      steps: [{ id: "l1", kind: "launch", inputs: {} }],
+    };
+    const state = (met: number, of: number) =>
+      scorePlan(
+        launch,
+        live({ dvLeft: 33_000 }),
+        progress,
+        new Map([["l1", { met, of }]]),
+        true,
+      );
+
+    it("is expected to fail when fewer than half the runs got through it", () => {
+      expect(state(0, 9).steps[0]?.status).toEqual({
+        kind: "likely-to-fail",
+        met: 0,
+        of: 9,
+      });
+      expect(state(0, 9).state).toEqual({ kind: "fails-at", step: 1 });
+    });
+
+    it("keeps no result where half or more got through it, as before", () => {
+      expect(state(9, 9).steps[0]?.status.kind).toBe("unscored");
+      expect(state(5, 9).steps[0]?.status.kind).toBe("unscored");
+    });
+  });
+
   /*
    * A Kerbal X climbing, as the Deck read it off the wire: 4458 m/s at sea
    * level and 6762 in vacuum on the pad, then at 10 km 6061 and 6459, at 32 km

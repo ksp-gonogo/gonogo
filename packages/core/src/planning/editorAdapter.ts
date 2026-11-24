@@ -180,7 +180,13 @@ export type NoPrediction =
   | "gear-layout"
   /** A part on the craft has no flight-model figures. */
   | "part-missing"
-  | "no-parts";
+  /** The plan launches or takes off, and no part of the craft has an engine, so there is no thrust the model can fly it with. */
+  | "no-thrust"
+  | "no-parts"
+  /** The game flies the craft with a mod's aerodynamics, a model is registered for it, and its data for this craft revision has not arrived. */
+  | "aero-waiting"
+  /** The game flies the craft with a mod's aerodynamics and no model is registered for it. */
+  | "aero-no-model";
 
 /**
  * The flight model's input from the editor's Topics, the launch body's
@@ -205,6 +211,15 @@ export function predictionInput(
   if (parts.parts.length === 0) return "no-parts";
   const out = craftParts(parts.parts, physics.parts);
   if (out === "part-missing") return out;
+  const inCraft = new Set(parts.parts.map((p) => p.id));
+  const thrust = physics.parts.some(
+    (p) => inCraft.has(p.id) && p.engines.length > 0,
+  );
+  if (
+    !thrust &&
+    steps.some((s) => s.kind === "launch" || s.kind === "take-off")
+  )
+    return "no-thrust";
   const root = out.find((p) => p.id === physics.rootPartId) ?? out[0];
   const roll = hangar
     ? rollGeometry(
@@ -380,6 +395,9 @@ export function craftParts(
         partId: a.partId,
         direction: vec(a.direction),
       })),
+      ...(row.fuelLineTargetId
+        ? { fuelLineTargetId: row.fuelLineTargetId }
+        : {}),
       engine: engine
         ? {
             maxThrust: num(engine.maxThrust) ?? 0,
@@ -424,6 +442,22 @@ export function craftParts(
             roll: num(wheel.rollTorque) ?? 0,
           }
         : undefined,
+      ...((p.rcs ?? []).length > 0
+        ? {
+            rcs: (p.rcs ?? []).map((r) => ({
+              thrusterPower: num(r.thrusterPower) ?? 0,
+              thrustLimiter: (num(r.thrustPercentage) ?? 100) / 100,
+              fullThrust: r.fullThrust,
+              fullThrustMin: num(r.fullThrustMin) ?? 0,
+              isp: curveKeys(r.ispCurve),
+              propellants: r.propellants.map((x) => ({
+                name: x.name,
+                ratio: num(x.ratio) ?? 0,
+              })),
+              thrusterDirections: r.thrusterDirections.map((d) => vec(d)),
+            })),
+          }
+        : {}),
       wheel: p.wheel
         ? {
             radius: num(p.wheel.radius) ?? 0,

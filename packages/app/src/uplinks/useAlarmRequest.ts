@@ -52,7 +52,7 @@ export function useAlarmRequest(
  * caller already gave, and a caller free to spell it themselves is a caller
  * free to spell it differently from the Topic they named.
  */
-function toAlarmTrigger(trigger: UplinkAlarmTrigger): AlarmTrigger {
+export function toAlarmTrigger(trigger: UplinkAlarmTrigger): AlarmTrigger {
   if (trigger.kind === "time") {
     return {
       kind: "time",

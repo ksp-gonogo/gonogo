@@ -89,6 +89,63 @@ describe("a manual step in flight", () => {
     expect(doneCount()).toBeGreaterThan(before);
   });
 
+  const careerWith = (
+    fixture: ReturnType<typeof setupStreamFixture>,
+    state: "Incomplete" | "Complete" | "Failed",
+    stateOrdinal: number,
+  ) =>
+    act(() => {
+      fixture.emit("career.status", {
+        balances: null,
+        facilities: null,
+        contracts: {
+          active: [
+            {
+              id: "7",
+              title: "Fly high",
+              agent: "Kerbin Space Program",
+              state: "Active",
+              parameters: [
+                {
+                  title: "Check antenna",
+                  state,
+                  stateOrdinal,
+                  parameterType: "CollectScience",
+                },
+              ],
+            },
+          ],
+          offered: [],
+          completedRecent: [],
+          failedRecent: [],
+        },
+      });
+      fixture.store.beginFrame();
+    });
+
+  it("has no Done control on a step made from an objective the game tracks, and is done once the game marks it complete", async () => {
+    savePlan(plan({ ...manual({}), objective: "7:0" }));
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    const { queryByRole } = renderPlan(fixture);
+    act(() => emitFlight(fixture));
+    careerWith(fixture, "Incomplete", 0);
+    await waitFor(() => expect(visibleText()).toContain("Check antenna"));
+    expect(queryByRole("button", { name: "Done" })).toBeNull();
+    const before = doneCount();
+    careerWith(fixture, "Complete", 1);
+    await waitFor(() => expect(doneCount()).toBeGreaterThan(before));
+  });
+
+  it("fails a step made from an objective the game fails, and the plan moves on", async () => {
+    savePlan(plan({ ...manual({}), objective: "7:0" }));
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    renderPlan(fixture);
+    act(() => emitFlight(fixture));
+    careerWith(fixture, "Incomplete", 0);
+    careerWith(fixture, "Failed", 2);
+    await waitFor(() => expect(visibleText()).toContain("Failed"));
+  });
+
   it("keeps a step done across a reload of the screen", async () => {
     savePlan(plan(manual({})));
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });

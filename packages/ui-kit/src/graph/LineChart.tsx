@@ -371,6 +371,10 @@ const MAX_GUTTER_SHARE = 0.4;
 const SPATIAL_GRID_PITCH_PX = 26;
 /** The strip an axis title takes beside or under its tick labels. */
 const AXIS_TITLE_PX = 14;
+/** The longest vertical axis title, in characters, that is written across the strip rather than turned up it: a bare unit such as "t" or "m/s" reads better upright. */
+const UPRIGHT_TITLE_MAX_CHARS = 3;
+/** The width of one character of an axis title, with its padding. */
+const TITLE_CHAR_PX = 6;
 /** The narrowest chart that still has room for axis titles beside its tick labels. */
 const AXIS_TITLE_MIN_WIDTH_PX = 160;
 /** The height of one legend chip row, chip and gap. */
@@ -851,13 +855,21 @@ export function LineChart({
               Y_LABEL_INSET,
           ),
         );
+  const yTitleText = titledY
+    ? yTickUnit && yScalePrimary !== "log"
+      ? titleInTickUnit(yAxisLabel as string, yTickUnit, yTicksPrimary)
+      : (yAxisLabel as string)
+    : "";
+  const yTitleUpright = yTitleText.length <= UPRIGHT_TITLE_MAX_CHARS;
+  const yTitlePx = yTitleUpright
+    ? Math.max(AXIS_TITLE_PX, yTitleText.length * TITLE_CHAR_PX + 4)
+    : AXIS_TITLE_PX;
   const margin = bare
     ? fitted
     : {
         ...fitted,
         left: Math.max(
-          labelGutter(yTicksPrimary, fitted.left) +
-            (titledY ? AXIS_TITLE_PX : 0),
+          labelGutter(yTicksPrimary, fitted.left) + (titledY ? yTitlePx : 0),
           yGutter ?? 0,
         ),
         right:
@@ -1812,25 +1824,33 @@ export function LineChart({
           {fitTitle(xAxisLabel as string, plotW)}
         </text>
       )}
-      {titledY && (
-        <text
-          x={AXIS_TITLE_PX / 2}
-          y={(plotY0 + plotY1) / 2}
-          transform={`rotate(-90 ${AXIS_TITLE_PX / 2} ${(plotY0 + plotY1) / 2})`}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill="var(--color-text-muted)"
-          fontSize={10}
-          data-axis-title="y"
-        >
-          {fitTitle(
-            yTickUnit && yScalePrimary !== "log"
-              ? titleInTickUnit(yAxisLabel as string, yTickUnit, yTicksPrimary)
-              : (yAxisLabel as string),
-            plotH,
-          )}
-        </text>
-      )}
+      {titledY &&
+        (yTitleUpright ? (
+          <text
+            x={yTitlePx / 2}
+            y={plotY0 + 6}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="var(--color-text-muted)"
+            fontSize={10}
+            data-axis-title="y"
+          >
+            {yTitleText}
+          </text>
+        ) : (
+          <text
+            x={AXIS_TITLE_PX / 2}
+            y={(plotY0 + plotY1) / 2}
+            transform={`rotate(-90 ${AXIS_TITLE_PX / 2} ${(plotY0 + plotY1) / 2})`}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="var(--color-text-muted)"
+            fontSize={10}
+            data-axis-title="y"
+          >
+            {fitTitle(yTitleText, plotH)}
+          </text>
+        ))}
       {titledSecondary && (
         <text
           x={secondaryTitleX}

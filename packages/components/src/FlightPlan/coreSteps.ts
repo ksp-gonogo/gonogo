@@ -124,6 +124,20 @@ const CORE_KINDS: readonly PlanStepKind[] = [
     needsDv: (inputs) =>
       dv(LAND_DV, stringInput({ inputs }, CORE_STEPS.land, "on")),
   }),
+  /* A step the models fly: the source burns for the given time ahead of the next relight, so the propellant is settled when the engine lights. */
+  kind(CORE_STEPS.settle, {
+    represents: {
+      widget: null,
+      reason:
+        "The prediction flies it ahead of a relight and no widget holds it",
+    },
+    name: "Settle propellant",
+    inputs: {
+      source: { label: "Source", options: ["RCS"], optionsFrom: "engines" },
+      duration: { label: "Time" },
+      count: { label: "Motors" },
+    },
+  }),
   /* A step the operator completes by hand. A manual step with neither time set passes at once. */
   kind(CORE_STEPS.manual, {
     represents: {

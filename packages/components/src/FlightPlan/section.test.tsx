@@ -279,7 +279,7 @@ describe("FlightPlanSection in the editor", () => {
     await act(async () => {});
   });
 
-  it("says a step set to fire on what is received has no predicted delay when the prediction has no comms model", async () => {
+  it("says nothing of delay on a step set to fire on what is received when the prediction has no comms model", async () => {
     const received: FlightPlan = {
       ...plan,
       steps: [
@@ -293,7 +293,7 @@ describe("FlightPlanSection in the editor", () => {
             when: "threshold",
             reading: "vessel.flight.altitudeAsl",
             op: ">=",
-            limit: 55_000,
+            limit: value("m", 55_000),
             sustain: 0,
             vantage: "command",
           },
@@ -307,7 +307,7 @@ describe("FlightPlanSection in the editor", () => {
             when: "threshold",
             reading: "vessel.flight.altitudeAsl",
             op: ">=",
-            limit: 70_000,
+            limit: value("m", 70_000),
             sustain: 0,
             vantage: "scet",
           },
@@ -322,9 +322,8 @@ describe("FlightPlanSection in the editor", () => {
       fixture.emit("spaceCenter.scene", { scene: "Editor" });
       emitCraft(fixture, 5_030);
     });
-    await waitFor(() =>
-      expect(screen.getAllByText("delay not predicted")).toHaveLength(1),
-    );
+    await waitFor(() => expect(visibleText()).toContain("(received)"));
+    expect(visibleText()).not.toMatch(/delay/i);
     await act(async () => {});
   });
 
@@ -451,7 +450,7 @@ describe("FlightPlanSection in the editor", () => {
     await act(async () => {});
   });
 
-  it("draws each step's Δv bar as what is left against what the step needs", async () => {
+  it("shows no Δv figure for a step no predicted run has reached, whatever the craft holds on the pad", async () => {
     savePlan(plan);
     applyPlan("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
@@ -466,21 +465,10 @@ describe("FlightPlanSection in the editor", () => {
       fixture.emit("spaceCenter.scene", { scene: "Editor" });
       emitCraft(fixture, 5_030);
     });
-    await waitFor(() => expect(screen.getAllByRole("meter")).toHaveLength(3));
-    const [orbit, transfer, land] = screen.getAllByRole("meter");
-    // Reach orbit: 5030 left of 3400 needed, a full bar.
-    expect(Number(orbit?.getAttribute("aria-valuenow"))).toBe(
-      Number(orbit?.getAttribute("aria-valuemax")),
-    );
-    // Transfer: 1630 left of 860 needed, a full bar.
-    expect(Number(transfer?.getAttribute("aria-valuenow"))).toBe(
-      Number(transfer?.getAttribute("aria-valuemax")),
-    );
-    // Land: 770 left of 890 needed, 120 short, so the bar is under full.
-    expect(Number(land?.getAttribute("aria-valuenow"))).toBeLessThan(
-      Number(land?.getAttribute("aria-valuemax")),
-    );
-    expect(visibleText()).toContain("770 m/s of 890 m/s");
+    await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
+    expect(screen.queryAllByRole("meter")).toHaveLength(0);
+    expect(visibleText()).not.toContain("Δv left at end");
+    expect(visibleText()).not.toMatch(/\d m\/s of \d+\s*m\/s/);
     await act(async () => {});
   });
 });
@@ -715,12 +703,11 @@ describe("the plan's verdict in the vehicle editor, part-way through a predicted
      * moment on screen it would fail at step 2.
      */
     await waitFor(() =>
-      expect(reported).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          label: "Exp. fail at step 4",
-          detail: "margin -120\u00a0m/s on the pad",
-        }),
-      ),
+      expect(reported).toHaveBeenLastCalledWith({
+        label: "Exp. fail at step 4",
+        tone: expect.anything(),
+        detail: undefined,
+      }),
     );
     // The pane's verdict goes to its heading through `reportStatus`, so the one on screen is the tile's.
     expect(await screen.findByText("Exp. fail at step 4")).toBeInTheDocument();

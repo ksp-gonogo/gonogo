@@ -1,4 +1,4 @@
-import { usePlanningStartUt } from "@ksp-gonogo/core";
+import { usePlanningStartUt, usePlanningStepReasons } from "@ksp-gonogo/core";
 import type { StepMeterEntry } from "@ksp-gonogo/sitrep-sdk";
 import {
   DataLine,
@@ -8,7 +8,7 @@ import {
   Text,
   Tooltip,
 } from "@ksp-gonogo/ui-kit";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useFigureSlot } from "./figureSlots";
 import {
   FigureChart,
@@ -92,19 +92,25 @@ export function StepDetail({
   kind,
   step,
   phase,
+  lead,
 }: {
   kind: string;
   step?: PlanStep;
   phase: PlanPhase | undefined;
+  /** What the step draws of its own, ahead of the contributions and in place of the line that says nothing is drawn. */
+  lead?: ReactNode;
 }) {
   const figures = useStepFigures(kind);
   const meters = useStepMeters(kind);
   const startUt = usePlanningStartUt();
+  const reasons = usePlanningStepReasons();
+  const reason = step ? reasons.get(step.id) : undefined;
   const groups = useMemo(
     () => groupBySource(figures, meters),
     [figures, meters],
   );
   if (groups.length === 0) {
+    if (lead) return <>{lead}</>;
     return (
       <Text size="sm" level="muted">
         Nothing is drawn for this step
@@ -113,10 +119,18 @@ export function StepDetail({
   }
   return (
     <Stack gap="related">
+      {lead}
       {phase ? null : (
-        <Text size="sm" level="muted">
-          Not reached in the prediction
-        </Text>
+        <>
+          <Text size="sm" level="muted">
+            Not reached in the prediction
+          </Text>
+          {reason ? (
+            <Text size="sm" tone="caution">
+              {reason}
+            </Text>
+          ) : null}
+        </>
       )}
       {groups.map((group) => (
         <Stack key={group.source ?? "core"} gap="related-compact">

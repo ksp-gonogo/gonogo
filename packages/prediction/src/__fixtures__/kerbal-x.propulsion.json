@@ -1,0 +1,488 @@
+[
+  {
+    "t": 0,
+    "currentThrust": 2391.4185485839844,
+    "availableThrust": 2790,
+    "totalMass": 128.3483303003013
+  },
+  {
+    "t": 1,
+    "currentThrust": 2391.759567260742,
+    "availableThrust": 2790,
+    "totalMass": 127.4438465051353
+  },
+  {
+    "t": 2,
+    "currentThrust": 2392.6139526367188,
+    "availableThrust": 2790,
+    "totalMass": 126.53936199471354
+  },
+  {
+    "t": 3,
+    "currentThrust": 2393.988052368164,
+    "availableThrust": 2790,
+    "totalMass": 125.63487748429179
+  },
+  {
+    "t": 4,
+    "currentThrust": 2395.8858489990234,
+    "availableThrust": 2790,
+    "totalMass": 124.73039368912578
+  },
+  {
+    "t": 5,
+    "currentThrust": 2398.311309814453,
+    "availableThrust": 2790,
+    "totalMass": 123.82590917870402
+  },
+  {
+    "t": 6,
+    "currentThrust": 2401.2660369873047,
+    "availableThrust": 2790,
+    "totalMass": 122.92142538353801
+  },
+  {
+    "t": 7,
+    "currentThrust": 2404.751220703125,
+    "availableThrust": 2790,
+    "totalMass": 122.01694111153483
+  },
+  {
+    "t": 8,
+    "currentThrust": 2408.7656860351562,
+    "availableThrust": 2790,
+    "totalMass": 121.11245707795024
+  },
+  {
+    "t": 9,
+    "currentThrust": 2413.3072814941406,
+    "availableThrust": 2790,
+    "totalMass": 120.20797304436564
+  },
+  {
+    "t": 10,
+    "currentThrust": 2418.372314453125,
+    "availableThrust": 2790,
+    "totalMass": 119.30348889157176
+  },
+  {
+    "t": 11,
+    "currentThrust": 2423.9547576904297,
+    "availableThrust": 2790,
+    "totalMass": 118.39900473877788
+  },
+  {
+    "t": 12,
+    "currentThrust": 2430.047073364258,
+    "availableThrust": 2790,
+    "totalMass": 117.49452058598399
+  },
+  {
+    "t": 13,
+    "currentThrust": 2436.6395568847656,
+    "availableThrust": 2790,
+    "totalMass": 116.5900365523994
+  },
+  {
+    "t": 14,
+    "currentThrust": 2095.525375366211,
+    "availableThrust": 2360,
+    "totalMass": 115.81435481831431
+  },
+  {
+    "t": 15,
+    "currentThrust": 2101.2376708984375,
+    "availableThrust": 2360,
+    "totalMass": 115.0468954257667
+  },
+  {
+    "t": 16,
+    "currentThrust": 2107.1825561523438,
+    "availableThrust": 2360,
+    "totalMass": 114.27943531796336
+  },
+  {
+    "t": 17,
+    "currentThrust": 2113.3470001220703,
+    "availableThrust": 2360,
+    "totalMass": 113.51197592541575
+  },
+  {
+    "t": 18,
+    "currentThrust": 2119.681182861328,
+    "availableThrust": 2360,
+    "totalMass": 112.74451581761241
+  },
+  {
+    "t": 19,
+    "currentThrust": 2126.1080932617188,
+    "availableThrust": 2360,
+    "totalMass": 111.9770564250648
+  },
+  {
+    "t": 20,
+    "currentThrust": 2132.670669555664,
+    "availableThrust": 2360,
+    "totalMass": 111.20959631726146
+  },
+  {
+    "t": 21,
+    "currentThrust": 2139.374557495117,
+    "availableThrust": 2360,
+    "totalMass": 110.44213644787669
+  },
+  {
+    "t": 22,
+    "currentThrust": 2146.171600341797,
+    "availableThrust": 2360,
+    "totalMass": 109.6746768169105
+  },
+  {
+    "t": 23,
+    "currentThrust": 2153.083038330078,
+    "availableThrust": 2360,
+    "totalMass": 108.90721718594432
+  },
+  {
+    "t": 24,
+    "currentThrust": 2160.090576171875,
+    "availableThrust": 2360,
+    "totalMass": 108.13975743576884
+  },
+  {
+    "t": 25,
+    "currentThrust": 2167.166534423828,
+    "availableThrust": 2360,
+    "totalMass": 107.37229792401195
+  },
+  {
+    "t": 26,
+    "currentThrust": 2174.3135833740234,
+    "availableThrust": 2360,
+    "totalMass": 106.60483793541789
+  },
+  {
+    "t": 27,
+    "currentThrust": 2181.5179901123047,
+    "availableThrust": 2360,
+    "totalMass": 105.83737818524241
+  },
+  {
+    "t": 28,
+    "currentThrust": 2188.760482788086,
+    "availableThrust": 2360,
+    "totalMass": 105.06991843506694
+  },
+  {
+    "t": 29,
+    "currentThrust": 1817.6455535888672,
+    "availableThrust": 1930,
+    "totalMass": 104.34356550499797
+  },
+  {
+    "t": 30,
+    "currentThrust": 1822.5713958740234,
+    "availableThrust": 1930,
+    "totalMass": 103.71313051506877
+  },
+  {
+    "t": 31,
+    "currentThrust": 1827.4134063720703,
+    "availableThrust": 1930,
+    "totalMass": 103.08269457146525
+  },
+  {
+    "t": 32,
+    "currentThrust": 1832.1651458740234,
+    "availableThrust": 1930,
+    "totalMass": 102.45225981995463
+  },
+  {
+    "t": 33,
+    "currentThrust": 1836.821044921875,
+    "availableThrust": 1930,
+    "totalMass": 101.8218241147697
+  },
+  {
+    "t": 34,
+    "currentThrust": 1841.3758850097656,
+    "availableThrust": 1930,
+    "totalMass": 101.19138840958476
+  },
+  {
+    "t": 35,
+    "currentThrust": 1845.8263549804688,
+    "availableThrust": 1930,
+    "totalMass": 100.56095341965556
+  },
+  {
+    "t": 36,
+    "currentThrust": 1850.169662475586,
+    "availableThrust": 1930,
+    "totalMass": 99.93051771447062
+  },
+  {
+    "t": 37,
+    "currentThrust": 1854.4033508300781,
+    "availableThrust": 1930,
+    "totalMass": 99.30008272454143
+  },
+  {
+    "t": 38,
+    "currentThrust": 1858.5253601074219,
+    "availableThrust": 1930,
+    "totalMass": 98.66964701935649
+  },
+  {
+    "t": 39,
+    "currentThrust": 1862.5337677001953,
+    "availableThrust": 1930,
+    "totalMass": 98.03921155259013
+  },
+  {
+    "t": 40,
+    "currentThrust": 1866.4263153076172,
+    "availableThrust": 1930,
+    "totalMass": 97.40877632424235
+  },
+  {
+    "t": 41,
+    "currentThrust": 1870.2012023925781,
+    "availableThrust": 1930,
+    "totalMass": 96.77834109589458
+  },
+  {
+    "t": 42,
+    "currentThrust": 1873.8568420410156,
+    "availableThrust": 1930,
+    "totalMass": 96.14790574833751
+  },
+  {
+    "t": 43,
+    "currentThrust": 1877.3913116455078,
+    "availableThrust": 1930,
+    "totalMass": 95.51747004315257
+  },
+  {
+    "t": 44,
+    "currentThrust": 1880.803695678711,
+    "availableThrust": 1930,
+    "totalMass": 94.8870346955955
+  },
+  {
+    "t": 45,
+    "currentThrust": 1884.087631225586,
+    "availableThrust": 1930,
+    "totalMass": 94.25659934803843
+  },
+  {
+    "t": 46,
+    "currentThrust": 1887.2135009765625,
+    "availableThrust": 1930,
+    "totalMass": 93.62616400048137
+  },
+  {
+    "t": 47,
+    "currentThrust": 1890.1785278320312,
+    "availableThrust": 1930,
+    "totalMass": 92.99572859331965
+  },
+  {
+    "t": 48,
+    "currentThrust": 1479.6453857421875,
+    "availableThrust": 1500,
+    "totalMass": 92.40093914791942
+  },
+  {
+    "t": 49,
+    "currentThrust": 1481.0704345703125,
+    "availableThrust": 1500,
+    "totalMass": 91.90752713009715
+  },
+  {
+    "t": 50,
+    "currentThrust": 1482.4080810546875,
+    "availableThrust": 1500,
+    "totalMass": 91.41411511227489
+  },
+  {
+    "t": 51,
+    "currentThrust": 1483.6630859375,
+    "availableThrust": 1500,
+    "totalMass": 90.92070309445262
+  },
+  {
+    "t": 52,
+    "currentThrust": 1484.8397216796875,
+    "availableThrust": 1500,
+    "totalMass": 90.42729107663035
+  },
+  {
+    "t": 53,
+    "currentThrust": 1485.9422607421875,
+    "availableThrust": 1500,
+    "totalMass": 89.93388478085399
+  },
+  {
+    "t": 54,
+    "currentThrust": 1486.974853515625,
+    "availableThrust": 1500,
+    "totalMass": 89.44047276303172
+  },
+  {
+    "t": 55,
+    "currentThrust": 1487.9415283203125,
+    "availableThrust": 1500,
+    "totalMass": 88.94706074520946
+  },
+  {
+    "t": 56,
+    "currentThrust": 1488.8455810546875,
+    "availableThrust": 1500,
+    "totalMass": 88.45365444943309
+  },
+  {
+    "t": 57,
+    "currentThrust": 1489.6910400390625,
+    "availableThrust": 1500,
+    "totalMass": 87.96024243161082
+  },
+  {
+    "t": 58,
+    "currentThrust": 1490.48193359375,
+    "availableThrust": 1500,
+    "totalMass": 87.46683041378856
+  },
+  {
+    "t": 59,
+    "currentThrust": 1491.220458984375,
+    "availableThrust": 1500,
+    "totalMass": 86.97341839596629
+  },
+  {
+    "t": 60,
+    "currentThrust": 1491.908935546875,
+    "availableThrust": 1500,
+    "totalMass": 86.48000637814403
+  },
+  {
+    "t": 61,
+    "currentThrust": 1492.549560546875,
+    "availableThrust": 1500,
+    "totalMass": 85.98659436032176
+  },
+  {
+    "t": 62,
+    "currentThrust": 1493.144775390625,
+    "availableThrust": 1500,
+    "totalMass": 85.49318520352244
+  },
+  {
+    "t": 63,
+    "currentThrust": 1493.69775390625,
+    "availableThrust": 1500,
+    "totalMass": 84.99977318570018
+  },
+  {
+    "t": 64,
+    "currentThrust": 1494.2115478515625,
+    "availableThrust": 1500,
+    "totalMass": 84.50636402890086
+  },
+  {
+    "t": 65,
+    "currentThrust": 1494.6893310546875,
+    "availableThrust": 1500,
+    "totalMass": 84.0129520110786
+  },
+  {
+    "t": 66,
+    "currentThrust": 1495.1326904296875,
+    "availableThrust": 1500,
+    "totalMass": 83.51953999325633
+  },
+  {
+    "t": 67,
+    "currentThrust": 1495.54345703125,
+    "availableThrust": 1500,
+    "totalMass": 83.02613083645701
+  },
+  {
+    "t": 68,
+    "currentThrust": 1495.922607421875,
+    "availableThrust": 1500,
+    "totalMass": 82.53271881863475
+  },
+  {
+    "t": 69,
+    "currentThrust": 1496.272216796875,
+    "availableThrust": 1500,
+    "totalMass": 82.03930680081248
+  },
+  {
+    "t": 70,
+    "currentThrust": 1496.59375,
+    "availableThrust": 1500,
+    "totalMass": 81.54589764401317
+  },
+  {
+    "t": 71,
+    "currentThrust": 1496.88916015625,
+    "availableThrust": 1500,
+    "totalMass": 81.0524856261909
+  },
+  {
+    "t": 72,
+    "currentThrust": 1497.160888671875,
+    "availableThrust": 1500,
+    "totalMass": 80.55907360836864
+  },
+  {
+    "t": 73,
+    "currentThrust": 1497.4111328125,
+    "availableThrust": 1500,
+    "totalMass": 80.06566445156932
+  },
+  {
+    "t": 74,
+    "currentThrust": 1497.6427001953125,
+    "availableThrust": 1500,
+    "totalMass": 79.57225243374705
+  },
+  {
+    "t": 75,
+    "currentThrust": 1497.85693359375,
+    "availableThrust": 1500,
+    "totalMass": 79.07884041592479
+  },
+  {
+    "t": 76,
+    "currentThrust": 1498.0545654296875,
+    "availableThrust": 1500,
+    "totalMass": 78.58543125912547
+  },
+  {
+    "t": 77,
+    "currentThrust": 1498.2359619140625,
+    "availableThrust": 1500,
+    "totalMass": 78.0920192413032
+  },
+  {
+    "t": 78,
+    "currentThrust": 1498.4019775390625,
+    "availableThrust": 1500,
+    "totalMass": 77.59860722348094
+  },
+  {
+    "t": 79,
+    "currentThrust": 1498.553466796875,
+    "availableThrust": 1500,
+    "totalMass": 77.10519806668162
+  },
+  {
+    "t": 80,
+    "currentThrust": 1498.6910400390625,
+    "availableThrust": 1500,
+    "totalMass": 76.61178604885936
+  }
+]

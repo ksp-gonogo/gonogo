@@ -128,8 +128,8 @@ public class EditorCraft
     /// editor, each with its 1-based index and name, in the shape of
     /// <c>vessel.control.actionGroups</c> and with <see cref="ActionGroupState.State"/>
     /// always <c>null</c> (nothing is engaged in a hangar). Stock lists none here
-    /// and an Action Groups Extended install lists the groups it has assigned, up
-    /// to 250, so a group above 10 appears here and nowhere in
+    /// and a backend with more groups lists the ones it has assigned, up to 250,
+    /// so a group above 10 appears here and nowhere in
     /// <see cref="ActionGroups"/>, whose groups come from the stock bitmask.
     /// <c>null</c> when no backend could be read, which does not mean the craft has
     /// no groups. Useful for offering the operator every group a plan can fire.
@@ -348,6 +348,9 @@ public class EditorPartPhysics
 
     /// <summary>The part's reaction wheel, or <c>null</c> when it has none.</summary>
     public EditorReactionWheel? ReactionWheel { get; set; }
+
+    /// <summary>The part's reaction-control thrusters, one per RCS module. Empty for a part with none.</summary>
+    public List<EditorRcs> Rcs { get; set; } = new();
 
     /// <summary>The part's parachute, or <c>null</c> when it has none.</summary>
     public EditorParachute? Parachute { get; set; }
@@ -623,6 +626,42 @@ public class EditorReactionWheel
     public double RollTorque { get; set; }
 }
 
+/// <summary>One RCS module of a part: the thrusters it fires and what they burn.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorRcs
+{
+    /// <summary>The thrust of one thruster at full power, the game's <c>thrusterPower</c> (kN).</summary>
+    [SitrepUnit(Units.Kilonewtons)]
+    public double ThrusterPower { get; set; }
+
+    /// <summary>The thrust limiter, 0 to 100.</summary>
+    [SitrepUnit(Units.Percent)]
+    public double ThrustPercentage { get; set; }
+
+    /// <summary>Whether a thruster that is asked for any share of its power above <see cref="FullThrustMin"/> fires at full power.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool FullThrust { get; set; }
+
+    /// <summary>The share of its power a thruster is asked for, from 0 to 1, from which it fires at full power when <see cref="FullThrust"/> is set.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double FullThrustMin { get; set; }
+
+    /// <summary>The propellants the thrusters burn and their ratios.</summary>
+    public List<EditorPropellant> Propellants { get; set; } = new();
+
+    /// <summary>Specific impulse against air pressure: the keys of the game's curve, with the tangents it interpolates by.</summary>
+    public List<EditorCurveKey> IspCurve { get; set; } = new();
+
+    /// <summary>The way each thruster pushes the craft, as unit vectors in the part's frame, one per thruster.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public List<Vec3> ThrusterDirections { get; set; } = new();
+}
+
 /// <summary>A part's parachute.</summary>
 /// <category>Editor</category>
 [SitrepContract]
@@ -671,7 +710,8 @@ public class EditorPowerFlow
     /// What the module is. <c>"solarPanel"</c>, <c>"alternator"</c>, <c>"generator"</c>
     /// and <c>"converter"</c> make charge (a converter or generator that also takes
     /// charge in carries the net); <c>"command"</c>, <c>"reactionWheel"</c>,
-    /// <c>"light"</c> and <c>"transmitter"</c> draw it. A converter's
+    /// <c>"light"</c>, <c>"servo"</c> (a robotic motor) and <c>"transmitter"</c>
+    /// draw it. A converter's
     /// inputs other than charge are not carried.
     /// </summary>
     [SitrepUnit(Units.Id)]
@@ -679,7 +719,9 @@ public class EditorPowerFlow
 
     /// <summary>
     /// Charge per second at the module's rating: positive makes it, negative
-    /// draws it. A solar panel's is its output facing the star head on at the
+    /// draws it. A servo's is its draw at full motor output, as the game
+    /// figures it from the servo's base rate, motor output, speed and
+    /// efficiency. A solar panel's is its output facing the star head on at the
     /// distance where the sun curve reads 1; a reaction wheel's is its draw
     /// under full steering demand; a transmitter's is its draw while sending.
     /// </summary>
@@ -697,7 +739,11 @@ public class EditorPowerFlow
     /// What the module's rate depends on. <c>"constant"</c>: the rate while it
     /// is on. <c>"steering"</c>: the share of full steering demand.
     /// <c>"transmission"</c>: only while data is sent. <c>"engine"</c>: while an
-    /// engine on the craft is burning.
+    /// engine on the craft is burning. <c>"rotor"</c>: while the robotic rotor
+    /// on the part turns, read at its rpm limit; an alternator's output falls in
+    /// proportion to the rotor's rpm below it. <c>"servoMotion"</c>: only while
+    /// a hinge, piston or rotation servo moves, at the draw for its traverse
+    /// velocity, the fastest it moves.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string Demand { get; set; } = "constant";

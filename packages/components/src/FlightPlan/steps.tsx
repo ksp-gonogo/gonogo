@@ -1,7 +1,7 @@
 import {
-  actionGroupOf,
-  usePlanningContacts,
+  usePlanningEngineRefusals,
   usePlanningPilotFacts,
+  usePlanningSettleBurns,
 } from "@ksp-gonogo/core";
 import { getPilots } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
@@ -10,10 +10,12 @@ import {
   Card,
   ChevronDownIcon,
   ChevronRightIcon,
+  DataLine,
   Grid,
   IconButton,
   Inline,
   Meter,
+  ObjectiveRow,
   Stack,
   Tag,
   Text,
@@ -22,6 +24,8 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
+  dvLeftMedian,
+  dvLeftRange,
   missionClock,
   stepBadge,
   stepName,
@@ -31,7 +35,7 @@ import {
 } from "./format";
 import { quantityOf } from "./inputs";
 import { MANUAL_KIND } from "./manualStep";
-import type { ObjectiveRow } from "./objectiveChecks";
+import type { ObjectiveRow as CheckedObjective } from "./objectiveChecks";
 import type { PlanLive, ScoredStep } from "./scoring";
 import { stepKind } from "./stepKinds";
 
@@ -64,7 +68,7 @@ export function StepCard({
 }: {
   index: number;
   /** The contract objective this step was added for, with what the prediction made of it. A step models one objective. */
-  objective?: ObjectiveRow;
+  objective?: CheckedObjective;
   /** What opens under the step: its figures from every source. Without it the step has no control to open it. */
   detail?: ReactNode;
   /** A compact figure at the end of the step's row, shown opened or not. */
@@ -88,16 +92,17 @@ export function StepCard({
     if (open) detailRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [open]);
   const facts = usePlanningPilotFacts();
-  const contacts = usePlanningContacts();
-  /* A step that fires on what the command centre receives is placed twice the delay after its condition holds, which a prediction with no comms model cannot say. */
-  const spec = actionGroupOf(step);
-  const delayUnknown =
-    planning &&
-    spec?.when === "threshold" &&
-    spec.vantage === "command" &&
-    (contacts?.delay.length ?? 0) === 0;
+  const refusals = usePlanningEngineRefusals();
+  const burns = usePlanningSettleBurns();
   const conflicts = planning
     ? facts.conflicts.filter((c) => c.stepId === step.id)
+    : [];
+  const refused = planning
+    ? [
+        ...new Set(
+          refusals.filter((r) => r.stepId === step.id).map((r) => r.text),
+        ),
+      ]
     : [];
   const running = planning
     ? facts.running.filter((r) => r.stepId === step.id)
@@ -112,11 +117,14 @@ export function StepCard({
       : scored.late
         ? { tone: "caution" as const, label: "Late", figure: undefined }
         : stepBadge(status, scored.runs);
-  const target = stepTarget(step);
+  const target = stepTarget(step, burns.get(step.id));
   const hint = stepTargetHint(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. */
   const long = (target?.length ?? 0) > LONG_TARGET;
-  const failed = status.kind === "short" || status.kind === "likely-to-fail";
+  const failed =
+    status.kind === "short" ||
+    status.kind === "likely-to-fail" ||
+    status.kind === "failed";
   const tone = failed
     ? "nogo"
     : flagged
@@ -142,20 +150,25 @@ export function StepCard({
           gap="related-compact"
           align="center"
         >
+          {/* In the plan editor a remove control is drawn over the card's left edge on hover, so the first control starts clear of it. */}
           <Inline inset>
-            <Grid cols="auto auto" gap="related-packed" align="center">
-              {detail ? (
-                <IconButton
-                  aria-label={`${open ? "Close" : "Open"} step ${index + 1} figures`}
-                  aria-expanded={open}
-                  aria-controls={detailId}
-                  onClick={() => setOpen(!open)}
-                >
-                  {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
-                </IconButton>
-              ) : null}
-              <span>{index + 1}</span>
-            </Grid>
+            <Inline inset={planning}>
+              <Inline inset={planning}>
+                <Grid cols="auto auto" gap="related-packed" align="center">
+                  {detail ? (
+                    <IconButton
+                      aria-label={`${open ? "Close" : "Open"} step ${index + 1} figures`}
+                      aria-expanded={open}
+                      aria-controls={detailId}
+                      onClick={() => setOpen(!open)}
+                    >
+                      {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                    </IconButton>
+                  ) : null}
+                  <span>{index + 1}</span>
+                </Grid>
+              </Inline>
+            </Inline>
           </Inline>
           {onEdit ? (
             <Button variant="text" onClick={onEdit}>
@@ -193,11 +206,11 @@ export function StepCard({
             {target}
           </Text>
         ) : null}
-        {delayUnknown ? (
-          <Text size="xs" level="muted">
-            delay not predicted
+        {refused.map((text) => (
+          <Text key={text} size="xs" level="muted">
+            {text}
           </Text>
-        ) : null}
+        ))}
         {running.map((r) => (
           <span key={r.source}>{`${r.source} is still running`}</span>
         ))}
@@ -216,45 +229,44 @@ export function StepCard({
           </Grid>
         ))}
         {current ? <StepProgress step={step} live={live} /> : null}
-        {planning && scored.has !== undefined && step.needsDv !== undefined ? (
-          <Meter
-            label="Δv"
-            layout="row"
-            value={scored.has.max(0).min(step.needsDv)}
-            capacity={step.needsDv}
-            valueLabel={`${wholeFigure(scored.has.max(0))} of ${wholeFigure(step.needsDv)}`}
-          />
+        {planning && scored.runs?.dvUsed && scored.runs.dvLeft ? (
+          <Stack gap="related-compact">
+            <DataLine label="Δv used">
+              {dvLeftMedian(scored.runs.dvUsed)}
+            </DataLine>
+            {dvLeftRange(scored.runs.dvUsed) ? (
+              <DataLine label="Used across runs">
+                {dvLeftRange(scored.runs.dvUsed)}
+              </DataLine>
+            ) : null}
+            <DataLine label="Δv left at end">
+              {dvLeftMedian(scored.runs.dvLeft)}
+            </DataLine>
+          </Stack>
         ) : null}
         {objective ? (
-          <Grid cols="auto 1fr auto auto" gap="related-compact" align="center">
-            <Tag
-              label={objective.optional ? "Optional objective" : "Objective"}
-            />
-            <span>{objective.title}</span>
-            {objective.touchdown ? (
-              <span>{writeQuantity(objective.touchdown, { decimals: 0 })}</span>
-            ) : (
-              <span />
-            )}
-            {objective.result.kind === "met" ? (
-              <span>{missionClock(objective.result.at)}</span>
-            ) : objective.result.kind === "complete" ? (
-              <Badge size="sm" tone="go">
-                Met
-              </Badge>
-            ) : (
-              <Badge size="sm" tone="nogo">
-                {objective.result.kind === "failed" ? "Failed" : "Misses"}
-              </Badge>
-            )}
-          </Grid>
+          <ObjectiveRow
+            as="div"
+            lead={
+              <Tag
+                label={objective.optional ? "Optional objective" : "Objective"}
+              />
+            }
+            state={objective.mark}
+            expectedToFail={objective.result.kind === "missed"}
+            title={objective.title}
+            trailing={<ObjectiveValue objective={objective} />}
+          />
         ) : null}
         {detail && open ? (
           <div id={detailId} ref={detailRef}>
             {detail}
           </div>
         ) : null}
-        {current && onDone && step.kind === MANUAL_KIND ? (
+        {current &&
+        onDone &&
+        step.kind === MANUAL_KIND &&
+        step.objective === undefined ? (
           <Grid cols="1fr auto" gap="related-compact" align="center">
             <span />
             <Button variant="primary" onClick={onDone}>
@@ -303,4 +315,37 @@ function StepProgress({
       />
     </Stack>
   );
+}
+
+/** The prediction's verdict on an objective as the value at the end of its row, each figure named and given with what it is judged against. A miss itself is the row's mark. Nothing for an objective the game has already settled. */
+function ObjectiveValue({ objective }: { objective: CheckedObjective }) {
+  const { result, touchdown, touchdownLimit, shortfall } = objective;
+  if (result.kind === "met") {
+    return (
+      <span style={{ color: "var(--color-go-text)" }}>
+        {`met at ${missionClock(result.at)}`}
+      </span>
+    );
+  }
+  if (result.kind !== "missed") return null;
+  if (touchdown) {
+    const speed = writeQuantity(touchdown, { decimals: 0 });
+    return (
+      <span>
+        {touchdownLimit
+          ? `touchdown ${speed}, craft limit ${writeQuantity(touchdownLimit, { decimals: 0 })}`
+          : `touchdown ${speed}`}
+      </span>
+    );
+  }
+  if (shortfall) {
+    const noun =
+      shortfall.quantity === "speed" ? "peak speed" : shortfall.quantity;
+    return (
+      <span>
+        {`${noun} ${writeQuantity(shortfall.reached, { decimals: 0 })}, needs ${writeQuantity(shortfall.needs, { decimals: 0 })}`}
+      </span>
+    );
+  }
+  return null;
 }

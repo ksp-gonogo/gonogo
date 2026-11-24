@@ -1,0 +1,3849 @@
+{
+  "craft": {
+    "revision": 2,
+    "facility": 1,
+    "name": "rig-rf-S",
+    "mass": 10.745641708374023,
+    "dryMass": 2.1966822147369385,
+    "centreOfMass": {
+      "x": 0,
+      "y": -15.049759864807129,
+      "z": 0
+    },
+    "dvReady": true,
+    "dvBody": "Kerbin",
+    "dvAltitude": 0,
+    "stages": [
+      {
+        "stage": 2,
+        "dvVac": 1740.9869384765625,
+        "dvAsl": 1570.0535888671875,
+        "dvActual": 1570.0535888671875,
+        "burnTime": 66.12225341796875,
+        "twrVac": 1.9352128505706787,
+        "twrAsl": 1.7452104091644287,
+        "twrActual": 1.7452104091644287,
+        "thrustVac": 203.99998474121094,
+        "thrustAsl": 183.97091674804688,
+        "thrustActual": 183.97091674804688,
+        "startMass": 10.745641708374023,
+        "endMass": 5.3673858642578125,
+        "dryMass": 2.1966822147369385,
+        "fuelMass": 8.548959732055664,
+        "resources": {
+          "ElectricCharge": {
+            "current": 2000,
+            "max": 2000,
+            "active": true
+          },
+          "Aerozine50": {
+            "current": 760,
+            "max": 760,
+            "active": true
+          },
+          "NTO": {
+            "current": 760,
+            "max": 760,
+            "active": true
+          },
+          "Hydrazine": {
+            "current": 80,
+            "max": 80,
+            "active": true
+          },
+          "Ethanol75": {
+            "current": 2880,
+            "max": 2880,
+            "active": true
+          },
+          "LqdOxygen": {
+            "current": 3520,
+            "max": 3520,
+            "active": true
+          },
+          "SolidFuel": {
+            "current": 136,
+            "max": 136,
+            "active": true
+          }
+        }
+      },
+      {
+        "stage": 1,
+        "dvVac": 0,
+        "dvAsl": 0,
+        "dvActual": 0,
+        "burnTime": 0,
+        "twrVac": 0,
+        "twrAsl": 0,
+        "twrActual": 0,
+        "thrustVac": 0,
+        "thrustAsl": 0,
+        "thrustActual": 0,
+        "startMass": 2.7983622550964355,
+        "endMass": 2.7983622550964355,
+        "dryMass": 0.6899621486663818,
+        "fuelMass": 3.170703649520874,
+        "resources": {
+          "ElectricCharge": {
+            "current": 2000,
+            "max": 2000,
+            "active": true
+          },
+          "Aerozine50": {
+            "current": 760,
+            "max": 760,
+            "active": true
+          },
+          "NTO": {
+            "current": 760,
+            "max": 760,
+            "active": true
+          },
+          "Hydrazine": {
+            "current": 80,
+            "max": 80,
+            "active": true
+          },
+          "Ethanol75": {
+            "current": 2880,
+            "max": 2880,
+            "active": true
+          },
+          "LqdOxygen": {
+            "current": 3520,
+            "max": 3520,
+            "active": true
+          },
+          "SolidFuel": {
+            "current": 136,
+            "max": 136,
+            "active": true
+          }
+        }
+      },
+      {
+        "stage": 0,
+        "dvVac": 2952.438232421875,
+        "dvAsl": 1045.1805419921875,
+        "dvActual": 1045.1805419921875,
+        "burnTime": 104.04791259765625,
+        "twrVac": 1.8213653564453125,
+        "twrAsl": 0.6447741389274597,
+        "twrActual": 0.6447741389274597,
+        "thrustVac": 50,
+        "thrustAsl": 17.70029640197754,
+        "thrustActual": 17.70029640197754,
+        "startMass": 2.7983620166778564,
+        "endMass": 1.0199620723724365,
+        "dryMass": 0.689961850643158,
+        "fuelMass": 2.1084001064300537,
+        "resources": {
+          "ElectricCharge": {
+            "current": 2000,
+            "max": 2000,
+            "active": true
+          },
+          "Aerozine50": {
+            "current": 760,
+            "max": 760,
+            "active": true
+          },
+          "NTO": {
+            "current": 760,
+            "max": 760,
+            "active": true
+          },
+          "Hydrazine": {
+            "current": 80,
+            "max": 80,
+            "active": true
+          },
+          "SolidFuel": {
+            "current": 136,
+            "max": 136,
+            "active": true
+          }
+        }
+      }
+    ],
+    "deltaV": {
+      "stageCount": 3,
+      "totalDvVac": 4693.4251708984375,
+      "totalDvAsl": 2615.234130859375,
+      "totalDvActual": 2615.234130859375,
+      "totalBurnTime": 170.170166015625
+    },
+    "actionGroups": []
+  },
+  "parts": {
+    "revision": 2,
+    "parts": [
+      {
+        "id": "1579122351",
+        "parentId": null,
+        "name": "probeCoreOcto2.v2",
+        "title": "Probodobodyne OKTO2",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 0.5828216075897217,
+            "y": 0.12063883990049362,
+            "z": 0.5828233361244202
+          },
+          "center": {
+            "x": 1.2516975402832031e-6,
+            "y": -3.725290298461914e-9,
+            "z": -3.0100345611572266e-6
+          }
+        },
+        "shape": "probeCoreOcto2%2Ev2",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.04964179918169975,
+        "inverseStage": -1,
+        "maxTemp": 1200,
+        "skinMaxTemp": 1200,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Pods",
+        "categoryOrdinal": 6,
+        "modules": [
+          "ModuleCommand",
+          "ModuleSAS",
+          "ModuleKerbNetAccess",
+          "ModuleCargoPart",
+          "Configure",
+          "HardDrive",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "Experiment",
+          "MechJebCore",
+          "KOSNameTag",
+          "ModuleRealAntenna",
+          "Sensor",
+          "Sensor",
+          "kOSProcessor",
+          "ModuleTripLogger"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": true,
+        "fuelLineTargetId": null,
+        "resources": {
+          "ElectricCharge": {
+            "amount": 2000,
+            "maxAmount": 2000,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1779848761",
+        "parentId": "1579122351",
+        "name": "fuelTank",
+        "title": "FL-T400 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -2.024524688720703,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500169277191162,
+            "y": 1.9493019580841064,
+            "z": 1.2500169277191162
+          },
+          "center": {
+            "x": 3.4868717193603516e-6,
+            "y": 0.03461599349975586,
+            "z": 3.4868717193603516e-6
+          }
+        },
+        "shape": "fuelTank.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.2643200159072876,
+        "inverseStage": -1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": [
+          "ModulePartVariants",
+          "ModuleCargoPart",
+          "KOSNameTag",
+          "ModuleFuelTanks"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Aerozine50": {
+            "amount": 760,
+            "maxAmount": 760,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "NTO": {
+            "amount": 760,
+            "maxAmount": 760,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "Hydrazine": {
+            "amount": 80,
+            "maxAmount": 80,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "3849531240",
+        "parentId": "1779848761",
+        "name": "liquidEngine3.v2",
+        "title": "LV-909 \"Terrier\" Liquid Fuel Engine",
+        "position": {
+          "x": 0,
+          "y": -2.9370250701904297,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2689419984817505,
+            "y": 0.8299580216407776,
+            "z": 1.2689430713653564
+          },
+          "center": {
+            "x": 0,
+            "y": -0.40283098816871643,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "liquidEngine3%2Ev2.Shroud",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.20000000298023224,
+        "inverseStage": 0,
+        "maxTemp": 1450,
+        "skinMaxTemp": 1450,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Engine",
+        "categoryOrdinal": 8,
+        "modules": [
+          "ModuleEnginesRF",
+          "ModuleGimbal",
+          "ModuleJettison",
+          "ModuleTestSubject",
+          "ModuleSurfaceFX",
+          "ModulePartVariants",
+          "ModuleAnimateHeat",
+          "ModuleCargoPart",
+          "KOSNameTag",
+          "ModuleEngineConfigs"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Aerozine50": {
+            "amount": 0,
+            "maxAmount": 0,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": null,
+            "flowMode": null,
+            "locked": null
+          },
+          "NTO": {
+            "amount": 0,
+            "maxAmount": 0,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": null,
+            "flowMode": null,
+            "locked": null
+          }
+        },
+        "moduleStates": [
+          {
+            "type": "engine",
+            "state": "inactive",
+            "tracking": null,
+            "flameout": null
+          }
+        ],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000003",
+        "parentId": "3849531240",
+        "name": "Decoupler.1",
+        "title": "TD-12 Decoupler",
+        "position": {
+          "x": 0,
+          "y": -3.804835319519043,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.25,
+            "y": 0.1599999964237213,
+            "z": 1.25
+          },
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "shape": "Decoupler%2E1.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.03999999910593033,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Coupling",
+        "categoryOrdinal": 14,
+        "modules": [
+          "ModuleDecouple",
+          "ModuleToggleCrossfeed",
+          "ModuleTestSubject",
+          "ModulePartVariants",
+          "ModuleCargoPart",
+          "KOSNameTag"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000004",
+        "parentId": "1000003",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -5.72983455657959,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000005",
+        "parentId": "1000004",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -9.492334365844727,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000006",
+        "parentId": "1000005",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -13.254834175109863,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000007",
+        "parentId": "1000006",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -17.017333984375,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000008",
+        "parentId": "1000007",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -20.77983283996582,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000009",
+        "parentId": "1000008",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -24.542333602905273,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000010",
+        "parentId": "1000009",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -28.304834365844727,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000011",
+        "parentId": "1000010",
+        "name": "fuelTank.long",
+        "title": "FL-T800 Fuel Tank",
+        "position": {
+          "x": 0,
+          "y": -32.06732940673828,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2500120401382446,
+            "y": 3.8175830841064453,
+            "z": 1.2500109672546387
+          },
+          "center": {
+            "x": 0,
+            "y": -0.006251513957977295,
+            "z": 5.066394805908203e-7
+          }
+        },
+        "shape": "fuelTank%2Elong.Basic",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.130840003490448,
+        "inverseStage": 1,
+        "maxTemp": 2000,
+        "skinMaxTemp": 2000,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "FuelTank",
+        "categoryOrdinal": 7,
+        "modules": ["ModulePartVariants", "KOSNameTag", "ModuleFuelTanks"],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "Ethanol75": {
+            "amount": 360,
+            "maxAmount": 360,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          },
+          "LqdOxygen": {
+            "amount": 440,
+            "maxAmount": 440,
+            "flow": null,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": true,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000012",
+        "parentId": "1000011",
+        "name": "liquidEngine",
+        "title": "LV-T30 \"Reliant\" Liquid Fuel Engine",
+        "position": {
+          "x": 0,
+          "y": -33.95482635498047,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 1.2563042640686035,
+            "y": 1.7710659503936768,
+            "z": 1.2563042640686035
+          },
+          "center": {
+            "x": 0,
+            "y": 0.014468759298324585,
+            "z": 0
+          }
+        },
+        "shape": "liquidEngine",
+        "shapePoses": [
+          {
+            "mesh": "liquidEngine/fairing",
+            "shown": false,
+            "transform": null
+          }
+        ],
+        "fairing": null,
+        "dryMass": 0.41999998688697815,
+        "inverseStage": 2,
+        "maxTemp": 1891,
+        "skinMaxTemp": 1891,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "none",
+        "categoryOrdinal": -1,
+        "modules": [
+          "ModuleEnginesRF",
+          "ModuleJettison",
+          "ModuleAnimateHeat",
+          "ModuleAlternator",
+          "ModuleSurfaceFX",
+          "ModuleCargoPart",
+          "KOSNameTag",
+          "ModuleEngineConfigs"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": true,
+        "fuelLineTargetId": null,
+        "resources": {
+          "ElectricCharge": {
+            "amount": 0,
+            "maxAmount": 0,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": null,
+            "flowMode": null,
+            "locked": null
+          },
+          "Ethanol75": {
+            "amount": 0,
+            "maxAmount": 0,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": null,
+            "flowMode": null,
+            "locked": null
+          },
+          "LqdOxygen": {
+            "amount": 0,
+            "maxAmount": 0,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": null,
+            "flowMode": null,
+            "locked": null
+          }
+        },
+        "moduleStates": [
+          {
+            "type": "engine",
+            "state": "inactive",
+            "tracking": null,
+            "flameout": null
+          }
+        ],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000100",
+        "parentId": "1779848761",
+        "name": "RCSBlock.v2",
+        "title": "RV-105 RCS Thruster Block",
+        "position": {
+          "x": 0.5462499856948853,
+          "y": -1.6817245483398438,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": -1
+        },
+        "bounds": {
+          "size": {
+            "x": 0.2514727711677551,
+            "y": 0.39041128754615784,
+            "z": 0.3877722918987274
+          },
+          "center": {
+            "x": -0.0671081691980362,
+            "y": 0.00012871623039245605,
+            "z": 0.0015036910772323608
+          }
+        },
+        "shape": "RCSBlock%2Ev2.Angled",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.03200000151991844,
+        "inverseStage": -1,
+        "maxTemp": 1500,
+        "skinMaxTemp": 1500,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Control",
+        "categoryOrdinal": 1,
+        "modules": [
+          "ModulePartVariants",
+          "ModuleRCSFX",
+          "FXModuleAnimateRCS",
+          "ModuleCargoPart",
+          "Reliability",
+          "KOSNameTag",
+          "ModuleEngineConfigs"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000101",
+        "parentId": "1779848761",
+        "name": "RCSBlock.v2",
+        "title": "RV-105 RCS Thruster Block",
+        "position": {
+          "x": -9.313225746154785e-10,
+          "y": -1.6817245483398438,
+          "z": 0.5462499856948853
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 1.0000001192092896,
+          "y": 0,
+          "z": -1.1920928955078125e-7
+        },
+        "bounds": {
+          "size": {
+            "x": 0.2514727711677551,
+            "y": 0.39041128754615784,
+            "z": 0.3877722918987274
+          },
+          "center": {
+            "x": -0.0671081691980362,
+            "y": 0.00012871623039245605,
+            "z": 0.0015036910772323608
+          }
+        },
+        "shape": "RCSBlock%2Ev2.Angled",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.03200000151991844,
+        "inverseStage": -1,
+        "maxTemp": 1500,
+        "skinMaxTemp": 1500,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Control",
+        "categoryOrdinal": 1,
+        "modules": [
+          "ModulePartVariants",
+          "ModuleRCSFX",
+          "FXModuleAnimateRCS",
+          "ModuleCargoPart",
+          "Reliability",
+          "KOSNameTag",
+          "ModuleEngineConfigs"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000102",
+        "parentId": "1779848761",
+        "name": "RCSBlock.v2",
+        "title": "RV-105 RCS Thruster Block",
+        "position": {
+          "x": -0.5462499856948853,
+          "y": -1.6817245483398438,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 0.2514727711677551,
+            "y": 0.39041128754615784,
+            "z": 0.3877722918987274
+          },
+          "center": {
+            "x": -0.0671081691980362,
+            "y": 0.00012871623039245605,
+            "z": 0.0015036910772323608
+          }
+        },
+        "shape": "RCSBlock%2Ev2.Angled",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.03200000151991844,
+        "inverseStage": -1,
+        "maxTemp": 1500,
+        "skinMaxTemp": 1500,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Control",
+        "categoryOrdinal": 1,
+        "modules": [
+          "ModulePartVariants",
+          "ModuleRCSFX",
+          "FXModuleAnimateRCS",
+          "ModuleCargoPart",
+          "Reliability",
+          "KOSNameTag",
+          "ModuleEngineConfigs"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000103",
+        "parentId": "1779848761",
+        "name": "RCSBlock.v2",
+        "title": "RV-105 RCS Thruster Block",
+        "position": {
+          "x": -9.313225746154785e-10,
+          "y": -1.6817245483398438,
+          "z": -0.5462499856948853
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": -1.0000001192092896,
+          "y": 0,
+          "z": -1.1920928955078125e-7
+        },
+        "bounds": {
+          "size": {
+            "x": 0.2514727711677551,
+            "y": 0.39041128754615784,
+            "z": 0.3877722918987274
+          },
+          "center": {
+            "x": -0.0671081691980362,
+            "y": 0.00012871623039245605,
+            "z": 0.0015036910772323608
+          }
+        },
+        "shape": "RCSBlock%2Ev2.Angled",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.03200000151991844,
+        "inverseStage": -1,
+        "maxTemp": 1500,
+        "skinMaxTemp": 1500,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Control",
+        "categoryOrdinal": 1,
+        "modules": [
+          "ModulePartVariants",
+          "ModuleRCSFX",
+          "FXModuleAnimateRCS",
+          "ModuleCargoPart",
+          "Reliability",
+          "KOSNameTag",
+          "ModuleEngineConfigs"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {},
+        "moduleStates": [],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000104",
+        "parentId": "1779848761",
+        "name": "sepMotor1",
+        "title": "Sepratron I",
+        "position": {
+          "x": -0.625,
+          "y": -2.3817243576049805,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "bounds": {
+          "size": {
+            "x": 0.17818349599838257,
+            "y": 0.5375124216079712,
+            "z": 0.3408527970314026
+          },
+          "center": {
+            "x": -3.725290298461914e-9,
+            "y": -0.005827799439430237,
+            "z": 0.09670758247375488
+          }
+        },
+        "shape": "sepMotor1",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.012000000104308128,
+        "inverseStage": 0,
+        "maxTemp": 1800,
+        "skinMaxTemp": 1800,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Engine",
+        "categoryOrdinal": 8,
+        "modules": [
+          "ModuleEnginesRF",
+          "ModuleTestSubject",
+          "ModuleCargoPart",
+          "KOSNameTag",
+          "ModuleEngineConfigs",
+          "ModuleFuelTanks"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "SolidFuel": {
+            "amount": 34,
+            "maxAmount": 34,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": false,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [
+          {
+            "type": "engine",
+            "state": "inactive",
+            "tracking": null,
+            "flameout": null
+          }
+        ],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "1000105",
+        "parentId": "1779848761",
+        "name": "sepMotor1",
+        "title": "Sepratron I",
+        "position": {
+          "x": 0.625,
+          "y": -2.3817243576049805,
+          "z": 0
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 0,
+          "y": 0,
+          "z": -1
+        },
+        "bounds": {
+          "size": {
+            "x": 0.17818349599838257,
+            "y": 0.5375124216079712,
+            "z": 0.3408527970314026
+          },
+          "center": {
+            "x": -3.725290298461914e-9,
+            "y": -0.005827799439430237,
+            "z": 0.09670758247375488
+          }
+        },
+        "shape": "sepMotor1",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.012000000104308128,
+        "inverseStage": 0,
+        "maxTemp": 1800,
+        "skinMaxTemp": 1800,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Engine",
+        "categoryOrdinal": 8,
+        "modules": [
+          "ModuleEnginesRF",
+          "ModuleTestSubject",
+          "ModuleCargoPart",
+          "KOSNameTag",
+          "ModuleEngineConfigs",
+          "ModuleFuelTanks"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "SolidFuel": {
+            "amount": 34,
+            "maxAmount": 34,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": false,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [
+          {
+            "type": "engine",
+            "state": "inactive",
+            "tracking": null,
+            "flameout": null
+          }
+        ],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "10223419",
+        "parentId": "1779848761",
+        "name": "sepMotor1",
+        "title": "Sepratron I",
+        "position": {
+          "x": 0,
+          "y": -2.3817243576049805,
+          "z": 0.625
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": 1.0000001192092896,
+          "y": 0,
+          "z": -1.1920928955078125e-7
+        },
+        "bounds": {
+          "size": {
+            "x": 0.17818349599838257,
+            "y": 0.5375124216079712,
+            "z": 0.3408527970314026
+          },
+          "center": {
+            "x": -3.725290298461914e-9,
+            "y": -0.005827799439430237,
+            "z": 0.09670758247375488
+          }
+        },
+        "shape": "sepMotor1",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.012000000104308128,
+        "inverseStage": 0,
+        "maxTemp": 1800,
+        "skinMaxTemp": 1800,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Engine",
+        "categoryOrdinal": 8,
+        "modules": [
+          "ModuleEnginesRF",
+          "ModuleTestSubject",
+          "ModuleCargoPart",
+          "KOSNameTag",
+          "ModuleEngineConfigs",
+          "ModuleFuelTanks"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "SolidFuel": {
+            "amount": 34,
+            "maxAmount": 34,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": false,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [
+          {
+            "type": "engine",
+            "state": "inactive",
+            "tracking": null,
+            "flameout": null
+          }
+        ],
+        "seats": null,
+        "actionBindings": []
+      },
+      {
+        "id": "4081237136",
+        "parentId": "1779848761",
+        "name": "sepMotor1",
+        "title": "Sepratron I",
+        "position": {
+          "x": 0,
+          "y": -2.3817243576049805,
+          "z": -0.625
+        },
+        "up": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "forward": {
+          "x": -1.0000001192092896,
+          "y": 0,
+          "z": -1.1920928955078125e-7
+        },
+        "bounds": {
+          "size": {
+            "x": 0.17818349599838257,
+            "y": 0.5375124216079712,
+            "z": 0.3408527970314026
+          },
+          "center": {
+            "x": -3.725290298461914e-9,
+            "y": -0.005827799439430237,
+            "z": 0.09670758247375488
+          }
+        },
+        "shape": "sepMotor1",
+        "shapePoses": null,
+        "fairing": null,
+        "dryMass": 0.012000000104308128,
+        "inverseStage": 0,
+        "maxTemp": 1800,
+        "skinMaxTemp": 1800,
+        "currentTemp": null,
+        "skinTemp": null,
+        "category": "Engine",
+        "categoryOrdinal": 8,
+        "modules": [
+          "ModuleEnginesRF",
+          "ModuleTestSubject",
+          "ModuleCargoPart",
+          "KOSNameTag",
+          "ModuleEngineConfigs",
+          "ModuleFuelTanks"
+        ],
+        "isRobotics": false,
+        "isPowerRelated": false,
+        "fuelLineTargetId": null,
+        "resources": {
+          "SolidFuel": {
+            "amount": 34,
+            "maxAmount": 34,
+            "flow": 0,
+            "nominalFlow": null,
+            "unratedProcess": null,
+            "transferable": false,
+            "flowMode": 3,
+            "locked": false
+          }
+        },
+        "moduleStates": [
+          {
+            "type": "engine",
+            "state": "inactive",
+            "tracking": null,
+            "flameout": null
+          }
+        ],
+        "seats": null,
+        "actionBindings": []
+      }
+    ]
+  },
+  "physics": {
+    "revision": 2,
+    "rootPartId": "1579122351",
+    "aerodynamics": "stock",
+    "parts": [
+      {
+        "id": "1579122351",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 1.5,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.06879077851772308, 0.06879077851772308, 0.28043437004089355,
+            0.28043437004089355, 0.06879038363695145, 0.06879038363695145
+          ],
+          "drag": [
+            0.7836409211158752, 0.7838291525840759, 0.9779753088951111,
+            0.9779743552207947, 0.7802624702453613, 0.7800104022026062
+          ],
+          "depth": [
+            0.285499632358551, 0.285499632358551, 0.11190924048423767,
+            0.11190924048423767, 0.28550025820732117, 0.28550025820732117
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "ElectricCharge",
+            "density": 0
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1779848761",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [
+          {
+            "module": "ModuleCommand",
+            "kind": "command",
+            "rate": -0.03,
+            "onByDefault": true,
+            "demand": "constant",
+            "panel": null
+          },
+          {
+            "module": "ModuleRealAntenna",
+            "kind": "transmitter",
+            "rate": -1,
+            "onByDefault": false,
+            "demand": "transmission",
+            "panel": null
+          }
+        ],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1779848761",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            2.431914806365967, 2.431914806365967, 1.213202714920044,
+            1.213202714920044, 2.431914806365967, 2.431914806365967
+          ],
+          "drag": [
+            0.7693220973014832, 0.7693454027175903, 0.9101077914237976,
+            0.9101085662841797, 0.7693231701850891, 0.7693234086036682
+          ],
+          "depth": [
+            0.7221653461456299, 0.7221653461456299, 0.17700138688087463,
+            0.17700138688087463, 0.7221655249595642, 0.7221655249595642
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Aerozine50",
+            "density": 0.0008999999845400453
+          },
+          {
+            "name": "NTO",
+            "density": 0.001449999981559813
+          },
+          {
+            "name": "Hydrazine",
+            "density": 0.001003999961540103
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1579122351",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "3849531240",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "3849531240",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            1.0402919054031372, 1.0402919054031372, 1.2502175569534302,
+            1.2502175569534302, 1.040290117263794, 1.040290117263794
+          ],
+          "drag": [
+            0.7694606781005859, 0.7694757580757141, 0.873024582862854,
+            0.8509907126426697, 0.7695090174674988, 0.7694125771522522
+          ],
+          "depth": [
+            0.731590747833252, 0.731590747833252, 0.8562788367271423,
+            0.710873007774353, 0.7315912842750549, 0.7315912842750549
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [
+          {
+            "partId": "1779848761",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000003",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [
+          {
+            "maxThrust": 50,
+            "thrustPercentage": 100,
+            "throttleLocked": false,
+            "propellants": [
+              {
+                "name": "Aerozine50",
+                "ratio": 50.173011779785156
+              },
+              {
+                "name": "NTO",
+                "ratio": 49.826988220214844
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 298.29998779296875,
+                "inTangent": -193.8000030517578,
+                "outTangent": -193.8000030517578
+              },
+              {
+                "time": 1,
+                "value": 105.5999984741211,
+                "inTangent": -195.83999633789062,
+                "outTangent": -195.83999633789062
+              }
+            ],
+            "gimbalRange": 4,
+            "thrustPosition": {
+              "x": 3.880510079934396e-10,
+              "y": -0.7382164001464844,
+              "z": -4.967053612858763e-8
+            },
+            "thrustDirection": {
+              "x": 0,
+              "y": 1,
+              "z": 1.1920927533992653e-7
+            },
+            "atmCurve": [],
+            "velCurve": [],
+            "accelerationSpeed": null,
+            "decelerationSpeed": null
+          }
+        ],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000003",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": false,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.1987999975681305, 0.1987999975681305, 1.2170000076293945,
+            1.2170000076293945, 0.1987999975681305, 0.1987999975681305
+          ],
+          "drag": [
+            0.7447999715805054, 0.7447999715805054, 0.995199978351593,
+            0.995199978351593, 0.7441999912261963, 0.7441999912261963
+          ],
+          "depth": [
+            0.8756999969482422, 0.8756999969482422, 0.1298999935388565,
+            0.1298999935388565, 0.8870999813079834, 0.8870999813079834
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [
+          {
+            "partId": "3849531240",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000004",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": true,
+        "launchClamp": false
+      },
+      {
+        "id": "1000004",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000003",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000005",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000005",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000004",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000006",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000006",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000005",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000007",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000007",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000006",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000008",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000008",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000007",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000009",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000009",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000008",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000010",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000010",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000009",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000011",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000011",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            4.779407501220703, 4.779407501220703, 1.2131924629211426,
+            1.2131924629211426, 4.779407501220703, 4.779407501220703
+          ],
+          "drag": [
+            0.7736974358558655, 0.7736976742744446, 0.9101079106330872,
+            0.9101077318191528, 0.7736982107162476, 0.7736980319023132
+          ],
+          "depth": [
+            0.716476559638977, 0.716476559638977, 0.17330753803253174,
+            0.17330753803253174, 0.716476321220398, 0.716476321220398
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "Ethanol75",
+            "density": 0.0008417500066570938
+          },
+          {
+            "name": "LqdOxygen",
+            "density": 0.0011409999569877982
+          }
+        ],
+        "stackAttachments": [
+          {
+            "partId": "1000010",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          },
+          {
+            "partId": "1000012",
+            "direction": {
+              "x": 0,
+              "y": -1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000012",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            1.1447536945343018, 1.1447536945343018, 1.213170051574707,
+            1.213170051574707, 1.3549789190292358, 1.3549789190292358
+          ],
+          "drag": [
+            0.7208460569381714, 0.7231009006500244, 0.9359120726585388,
+            0.8048571944236755, 0.7386080026626587, 0.7385658025741577
+          ],
+          "depth": [
+            1.0235296487808228, 0.7278432846069336, 0.1996566504240036,
+            1.7277979850769043, 0.7221571207046509, 0.7278434038162231
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [
+          {
+            "partId": "1000011",
+            "direction": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            }
+          }
+        ],
+        "engines": [
+          {
+            "maxThrust": 204,
+            "thrustPercentage": 100,
+            "throttleLocked": false,
+            "propellants": [
+              {
+                "name": "Ethanol75",
+                "ratio": 52.660728454589844
+              },
+              {
+                "name": "LqdOxygen",
+                "ratio": 47.339271545410156
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 255.75,
+                "inTangent": -25.110000610351562,
+                "outTangent": -25.110000610351562
+              },
+              {
+                "time": 1,
+                "value": 230.63999938964844,
+                "inTangent": -25.110000610351562,
+                "outTangent": -25.110000610351562
+              }
+            ],
+            "gimbalRange": 0,
+            "thrustPosition": {
+              "x": 0,
+              "y": -0.03564453125,
+              "z": 0
+            },
+            "thrustDirection": {
+              "x": 0,
+              "y": 1,
+              "z": 1.1920930376163597e-7
+            },
+            "atmCurve": [],
+            "velCurve": [],
+            "accelerationSpeed": null,
+            "decelerationSpeed": null
+          }
+        ],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000100",
+        "rotation": [0, 1, 0, 0],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.08371570706367493, 0.08371570706367493, 0.06048790365457535,
+            0.06048790365457535, 0.060369737446308136, 0.060369737446308136
+          ],
+          "drag": [
+            0.8601149916648865, 0.6551857590675354, 0.8352932333946228,
+            0.8377229571342468, 0.8067867755889893, 0.8069800138473511
+          ],
+          "depth": [
+            0.3009818494319916, 0.29212942719459534, 0.47001370787620544,
+            0.2940479815006256, 0.295038640499115, 0.46099787950515747
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [
+          {
+            "thrusterPower": 0.578000009059906,
+            "thrustPercentage": 100,
+            "fullThrust": false,
+            "fullThrustMin": 0.20000000298023224,
+            "propellants": [
+              {
+                "name": "Hydrazine",
+                "ratio": 1
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 198,
+                "inTangent": -19.440000534057617,
+                "outTangent": -19.440000534057617
+              },
+              {
+                "time": 1,
+                "value": 57.040000915527344,
+                "inTangent": -6.210000038146973,
+                "outTangent": -6.210000038146973
+              }
+            ],
+            "thrusterDirections": [
+              {
+                "x": -4.774447059929798e-9,
+                "y": -5.960464477539063e-8,
+                "z": -1
+              },
+              {
+                "x": -4.214684778958144e-8,
+                "y": -5.960464477539063e-8,
+                "z": 1
+              },
+              {
+                "x": 2.3050230169019414e-8,
+                "y": -1,
+                "z": -4.371139183945161e-8
+              },
+              {
+                "x": 0,
+                "y": 1,
+                "z": 4.371138828673793e-8
+              },
+              {
+                "x": 0,
+                "y": 1.1920928955078125e-7,
+                "z": -1
+              },
+              {
+                "x": 0,
+                "y": 1.1920927533992653e-7,
+                "z": 1
+              },
+              {
+                "x": 0,
+                "y": -1,
+                "z": -4.371138828673793e-8
+              },
+              {
+                "x": 0,
+                "y": 1,
+                "z": 4.371138828673793e-8
+              },
+              {
+                "x": 1,
+                "y": 0,
+                "z": 0
+              }
+            ]
+          }
+        ],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000101",
+        "rotation": [0, 0.7071068286895752, 0, 0.7071068286895752],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.08371570706367493, 0.08371570706367493, 0.06048790365457535,
+            0.06048790365457535, 0.060369737446308136, 0.060369737446308136
+          ],
+          "drag": [
+            0.8601149916648865, 0.6551857590675354, 0.8352932333946228,
+            0.8377229571342468, 0.8067867755889893, 0.8069800138473511
+          ],
+          "depth": [
+            0.3009818494319916, 0.29212942719459534, 0.47001370787620544,
+            0.2940479815006256, 0.295038640499115, 0.46099787950515747
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [
+          {
+            "thrusterPower": 0.578000009059906,
+            "thrustPercentage": 100,
+            "fullThrust": false,
+            "fullThrustMin": 0.20000000298023224,
+            "propellants": [
+              {
+                "name": "Hydrazine",
+                "ratio": 1
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 198,
+                "inTangent": -19.440000534057617,
+                "outTangent": -19.440000534057617
+              },
+              {
+                "time": 1,
+                "value": 57.040000915527344,
+                "inTangent": -6.210000038146973,
+                "outTangent": -6.210000038146973
+              }
+            ],
+            "thrusterDirections": [
+              {
+                "x": 1.1920926112907182e-7,
+                "y": 0,
+                "z": -1
+              },
+              {
+                "x": -1.1920926112907182e-7,
+                "y": 0,
+                "z": 1
+              },
+              {
+                "x": 2.305024082716045e-8,
+                "y": -1,
+                "z": -4.371139183945161e-8
+              },
+              {
+                "x": -3.5527128317675537e-15,
+                "y": 1,
+                "z": 4.371138473402425e-8
+              },
+              {
+                "x": 1.1920926112907182e-7,
+                "y": 2.3841852225814364e-7,
+                "z": -1
+              },
+              {
+                "x": -1.192092469182171e-7,
+                "y": 2.384184938364342e-7,
+                "z": 1
+              },
+              {
+                "x": 3.552713678800501e-15,
+                "y": -1,
+                "z": -4.3711395392165286e-8
+              },
+              {
+                "x": -3.5527128317675537e-15,
+                "y": 1,
+                "z": 4.371138473402425e-8
+              },
+              {
+                "x": 1,
+                "y": 1.1920926112907182e-7,
+                "z": 1.1920926112907182e-7
+              }
+            ]
+          }
+        ],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000102",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.08371570706367493, 0.08371570706367493, 0.06048790365457535,
+            0.06048790365457535, 0.060369737446308136, 0.060369737446308136
+          ],
+          "drag": [
+            0.8601149916648865, 0.6551857590675354, 0.8352932333946228,
+            0.8377229571342468, 0.8067867755889893, 0.8069800138473511
+          ],
+          "depth": [
+            0.3009818494319916, 0.29212942719459534, 0.47001370787620544,
+            0.2940479815006256, 0.295038640499115, 0.46099787950515747
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [
+          {
+            "thrusterPower": 0.578000009059906,
+            "thrustPercentage": 100,
+            "fullThrust": false,
+            "fullThrustMin": 0.20000000298023224,
+            "propellants": [
+              {
+                "name": "Hydrazine",
+                "ratio": 1
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 198,
+                "inTangent": -19.440000534057617,
+                "outTangent": -19.440000534057617
+              },
+              {
+                "time": 1,
+                "value": 57.040000915527344,
+                "inTangent": -6.210000038146973,
+                "outTangent": -6.210000038146973
+              }
+            ],
+            "thrusterDirections": [
+              {
+                "x": -4.774447059929798e-9,
+                "y": -5.960464477539063e-8,
+                "z": -1
+              },
+              {
+                "x": -4.214684778958144e-8,
+                "y": -5.960464477539063e-8,
+                "z": 1
+              },
+              {
+                "x": 2.3050230169019414e-8,
+                "y": -1,
+                "z": -4.371139183945161e-8
+              },
+              {
+                "x": 0,
+                "y": 1,
+                "z": 4.371138828673793e-8
+              },
+              {
+                "x": 0,
+                "y": 1.1920928955078125e-7,
+                "z": -1
+              },
+              {
+                "x": 0,
+                "y": 1.1920927533992653e-7,
+                "z": 1
+              },
+              {
+                "x": 0,
+                "y": -1,
+                "z": -4.371138828673793e-8
+              },
+              {
+                "x": 0,
+                "y": 1,
+                "z": 4.371138828673793e-8
+              },
+              {
+                "x": 1,
+                "y": 0,
+                "z": 0
+              }
+            ]
+          }
+        ],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000103",
+        "rotation": [0, -0.7071068286895752, 0, 0.7071068286895752],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.08371570706367493, 0.08371570706367493, 0.06048790365457535,
+            0.06048790365457535, 0.060369737446308136, 0.060369737446308136
+          ],
+          "drag": [
+            0.8601149916648865, 0.6551857590675354, 0.8352932333946228,
+            0.8377229571342468, 0.8067867755889893, 0.8069800138473511
+          ],
+          "depth": [
+            0.3009818494319916, 0.29212942719459534, 0.47001370787620544,
+            0.2940479815006256, 0.295038640499115, 0.46099787950515747
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [],
+        "stackAttachments": [],
+        "engines": [],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [
+          {
+            "thrusterPower": 0.578000009059906,
+            "thrustPercentage": 100,
+            "fullThrust": false,
+            "fullThrustMin": 0.20000000298023224,
+            "propellants": [
+              {
+                "name": "Hydrazine",
+                "ratio": 1
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 198,
+                "inTangent": -19.440000534057617,
+                "outTangent": -19.440000534057617
+              },
+              {
+                "time": 1,
+                "value": 57.040000915527344,
+                "inTangent": -6.210000038146973,
+                "outTangent": -6.210000038146973
+              }
+            ],
+            "thrusterDirections": [
+              {
+                "x": -1.1920926112907182e-7,
+                "y": 0,
+                "z": -1
+              },
+              {
+                "x": 1.1920926112907182e-7,
+                "y": 0,
+                "z": 1
+              },
+              {
+                "x": 2.3050233721733093e-8,
+                "y": -1,
+                "z": -4.3711402497592644e-8
+              },
+              {
+                "x": 3.5527128317675537e-15,
+                "y": 1,
+                "z": 4.371138473402425e-8
+              },
+              {
+                "x": -1.1920926112907182e-7,
+                "y": 2.3841852225814364e-7,
+                "z": -1
+              },
+              {
+                "x": 1.192092469182171e-7,
+                "y": 2.384184938364342e-7,
+                "z": 1
+              },
+              {
+                "x": -3.552713678800501e-15,
+                "y": -1,
+                "z": -4.3711395392165286e-8
+              },
+              {
+                "x": 3.5527128317675537e-15,
+                "y": 1,
+                "z": 4.371138473402425e-8
+              },
+              {
+                "x": 1,
+                "y": 1.1920926112907182e-7,
+                "z": -1.1920926112907182e-7
+              }
+            ]
+          }
+        ],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000104",
+        "rotation": [0, 0, 0, 1],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.07650183141231537, 0.07650183141231537, 0.023028364405035973,
+            0.023028364405035973, 0.07122477889060974, 0.07050177454948425
+          ],
+          "drag": [
+            0.7496955394744873, 0.7497314810752869, 0.8425020575523376,
+            0.8936328291893005, 0.7372094988822937, 0.7301033139228821
+          ],
+          "depth": [
+            0.2654699981212616, 0.2654699981212616, 0.5755490064620972,
+            0.5957944393157959, 0.4369242489337921, 0.37329450249671936
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "density": 0.0017800000496208668
+          }
+        ],
+        "stackAttachments": [],
+        "engines": [
+          {
+            "maxThrust": 18,
+            "thrustPercentage": 100,
+            "throttleLocked": true,
+            "propellants": [
+              {
+                "name": "SolidFuel",
+                "ratio": 100
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 250,
+                "inTangent": -20,
+                "outTangent": -20
+              },
+              {
+                "time": 1,
+                "value": 230,
+                "inTangent": -20,
+                "outTangent": -20
+              }
+            ],
+            "gimbalRange": 0,
+            "thrustPosition": {
+              "x": 0,
+              "y": -0.3784294128417969,
+              "z": 0.1939106285572052
+            },
+            "thrustDirection": {
+              "x": 0,
+              "y": 1,
+              "z": 3.576278402306343e-7
+            },
+            "atmCurve": [],
+            "velCurve": [],
+            "accelerationSpeed": null,
+            "decelerationSpeed": null
+          }
+        ],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "1000105",
+        "rotation": [0, 1, 0, 0],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.07650183141231537, 0.07650183141231537, 0.023028364405035973,
+            0.023028364405035973, 0.07122477889060974, 0.07050177454948425
+          ],
+          "drag": [
+            0.7496955394744873, 0.7497314810752869, 0.8425020575523376,
+            0.8936328291893005, 0.7372094988822937, 0.7301033139228821
+          ],
+          "depth": [
+            0.2654699981212616, 0.2654699981212616, 0.5755490064620972,
+            0.5957944393157959, 0.4369242489337921, 0.37329450249671936
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "density": 0.0017800000496208668
+          }
+        ],
+        "stackAttachments": [],
+        "engines": [
+          {
+            "maxThrust": 18,
+            "thrustPercentage": 100,
+            "throttleLocked": true,
+            "propellants": [
+              {
+                "name": "SolidFuel",
+                "ratio": 100
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 250,
+                "inTangent": -20,
+                "outTangent": -20
+              },
+              {
+                "time": 1,
+                "value": 230,
+                "inTangent": -20,
+                "outTangent": -20
+              }
+            ],
+            "gimbalRange": 0,
+            "thrustPosition": {
+              "x": 0,
+              "y": -0.3784294128417969,
+              "z": 0.1939106285572052
+            },
+            "thrustDirection": {
+              "x": 0,
+              "y": 1,
+              "z": 5.960463766996327e-8
+            },
+            "atmCurve": [],
+            "velCurve": [],
+            "accelerationSpeed": null,
+            "decelerationSpeed": null
+          }
+        ],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "10223419",
+        "rotation": [0, 0.7071068286895752, 0, 0.7071068286895752],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.07650183141231537, 0.07650183141231537, 0.023028364405035973,
+            0.023028364405035973, 0.07122477889060974, 0.07050177454948425
+          ],
+          "drag": [
+            0.7496955394744873, 0.7497314810752869, 0.8425020575523376,
+            0.8936328291893005, 0.7372094988822937, 0.7301033139228821
+          ],
+          "depth": [
+            0.2654699981212616, 0.2654699981212616, 0.5755490064620972,
+            0.5957944393157959, 0.4369242489337921, 0.37329450249671936
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "density": 0.0017800000496208668
+          }
+        ],
+        "stackAttachments": [],
+        "engines": [
+          {
+            "maxThrust": 18,
+            "thrustPercentage": 100,
+            "throttleLocked": true,
+            "propellants": [
+              {
+                "name": "SolidFuel",
+                "ratio": 100
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 250,
+                "inTangent": -20,
+                "outTangent": -20
+              },
+              {
+                "time": 1,
+                "value": 230,
+                "inTangent": -20,
+                "outTangent": -20
+              }
+            ],
+            "gimbalRange": 0,
+            "thrustPosition": {
+              "x": -2.9802322387695312e-8,
+              "y": -0.3784294128417969,
+              "z": 0.19391068816184998
+            },
+            "thrustDirection": {
+              "x": -2.384185791015625e-7,
+              "y": 1,
+              "z": 2.384184938364342e-7
+            },
+            "atmCurve": [],
+            "velCurve": [],
+            "accelerationSpeed": null,
+            "decelerationSpeed": null
+          }
+        ],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "id": "4081237136",
+        "rotation": [0, -0.7071068286895752, 0, 0.7071068286895752],
+        "crossfeed": true,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "centreOfMassOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfPressureOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "centreOfLiftOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "dragCube": {
+          "area": [
+            0.07650183141231537, 0.07650183141231537, 0.023028364405035973,
+            0.023028364405035973, 0.07122477889060974, 0.07050177454948425
+          ],
+          "drag": [
+            0.7496955394744873, 0.7497314810752869, 0.8425020575523376,
+            0.8936328291893005, 0.7372094988822937, 0.7301033139228821
+          ],
+          "depth": [
+            0.2654699981212616, 0.2654699981212616, 0.5755490064620972,
+            0.5957944393157959, 0.4369242489337921, 0.37329450249671936
+          ]
+        },
+        "dragModel": "cube",
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "density": 0.0017800000496208668
+          }
+        ],
+        "stackAttachments": [],
+        "engines": [
+          {
+            "maxThrust": 18,
+            "thrustPercentage": 100,
+            "throttleLocked": true,
+            "propellants": [
+              {
+                "name": "SolidFuel",
+                "ratio": 100
+              }
+            ],
+            "ispCurve": [
+              {
+                "time": 0,
+                "value": 250,
+                "inTangent": -20,
+                "outTangent": -20
+              },
+              {
+                "time": 1,
+                "value": 230,
+                "inTangent": -20,
+                "outTangent": -20
+              }
+            ],
+            "gimbalRange": 0,
+            "thrustPosition": {
+              "x": 2.9802322387695312e-8,
+              "y": -0.3784294128417969,
+              "z": 0.19391068816184998
+            },
+            "thrustDirection": {
+              "x": 2.384185791015625e-7,
+              "y": 1,
+              "z": 2.384184938364342e-7
+            },
+            "atmCurve": [],
+            "velCurve": [],
+            "accelerationSpeed": null,
+            "decelerationSpeed": null
+          }
+        ],
+        "liftingSurface": null,
+        "reactionWheel": null,
+        "rcs": [],
+        "parachute": null,
+        "wheel": null,
+        "power": [],
+        "decoupler": false,
+        "launchClamp": false
+      }
+    ]
+  },
+  "launch": {
+    "siteName": "LaunchPad",
+    "latitude": -0.09720779351638689,
+    "longitude": -74.55768292179069,
+    "altitude": 72.53071980061941,
+    "bodyName": "Kerbin",
+    "atmosphere": {
+      "depth": 70000,
+      "molarMass": 0.0289644002914429,
+      "adiabaticIndex": 1.39999997615814,
+      "altitude": [
+        0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000,
+        12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000,
+        22000, 23000, 24000, 25000, 26000, 27000, 28000, 29000, 30000, 31000,
+        32000, 33000, 34000, 35000, 36000, 37000, 38000, 39000, 40000, 41000,
+        42000, 43000, 44000, 45000, 46000, 47000, 48000, 49000, 50000, 51000,
+        52000, 53000, 54000, 55000, 56000, 57000, 58000, 59000, 60000, 61000,
+        62000, 63000, 64000, 65000, 66000, 67000, 68000, 69000, 70000
+      ],
+      "pressure": [
+        101.32499694824219, 87.18505096435547, 74.69171905517578,
+        63.69330596923828, 54.0482063293457, 45.62451171875, 38.29958724975586,
+        31.959735870361328, 26.499759674072266, 21.82522964477539,
+        17.932945251464844, 14.737439155578613, 12.111675262451172,
+        9.954399108886719, 8.180893898010254, 6.72216272354126,
+        5.527553558349609, 4.547659397125244, 3.741572380065918,
+        3.082768201828003, 2.546128034591675, 2.1065328121185303,
+        1.741326093673706, 1.4390490055084229, 1.1911365985870361,
+        0.9890135526657104, 0.8241039514541626, 0.6878327131271362,
+        0.5737024545669556, 0.4790741205215454, 0.40130019187927246,
+        0.33773326873779297, 0.28572574257850647, 0.2426302433013916,
+        0.20590534806251526, 0.17453274130821228, 0.14803005754947662,
+        0.1258106231689453, 0.10728780180215836, 0.09187489748001099,
+        0.07898525893688202, 0.06803222000598907, 0.05842912197113037,
+        0.04987345635890961, 0.04245610535144806, 0.036065518856048584,
+        0.03058839589357376, 0.02591143175959587, 0.021921321749687195,
+        0.01850477233529091, 0.015558721497654915, 0.013033758848905563,
+        0.010887272655963898, 0.009075704030692577, 0.007555491290986538,
+        0.00628307368606329, 0.005214891396462917, 0.004308593459427357,
+        0.0035443215165287256, 0.002907799556851387, 0.0023817680776119232,
+        0.001948969205841422, 0.0015921436715871096, 0.001284442376345396,
+        0.000992979621514678, 0.0007238105754368007, 0.00048515317030251026,
+        0.0002852256875485182, 0.0001322454772889614, 3.443111199885607e-5, 0
+      ],
+      "temperature": [
+        313.67354239349123, 305.06432706134075, 295.6176776330601,
+        285.53001647026554, 274.99779340950715, 264.2174750674463,
+        253.38549450052193, 242.6983213680395, 232.35239176908215,
+        224.02751430339003, 222.5078763653185, 221.02747484402113,
+        219.65592505578977, 218.4628442185687, 217.5178480289803,
+        216.89055294430787, 216.6505765628263, 217.829345703125,
+        219.07080078125, 220.31178283691406, 221.55227661132812,
+        222.7922821044922, 224.03179931640625, 225.27084350585938,
+        226.50938415527344, 227.74746704101562, 229.59562700183153,
+        233.2078682145172, 236.9828082566221, 240.88634213807123,
+        244.88427313628972, 248.94248108412515, 253.0268149640578,
+        257.10312404381585, 261.13722678830146, 265.0950187170232,
+        268.9423331733417, 272.64501990039827, 275.75470367195186,
+        275.75470367195186, 275.75470367195186, 275.75470367195186,
+        272.75613799812373, 269.31378570320186, 265.8727761817175,
+        262.4331094336706, 258.99477020027217, 255.55777374031123,
+        252.12210479499873, 248.68777862312373, 245.25479522468623,
+        241.8231240821081, 238.39279571296748, 234.96381011726436,
+        231.53615203620967, 228.10980621101436, 224.6848184180456,
+        221.26114288093623, 218.70487448347944, 218.1987351059156,
+        218.99014439178805, 220.542694503731, 222.31992992635912,
+        223.78545998274822, 224.40511342255834, 224.06381145241414,
+        223.01265426942786, 221.39863205482476, 219.36872885897338,
+        217.56181414467363, 30.62825941346587
+      ]
+    },
+    "heading": 0
+  },
+  "body": {
+    "radius": 600000,
+    "mu": 3531599999999.9995,
+    "rotationPeriod": 21549.425183089825
+  },
+  "uplinkTopics": {
+    "realfuels.editorEngines": {
+      "ignitionsLimited": true,
+      "ullageSimulated": true,
+      "ullage": {
+        "stabilityPower": 0.5,
+        "naturalDiffusionAccThreshold": 0.005,
+        "naturalDiffusionRate": 0.06,
+        "naturalDiffusionRateX": 0.05,
+        "translateAxialCoefficientX": 0.3,
+        "translateAxialCoefficientY": 1.5,
+        "translateSidewayCoefficientX": 0.05,
+        "translateSidewayCoefficientY": 0.03,
+        "rotateYawPitchCoefficientX": 0.018,
+        "rotateYawPitchCoefficientY": 0.012,
+        "rotateRollCoefficientX": 0.018,
+        "rotateRollCoefficientY": 0.024
+      },
+      "engines": [
+        {
+          "partId": "3849531240",
+          "partName": "LV-909 \"Terrier\" Liquid Fuel Engine",
+          "ignitions": 24,
+          "ignitionsUnlimited": false,
+          "groundIgnitionOnly": false,
+          "ullageModelled": true,
+          "pressureFed": false,
+          "throttleResponse": {
+            "responseRate": 3.218223810195923,
+            "igniteLevelMultiplier": 1,
+            "startupMultiplier": 1,
+            "startedMultiplier": 1,
+            "clamp": 0.004999999888241291,
+            "pressureFedStartupMultiplier": 5,
+            "instant": false
+          }
+        },
+        {
+          "partId": "1000012",
+          "partName": "LV-T30 \"Reliant\" Liquid Fuel Engine",
+          "ignitions": 1,
+          "ignitionsUnlimited": false,
+          "groundIgnitionOnly": false,
+          "ullageModelled": true,
+          "pressureFed": false,
+          "throttleResponse": {
+            "responseRate": 2.047347068786621,
+            "igniteLevelMultiplier": 1,
+            "startupMultiplier": 1,
+            "startedMultiplier": 1,
+            "clamp": 0.004999999888241291,
+            "pressureFedStartupMultiplier": 5,
+            "instant": false
+          }
+        },
+        {
+          "partId": "1000104",
+          "partName": "Sepratron I",
+          "ignitions": 1,
+          "ignitionsUnlimited": false,
+          "groundIgnitionOnly": false,
+          "ullageModelled": false,
+          "pressureFed": false,
+          "throttleResponse": {
+            "responseRate": 1000000,
+            "igniteLevelMultiplier": 1,
+            "startupMultiplier": 1,
+            "startedMultiplier": 1,
+            "clamp": 0.004999999888241291,
+            "pressureFedStartupMultiplier": 5,
+            "instant": true
+          }
+        },
+        {
+          "partId": "1000105",
+          "partName": "Sepratron I",
+          "ignitions": 1,
+          "ignitionsUnlimited": false,
+          "groundIgnitionOnly": false,
+          "ullageModelled": false,
+          "pressureFed": false,
+          "throttleResponse": {
+            "responseRate": 1000000,
+            "igniteLevelMultiplier": 1,
+            "startupMultiplier": 1,
+            "startedMultiplier": 1,
+            "clamp": 0.004999999888241291,
+            "pressureFedStartupMultiplier": 5,
+            "instant": true
+          }
+        },
+        {
+          "partId": "10223419",
+          "partName": "Sepratron I",
+          "ignitions": 1,
+          "ignitionsUnlimited": false,
+          "groundIgnitionOnly": false,
+          "ullageModelled": false,
+          "pressureFed": false,
+          "throttleResponse": {
+            "responseRate": 1000000,
+            "igniteLevelMultiplier": 1,
+            "startupMultiplier": 1,
+            "startedMultiplier": 1,
+            "clamp": 0.004999999888241291,
+            "pressureFedStartupMultiplier": 5,
+            "instant": true
+          }
+        },
+        {
+          "partId": "4081237136",
+          "partName": "Sepratron I",
+          "ignitions": 1,
+          "ignitionsUnlimited": false,
+          "groundIgnitionOnly": false,
+          "ullageModelled": false,
+          "pressureFed": false,
+          "throttleResponse": {
+            "responseRate": 1000000,
+            "igniteLevelMultiplier": 1,
+            "startupMultiplier": 1,
+            "startedMultiplier": 1,
+            "clamp": 0.004999999888241291,
+            "pressureFedStartupMultiplier": 5,
+            "instant": true
+          }
+        }
+      ],
+      "boilingPropellants": []
+    }
+  }
+}

@@ -124,4 +124,19 @@ describe("a step opened to what is contributed to it", () => {
     render(<StepDetail kind="nothing.here" phase={phase} />);
     expect(screen.getByText("Reserve")).not.toBeNull();
   });
+
+  it("draws what a step shows of its own ahead of what is contributed to it", () => {
+    render(
+      <StepDetail
+        kind="launch"
+        phase={phase}
+        lead={<div data-testid="lead">Lift-off</div>}
+      />,
+    );
+    const lead = screen.getByTestId("lead");
+    const reading = screen.getByText("Oxygen left");
+    expect(
+      lead.compareDocumentPosition(reading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

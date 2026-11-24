@@ -597,7 +597,7 @@ export function AlarmsModal({
                       ? dynamicValue(selectedKey.unit, valueN)
                       : null
                   }
-                  onChange={(v) => setThresholdValue(String(v.magnitude))}
+                  onChange={(v) => setThresholdValue(String(v.valueOf()))}
                 />
               ) : (
                 <Field>
@@ -620,7 +620,9 @@ export function AlarmsModal({
                       ? dynamicValue("s", Number.parseFloat(sustainSeconds))
                       : null
                   }
-                  onChange={(v) => setSustainSeconds(String(v.magnitude))}
+                  onChange={(v) =>
+                    setSustainSeconds(String(v.in("s").valueOf()))
+                  }
                 />
                 <FieldHint>0 = fire on first match.</FieldHint>
               </Stack>

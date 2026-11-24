@@ -135,6 +135,39 @@ namespace Sitrep.Host.Tests
             return ((List<object?>)root["objectives"]!).Select(o => ((Dictionary<string, object?>)o!)["state"]).ToArray();
         }
 
+        [Fact]
+        public void AnObjectiveWithNoTestCarriesNone()
+        {
+            var root = (Dictionary<string, object?>)MakingHistoryViewProvider.BuildMissionStatus(Snapshot(RunningMission()))!;
+            var first = (Dictionary<string, object?>)((List<object?>)root["objectives"]!)[0]!;
+
+            Assert.Null(first["test"]);
+        }
+
+        [Fact]
+        public void ATestKeepsItsKindAndLeavesUnreadFieldsNullNotZero()
+        {
+            var mission = RunningMission();
+            var objectives = (List<object?>)mission["objectives"]!;
+            ((Dictionary<string, object?>)objectives[0]!)["test"] = new Dictionary<string, object?>
+            {
+                ["kind"] = "TestVesselAltitude",
+                ["altitude"] = 5000.0,
+                ["operator"] = "greater",
+                ["radar"] = false,
+            };
+
+            var root = (Dictionary<string, object?>)MakingHistoryViewProvider.BuildMissionStatus(Snapshot(mission))!;
+            var test = (Dictionary<string, object?>)((Dictionary<string, object?>)((List<object?>)root["objectives"]!)[0]!)["test"]!;
+            var fields = (Dictionary<string, object?>)test["fields"]!;
+
+            Assert.Equal("TestVesselAltitude", test["kind"]);
+            Assert.Equal(5000.0, fields["altitude"]);
+            Assert.Equal(false, fields["radar"]);
+            Assert.Null(fields["surfaceVelocity"]);
+            Assert.Null(fields["body"]);
+        }
+
         private static KspSnapshot Snapshot(Dictionary<string, object?> mission) => new KspSnapshot
         {
             Ut = 0.0,

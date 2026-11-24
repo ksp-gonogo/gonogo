@@ -103,6 +103,7 @@ const answering: NonNullable<Parameters<typeof setPredictionClient>[0]> = {
     onPartial?.(prediction as never);
     return prediction as never;
   },
+  balance: () => Promise.resolve(undefined),
   full: () => Promise.resolve(undefined),
   cancel: () => {},
   dispose: () => {},

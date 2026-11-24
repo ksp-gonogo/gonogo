@@ -53,9 +53,15 @@ const objective = (
   condition: PlanCondition | undefined,
 ): PlanObjective => ({
   key,
-  contract: "A contract",
-  objective: { title: `Objective ${key}`, children: [] },
+  title: `Objective ${key}`,
+  group: "A contract",
+  source: {
+    kind: "contract",
+    contract: { id: "c", title: "A contract", parameters: [] },
+    objective: { title: `Objective ${key}`, children: [] },
+  },
   state: "incomplete",
+  mark: "pending",
   optional: false,
   mapping: condition ? { condition } : undefined,
 });
@@ -71,6 +77,7 @@ describe("the contract objectives a plan's steps were added for", () => {
       key: "x",
       title: "Objective x",
       optional: false,
+      mark: "pending",
       result: { kind: "met", at: value("s", 30) },
     });
     expect(checks.rows.get("a")).toBeUndefined();
@@ -83,6 +90,42 @@ describe("the contract objectives a plan's steps were added for", () => {
       RUN,
     );
     expect(checks.rows.get("b")?.result).toEqual({ kind: "missed" });
+  });
+
+  it("gives a missed floor the most the run reached and the floor it needed", () => {
+    const checks = checkObjectives(
+      [objective("y", above(150_000))],
+      addedFor("y"),
+      RUN,
+    );
+    expect(checks.rows.get("b")?.shortfall).toEqual({
+      quantity: "altitude",
+      reached: value("m", 100_000),
+      needs: value("m", 150_000),
+    });
+  });
+
+  it("gives a landing the touchdown speed and the craft's limit it is judged against", () => {
+    const landed: CheckedRun = {
+      ...RUN,
+      outcome: {
+        kind: "impact",
+        t: 60,
+        latitude: 0,
+        longitude: 0,
+        speed: 14,
+        touchdownLimit: 12,
+        body: "Kerbin",
+      },
+    };
+    const checks = checkObjectives(
+      [{ ...objective("z", { kind: "landed" }) }],
+      addedFor("z"),
+      landed,
+    );
+    const row = checks.rows.get("b");
+    expect(row?.touchdown).toEqual(value("m/s", 14));
+    expect(row?.touchdownLimit).toEqual(value("m/s", 12));
   });
 
   it("puts an objective on no step the operator did not add it to", () => {

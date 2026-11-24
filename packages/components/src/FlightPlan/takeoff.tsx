@@ -55,8 +55,7 @@ const CAUSE = { nose: "Nose stays down", slow: "Too slow" } as const;
  * alignment of its lift and thrust against its mass, where it lifts off and,
  * when it does not, why, and plots of speed and height along the runway with
  * the drawn runs shaded about the main run. The badges stand in one column at
- * the right. Drawn in the Flight Plan section when the plan starts with a
- * take-off.
+ * the right. Drawn in the detail of the Take off step.
  */
 export function TakeoffReadout() {
   const takeoff = usePlanningTakeoff();

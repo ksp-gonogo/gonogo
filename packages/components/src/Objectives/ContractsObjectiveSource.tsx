@@ -168,7 +168,7 @@ export interface HeardChange {
  * The lookup `contractObjectives` reads each objective's heard change from.
  * Empty at home, where no vessel's news arrives before home acts on it.
  */
-function useHeardChanges(
+export function useHeardChanges(
   objectivesSettled: unknown,
 ): (contractId: string, path: string) => HeardChange | undefined {
   const atHome = useAtHome();

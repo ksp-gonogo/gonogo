@@ -26,6 +26,7 @@ const UT = 50_000;
 /** A client that is asked and never answers: the craft the model cannot fly never reaches it. */
 const silent: NonNullable<Parameters<typeof setPredictionClient>[0]> = {
   predict: () => new Promise(() => undefined),
+  balance: () => Promise.resolve(undefined),
   full: () => Promise.resolve(undefined),
   cancel: () => undefined,
   dispose: () => undefined,
@@ -207,6 +208,16 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       },
     ],
     [
+      "no-thrust",
+      takeOff,
+      (w) => {
+        w.physics.parts = w.physics.parts.map((part) => ({
+          ...part,
+          engines: [],
+        }));
+      },
+    ],
+    [
       "no-parts",
       takeOff,
       (w) => {
@@ -248,6 +259,8 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     /* The section's body and the tile each say the reason once, and the tile's badge says the state. */
     expect(screen.getAllByText(UNSUPPORTED[reason])).toHaveLength(2);
     expect(screen.getAllByText("No prediction")).toHaveLength(1);
+    /* No other line repeats the reason with a "No prediction:" lead. */
+    expect(screen.queryByText(/^No prediction:/)).toBeNull();
     expect(screen.queryByText(/On plan/i)).toBeNull();
     for (const call of report.mock.calls.slice(-1))
       expect(call[0]?.label).not.toBe("On plan");

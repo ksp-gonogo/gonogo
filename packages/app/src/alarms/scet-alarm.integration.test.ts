@@ -78,6 +78,8 @@ interface ArmedAlarm {
   /** The onboard actions, as `{kind, group}` ordinals, and the craft they act on. */
   onFire: { kind: number; group: number }[];
   actsOn: string;
+  /** Whether the arm let the alarm stop time warp: absent from the arm reads as true, as the mod reads it. */
+  stopsWarp: boolean;
   /** Where the mod reads it. Resolved from the arm, so it is never empty. */
   vantage: string;
   /** The save the mod stamped on the row: the arm's, or the loaded save when the arm named none. */
@@ -315,6 +317,7 @@ function startSession(owlt: number): ModStandIn {
             }))
           : [],
         actsOn: String(bag.actsOn ?? ""),
+        stopsWarp: bag.stopsWarp !== false,
         /* Resolved here as the mod resolves it: an arm naming no vantage is
            read at its own subject, which is where every alarm was read before
            the field existed. */
@@ -486,6 +489,7 @@ function startSession(owlt: number): ModStandIn {
         save: loadedSave,
         onFire: [],
         actsOn: "",
+        stopsWarp: true,
         condition: {
           kind: "threshold",
           topic: "career.status",
@@ -549,6 +553,7 @@ function startSession(owlt: number): ModStandIn {
         save: loadedSave,
         onFire: [],
         actsOn: "",
+        stopsWarp: true,
         condition: { kind: "time", ut, leadSeconds: 1 },
       });
     },
@@ -1916,6 +1921,40 @@ describe("SCET alarms", () => {
 
       expect(session.armOf(alarm.id)?.onFire).toEqual([{ kind: 1, group: 0 }]);
       expect(session.armOf(alarm.id)?.actsOn).toBe(`vessel:${VESSEL_ID}`);
+    });
+
+    it("arms a plan-owned alarm not to stop warp, and an ordinary one as it always was", async () => {
+      const session = startSession(OWLT);
+      session.emitAt(UT_START);
+      const svc = service();
+      const ordinary = svc.addAlarm({
+        name: "Burn",
+        trigger: { kind: "time", ut: 90_000, leadSeconds: 0 },
+      });
+      svc.syncPlanAlarms({ vessel: VESSEL_ID, plan: "p1", flight: UT_START }, [
+        {
+          step: "fairing",
+          name: "Fairing",
+          group: 2,
+          trigger: {
+            kind: "threshold",
+            dataKey: "vessel.flight.altitudeAsl",
+            op: ">=",
+            value: 55_000,
+            sustainSeconds: 0,
+            vantage: "scet",
+            topic: "vessel.flight",
+            fieldPath: "altitudeAsl",
+          },
+        },
+      ]);
+      const owned = svc.plannedAlarms()[0];
+      await step(session, UT_START + DT, UT_START + 4 * DT);
+      svc.dispose();
+
+      expect(session.armOf(owned.id)?.stopsWarp).toBe(false);
+      expect(session.armOf(owned.id)?.onFire).toEqual([{ kind: 0, group: 2 }]);
+      expect(session.armOf(ordinary.id)?.stopsWarp).toBe(true);
     });
 
     it("re-arms the mod when only the actions are edited", async () => {

@@ -1139,6 +1139,28 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildAttitudeCarriesTheAngleOfAttackWhenGivenAndLeavesItAbsentOtherwise()
+        {
+            var fields = new Dictionary<string, object?>
+            {
+                ["pitch"] = 12.5,
+                ["heading"] = 270.0,
+                ["roll"] = -3.0,
+                ["pitchRootFrame"] = 11.0,
+                ["headingRootFrame"] = 268.5,
+                ["rollRootFrame"] = -2.5,
+            };
+            var without = VesselViewProvider.BuildAttitude(SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid }, attitude: fields));
+            Assert.Null(without!.AngleOfAttack);
+
+            fields["angleOfAttack"] = 4.25;
+            var with = VesselViewProvider.BuildAttitude(SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid }, attitude: fields));
+            Assert.Equal(4.25, with!.AngleOfAttack);
+        }
+
+        [Fact]
         public void BuildAttitudeReturnsNullWhenRootFrameFieldsAreMissing()
         {
             // The primary (CoM) frame present but the root-frame trio absent,

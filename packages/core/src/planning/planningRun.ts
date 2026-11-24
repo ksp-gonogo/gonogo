@@ -1,4 +1,5 @@
 import {
+  type AeroRef,
   actionGroupOf,
   type Balance,
   balanceOf,
@@ -31,6 +32,7 @@ import {
   type ModeSample,
   type ModeSourceContext,
   type PlanningResourceMark,
+  type PredictionControlRule,
   type PredictionGap,
   type PredictionModel,
   registerModeSource,
@@ -49,9 +51,11 @@ import {
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  getAeroModels,
   getPilots,
   getPredictionModels,
   getWaitEnds,
+  onAeroModelsChange,
   onPilotsChange,
   onPredictionModelsChange,
   onWaitEndsChange,
@@ -81,6 +85,7 @@ import {
   runSpans,
   uncertainSpans,
 } from "./commsContacts";
+import { controlBands, runStoppedBy } from "./controlBands";
 import {
   massDisagreement,
   type NoPrediction,
@@ -158,6 +163,8 @@ interface State {
   balance: Balance | undefined;
   /** The names a "Pick target" step can be given, as the planning source last heard them. */
   targetNames: PlanningTargetNames;
+  /** The titles of the engine parts on the editor craft, each once. */
+  engines: readonly string[];
 }
 
 /** The bodies and the craft the tracking station lists, by name, for a "Pick target" step. */
@@ -193,6 +200,7 @@ const START: State = {
   contacts: undefined,
   balance: undefined,
   targetNames: NO_TARGET_NAMES,
+  engines: [],
 };
 let state: State = START;
 let client: PredictionClient | undefined;
@@ -541,6 +549,107 @@ export function pilotFacts(
   return { conflicts, running, waiting };
 }
 
+/** An engine that did not light at a step of the plan, with the words the Timeline marks it with. */
+export interface EngineRefusal {
+  /** The plan step in flight when the engine did not light. */
+  stepId: string;
+  text: string;
+  /** Seconds from the run's start. */
+  t: number;
+}
+
+/**
+ * The engines that did not light in `run`, each with the plan step in flight at
+ * the time: a step is in flight from the moment the step before it is reached,
+ * or the run's start, until it is reached itself, or the run's end.
+ */
+export function engineRefusals(
+  run: Pick<PredictionRun, "events" | "steps" | "outcome">,
+  steps: readonly PlanStep[],
+): EngineRefusal[] {
+  const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
+  return run.events
+    .filter((e) => e.kind === "ignition")
+    .flatMap((e) => {
+      const at = steps.findIndex((step, i) => {
+        const start = i === 0 ? 0 : reached.get(steps[i - 1].id);
+        const stop = reached.get(step.id) ?? run.outcome.t;
+        return start !== undefined && e.t >= start && e.t <= stop;
+      });
+      return at < 0 ? [] : [{ stepId: steps[at].id, text: e.text, t: e.t }];
+    });
+}
+
+/** The seconds each settling step burns for in the run, by step id, which is the time its source burns and not always the time the step was given. */
+export function settleBurns(
+  run: Pick<PredictionRun, "events">,
+): ReadonlyMap<string, number> {
+  return new Map(
+    run.events.flatMap((e) =>
+      e.kind === "action" && e.step !== undefined && e.seconds !== undefined
+        ? [[e.step, e.seconds] as const]
+        : [],
+    ),
+  );
+}
+
+/** {@link settleBurns} of the run the planning tiles read. Empty without a ready prediction. */
+export function usePlanningSettleBurns(): ReadonlyMap<string, number> {
+  const { run, centre } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return NO_BURNS;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    return reading ? settleBurns(reading) : NO_BURNS;
+  }, [run, centre]);
+}
+
+const NO_BURNS: ReadonlyMap<string, number> = new Map();
+
+/**
+ * The reason a step the run could not carry out was left, by step id: the
+ * words of the note the pilot made for it, such as a wait rule's own reason
+ * for not ending. A step with more than one note has the first.
+ */
+export function stepReasons(
+  run: Pick<PredictionRun, "events">,
+): ReadonlyMap<string, string> {
+  const reasons = new Map<string, string>();
+  for (const e of run.events)
+    if (e.kind === "note" && e.step !== undefined && !reasons.has(e.step))
+      reasons.set(e.step, e.text);
+  return reasons;
+}
+
+/** {@link stepReasons} of the run the planning tiles read. Empty without a ready prediction. */
+export function usePlanningStepReasons(): ReadonlyMap<string, string> {
+  const { run, centre } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return NO_REASONS;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    return reading ? stepReasons(reading) : NO_REASONS;
+  }, [run, centre]);
+}
+
+const NO_REASONS: ReadonlyMap<string, string> = new Map();
+
+/** {@link engineRefusals} of the run the planning tiles read. Empty without a ready prediction. */
+export function usePlanningEngineRefusals(): readonly EngineRefusal[] {
+  const { run, centre, steps } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready" || !steps) return NO_REFUSALS;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    return reading ? engineRefusals(reading, steps) : NO_REFUSALS;
+  }, [run, centre, steps]);
+}
+
+const NO_REFUSALS: readonly EngineRefusal[] = [];
+
 /** {@link pilotFacts}'s conflicts alone. */
 export function pilotConflicts(
   run: Pick<PredictionRun, "events" | "steps" | "outcome">,
@@ -548,6 +657,11 @@ export function pilotConflicts(
   flownBy: ReadonlySet<string>,
 ): PilotConflict[] {
   return pilotFacts(run, steps, flownBy).conflicts;
+}
+
+/** The titles of the engine parts on the editor craft, each once, for a step that names an engine. */
+export function usePlanningEngineTitles(): readonly string[] {
+  return usePlanningState().engines;
 }
 
 /** The {@link pilotFacts} of the run the planning tiles read, for the steps planning mode predicts through. Empty without a ready prediction. */
@@ -601,6 +715,29 @@ export function usePlanningModelGaps(): readonly PredictionGap[] {
 }
 
 const NO_MODEL_GAPS: readonly PredictionGap[] = [];
+
+/**
+ * Whether a run ends still flying with a step it could fly not met, which is a
+ * plan that can never end: it is flown to the limit of the flight and stops
+ * there, with no fault of the run's own.
+ */
+export function neverEnds(run: PredictionRun): boolean {
+  return (
+    run.outcome.kind === "flying" &&
+    run.error === undefined &&
+    run.steps.some((s) => s.covered && s.reachedAt === undefined && !s.unknown)
+  );
+}
+
+/** Whether the prediction's main run is a plan that can never end. `false` without a prediction. */
+export function usePlanningNeverEnds(): boolean {
+  const { run } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return false;
+    const main = run.prediction.runs[run.prediction.centre];
+    return main !== undefined && neverEnds(main);
+  }, [run]);
+}
 
 /** When the craft can and cannot be reached along the predicted flight, or `undefined` while there is no prediction to sweep. */
 export function usePlanningContacts(): PlanningContacts | undefined {
@@ -671,6 +808,9 @@ export function flightBoundGroups(
   };
 }
 
+/** The digits a mark keeps after its figure, by unit: whole numbers, except an acceleration, whose figures are small. */
+const MARK_DECIMALS: Readonly<Record<string, number>> = { "m/s²": 3 };
+
 /**
  * A pilot's event in plain words for the Timeline, or `undefined` for one
  * that is marked another way or says nothing an operator jumps to. A script's
@@ -678,12 +818,15 @@ export function flightBoundGroups(
  */
 export function markLabel(event: PilotEvent): string | undefined {
   /* Each stage is marked from the run's own stage list, by number. */
-  if (event.kind === "stage" || event.kind === "note") return undefined;
+  if (event.kind === "stage") return undefined;
+  /* A note is a mark only when it is for a plan step, such as the reason a step could not be carried out. */
+  if (event.kind === "note")
+    return event.step !== undefined ? event.text : undefined;
   if (event.kind === "error") return event.text || "Pilot stopped";
   if (event.height !== undefined)
     return `${event.text} ${writeQuantity(value("m", event.height), { decimals: 1 })}`;
   if (event.quantity !== undefined)
-    return `${event.text} ${writeQuantity(event.quantity, { decimals: 0 })}`;
+    return `${event.text} ${writeQuantity(event.quantity, { decimals: MARK_DECIMALS[event.quantity.unit] ?? 0 })}`;
   if (event.kind !== "steer") return event.text;
   const heading = /^heading\(\s*[\d.]+\s*,\s*(-?[\d.]+)\s*\)$/i.exec(
     event.text,
@@ -731,8 +874,7 @@ const actionGroupLabel = (step: PlanStep): string | undefined => {
  * The moments of a run an operator can jump to: each stage, each plan step
  * reached and each thing the pilot did. An Action group step set to fire on
  * what the command centre receives is marked twice the one-way delay after its
- * condition holds, from `delay`; with no delay to go by it is marked where the
- * condition holds and says the delay is not predicted.
+ * condition holds, from `delay`, and where the condition holds with no delay.
  */
 export function marksOf(
   run: Pick<PredictionRun, "stages" | "steps" | "events">,
@@ -787,12 +929,12 @@ export function marksOf(
         ...(e.condition !== undefined ? { condition: e.condition } : {}),
         ...(e.consequence ? { consequence: true } : {}),
         ...(e.projected ? { projected: true } : {}),
+        /* The reason a plan step could not be carried out is the one mark that is never left unlabelled for a crowd. */
+        ...(e.kind === "note" && e.step !== undefined ? { priority: 2 } : {}),
       };
       if (e.kind !== "action" || !received.has(e.text)) return [mark];
       const wait = delay?.at(baseUt + e.t);
-      return wait === undefined
-        ? [{ ...mark, label: `${label} (delay not predicted)` }]
-        : [{ ...mark, t: e.t + 2 * wait }];
+      return [{ ...mark, t: e.t + 2 * (wait ?? 0) }];
     }),
   ]
     .sort((a, b) => a.t - b.t)
@@ -846,6 +988,8 @@ interface RoundOf {
     reading: PredictionRun,
     delay?: MarkDelay,
   ) => PlanningResourceMark[];
+  /** The control rules of the models in force, for the bands a run's stretches without control are shown as. */
+  controlRulesOf?: () => readonly PredictionControlRule[];
   /** Set for a craft in the vehicle editor: each ready prediction is kept for the recorder, under this craft name. */
   keepFor?: string;
   /** The comms world the craft's contact is swept in, as it stands now. Absent where contact is not predicted. */
@@ -1088,7 +1232,13 @@ function newRound(of: RoundOf) {
         : swept;
     if (state.contacts !== contacts) set({ contacts });
     const markDelay = delayLookup(contacts);
-    const bands = contacts ? contactBands(contacts) : [];
+    const shown =
+      reading && of.controlRulesOf
+        ? controlBands(reading, of.baseUt, of.controlRulesOf())
+        : [];
+    const bands = [...(contacts ? contactBands(contacts) : []), ...shown].sort(
+      (a, b) => a.startUt - b.startUt,
+    );
     if (prediction && reading?.resources) {
       if (published !== reading) {
         published = reading;
@@ -1137,11 +1287,16 @@ function newRound(of: RoundOf) {
         })),
       });
     }
+    /* A run that ended on a control band still open has nothing to draw past its start, so the Timeline says what stopped it, in the band's own words. */
+    const stoppedBy = reading
+      ? runStoppedBy(reading, of.baseUt, shown)
+      : undefined;
     of.publish({
       startUt: of.baseUt,
-      endUt:
-        of.baseUt +
-        Math.max(reading?.outcome.t ?? 0, reading?.resources?.at(-1)?.t ?? 0),
+      endUt: stoppedBy
+        ? of.baseUt
+        : of.baseUt +
+          Math.max(reading?.outcome.t ?? 0, reading?.resources?.at(-1)?.t ?? 0),
       samples: (swept && delayOf(swept)) ?? NO_SAMPLES,
       frames: of.framesOf(reading),
       ...(drawn.length > 0
@@ -1162,8 +1317,13 @@ function newRound(of: RoundOf) {
             ].sort((a, b) => a.ut - b.ut),
             ...(bands.length > 0 ? { bands } : {}),
             ...(launchUt !== undefined ? { launchUt } : {}),
+            ...(stoppedBy ? { noTimeline: stoppedBy.label } : {}),
           }
-        : { noTimeline: "No simulated run" }),
+        : {
+            noTimeline:
+              (run.status === "unsupported" && AERO_WORDS[run.why]) ||
+              "No simulated run",
+          }),
     });
   };
 
@@ -1411,7 +1571,22 @@ interface ChosenPilot {
   relay?: (message: unknown) => Promise<unknown>;
   /** The end rules of the plan's wait steps, which core's own pilot asks. */
   waitEnds?: WaitEndRef[];
+  /** The aero model that flies a craft the game flies with a mod's aerodynamics, and the data it flies this craft by. */
+  aero?: AeroRef;
 }
+
+/** What a surface says while the prediction cannot fly a craft for want of an aero model. */
+export const AERO_WORDS: Readonly<Partial<Record<string, string>>> = {
+  "aero-waiting": "Waiting for aero data",
+  "aero-no-model": "No aero model for this craft",
+};
+
+/** Which aero model flies a craft, as {@link watchModels} answers it. */
+type AeroChoice =
+  | { kind: "stock" }
+  | { kind: "none" }
+  | { kind: "waiting" }
+  | { kind: "ready"; aero: AeroRef };
 
 /**
  * Watches the Topics each registered prediction model builds from, beside the
@@ -1433,6 +1608,7 @@ function watchModels(
       ...getPredictionModels(),
       ...getPilots(),
       ...getWaitEnds(),
+      ...getAeroModels(),
     ]) {
       const wanted = [
         ...def.deps,
@@ -1585,6 +1761,43 @@ function watchModels(
       ...(refs.length > 0 ? { waitEnds: refs } : {}),
     };
   };
+  /* A model whose data cannot be built is left out and said once. */
+  const aeroFailed = new Set<string>();
+  const aero = (
+    aerodynamics: string,
+    revision: number | undefined,
+  ): AeroChoice => {
+    if (aerodynamics === "stock") return { kind: "stock" };
+    const def = getAeroModels().find((m) => m.id === aerodynamics);
+    if (!def) return { kind: "none" };
+    if (def.requires && topics.get(`${def.requires}.available`) !== true)
+      return { kind: "none" };
+    try {
+      const input = def.data(
+        Object.fromEntries(
+          def.deps.map((topic) => [topic, topics.get(topic)]),
+        ) as never,
+      );
+      if (!input) return { kind: "waiting" };
+      if (input.forRevision !== undefined && input.forRevision !== revision)
+        return { kind: "waiting" };
+      return {
+        kind: "ready",
+        aero: {
+          module: { url: def.module.url, export: def.module.export },
+          data: input.value,
+        },
+      };
+    } catch (e) {
+      if (!aeroFailed.has(def.id))
+        warn?.("An aero model could not be set up", {
+          model: def.id,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      aeroFailed.add(def.id);
+      return { kind: "none" };
+    }
+  };
   const onRegistry = () => {
     watchTopics();
     onChange();
@@ -1593,15 +1806,18 @@ function watchModels(
   return {
     build,
     pilot,
+    aero,
     heard: (topic: string, value: unknown) => topics.set(topic, value),
     start: () => {
       const stopModels = onPredictionModelsChange(onRegistry);
       const stopPilots = onPilotsChange(onRegistry);
       const stopWaitEnds = onWaitEndsChange(onRegistry);
+      const stopAero = onAeroModelsChange(onRegistry);
       stopRegistry = () => {
         stopModels();
         stopPilots();
         stopWaitEnds();
+        stopAero();
       };
       watchTopics();
     },
@@ -1651,7 +1867,14 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       ? stockPowerModel(parts, physics, heard.bodies !== undefined)
       : undefined;
     const flown = [...(stock ? [stock] : []), ...models.build()];
-    const chosen = models.pilot(state.steps);
+    const aeroChoice = physics
+      ? models.aero(physics.aerodynamics, num(craft.revision))
+      : ({ kind: "stock" } as const);
+    const pilotChosen = models.pilot(state.steps);
+    const chosen: ChosenPilot | undefined =
+      aeroChoice.kind === "ready"
+        ? { ...pilotChosen, aero: aeroChoice.aero }
+        : pilotChosen;
     const vessels = targetVesselsOf(heard.catalog, heard.bodies, steps);
     const next = JSON.stringify([
       flown,
@@ -1697,6 +1920,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       gapsOf: (prediction) => gapsFor(prediction, craft, steps),
       launchUtOf: (reading) => baseUt + (reading?.stages[0]?.t ?? 0),
       marksOf: (reading, delay) => marksOf(reading, baseUt, steps, delay),
+      controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       keepFor: craft.name,
       ...(launch
         ? {
@@ -1759,6 +1983,14 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       say({ status: "unsupported", why: input });
       return;
     }
+    if (aeroChoice.kind === "none" || aeroChoice.kind === "waiting") {
+      set({ balance: undefined });
+      say({
+        status: "unsupported",
+        why: aeroChoice.kind === "none" ? "aero-no-model" : "aero-waiting",
+      });
+      return;
+    }
     const off = massDisagreement(craft, input);
     if (
       off.mass > MASS_TOLERANCE ||
@@ -1771,13 +2003,30 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       });
     }
 
+    const hangar = craft.facility === KspEditorFacility.SPH;
     set({
-      balance: balanceOf(
-        input.craft,
-        undefined,
-        craft.facility === KspEditorFacility.SPH,
-      ),
+      engines: [
+        ...new Set(
+          input.craft.parts.filter((p) => p.engine).map((p) => p.title),
+        ),
+      ],
     });
+    if (aeroChoice.kind === "ready") {
+      /* The model loads only in the worker, so the balance is asked of it and set when it answers, if the craft has not changed again. */
+      set({ balance: undefined });
+      const asked = key;
+      void client
+        ?.balance({
+          craft: input.craft,
+          hangar,
+          aero: aeroChoice.aero,
+        })
+        .then((balance) => {
+          if (!stopped && key === asked) set({ balance });
+        });
+    } else {
+      set({ balance: balanceOf(input.craft, undefined, hangar) });
+    }
     endRound = round.fly(input, chosen);
   };
 
@@ -2051,6 +2300,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       gapsOf: (prediction) =>
         gapsFor(prediction, flightBoundGroups(parts, heard.control), steps),
       launchUtOf: () => launchUt,
+      controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       marksOf: (reading, delay) =>
         [
           ...marksOf(reading, baseUt, state.steps, delay),
@@ -2063,6 +2313,11 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     }
     if (!client) {
       round.say({ status: "none" });
+      return;
+    }
+    /* A table of a mod's aerodynamics is made in the editor, so a craft in flight under one has no model to fly by. */
+    if (made.input.craft.aerodynamics !== "stock") {
+      round.say({ status: "unsupported", why: "aero-no-model" });
       return;
     }
     const stock = stockPowerModel(

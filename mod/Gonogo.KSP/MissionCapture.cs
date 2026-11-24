@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Expansions;
 using Expansions.Missions;
 using Expansions.Missions.Runtime;
@@ -103,6 +104,7 @@ namespace Gonogo.KSP
                         ["description"] = string.IsNullOrEmpty(node.description) ? null : GameWords.Name(node.description, ""),
                         ["hasBeenActivated"] = node.HasBeenActivated,
                         ["isActive"] = node.IsActiveNode,
+                        ["test"] = ReadTest(node),
                     });
                 }
 
@@ -120,6 +122,93 @@ namespace Gonogo.KSP
             }
 
             return result;
+        }
+
+        private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        /// <summary>
+        /// The node's test as <see cref="MakingHistoryReads.TestFields"/> shapes it.
+        /// The test modules are mostly internal types of the expansion, so their
+        /// fields are read by name through reflection, and a read that throws is
+        /// an absent test rather than a failed capture.
+        /// </summary>
+        private static Dictionary<string, object?>? ReadTest(MENode node)
+        {
+            try
+            {
+                var count = 0;
+                object? module = null;
+                if (node.testGroups != null)
+                {
+                    foreach (var group in node.testGroups)
+                    {
+                        if (group?.testModules == null)
+                        {
+                            continue;
+                        }
+
+                        foreach (var m in group.testModules)
+                        {
+                            count++;
+                            module ??= m;
+                        }
+                    }
+                }
+
+                if (module == null)
+                {
+                    return null;
+                }
+
+                var type = module.GetType();
+                return MakingHistoryReads.TestFields(count, type.Name, name => ReadMember(type, module, name));
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.Warn("missions objective test read failed, omitting", ex);
+                return null;
+            }
+        }
+
+        private static object? ReadMember(Type type, object module, string name)
+        {
+            try
+            {
+                switch (name)
+                {
+                    case "locationBody":
+                        return LocationBody(ReadMember(type, module, "locationSituation"));
+                    case "orbitBody":
+                        return (ReadMember(type, module, "missionOrbit") as MissionOrbit)?.Body?.name;
+                }
+
+                var field = type.GetField(name, Members);
+                if (field != null)
+                {
+                    return field.GetValue(module);
+                }
+
+                var property = type.GetProperty(name, Members);
+                return property != null && property.CanRead ? property.GetValue(module) : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>The body a test's location names, or <c>null</c> when the location is any body, an area, a biome or a launch site.</summary>
+        private static string? LocationBody(object? location)
+        {
+            if (location is not ParamChoices_CelestialBodySurface surface
+                || surface.locationChoice != ParamChoices_CelestialBodySurface.Choices.bodyData
+                || surface.bodyData == null
+                || surface.bodyData.AnyValid)
+            {
+                return null;
+            }
+
+            return surface.bodyData.Name;
         }
     }
 }

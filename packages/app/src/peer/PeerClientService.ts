@@ -128,6 +128,12 @@ interface HostCandidate {
   endpoint: { id: string; link: EndpointHostLink } | null;
 }
 
+/** The main screen's flight plans and applied map, as it told this screen. */
+export interface HostFlightPlans {
+  plans: import("@ksp-gonogo/components").FlightPlan[];
+  applied: Record<string, string>;
+}
+
 /** Re-exported at its historical home so existing importers keep working. */
 export { attachIceDiagnostics };
 
@@ -213,6 +219,7 @@ type ClientEventMap = {
   hostCommandCentre: [centreId: string | null];
   planners: [];
   hostUplinks: [uplinks: RunningUplink[] | null];
+  flightPlans: [set: HostFlightPlans];
   hostUplinkFailures: [failures: HostUplinkFailure[]];
   flightListChange: [];
   hostUnavailable: [shareCode: string];
@@ -336,6 +343,7 @@ export class PeerClientService {
   /** The name this station plans under, kept to say again on a new link. */
   private planningAs: string | null = null;
   private hostUplinks: RunningUplink[] | null = null;
+  private flightPlans: HostFlightPlans | null = null;
   private hostUplinkFailures: HostUplinkFailure[] = [];
 
   private pendingQueries = new RequestTracker<{
@@ -1154,6 +1162,35 @@ export class PeerClientService {
     this.conn?.send({ type: "alarm-add", ...input } satisfies PeerMessage);
   }
 
+  sendFlightPlanSave(plan: HostFlightPlans["plans"][number]) {
+    this.conn?.send({ type: "flight-plan-save", plan } satisfies PeerMessage);
+  }
+
+  sendFlightPlanRemove(id: string) {
+    this.conn?.send({ type: "flight-plan-remove", id } satisfies PeerMessage);
+  }
+
+  sendFlightPlanApply(
+    craft: string,
+    planId: string | undefined,
+    atUt?: number,
+  ) {
+    this.conn?.send({
+      type: "flight-plan-apply",
+      craft,
+      ...(planId === undefined ? {} : { planId }),
+      ...(atUt === undefined ? {} : { atUt }),
+    } satisfies PeerMessage);
+  }
+
+  sendFlightPlanCarry(craft: {
+    vesselId: string;
+    onPad: boolean;
+    launchUt?: number;
+  }) {
+    this.conn?.send({ type: "flight-plan-carry", craft } satisfies PeerMessage);
+  }
+
   sendAlarmUpdate(
     id: string,
     patch: {
@@ -1738,6 +1775,18 @@ export class PeerClientService {
   }
 
   /**
+   * Notified whenever the main screen's flight plans or which is applied to
+   * which craft changes. Fires at once with the set last told, if any; nothing
+   * before the main screen has said, and nothing at all from one that has not
+   * approved this screen.
+   */
+  onFlightPlansChange(cb: (set: HostFlightPlans) => void): () => void {
+    const remove = this.events.on("flightPlans", cb);
+    if (this.flightPlans) cb(this.flightPlans);
+    return remove;
+  }
+
+  /**
    * Notified whenever the set of Uplinks that failed to load on the main
    * screen changes. Fires immediately with the cached set, empty before the
    * main screen has said or while it runs normally.
@@ -2209,6 +2258,10 @@ export class PeerClientService {
     "host-uplink-failures": (msg) => {
       this.hostUplinkFailures = msg.failures;
       this.events.emit("hostUplinkFailures", msg.failures);
+    },
+    "flight-plans": (msg) => {
+      this.flightPlans = { plans: msg.plans, applied: msg.applied };
+      this.events.emit("flightPlans", this.flightPlans);
     },
     "host-uplinks": (msg) => {
       this.hostUplinks = msg.uplinks;

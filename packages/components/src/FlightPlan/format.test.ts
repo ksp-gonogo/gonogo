@@ -1,8 +1,9 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { type PlanStepValue, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import "./coreSteps";
 import {
   controlLossLabel,
+  forecastDvDetail,
   needsAnyDv,
   planVerdict,
   stepBadge,
@@ -137,5 +138,62 @@ describe("a step as the prediction flies it", () => {
     };
     expect(stepName(step)).toBe("Maneuver");
     expect(stepTarget(step)).toMatch(/^500\sm\/s$/);
+  });
+});
+
+describe("the heading's Δv figure before a flight", () => {
+  const step = (left?: number) => ({
+    runs: left === undefined ? {} : { dvLeft: { median: left } },
+  });
+
+  it("names the Δv the runs had left after the last step any run reached", () => {
+    expect(forecastDvDetail([step(3_000), step(315)])).toMatch(
+      /^Δv left 315\s*m\/s$/,
+    );
+  });
+
+  it("names the step when the runs never reached the plan's last", () => {
+    expect(forecastDvDetail([step(2_992), step()])).toMatch(
+      /^Δv left 2992\s*m\/s after step 1$/,
+    );
+  });
+
+  it("shows no figure when no run reached a step, rather than zero", () => {
+    expect(forecastDvDetail([step(), step()])).toBeUndefined();
+  });
+
+  it("never reads a negative Δv left", () => {
+    expect(forecastDvDetail([step(-4)])).toMatch(/^Δv left 0\s*m\/s$/);
+  });
+});
+
+describe("the card of a step that settles the propellant", () => {
+  const step = (inputs: Record<string, PlanStepValue>) => ({
+    id: "s",
+    kind: "settle-propellant",
+    inputs,
+    intents: [],
+  });
+
+  it("draws the source and the time, with its unit, beside the name", () => {
+    expect(
+      stepTarget(step({ source: "RCS", duration: value("s", 5) })),
+    ).toMatch(/^RCS, 5\s?s$/);
+    expect(
+      stepTarget(step({ source: "Sepratron I", duration: value("s", 2) })),
+    ).toMatch(/^Sepratron I, 2\s?s$/);
+  });
+
+  it("draws the time the source burns in place of the time given, when the prediction says", () => {
+    expect(
+      stepTarget(
+        step({ source: "Sepratron I", duration: value("s", 5), count: 2 }),
+        8,
+      ),
+    ).toMatch(/^2 × Sepratron I, 8\s?s$/);
+  });
+
+  it("draws nothing for a step with no source or no time", () => {
+    expect(stepTarget(step({ source: "RCS" }))).toBeUndefined();
   });
 });

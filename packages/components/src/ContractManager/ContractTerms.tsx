@@ -17,7 +17,7 @@ function goalOf(p: ContractParameter): string | null {
     : `Reach ${p.milestone.toLowerCase()}${where}`;
 }
 
-function ObjectiveRow({
+function ParameterRow({
   parameter: p,
 }: Readonly<{ parameter: ContractParameter }>) {
   const goal = goalOf(p);
@@ -74,7 +74,7 @@ function ObjectiveList({
       }}
     >
       {keyed(parameters).map(({ key, parameter }) => (
-        <ObjectiveRow key={key} parameter={parameter} />
+        <ParameterRow key={key} parameter={parameter} />
       ))}
     </ul>
   );

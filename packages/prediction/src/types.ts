@@ -97,6 +97,22 @@ export interface PartParachute {
  * needs of it. Positions are in metres and masses in tonnes. `position` and
  * `rotation` place the part's frame in the craft's frame.
  */
+/** One RCS module of a part, as the game states it. */
+export interface PartRcs {
+  /** The thrust of one thruster at full power, in kN. */
+  thrusterPower: number;
+  /** The thrust limiter, from 0 to 1. */
+  thrustLimiter: number;
+  /** True when a thruster asked for `fullThrustMin` of its power or more fires at full power. */
+  fullThrust: boolean;
+  fullThrustMin: number;
+  /** Specific impulse against air pressure in atmospheres, in seconds. */
+  isp: readonly CurveKey[];
+  propellants: readonly { name: string; ratio: number }[];
+  /** The way each thruster pushes the craft, as unit vectors in the part's frame. */
+  thrusterDirections: readonly Vec3[];
+}
+
 export interface CraftPart {
   id: string;
   parentId: string | null;
@@ -127,10 +143,14 @@ export interface CraftPart {
   bodyLiftMultiplier?: number;
   /** Parts attached at this part's stack nodes, each with the node's outward direction in the part's frame. */
   stackAttachments: ReadonlyArray<{ partId: string; direction: Vec3 }>;
+  /** For a fuel line, the id of the part it feeds: the line carries propellant from the part it is attached to, its parent, to this one. Absent for any other part. */
+  fuelLineTargetId?: string;
   engine?: PartEngine;
   liftingSurface?: PartLiftingSurface;
   /** Reaction wheel torque about each axis, in kN·m. */
   reactionWheel?: { pitch: number; yaw: number; roll: number };
+  /** The part's reaction-control modules, each with the thrusters it fires. */
+  rcs?: PartRcs[];
   /** True for a part that separates the craft when its stage fires. */
   decoupler?: boolean;
   /** True for a part that holds the craft on the pad until its stage fires. */
@@ -438,8 +458,12 @@ export interface PredictedSample {
     heading: number;
     /** Degrees above the horizon the craft points. */
     pitch: number;
-    /** Degrees between where the craft points and the way it moves through the air. */
-    angleOfAttack: number;
+    /**
+     * Degrees between where the craft points and the way it moves through the air, in
+     * the plane of the craft's nose and its up, positive when the nose is above the
+     * airflow. `null` while the craft is not moving through the air.
+     */
+    angleOfAttack: number | null;
   };
   structure: { currentStage: number; partCount: number };
   /** Units of each resource on the craft, and how many it could hold, by resource name. */
@@ -544,6 +568,10 @@ export interface RunStep {
   /** False for a step the model cannot fly, which the run neither meets nor fails. */
   covered: boolean;
   reachedAt?: number;
+  /** The craft's remaining Δv in vacuum, in m/s, at the moment the run reached the step. Absent when the run did not reach it. */
+  dvLeft?: number;
+  /** The Δv in vacuum, in m/s, the run used between the step before and this one, or from the start for the first. Absent when the run did not reach the step. */
+  dvUsed?: number;
 }
 
 /** Something a pilot did during a run, at the time it did it. */
@@ -553,8 +581,6 @@ export type PilotEvent = SdkPilotEvent;
  * Something about this craft or plan the model leaves out, which makes the
  * prediction less sure:
  *
- * - `"aerodynamics-differ"`: the game flies the craft with aerodynamics no
- *   model is registered for, so the stock model flew the runs
  * - `"control-surfaces"`: the craft's control surfaces turn for pitch only, and fly as fixed ones for roll and yaw
  * - `"parachute-safety"`: a parachute opens whatever the airspeed
  * - `"action-groups"`: the plan's action groups are timed and change nothing on the craft
@@ -563,7 +589,6 @@ export type PilotEvent = SdkPilotEvent;
  * - `"ground-handling"`: the roll is straight along the runway, with no steering, skids or uneven gear
  */
 export type ModelGap =
-  | "aerodynamics-differ"
   | "control-surfaces"
   | "parachute-safety"
   | "action-groups"
@@ -641,8 +666,9 @@ export interface PredictionRun {
   events: readonly PilotEvent[];
   /**
    * The first time the craft pointed more than 30° off its path through the
-   * air while the dynamic pressure was above 5 kPa. Absent for a run that
-   * stayed pointed along its path.
+   * air while the dynamic pressure was above 5 kPa and the pilot was holding
+   * it to an attitude. Absent for a run that stayed pointed along its path,
+   * and for a craft left to follow its aerodynamics with nothing steering it.
    */
   departedAt?: number;
   /** The largest angle between where the craft pointed and its path through the air, in degrees, while the dynamic pressure was above 5 kPa. */
@@ -666,6 +692,8 @@ export interface PredictionRun {
   burns?: readonly BurnSeed[];
   /** How the take-off went, for a run that began on a runway. */
   takeoff?: Takeoff;
+  /** The stretches a model's control rule finds the craft not controlled. Absent when there are none. */
+  controlBands?: readonly ControlBand[];
 }
 
 /** How many of the runs met a step, of those that could judge it. The drawn runs are counted once any has flown, and the main run alone until then. */
@@ -673,6 +701,30 @@ export interface StepFeasibility {
   stepId: string;
   met: number;
   of: number;
+  /** The Δv left in vacuum, in m/s, at the moment the runs that met the step reached it: their median and the lowest and highest. Absent when none did. */
+  dvLeft?: { median: number; min: number; max: number };
+  /** The Δv used in vacuum, in m/s, by the runs that met the step since the step before it: their median and the lowest and highest. Absent when none did. */
+  dvUsed?: { median: number; min: number; max: number };
+}
+
+/**
+ * A stretch of a run over which a control rule finds the craft not controlled,
+ * with what it was found against at the start: the craft's mass and the most
+ * mass the units still working control, both in tonnes.
+ */
+export interface ControlBand {
+  /** Seconds since the run began. */
+  from: number;
+  to: number;
+  /** The id of the rule that found it. */
+  rule: string;
+  /** `"locked"` when nothing steers or rolls the craft, `"axial-only"` when it can still move forward and reverse. */
+  state: "locked" | "axial-only";
+  cause: "over-limit" | "no-units" | "out-of-range" | "unpowered";
+  /** Tonnes. */
+  mass: number;
+  /** Tonnes. */
+  limit: number;
 }
 
 /** The runs of a prediction over one craft and plan, finished or still arriving. */
@@ -692,4 +744,6 @@ export interface Prediction {
   gaps: readonly ModelGap[];
   /** What the models in the input leave out, each once. */
   modelGaps?: readonly PredictionGap[];
+  /** What the aero model that flew the runs leaves out for this craft, each once, kept apart from the other models' so a contribution of the model's own can show them. */
+  aeroGaps?: readonly PredictionGap[];
 }

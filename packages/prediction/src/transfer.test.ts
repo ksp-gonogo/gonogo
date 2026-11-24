@@ -303,7 +303,9 @@ describe("a flight of a plan with a transfer to the Mun", () => {
     );
     /* A correction trimmed at a low throttle leaves a late hand on the cut little to overshoot by. */
     expect(periapses.every((p) => Math.abs(p - 15_000) < 2_000)).toBe(true);
-    expect(prediction?.feasibility.find((f) => f.stepId === "mun")).toEqual({
+    expect(
+      prediction?.feasibility.find((f) => f.stepId === "mun"),
+    ).toMatchObject({
       stepId: "mun",
       of: 8,
       met: 8,

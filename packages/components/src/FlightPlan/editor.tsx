@@ -1,4 +1,4 @@
-import { ACTION_GROUP_KIND } from "@ksp-gonogo/core";
+import { ACTION_GROUP_KIND, usePlanningEngineTitles } from "@ksp-gonogo/core";
 import {
   hydrate,
   isValue,
@@ -34,7 +34,7 @@ import { stepName } from "./format";
 import { useIntentGroups } from "./intentGroups";
 import { EditManeuver } from "./maneuver";
 import { useContractObjectives, useObjectiveChecks } from "./objectiveChecks";
-import { manualStepFor, type PlanObjective } from "./objectives";
+import { manualStepForObjective, type PlanObjective } from "./objectives";
 import { usePlanPhases } from "./phases";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { PlannedStepCard } from "./plannedStep";
@@ -121,8 +121,9 @@ export interface OfferedObjective {
 
 /**
  * The objectives Add step offers: those still to be met that no step of the plan
- * was added for, each with the step that does its work, a manual one when the
- * plan cannot predict it.
+ * was added for, each with the step that does its work, a manual one when no
+ * step kind does it. An objective with a condition and no step is offered as a
+ * manual step and keeps its condition as the check the prediction judges.
  */
 export function offeredObjectives(
   objectives: readonly PlanObjective[],
@@ -134,12 +135,10 @@ export function offeredObjectives(
         o.state === "incomplete" && !steps.some((s) => s.objective === o.key),
     )
     .flatMap<OfferedObjective>((o) => {
-      if (o.mapping) {
-        return o.mapping.step
-          ? [{ objective: o, step: o.mapping.step, manual: false }]
-          : [];
+      if (o.mapping?.step) {
+        return [{ objective: o, step: o.mapping.step, manual: false }];
       }
-      const step = manualStepFor(o.objective);
+      const step = manualStepForObjective(o);
       return step ? [{ objective: o, step, manual: true }] : [];
     });
 }
@@ -296,7 +295,7 @@ export function AddStep({
   onAddObjective,
 }: {
   kinds: readonly PlanStepKind[];
-  /** The active contracts' objectives that have a step to add, each with that step. */
+  /** The contract and mission objectives that have a step to add, each with that step. */
   objectives: ReadonlyArray<{
     objective: PlanObjective;
     step: { kind: string; inputs: Readonly<Record<string, PlanStepValue>> };
@@ -322,15 +321,22 @@ export function AddStep({
         })),
     }),
   );
-  if (objectives.length > 0) {
+  for (const [source, label] of [
+    ["contract", "Contract objectives"],
+    ["mission", "Mission objectives"],
+  ] as const) {
+    const offered = objectives.filter(
+      (o) => o.objective.source.kind === source,
+    );
+    if (offered.length === 0) continue;
     groups.push({
-      id: "contract-objectives",
-      label: "Contract objectives",
-      items: objectives.map(({ objective, step, manual }) => ({
+      id: `${source}-objectives`,
+      label,
+      items: offered.map(({ objective, step, manual }) => ({
         id: objective.key,
-        label: `+ ${objective.contract}: ${objective.objective.title ?? ""}`,
+        label: `+ ${objective.group}: ${objective.title}`,
         tags: [
-          ...(manual ? ["Objective"] : []),
+          ...(manual ? ["Manual"] : []),
           ...(objective.optional ? ["Optional"] : []),
         ],
         onSelect: () => onAddObjective(objective, step),
@@ -398,6 +404,16 @@ function EditStep({
   onCancel: () => void;
 }) {
   const idBase = useId();
+  const engines = usePlanningEngineTitles();
+  const optionsOf = (input: PlanStepKind["inputs"][string]) =>
+    input.options || input.optionsFrom
+      ? [
+          ...new Set([
+            ...(input.options ?? []),
+            ...(input.optionsFrom === "engines" ? engines : []),
+          ]),
+        ]
+      : undefined;
   const [quantities, setQuantities] = useState<
     Record<string, Value | undefined>
   >(() =>
@@ -462,7 +478,7 @@ function EditStep({
               </Inline>
             ) : null}
           </Stack>
-        ) : input.options ? (
+        ) : optionsOf(input) ? (
           <Field key={k}>
             <FieldLabel htmlFor={`${idBase}-${k}`}>{input.label}</FieldLabel>
             <Select
@@ -473,7 +489,7 @@ function EditStep({
                 setText((t) => ({ ...t, [k]: v }));
               }}
             >
-              {input.options.map((o) => (
+              {(optionsOf(input) ?? []).map((o) => (
                 <option key={o} value={o}>
                   {o}
                 </option>

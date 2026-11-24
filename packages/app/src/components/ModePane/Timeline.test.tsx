@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Timeline } from "./Timeline";
 
@@ -62,6 +63,34 @@ describe("Timeline", () => {
     expect(screen.getByRole("img", { name: "Care" })).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Past the end" })).toBeNull();
     await expectNoA11yViolations(container);
+  });
+
+  it("says what a band is when it is hovered", async () => {
+    render(
+      <Timeline
+        timeline={{ start: 1_000, end: 1_400, at: 1_000, seek: vi.fn() }}
+        bands={[
+          {
+            startUt: 1_100,
+            endUt: 1_200,
+            label: "No control: no unit left on the craft",
+            tone: "no-go",
+          },
+        ]}
+      />,
+    );
+    await userEvent.hover(
+      screen.getByRole("img", {
+        name: "No control: no unit left on the craft",
+      }),
+    );
+    await waitFor(
+      () =>
+        expect(document.querySelector("[data-tooltip-tip]")).toHaveTextContent(
+          "No control: no unit left on the craft",
+        ),
+      { timeout: 3_000 },
+    );
   });
 
   it("reaches the end when dragged to the slider's last step, which can fall short of it", () => {

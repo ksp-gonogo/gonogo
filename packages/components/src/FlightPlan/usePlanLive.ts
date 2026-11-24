@@ -25,12 +25,14 @@ import {
   markManualDone,
   useManualDone,
 } from "./manualStep";
+import { useContractObjectives } from "./objectiveChecks";
 import type { FlightPlan } from "./plan";
 import { type PlanLive, type PlanProgress, stepReached } from "./scoring";
 
 interface Latch {
   key: string;
   doneAt: Map<string, Value<"s">>;
+  failedAt: Map<string, Value<"s">>;
   vacuumDvAtLaunch: Value<"m/s"> | undefined;
   groupsAtApply: Map<number, boolean | null> | undefined;
   firedAt: Map<number, Value<"s">>;
@@ -78,6 +80,7 @@ export function usePlanLive(plan: FlightPlan | undefined): {
     bodyAtIndex(known, identity?.parentBodyIndex)?.figures.atmosphereDepth ??
     undefined;
   const manual = useManualDone(identity?.vesselId ?? "", plan?.id ?? "");
+  const objectives = useContractObjectives();
   const live: PlanLive = {
     missionTime,
     launchUt: launchUt === undefined ? undefined : Number(launchUt),
@@ -111,6 +114,7 @@ export function usePlanLive(plan: FlightPlan | undefined): {
     latch.current = {
       key,
       doneAt: new Map(),
+      failedAt: new Map(),
       vacuumDvAtLaunch: undefined,
       groupsAtApply: undefined,
       firedAt: new Map(),
@@ -128,7 +132,20 @@ export function usePlanLive(plan: FlightPlan | undefined): {
 
   if (plan && !onPad && missionTime !== undefined) {
     for (const step of plan.steps) {
-      if (l.doneAt.has(step.id)) continue;
+      if (l.doneAt.has(step.id) || l.failedAt.has(step.id)) continue;
+      /* A step made from an objective the game tracks follows the game's state for it: reached finishes the step, failed fails it, and the plan moves on either way. */
+      const tracked =
+        step.objective === undefined
+          ? undefined
+          : objectives.find((o) => o.key === step.objective);
+      if (tracked?.state === "complete") {
+        l.doneAt.set(step.id, missionTime);
+        continue;
+      }
+      if (tracked?.state === "failed") {
+        l.failedAt.set(step.id, missionTime);
+        continue;
+      }
       if (step.kind === MANUAL_KIND) {
         const pressed = manual.get(step.id);
         if (pressed === undefined) break;
@@ -166,7 +183,11 @@ export function usePlanLive(plan: FlightPlan | undefined): {
   return {
     live,
     markDone,
-    progress: { doneAt: l.doneAt, vacuumDvAtLaunch: l.vacuumDvAtLaunch },
+    progress: {
+      doneAt: l.doneAt,
+      failedAt: l.failedAt,
+      vacuumDvAtLaunch: l.vacuumDvAtLaunch,
+    },
   };
 }
 
@@ -299,6 +320,16 @@ function seriesProgress(
       }
       doneAt.set(step.id, since);
       next += 1;
+    }
+    /* An Action group step the walk has passed can still be met later in the run. */
+    for (const step of plan.steps.slice(0, next)) {
+      if (
+        step.kind === ACTION_GROUP_KIND &&
+        !doneAt.has(step.id) &&
+        stepReached(step, sample)
+      ) {
+        doneAt.set(step.id, since);
+      }
     }
   }
   return {

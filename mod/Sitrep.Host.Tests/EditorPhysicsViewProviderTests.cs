@@ -65,6 +65,22 @@ namespace Sitrep.Host.Tests
                 ["deployed"] = true,
             },
             ["reactionWheel"] = new Dictionary<string, object?> { ["pitchTorque"] = 5.0, ["yawTorque"] = 5.0, ["rollTorque"] = 5.0 },
+            ["rcs"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["thrusterPower"] = 1.0,
+                    ["thrustPercentage"] = 100.0,
+                    ["fullThrust"] = true,
+                    ["fullThrustMin"] = 0.2,
+                    ["propellants"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "MonoPropellant", ["ratio"] = 1.0 } },
+                    ["ispCurve"] = new List<object?>
+                    {
+                        new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 240.0, ["inTangent"] = 0.0, ["outTangent"] = 0.0 },
+                    },
+                    ["thrusterDirections"] = new List<object?> { new double[] { 0, 1, 0 }, new double[] { 1, 0, 0 } },
+                },
+            },
             ["parachute"] = new Dictionary<string, object?>
             {
                 ["minAirPressureToOpen"] = 0.01,
@@ -139,6 +155,11 @@ namespace Sitrep.Host.Tests
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["ispCurve"]!)));
             AssertKeys(typeof(EditorLiftingSurface), Dict(part["liftingSurface"]));
             AssertKeys(typeof(EditorReactionWheel), Dict(part["reactionWheel"]));
+            var rcs = Dict(Assert.Single((List<object?>)part["rcs"]!));
+            AssertKeys(typeof(EditorRcs), rcs);
+            AssertKeys(typeof(EditorPropellant), Dict(Assert.Single((List<object?>)rcs["propellants"]!)));
+            AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)rcs["ispCurve"]!)));
+            Assert.Equal(2, ((List<object?>)rcs["thrusterDirections"]!).Count);
             AssertKeys(typeof(EditorWheel), Dict(part["wheel"]));
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["atmCurve"]!)));
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["velCurve"]!)));
@@ -249,6 +270,7 @@ namespace Sitrep.Host.Tests
             Assert.Null(part.Parachute);
             Assert.Empty(part.Engines);
             Assert.Empty(part.Power);
+            Assert.Empty(part.Rcs);
             Assert.False(part.Decoupler);
         }
 

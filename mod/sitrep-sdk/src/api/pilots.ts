@@ -95,6 +95,10 @@ export interface PilotEvent {
   height?: number;
   /** A reading the mark is about, such as a coverage in `"%"`, for the label to write after the text in the reader's units. */
   quantity?: { magnitude: number; unit: string };
+  /** The id of the plan step the mark is for, when it is for one, such as a step that settles the propellant. */
+  step?: string;
+  /** Seconds the thing the mark names lasted, for one that takes time, such as the burn of a settling motor. */
+  seconds?: number;
   /**
    * For a pilot flying {@link Pilot.alongside} the plan's own: the controls
    * `source` holds from this moment until its next event that says, so the
@@ -181,6 +185,8 @@ export interface PilotState {
   enginesAhead: boolean;
   /** True while a stage still to fire holds a stowed parachute. */
   parachutesAhead: boolean;
+  /** True while a stage still to fire releases a launch clamp that still holds the craft. Absent reads as false. */
+  clampsAhead?: boolean;
   /** Air pressure at the craft, in kPa. */
   pressure: number;
   /** Dynamic pressure on the craft, in kPa. */

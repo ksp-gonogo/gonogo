@@ -1,0 +1,178 @@
+{
+  "frames": [
+    {
+      "validAt": 13.499999999999801,
+      "payload": {
+        "name": "rig-mh-end",
+        "phase": "A Reach 1000 m",
+        "started": true,
+        "finished": false,
+        "succeeded": false,
+        "scoreEnabled": true,
+        "score": 0,
+        "maxScore": 0,
+        "objectives": [
+          {
+            "id": "c9bd1ae5-f096-45de-a439-08aab8621993",
+            "title": "A Reach 1000 m",
+            "description": "Altitude above 1000 m",
+            "state": 1,
+            "test": {
+              "kind": "TestVesselAltitude",
+              "fields": {
+                "altitude": 1000,
+                "operator": "greater",
+                "radar": false,
+                "situation": null,
+                "body": null,
+                "ignoreSurfaceVelocity": null,
+                "surfaceVelocity": null
+              }
+            }
+          },
+          {
+            "id": "cda21514-d3e0-4194-ac74-5c488c285ed9",
+            "title": "B Landed",
+            "description": "Check if a vessel is landed",
+            "state": 0,
+            "test": {
+              "kind": "TestVesselSituationLanded",
+              "fields": {
+                "altitude": null,
+                "operator": null,
+                "radar": null,
+                "situation": "LANDED",
+                "body": null,
+                "ignoreSurfaceVelocity": false,
+                "surfaceVelocity": 0.10000000149011612
+              }
+            }
+          },
+          {
+            "id": "d5185fac-9426-496b-b887-e06d68410b53",
+            "title": "C Crash fails",
+            "description": "Vessel crashed",
+            "state": 0,
+            "test": {
+              "kind": "TestVesselStateCrashed",
+              "fields": {
+                "altitude": null,
+                "operator": null,
+                "radar": null,
+                "situation": null,
+                "body": null,
+                "ignoreSurfaceVelocity": null,
+                "surfaceVelocity": null
+              }
+            }
+          },
+          {
+            "id": "8aeda49a-32e3-417f-a3c3-d85dd1479381",
+            "title": "D Orbit 100 km",
+            "description": "Altitude above 100 km",
+            "state": 0,
+            "test": {
+              "kind": "TestVesselAltitude",
+              "fields": {
+                "altitude": 100000,
+                "operator": "greater",
+                "radar": false,
+                "situation": null,
+                "body": null,
+                "ignoreSurfaceVelocity": null,
+                "surfaceVelocity": null
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "validAt": 173.72000000001506,
+      "payload": {
+        "name": "rig-mh-end",
+        "phase": "End Success",
+        "started": true,
+        "finished": true,
+        "succeeded": true,
+        "scoreEnabled": true,
+        "score": 1000,
+        "maxScore": 0,
+        "objectives": [
+          {
+            "id": "c9bd1ae5-f096-45de-a439-08aab8621993",
+            "title": "A Reach 1000 m",
+            "description": "Altitude above 1000 m",
+            "state": 2,
+            "test": {
+              "kind": "TestVesselAltitude",
+              "fields": {
+                "altitude": 1000,
+                "operator": "greater",
+                "radar": false,
+                "situation": null,
+                "body": null,
+                "ignoreSurfaceVelocity": null,
+                "surfaceVelocity": null
+              }
+            }
+          },
+          {
+            "id": "cda21514-d3e0-4194-ac74-5c488c285ed9",
+            "title": "B Landed",
+            "description": "Check if a vessel is landed",
+            "state": 2,
+            "test": {
+              "kind": "TestVesselSituationLanded",
+              "fields": {
+                "altitude": null,
+                "operator": null,
+                "radar": null,
+                "situation": "LANDED",
+                "body": null,
+                "ignoreSurfaceVelocity": false,
+                "surfaceVelocity": 0.10000000149011612
+              }
+            }
+          },
+          {
+            "id": "d5185fac-9426-496b-b887-e06d68410b53",
+            "title": "C Crash fails",
+            "description": "Vessel crashed",
+            "state": 0,
+            "test": {
+              "kind": "TestVesselStateCrashed",
+              "fields": {
+                "altitude": null,
+                "operator": null,
+                "radar": null,
+                "situation": null,
+                "body": null,
+                "ignoreSurfaceVelocity": null,
+                "surfaceVelocity": null
+              }
+            }
+          },
+          {
+            "id": "8aeda49a-32e3-417f-a3c3-d85dd1479381",
+            "title": "D Orbit 100 km",
+            "description": "Altitude above 100 km",
+            "state": 0,
+            "test": {
+              "kind": "TestVesselAltitude",
+              "fields": {
+                "altitude": 100000,
+                "operator": "greater",
+                "radar": false,
+                "situation": null,
+                "body": null,
+                "ignoreSurfaceVelocity": null,
+                "surfaceVelocity": null
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

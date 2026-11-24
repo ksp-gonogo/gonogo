@@ -1,3 +1,4 @@
+import { chutesOf } from "./aero/resolve";
 import { stockAero } from "./aero/stock";
 import { LiveCraft } from "./liveCraft";
 import {
@@ -14,6 +15,7 @@ import {
   type Vec3,
   ZERO,
 } from "./math";
+import type { AeroModel } from "./providers";
 import type { PredictionCraft } from "./types";
 
 /** Degrees of angle of attack the craft's lift is read at, unless a caller gives another. */
@@ -30,35 +32,6 @@ const flowAt = (velocity: Vec3, centreOfMass: Vec3, partMass: number[]) => ({
   mach: PROBE_SPEED / 340,
   partMass,
 });
-
-/**
- * The game's own centre of lift: each lifting surface's centre of lift
- * weighted by the lift that surface alone gives across the craft's path.
- * Drag and the body lift of the other parts do not move it.
- */
-function liftCentre(
-  live: LiveCraft,
-  flow: ReturnType<typeof flowAt>,
-): Vec3 | undefined {
-  const along = normalize(flow.velocity);
-  let total = 0;
-  let moment: Vec3 = ZERO;
-  for (const state of live.aeroParts()) {
-    const part = state.part;
-    if (!part.liftingSurface) continue;
-    const force =
-      stockAero.configure([state]).loads({ ...flow, partMass: [1] })?.force ??
-      ZERO;
-    const lift = length(sub(force, scale(along, dot(force, along))));
-    if (lift <= 0) continue;
-    const at = part.centreOfLiftOffset
-      ? add(part.position, rotate(part.rotation, part.centreOfLiftOffset))
-      : part.position;
-    total += lift;
-    moment = add(moment, scale(at, lift));
-  }
-  return total > 0 ? scale(moment, 1 / total) : undefined;
-}
 
 /**
  * Where the craft's mass, thrust and lift act, in the craft's frame, and what
@@ -86,8 +59,8 @@ export interface Balance {
 
 /**
  * The balance of the craft as built: the centre of mass from its parts, the
- * centre of thrust from its engines, and the centre of lift from the stock
- * aerodynamics, as the place the air's whole force on the craft acts when it
+ * centre of thrust from its engines, and the centre of lift from the aero
+ * model (stock unless one is given), as the place the air's whole force on the craft acts when it
  * meets it at `attack` degrees of angle of attack from ahead.
  *
  * Positions and directions are in the frame the craft's parts are given in.
@@ -99,10 +72,13 @@ export function balanceOf(
   craft: PredictionCraft,
   attack = PROBE_ATTACK,
   hangar = false,
+  { model: aero, data }: { model: AeroModel; data?: unknown } = {
+    model: stockAero,
+  },
 ): Balance | undefined {
   const root = craft.parts.find((p) => p.id === craft.rootPartId);
   if (!root || craft.parts.length === 0) return undefined;
-  const live = new LiveCraft(craft);
+  const live = new LiveCraft(craft, chutesOf(aero, data));
   const mass = live.massProperties();
   const com = mass.centreOfMass;
   const nose = normalize(rotate(root.rotation, [0, 1, 0]));
@@ -139,11 +115,10 @@ export function balanceOf(
     scale(nose, PROBE_SPEED * Math.cos(attack * DEG)),
     scale(up, -PROBE_SPEED * Math.sin(attack * DEG)),
   );
-  const loads = stockAero
-    .configure(live.aeroParts())
-    .loads(flowAt(velocity, com, mass.partMass));
-  const force = loads?.force ?? ZERO;
-  const col = liftCentre(live, flowAt(velocity, com, mass.partMass));
+  const config = aero.configure(live.aeroParts(), data);
+  const flow = flowAt(velocity, com, mass.partMass);
+  const force = config.loads(flow)?.force ?? ZERO;
+  const col = config.centreOfLift?.(flow);
 
   const pushed = length(push);
   /* The part of the air's force across the craft's path, which is what lifts it. */

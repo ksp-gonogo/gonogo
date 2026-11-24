@@ -4182,12 +4182,12 @@ export interface EditorCraft
 	* Every custom action group the craft's action-groups backend lists in the
 	* editor, each with its 1-based index and name, in the shape of
 	* `vessel.control.actionGroups` and with `ActionGroupState.state` always
-	* `null` (nothing is engaged in a hangar). Stock lists none here and an Action
-	* Groups Extended install lists the groups it has assigned, up to 250, so a
-	* group above 10 appears here and nowhere in `EditorCraft.actionGroups`, whose
-	* groups come from the stock bitmask. `null` when no backend could be read,
-	* which does not mean the craft has no groups. Useful for offering the
-	* operator every group a plan can fire.
+	* `null` (nothing is engaged in a hangar). Stock lists none here and a backend
+	* with more groups lists the ones it has assigned, up to 250, so a group above
+	* 10 appears here and nowhere in `EditorCraft.actionGroups`, whose groups come
+	* from the stock bitmask. `null` when no backend could be read, which does not
+	* mean the craft has no groups. Useful for offering the operator every group a
+	* plan can fire.
 	*/
 	customGroups?: ActionGroupState[] | null;
 }
@@ -4365,6 +4365,11 @@ export interface EditorPartPhysics
 	liftingSurface?: EditorLiftingSurface | null;
 	/** The part's reaction wheel, or `null` when it has none. */
 	reactionWheel?: EditorReactionWheel | null;
+	/**
+	* The part's reaction-control thrusters, one per RCS module. Empty for a part
+	* with none.
+	*/
+	rcs: IEditorRcs[];
 	/** The part's parachute, or `null` when it has none. */
 	parachute?: EditorParachute | null;
 	/** The part's wheel, or `null` when it has none. */
@@ -4577,6 +4582,40 @@ export interface EditorReactionWheel
 	rollTorque: Value<"kN">;
 }
 /**
+* One RCS module of a part: the thrusters it fires and what they burn.
+*
+* @category Editor
+*/
+export interface IEditorRcs
+{
+	/** The thrust of one thruster at full power, the game's `thrusterPower` (kN). */
+	thrusterPower: number;
+	/** The thrust limiter, 0 to 100. */
+	thrustPercentage: number;
+	/**
+	* Whether a thruster that is asked for any share of its power above
+	* `IEditorRcs.fullThrustMin` fires at full power.
+	*/
+	fullThrust: boolean;
+	/**
+	* The share of its power a thruster is asked for, from 0 to 1, from which it
+	* fires at full power when `IEditorRcs.fullThrust` is set.
+	*/
+	fullThrustMin: number;
+	/** The propellants the thrusters burn and their ratios. */
+	propellants: EditorPropellant[];
+	/**
+	* Specific impulse against air pressure: the keys of the game's curve, with
+	* the tangents it interpolates by.
+	*/
+	ispCurve: EditorCurveKey[];
+	/**
+	* The way each thruster pushes the craft, as unit vectors in the part's frame,
+	* one per thruster.
+	*/
+	thrusterDirections: Vec3[];
+}
+/**
 * A part's parachute.
 *
 * @category Editor
@@ -4617,16 +4656,18 @@ export interface EditorPowerFlow
 	/**
 	* What the module is. `"solarPanel"`, `"alternator"`, `"generator"` and
 	* `"converter"` make charge (a converter or generator that also takes charge
-	* in carries the net); `"command"`, `"reactionWheel"`, `"light"` and
-	* `"transmitter"` draw it. A converter's inputs other than charge are not
-	* carried.
+	* in carries the net); `"command"`, `"reactionWheel"`, `"light"`, `"servo"` (a
+	* robotic motor) and `"transmitter"` draw it. A converter's inputs other than
+	* charge are not carried.
 	*/
 	kind: string;
 	/**
 	* Charge per second at the module's rating: positive makes it, negative draws
-	* it. A solar panel's is its output facing the star head on at the distance
-	* where the sun curve reads 1; a reaction wheel's is its draw under full
-	* steering demand; a transmitter's is its draw while sending.
+	* it. A servo's is its draw at full motor output, as the game figures it from
+	* the servo's base rate, motor output, speed and efficiency. A solar panel's
+	* is its output facing the star head on at the distance where the sun curve
+	* reads 1; a reaction wheel's is its draw under full steering demand; a
+	* transmitter's is its draw while sending.
 	*/
 	rate: Value<"units/s">;
 	/**
@@ -4638,6 +4679,10 @@ export interface EditorPowerFlow
 	* What the module's rate depends on. `"constant"`: the rate while it is on.
 	* `"steering"`: the share of full steering demand. `"transmission"`: only
 	* while data is sent. `"engine"`: while an engine on the craft is burning.
+	* `"rotor"`: while the robotic rotor on the part turns, read at its rpm limit;
+	* an alternator's output falls in proportion to the rotor's rpm below it.
+	* `"servoMotion"`: only while a hinge, piston or rotation servo moves, at the
+	* draw for its traverse velocity, the fastest it moves.
 	*/
 	demand: string;
 	/**
@@ -7031,9 +7076,9 @@ export enum MissionObjectiveState {
 	/** The mission has not reached this objective yet. */
 	Pending = 0,
 	/**
-	* The mission is on this objective now and is still running. Once the mission
-	* ends, the objective it ended on is `MissionObjectiveState.Reached` or
-	* `MissionObjectiveState.Failed` instead.
+	* The objective's test has been met and the mission is waiting at it, still
+	* running. Once the mission ends, the objective it ended on is
+	* `MissionObjectiveState.Reached` or `MissionObjectiveState.Failed` instead.
 	*/
 	Active = 1,
 	/**
@@ -7043,6 +7088,67 @@ export enum MissionObjectiveState {
 	Reached = 2,
 	/** The mission ended without success before this objective was met. */
 	Failed = 3
+}
+/**
+* What one Making History objective tests for: the kind of test the mission
+* author set on the objective's node and the numbers that test carries. Useful
+* for a client that can say when a flight meets the objective, such as the
+* Flight Plan, which predicts an altitude, a landing or an orbit and falls
+* back to a step the operator marks done for any other kind.
+*
+* @category Missions
+*/
+export interface MissionObjectiveTest
+{
+	/**
+	* The game's class name of the test, without its namespace, for example
+	* `TestVesselAltitude`. A kind a client does not know is still named here.
+	*/
+	kind?: string | null;
+	/**
+	* The numbers and names the test carries. A member the kind does not carry is
+	* `null`, never 0.
+	*/
+	fields: MissionTestFields;
+}
+/**
+* The values the test of a mission objective carries. Each is set only for the
+* kinds that have it and `null` otherwise, which is never the same as 0.
+*
+* @category Missions
+*/
+export interface MissionTestFields
+{
+	/**
+	* The altitude a vessel altitude test compares against, above sea level, or
+	* above the ground when `MissionTestFields.radar` is true.
+	*/
+	altitude?: Value<"m"> | null;
+	/**
+	* Whether a vessel altitude test needs the altitude to be above (`greater`) or
+	* below (`less`) `MissionTestFields.altitude`.
+	*/
+	operator?: string | null;
+	/**
+	* Whether a vessel altitude test reads the radar altitude, the height above
+	* the ground, rather than the altitude above sea level.
+	*/
+	radar?: boolean | null;
+	/**
+	* The situation a landed or splashed test needs the vessel in, as the game
+	* names it, for example `LANDED`.
+	*/
+	situation?: string | null;
+	/**
+	* The celestial body a landed, splashed or orbit test is about, by its name.
+	* `null` when the test accepts any body or its place is an area or a launch
+	* site.
+	*/
+	body?: string | null;
+	/** Whether a landed or splashed test accepts any surface speed. */
+	ignoreSurfaceVelocity?: boolean | null;
+	/** The fastest surface speed a landed or splashed test accepts. */
+	surfaceVelocity?: Value<"m/s"> | null;
 }
 /**
 * One objective of a Making History mission. A mission is a flow chart of
@@ -7064,6 +7170,11 @@ export interface MissionObjectiveEntry
 	* read.
 	*/
 	state?: MissionObjectiveState | null;
+	/**
+	* What the objective tests for. `null` when its node carries no single test
+	* the game could read.
+	*/
+	test?: MissionObjectiveTest | null;
 }
 /**
 * The Making History mission that is running, or has just ended, in the
@@ -13087,6 +13198,14 @@ export interface VesselAttitude
 	headingRootFrame: Value<"°">;
 	/** As `VesselAttitude.roll`, measured at the root part. Degrees, -180 to 180. */
 	rollRootFrame: Value<"°">;
+	/**
+	* The angle between where the vessel's nose points and the way it moves
+	* through the air, in the plane of its nose and its up, in degrees, -180 to
+	* 180: positive when the nose is above the airflow, negative below it, 0
+	* flying nose-first along it. Absent while the vessel is not moving through
+	* the air, and absence is not zero.
+	*/
+	angleOfAttack?: Value<"°"> | null;
 	/** The payload's provenance (`"vessel:<guid>"`). */
 	meta: PayloadMeta;
 }

@@ -1670,6 +1670,14 @@ namespace Gonogo.KSP
             var rootPosition = rootPart != null ? (Vector3d)rootPart.transform.position : (Vector3d)vessel.CoM;
             var rootAttitude = SurfaceAttitude(body, rootPosition, referenceTransform.rotation);
 
+            // The control reference's up is the vessel's nose and its forward faces the belly, the
+            // pair a craft's pitch is measured in, against the vessel's velocity through the air.
+            var surfaceVelocity = vessel.srf_velocity;
+            var angleOfAttack = PitchPlaneAngle.Signed(
+                Vector3d.Dot(surfaceVelocity, (Vector3d)referenceTransform.up),
+                Vector3d.Dot(surfaceVelocity, (Vector3d)referenceTransform.forward),
+                surfaceVelocity.magnitude);
+
             return new Dictionary<string, object?>
             {
                 ["pitch"] = comAttitude.pitch,
@@ -1678,6 +1686,7 @@ namespace Gonogo.KSP
                 ["pitchRootFrame"] = rootAttitude.pitch,
                 ["headingRootFrame"] = rootAttitude.heading,
                 ["rollRootFrame"] = rootAttitude.roll,
+                ["angleOfAttack"] = angleOfAttack,
             };
         }
 

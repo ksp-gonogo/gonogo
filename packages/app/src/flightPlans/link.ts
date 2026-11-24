@@ -1,0 +1,85 @@
+import {
+  applyPlan,
+  carryEditorPlan,
+  readFlightPlanSet,
+  removePlan,
+  savePlan,
+  setFlightPlanWriter,
+  setRemoteFlightPlans,
+  subscribeFlightPlanSet,
+} from "@ksp-gonogo/components";
+import type { PeerClientService } from "../peer/PeerClientService";
+import type { PeerHostService } from "../peer/PeerHostService";
+
+/**
+ * Tells every approved peer the main screen's flight plans and which is applied
+ * to which craft, now and whenever either changes. Returns the function that
+ * stops it.
+ */
+export function publishFlightPlans(
+  host: Pick<PeerHostService, "setFlightPlans">,
+): () => void {
+  const send = () => host.setFlightPlans(readFlightPlanSet());
+  send();
+  return subscribeFlightPlanSet(send);
+}
+
+/**
+ * Stores what an approved station asks of the flight plans, on the main screen,
+ * which then tells every screen the new set through `publishFlightPlans`.
+ */
+export function acceptFlightPlanWrites(
+  host: Pick<PeerHostService, "onFlightPlanWrite">,
+): () => void {
+  return host.onFlightPlanWrite((_peer, msg) => {
+    switch (msg.type) {
+      case "flight-plan-save":
+        savePlan(msg.plan);
+        break;
+      case "flight-plan-remove":
+        removePlan(msg.id);
+        break;
+      case "flight-plan-apply":
+        applyPlan(msg.craft, msg.planId, msg.atUt);
+        break;
+      case "flight-plan-carry":
+        carryEditorPlan({ ...msg.craft, launchUt: msg.craft.launchUt });
+        break;
+    }
+  });
+}
+
+/**
+ * Shows the main screen's flight plans on a station or pilot screen, read-only,
+ * in place of this screen's own. Returns the function that stops it and goes
+ * back to the screen's own.
+ */
+export function followFlightPlans(
+  client: Pick<
+    PeerClientService,
+    | "onFlightPlansChange"
+    | "sendFlightPlanSave"
+    | "sendFlightPlanRemove"
+    | "sendFlightPlanApply"
+    | "sendFlightPlanCarry"
+  >,
+  options: { writable: boolean },
+): () => void {
+  setFlightPlanWriter(
+    options.writable
+      ? {
+          save: (plan) => client.sendFlightPlanSave(plan),
+          remove: (id) => client.sendFlightPlanRemove(id),
+          apply: (craft, planId, atUt) =>
+            client.sendFlightPlanApply(craft, planId, atUt),
+          carry: (craft) => client.sendFlightPlanCarry(craft),
+        }
+      : undefined,
+  );
+  const stop = client.onFlightPlansChange((set) => setRemoteFlightPlans(set));
+  return () => {
+    stop();
+    setFlightPlanWriter(undefined);
+    setRemoteFlightPlans(undefined);
+  };
+}

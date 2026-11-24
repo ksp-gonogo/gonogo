@@ -73,9 +73,17 @@ export default defineConfig([
     // Small, pure JS and dependency-free, so inlining keeps this manifest free
     // of runtime dependencies. Reachable only from `dist/index.js`, which a
     // browser bundle never resolves.
-    noExternal: ["gifenc"],
+    noExternal: ["gifenc", "@ksp-gonogo/ui-kit/null-display"],
     external: [
-      ...PEERS,
+      /*
+       * The kit's subpaths stay external one by one, and `null-display` is left
+       * out of them: it is one constant with no imports, inlined so the page
+       * generator loads where the kit's peers are not installed.
+       */
+      ...PEERS.filter((peer) => peer !== "@ksp-gonogo/ui-kit/*"),
+      "@ksp-gonogo/ui-kit/grid",
+      "@ksp-gonogo/ui-kit/guards",
+      "@ksp-gonogo/ui-kit/testing",
       // Optional peers, both heavy and both node-only. Bundling Playwright
       // would be absurd; bundling esbuild would ship a second copy of a
       // binary-backed package.

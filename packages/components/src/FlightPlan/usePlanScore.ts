@@ -108,6 +108,7 @@ export function usePlanScore(
       if (
         ahead === undefined ||
         step.status.kind === "done" ||
+        step.status.kind === "failed" ||
         step.status.kind === "current"
       ) {
         return step;

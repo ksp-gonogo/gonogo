@@ -182,4 +182,22 @@ describe("a scanner that draws charge only through the scan step", () => {
     expect(first?.t).toBeGreaterThan(500 + 215);
     expect(first?.t).toBeLessThan(500 + 215 + 60);
   });
+
+  it("carries the rule's own reason for not ending, with the step it is for", async () => {
+    const cannot: WaitEnd = {
+      begin: () => ({
+        step: () => ({ done: false, cannotEnd: "No scanner of this type" }),
+      }),
+    };
+    const run = await fly(
+      inOrbit([{ id: "s", kind: "scan", inputs: {} }]),
+      cannot,
+    );
+    expect(
+      run.events.find((e) => e.text === "No scanner of this type"),
+    ).toMatchObject({
+      kind: "note",
+      step: "s",
+    });
+  });
 });

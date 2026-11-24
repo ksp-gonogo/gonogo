@@ -272,6 +272,131 @@ const TIMELINE: Record<string, Record<string, unknown>> = {
   },
 };
 
+const flying = {
+  ...base,
+  t: 300,
+  altitude: 80_000,
+  ap: 81_000,
+  pe: 79_000,
+  ag2: true,
+  game: "flight",
+  dv: 2_220,
+  pane: false,
+  widget: { w: 390, h: 520, rows: 12 },
+  screen: { w: 410, h: 540 },
+};
+const vab = {
+  ...base,
+  t: 0,
+  altitude: 70,
+  game: "editor",
+  dv: 5_030,
+  pane: true,
+  screen: tablet,
+  manual: 600,
+};
+/* The manual step round's scenes: the step in the editor, in a prediction's Timeline, and in flight. */
+const MANUAL: Record<string, Record<string, unknown>> = {
+  "vab-plan-card": vab,
+  "vab-step-dialog": { ...vab, click: ["Manual"] },
+  "vab-ag-dialog-threshold": { ...vab, click: ["Action group@0"] },
+  "vab-ag-dialog-time": { ...vab, click: ["Action group@1"] },
+  "vab-ag-dialog-received": { ...vab, click: ["Action group@3"] },
+  "vab-ag-dialog-none": { ...vab, click: ["Action group@2"] },
+  "station-planning-before": { ...vab, peer: "station" },
+  "station-planning-after": { ...vab, peer: "station", applyHere: true },
+  "peer-no-plan": { ...flying, peer: "waiting" },
+  "peer-main-plan": { ...flying, peer: "told" },
+  "vab-step-remove": { ...vab, hover: ["Remove step 3"] },
+  "slider-old": { ...base, sliderMock: "old", screen: { w: 400, h: 160 } },
+  "slider-kit": { ...base, sliderMock: "kit", screen: { w: 400, h: 160 } },
+  "ag-dialog-none": { ...base, agMock: "none", screen: { w: 500, h: 380 } },
+  "ag-dialog-time": { ...base, agMock: "time", screen: { w: 500, h: 460 } },
+  "ag-dialog-threshold": {
+    ...base,
+    agMock: "threshold",
+    screen: { w: 500, h: 800 },
+  },
+  "timeline-mark": {
+    ...planningScene(270),
+    manual: 600,
+    marks: [
+      { t: 58, label: "Step 1" },
+      { t: 232, label: "Step 2" },
+      { t: 270, label: "Check antenna deployed" },
+    ],
+  },
+  "flight-done-button": { ...flying, manual: 600 },
+  "flight-late": { ...flying, manual: 250 },
+  "flight-no-target": { ...flying, manual: null },
+};
+
+/* The step editor's action group picker with a backend of more than ten groups: the groups it lists, a few of them above ten. */
+const AGX: Record<string, Record<string, unknown>> = {
+  "intent-group-picker": {
+    ...base,
+    t: 0,
+    altitude: 70,
+    game: "editor",
+    dv: 5_030,
+    pane: true,
+    addIntent: true,
+    screen: tablet,
+    editorGroups: [
+      { index: 1, name: "Landing gear" },
+      { index: 2, name: "Fairing" },
+      { index: 3, name: "AG3" },
+      { index: 11, name: "Solar panels" },
+      { index: 12, name: "Antennas" },
+      { index: 37, name: "Science bay" },
+      { index: 250, name: "Abort stack" },
+    ],
+  },
+};
+
+/* A Duna approach: a Received step whose condition has been heard with its group's change still to come, at the tile's default and smallest sizes, and the same step in the editor. */
+const dunaScene = (over: Record<string, unknown>) => ({
+  ...base,
+  t: 3_000_400,
+  altitude: 640_000,
+  ap: 2_000_000,
+  pe: 60_000,
+  ag2: false,
+  game: "flight",
+  dv: 1_160,
+  pane: false,
+  duna: { stage: "pending" },
+  widget: { w: 420, h: 560, rows: 10 },
+  screen: { w: 440, h: 580 },
+  ...over,
+});
+const heard = { duna: { stage: "transit", heardAgo: 40 } };
+const RECEIVED: Record<string, Record<string, unknown>> = {
+  "received-default": dunaScene(heard),
+  "received-smallest": dunaScene({
+    ...heard,
+    widget: { w: 260, h: 170, rows: 4 },
+    screen: { w: 280, h: 190 },
+  }),
+  "next-small": dunaScene({
+    widget: { w: 260, h: 200, rows: 5 },
+    screen: { w: 280, h: 220 },
+  }),
+  "next-smallest": dunaScene({
+    widget: { w: 260, h: 170, rows: 4 },
+    screen: { w: 280, h: 190 },
+  }),
+  "received-editor": {
+    ...base,
+    t: 0,
+    altitude: 70,
+    game: "editor",
+    dv: 5_030,
+    pane: true,
+    screen: tablet,
+  },
+};
+
 /* The menu open and two banners while the Timeline is on screen. */
 const CHROME: Record<string, Record<string, unknown>> = {
   "planning-desktop": { ...timelinePlanning(desktop), chrome: true },
@@ -284,7 +409,17 @@ const CHROME: Record<string, Record<string, unknown>> = {
 
 async function main(): Promise<void> {
   const scenes =
-    SET === "timeline" ? TIMELINE : SET === "chrome" ? CHROME : SCENES;
+    SET === "timeline"
+      ? TIMELINE
+      : SET === "chrome"
+        ? CHROME
+        : SET === "manual-step"
+          ? MANUAL
+          : SET === "agx"
+            ? AGX
+            : SET === "received"
+              ? RECEIVED
+              : SCENES;
   mkdirSync(OUT, { recursive: true });
   const file = await page();
   const browser = await chromium.launch();
@@ -311,11 +446,36 @@ async function main(): Promise<void> {
         }
       ).__renderFlightPlan(s);
     }, scene);
+    for (const name of (scene.hover as string[] | undefined) ?? []) {
+      await p.getByRole("button", { name, exact: true }).first().hover();
+    }
+    for (const entry of (scene.click as string[] | undefined) ?? []) {
+      const [name, nth] = entry.split("@");
+      await p
+        .getByRole("button", { name, exact: true })
+        .nth(Number(nth ?? 0))
+        .click();
+      await p.waitForTimeout(300);
+    }
     if (scene.detent) {
       await p.evaluate(
         (d) => localStorage.setItem("gonogo.modePane.detent", d as string),
         scene.detent,
       );
+    }
+    if (scene.addIntent) {
+      await p.getByRole("button", { name: "Reach orbit" }).first().click();
+      await p.getByRole("button", { name: "+ Intent" }).click();
+      const dialog = p.getByRole("dialog", { name: "Add intent" });
+      await dialog.waitFor();
+      /* A native list does not drop down in a capture, so the picker is drawn open to show every choice. */
+      await dialog
+        .getByLabel("Action group")
+        .evaluate((el) => ((el as HTMLSelectElement).size = 14), undefined)
+        .catch(async () => {
+          /* The old text field has no choices to open. */
+        });
+      await p.waitForTimeout(200);
     }
     if (scene.chrome) {
       await p.getByRole("button", { name: "Menu", exact: true }).click();
