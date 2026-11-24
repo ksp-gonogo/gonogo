@@ -29,7 +29,7 @@ namespace Sitrep.Host.Tests.Comms
         private static IReadOnlyList<SystemBody> System() => new[]
         {
             new SystemBody(-1, new OrbitElements(0.0, 1.0, 0, 0, 0, 0, 0, 0.0)),
-            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18)),
+            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18), 21_549.425, 0.0),
             new SystemBody(Kerbin, new OrbitElements(12_000_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, KerbinMu)),
         };
 

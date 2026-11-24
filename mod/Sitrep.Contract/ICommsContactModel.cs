@@ -117,4 +117,39 @@ namespace Sitrep.Contract
         /// <returns>The position in metres.</returns>
         Vector3d BodyAt(int bodyIndex, double ut);
     }
+
+    /// <summary>
+    /// What <see cref="IContactPositions"/> says, and also how a body is turned and how a
+    /// node moves, so a link model can resolve what a dish is aimed at by direction: a
+    /// point on a body's surface, a bearing from the local horizon, or a bearing from the
+    /// craft's own orbit. Both answers come from the elected propagation provider and
+    /// are null where it gives none. The planner supplies it; a link model only reads
+    /// it, and tests for it when it needs more than <see cref="IContactPositions"/>.
+    /// <internal>
+    /// A separate interface because a published interface cannot gain a member without
+    /// breaking every implementer.
+    /// </internal>
+    /// </summary>
+    /// <category>Comms models</category>
+    public interface IContactFrames : IContactPositions
+    {
+        /// <summary>
+        /// How the provider turns a body at <paramref name="ut"/>, as
+        /// <see cref="IBodyOrientationProvider.BodyOrientation"/> gives it, into the axes
+        /// <see cref="IContactPositions.BodyAt"/> answers in. Null where the provider does
+        /// not model the body's turning.
+        /// </summary>
+        /// <param name="bodyIndex">The body, by the index <see cref="PropagationTarget.BodyIndex"/> uses.</param>
+        /// <param name="ut">The universal time.</param>
+        Rotation? BodyOrientationAt(int bodyIndex, double ut);
+
+        /// <summary>
+        /// A craft's velocity at <paramref name="ut"/> relative to the body it orbits, in
+        /// metres per second, in the axes <see cref="IContactPositions.NodeAt"/> answers in.
+        /// Null for a node that does not orbit, and for one the plan does not carry.
+        /// </summary>
+        /// <param name="nodeId">The node's id.</param>
+        /// <param name="ut">The universal time.</param>
+        Vector3d? NodeVelocityAt(string nodeId, double ut);
+    }
 }

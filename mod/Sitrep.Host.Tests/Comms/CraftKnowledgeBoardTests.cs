@@ -302,7 +302,7 @@ namespace Sitrep.Host.Tests.Comms
         private static readonly SystemBody[] Bodies =
         {
             new SystemBody(-1, null),
-            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18)),
+            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18), 21_549.425, 0.0),
         };
 
         private static readonly PlanNode Station = PlanNode.OnSurface(

@@ -28,8 +28,8 @@ namespace Sitrep.Host.Tests.Comms
         private static readonly SystemBody[] Bodies =
         {
             new SystemBody(-1, null),
-            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18)),
-            new SystemBody(Kerbin, new OrbitElements(12_000_000.0, 0.0, 0.0, 0.0, 0.0, 1.7, 0.0, KerbinMu)),
+            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18), KerbinDay, 0.0),
+            new SystemBody(Kerbin, new OrbitElements(12_000_000.0, 0.0, 0.0, 0.0, 0.0, 1.7, 0.0, KerbinMu), MunDay, 0.0),
             new SystemBody(Kerbin, new OrbitElements(47_000_000.0, 0.0, 0.1, 1.3, 0.0, 0.9, 0.0, KerbinMu)),
         };
 

@@ -29,7 +29,7 @@ namespace Sitrep.Propagation.Tests.Contacts
         private static IReadOnlyList<SystemBody> System() => new[]
         {
             new SystemBody(-1, new OrbitElements(0.0, 1.0, 0, 0, 0, 0, 0, 0.0)),
-            new SystemBody(Sun, new OrbitElements(KerbinSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SunMu)),
+            new SystemBody(Sun, new OrbitElements(KerbinSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SunMu), KerbinSiderealDay, 0.0),
             new SystemBody(Kerbin, new OrbitElements(MunSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, KerbinMu)),
         };
 
@@ -45,6 +45,68 @@ namespace Sitrep.Propagation.Tests.Contacts
             PlanNode.Orbiting(id, PropagationTarget.Vessel(id, parent, orbit));
 
         internal static OccludingBody[] KerbinOnly() => new[] { new OccludingBody(Kerbin, KerbinRadius) };
+
+        [Fact]
+        public void AStationOnABodyTheProviderDoesNotTurnIsNotKnownForTheWholePlan()
+        {
+            var unturned = new[]
+            {
+                new SystemBody(-1, new OrbitElements(0.0, 1.0, 0, 0, 0, 0, 0, 0.0)),
+                new SystemBody(Sun, new OrbitElements(KerbinSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SunMu)),
+                new SystemBody(Kerbin, new OrbitElements(MunSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, KerbinMu)),
+            };
+            var nodes = new[] { Craft("vessel:a", KerbinOrbit(100_000.0, 0.3)), PlanNode.OnSurface("ground:ksc", Kerbin, Station(10.0)) };
+            var pairs = new[] { new PlanPair("vessel:a", "ground:ksc", KerbinOnly(), null) };
+
+            var plan = ContactPlanner.Plan(nodes, pairs, new KeplerProvider(unturned), Kerbin, 0.0, 6 * 3600.0, 10.0, 0.05);
+
+            Assert.Empty(plan.Pairs[0].Windows);
+            var notKnown = Assert.Single(plan.Pairs[0].NotKnown);
+            Assert.Null(notKnown.OpenUt);
+            Assert.Null(notKnown.CloseUt);
+        }
+
+        private sealed class FramesProbe : IContactLinkModel
+        {
+            public IContactFrames? Frames;
+
+            public double MarginAt(double ut, Vector3d from, Vector3d to, IContactPositions positions)
+            {
+                Frames = positions as IContactFrames;
+                return 1.0;
+            }
+        }
+
+        [Fact]
+        public void ALinkModelIsHandedTheProvidersOrientationAndTheCraftsVelocity()
+        {
+            var probe = new FramesProbe();
+            var nodes = new[] { Craft("vessel:a", KerbinOrbit(100_000.0, 0.3)), PlanNode.OnSurface("ground:ksc", Kerbin, Station(10.0)) };
+            var pairs = new[] { new PlanPair("vessel:a", "ground:ksc", KerbinOnly(), null, probe) };
+
+            ContactPlanner.Plan(nodes, pairs, Propagator(), Kerbin, 0.0, 600.0, 10.0, 0.05);
+
+            var frames = Assert.IsAssignableFrom<IContactFrames>(probe.Frames);
+            var turn = frames.BodyOrientationAt(Kerbin, 1000.0);
+            var expected = (360.0 * 1000.0 / KerbinSiderealDay) % 360.0 * Math.PI / 360.0;
+            Assert.Equal(Math.Sin(expected), turn!.Value.Z, 9);
+            Assert.Equal(Math.Cos(expected), turn.Value.W, 9);
+            Assert.Null(frames.BodyOrientationAt(Sun, 1000.0));
+            var speed = frames.NodeVelocityAt("vessel:a", 100.0)!.Value.Magnitude();
+            Assert.Equal(Math.Sqrt(KerbinMu / (KerbinRadius + 100_000.0)), speed, 3);
+            Assert.Null(frames.NodeVelocityAt("ground:ksc", 100.0));
+        }
+
+        [Fact]
+        public void AStationOnATurnedBodyIsKnown()
+        {
+            var nodes = new[] { Craft("vessel:a", KerbinOrbit(100_000.0, 0.3)), PlanNode.OnSurface("ground:ksc", Kerbin, Station(10.0)) };
+            var pairs = new[] { new PlanPair("vessel:a", "ground:ksc", KerbinOnly(), null) };
+
+            var plan = ContactPlanner.Plan(nodes, pairs, Propagator(), Kerbin, 0.0, 6 * 3600.0, 10.0, 0.05);
+
+            Assert.Empty(plan.Pairs[0].NotKnown);
+        }
 
         [Fact]
         public void APlanForOneStationAndOneCraftMatchesTheSingleStationSweep()

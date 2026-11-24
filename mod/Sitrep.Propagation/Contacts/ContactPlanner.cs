@@ -692,6 +692,8 @@ namespace Sitrep.Propagation.Contacts
                     windows = Attributed(windows, attributed, cache, pair, fromUt, sweepEnd, stepSeconds);
                 }
                 var notKnown = pair.Link is IContactLinkKnowledge
+                    || cache.IsUnplaced(pair.A, fromUt) || cache.IsUnplaced(pair.B, fromUt)
+                    || cache.IsUnplaced(pair.A, sweepEnd) || cache.IsUnplaced(pair.B, sweepEnd)
                     ? WindowsOf(VisibilitySweep.Run(new UnknownGeometry(geometry), fromUt, sweepEnd, stepSeconds, refinementToleranceSeconds))
                     : new ContactWindow[0];
                 if (geometry.Defect != null)
@@ -947,7 +949,7 @@ namespace Sitrep.Propagation.Contacts
         /// The planner's positions as the finished plan keeps them, taken one
         /// caller at a time because the cache fills as it is asked.
         /// </summary>
-        private sealed class LockedPositions : IContactPositions
+        private sealed class LockedPositions : IContactFrames
         {
             private readonly PositionCache _cache;
 
@@ -968,13 +970,29 @@ namespace Sitrep.Propagation.Contacts
                     return _cache.BodyAt(bodyIndex, ut);
                 }
             }
+
+            public Rotation? BodyOrientationAt(int bodyIndex, double ut)
+            {
+                lock (_cache)
+                {
+                    return _cache.BodyOrientationAt(bodyIndex, ut);
+                }
+            }
+
+            public Vector3d? NodeVelocityAt(string nodeId, double ut)
+            {
+                lock (_cache)
+                {
+                    return _cache.NodeVelocityAt(nodeId, ut);
+                }
+            }
         }
 
         /// <summary>
         /// Every node's position, and every occluding body's, at each grid
         /// instant, solved the first time a pair asks and kept for the rest.
         /// </summary>
-        private sealed class PositionCache : IContactPositions
+        private sealed class PositionCache : IContactFrames
         {
             private readonly Dictionary<string, int> _index = new Dictionary<string, int>();
             private readonly PlanNode[] _nodes;
@@ -987,6 +1005,8 @@ namespace Sitrep.Propagation.Contacts
             private readonly int _count;
             private readonly PlanPositions? _remembered;
             private readonly long _firstIndex;
+            private readonly IBodyOrientationProvider? _oriented;
+            private readonly Dictionary<string, Vector3d?> _fixedNormal = new Dictionary<string, Vector3d?>();
 
             public PositionCache(
                 IReadOnlyList<PlanNode> nodes,
@@ -1008,11 +1028,19 @@ namespace Sitrep.Propagation.Contacts
                     _nodeAt[i] = new Vector3d?[count + 1];
                 }
                 _propagator = propagator;
+                _oriented = propagator as IBodyOrientationProvider;
                 _frame = frame;
                 _fromUt = fromUt;
                 _step = step;
                 _count = count;
             }
+
+            /// <summary>
+            /// Whether the id names a ground station or landed craft whose body the
+            /// provider does not turn at <paramref name="ut"/>, so its place is not known.
+            /// </summary>
+            public bool IsUnplaced(string id, double ut) =>
+                _index.TryGetValue(id, out var i) && _nodes[i].Surface != null && SurfaceOffset(_nodes[i], ut) == null;
 
             public long Solves { get; private set; }
 
@@ -1023,6 +1051,23 @@ namespace Sitrep.Propagation.Contacts
             public bool IsOnSurface(string id) => _index.TryGetValue(id, out var i) && _nodes[i].Surface != null;
 
             Vector3d? IContactPositions.NodeAt(string nodeId, double ut) => Has(nodeId) ? NodeAt(nodeId, ut) : (Vector3d?)null;
+
+            public Rotation? BodyOrientationAt(int bodyIndex, double ut) => _oriented?.BodyOrientation(bodyIndex, ut);
+
+            public Vector3d? NodeVelocityAt(string nodeId, double ut)
+            {
+                if (!_index.TryGetValue(nodeId, out var n) || _nodes[n].Orbit == null)
+                {
+                    return null;
+                }
+                var node = _nodes[n];
+                var orbit = node.Orbit!.Value;
+                var target = node.Secular == null
+                    ? orbit
+                    : PropagationTarget.Vessel(node.Id, orbit.ParentBodyIndex, node.Secular.Value.ElementsAt(ut));
+                Solves++;
+                return _propagator.Solve(target, PropagationFrame.CentredOn(orbit.ParentBodyIndex), ut).Velocity;
+            }
 
             public double ValidUntil(string id) => _nodes[_index[id]].ValidUntilUt ?? double.PositiveInfinity;
 
@@ -1037,7 +1082,15 @@ namespace Sitrep.Propagation.Contacts
                 var cached = _nodeAt[n][g];
                 if (cached == null)
                 {
-                    cached = Recalled(_nodes[n].Remembered, g) ?? Remember(_nodes[n].Remembered, g, SolveNode(_nodes[n], ut));
+                    cached = Recalled(_nodes[n].Remembered, g);
+                    if (cached == null)
+                    {
+                        if (_nodes[n].Surface != null && SurfaceOffset(_nodes[n], ut) == null)
+                        {
+                            return BodyAt(_nodes[n].BodyIndex, ut);
+                        }
+                        cached = Remember(_nodes[n].Remembered, g, SolveNode(_nodes[n], ut));
+                    }
                     _nodeAt[n][g] = cached;
                 }
                 return cached.Value;
@@ -1102,7 +1155,34 @@ namespace Sitrep.Propagation.Contacts
                         : PropagationTarget.Vessel(node.Id, orbit.ParentBodyIndex, node.Secular.Value.ElementsAt(ut));
                     return _propagator.Solve(target, _frame, ut).Position;
                 }
-                return BodyAt(node.BodyIndex, ut) + node.Surface!.Value.PositionAt(ut);
+                return BodyAt(node.BodyIndex, ut) + (SurfaceOffset(node, ut) ?? new Vector3d(0.0, 0.0, 0.0));
+            }
+
+            /*
+             * The station's offset from its body's centre, put where the provider has
+             * turned the body. The body-fixed direction is read once from the normal the
+             * station was observed at, turned back by the provider's own orientation at
+             * that UT, so the provider's model alone decides every later position. Null
+             * where the provider has no orientation for the body.
+             */
+            private Vector3d? SurfaceOffset(PlanNode node, double ut)
+            {
+                var station = node.Surface!.Value;
+                if (_oriented == null)
+                {
+                    return null;
+                }
+                if (!_fixedNormal.TryGetValue(node.Id, out var body))
+                {
+                    var atReference = _oriented.BodyOrientation(node.BodyIndex, station.ReferenceUt);
+                    body = atReference is Rotation q0 ? BodyRotation.Turn(BodyRotation.Inverse(q0), station.NormalAtReference) : (Vector3d?)null;
+                    _fixedNormal[node.Id] = body;
+                }
+                if (body == null || !(_oriented.BodyOrientation(node.BodyIndex, ut) is Rotation q))
+                {
+                    return null;
+                }
+                return BodyRotation.Turn(q, body.Value) * station.DistanceFromCentreMeters;
             }
 
             private Vector3d SolveBody(int bodyIndex, double ut)
@@ -1150,6 +1230,10 @@ namespace Sitrep.Propagation.Contacts
             /// </summary>
             public bool KnownAt(double ut)
             {
+                if (_cache.IsUnplaced(_pair.A, ut) || _cache.IsUnplaced(_pair.B, ut))
+                {
+                    return false;
+                }
                 if (!(_pair.Link is IContactLinkKnowledge knowledge) || _linkFailed)
                 {
                     return true;

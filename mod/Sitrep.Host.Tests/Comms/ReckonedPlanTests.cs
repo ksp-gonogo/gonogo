@@ -18,7 +18,7 @@ namespace Sitrep.Host.Tests.Comms
         private static readonly SystemBody[] Bodies =
         {
             new SystemBody(-1, null),
-            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18)),
+            new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18), 21_549.425, 0.0),
         };
 
         private static readonly PlanNode Ksc = PlanNode.OnSurface(
@@ -167,7 +167,7 @@ namespace Sitrep.Host.Tests.Comms
         private static readonly SystemBody[] DunaSystem =
         {
             new SystemBody(-1, null),
-            new SystemBody(Sun, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 3.14, 0.0, 1.1723328e18)),
+            new SystemBody(Sun, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 3.14, 0.0, 1.1723328e18), 21_549.425, 0.0),
             new SystemBody(Sun, new OrbitElements(20_726_155_264.0, 0.051, Rad(0.06), Rad(135.5), 0.0, 3.14, 0.0, 1.1723328e18)),
             new SystemBody(Duna, new OrbitElements(3_200_000.0, 0.03, Rad(0.2), 0.0, 0.0, 1.7, 0.0, DunaMu)),
         };

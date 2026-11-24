@@ -127,7 +127,7 @@ namespace Sitrep.Host.IntegrationTests
         private static readonly IReadOnlyList<SystemBody> Bodies = new[]
         {
             new SystemBody(-1, new OrbitElements(0.0, 1.0, 0, 0, 0, 0, 0, 0.0)),
-            new SystemBody(Sun, new OrbitElements(KerbinSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SunMu)),
+            new SystemBody(Sun, new OrbitElements(KerbinSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SunMu), 21_549.425, 0.0),
         };
 
         private readonly object _gate = new object();
