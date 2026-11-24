@@ -41813,6 +41813,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#latestT?",
+        "note": "The latest time of a consequence whose game step is not known, beside the earliest"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#projected?",
         "note": "A condition mark of a pilot's run says which condition it is about, whether it is a consequence and whether it is projected"
       },
@@ -42605,6 +42609,10 @@
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
       },
       {
+        "key": "sitrep-sdk . PlanningResourceMark#latestUt?",
+        "note": "The latest game time of a mark whose game step is not known, beside the earliest"
+      },
+      {
         "key": "sitrep-sdk . PlanningResourceMark#priority?",
         "note": "An optional rank of a Timeline mark: when labels cannot all print, a higher one is labelled first"
       },
@@ -42737,12 +42745,28 @@
         "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
+        "key": "sitrep-sdk . PredictionConsequence#marks?",
+        "note": "Levels on the way to a consequence, such as a rule warning and danger"
+      },
+      {
         "key": "sitrep-sdk . PredictionConsequence#recoversPerSecond?",
         "note": "A consequence can fall away while its condition does not hold rather than start again"
       },
       {
+        "key": "sitrep-sdk . PredictionConsequence#recoversPerStep?",
+        "note": "Kerbalism relaxation, a factor per step of the game clock"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#recoveryStepAtLeast?",
+        "note": "The least step Kerbalism recovery is taken at, such as a rule interval"
+      },
+      {
         "key": "sitrep-sdk . PredictionConsequence#scaledBy?",
         "note": "A consequence can build at a rate that follows factors such as a temperature difference"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#startsAt?",
+        "note": "The share of a consequence already built when the flight begins"
       },
       {
         "key": "sitrep-sdk . PredictionControlRange",
@@ -44125,12 +44149,12 @@
         "note": "New: notes on WaitEndAnswer"
       },
       {
-        "key": "sitrep-sdk . WaitEndAnswer#unknown?",
-        "note": "A wait-end rule marks its cannotEnd as one it could not judge for want of something it could not read"
-      },
-      {
         "key": "sitrep-sdk . WaitEndAnswer#refused?",
         "note": "New: a wait rule says the provider would not give the path, so the run ends unanswered"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndAnswer#unknown?",
+        "note": "A wait-end rule marks its cannotEnd as one it could not judge for want of something it could not read"
       },
       {
         "key": "sitrep-sdk . WaitEndCoast",
@@ -44327,6 +44351,18 @@
       {
         "key": "sitrep-sdk . useScreenName",
         "note": "New: the name the operator gave this screen, for labelling what they do where others can see it"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionConsequenceMark",
+        "note": "A level on the way to a consequence"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionConsequenceMark#at",
+        "note": "The share of the arrival at which the mark is shown"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionConsequenceMark#mark",
+        "note": "The Timeline mark text at that level"
       },
       {
         "key": "sitrep-sdk ./maths OrbitElements",
@@ -45565,6 +45601,10 @@
         "note": "A mark of the predicted flight, with the condition it is about, whether it is a consequence and whether it is projected as fields beside its label"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#latestUt?",
+        "note": "The latest game time of a mark whose game step is not known, beside the earliest"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanningResourceMark#priority?",
         "note": "An optional rank of a Timeline mark: when labels cannot all print, a higher one is labelled first"
       },
@@ -45693,12 +45733,40 @@
         "note": "New: a consequence that follows a prediction condition after it has held for a time"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#marks?",
+        "note": "Levels on the way to a consequence, such as a rule warning and danger"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionConsequence#recoversPerSecond?",
         "note": "A consequence can fall away while its condition does not hold rather than start again"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#recoversPerStep?",
+        "note": "Kerbalism relaxation, a factor per step of the game clock"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#recoveryStepAtLeast?",
+        "note": "The least step Kerbalism recovery is taken at, such as a rule interval"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionConsequence#scaledBy?",
         "note": "A consequence can build at a rate that follows factors such as a temperature difference"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#startsAt?",
+        "note": "The share of a consequence already built when the flight begins"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequenceMark",
+        "note": "A level on the way to a consequence"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequenceMark#at",
+        "note": "The share of the arrival at which the mark is shown"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequenceMark#mark",
+        "note": "The Timeline mark text at that level"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionControlRange",

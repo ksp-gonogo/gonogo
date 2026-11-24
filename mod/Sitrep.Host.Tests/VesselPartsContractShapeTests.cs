@@ -115,7 +115,7 @@ namespace Sitrep.Host.Tests
             var row = (Dictionary<string, object?>)((List<object?>)vessel["topology"]!)[0]!;
             row["actionBindings"] = new List<object?>
             {
-                new Dictionary<string, object?> { ["action"] = "Stop Scan", ["module"] = "SCANsat", ["groups"] = new List<object?> { "Custom01" }, ["groupsMask"] = 128 },
+                new Dictionary<string, object?> { ["action"] = "Stop Scan", ["module"] = "Scanner", ["groups"] = new List<object?> { "Custom01" }, ["groupsMask"] = 128 },
                 new Dictionary<string, object?> { ["action"] = "Toggle", ["module"] = null, ["groups"] = new List<object?> { "Custom02" }, ["groupsMask"] = 256 },
             };
 
@@ -123,7 +123,7 @@ namespace Sitrep.Host.Tests
             var part = (Dictionary<string, object?>)((List<object?>)root["parts"]!)[0]!;
             var bindings = ((List<object?>)part["actionBindings"]!).Cast<Dictionary<string, object?>>().ToList();
 
-            Assert.Equal("SCANsat", bindings[0]["module"]);
+            Assert.Equal("Scanner", bindings[0]["module"]);
             Assert.Equal(128, bindings[0]["groupsMask"]);
             Assert.Null(bindings[1]["module"]);
         }

@@ -26,7 +26,6 @@ export const EXTERNAL_IDENTIFIERS: ReadonlySet<string> = new Set([
   "useGamepad",
   "designMode",
   "GetLevelCount",
-  "GetPixelColor",
   "noUselessElse",
   "WorkingStageInfo",
   "StaleGrade",

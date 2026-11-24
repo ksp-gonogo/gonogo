@@ -7,6 +7,7 @@ import {
   flownDrawnRuns,
   judgedRuns,
   loadEphemeris,
+  loadOrientations,
   type ModelGap,
   NO_PROVIDER,
   type PathSource,
@@ -21,6 +22,7 @@ import {
   refusedBeforeLastStep,
   SolarSystem,
   type StepFeasibility,
+  type TrackPoint,
   type WaitEndRef,
 } from "@ksp-gonogo/prediction";
 import {
@@ -80,6 +82,7 @@ import {
 import {
   type ContactWorld,
   contactBands,
+  contactInstants,
   contactMarks,
   contactsFor,
   contactWorld,
@@ -1050,6 +1053,7 @@ export function marksOf(
         ...(e.condition !== undefined ? { condition: e.condition } : {}),
         ...(e.consequence ? { consequence: true } : {}),
         ...(e.projected ? { projected: true } : {}),
+        ...(e.latestT !== undefined ? { latestUt: baseUt + e.latestT } : {}),
         /* The reason a plan step could not be carried out is a failure, and it is never left unlabelled for a crowd. */
         ...(isStepReason(e) ? { priority: 2, tone: "no-go" as const } : {}),
         /* A condition the plan runs into is a caution; what follows from one, such as crew lost, is a failure. */
@@ -1392,6 +1396,58 @@ function newRound(of: RoundOf) {
   };
   /* The solar system the flying prediction places its bodies with, which contact is swept in. */
   let system: SolarSystem | undefined;
+  /* What the provider is asked how a body turns with, and the instants already asked for, so a refusal is not asked again. */
+  let orientationAsk:
+    | {
+        placed: NonNullable<PredictionInput["system"]>;
+        paths: PathSource;
+        asked: Set<string>;
+        pending: boolean;
+      }
+    | undefined;
+  /**
+   * Whether the provider's orientation is held for every instant the contact
+   * sweep of `tracks` reads. The instants not held are asked for once, in one
+   * batch for each body, and the contacts are said again when they arrive.
+   */
+  const orientationHeld = (tracks: readonly (readonly TrackPoint[])[]) => {
+    const asking = orientationAsk;
+    const from = system;
+    if (!asking || !from || !launchBody) return true;
+    const wanted = contactInstants(
+      launchBody,
+      tracks,
+      of.baseUt,
+      DRAWN_DELAY_SECONDS,
+    );
+    const missing: Record<string, number[]> = {};
+    let held = true;
+    for (const [body, uts] of Object.entries(wanted)) {
+      const lacking = uts.filter((ut) => !from.hasOrientationAt(body, ut));
+      if (lacking.length === 0) continue;
+      const fresh = lacking.filter((ut) => !asking.asked.has(`${body}@${ut}`));
+      if (fresh.length > 0) held = false;
+      if (fresh.length > 0) missing[body] = fresh;
+    }
+    if (held || asking.pending) return held;
+    asking.pending = true;
+    for (const [body, uts] of Object.entries(missing))
+      for (const ut of uts) asking.asked.add(`${body}@${ut}`);
+    loadOrientations(asking.placed, asking.paths, missing).then(
+      (answer) => {
+        asking.pending = false;
+        if (orientationAsk !== asking || !system) return;
+        system = system.withOrientations(answer);
+        resay?.();
+      },
+      () => {
+        asking.pending = false;
+        if (orientationAsk !== asking) return;
+        resay?.();
+      },
+    );
+    return false;
+  };
   /* The body the flying prediction launches from, whose sun the plan states. */
   let launchBody: string | undefined;
   /* The plan's steps the flying prediction was asked to fly, whose spans the plan states. */
@@ -1420,8 +1476,13 @@ function newRound(of: RoundOf) {
       comms && typeof comms.world !== "string" && system
         ? withSystem(comms.world, system)
         : comms?.world;
+    const heard =
+      !reading ||
+      !comms ||
+      typeof comms.world === "string" ||
+      orientationHeld([reading.track, ...drawn.map((r) => r.track)]);
     const swept =
-      reading && comms && world
+      heard && reading && comms && world
         ? sweepOnce(world, comms.body, reading)
         : undefined;
     const contacts =
@@ -1560,6 +1621,7 @@ function newRound(of: RoundOf) {
     chuteCount = input.craft.parts.filter((p) => p.parachute).length;
     /* No body is placed until the provider has said where, so the sun and the contacts wait for its table. */
     system = undefined;
+    orientationAsk = undefined;
     launchBody = input.body.name;
     planSteps = input.plan.steps;
     say({ status: "running" });
@@ -1686,6 +1748,9 @@ function newRound(of: RoundOf) {
           placed = { ...placed, system: { ...placed.system, ephemeris } };
         /* The contact sweep reads the bodies from the same answers as the flight. */
         system = SolarSystem.of(placed);
+        orientationAsk = placed.system
+          ? { placed: placed.system, paths, asked: new Set(), pending: false }
+          : undefined;
         return flying.predict({
           input: placed,
           onPartial: take,

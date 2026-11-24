@@ -296,11 +296,11 @@ public class AngleTemperatureKey
 {
     /// <summary>Where the key sits on the curve.</summary>
     [SitrepUnit(Units.Degrees)]
-    public double At { get; set; }
+    public double AngleDegrees { get; set; }
 
-    /// <summary>The curve's value at the key.</summary>
+    /// <summary>The curve's temperature at the key.</summary>
     [SitrepUnit(Units.Kelvin)]
-    public double Value { get; set; }
+    public double Temperature { get; set; }
 
     /// <summary>The change the curve's slope arriving at the key makes over one degree.</summary>
     [SitrepUnit(Units.Kelvin)]
@@ -321,11 +321,11 @@ public class AngleRatioKey
 {
     /// <summary>Where the key sits on the curve.</summary>
     [SitrepUnit(Units.Degrees)]
-    public double At { get; set; }
+    public double AngleDegrees { get; set; }
 
-    /// <summary>The curve's value at the key.</summary>
+    /// <summary>The curve's ratio at the key.</summary>
     [SitrepUnit(Units.Ratio)]
-    public double Value { get; set; }
+    public double Ratio { get; set; }
 
     /// <summary>The change the curve's slope arriving at the key makes over one degree.</summary>
     [SitrepUnit(Units.Ratio)]
@@ -346,11 +346,11 @@ public class ShareTemperatureKey
 {
     /// <summary>Where the key sits on the curve.</summary>
     [SitrepUnit(Units.Ratio)]
-    public double At { get; set; }
+    public double Share { get; set; }
 
-    /// <summary>The curve's value at the key.</summary>
+    /// <summary>The curve's temperature at the key.</summary>
     [SitrepUnit(Units.Kelvin)]
-    public double Value { get; set; }
+    public double Temperature { get; set; }
 
     /// <summary>The change the curve's slope arriving at the key makes over the whole share, from 0 to 1.</summary>
     [SitrepUnit(Units.Kelvin)]

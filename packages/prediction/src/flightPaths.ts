@@ -84,11 +84,26 @@ export interface ListedBody {
   orbit: NonNullable<SystemBody["orbit"]>;
   /** The gravitational parameter of the body it orbits, in m³/s². */
   parentMu: number;
+  /** How the game lists the body's turning, for a stand-in that answers its orientation as the game's own provider would. */
+  turning?: { period: number; initialRotation: number };
+}
+
+/**
+ * A body's place and velocity at a game time, on the game's axes, with how the
+ * provider turns it then: the unit quaternion `[x, y, z, w]` carrying a
+ * direction fixed to the body into those axes, absent or null where the
+ * provider does not model the body's turning.
+ */
+export interface BodyPlace {
+  ut: number;
+  pos: Vec3;
+  vel: Vec3;
+  orientation?: readonly [number, number, number, number] | null;
 }
 
 /** The answer to a {@link BodyAsk}: one state for each time asked, on the game's axes, or a refusal. */
 export type BodyAnswer =
-  | { kind: "states"; states: readonly { ut: number; pos: Vec3; vel: Vec3 }[] }
+  | { kind: "states"; states: readonly BodyPlace[] }
   | { kind: "refused"; refusal: string; stillWorking?: boolean };
 
 /** What a flight is told when there is no provider to ask. */

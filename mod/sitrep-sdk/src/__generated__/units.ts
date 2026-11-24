@@ -114,16 +114,16 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     ut: "ut",
   },
   "AngleRatioKey": {
-    at: "°",
+    angleDegrees: "°",
     inSlope: "ratio",
     outSlope: "ratio",
-    value: "ratio",
+    ratio: "ratio",
   },
   "AngleTemperatureKey": {
-    at: "°",
+    angleDegrees: "°",
     inSlope: "K",
     outSlope: "K",
-    value: "K",
+    temperature: "K",
   },
   "ApprovedStationState": {
     approvedAt: "count",
@@ -2079,10 +2079,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     vantage: "id",
   },
   "ShareTemperatureKey": {
-    at: "ratio",
     inSlope: "K",
     outSlope: "K",
-    value: "K",
+    share: "ratio",
+    temperature: "K",
   },
   "SpaceCenterPartsAvailable": {
     count: "count",

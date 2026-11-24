@@ -134,14 +134,14 @@ describe("the state of the craft's devices", () => {
   });
 
   it("keeps what a later declaration adds, stopsWhenShort included, whichever model is read first", () => {
-    const scansat = {
+    const scanModel = {
       id: "d",
       partId: "1",
       label: "Scanner",
       initially: true,
       actions: [{ label: "Start Scan", sets: "on" as const }],
     };
-    const kerbalism = {
+    const drainModel = {
       id: "d",
       partId: "1",
       label: "Scanner",
@@ -152,8 +152,8 @@ describe("the state of the craft's devices", () => {
       },
     };
     for (const order of [
-      [scansat, kerbalism],
-      [kerbalism, scansat],
+      [scanModel, drainModel],
+      [drainModel, scanModel],
     ]) {
       const state = new PartState(order);
       expect(state.state("d")).toBe(true);

@@ -11998,9 +11998,9 @@ export interface BodyThermal
 export interface AngleTemperatureKey
 {
 	/** Where the key sits on the curve. */
-	at: Value<"°">;
-	/** The curve's value at the key. */
-	value: Value<"K">;
+	angleDegrees: Value<"°">;
+	/** The curve's temperature at the key. */
+	temperature: Value<"K">;
 	/** The change the curve's slope arriving at the key makes over one degree. */
 	inSlope: Value<"K">;
 	/** The change the curve's slope leaving the key makes over one degree. */
@@ -12015,9 +12015,9 @@ export interface AngleTemperatureKey
 export interface AngleRatioKey
 {
 	/** Where the key sits on the curve. */
-	at: Value<"°">;
-	/** The curve's value at the key. */
-	value: Value<"ratio">;
+	angleDegrees: Value<"°">;
+	/** The curve's ratio at the key. */
+	ratio: Value<"ratio">;
 	/** The change the curve's slope arriving at the key makes over one degree. */
 	inSlope: Value<"ratio">;
 	/** The change the curve's slope leaving the key makes over one degree. */
@@ -12032,9 +12032,9 @@ export interface AngleRatioKey
 export interface ShareTemperatureKey
 {
 	/** Where the key sits on the curve. */
-	at: Value<"ratio">;
-	/** The curve's value at the key. */
-	value: Value<"K">;
+	share: Value<"ratio">;
+	/** The curve's temperature at the key. */
+	temperature: Value<"K">;
 	/**
 	* The change the curve's slope arriving at the key makes over the whole share,
 	* from 0 to 1.

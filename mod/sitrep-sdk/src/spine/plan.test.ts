@@ -22,6 +22,17 @@ const place = (
 });
 
 describe("the plan an overlay holds", () => {
+  it("converts a run's samples once, however many times and for however many slots the plan is read", () => {
+    const samples = [place(20, 1, 2, 30_000), place(10, 0, 1, 20_000)];
+    const run = { weight: 1, landed: false, samples };
+    const first = planOf(overlay({ runs: () => [run] }));
+    const second = planOf(overlay({ runs: () => [run] }));
+    expect(second.runs[0].samples).toBe(first.runs[0].samples);
+    const heavier = planOf(overlay({ runs: () => [{ ...run, weight: 2 }] }));
+    expect(heavier.runs[0].weight).toBe(2);
+    expect(heavier.runs[0].samples).toBe(first.runs[0].samples);
+  });
+
   it("states each run's track as time, latitude, longitude and height, in time order", () => {
     const plan = planOf(
       overlay({
@@ -48,7 +59,7 @@ describe("the plan an overlay holds", () => {
   it("gives each run its own devices, as the screen states them", () => {
     const devices = [
       {
-        id: "device:7:SCANsat:0",
+        id: "device:7:Scanner:0",
         label: "Scanner",
         on: [{ fromUt: 100, toUt: 400 }],
         unknownFromUt: 900,

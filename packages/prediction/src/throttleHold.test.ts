@@ -8,6 +8,7 @@ import type { Pilot } from "./providers";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PredictionInput } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
@@ -91,7 +92,7 @@ const fullThrottle: Pilot = {
 };
 
 const fly = (input: PredictionInput) =>
-  simulate(input, { aero: stockAero, pilot: fullThrottle });
+  simulate(input, { aero: stockAero, pilot: fullThrottle, paths: keplerPaths });
 
 describe("a throttle the game holds while the craft is not controlled", () => {
   it("stays at the craft's own setting whatever the pilot asks", async () => {

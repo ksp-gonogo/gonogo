@@ -482,6 +482,21 @@ export interface PredictionCondition {
 }
 
 /**
+ * A level on the way to a {@link PredictionConsequence}: the flight shows
+ * `mark` on the Timeline when what has built rises through the `at` share of
+ * the arrival. Useful for predicting the warnings that come before a crew
+ * member is lost. Used by {@link PredictionConsequence}.
+ *
+ * @category Prediction
+ */
+export interface PredictionConsequenceMark {
+  /** The share, from 0 to 1, of the arrival at which the mark is shown. */
+  at: number;
+  /** The Timeline's mark, such as "Crew in danger, no Oxygen". */
+  mark: string;
+}
+
+/**
  * What follows a {@link PredictionCondition} that keeps holding: once it has
  * held for `afterSeconds`, the flight shows `mark` on the Timeline. Useful for
  * predicting a consequence that takes time to arrive, such as a crew member
@@ -499,6 +514,16 @@ export interface PredictionConsequence {
   scaledBy?: readonly PredictionFactor[];
   /** The share per second by which what has built falls away, continuously, while the condition does not hold or `scaledBy` comes to 0. Absent, what has built is lost at once. */
   recoversPerSecond?: number;
+  /** The share, from 0 to 1, of the arrival that has already built when the flight begins, such as a crew member's level of a rule's accumulator in the save. Absent starts at 0. */
+  startsAt?: number;
+  /** The shares of the arrival at which the flight shows a mark on the way, such as the warning and danger levels of a crew member's rule, each when what has built rises through its `at` and again after it has fallen below. */
+  marks?: readonly PredictionConsequenceMark[];
+  /**
+   * a life-support mod's own recovery in place of `recoversPerSecond`: at each step of the game's clock of `s` seconds what has built is multiplied by 1 / (1 + `recoversPerStep` × `s`), while the condition does not hold. Because the factor depends on the size of the step, the flight takes the step from `gameStepSeconds` of each step where it is given. Where it is not, the amount built and the time of the arrival are each a range, between the step of a craft at normal speed and the largest step of time warp.
+   */
+  recoversPerStep?: number;
+  /** Seconds. The least step the recovery of `recoversPerStep` is taken at, such as the interval of a rule that fires once per interval: a step of the game's clock shorter than this recovers as one of this length. Absent has no least step. */
+  recoveryStepAtLeast?: number;
   /** The Timeline's mark where it arrives, such as "Crew lost, no Oxygen". */
   mark: string;
 }

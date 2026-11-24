@@ -4,7 +4,7 @@ import { stepSpans } from "./planningRun";
 const steps = [
   { id: "a", kind: "launch" },
   { id: "b", kind: "wait-time" },
-  { id: "c", kind: "scansat.scan-altimetry-low" },
+  { id: "c", kind: "survey.scan-altimetry-low" },
   { id: "d", kind: "wait-time" },
 ];
 const run = (
@@ -32,7 +32,7 @@ describe("the stretch each step covers", () => {
       { id: "b", kind: "wait-time", fromUt: 1_100, toUt: 5_000 },
       {
         id: "c",
-        kind: "scansat.scan-altimetry-low",
+        kind: "survey.scan-altimetry-low",
         fromUt: 5_000,
         toUt: 6_000,
       },
@@ -56,7 +56,7 @@ describe("the stretch each step covers", () => {
     ).toEqual([
       { id: "a", kind: "launch", fromUt: 0, toUt: 100 },
       { id: "b", kind: "wait-time", fromUt: 100, toUt: 400 },
-      { id: "c", kind: "scansat.scan-altimetry-low", fromUt: 400, toUt: 900 },
+      { id: "c", kind: "survey.scan-altimetry-low", fromUt: 400, toUt: 900 },
     ]);
   });
 

@@ -209,7 +209,7 @@ describe("a scanner that draws charge only through the scan step", () => {
       begin: () => ({
         step: () => ({
           done: false,
-          cannotEnd: "SCANsat has published no coverage of Kerbin",
+          cannotEnd: "Surveyor has published no coverage of Kerbin",
           unknown: true as const,
         }),
       }),
@@ -224,7 +224,7 @@ describe("a scanner that draws charge only through the scan step", () => {
     expect(run.steps.find((x) => x.stepId === "s")?.unknown).toBe(true);
     expect(run.steps.find((x) => x.stepId === "w")?.unknown).toBeUndefined();
     expect(
-      run.events.find((e) => e.text.startsWith("SCANsat has published")),
+      run.events.find((e) => e.text.startsWith("Surveyor has published")),
     ).toMatchObject({ step: "s", unknown: true });
   });
 });

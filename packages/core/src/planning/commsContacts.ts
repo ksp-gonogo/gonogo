@@ -83,6 +83,8 @@ export interface PlanningContacts {
   }[];
   /** The stretches in which some of the drawn runs are in contact and some are not, so the prediction cannot say which. Empty when the runs agree, and before any drawn run has flown. */
   uncertain: readonly { from: number; to: number }[];
+  /** The stretches, in game time, in which the provider gives no orientation for the launch body, so the stations' places are not known and the flight counts as out of contact. Absent when every stretch is known. */
+  notKnown?: readonly { from: number; to: number }[];
   /** The one-way delay in seconds along the flight, to the nearest station that reaches the craft, `null` where none does. Empty when signal delay is off. */
   delay: readonly { ut: number; seconds: number | null }[];
   /** The longest one-way delay in seconds to a station that reaches the craft, when signal delay is on. Absent with delay off or no contact. */
@@ -204,6 +206,8 @@ function clearOf(a: Vec3, b: Vec3, centre: Vec3, radius: number): boolean {
 
 /** Where a station, the craft and every body that blocks a path are at one moment, on one set of axes. */
 interface Scene {
+  /** False where the provider does not turn the launch body, so the stations' places are not known and nothing reaches the craft. */
+  known: boolean;
   craft: Vec3;
   stations: readonly Vec3[];
   blockers: readonly { centre: Vec3; radius: number }[];
@@ -235,7 +239,7 @@ function bodyFrame(world: ContactWorld): Frame {
       p.body === undefined
         ? place(p.latitude, p.longitude, world.radius + p.altitude)
         : undefined,
-    scene: (_t, craft) => ({ craft, stations, blockers }),
+    scene: (_t, craft) => ({ known: true, craft, stations, blockers }),
   };
 }
 
@@ -249,6 +253,61 @@ function withinLaunchBody(system: SolarSystem, name: string): boolean {
     if (at === system.launchBody) return true;
   }
   return false;
+}
+
+/** A direction `v` turned to `q v q*`, `q` a unit quaternion `[x, y, z, w]`. */
+function turned(q: readonly [number, number, number, number], v: Vec3): Vec3 {
+  const [x, y, z, w] = q;
+  const tx = 2 * (y * v[2] - z * v[1]);
+  const ty = 2 * (z * v[0] - x * v[2]);
+  const tz = 2 * (x * v[1] - y * v[0]);
+  return [
+    v[0] + w * tx + (y * tz - z * ty),
+    v[1] + w * ty + (z * tx - x * tz),
+    v[2] + w * tz + (x * ty - y * tx),
+  ];
+}
+
+/**
+ * A point fixed to a body, given on the body's own axes, at run time `t` on
+ * the run's axes, put where the provider turns the body, or `undefined` when
+ * it gives no orientation for the body at `t`, or for the launch body at the
+ * run's start. The run's +X runs through the launch body's prime meridian at
+ * its start, so the turned point is turned back by the azimuth of that
+ * meridian.
+ */
+function onRunAxes(
+  system: SolarSystem,
+  body: string,
+  t: number,
+  fixed: Vec3,
+): Vec3 | undefined {
+  const q = system.orientationAt(body, t);
+  const start = system.orientationAt(system.launchBody, 0);
+  if (!q || !start) return undefined;
+  const meridian = turned(start, [1, 0, 0]);
+  const back = -Math.atan2(meridian[1], meridian[0]);
+  const p = turned(q, fixed);
+  const c = Math.cos(back);
+  const s = Math.sin(back);
+  return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
+}
+
+/** Where each station stands at run time `t` on the run's axes, or `undefined` where the provider does not turn the launch body. */
+function stationsAt(
+  world: ContactWorld,
+  system: SolarSystem,
+  t: number,
+): Vec3[] | undefined {
+  const placed = world.stations.map((s) =>
+    onRunAxes(
+      system,
+      system.launchBody,
+      t,
+      place(s.latitude, s.longitude, world.radius),
+    ),
+  );
+  return placed.every((p): p is Vec3 => p !== undefined) ? placed : undefined;
 }
 
 /**
@@ -269,19 +328,19 @@ function systemFrame(world: ContactWorld, system: SolarSystem): Frame {
       const name = p.body ?? system.launchBody;
       const body = radii.get(name);
       if (!body || !withinLaunchBody(system, name)) return undefined;
-      const turn = system.meridian(name, p.t);
-      return add(
-        system.relativeToLaunch(name, p.t).pos,
-        place(p.latitude, p.longitude, body.radius + p.altitude, turn),
-      );
+      const fixed = place(p.latitude, p.longitude, body.radius + p.altitude);
+      const turnedOn = onRunAxes(system, name, p.t, fixed);
+      /* Where the provider does not turn the launch body no station is known, so the craft's place about it decides nothing. A craft about another body, whose turning is not given, cannot be placed. */
+      const own = turnedOn ?? (name === system.launchBody ? fixed : undefined);
+      if (!own) return undefined;
+      return add(system.relativeToLaunch(name, p.t).pos, own);
     },
     scene: (t, craft) => {
-      const turn = system.meridian(system.launchBody, t);
+      const stations = stationsAt(world, system, t);
       return {
+        known: stations !== undefined,
         craft,
-        stations: world.stations.map((s) =>
-          place(s.latitude, s.longitude, world.radius, turn),
-        ),
+        stations: stations ?? world.stations.map(() => [0, 0, 0] as const),
         blockers: blocking.map((o) => ({
           centre: system.relativeToLaunch(o.name, t).pos,
           radius: o.occludingRadius,
@@ -297,6 +356,7 @@ function reachedAt(
   index: number,
   reach: number | undefined,
 ): number | undefined {
+  if (!scene.known) return undefined;
   const station = scene.stations[index];
   for (const b of scene.blockers) {
     if (!clearOf(station, scene.craft, b.centre, b.radius)) return undefined;
@@ -362,6 +422,49 @@ const BISECTIONS = 14;
 const SWEEP_STEP_SECONDS = 5;
 
 /**
+ * The game times, by body, the provider's orientation is needed at to sweep
+ * `tracks` for contact and to state their delay every `delayEvery` seconds:
+ * the launch body, which the stations stand on, at every sample, and a body a
+ * craft is about at the samples it is about it. Times are `baseUt` plus run
+ * time, ascending and without repeats.
+ */
+export function contactInstants(
+  launchBody: string,
+  tracks: readonly (readonly TrackPoint[])[],
+  baseUt: number,
+  delayEvery: number,
+): Record<string, number[]> {
+  const wanted = new Map<string, Set<number>>();
+  const want = (body: string, ut: number) => {
+    const set = wanted.get(body) ?? new Set<number>();
+    set.add(ut);
+    wanted.set(body, set);
+  };
+  for (const track of tracks) {
+    let sweepKept = Number.NEGATIVE_INFINITY;
+    let delayKept = Number.NEGATIVE_INFINITY;
+    let sweeping = false;
+    let delaying = false;
+    for (const [i, p] of track.entries()) {
+      const final = i === track.length - 1;
+      sweeping = i === 0 || final || p.t - sweepKept >= SWEEP_STEP_SECONDS;
+      delaying = i === 0 || final || p.t - delayKept >= delayEvery;
+      if (!sweeping && !delaying) continue;
+      if (sweeping) sweepKept = p.t;
+      if (delaying) delayKept = p.t;
+      want(launchBody, baseUt + p.t);
+      if (p.body !== undefined && p.body !== launchBody)
+        want(p.body, baseUt + p.t);
+    }
+  }
+  // The run's start fixes the axes it is swept on.
+  want(launchBody, baseUt);
+  return Object.fromEntries(
+    [...wanted].map(([body, uts]) => [body, [...uts].sort((a, b) => a - b)]),
+  );
+}
+
+/**
  * The moment between two samples, in seconds, that `test` changes at, found
  * by halving. The craft is taken as moving in a straight line between them.
  */
@@ -409,6 +512,22 @@ function spansOf(
     inContact: now,
   });
   return spans;
+}
+
+/** The `notKnown` field of a sweep: the stretches the stations' places are not known, or nothing when every stretch is. */
+function notKnownOf(
+  frame: Frame,
+  home: readonly Placed[],
+  baseUt: number,
+): { notKnown?: { from: number; to: number }[] } {
+  const spans = spansOf(
+    (t, craft) => !frame.scene(t, craft).known,
+    home,
+    baseUt,
+  )
+    .filter((s) => s.inContact)
+    .map((s) => ({ from: s.startUt, to: s.endUt }));
+  return spans.length > 0 ? { notKnown: spans } : {};
 }
 
 /**
@@ -505,6 +624,7 @@ export function sweepContacts(
       };
     }),
     uncertain: [],
+    ...notKnownOf(frame, home, baseUt),
     delay,
     coveredSeconds: last - home[0].t,
     lossCount: gaps.length,

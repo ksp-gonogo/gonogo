@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   type ContactWorld,
   contactBands,
+  contactInstants,
   contactMarks,
   contactSeries,
   contactsFor,
@@ -325,5 +326,116 @@ describe("delay samples", () => {
     expect(every.length).toBeLessThan(65);
     expect(every[0].ut).toBe(100);
     expect(runDelay(world(), orbit(361), 0, 60)).toEqual([]);
+  });
+});
+
+describe("sweepContacts with the provider's orientation", () => {
+  const PERIOD = 21_549.425;
+  const bodies = [
+    { name: "Sun", index: 0, radius: 2.616e8, mu: 1.17e18 },
+    {
+      name: "Kerbin",
+      index: 1,
+      parent: "Sun",
+      radius: KERBIN,
+      mu: 3.5316e12,
+      soi: 8.4e7,
+      rotationPeriod: PERIOD,
+      initialRotation: 0,
+      orbit: {
+        sma: 1.36e10,
+        ecc: 0,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 0,
+        epoch: 0,
+      },
+    },
+  ];
+  const turnAt = (ut: number, period: number) => {
+    const half = (Math.PI * ut) / period;
+    return [0, 0, Math.sin(half), Math.cos(half)] as const;
+  };
+  const sampled = (period: number) => ({
+    Kerbin: Array.from({ length: 121 }, (_, i) => ({
+      ut: i * 60,
+      q: turnAt(i * 60, period),
+    })),
+  });
+  const systemWith = (orientations?: ReturnType<typeof sampled>) =>
+    new SolarSystem("Kerbin", bodies, 0, {
+      bodies: {},
+      analyticBodies: {},
+      vessels: {},
+      ...(orientations ? { orientations } : {}),
+    });
+  const withSystem = (system: SolarSystem) =>
+    world({
+      system,
+      occluders: [
+        { name: "Kerbin", radius: KERBIN, occludingRadius: KERBIN * 0.75 },
+      ],
+    });
+  const overStation: TrackPoint[] = Array.from({ length: 61 }, (_, i) => ({
+    t: i * 60,
+    latitude: 0,
+    longitude: 0,
+    altitude: 100_000,
+  }));
+
+  it("keeps a craft over its station when the provider turns the body as the craft turns", () => {
+    const contacts = sweepContacts(
+      withSystem(systemWith(sampled(PERIOD))),
+      overStation,
+      0,
+    );
+    expect(contacts.spans.map((s) => s.inContact)).toEqual([true]);
+    expect(contacts.notKnown).toBeUndefined();
+  });
+
+  it("turns the craft's ground track and the stations together, whatever way the provider turns the body", () => {
+    const track: TrackPoint[] = Array.from({ length: 61 }, (_, i) => ({
+      t: i * 60,
+      latitude: 0,
+      longitude: 120 - i * 3,
+      altitude: 100_000,
+    }));
+    const spans = (period: number) =>
+      sweepContacts(
+        withSystem(systemWith(sampled(period))),
+        track,
+        0,
+      ).spans.map((s) => [s.inContact, s.startUt, s.endUt]);
+    const turnedBack = spans(-PERIOD);
+    const turnedOn = spans(PERIOD);
+    expect(turnedBack.length).toBe(turnedOn.length);
+    turnedBack.forEach((span, i) => {
+      expect(span[0]).toBe(turnedOn[i][0]);
+      expect(span[1]).toBeCloseTo(turnedOn[i][1] as number, 0);
+      expect(span[2]).toBeCloseTo(turnedOn[i][2] as number, 0);
+    });
+  });
+
+  it("does not know the stations where the provider gives no orientation", () => {
+    const contacts = sweepContacts(withSystem(systemWith()), overStation, 0);
+    expect(contacts.spans.map((s) => s.inContact)).toEqual([false]);
+    expect(contacts.notKnown).toEqual([{ from: 0, to: 3600 }]);
+  });
+});
+
+describe("contactInstants", () => {
+  it("names the launch body at every sample and a moon at the samples about it", () => {
+    const track: TrackPoint[] = [
+      { t: 0, latitude: 0, longitude: 0, altitude: 0 },
+      { t: 2, latitude: 0, longitude: 0, altitude: 0 },
+      { t: 6, latitude: 0, longitude: 0, altitude: 0, body: "Mun" },
+      { t: 8, latitude: 0, longitude: 0, altitude: 0, body: "Mun" },
+      { t: 12, latitude: 0, longitude: 0, altitude: 0, body: "Mun" },
+    ];
+    expect(contactInstants("Kerbin", [track], 1000, 30)).toEqual({
+      Kerbin: [1000, 1006, 1012],
+      Mun: [1006, 1012],
+    });
   });
 });

@@ -12157,19 +12157,19 @@ components:
         One key of a curve of a multiplier by angle, evaluated as a cubic Hermite
         between keys and held flat beyond the first and last.
       required:
-        - at
-        - value
+        - angleDegrees
+        - ratio
         - inSlope
         - outSlope
       properties:
-        at:
+        angleDegrees:
           type: number
           x-sitrep-unit: °
           description: Where the key sits on the curve.
-        value:
+        ratio:
           type: number
           x-sitrep-unit: ratio
-          description: The curve's value at the key.
+          description: The curve's ratio at the key.
         inSlope:
           type: number
           x-sitrep-unit: ratio
@@ -12184,19 +12184,19 @@ components:
         One key of a curve of temperature by angle, evaluated as a cubic Hermite
         between keys and held flat beyond the first and last.
       required:
-        - at
-        - value
+        - angleDegrees
+        - temperature
         - inSlope
         - outSlope
       properties:
-        at:
+        angleDegrees:
           type: number
           x-sitrep-unit: °
           description: Where the key sits on the curve.
-        value:
+        temperature:
           type: number
           x-sitrep-unit: K
-          description: The curve's value at the key.
+          description: The curve's temperature at the key.
         inSlope:
           type: number
           x-sitrep-unit: K
@@ -27595,19 +27595,19 @@ components:
         One key of a curve of temperature by a share from 0 to 1, evaluated as a
         cubic Hermite between keys and held flat beyond the first and last.
       required:
-        - at
-        - value
+        - share
+        - temperature
         - inSlope
         - outSlope
       properties:
-        at:
+        share:
           type: number
           x-sitrep-unit: ratio
           description: Where the key sits on the curve.
-        value:
+        temperature:
           type: number
           x-sitrep-unit: K
-          description: The curve's value at the key.
+          description: The curve's temperature at the key.
         inSlope:
           type: number
           x-sitrep-unit: K

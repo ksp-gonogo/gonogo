@@ -9,6 +9,7 @@ import {
   missingTopicField,
   modeFrames,
   modeRuns,
+  withModeRuns,
 } from "./mode-layer";
 
 const orbit = (sma: number) => ({
@@ -127,6 +128,40 @@ describe("a mode's store", () => {
     expect(overlayCovers(overlay, "vessel.flight.altitudeAsl")).toBe(true);
     expect(overlayCovers(overlay, "mode.state")).toBe(false);
     expect(overlayCovers(overlay, "system.uplinks")).toBe(false);
+  });
+});
+
+describe("the runs a layer holds beside the main one", () => {
+  const frames = modeFrames("planning", [
+    { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
+  ]);
+  if (!("frames" in frames)) throw new Error(frames.refused);
+  const source = Array.from({ length: 16 }, (_, i) => ({
+    weight: 1 / 16,
+    samples: [
+      { topic: "vessel.orbit", validAt: 20 + i, payload: orbit(800_000 + i) },
+      { topic: "vessel.orbit", validAt: 10 + i, payload: orbit(700_000 + i) },
+    ],
+  }));
+  const layer = (runs: number): ModeLayer => ({
+    mode: "planning",
+    entry: 1,
+    modelled: true,
+    frames: frames.frames,
+    runs: modeRuns(source.slice(0, runs)),
+  });
+
+  it("are grouped and put in time order once, however many batches carry them again", () => {
+    const overlay = buildModeLayer(layer(8));
+    if (!overlay?.runs) throw new Error("a layer with runs built none");
+    const first = overlay.runs("vessel.orbit");
+    expect(first).toHaveLength(8);
+    expect(first[0].samples.map((s) => s.validAt)).toEqual([10, 20]);
+    const next = withModeRuns(overlay, layer(16).runs);
+    const second = next.runs?.("vessel.orbit") ?? [];
+    expect(second).toHaveLength(16);
+    for (const [i, run] of first.entries())
+      expect(second[i].samples).toBe(run.samples);
   });
 });
 

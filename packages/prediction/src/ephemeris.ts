@@ -2,6 +2,7 @@ import { orbitPeriod } from "./bodyTransfer";
 import { elementsOf, SolarSystem, stateOn } from "./conic";
 import {
   type BodyAsk,
+  type BodyPlace,
   type CoastAsk,
   type ListedBody,
   PathRefused,
@@ -50,7 +51,11 @@ export function flightSpan(input: PredictionInput): number {
 }
 
 /** A body's states from the provider, asked again while it is still working them out. Throws {@link PathRefused} with its words. */
-async function statesOf(source: PathSource, ask: BodyAsk, listed: ListedBody) {
+async function statesOf(
+  source: PathSource,
+  ask: BodyAsk,
+  listed: ListedBody,
+): Promise<readonly BodyPlace[]> {
   for (let waited = 0; ; waited += ASK_AGAIN_MS) {
     const answer = await source.bodies(ask, listed);
     if (answer.kind === "states") return answer.states;
@@ -137,6 +142,66 @@ export async function loadEphemeris(
     analyticBodies: Object.fromEntries(analyticPlaced),
     vessels: Object.fromEntries(vessels.flatMap((v) => (v ? [v] : []))),
   };
+}
+
+/**
+ * How the provider turns each named body at each of the game times asked, one
+ * batched ask for each body. A body the provider does not turn, refuses, or
+ * that the system does not list with an orbit has no entry, so a caller finds
+ * no orientation for it.
+ */
+export async function loadOrientations(
+  system: NonNullable<PredictionInput["system"]>,
+  source: PathSource,
+  wanted: Readonly<Record<string, readonly number[]>>,
+): Promise<NonNullable<PredictionEphemeris["orientations"]>> {
+  const answers = await Promise.all(
+    Object.entries(wanted).map(async ([name, uts]) => {
+      const body = system.bodies.find((b) => b.name === name);
+      const parent = system.bodies.find((b) => b.name === body?.parent);
+      if (
+        uts.length === 0 ||
+        !body?.orbit ||
+        !parent ||
+        body.index === undefined ||
+        parent.index === undefined
+      )
+        return undefined;
+      try {
+        const states = await statesOf(
+          source,
+          {
+            bodyIndex: body.index,
+            centreBodyIndex: parent.index,
+            uts,
+            answer: "accurate",
+          },
+          {
+            orbit: body.orbit,
+            parentMu: parent.mu,
+            ...(body.rotationPeriod
+              ? {
+                  turning: {
+                    period: body.rotationPeriod,
+                    initialRotation: body.initialRotation ?? 0,
+                  },
+                }
+              : {}),
+          },
+        );
+        const samples = states.flatMap((s) =>
+          s.orientation ? [{ ut: s.ut, q: s.orientation }] : [],
+        );
+        return samples.length === states.length
+          ? ([name, samples] as const)
+          : undefined;
+      } catch (e) {
+        if (e instanceof PathRefused) return undefined;
+        throw e;
+      }
+    }),
+  );
+  return Object.fromEntries(answers.flatMap((a) => (a ? [a] : [])));
 }
 
 /**

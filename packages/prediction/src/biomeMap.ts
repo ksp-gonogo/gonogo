@@ -1,7 +1,7 @@
 /**
  * The game's own biome lookup, ported so a prediction names the same biome the
  * game would at a latitude and longitude: `CBAttributeMapSO.GetAtt` over
- * `MapSO.ConstructBilinearCoords` and `GetPixelColor`, from KSP 1.12.5. It reads
+ * `MapSO.ConstructBilinearCoords` and the game's pixel-colour lookup, from KSP 1.12.5. It reads
  * the map the mod publishes, never a resampled copy, so a lookup here equals
  * the game's for every point.
  */

@@ -322,19 +322,19 @@ namespace Sitrep.Host
         /// <summary>One key of a curve of temperature by angle.</summary>
         private static Dictionary<string, object?> BuildAngleTemperatureKey(double[] k, int i) => new Dictionary<string, object?>
         {
-            ["at"] = k[i], ["value"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
+            ["angleDegrees"] = k[i], ["temperature"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
         };
 
         /// <summary>One key of a curve of a multiplier by angle.</summary>
         private static Dictionary<string, object?> BuildAngleRatioKey(double[] k, int i) => new Dictionary<string, object?>
         {
-            ["at"] = k[i], ["value"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
+            ["angleDegrees"] = k[i], ["ratio"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
         };
 
         /// <summary>One key of a curve of temperature by a share from 0 to 1.</summary>
         private static Dictionary<string, object?> BuildShareTemperatureKey(double[] k, int i) => new Dictionary<string, object?>
         {
-            ["at"] = k[i], ["value"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
+            ["share"] = k[i], ["temperature"] = k[i + 1], ["inSlope"] = k[i + 2], ["outSlope"] = k[i + 3],
         };
 
         /// <summary>A curve's keys, unflattened from time, value, in tangent, out tangent, each built by <paramref name="key"/>.</summary>

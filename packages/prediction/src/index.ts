@@ -31,6 +31,7 @@ export {
   flightSpan,
   flightState,
   loadEphemeris,
+  loadOrientations,
   stateAtEpoch,
 } from "./ephemeris";
 export {
@@ -41,6 +42,7 @@ export {
 export {
   type BodyAnswer,
   type BodyAsk,
+  type BodyPlace,
   batchedPaths,
   type CoastAnswer,
   type CoastAsk,

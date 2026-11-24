@@ -19,12 +19,14 @@ function read(payload: unknown, key: string, unit: string): number | undefined {
   return isValue(v) ? v.in(unit).valueOf() : undefined;
 }
 
+/* A run's track as a plan states it, kept by the run's own array of samples, which a layer keeps the same for a run it sends again: each run is converted once, whatever number of slots and batches read it. */
+const trackOfSamples = new WeakMap<object, PlanFlightRun["samples"]>();
+
 /** One run's track as a plan states it, with any sample that lacks a place or a height left out. */
 function flightRun(run: OverlayRun): PlanFlightRun {
-  return {
-    weight: run.weight,
-    ...(run.devices && run.devices.length > 0 ? { devices: run.devices } : {}),
-    samples: run.samples
+  let samples = trackOfSamples.get(run.samples);
+  if (!samples) {
+    samples = run.samples
       .flatMap((sample) => {
         const latitude = read(sample.payload, "latitude", "°");
         const longitude = read(sample.payload, "longitude", "°");
@@ -35,7 +37,13 @@ function flightRun(run: OverlayRun): PlanFlightRun {
           ? []
           : [{ ut: sample.validAt, latitude, longitude, altitude }];
       })
-      .sort((a, b) => a.ut - b.ut),
+      .sort((a, b) => a.ut - b.ut);
+    trackOfSamples.set(run.samples, samples);
+  }
+  return {
+    weight: run.weight,
+    ...(run.devices && run.devices.length > 0 ? { devices: run.devices } : {}),
+    samples,
   };
 }
 

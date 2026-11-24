@@ -240,20 +240,6 @@ export const ALLOWLIST: Record<ModToken, ModAllowlist> = {
     ],
     permanent: [
       /*
-       * Test fixtures that name the SCANsat Uplink's device module, step kind
-       * or topics, to prove a generic mechanism against a real Uplink's names.
-       * Words in a test, no code coupling.
-       */
-      "packages/core/src/planning/biomeMaps.test.ts",
-      "packages/core/src/planning/markLabel.test.ts",
-      "packages/core/src/planning/planningRun.test.tsx",
-      "packages/core/src/planning/stepSpans.test.ts",
-      "packages/prediction/src/models.test.ts",
-      "packages/prediction/src/partState.test.ts",
-      "packages/prediction/src/waitEnd.test.ts",
-      "mod/Sitrep.Host.Tests/VesselPartsContractShapeTests.cs",
-      "mod/sitrep-sdk/src/spine/plan.test.ts",
-      /*
        * -- Uplink ISOLATION ratchet inventory: the inward guard's
        * debt list is keyed by file path, so it necessarily names every Uplink
        * directory. Ratchet-inventory file, the case this bucket documents.
@@ -934,9 +920,6 @@ export const ALLOWLIST: Record<ModToken, ModAllowlist> = {
   kerbalism: {
     domainDebt: [],
     permanent: [
-      // test: fixtures naming Kerbalism's rules to prove a generic device mechanism against a real Uplink's names, no code coupling.
-      "packages/prediction/src/models.test.ts",
-      "packages/prediction/src/partState.test.ts",
       // data: an inline FAKE Uplink client id, `defineUplinkClient({ id: "kerbalism" })`, standing in for a real one to exercise the contribution registry. Imports nothing.
       "packages/components/scripts/provenance-card-probe/provenance-card-probe-entry.tsx",
       // data: a render output folder named for the resource palette its renders show.
@@ -1297,9 +1280,6 @@ export const SURVIVES_COMMENT_STRIP: Partial<Record<ModToken, string[]>> = {
     "mod/Sitrep.Core.Tests/UplinkContractOwnershipTests.cs",
   ],
   kerbalism: [
-    // Fixture names of a real Uplink's devices in tests of the generic device mechanism, as DATA: no import, no topic read.
-    "packages/prediction/src/models.test.ts",
-    "packages/prediction/src/partState.test.ts",
     "packages/components/scripts/provenance-card-probe/provenance-card-probe-entry.tsx",
     "packages/components/scripts/widgets.ts",
     "packages/core/src/uplink-permanent-code.test.ts",
@@ -1333,16 +1313,6 @@ export const SURVIVES_COMMENT_STRIP: Partial<Record<ModToken, string[]>> = {
   ],
   principia: [],
   scansat: [
-    // Fixture names of a real Uplink's module, step kind and topics in tests of generic planning mechanisms, as DATA: no import, no topic read.
-    "packages/core/src/planning/biomeMaps.test.ts",
-    "packages/core/src/planning/markLabel.test.ts",
-    "packages/core/src/planning/planningRun.test.tsx",
-    "packages/core/src/planning/stepSpans.test.ts",
-    "packages/prediction/src/models.test.ts",
-    "packages/prediction/src/partState.test.ts",
-    "packages/prediction/src/waitEnd.test.ts",
-    "mod/Sitrep.Host.Tests/VesselPartsContractShapeTests.cs",
-    "mod/sitrep-sdk/src/spine/plan.test.ts",
     "mod/Sitrep.Core.Tests/UplinkContractOwnershipTests.cs",
     "packages/app/src/__tests__/scansat-coverage-roundtrip.test.tsx",
     "packages/app/src/uplinks/loader.test.ts",

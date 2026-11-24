@@ -33,6 +33,8 @@ export interface PlanningResourceMark {
   consequence?: boolean;
   /** True when the moment is projected past the end of the predicted flight from the last rates, rather than flown. */
   projected?: boolean;
+  /** The latest game time in seconds the mark can arrive, where `ut` is the earliest because a step of the game's clock is not known. Absent when the moment is one figure, or when the flight ends before the latest bound arrives. */
+  latestUt?: number;
   /** When the Timeline cannot print every label, a mark with a higher `priority` is labelled first. Absent counts as 0. */
   priority?: number;
   /** `"caution"` for a condition the plan runs into, `"no-go"` for a failure such as a step that could not be carried out; absent for an ordinary mark. The Timeline colours the mark by it. */

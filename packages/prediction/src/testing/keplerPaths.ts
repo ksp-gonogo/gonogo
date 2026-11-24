@@ -151,6 +151,9 @@ export const keplerSource: PathSource = {
             states: ask.uts.map((ut) => ({
               ut,
               ...stateOn(elementsOf(listed.orbit, listed.parentMu), ut),
+              ...(listed.turning
+                ? { orientation: turnedAbout(listed.turning, ut) }
+                : {}),
             })),
           }
         : {
@@ -213,4 +216,16 @@ export function conicPlaces(
     craft[vessel.name] = table(elements, period);
   }
   return { bodies, analyticBodies: bodies, vessels: craft };
+}
+
+/** The turn about +Z a body listed with `turning` has at `ut`, as the stock provider answers it. */
+function turnedAbout(
+  turning: { period: number; initialRotation: number },
+  ut: number,
+): readonly [number, number, number, number] {
+  const half =
+    (((turning.initialRotation + (360 * ut) / turning.period) % 360) *
+      Math.PI) /
+    360;
+  return [0, 0, Math.sin(half), Math.cos(half)];
 }

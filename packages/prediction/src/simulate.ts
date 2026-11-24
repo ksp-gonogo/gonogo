@@ -464,14 +464,16 @@ export async function simulate(
         r0 * Math.cos(launch.latitude * DEG) * Math.sin(launch.longitude * DEG),
         r0 * Math.sin(launch.latitude * DEG),
       ];
-  let vel: Vec3 = flying ? flying.velocity : cross(spin, pos);
+  let vel: Vec3 =
+    flying && !flying.resting ? flying.velocity : cross(spin, pos);
   /* A flying craft's own attitude is not read, so it starts pointed along its path. */
-  let attitude = flying
-    ? rotationBetween(forward, normalize(vel))
-    : padAttitude(pos);
+  let attitude =
+    flying && !flying.resting
+      ? rotationBetween(forward, normalize(vel))
+      : padAttitude(pos);
   let rate: Vec3 = ZERO;
   let t = 0;
-  let onPad = !flying && !roll;
+  let onPad = (!flying && !roll) || flying?.resting === true;
 
   /*
    * What the craft survives touching down at, from the attitude it arrives in.
@@ -1709,7 +1711,9 @@ export async function simulate(
         vel = cross(spin, pos);
         attitude = padAttitude(pos);
         if (run.finished || run.error) {
-          outcome = { kind: "flying", t };
+          outcome = flying?.resting
+            ? { kind: "resting", t }
+            : { kind: "flying", t };
           if (await rewound()) continue;
           break;
         }
@@ -2157,7 +2161,11 @@ export async function simulate(
     stages,
     ...(parachutes.length > 0 ? { parachutes } : {}),
     apex,
-    outcome: outcome ?? { kind: "flying", t },
+    outcome:
+      outcome ??
+      (flying?.resting && onPad
+        ? { kind: "resting", t }
+        : { kind: "flying", t }),
     steps: plan.steps.map((step, i) => {
       /* A step flown while a model takes the craft's controls away is not met: the flight did not do what the plan asked of it. A launch is the exception: it asks for a height, which an unsteered craft under thrust still reaches, and the steps after it carry what needs steering. */
       const began = i === 0 ? 0 : run.reached.get(plan.steps[i - 1].id);

@@ -184,6 +184,15 @@ function useGamePaths(): void {
             ut: Number(s.ut),
             pos: [Number(s.x), Number(s.y), Number(s.z)],
             vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
+            orientation:
+              s.orientation?.length === 4
+                ? ([
+                    Number(s.orientation[0]),
+                    Number(s.orientation[1]),
+                    Number(s.orientation[2]),
+                    Number(s.orientation[3]),
+                  ] as const)
+                : null,
           })),
         };
       },

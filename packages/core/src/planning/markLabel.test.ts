@@ -46,7 +46,7 @@ describe("a script that stops on a fault", () => {
   const error = {
     t: 4,
     kind: "error" as const,
-    text: "agxtest.ks, line 4: The EVENT called START SCAN: RADAR on PARTMODULE(SCANsat) is not accessible right now",
+    text: "agxtest.ks, line 4: The EVENT called START SCAN: RADAR on PARTMODULE(Scanner) is not accessible right now",
     step: "k1",
   };
 

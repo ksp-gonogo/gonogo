@@ -99,17 +99,6 @@ const ALLOWED_WALL_CLOCK: Record<string, number> = {
   // current a value is. The throttle itself takes the instant as an argument
   // and reads no clock, so this is the only read. 1 read.
   "packages/components/src/TrackingStation/index.tsx": 1,
-
-  // Pacing asks to a propagation provider by real time, as useLastKnownTrajectory
-  // does: the least gap between two asks is milliseconds of the machine, not
-  // game seconds. Nothing here describes how current a telemetry value is. 1 read.
-  "packages/components/src/LandingStatus/useOrbitImpact.ts": 1,
-
-  // Pacing asks to a propagation provider by real time, and a UI dwell: the
-  // circles last drawn stay on screen for KEPT_WHILE_ASKING_MS of wall time
-  // while a new ask is answered, stamped and compared on the same wall clock.
-  // Nothing here describes how current a telemetry value is. 2 reads.
-  "packages/components/src/Rendezvous/useRendezvousPaths.ts": 2,
 };
 
 function findRepoRoot(start: string): string {

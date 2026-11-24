@@ -80,17 +80,21 @@ export function useOrbitImpactSeconds({
           referenceBodyIndex,
         ].join(":");
 
-  const lastAskedAt = useRef(Number.NEGATIVE_INFINITY);
+  /* True for LEAST_MS_BETWEEN_ASKS after an ask, kept by a timer so no clock is read. */
+  const coolingDown = useRef(false);
+  const coolTimer = useRef<ReturnType<typeof setTimeout>>();
   const askedShape = useRef<string | null>(null);
   const [retry, setRetry] = useState(0);
   const stillWorking = reply?.solved === false && reply.stillWorking === true;
+
+  useEffect(() => () => clearTimeout(coolTimer.current), []);
 
   useEffect(() => {
     if (!stillWorking) {
       return;
     }
     const timer = setTimeout(() => {
-      lastAskedAt.current = Number.NEGATIVE_INFINITY;
+      coolingDown.current = false;
       setRetry((n) => n + 1);
     }, RETRY_MS);
     return () => clearTimeout(timer);
@@ -101,12 +105,15 @@ export function useOrbitImpactSeconds({
     if (bucket === null || pending) {
       return;
     }
-    const now = performance.now();
     const shapeChanged = askedShape.current !== shape;
-    if (!shapeChanged && now - lastAskedAt.current < LEAST_MS_BETWEEN_ASKS) {
+    if (!shapeChanged && coolingDown.current) {
       return;
     }
-    lastAskedAt.current = now;
+    coolingDown.current = true;
+    clearTimeout(coolTimer.current);
+    coolTimer.current = setTimeout(() => {
+      coolingDown.current = false;
+    }, LEAST_MS_BETWEEN_ASKS);
     askedShape.current = shape;
     IMPACT_ASK_BUDGET.record();
     void solve({

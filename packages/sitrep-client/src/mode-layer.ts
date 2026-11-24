@@ -277,20 +277,28 @@ function inForce(samples: Readonly<Samples>, ut: number): unknown {
   return samples[lo]?.payload;
 }
 
+/* A run's samples grouped by Topic and in time order, kept by the run's own array of samples, so a run sent again in a later batch is grouped and sorted once. */
+const groupedSamples = new WeakMap<object, Map<string, Samples>>();
+
 /** A layer's runs by Topic, each run's samples in time order. */
 function runsByTopic(
   runs: readonly LayerRun[] | undefined,
 ): Map<string, OverlayRun[]> {
   const byTopic = new Map<string, OverlayRun[]>();
   for (const run of runs ?? []) {
-    const ofRun = new Map<string, Samples>();
-    for (const sample of run.samples) {
-      const samples = ofRun.get(sample.topic) ?? [];
-      ofRun.set(sample.topic, samples);
-      samples.push({ validAt: sample.validAt, payload: sample.payload });
+    let ofRun = groupedSamples.get(run.samples);
+    if (!ofRun) {
+      ofRun = new Map<string, Samples>();
+      for (const sample of run.samples) {
+        const samples = ofRun.get(sample.topic) ?? [];
+        ofRun.set(sample.topic, samples);
+        samples.push({ validAt: sample.validAt, payload: sample.payload });
+      }
+      for (const samples of ofRun.values())
+        samples.sort((a, b) => a.validAt - b.validAt);
+      groupedSamples.set(run.samples, ofRun);
     }
     for (const [topic, samples] of ofRun) {
-      samples.sort((a, b) => a.validAt - b.validAt);
       const held = byTopic.get(topic) ?? [];
       byTopic.set(topic, held);
       held.push({

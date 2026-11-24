@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SolarSystem } from "./conic";
-import { loadEphemeris } from "./ephemeris";
+import { loadEphemeris, loadOrientations } from "./ephemeris";
 import type { BodyAsk, PathSource } from "./flightPaths";
 import { PathRefused } from "./flightPaths";
 import { munCraft } from "./test/fixtures";
@@ -91,5 +91,43 @@ describe("the bodies a flight is told about", () => {
             : keplerSource.bodies(ask, listed),
       }),
     ).rejects.toThrow(new PathRefused(words));
+  });
+});
+
+describe("the provider's orientation of the bodies", () => {
+  it("is asked once for each body, for every instant given", async () => {
+    const asks: BodyAsk[] = [];
+    const system = input().system as NonNullable<PredictionInput["system"]>;
+    const answer = await loadOrientations(
+      system,
+      {
+        ...keplerSource,
+        bodies: (ask, listed) => {
+          asks.push(ask);
+          return keplerSource.bodies(ask, listed);
+        },
+      },
+      { Kerbin: [UT, UT + 5, UT + 10], Mun: [UT + 5] },
+    );
+    expect(asks.map((a) => a.uts.length).sort()).toEqual([1, 3]);
+    expect(asks.every((a) => a.answer === "accurate")).toBe(true);
+    expect(answer.Kerbin.map((s) => s.ut)).toEqual([UT, UT + 5, UT + 10]);
+  });
+
+  it("leaves out a body the provider does not turn", async () => {
+    const system = input().system as NonNullable<PredictionInput["system"]>;
+    const answer = await loadOrientations(
+      system,
+      {
+        ...keplerSource,
+        bodies: () =>
+          Promise.resolve({
+            kind: "states" as const,
+            states: [{ ut: UT, pos: [0, 0, 0], vel: [0, 0, 0] }],
+          }),
+      },
+      { Kerbin: [UT] },
+    );
+    expect(answer.Kerbin).toBeUndefined();
   });
 });

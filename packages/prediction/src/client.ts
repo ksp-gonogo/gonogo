@@ -37,6 +37,10 @@ export interface PredictionRequest {
   waitEnds?: readonly WaitEndRef[];
   /** The propagation provider the runs ask at each coast and burn in vacuum. */
   paths?: CoastSource;
+  /** How many batches of drawn runs to fly after the main run. Absent flies the worker's own number, and 0 flies the main run alone. */
+  batches?: number;
+  /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
+  maxTime?: number;
   onProgress?: (done: number, of: number) => void;
   /** Called with the prediction so far: after its main run, then after each batch of drawn runs. */
   onPartial?: (prediction: Prediction) => void;
@@ -210,6 +214,8 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       relay,
       waitEnds,
       paths,
+      batches,
+      maxTime,
       onProgress,
       onPartial,
     }) {
@@ -236,6 +242,8 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           ...(relay ? { relayed: true } : {}),
           ...(waitEnds?.length ? { waitEnds } : {}),
           ...(paths ? { pathed: true } : {}),
+          ...(batches === undefined ? {} : { batches }),
+          ...(maxTime === undefined ? {} : { maxTime }),
         });
       });
     },

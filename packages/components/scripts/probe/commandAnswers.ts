@@ -15,8 +15,14 @@ export interface AnswerEmit {
  */
 export interface CommandAnswerCase {
   args?: Record<string, unknown>;
-  emits: AnswerEmit[];
+  emits?: AnswerEmit[];
   afterMs?: number;
+  /** What the command answers with, for a query whose reply the widget draws, in place of `{ ok: true }`. */
+  reply?: unknown;
+  /** The command is never answered, so its ask stays outstanding. */
+  never?: boolean;
+  /** The command fails to reach the game, with this message. */
+  fail?: string;
 }
 
 /** Answers by command name; the first case whose `args` match wins. */
@@ -57,8 +63,10 @@ export function installCommandAnswers(
   target.transport.setCommandHandler((command, args) => {
     const hit = answers[command]?.find((c) => matches(c.args, args));
     if (!hit) return undefined;
+    if (hit.never) return new Promise(() => {});
+    if (hit.fail !== undefined) throw new Error(hit.fail);
     const land = () => {
-      for (const e of hit.emits) target.emit(e.channel, e.value, e.meta);
+      for (const e of hit.emits ?? []) target.emit(e.channel, e.value, e.meta);
     };
     if (!hit.afterMs) {
       land();
@@ -69,7 +77,7 @@ export function installCommandAnswers(
       }, hit.afterMs);
       timers.add(timer);
     }
-    return { ok: true };
+    return hit.reply !== undefined ? hit.reply : { ok: true };
   });
   return () => {
     for (const timer of timers) clearTimeout(timer);

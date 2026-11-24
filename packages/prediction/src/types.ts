@@ -1,5 +1,6 @@
 import type {
   BiomeCoverage,
+  PilotAttitude,
   PilotPlanStep,
   PilotTrigger,
   PredictionGap,
@@ -310,6 +311,18 @@ export interface PredictionEphemeris {
   vessels: Readonly<
     Record<string, readonly { ut: number; pos: Vec3; vel: Vec3 }[]>
   >;
+  /**
+   * How the provider turns a body, by name, at the game times it was asked:
+   * the unit quaternion `[x, y, z, w]` carrying a direction fixed to the body
+   * into the game's axes. A body with no entry, or a time outside its samples,
+   * has no orientation from the provider.
+   */
+  orientations?: Readonly<
+    Record<
+      string,
+      readonly { ut: number; q: readonly [number, number, number, number] }[]
+    >
+  >;
 }
 
 /**
@@ -332,6 +345,40 @@ export interface FlightStart {
   stage: number;
   /** The throttle setting the craft holds now, 0 to 1. Absent where it is not known. */
   throttle?: number;
+  /** What the craft's controls hold now and what is still on its way to it. Absent leaves the controls to the plan's own pilot. */
+  hold?: LiveHold;
+  /**
+   * True for a craft the game reports at rest on the ground or afloat. The
+   * run holds it where it is, turning with the body, until its thrust lifts
+   * it, and ends as `"resting"` if nothing does.
+   */
+  resting?: boolean;
+}
+
+/**
+ * One change to a craft's controls that reaches it `t` seconds after the run's
+ * start, from a command already sent. A field left out leaves that control as
+ * it was.
+ */
+export interface LiveChange {
+  t: number;
+  throttle?: number;
+  /** Where to point the craft. `null` takes the pointing away. */
+  attitude?: PilotAttitude | null;
+  /** How many times to stage. */
+  stage?: number;
+}
+
+/**
+ * The controls of a craft already flying, held as its last reading says, with
+ * the commands sent to it that have not yet arrived. A run with one and no
+ * plan steps is flown by a pilot that keeps them, and nothing more.
+ */
+export interface LiveHold {
+  /** Where the craft is pointed now. Absent leaves it with no steering input. */
+  attitude?: PilotAttitude;
+  /** The changes still to arrive, in any order. */
+  changes: readonly LiveChange[];
 }
 
 export interface PredictionInput {
@@ -559,6 +606,11 @@ export type RunOutcome =
       inclination: number;
     }
   | { kind: "flying"; t: number }
+  | {
+      /** The craft was held at rest on the ground from a `resting` start and nothing in the run lifted it. */
+      kind: "resting";
+      t: number;
+    }
   | {
       /** The craft rolled past the end of the runway without leaving it. */
       kind: "off-runway";

@@ -56,6 +56,10 @@ export type WorkerRequest =
       waitEnds?: readonly WaitEndRef[];
       /** True when the page has a propagation provider for the runs to ask. */
       pathed?: boolean;
+      /** How many batches of drawn runs to fly after the main run. Absent flies the worker's own number. */
+      batches?: number;
+      /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
+      maxTime?: number;
     }
   | { type: "cancel"; id: number }
   | {
@@ -209,6 +213,7 @@ export function createRequestHandler(
           | "link"
           | "paths"
           | "batches"
+          | "maxTime"
           | "waitEnds"
         >;
       }
@@ -245,6 +250,8 @@ export function createRequestHandler(
           : {}),
         pilot: request.pilot ? await provider<Pilot>(request.pilot) : undefined,
         pilotSettings: request.pilotSettings,
+        ...(request.batches === undefined ? {} : { batches: request.batches }),
+        ...(request.maxTime === undefined ? {} : { maxTime: request.maxTime }),
         ...(request.relayed ? { link: linkFor(id) } : {}),
         ...(request.pathed ? { paths: pathsFor(id) } : {}),
         waitEnds: await Promise.all(

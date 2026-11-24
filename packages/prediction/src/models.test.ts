@@ -1789,6 +1789,140 @@ describe("a consequence that builds", () => {
     expect(run.events.filter((e) => e.text === LOST)).toHaveLength(1);
   });
 
+  it("starts from the share already built", () => {
+    /* The first flat spell begins at 1500 s, with half of 520 s already built. */
+    const at = lostAt(
+      flyOrbits(
+        eclipsing({
+          afterSeconds: 520,
+          mark: LOST,
+          startsAt: 0.5,
+          recoversPerSecond: 0,
+        }),
+        1_999,
+      ),
+    );
+    expect(at).toBeGreaterThan(1_758);
+    expect(at).toBeLessThan(1_762);
+  });
+
+  it("marks each level it rises through on the way, and again after it has fallen below", () => {
+    const run = flyOrbits(
+      eclipsing({
+        afterSeconds: 520,
+        mark: LOST,
+        recoversPerSecond: 0.01,
+        marks: [
+          { at: 0.33, mark: "Warning" },
+          { at: 0.66, mark: "Danger" },
+        ],
+      }),
+      4_000,
+    );
+    const at = (text: string) =>
+      run.events.filter((e) => e.text === text).map((e) => e.t);
+    /* 520 s to arrive from 1500 s: 0.33 of it is 172 s in and 0.66 is 343 s in, and the first spell's 500 s stops short of the arrival. */
+    expect(at("Warning")[0]).toBeGreaterThan(1_670);
+    expect(at("Warning")[0]).toBeLessThan(1_674);
+    expect(at("Danger")[0]).toBeGreaterThan(1_841);
+    expect(at("Danger")[0]).toBeLessThan(1_845);
+    /* It recovers to nothing in the sunlit half, so the second spell marks both again. */
+    expect(at("Warning")).toHaveLength(2);
+    expect(at("Danger")).toHaveLength(2);
+  });
+
+  describe("a life-support mod's recovery by the step of the game's clock", () => {
+    const k = 0.002;
+    const stepped = (gameStepSeconds?: number) =>
+      flyOrbits(
+        eclipsing({ afterSeconds: 520, mark: LOST, recoversPerStep: k }),
+        4_100,
+        () => (gameStepSeconds === undefined ? {} : { gameStepSeconds }),
+      );
+    /* The first spell leaves 500/520 at 2000 s, which the 1500 s of sunlight then relaxes by the game's rule, one factor per step. */
+    const arrivalFor = (s: number) => {
+      const kept = (1 / (1 + k * s)) ** (1_500 / s);
+      return 3_500 + (1 - (500 / 520) * kept) * 520;
+    };
+
+    it("arrives where a port of the game's step puts it, for the step the plan names", () => {
+      for (const s of [1, 100]) {
+        const at = lostAt(stepped(s));
+        expect(at).toBeGreaterThan(arrivalFor(s) - 3);
+        expect(at).toBeLessThan(arrivalFor(s) + 3);
+      }
+    });
+
+    it("keeps more where the step is larger, as the game does on rails", () => {
+      expect(arrivalFor(100)).toBeLessThan(arrivalFor(1));
+      expect(lostAt(stepped(100)) ?? 0).toBeLessThan(lostAt(stepped(1)) ?? 0);
+    });
+
+    it("gives the earliest and latest time where the step is not named", () => {
+      const run = stepped();
+      const event = run.events.find((e) => e.text === LOST);
+      expect(event?.t).toBeGreaterThan(arrivalFor(2_000) - 3);
+      expect(event?.t).toBeLessThan(arrivalFor(2_000) + 3);
+      expect(event?.latestT).toBeGreaterThan(arrivalFor(0.02) - 3);
+      expect(event?.latestT).toBeLessThan(arrivalFor(0.02) + 3);
+    });
+
+    it("carries the range into the projection past the end of the flight, each bound at its own relaxation", () => {
+      /* The flight ends in the second shadow with the first spell's 500/520 still relaxing, and the next flat spell is projected from the falling charge. */
+      const run = stepped();
+      const base = eclipsing({
+        afterSeconds: 520,
+        mark: LOST,
+        recoversPerStep: k,
+      });
+      const ended = flyOrbits(
+        {
+          ...base,
+          conditions: (base.conditions ?? []).map((c) => ({
+            ...c,
+            mark: "Flat",
+          })),
+        },
+        3_100,
+      );
+      ended.project(3_100, 100);
+      const projected = ended.events.find(
+        (e) => e.text === `${LOST}, projected`,
+      );
+      expect(run.events.length).toBeGreaterThan(0);
+      expect(projected?.projected).toBe(true);
+      expect(projected?.latestT).toBeDefined();
+      /* The charge runs out at 3500 s, so the bounds are the ones of the run that flew on. */
+      expect(projected?.t).toBeGreaterThan(arrivalFor(2_000) - 15);
+      expect(projected?.t).toBeLessThan(arrivalFor(2_000) + 15);
+      expect(projected?.latestT).toBeGreaterThan(arrivalFor(0.02) - 15);
+      expect(projected?.latestT).toBeLessThan(arrivalFor(0.02) + 15);
+    });
+
+    it("recovers a rule that fires once per interval no finer than the interval", () => {
+      /* With a 100 s interval the 1 s step recovers as a 100 s step, so it keeps what the 100 s step keeps. */
+      const run = flyOrbits(
+        eclipsing({
+          afterSeconds: 520,
+          mark: LOST,
+          recoversPerStep: k,
+          recoveryStepAtLeast: 100,
+        }),
+        4_100,
+        () => ({ gameStepSeconds: 1 }),
+      );
+      const at = lostAt(run);
+      expect(at).toBeGreaterThan(arrivalFor(100) - 3);
+      expect(at).toBeLessThan(arrivalFor(100) + 3);
+    });
+
+    it("gives one time and no range where the step is named", () => {
+      expect(
+        stepped(1).events.find((e) => e.text === LOST)?.latestT,
+      ).toBeUndefined();
+    });
+  });
+
   it("never arrives on the same craft when the time resets at each sunrise", () => {
     const run = flyOrbits(eclipsing({ afterSeconds: 520, mark: LOST }), 6_000);
     expect(lostAt(run)).toBeUndefined();
@@ -2079,7 +2213,7 @@ describe("panels that follow the star's flux", () => {
 
 describe("the gap for a device nothing is charged to", () => {
   const device = {
-    id: "device:1:SCANsat:0",
+    id: "device:1:Scanner:0",
     partId: "1",
     label: "R-EO-1 Radar Antenna",
     initially: true,
@@ -2091,7 +2225,7 @@ describe("the gap for a device nothing is charged to", () => {
         partId,
         resource: "ElectricCharge",
         perSecond: -1,
-        switch: "device:1:SCANsat:0",
+        switch: "device:1:Scanner:0",
       },
     ],
   });
@@ -2559,7 +2693,7 @@ describe("a gate on the craft's latitude", () => {
     };
   };
 
-  it("takes the hemisphere by Kerbalism's two rules, which differ only at 0 and the poles", () => {
+  it("takes the hemisphere by a mod's two rules, which differ only at 0 and the poles", () => {
     expect(at(30)).toMatchObject({ n: 10, ln: 10 });
     expect(at(-30)).toMatchObject({ n: 0, ln: 10 });
     expect(at(0)).toMatchObject({ n: 0, ln: 0 });

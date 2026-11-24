@@ -1,0 +1,56 @@
+import type {
+  Pilot,
+  PilotAttitude,
+  PilotCommand,
+  PilotRun,
+  PilotState,
+} from "../providers";
+import type { LiveHold, PilotEvent } from "../types";
+
+class Hold implements PilotRun {
+  readonly reached = new Map<string, number>();
+  readonly covers = new Set<string>();
+  readonly events: PilotEvent[] = [];
+  readonly finished = false;
+  readonly error = undefined;
+  private applied = 0;
+  private attitude: PilotAttitude | undefined;
+  private readonly changes: LiveHold["changes"];
+
+  constructor(
+    hold: LiveHold,
+    private throttle: number,
+  ) {
+    this.attitude = hold.attitude;
+    this.changes = [...hold.changes].sort((a, b) => a.t - b.t);
+  }
+
+  step(s: PilotState): PilotCommand {
+    let stage = 0;
+    for (
+      let change = this.changes[this.applied];
+      change !== undefined && change.t <= s.t;
+      change = this.changes[++this.applied]
+    ) {
+      if (change.throttle !== undefined) this.throttle = change.throttle;
+      if (change.attitude !== undefined)
+        this.attitude = change.attitude ?? undefined;
+      stage += change.stage ?? 0;
+    }
+    return {
+      throttle: this.throttle,
+      ...(this.attitude ? { attitude: this.attitude } : {}),
+      ...(stage > 0 ? { stage } : {}),
+    };
+  }
+}
+
+/**
+ * A pilot that flies a craft already in flight with no plan: it keeps the
+ * throttle and pointing the craft's controls hold, and applies each command
+ * already sent at the time it reaches the craft. It decides nothing of its
+ * own. Used for a run that shows what the craft does if nobody touches it.
+ */
+export function holdPilot(hold: LiveHold, throttle: number): Pilot {
+  return { id: "live-hold", begin: () => new Hold(hold, throttle) };
+}

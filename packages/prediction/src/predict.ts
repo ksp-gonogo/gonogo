@@ -13,6 +13,7 @@ import {
   withActionGroupSteps,
 } from "./pilot/actionGroupSteps";
 import { handOver } from "./pilot/handOver";
+import { holdPilot } from "./pilot/holdPilot";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot, type WaitEndRule } from "./pilot/planPilot";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
@@ -57,6 +58,8 @@ export interface PredictOptions {
   paths?: CoastSource;
   /** How many batches of drawn runs to fly after the main run. Absent flies {@link BATCHES}. */
   batches?: number;
+  /** Seconds of flight after which a run that has not ended otherwise stops as still flying. Absent leaves it to the plan. */
+  maxTime?: number;
   /** Called as each run finishes, with how many are done of how many. */
   onProgress?: (done: number, of: number) => void;
   /** Called with the prediction so far: after the main run, then after each batch. The last call carries the finished prediction. */
@@ -83,9 +86,16 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const waitKinds = new Set(
     (options.waitEnds ?? []).flatMap((r) => [...r.steps]),
   );
-  const core = withActionGroupSteps(
-    withInstantSteps(planPilot(input.body, input.system, options.waitEnds)),
-  );
+  const held = input.start?.hold;
+  /* A craft's held controls with no plan are flown as they stand, by a pilot that decides nothing. */
+  const core =
+    held && input.plan.steps.length === 0
+      ? holdPilot(held, input.start?.throttle ?? 0)
+      : withActionGroupSteps(
+          withInstantSteps(
+            planPilot(input.body, input.system, options.waitEnds),
+          ),
+        );
   /* A plan with no steps has nothing to hand over, so a given pilot flies the whole flight. */
   const pilot = !options.pilot
     ? core
@@ -155,6 +165,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
         record,
         ground: ground?.[0],
         paths,
+        maxTime: options.maxTime,
       });
     const draws = drawn[run - 1];
     const flown = await simulate(input, {
@@ -167,6 +178,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       waitKinds,
       record,
       paths,
+      maxTime: options.maxTime,
       conditions: {
         aero: draws.aero,
         rolling: draws.rolling,

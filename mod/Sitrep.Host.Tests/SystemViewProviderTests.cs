@@ -420,8 +420,8 @@ namespace Sitrep.Host.Tests
             var latBias = Assert.IsType<List<object?>>(thermal["latitudeTemperatureBias"]);
             Assert.Equal(2, latBias.Count);
             var second = Assert.IsType<Dictionary<string, object?>>(latBias[1]);
-            Assert.Equal(90.0, second["at"]);
-            Assert.Equal(-50.0, second["value"]);
+            Assert.Equal(90.0, second["angleDegrees"]);
+            Assert.Equal(-50.0, second["temperature"]);
             Assert.Equal(-0.2, second["inSlope"]);
             Assert.Equal(0.0, second["outSlope"]);
             Assert.Null(Assert.IsType<Dictionary<string, object?>>(bodies[1])["thermal"]);

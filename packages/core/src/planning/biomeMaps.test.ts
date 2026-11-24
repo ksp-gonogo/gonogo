@@ -89,7 +89,7 @@ describe("where the operator knows the biomes", () => {
   };
   const scanning = {
     id: "scan",
-    requires: "scansat",
+    requires: "survey",
     topicsFor: (body: string) => [`scan.${body}`],
     known: (body: string, payloads: Readonly<Record<string, unknown>>) => {
       const cells = payloads[`scan.${body}`];
@@ -107,7 +107,7 @@ describe("where the operator knows the biomes", () => {
     registerBiomeKnowledge(scanning);
     k.want(["Kerbin"]);
     expect(k.known(["Kerbin"])).toBeUndefined();
-    expect(handlers.has("scansat.available")).toBe(true);
+    expect(handlers.has("survey.available")).toBe(true);
     expect(handlers.has("scan.Kerbin")).toBe(false);
   });
 
@@ -117,7 +117,7 @@ describe("where the operator knows the biomes", () => {
     registerBiomeKnowledge(scanning);
     const k = watchBiomeKnowledge(watch as never, changed);
     k.want(["Kerbin"]);
-    handlers.get("scansat.available")?.(true);
+    handlers.get("survey.available")?.(true);
     k.want(["Kerbin"]);
     expect(k.known(["Kerbin"])).toEqual({ Kerbin: null });
     handlers.get("scan.Kerbin")?.(Uint8Array.from([1, 0]));
@@ -138,5 +138,43 @@ describe("where the operator knows the biomes", () => {
     };
     expect(knownKey(a)).not.toEqual(knownKey(b));
     expect(knownKey({ Kerbin: null })).toEqual([["Kerbin", null]]);
+  });
+});
+
+describe("a watch that answers as it starts", () => {
+  afterEach(() => clearBiomeKnowledge());
+
+  /* The stream hands a payload it already holds to a new subscriber at once. */
+  const answeringAtOnce = (payload: unknown) =>
+    vi.fn((_topic: string, onValue: (p: unknown) => void) => {
+      onValue(payload);
+      return () => {};
+    });
+
+  it("asks for a map once even when the run asks again from the change it is told of", () => {
+    const watch = answeringAtOnce([]);
+    let biomes: ReturnType<typeof watchBiomes> | undefined;
+    const ask = () => biomes?.want(["Kerbin"]);
+    biomes = watchBiomes(watch as never, ask);
+    biomes.want(["Kerbin"]);
+    expect(watch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for each topic of the knowledge once even when the run asks again from the change it is told of", () => {
+    registerBiomeKnowledge({
+      id: "scan",
+      requires: "survey",
+      topicsFor: (body: string) => [`scan.${body}`],
+      known: () => undefined,
+    });
+    const watch = answeringAtOnce(true);
+    let knowledge: ReturnType<typeof watchBiomeKnowledge> | undefined;
+    const ask = () => knowledge?.want(["Kerbin"]);
+    knowledge = watchBiomeKnowledge(watch as never, ask);
+    knowledge.want(["Kerbin"]);
+    expect(watch.mock.calls.map(([topic]) => topic).sort()).toEqual([
+      "scan.Kerbin",
+      "survey.available",
+    ]);
   });
 });

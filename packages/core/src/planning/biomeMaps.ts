@@ -84,17 +84,17 @@ export function watchBiomes(
     want(bodies: readonly string[]): void {
       for (const body of bodies) {
         if (releases.has(body)) continue;
-        releases.set(
-          body,
-          /* The map is the game's own whether or not the craft's link is current, so the flag is not read. */
-          watch(biomeTopic(body), (payload) => {
-            const segments = Array.isArray(payload)
-              ? (payload as Uint8Array[])
-              : undefined;
-            heard.set(body, decodeBiomeMap(segments));
-            onChange();
-          }),
-        );
+        /* Claimed before the watch starts: a map already held answers at once, and the run asks again from onChange. */
+        releases.set(body, () => {});
+        /* The map is the game's own whether or not the craft's link is current, so the flag is not read. */
+        const release = watch(biomeTopic(body), (payload) => {
+          const segments = Array.isArray(payload)
+            ? (payload as Uint8Array[])
+            : undefined;
+          heard.set(body, decodeBiomeMap(segments));
+          onChange();
+        });
+        releases.set(body, release);
       }
     },
     /** What has arrived for these bodies, by name. */
@@ -151,18 +151,18 @@ export function watchBiomeKnowledge(
   const watches = new Map<string, () => void>();
   const follow = (topic: string, available: boolean) => {
     if (watches.has(topic)) return;
-    watches.set(
-      topic,
-      watch(topic, (payload) => {
-        heard.set(
-          topic,
-          available && payload != null
-            ? wrapTopicPayload(topic as never, payload as never)
-            : payload,
-        );
-        onChange();
-      }),
-    );
+    /* Claimed before the watch starts: a payload already held answers at once, and the run asks again from onChange. */
+    watches.set(topic, () => {});
+    const release = watch(topic, (payload) => {
+      heard.set(
+        topic,
+        available && payload != null
+          ? wrapTopicPayload(topic as never, payload as never)
+          : payload,
+      );
+      onChange();
+    });
+    watches.set(topic, release);
   };
   const active = () =>
     getBiomeKnowledge().filter(

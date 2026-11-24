@@ -167,6 +167,30 @@ const kerbin = () => {
   };
 };
 
+/** Kerbin as the game lists it about the Sun, which is how a provider is asked how it turns. */
+const kerbinAboutTheSun = () => {
+  const { bodies } = kerbin();
+  return {
+    bodies: [
+      { name: "Sun", index: 0, radius: 2.616e8, gravParameter: 1.1723328e18 },
+      {
+        ...bodies[0],
+        parentIndex: 0,
+        initialRotation: 0,
+        orbit: {
+          sma: 13_599_840_256,
+          ecc: 0,
+          inc: 0,
+          lan: 0,
+          argPe: 0,
+          meanAnomalyAtEpoch: 0,
+          epoch: 0,
+        },
+      },
+    ],
+  };
+};
+
 function editorOpen(
   host: ReturnType<typeof started>,
   { physics = true, bodies = true } = {},
@@ -421,7 +445,7 @@ describe("the planning mode's source", () => {
       "ModuleDataTransmitter",
     ];
     const open = () => {
-      host?.say("trackingStation.bodies", kerbin());
+      host?.say("trackingStation.bodies", kerbinAboutTheSun());
       host?.say("editor.craft", wire.craft);
       host?.say("editor.parts", wire.parts);
       host?.say("editor.launch", wire.launch);
@@ -1161,7 +1185,7 @@ describe("a craft's action groups in flight", () => {
     scanner.actionBindings = [
       {
         action: "Stop Scan",
-        module: "SCANsat",
+        module: "Scanner",
         groups: ["Custom01"],
         groupsMask: 128,
       },
@@ -2117,7 +2141,7 @@ describe("a run's devices on the game's clock", () => {
       deviceSpans(
         [
           {
-            id: "device:7:SCANsat:0",
+            id: "device:7:Scanner:0",
             label: "Scanner",
             on: [
               { from: 10, to: 60 },
@@ -2131,7 +2155,7 @@ describe("a run's devices on the game's clock", () => {
       ),
     ).toEqual([
       {
-        id: "device:7:SCANsat:0",
+        id: "device:7:Scanner:0",
         label: "Scanner",
         on: [
           { fromUt: 1_010, toUt: 1_060 },

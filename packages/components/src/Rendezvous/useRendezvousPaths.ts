@@ -148,8 +148,9 @@ export function useRendezvousPaths(
     key: string;
     toUt: number;
     paths: RendezvousPaths;
-    at: number;
   }>();
+  /* The paths held when their time kept on screen while a new ask is answered ran out; a timer marks it, so no clock is read. */
+  const [lapsed, setLapsed] = useState<unknown>();
   /* The orbits change identity on every reading, so the ask reads them through a ref and runs on their shape alone. */
   const orbits = useRef({ chaser, target });
   orbits.current = { chaser, target };
@@ -195,7 +196,7 @@ export function useRendezvousPaths(
               setTimeout(() => setRetry((n) => n + 1), STILL_WORKING_MS);
               return;
             }
-            setHeld({ key: shapes, toUt, paths, at: Date.now() });
+            setHeld({ key: shapes, toUt, paths });
           },
         );
       },
@@ -207,9 +208,16 @@ export function useRendezvousPaths(
     };
   }, [stale, source, shapes, wantedTo, held, retry, approachUt]);
 
+  const keptOnScreen = held !== undefined && held.key !== shapes;
+  useEffect(() => {
+    if (!keptOnScreen) return;
+    const timer = setTimeout(() => setLapsed(held), KEPT_WHILE_ASKING_MS);
+    return () => clearTimeout(timer);
+  }, [keptOnScreen, held]);
+
   if (!source || held === undefined) return WAITING;
   if (held.key === shapes) return held.paths;
-  return Date.now() - held.at < KEPT_WHILE_ASKING_MS ? held.paths : WAITING;
+  return lapsed === held ? WAITING : held.paths;
 }
 
 /** Seconds an orbit's epoch may lie before now and the seed still stand for now. */

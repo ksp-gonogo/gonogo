@@ -105,6 +105,7 @@ export class SolarSystem {
   private readonly orbits = new Map<string, OrbitElements>();
   private readonly tables = new Map<object, SuppliedCoast>();
   private searching?: SolarSystem;
+  private sampled?: Map<string, Set<number>>;
 
   constructor(
     readonly launchBody: string,
@@ -156,6 +157,89 @@ export class SolarSystem {
         (360 * (this.ut + t)) / body.rotationPeriod) *
       DEG
     );
+  }
+
+  /** Whether the provider's orientation of the body is held for exactly the game time `ut`. */
+  hasOrientationAt(name: string, ut: number): boolean {
+    this.sampled ??= new Map(
+      Object.entries(this.ephemeris?.orientations ?? {}).map(([n, list]) => [
+        n,
+        new Set(list.map((s) => s.ut)),
+      ]),
+    );
+    return this.sampled.get(name)?.has(ut) ?? false;
+  }
+
+  /**
+   * The same system with the provider's orientations of the bodies added to
+   * those it has, each body's samples kept in time order with one for each
+   * game time.
+   */
+  withOrientations(
+    added: NonNullable<PredictionEphemeris["orientations"]>,
+  ): SolarSystem {
+    const merged: Record<
+      string,
+      { ut: number; q: readonly [number, number, number, number] }[]
+    > = {};
+    const have = this.ephemeris?.orientations ?? {};
+    for (const name of new Set([...Object.keys(have), ...Object.keys(added)])) {
+      const byUt = new Map<
+        number,
+        { ut: number; q: readonly [number, number, number, number] }
+      >();
+      for (const s of [...(have[name] ?? []), ...(added[name] ?? [])])
+        byUt.set(s.ut, s);
+      merged[name] = [...byUt.values()].sort((a, b) => a.ut - b.ut);
+    }
+    return new SolarSystem(
+      this.launchBody,
+      [...this.byName.values()],
+      this.ut,
+      {
+        bodies: {},
+        analyticBodies: {},
+        vessels: {},
+        ...this.ephemeris,
+        orientations: merged,
+      },
+    );
+  }
+
+  /**
+   * How the provider turns the body at run time `t`: the unit quaternion
+   * `[x, y, z, w]` carrying a direction fixed to the body into the game's
+   * axes, blended between the two samples either side of `t`. `undefined`
+   * where the provider gave none for the body or `t` lies outside its samples.
+   */
+  orientationAt(
+    name: string,
+    t: number,
+  ): readonly [number, number, number, number] | undefined {
+    const samples = this.ephemeris?.orientations?.[name];
+    if (!samples || samples.length === 0) return undefined;
+    const ut = this.ut + t;
+    if (ut < samples[0].ut || ut > samples[samples.length - 1].ut)
+      return undefined;
+    let lo = 0;
+    let hi = samples.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (samples[mid].ut <= ut) lo = mid;
+      else hi = mid;
+    }
+    const a = samples[lo];
+    const b = samples[hi];
+    const span = b.ut - a.ut;
+    const f = span > 0 ? (ut - a.ut) / span : 0;
+    /* The shorter way round: q and -q are the same turn. */
+    const sign =
+      a.q[0] * b.q[0] + a.q[1] * b.q[1] + a.q[2] * b.q[2] + a.q[3] * b.q[3] < 0
+        ? -1
+        : 1;
+    const q = [0, 1, 2, 3].map((i) => a.q[i] + (sign * b.q[i] - a.q[i]) * f);
+    const length = Math.hypot(q[0], q[1], q[2], q[3]);
+    return [q[0] / length, q[1] / length, q[2] / length, q[3] / length];
   }
 
   /** Radians the body's prime meridian lies east of the run's +X at run time `t`. */

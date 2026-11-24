@@ -5,6 +5,7 @@ import { planPilot } from "./pilot/planPilot";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PredictionInput } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
@@ -84,6 +85,7 @@ const fly = (input: PredictionInput) =>
   simulate(input, {
     aero: stockAero,
     pilot: planPilot(input.body, input.system, []),
+    paths: keplerPaths,
   });
 
 describe("a flight over a body whose biome map is known", () => {

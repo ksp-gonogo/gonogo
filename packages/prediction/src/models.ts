@@ -1,5 +1,6 @@
 import type {
   PredictionCondition,
+  PredictionConsequence,
   PredictionControlRule,
   PredictionEffect,
   PredictionEngineRule,
@@ -99,6 +100,8 @@ export interface ModelStep {
   felt: number;
   /** True while the craft coasts in vacuum with no engine lit, where the game holds it on rails under time warp. */
   onRails?: boolean;
+  /** The seconds of game time the game's own clock advances in one step of a craft's rules at this step, such as the physics step at normal speed or the step of time warp. Absent when the plan does not say, and a consequence that depends on it is then given as a range. */
+  gameStepSeconds?: number;
   /** The acceleration the craft's engines give it at the step's throttle, in m/s², as an engine lights. */
   burnAcceleration: number;
   /** What the craft feels, gravity aside, as an acceleration in the run's axes in m/s². */
@@ -156,6 +159,8 @@ interface Settle {
 export const SETTLE_STEP = "settle-propellant";
 
 /** The velocity changes the game averages for the craft's acceleration, one for each physics frame. */
+/** The seconds of game time a craft's rules take in one step at the largest time warp: 100000 times the 0.02 s physics step, which is 2000 s. */
+const WARP_STEP_MAX_SECONDS = 2_000;
 const SMOOTHING_FRAMES = 20;
 
 /** The longest a settling burn is kept the propellant's state ahead of, in seconds. */
@@ -299,6 +304,12 @@ export class ModelRun {
   private readonly built = new Map<string, number>();
   private readonly buildRate = new Map<string, number>();
   private readonly buildUnknown = new Set<string>();
+  /* The later bound of a building consequence whose step is not known, the marks it has risen through, and the event whose latest time waits for the later bound. */
+  private readonly builtLate = new Map<string, number>();
+  private readonly crossed = new Map<string, Set<number>>();
+  private readonly arrival = new Map<string, PilotEvent>();
+  /* The step of the game's clock the last step named, which a projection past the end of the flight goes on with. */
+  private lastGameStep: number | undefined;
   private readonly history: { t: number; amounts: Map<string, number> }[] = [];
   private readonly roll: Sequence;
   private rolled = false;
@@ -984,7 +995,11 @@ export class ModelRun {
    */
   private build(c: PredictionCondition, step: ModelStep, dt: number): void {
     const after = c.followedBy;
-    if (!after || this.buildUnknown.has(c.id) || this.consequent.has(c.id))
+    if (
+      !after ||
+      this.buildUnknown.has(c.id) ||
+      (this.consequent.has(c.id) && !this.arrival.has(c.id))
+    )
       return;
     const held = this.active.has(c.id);
     const factors = after.scaledBy ?? [];
@@ -998,27 +1013,120 @@ export class ModelRun {
     const multiple = factors.reduce((k, f) => k * this.factorShare(f, step), 1);
     const rate = multiple / after.afterSeconds;
     if (readable) this.buildRate.set(c.id, rate);
-    const had = this.built.get(c.id) ?? 0;
-    if (held && rate > 0) {
-      const now = had + rate * dt;
-      this.built.set(c.id, now);
-      if (now < 1) return;
+    const start = after.startsAt ?? 0;
+    const known = step.gameStepSeconds;
+    this.lastGameStep = known;
+    /* A step the game's clock takes that the plan does not name is bracketed by the step of a craft at normal speed and the largest step of time warp, where the larger step relaxes less and so arrives earlier. */
+    const ranged = after.recoversPerStep !== undefined && known === undefined;
+    const early = this.advanceBuilt(
+      after,
+      this.built.get(c.id) ?? start,
+      held && rate > 0,
+      rate,
+      dt,
+      ranged ? WARP_STEP_MAX_SECONDS : known,
+    );
+    this.built.set(c.id, early.value);
+    let late = early;
+    if (ranged) {
+      late = this.advanceBuilt(
+        after,
+        this.builtLate.get(c.id) ?? start,
+        held && rate > 0,
+        rate,
+        dt,
+        PHYSICS_STEP_SECONDS,
+      );
+      this.builtLate.set(c.id, late.value);
+    }
+    this.mark(c, after, this.built.get(c.id) ?? 0, early.rose, step, dt);
+    if (early.arrivesAt !== undefined) {
       this.consequent.add(c.id);
-      this.events.push({
-        t: step.t - dt + (1 - had) / rate,
+      const event: PilotEvent = {
+        t: step.t - dt + early.arrivesAt,
         kind: "condition",
         text: after.mark,
         condition: c.id,
         consequence: true,
-      });
-      return;
+      };
+      this.events.push(event);
+      if (!ranged) return;
+      this.arrival.set(c.id, event);
     }
-    this.built.set(
-      c.id,
-      after.recoversPerSecond === undefined
-        ? 0
-        : had * Math.exp(-after.recoversPerSecond * dt),
-    );
+    const waiting = this.arrival.get(c.id);
+    if (waiting && late.arrivesAt !== undefined) {
+      waiting.latestT = step.t - dt + late.arrivesAt;
+      this.arrival.delete(c.id);
+    }
+  }
+
+  /**
+   * One step of a building amount: up at `rate` while `rises`, else down by the
+   * consequence's recovery, which is a life-support mod's form where `recoversPerStep`
+   * is given and the continuous one of `recoversPerSecond` otherwise. Reports
+   * the second within `dt` it reaches 1 at, when it does.
+   */
+  private advanceBuilt(
+    after: PredictionConsequence,
+    had: number,
+    rises: boolean,
+    rate: number,
+    dt: number,
+    stepSeconds: number | undefined,
+  ): { value: number; rose: number; arrivesAt?: number } {
+    if (rises) {
+      const value = had + rate * dt;
+      if (had < 1 && value >= 1)
+        return { value, rose: value - had, arrivesAt: (1 - had) / rate };
+      return { value, rose: value - had };
+    }
+    if (after.recoversPerStep !== undefined) {
+      const s = Math.max(
+        stepSeconds ?? PHYSICS_STEP_SECONDS,
+        after.recoveryStepAtLeast ?? 0,
+        1e-9,
+      );
+      const kept = (1 + after.recoversPerStep * s) ** (-dt / s);
+      return { value: had * kept, rose: 0 };
+    }
+    return {
+      value:
+        after.recoversPerSecond === undefined
+          ? 0
+          : had * Math.exp(-after.recoversPerSecond * dt),
+      rose: 0,
+    };
+  }
+
+  /** Shows each of the consequence's marks that what has built rose through over the step, and lets one be shown again once what has built has fallen below it. */
+  private mark(
+    c: PredictionCondition,
+    after: PredictionConsequence,
+    now: number,
+    rose: number,
+    step: ModelStep,
+    dt: number,
+  ): void {
+    if (!after.marks) return;
+    const crossed = this.crossed.get(c.id) ?? new Set<number>();
+    this.crossed.set(c.id, crossed);
+    const before = now - rose;
+    for (const m of after.marks) {
+      if (now < m.at) {
+        crossed.delete(m.at);
+        continue;
+      }
+      if (crossed.has(m.at)) continue;
+      crossed.add(m.at);
+      const at = before < m.at && rose > 0 ? (m.at - before) / rose : 0;
+      this.events.push({
+        t: step.t - dt + at * dt,
+        kind: "condition",
+        text: m.mark,
+        condition: c.id,
+        consequence: true,
+      });
+    }
   }
 
   /** The conditions whose building consequence has no known amount, so neither its arrival nor its absence is claimed. */
@@ -1519,17 +1627,19 @@ export class ModelRun {
       const began = this.since.get(c.id);
       if (c.followedBy && began !== undefined && !this.consequent.has(c.id)) {
         const at = builds(c)
-          ? this.buildsBy(c, end, end)
+          ? this.buildsBy(c, end, end, "early")
           : began + c.followedBy.afterSeconds;
         if (at !== undefined)
-          this.events.push({
-            t: at,
-            kind: "condition",
-            text: `${c.followedBy.mark}, projected`,
-            condition: c.id,
-            consequence: true,
-            projected: true,
-          });
+          this.events.push(
+            this.projectedArrival(c, c.followedBy, at, end, end),
+          );
+      }
+      /* The earliest bound arrived in the flight and the latest has not: it is projected on its own rate. */
+      const waiting = this.arrival.get(c.id);
+      if (waiting && c.followedBy) {
+        const late = this.buildsBy(c, end, end, "late");
+        if (late !== undefined) waiting.latestT = late;
+        this.arrival.delete(c.id);
       }
       if (this.active.has(c.id) || !c.mark) continue;
       const now = last.amounts.get(c.resource) ?? 0;
@@ -1546,36 +1656,78 @@ export class ModelRun {
       });
       if (c.followedBy && !this.consequent.has(c.id)) {
         const at = builds(c)
-          ? this.buildsBy(c, end, out)
+          ? this.buildsBy(c, end, out, "early")
           : out + c.followedBy.afterSeconds;
         if (at !== undefined)
-          this.events.push({
-            t: at,
-            kind: "condition",
-            text: `${c.followedBy.mark}, projected`,
-            condition: c.id,
-            consequence: true,
-            projected: true,
-          });
+          this.events.push(
+            this.projectedArrival(c, c.followedBy, at, end, out),
+          );
       }
     }
   }
 
-  /** When a building consequence would arrive if its condition holds from `from` at the last step's rate, having recovered from `end` until then. Absent where its amount is not known or it would not build. */
+  /** The projected mark of a consequence arriving at `at`, with the latest bound of its range where the step of the game's clock is not known. */
+  private projectedArrival(
+    c: PredictionCondition,
+    after: PredictionConsequence,
+    at: number,
+    end: number,
+    from: number,
+  ): PilotEvent {
+    const latest =
+      after.recoversPerStep !== undefined && this.lastGameStep === undefined
+        ? this.buildsBy(c, end, from, "late")
+        : undefined;
+    return {
+      t: at,
+      kind: "condition",
+      text: `${after.mark}, projected`,
+      condition: c.id,
+      consequence: true,
+      projected: true,
+      ...(latest !== undefined ? { latestT: latest } : {}),
+    };
+  }
+
+  /**
+   * When a building consequence would arrive if its condition holds from `from`
+   * at the last step's rate, having recovered from `end` until then, for the
+   * earliest or the latest bound of its range. Absent where it is not known.
+   * Where the game's step is not named, the earliest bound relaxes by the
+   * largest step of time warp, 100000 times the physics step, and the latest
+   * by the physics step.
+   */
   private buildsBy(
     c: PredictionCondition,
     end: number,
     from: number,
+    bound: "early" | "late",
   ): number | undefined {
     const rate = this.buildRate.get(c.id);
     if (this.buildUnknown.has(c.id) || !rate || rate <= 0) return undefined;
-    const had = this.built.get(c.id) ?? 0;
-    const recovers = c.followedBy?.recoversPerSecond;
+    const after = c.followedBy;
+    const ranged =
+      after?.recoversPerStep !== undefined && this.lastGameStep === undefined;
+    const had =
+      (bound === "late" && ranged
+        ? this.builtLate.get(c.id)
+        : this.built.get(c.id)) ?? 0;
+    const step = ranged
+      ? bound === "late"
+        ? PHYSICS_STEP_SECONDS
+        : WARP_STEP_MAX_SECONDS
+      : this.lastGameStep;
+    const s = Math.max(
+      step ?? PHYSICS_STEP_SECONDS,
+      after?.recoveryStepAtLeast ?? 0,
+    );
     const left =
       from > end
-        ? recovers === undefined
-          ? 0
-          : had * Math.exp(-recovers * (from - end))
+        ? after?.recoversPerStep !== undefined
+          ? had * (1 + after.recoversPerStep * s) ** (-(from - end) / s)
+          : after?.recoversPerSecond === undefined
+            ? 0
+            : had * Math.exp(-after.recoversPerSecond * (from - end))
         : had;
     return from + (1 - left) / rate;
   }
@@ -1585,7 +1737,10 @@ export class ModelRun {
 function builds(c: PredictionCondition): boolean {
   return (
     c.followedBy?.scaledBy !== undefined ||
-    c.followedBy?.recoversPerSecond !== undefined
+    c.followedBy?.recoversPerSecond !== undefined ||
+    c.followedBy?.recoversPerStep !== undefined ||
+    c.followedBy?.startsAt !== undefined ||
+    c.followedBy?.marks !== undefined
   );
 }
 
