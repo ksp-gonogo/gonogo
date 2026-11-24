@@ -4,10 +4,15 @@ import { simulate } from "./simulate";
 import { tableAero } from "./test/tableAero";
 import type { PilotEvent, PredictionInput } from "./types";
 
-const load = (name: string) =>
+const load = (name: string): unknown =>
   JSON.parse(
     readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), "utf8"),
   );
+
+/** The recorded input a fixture holds, an object with the craft in it. */
+function isPredictionInput(value: unknown): value is PredictionInput {
+  return typeof value === "object" && value !== null && "craft" in value;
+}
 
 /*
  * A small rocket's tables as FAR published them, flown straight up. The pod and
@@ -52,7 +57,9 @@ const pilot = (holds: boolean): Pilot => ({
 });
 
 describe("a craft left to follow its aerodynamics", () => {
-  const input = load("kerbal1-far.input.json") as PredictionInput;
+  const recorded = load("kerbal1-far.input.json");
+  if (!isPredictionInput(recorded)) throw new Error("not a prediction input");
+  const input = recorded;
   const data = load("kerbal1-far-tables.json");
   const fly = (holds: boolean) =>
     simulate(input, { aero: tableAero, aeroData: data, pilot: pilot(holds) });

@@ -189,6 +189,27 @@ describe("the Flight Plan section for a craft the game flies with a mod's aerody
     await expectNoA11yViolations(container);
   });
 
+  it("says there is no aero model for a craft whose stock drag the game switched off, and flies nothing", async () => {
+    const report = vi.fn();
+    const { container } = await open(
+      hangar((w) => {
+        (w.physics as { aerodynamics: string }).aerodynamics = "unmodelled";
+      }),
+      report as never,
+    );
+    await waitFor(() =>
+      expect(report).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          label: "No aero model for this craft",
+          tone: "caution",
+        }),
+      ),
+    );
+    expect(screen.queryByText(/On plan/i)).toBeNull();
+    expect(asked).toHaveLength(0);
+    await expectNoA11yViolations(container);
+  });
+
   it("waits for the model's data, then flies the craft by it once it arrives", async () => {
     model();
     const report = vi.fn();

@@ -589,7 +589,21 @@ namespace Gonogo.KSP
                 ["centre"] = Vec(wheel.wheelColliderHost != null ? part.transform.InverseTransformPoint(wheel.wheelColliderHost.position) : Vector3.zero),
                 ["brakeTorque"] = brakes != null ? (double)brakes.maxBrakeTorque : (double?)null,
                 ["deployed"] = deployment == null || deployment.stateString == "Deployed",
+                ["deploySeconds"] = MoveSeconds(deployment, deployment?.extendDurationFactor),
+                ["retractSeconds"] = MoveSeconds(deployment, deployment?.retractDurationFactor),
             };
+        }
+
+        /// <summary>
+        /// ModuleWheelDeployment plays its clip from one end position to the other at
+        /// <paramref name="factor"/> times normal speed, so it takes the clip's length times the
+        /// distance between the positions over the factor. Null where any of those is not usable.
+        /// </summary>
+        private static double? MoveSeconds(ModuleWheelDeployment? deployment, float? factor)
+        {
+            if (deployment == null || factor == null || factor.Value <= 0f || deployment.animLength <= 0f) return null;
+            var distance = Math.Abs(deployment.deployedPosition - deployment.retractedPosition);
+            return distance > 0f ? (double)(deployment.animLength * distance / factor.Value) : (double?)null;
         }
 
         private static Dictionary<string, object?>? Parachute(Part part)

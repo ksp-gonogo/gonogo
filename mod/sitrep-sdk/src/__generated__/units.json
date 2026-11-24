@@ -913,8 +913,10 @@
       "centre.x": "m",
       "centre.y": "m",
       "centre.z": "m",
+      "deploySeconds": "s",
       "deployed": "flag",
-      "radius": "m"
+      "radius": "m",
+      "retractSeconds": "s"
     },
     "ErrorMsg": {
       "code": "id",

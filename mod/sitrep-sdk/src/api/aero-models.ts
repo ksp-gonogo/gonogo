@@ -49,6 +49,7 @@ export interface AeroPart {
  * @category Prediction
  */
 export interface AeroPartState<Part extends AeroPart = AeroPart> {
+  /** The part, as the model's own part type describes it. */
   part: Part;
   /** The state of the part's parachute, for a part that has one. */
   parachute?: "stowed" | "semi-deployed" | "deployed";
@@ -68,8 +69,11 @@ export interface AeroFlow {
   angularVelocity: AeroVector;
   /** The craft's centre of mass, in metres. */
   centreOfMass: AeroVector;
+  /** The density of the air the craft is in, in kg/m³. Read by {@link AeroConfiguration.loads} to scale the forces. */
   density: number;
+  /** The pressure of the air the craft is in, in kPa. Read by {@link AeroConfiguration.loads}, for a model whose figures depend on it. */
   pressure: number;
+  /** The craft's speed through the air as a multiple of the speed of sound in that air, a pure number. Read by {@link AeroConfiguration.loads} to find the coefficients at this speed. */
   mach: number;
   /** Each part's mass now, in the order the parts were given to {@link AeroModel.configure}. */
   partMass: readonly number[];
@@ -86,7 +90,9 @@ export interface AeroFlow {
  * @category Prediction
  */
 export interface AeroLoads {
+  /** The force of the air on the craft, in kN along the craft's axes. Drag is its component against the velocity. */
   force: AeroVector;
+  /** The torque of the air on the craft, in kN·m about its centre of mass, along the craft's axes. */
   torque: AeroVector;
 }
 

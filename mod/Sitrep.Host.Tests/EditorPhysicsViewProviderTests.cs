@@ -63,6 +63,8 @@ namespace Sitrep.Host.Tests
                 ["centre"] = new double[] { 0, -0.5, 0 },
                 ["brakeTorque"] = 20.0,
                 ["deployed"] = true,
+                ["deploySeconds"] = 2.5,
+                ["retractSeconds"] = 3.0,
             },
             ["reactionWheel"] = new Dictionary<string, object?> { ["pitchTorque"] = 5.0, ["yawTorque"] = 5.0, ["rollTorque"] = 5.0 },
             ["rcs"] = new List<object?>
@@ -161,6 +163,8 @@ namespace Sitrep.Host.Tests
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)rcs["ispCurve"]!)));
             Assert.Equal(2, ((List<object?>)rcs["thrusterDirections"]!).Count);
             AssertKeys(typeof(EditorWheel), Dict(part["wheel"]));
+            Assert.Equal(2.5, Dict(part["wheel"])["deploySeconds"]);
+            Assert.Equal(3.0, Dict(part["wheel"])["retractSeconds"]);
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["atmCurve"]!)));
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["velCurve"]!)));
             var flows = (List<object?>)part["power"]!;

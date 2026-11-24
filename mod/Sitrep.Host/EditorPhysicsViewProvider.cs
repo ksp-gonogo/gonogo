@@ -173,6 +173,8 @@ namespace Sitrep.Host
             Centre = SnapshotDict.GetVec3(raw, "centre") ?? new Vec3(),
             BrakeTorque = SnapshotDict.GetDouble(raw, "brakeTorque"),
             Deployed = SnapshotDict.GetBool(raw, "deployed") ?? true,
+            DeploySeconds = SnapshotDict.GetDouble(raw, "deploySeconds"),
+            RetractSeconds = SnapshotDict.GetDouble(raw, "retractSeconds"),
         };
 
         private static EditorRcs ReadRcs(IDictionary<string, object?> raw) => new EditorRcs
@@ -399,6 +401,8 @@ namespace Sitrep.Host
             ["centre"] = VesselPartsViewProvider.ToWire(wheel.Centre),
             ["brakeTorque"] = wheel.BrakeTorque,
             ["deployed"] = wheel.Deployed,
+            ["deploySeconds"] = wheel.DeploySeconds,
+            ["retractSeconds"] = wheel.RetractSeconds,
         };
 
         private static Dictionary<string, object?> ToWire(EditorRcs rcs) => new Dictionary<string, object?>

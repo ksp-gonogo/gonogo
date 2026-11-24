@@ -246,8 +246,10 @@ public class EditorPhysics
     public string RootPartId { get; set; } = "";
 
     /// <summary>
-    /// The aerodynamics the game flies the craft with: <c>"stock"</c>, or
-    /// the id of the mod's model when a mod replaces the game's own.
+    /// The aerodynamics the game flies the craft with: <c>"stock"</c>, the id
+    /// of the mod's model when a mod replaces the game's own, or
+    /// <c>"unmodelled"</c> when the game's own drag does not act on the craft
+    /// and no model stands in for it.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string Aerodynamics { get; set; } = "stock";
@@ -603,6 +605,14 @@ public class EditorWheel
     /// <summary>Whether the wheel is down in the editor. A retractable wheel that is up carries no weight.</summary>
     [SitrepUnit(Units.Flag)]
     public bool Deployed { get; set; }
+
+    /// <summary>The seconds a retractable wheel takes to deploy, or <c>null</c> for one that does not retract or whose deployment could not be read (s).</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double? DeploySeconds { get; set; }
+
+    /// <summary>The seconds a retractable wheel takes to retract, or <c>null</c> for one that does not retract or whose deployment could not be read (s).</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double? RetractSeconds { get; set; }
 }
 
 /// <summary>A part's reaction wheel and the torque it gives about each axis.</summary>

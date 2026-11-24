@@ -46,6 +46,16 @@ function between(axis: number[], x: number): [number, number, number] {
   return [low, high, (x - axis[low]) / (axis[high] - axis[low])];
 }
 
+/** The recorded tables in an aero data object, none when the data is something else. */
+function tablesOf(data: unknown): Table[] {
+  return typeof data === "object" &&
+    data !== null &&
+    "tables" in data &&
+    Array.isArray(data.tables)
+    ? data.tables
+    : [];
+}
+
 /**
  * A model that flies a recorded table by trilinear interpolation over angle of
  * attack, sideslip and Mach, on the base block alone. The table carries one
@@ -55,7 +65,7 @@ export const tableAero: AeroModel = {
   id: "far",
   configure(parts, data): AeroConfiguration {
     const ids = new Set(parts.map((p) => p.part.id));
-    const table = (data as { tables: Table[] }).tables.find(
+    const table = tablesOf(data).find(
       (t) =>
         t.partIds.length === ids.size && t.partIds.every((id) => ids.has(id)),
     );

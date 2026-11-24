@@ -953,8 +953,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "centre.x": "m",
     "centre.y": "m",
     "centre.z": "m",
+    deploySeconds: "s",
     deployed: "flag",
     radius: "m",
+    retractSeconds: "s",
   },
   "ErrorMsg": {
     code: "id",

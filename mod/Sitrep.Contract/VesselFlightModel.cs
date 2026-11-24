@@ -31,8 +31,10 @@ public class VesselFlightModel
     public string RootPartId { get; set; } = "";
 
     /// <summary>
-    /// The aerodynamics the game flies the vessel with: <c>"stock"</c>, or the
-    /// id of the mod's model when a mod replaces the game's own.
+    /// The aerodynamics the game flies the vessel with: <c>"stock"</c>, the id
+    /// of the mod's model when a mod replaces the game's own, or
+    /// <c>"unmodelled"</c> when the game's own drag does not act on the vessel
+    /// and no model stands in for it.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string Aerodynamics { get; set; } = "stock";

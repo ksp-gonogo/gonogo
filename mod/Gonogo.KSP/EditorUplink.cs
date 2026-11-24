@@ -92,18 +92,32 @@ namespace Gonogo.KSP
             HookGameEvents();
         }
 
-        /// <summary>The id of the aerodynamics the game flies craft with, the elected provider's or <c>"stock"</c>.</summary>
+        /// <summary>
+        /// The id of the aerodynamics the game flies craft with: the elected provider's, or
+        /// <c>"stock"</c>, or <c>"unmodelled"</c> where the game's own drag is switched off and
+        /// no provider stands in for it.
+        /// </summary>
         internal static string AerodynamicsId(IUplinkHost host)
         {
+            string elected;
             try
             {
-                return host.Kernel.Query<IAerodynamicsModel>(AerodynamicsCapability.Id).ProviderId;
+                elected = host.Kernel.Query<IAerodynamicsModel>(AerodynamicsCapability.Id).ProviderId;
             }
             catch (InvalidOperationException)
             {
-                return "stock";
+                elected = AerodynamicsReport.Stock;
             }
+
+            return AerodynamicsReport.IdFor(elected, StockDragApplies());
         }
+
+        /// <summary>
+        /// Whether the game's own drag acts on a craft: its drag switch is on and the multiplier it
+        /// scales drag-cube drag by is above zero. A mod that replaces the game's aerodynamics
+        /// zeroes the multiplier, whichever mod it is.
+        /// </summary>
+        private static bool StockDragApplies() => PhysicsGlobals.ApplyDrag && PhysicsGlobals.DragCubeMultiplier > 0f;
 
         /// <summary>MAIN-THREAD: the craft on the editor floor when an edit is due, or the withdrawal when the editor was left.</summary>
         internal object? CaptureOnMain(KspSnapshot? snapshot) =>

@@ -4282,8 +4282,9 @@ export interface EditorPhysics
 	*/
 	rootPartId: string;
 	/**
-	* The aerodynamics the game flies the craft with: `"stock"`, or the id of the
-	* mod's model when a mod replaces the game's own.
+	* The aerodynamics the game flies the craft with: `"stock"`, the id of the
+	* mod's model when a mod replaces the game's own, or `"unmodelled"` when the
+	* game's own drag does not act on the craft and no model stands in for it.
 	*/
 	aerodynamics: string;
 	/** One row per part of `editor.parts`, in the same order. */
@@ -4563,6 +4564,16 @@ export interface EditorWheel
 	* carries no weight.
 	*/
 	deployed: boolean;
+	/**
+	* The seconds a retractable wheel takes to deploy, or `null` for one that does
+	* not retract or whose deployment could not be read (s).
+	*/
+	deploySeconds?: Value<"s"> | null;
+	/**
+	* The seconds a retractable wheel takes to retract, or `null` for one that
+	* does not retract or whose deployment could not be read (s).
+	*/
+	retractSeconds?: Value<"s"> | null;
 }
 /**
 * A part's reaction wheel and the torque it gives about each axis.
@@ -14113,8 +14124,9 @@ export interface VesselFlightModel
 	*/
 	rootPartId: string;
 	/**
-	* The aerodynamics the game flies the vessel with: `"stock"`, or the id of the
-	* mod's model when a mod replaces the game's own.
+	* The aerodynamics the game flies the vessel with: `"stock"`, the id of the
+	* mod's model when a mod replaces the game's own, or `"unmodelled"` when the
+	* game's own drag does not act on the vessel and no model stands in for it.
 	*/
 	aerodynamics: string;
 	/** One row per part on the vessel, in the order of `vessel.parts`. */

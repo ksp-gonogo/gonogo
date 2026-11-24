@@ -157,7 +157,7 @@ interface Scene {
   /** With a non-stock `aerodynamics`: `"waiting"` registers a model whose data has not arrived, absent registers none. */
   aeroModel?: "waiting";
   /**
-   * A model module whose data has arrived: an ES module's source exporting `model`
+   * A model module whose data has arrived: a JavaScript module's source exporting `model`
    * (the `AeroModel`) and `input(topics)` (its data from the Topics named in `deps`),
    * registered under `aerodynamics`. The Topics it reads come in `extraTopics`.
    */

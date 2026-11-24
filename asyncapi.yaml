@@ -18940,8 +18940,9 @@ components:
           type: string
           x-sitrep-unit: id
           description: |-
-            The aerodynamics the game flies the craft with: `"stock"`, or the id of the
-            mod's model when a mod replaces the game's own.
+            The aerodynamics the game flies the craft with: `"stock"`, the id of the
+            mod's model when a mod replaces the game's own, or `"unmodelled"` when the
+            game's own drag does not act on the craft and no model stands in for it.
         parts:
           type: array
           items:
@@ -19173,6 +19174,22 @@ components:
           description: |-
             Whether the wheel is down in the editor. A retractable wheel that is up
             carries no weight.
+        deploySeconds:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: s
+          description: |-
+            The seconds a retractable wheel takes to deploy, or `null` for one that does
+            not retract or whose deployment could not be read (s).
+        retractSeconds:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: s
+          description: |-
+            The seconds a retractable wheel takes to retract, or `null` for one that
+            does not retract or whose deployment could not be read (s).
     ErrorMsg:
       type: object
       description: |-
@@ -29623,8 +29640,9 @@ components:
           type: string
           x-sitrep-unit: id
           description: |-
-            The aerodynamics the game flies the vessel with: `"stock"`, or the id of the
-            mod's model when a mod replaces the game's own.
+            The aerodynamics the game flies the vessel with: `"stock"`, the id of the
+            mod's model when a mod replaces the game's own, or `"unmodelled"` when the
+            game's own drag does not act on the vessel and no model stands in for it.
         parts:
           type: array
           items:
