@@ -4,7 +4,7 @@ import {
   middleLanding,
 } from "@ksp-gonogo/components";
 import { setPlanningCentre, usePlanningRun } from "@ksp-gonogo/core";
-import type { PredictionRun } from "@ksp-gonogo/prediction";
+import { flownDrawnRuns, type PredictionRun } from "@ksp-gonogo/prediction";
 import { useEffect, useRef } from "react";
 
 /**
@@ -21,7 +21,7 @@ export function usePlanningCentreOnLandings(): void {
   const kept = useRef<PredictionRun | undefined>(undefined);
   useEffect(() => {
     if (!prediction) return;
-    const drawn = prediction.runs.filter((run) => run.weight > 0);
+    const drawn = flownDrawnRuns(prediction.runs);
     const runs = drawn.map((run) => {
       const last = run.track[run.track.length - 1];
       return {

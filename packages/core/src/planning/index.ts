@@ -1,6 +1,9 @@
 export type {
   Balance,
+  CoastAnswer,
+  CoastAsk,
   ConditionRun,
+  PathSource,
   PredictionRun,
 } from "@ksp-gonogo/prediction";
 export {
@@ -24,13 +27,6 @@ export {
   stringInput,
   timedHold,
 } from "@ksp-gonogo/prediction";
-export {
-  type CoastAnswer,
-  type CoastAsk,
-  ONE_BODY_BURNS,
-  type PathSource,
-  unsettledBurnsLabel,
-} from "./coastPaths";
 export type {
   ContactSpan,
   ContactState,
@@ -62,8 +58,11 @@ export {
   AERO_WORDS,
   type ControlLoss,
   controlLoss,
+  deviceSpans,
   type EngineRefusal,
+  endedBeforeAStep,
   engineRefusals,
+  PATH_REFUSED,
   type PilotConflict,
   type PilotRunning,
   type PlanningRun,
@@ -71,6 +70,7 @@ export {
   pilotConflicts,
   pilotFacts,
   planningContactsNow,
+  planningStepsNow,
   resetPlanningRun,
   setPathSource,
   setPlanningCentre,
@@ -92,12 +92,15 @@ export {
   usePlanningModelGaps,
   usePlanningNeverEnds,
   usePlanningPilotFacts,
+  usePlanningRefusedMainRun,
   usePlanningRun,
   usePlanningSettleBurns,
   usePlanningStartUt,
   usePlanningStepReasons,
   usePlanningTakeoff,
   usePlanningTargetNames,
+  usePlanningUnflown,
+  usePlanningUnknown,
 } from "./planningRun";
 export {
   type Band,

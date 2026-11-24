@@ -7142,20 +7142,15 @@ namespace Sitrep.Host
                     "No propagation provider is elected, so nothing can say where a body is."));
             }
 
+            if (bound.Certification == PropagationCertification.CertifiedOnly)
+            {
+                return ToWire(AccurateBodyStates(provider, bound, UpdateWords(provider)));
+            }
             if (bound.Certification != PropagationCertification.Unbounded)
             {
-                /*
-                 * Named rather than defaulted, so a planning grid keeps the
-                 * unbounded answer it was designed around whatever a default
-                 * later becomes. CertifiedOnly is refused rather than
-                 * approximated: certification is a property of a SPAN, and this
-                 * request carries instants with no origin to measure one from,
-                 * so there is nothing here to certify against.
-                 */
+                /* Named rather than defaulted: the asker says which of the provider's answers it wants. */
                 return ToWire(BodyStatesReply.Refused(
-                    bound.Certification == PropagationCertification.Unspecified
-                        ? "This request named no certification. Ask for the unbounded answer."
-                        : "This command cannot bound an answer: it carries instants with no origin to measure a span from."));
+                    "This request named no certification. Ask for the unbounded answer."));
             }
 
             var uts = bound.Uts ?? new List<double>();
@@ -7197,6 +7192,61 @@ namespace Sitrep.Host
                 ProviderId = provider.ProviderId,
             });
         }
+
+        /// <summary>The states of a body by the elected provider's own physics, or why there are none.</summary>
+        internal static BodyStatesReply AccurateBodyStates(
+            IPropagationProvider provider,
+            BodyStatesRequest request,
+            string? updateWords = null)
+        {
+            if (!(provider is IPropagationBodyStates accurate))
+            {
+                return BodyStatesReply.Refused(
+                    updateWords ?? "The elected propagation provider cannot say accurately where a body will be.");
+            }
+            var uts = request.Uts ?? new List<double>();
+            var path = accurate.BodyStatesAt(request.BodyIndex, request.CentreBodyIndex, uts);
+            if (!path.Solved)
+            {
+                return new BodyStatesReply
+                {
+                    Solved = false,
+                    Refusal = path.Refusal ?? "The elected propagation provider gave no states for this body.",
+                    StillWorking = path.StillWorking,
+                };
+            }
+            if (path.States.Count != uts.Count)
+            {
+                return BodyStatesReply.Refused("The elected propagation provider did not place the body at every time asked.");
+            }
+            return new BodyStatesReply { Solved = true, States = path.States, ProviderId = provider.ProviderId };
+        }
+
+        /// <summary>
+        /// What to tell the operator when the elected provider's Uplink is too old to
+        /// place the bodies accurately: that Uplink by its name and version, and that it
+        /// needs updating. Null when the provider came from no registered Uplink, or the
+        /// Uplink declares no name or no version.
+        /// </summary>
+        private string? UpdateWords(IPropagationProvider provider)
+        {
+            var assembly = provider.GetType().Assembly;
+            foreach (var uplink in _registeredUplinks.Values)
+            {
+                if (uplink.GetType().Assembly != assembly)
+                {
+                    continue;
+                }
+                return UpdateWordsFor(uplink.Manifest);
+            }
+            return null;
+        }
+
+        /// <summary>"Principia Uplink 1.0.2 cannot model this, please update.", or null without a name and a version to put in it.</summary>
+        internal static string? UpdateWordsFor(UplinkManifest manifest) =>
+            string.IsNullOrWhiteSpace(manifest.Name) || string.IsNullOrWhiteSpace(manifest.Version)
+                ? null
+                : manifest.Name + " Uplink " + manifest.Version + " cannot model this, please update.";
 
         /// <summary>
         /// Answer <see cref="LastKnownPathCommand"/>: the path from the newest
@@ -7505,12 +7555,13 @@ namespace Sitrep.Host
         /// flatten inside an <c>object?</c>-returning handler is
         /// indistinguishable from no flatten at all.
         /// </summary>
-        private static Dictionary<string, object?> ToWire(BodyStatesReply reply) =>
+        internal static Dictionary<string, object?> ToWire(BodyStatesReply reply) =>
             new Dictionary<string, object?>
             {
                 ["solved"] = reply.Solved,
                 ["states"] = reply.States.Select(ToWire).ToList<object?>(),
                 ["providerId"] = reply.ProviderId,
+                ["stillWorking"] = reply.StillWorking,
                 ["refusal"] = reply.Refusal,
             };
 

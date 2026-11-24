@@ -41184,6 +41184,10 @@
         "note": "New: a vector in the craft frame"
       },
       {
+        "key": "sitrep-sdk . AugmentDefinition#planning?",
+        "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
+      },
+      {
         "key": "sitrep-sdk . ComponentDefinition#expandable?",
         "note": "New: a widget opts in to an Expand button that shows it, as the same instance, in a near-fullscreen dialog"
       },
@@ -41400,6 +41404,10 @@
         "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
       },
       {
+        "key": "sitrep-sdk . ModeRun#devices?",
+        "note": "Each switchable device as the run has it, passed on to the plan"
+      },
+      {
         "key": "sitrep-sdk . ModeRun#landed?",
         "note": "Whether a run ends with the craft down on a body, so a widget can draw where the runs come down"
       },
@@ -41540,6 +41548,14 @@
         "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
       },
       {
+        "key": "sitrep-sdk . ModeSourceOutput#steps?",
+        "note": "New: the stretch each step of a plan covers, for a widget that draws only inside a kind of step"
+      },
+      {
+        "key": "sitrep-sdk . ModeSourceOutput#subsolar?",
+        "note": "Where the star is overhead on the body at moments along a mode source's timeline, for a widget that needs the sun along a plan"
+      },
+      {
         "key": "sitrep-sdk . ModeTimeline",
         "note": "The stretch of time a mode covers, shown by the Timeline"
       },
@@ -41644,6 +41660,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotCommand#groups?",
+        "note": "Sets an action group to a state, for a pilot whose script sets a group on or off"
+      },
+      {
         "key": "sitrep-sdk . PilotCommand#holdFor?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -41656,12 +41676,24 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotCommand#partActions?",
+        "note": "Runs a part action from a pilot, with the direction it is run in"
+      },
+      {
         "key": "sitrep-sdk . PilotCommand#stage?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotCommand#switches?",
+        "note": "New: a pilot can set devices on or off, each by the id of its switch"
+      },
+      {
         "key": "sitrep-sdk . PilotCommand#throttle",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#unknown?",
+        "note": "Marks devices a pilot changed in a way it cannot say as not known"
       },
       {
         "key": "sitrep-sdk . PilotDefinition",
@@ -41750,6 +41782,10 @@
       {
         "key": "sitrep-sdk . PilotEvent#text",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#unknown?",
+        "note": "A pilot's mark that says a step cannot be judged because an input could not be read"
       },
       {
         "key": "sitrep-sdk . PilotEvent#waits?",
@@ -41904,6 +41940,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotState#actionGroups?",
+        "note": "The action groups on at this step, for a script that reads them"
+      },
+      {
         "key": "sitrep-sdk . PilotState#altitude",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -41938,6 +41978,10 @@
       {
         "key": "sitrep-sdk . PilotState#clampsAhead?",
         "note": "Whether a stage still to fire releases a launch clamp that still holds the craft"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#devices?",
+        "note": "The predicted state of each device, for a script that reads it"
       },
       {
         "key": "sitrep-sdk . PilotState#dynamicPressure",
@@ -42216,6 +42260,38 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk . PlanDevice",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanDevice#id",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanDevice#label",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanDevice#on",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanDevice#unknownFromUt?",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanDeviceOn",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PlanDeviceOn#fromUt",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PlanDeviceOn#toUt",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
         "key": "sitrep-sdk . PlanFigureEntry",
         "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
       },
@@ -42254,6 +42330,22 @@
       {
         "key": "sitrep-sdk . PlanFigureSeries#source",
         "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk . PlanFlightRun",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk . PlanFlightRun#devices?",
+        "note": "Each switchable device as this run has it"
+      },
+      {
+        "key": "sitrep-sdk . PlanFlightRun#samples",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk . PlanFlightRun#weight",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
       },
       {
         "key": "sitrep-sdk . PlanHeightCondition",
@@ -42404,8 +42496,40 @@
         "note": "New: a step kind can write its own target line and be marked as pinned"
       },
       {
+        "key": "sitrep-sdk . PlanStepSpan",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepSpan#fromUt",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepSpan#id",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepSpan#kind",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepSpan#toUt",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
         "key": "sitrep-sdk . PlanStepValue",
         "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
+        "key": "sitrep-sdk . PlanSubsolarPoint",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk . PlanSubsolarPoint#latitude",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk . PlanSubsolarPoint#longitude",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
       },
       {
         "key": "sitrep-sdk . PlanningResourceMark",
@@ -42468,6 +42592,10 @@
         "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
       },
       {
+        "key": "sitrep-sdk . PlanningSlotProps",
+        "note": "The props of an augment's planning component: the slot's own props and the plan"
+      },
+      {
         "key": "sitrep-sdk . PredictionBodyThermal",
         "note": "One body's albedo, air depth, heat flux and surface air temperature for the surroundings temperature"
       },
@@ -42498,6 +42626,10 @@
       {
         "key": "sitrep-sdk . PredictionCondition",
         "note": "New: a resource level below which effects hold, with Timeline marks"
+      },
+      {
+        "key": "sitrep-sdk . PredictionCondition#atOrAbove?",
+        "note": "A condition can hold from a lower level up, for a resource that harms as it builds"
       },
       {
         "key": "sitrep-sdk . PredictionCondition#atOrBelow",
@@ -42546,6 +42678,14 @@
       {
         "key": "sitrep-sdk . PredictionConsequence#mark",
         "note": "New: a consequence that follows a prediction condition after it has held for a time"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#recoversPerSecond?",
+        "note": "A consequence can fall away while its condition does not hold rather than start again"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#scaledBy?",
+        "note": "A consequence can build at a rate that follows factors such as a temperature difference"
       },
       {
         "key": "sitrep-sdk . PredictionControlRange",
@@ -42732,6 +42872,166 @@
         "note": "The words shown for the gap"
       },
       {
+        "key": "sitrep-sdk . PredictionGate",
+        "note": "Where a rate or process may run, as situations any one of which is enough"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGate#anyOf",
+        "note": "The situations a gate holds in"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGate#id",
+        "note": "The id a rate or process names a gate by"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGate#label",
+        "note": "What the operator calls what a gate gates"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm",
+        "note": "One situation of a gate, as optional facts that must all hold"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#airSpeedMax?",
+        "note": "A gate situation can bound the speed through the air from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#airSpeedMin?",
+        "note": "A gate situation can bound the speed through the air from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#altitudeMax?",
+        "note": "A gate situation can bound the height above the datum from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#altitudeMin?",
+        "note": "A gate situation can bound the height above the datum from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#angularVelocityMax?",
+        "note": "A gate situation can bound how fast the craft turns from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#argumentOfPeriapsisMax?",
+        "note": "A gate situation can bound the orbit's argument of periapsis from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#argumentOfPeriapsisMin?",
+        "note": "A gate situation can bound the orbit's argument of periapsis from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#atmosphereShareMax?",
+        "note": "A gate situation can bound the height as a share of the air's depth from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#atmosphereShareMin?",
+        "note": "A gate situation can bound the height as a share of the air's depth from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#bodyIn?",
+        "note": "A gate situation can require one of some bodies"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#bodyNotIn?",
+        "note": "A gate situation can rule out some bodies"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#densityMax?",
+        "note": "A gate situation can bound the air's density from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#densityMin?",
+        "note": "A gate situation can bound the air's density from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#dynamicPressureMax?",
+        "note": "A gate situation can bound the air's pressure from motion from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#dynamicPressureMin?",
+        "note": "A gate situation can bound the air's pressure from motion from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#eccentricityMax?",
+        "note": "A gate situation can bound the orbit's eccentricity from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#eccentricityMin?",
+        "note": "A gate situation can bound the orbit's eccentricity from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#inAtmosphere?",
+        "note": "A gate situation can require being inside or outside the air"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#inclinationMax?",
+        "note": "A gate situation can bound the orbit's inclination from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#inclinationMin?",
+        "note": "A gate situation can bound the orbit's inclination from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#landed?",
+        "note": "A gate situation can require being landed or not"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#latitudeAbove?",
+        "note": "A gate situation can require the craft to be north of a latitude"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#latitudeAtOrBelow?",
+        "note": "A gate situation can require the craft to be at or south of a latitude"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#latitudeMultipleOf?",
+        "note": "A gate situation can require the craft latitude to be a whole multiple of a number of degrees"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#latitudeNotMultipleOf?",
+        "note": "A gate situation can require the craft latitude not to be a whole multiple of a number of degrees"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#partsAboard?",
+        "note": "A gate situation can require parts still on the craft"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#starDistanceMax?",
+        "note": "A gate situation can bound the distance from the star from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#starDistanceMin?",
+        "note": "A gate situation can bound the distance from the star from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#staticPressureMax?",
+        "note": "A gate situation can bound the air's own pressure from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#staticPressureMin?",
+        "note": "A gate situation can bound the air's own pressure from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#sunlit?",
+        "note": "A gate situation can require sunlight or shadow"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#temperatureMax?",
+        "note": "A gate situation can bound the surroundings' temperature from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#temperatureMin?",
+        "note": "A gate situation can bound the surroundings' temperature from below"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#verticalSpeedMax?",
+        "note": "A gate situation can bound the climb rate from above"
+      },
+      {
+        "key": "sitrep-sdk . PredictionGateTerm#verticalSpeedMin?",
+        "note": "A gate situation can bound the climb rate from below"
+      },
+      {
         "key": "sitrep-sdk . PredictionModel",
         "note": "New: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
       },
@@ -42756,8 +43056,20 @@
         "note": "What the model leaves out, listed beside the prediction's own gaps"
       },
       {
+        "key": "sitrep-sdk . PredictionModel#gates?",
+        "note": "A model can declare gates for its rates and processes"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#groupActions?",
+        "note": "Part actions a numbered action group fires beyond the craft's own bindings, such as a mod's groups above ten"
+      },
+      {
         "key": "sitrep-sdk . PredictionModel#id",
         "note": "The model id; the prediction's own electric charge model is stock.electric"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#panelFlux?",
+        "note": "A model can make every solar panel follow the star's flux rather than its own curve"
       },
       {
         "key": "sitrep-sdk . PredictionModel#processes?",
@@ -42770,6 +43082,14 @@
       {
         "key": "sitrep-sdk . PredictionModel#resources?",
         "note": "Resource rates per part"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#stores?",
+        "note": "A model can declare stores of a resource no part carries, which fill like tanks"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#switches?",
+        "note": "New: the devices of the craft a model declares as on or off"
       },
       {
         "key": "sitrep-sdk . PredictionModelDefinition",
@@ -42786,6 +43106,10 @@
       {
         "key": "sitrep-sdk . PredictionModelDefinition#id",
         "note": "Unique id across every Uplink"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModelDefinition#owner?",
+        "note": "A prediction model can name the Uplink that registered it, for the operator to see"
       },
       {
         "key": "sitrep-sdk . PredictionModelDefinition#requires?",
@@ -42820,6 +43144,10 @@
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
+        "key": "sitrep-sdk . PredictionProcess#alsoSwitches?",
+        "note": "A process can need several devices on at once, such as a drill both deployed and running"
+      },
+      {
         "key": "sitrep-sdk . PredictionProcess#dumps?",
         "note": "New: the outputs of a prediction process that are thrown overboard and never hold it back"
       },
@@ -42828,8 +43156,16 @@
         "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
       },
       {
+        "key": "sitrep-sdk . PredictionProcess#gate?",
+        "note": "A rate or process can run only while a gate of its model holds"
+      },
+      {
         "key": "sitrep-sdk . PredictionProcess#inputs",
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#notKnownWhile?",
+        "note": "A process can say where what it draws and makes is not known, such as a drill landed on unknown ground"
       },
       {
         "key": "sitrep-sdk . PredictionProcess#outputs",
@@ -42840,8 +43176,16 @@
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
+        "key": "sitrep-sdk . PredictionProcess#switch?",
+        "note": "New: the switch that gates a rate or process, so it runs only while the device is on"
+      },
+      {
         "key": "sitrep-sdk . PredictionResourceRate",
         "note": "New: units a second of a resource a part draws or makes, and when"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate#gate?",
+        "note": "A rate or process can run only while a gate of its model holds"
       },
       {
         "key": "sitrep-sdk . PredictionResourceRate#panel?",
@@ -42860,8 +43204,48 @@
         "note": "The resource name, such as ElectricCharge"
       },
       {
+        "key": "sitrep-sdk . PredictionResourceRate#switch?",
+        "note": "New: the switch that gates a rate or process, so it runs only while the device is on"
+      },
+      {
+        "key": "sitrep-sdk . PredictionResourceRate#upTo?",
+        "note": "A rate can be held to a ceiling, such as a lamp that makes up missing light and no more"
+      },
+      {
         "key": "sitrep-sdk . PredictionResourceRate#when?",
         "note": "When the rate runs; absent is always"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#actions?",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#id",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#initially?",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#label",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#partId",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#stopsWhenShort?",
+        "note": "A device can stop itself when the craft runs short of a resource and start again at a level"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#whileChanging?",
+        "note": "A device can draw for a time after each change of its state, such as landing gear as it deploys"
       },
       {
         "key": "sitrep-sdk . PredictionThrottleResponse",
@@ -43010,6 +43394,22 @@
       {
         "key": "sitrep-sdk . SeriesRange#spread?",
         "note": "New: a series range can carry the spread across predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . SlotPlan",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
+      },
+      {
+        "key": "sitrep-sdk . SlotPlan#runs",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
+      },
+      {
+        "key": "sitrep-sdk . SlotPlan#steps?",
+        "note": "New: the stretch each step of the plan covers, so an augment can claim only inside its own kind of step"
+      },
+      {
+        "key": "sitrep-sdk . SlotPlan#subsolarAt",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
       },
       {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.live\"",
@@ -43660,8 +44060,24 @@
         "note": "New: notes on WaitEndAnswer"
       },
       {
+        "key": "sitrep-sdk . WaitEndAnswer#unknown?",
+        "note": "A wait-end rule marks its cannotEnd as one it could not judge for want of something it could not read"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndAnswer#refused?",
+        "note": "New: a wait rule says the provider would not give the path, so the run ends unanswered"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndCoast",
+        "note": "The answer to a wait-end rule's coast: the points, or the provider's refusal"
+      },
+      {
         "key": "sitrep-sdk . WaitEndContext",
         "note": "New: the body, spin and star the rule reads beside the craft"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndContext#coast?",
+        "note": "A wait-end rule can ask the propagation provider for the coast, optional so existing rules are unchanged"
       },
       {
         "key": "sitrep-sdk . WaitEndContext#horizon",
@@ -43702,6 +44118,10 @@
       {
         "key": "sitrep-sdk . WaitEndDefinition#module",
         "note": "New: module on WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk . WaitEndDefinition#owner?",
+        "note": "The Uplink that registered a wait-end rule, so the rule is named wherever the operator or the log sees it"
       },
       {
         "key": "sitrep-sdk . WaitEndDefinition#relay?",
@@ -45100,6 +45520,10 @@
         "note": "Reached from getPredictionModels on /registry: new: a resource level below which effects hold, with Timeline marks"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionCondition#atOrAbove?",
+        "note": "A condition can hold from a lower level up, for a resource that harms as it builds"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionCondition#atOrBelow",
         "note": "Reached from getPredictionModels on /registry: units at or below which the condition holds"
       },
@@ -45146,6 +45570,14 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionConsequence#mark",
         "note": "New: a consequence that follows a prediction condition after it has held for a time"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#recoversPerSecond?",
+        "note": "A consequence can fall away while its condition does not hold rather than start again"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#scaledBy?",
+        "note": "A consequence can build at a rate that follows factors such as a temperature difference"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionControlRange",
@@ -45332,6 +45764,166 @@
         "note": "Reached from getPredictionModels on /registry: the words shown for the gap"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionGate",
+        "note": "Where a rate or process may run, as situations any one of which is enough"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGate#anyOf",
+        "note": "The situations a gate holds in"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGate#id",
+        "note": "The id a rate or process names a gate by"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGate#label",
+        "note": "What the operator calls what a gate gates"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm",
+        "note": "One situation of a gate, as optional facts that must all hold"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#airSpeedMax?",
+        "note": "A gate situation can bound the speed through the air from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#airSpeedMin?",
+        "note": "A gate situation can bound the speed through the air from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#altitudeMax?",
+        "note": "A gate situation can bound the height above the datum from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#altitudeMin?",
+        "note": "A gate situation can bound the height above the datum from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#angularVelocityMax?",
+        "note": "A gate situation can bound how fast the craft turns from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#argumentOfPeriapsisMax?",
+        "note": "A gate situation can bound the orbit's argument of periapsis from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#argumentOfPeriapsisMin?",
+        "note": "A gate situation can bound the orbit's argument of periapsis from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#atmosphereShareMax?",
+        "note": "A gate situation can bound the height as a share of the air's depth from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#atmosphereShareMin?",
+        "note": "A gate situation can bound the height as a share of the air's depth from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#bodyIn?",
+        "note": "A gate situation can require one of some bodies"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#bodyNotIn?",
+        "note": "A gate situation can rule out some bodies"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#densityMax?",
+        "note": "A gate situation can bound the air's density from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#densityMin?",
+        "note": "A gate situation can bound the air's density from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#dynamicPressureMax?",
+        "note": "A gate situation can bound the air's pressure from motion from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#dynamicPressureMin?",
+        "note": "A gate situation can bound the air's pressure from motion from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#eccentricityMax?",
+        "note": "A gate situation can bound the orbit's eccentricity from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#eccentricityMin?",
+        "note": "A gate situation can bound the orbit's eccentricity from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#inAtmosphere?",
+        "note": "A gate situation can require being inside or outside the air"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#inclinationMax?",
+        "note": "A gate situation can bound the orbit's inclination from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#inclinationMin?",
+        "note": "A gate situation can bound the orbit's inclination from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#landed?",
+        "note": "A gate situation can require being landed or not"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#latitudeAbove?",
+        "note": "A gate situation can require the craft to be north of a latitude"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#latitudeAtOrBelow?",
+        "note": "A gate situation can require the craft to be at or south of a latitude"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#latitudeMultipleOf?",
+        "note": "A gate situation can require the craft latitude to be a whole multiple of a number of degrees"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#latitudeNotMultipleOf?",
+        "note": "A gate situation can require the craft latitude not to be a whole multiple of a number of degrees"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#partsAboard?",
+        "note": "A gate situation can require parts still on the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#starDistanceMax?",
+        "note": "A gate situation can bound the distance from the star from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#starDistanceMin?",
+        "note": "A gate situation can bound the distance from the star from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#staticPressureMax?",
+        "note": "A gate situation can bound the air's own pressure from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#staticPressureMin?",
+        "note": "A gate situation can bound the air's own pressure from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#sunlit?",
+        "note": "A gate situation can require sunlight or shadow"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#temperatureMax?",
+        "note": "A gate situation can bound the surroundings' temperature from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#temperatureMin?",
+        "note": "A gate situation can bound the surroundings' temperature from below"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#verticalSpeedMax?",
+        "note": "A gate situation can bound the climb rate from above"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionGateTerm#verticalSpeedMin?",
+        "note": "A gate situation can bound the climb rate from below"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel",
         "note": "Reached from getPredictionModels on /registry: new: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
       },
@@ -45356,8 +45948,20 @@
         "note": "Reached from getPredictionModels on /registry: what the model leaves out, listed beside the prediction's own gaps"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionModel#gates?",
+        "note": "A model can declare gates for its rates and processes"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#groupActions?",
+        "note": "Part actions a numbered action group fires beyond the craft's own bindings, such as a mod's groups above ten"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel#id",
         "note": "Reached from getPredictionModels on /registry: the model id; the prediction's own electric charge model is stock.electric"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#panelFlux?",
+        "note": "A model can make every solar panel follow the star's flux rather than its own curve"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#processes?",
@@ -45370,6 +45974,14 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#resources?",
         "note": "Reached from getPredictionModels on /registry: resource rates per part"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#stores?",
+        "note": "A model can declare stores of a resource no part carries, which fill like tanks"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModel#switches?",
+        "note": "New: the devices of the craft a model declares as on or off"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModelDefinition",
@@ -45386,6 +45998,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionModelDefinition#id",
         "note": "Reached from getPredictionModels on /registry: unique id across every Uplink"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelDefinition#owner?",
+        "note": "A prediction model can name the Uplink that registered it, for the operator to see"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModelDefinition#requires?",
@@ -45420,6 +46036,10 @@
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#alsoSwitches?",
+        "note": "A process can need several devices on at once, such as a drill both deployed and running"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionProcess#dumps?",
         "note": "New: the outputs of a prediction process that are thrown overboard and never hold it back"
       },
@@ -45428,8 +46048,16 @@
         "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#gate?",
+        "note": "A rate or process can run only while a gate of its model holds"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionProcess#inputs",
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#notKnownWhile?",
+        "note": "A process can say where what it draws and makes is not known, such as a drill landed on unknown ground"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess#outputs",
@@ -45440,8 +46068,16 @@
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#switch?",
+        "note": "New: the switch that gates a rate or process, so it runs only while the device is on"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate",
         "note": "Reached from getPredictionModels on /registry: new: units a second of a resource a part draws or makes, and when"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#gate?",
+        "note": "A rate or process can run only while a gate of its model holds"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate#panel?",
@@ -45460,8 +46096,48 @@
         "note": "Reached from getPredictionModels on /registry: the resource name, such as ElectricCharge"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#switch?",
+        "note": "New: the switch that gates a rate or process, so it runs only while the device is on"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionResourceRate#upTo?",
+        "note": "A rate can be held to a ceiling, such as a lamp that makes up missing light and no more"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate#when?",
         "note": "Reached from getPredictionModels on /registry: when the rate runs; absent is always"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#actions?",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#id",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#initially?",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#label",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#partId",
+        "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#stopsWhenShort?",
+        "note": "A device can stop itself when the craft runs short of a resource and start again at a level"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#whileChanging?",
+        "note": "A device can draw for a time after each change of its state, such as landing gear as it deploys"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionThrottleResponse",
@@ -46240,6 +46916,10 @@
         "note": "New: module on the registry copy of WaitEndDefinition"
       },
       {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#owner?",
+        "note": "The Uplink that registered a wait-end rule, so the rule is named wherever the operator or the log sees it"
+      },
+      {
         "key": "sitrep-sdk ./registry ~WaitEndDefinition#relay?",
         "note": "New: relay on the registry copy of WaitEndDefinition"
       },
@@ -46268,6 +46948,10 @@
         "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
       },
       {
+        "key": "sitrep-sdk ./spine OverlayRun#devices?",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
         "key": "sitrep-sdk ./spine OverlayRun#landed",
         "note": "Whether a run ends with the craft down on a body, so a widget can draw where the runs come down"
       },
@@ -46278,6 +46962,22 @@
       {
         "key": "sitrep-sdk ./spine OverlayRun#weight",
         "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
+      },
+      {
+        "key": "sitrep-sdk ./spine OverlaySubsolarPoint",
+        "note": "Where the star is overhead at a moment, held on a telemetry overlay for the plan a slot hands its augments"
+      },
+      {
+        "key": "sitrep-sdk ./spine OverlaySubsolarPoint#latitude",
+        "note": "Where the star is overhead at a moment, held on a telemetry overlay for the plan a slot hands its augments"
+      },
+      {
+        "key": "sitrep-sdk ./spine OverlaySubsolarPoint#longitude",
+        "note": "Where the star is overhead at a moment, held on a telemetry overlay for the plan a slot hands its augments"
+      },
+      {
+        "key": "sitrep-sdk ./spine OverlaySubsolarPoint#ut",
+        "note": "Where the star is overhead at a moment, held on a telemetry overlay for the plan a slot hands its augments"
       },
       {
         "key": "sitrep-sdk ./spine PressureProfile",
@@ -46356,8 +47056,16 @@
         "note": "The alternative runs an overlay holds for a Topic, for a widget that draws the runs themselves"
       },
       {
+        "key": "sitrep-sdk ./spine TelemetryOverlay#steps?",
+        "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
+      },
+      {
         "key": "sitrep-sdk ./spine TelemetryOverlay#store",
         "note": "An overlay names the mode whose values it carries"
+      },
+      {
+        "key": "sitrep-sdk ./spine TelemetryOverlay#subsolar?",
+        "note": "Where the star is overhead along a mode's timeline, which an overlay carries from the mode's source"
       },
       {
         "key": "sitrep-sdk ./spine TelemetryOverlay#topics",
@@ -46420,6 +47128,10 @@
         "note": "Whether an overlay answers a Topic, for the app's read routing"
       },
       {
+        "key": "sitrep-sdk ./spine planOf",
+        "note": "The plan a telemetry overlay holds, as an augment's planning component is given it"
+      },
+      {
         "key": "sitrep-sdk ./spine pressureFromProfile",
         "note": "Air pressure at an altitude from a body's profile, moved here from the app"
       },
@@ -46462,6 +47174,10 @@
       {
         "key": "sitrep-sdk ./spine useModeTimeline",
         "note": "The dashboard mode's timeline with this screen's own position and controls"
+      },
+      {
+        "key": "sitrep-sdk ./spine usePlanForSlot",
+        "note": "The plan the screen's mode predicts, for the host of a slot to hand an augment's planning component"
       },
       {
         "key": "sitrep-sdk ./spine useScreenMode",
@@ -46680,6 +47396,26 @@
         "note": "New: part of the objective mapper API of the Flight Plan"
       },
       {
+        "key": "sitrep-sdk ./spine ~OverlayStepSpan",
+        "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~OverlayStepSpan#fromUt",
+        "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~OverlayStepSpan#id",
+        "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~OverlayStepSpan#kind",
+        "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~OverlayStepSpan#toUt",
+        "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PinnedPlanStep",
         "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
       },
@@ -46736,6 +47472,38 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanDevice",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanDevice#id",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanDevice#label",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanDevice#on",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanDevice#unknownFromUt?",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanDeviceOn",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanDeviceOn#fromUt",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanDeviceOn#toUt",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanFigureEntry",
         "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
       },
@@ -46774,6 +47542,22 @@
       {
         "key": "sitrep-sdk ./spine ~PlanFigureSeries#source",
         "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFlightRun",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFlightRun#devices?",
+        "note": "Each switchable device as this run has it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFlightRun#samples",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFlightRun#weight",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanHeightCondition",
@@ -46924,8 +47708,40 @@
         "note": "New: a step kind can write its own target line and be marked as pinned"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepSpan",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepSpan#fromUt",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepSpan#id",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepSpan#kind",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepSpan#toUt",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepValue",
         "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSubsolarPoint",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSubsolarPoint#latitude",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanSubsolarPoint#longitude",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
       },
       {
         "key": "sitrep-sdk ./spine ~ReadingFrom",
@@ -46942,6 +47758,22 @@
       {
         "key": "sitrep-sdk ./spine ~ReadingFrom#modelled",
         "note": "The mode a reading was supplied by, and whether its value is modelled"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~SlotPlan",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~SlotPlan#runs",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~SlotPlan#steps?",
+        "note": "New: the stretch each step of the plan covers, so an augment can claim only inside its own kind of step"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~SlotPlan#subsolarAt",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
       },
       {
         "key": "sitrep-sdk ./spine ~StepFigureEntry",
@@ -47002,6 +47834,10 @@
       {
         "key": "sitrep-sdk ./testing harnessThemeFull",
         "note": "New: the whole generated test theme, beside harnessTheme which keeps its original shape"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~AugmentDefinition#planning?",
+        "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
       },
       {
         "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.objectives\"",
@@ -47160,6 +47996,38 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanDevice",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanDevice#id",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanDevice#label",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanDevice#on",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanDevice#unknownFromUt?",
+        "note": "A device of the craft as a predicted flight has it, handed to an Uplink's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanDeviceOn",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanDeviceOn#fromUt",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanDeviceOn#toUt",
+        "note": "One stretch a device is on in a predicted flight"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanFigureEntry",
         "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
       },
@@ -47198,6 +48066,22 @@
       {
         "key": "sitrep-sdk ./testing ~PlanFigureSeries#source",
         "note": "New: one line of a chart over the whole Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFlightRun",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFlightRun#devices?",
+        "note": "Each switchable device as this run has it"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFlightRun#samples",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFlightRun#weight",
+        "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanHeightCondition",
@@ -47348,8 +48232,44 @@
         "note": "New: a step kind can write its own target line and be marked as pinned"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanStepSpan",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepSpan#fromUt",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepSpan#id",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepSpan#kind",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepSpan#toUt",
+        "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanStepValue",
         "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSubsolarPoint",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSubsolarPoint#latitude",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanSubsolarPoint#longitude",
+        "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningSlotProps",
+        "note": "The props of an augment's planning component: the slot's own props and the plan"
       },
       {
         "key": "sitrep-sdk ./testing ~SectionStatus",
@@ -47366,6 +48286,22 @@
       {
         "key": "sitrep-sdk ./testing ~SectionStatus#tone",
         "note": "A mode section's state, shown beside its heading"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SlotPlan",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SlotPlan#runs",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SlotPlan#steps?",
+        "note": "New: the stretch each step of the plan covers, so an augment can claim only inside its own kind of step"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SlotPlan#subsolarAt",
+        "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
       },
       {
         "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.live\"",
@@ -47458,6 +48394,10 @@
       {
         "key": "sitrep-sdk ./uplink-manifest UplinkManifest#widgets?",
         "note": "New: gonogo-uplink.json lists the ids of the widgets the client registers"
+      },
+      {
+        "key": "ui-kit . AugmentDefinition#planning?",
+        "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
       },
       {
         "key": "ui-kit . ChartSeriesData#spread?",

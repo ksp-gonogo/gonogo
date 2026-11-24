@@ -182,6 +182,60 @@ describe("handOver", () => {
     });
   });
 
+  it("carries what both pilots do to the craft's devices and groups", () => {
+    const run = (covers: string, c: PilotCommand): PilotRun => ({
+      reached: new Map(covers === "boot" ? [["boot", 0]] : []),
+      covers: new Set([covers]),
+      events: [],
+      finished: false,
+      error: undefined,
+      step: () => c,
+    });
+    const lead: Pilot = {
+      id: "script",
+      alongside: true,
+      begin: () =>
+        run("boot", {
+          throttle: 0,
+          leaves: ["throttle", "attitude"],
+          switches: [{ id: "lamp", on: true }],
+          groups: [{ group: 15, on: true }],
+          partActions: [{ partId: "41", label: "Start RADAR Scan" }],
+          unknown: ["panel"],
+        }),
+    };
+    const core: Pilot = {
+      id: "core",
+      begin: () =>
+        run("a", {
+          throttle: 1,
+          switches: [{ id: "heater", on: false }],
+          groups: [{ group: 2, on: false }],
+          partActions: [{ partId: "42", label: "Lamp Off", on: false }],
+          unknown: ["drill"],
+        }),
+    };
+    expect(
+      handOver(lead, core)
+        .begin([step("a", "ascent")])
+        .step(at(0)),
+    ).toMatchObject({
+      switches: [
+        { id: "lamp", on: true },
+        { id: "heater", on: false },
+      ],
+      groups: [
+        { group: 15, on: true },
+        { group: 2, on: false },
+      ],
+      partActions: [
+        { partId: "41", label: "Start RADAR Scan" },
+        { partId: "42", label: "Lamp Off", on: false },
+      ],
+      unknown: ["panel", "drill"],
+    });
+  });
+
   it("tells the lead which of its steps the plan is in, and nothing through core's", () => {
     const seen: (string | undefined)[] = [];
     const lead: Pilot = {

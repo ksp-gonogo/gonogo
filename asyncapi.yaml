@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.5.0
+  version: 52.6.0
   description: |-
     The WebSocket API of the Gonogo mod: 107 telemetry channels a client
     subscribes to and 100 commands it sends, each with its payload and what it
@@ -12658,6 +12658,7 @@ components:
       required:
         - solved
         - states
+        - stillWorking
       properties:
         solved:
           type: boolean
@@ -12689,6 +12690,12 @@ components:
           description: |-
             Why the request was refused, in words an operator can act on, when
             `BodyStatesReply.solved` is false; null when it is true.
+        stillWorking:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            True on a refusal that asking again shortly will answer, because the
+            provider is still working the states out.
     BodyStatesRequest:
       type: object
       description: |-
@@ -12738,12 +12745,12 @@ components:
             would have to compare as a float.
         certification:
           description: |-
-            Whether this caller accepts a result past the span the provider vouches for.
-            Only `PropagationCertification.Unbounded` is accepted.
+            Which answer this caller wants. `PropagationCertification.Unbounded` is the
+            provider's analytic answer at any instant.
+            `PropagationCertification.CertifiedOnly` is the provider's accurate answer,
+            and is refused when the provider cannot give one.
 
-            `PropagationCertification.Unspecified` is refused rather than defaulted, and
-            so is `PropagationCertification.CertifiedOnly`, because the request carries
-            instants with no origin to measure a span from.
+            `PropagationCertification.Unspecified` is refused rather than defaulted.
           allOf:
             - $ref: "#/components/schemas/PropagationCertification"
               x-sitrep-unit: enum
@@ -15806,6 +15813,19 @@ components:
             `"unpowered"` when either craft has no electric charge aboard. Absent when
             the pair has reach or no reason is known. Useful for telling the operator a
             missing window is the craft's power, not its orbit.
+        notKnown:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/CommsNotKnownSpan"
+          description: |-
+            The stretches, in time order, in which the pair's link model cannot say
+            whether the two are in contact, such as while a dish is aimed at a craft the
+            plan does not carry. Such a stretch is neither contact nor no contact, and
+            no window covers any of it. Absent when every moment is known. Useful for
+            showing the operator where the prediction does not know, rather than a gap
+            that reads as out of contact.
         lowConfidence:
           type: boolean
           x-sitrep-unit: flag
@@ -16697,6 +16717,26 @@ components:
           description: |-
             True while an end of the route was last heard of with its orbit still
             changing, so the instant is a rough guide until its next report.
+    CommsNotKnownSpan:
+      type: object
+      description: |-
+        One stretch of a pair's plan in which its link model cannot say whether the
+        pair is in contact. Part of `CommsContactPair`.
+      properties:
+        fromUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: |-
+            When the stretch begins, or `null` when it is already under way at the
+            plan's start.
+        toUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: When the stretch ends, or `null` when it lasts to the pair's horizon.
     CommsOcclusion:
       type: object
       description: |-
@@ -19065,6 +19105,14 @@ components:
           type: number
           x-sitrep-unit: t
           description: The mass of one unit of the resource (tonnes).
+        displayName:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The resource's name as the game shows it, in the game's language, such as
+            "Electric Charge" for `ElectricCharge`. `null` where the game gives none.
     EditorSolarPanel:
       type: object
       description: |-
@@ -24963,6 +25011,14 @@ components:
             distinguishable from one that is not reported. Treat a missing or `false`
             entry as "not reported", never as a zero reading. This is presence only: it
             says nothing about flow or rate.
+        displayName:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The resource's name as the game shows it, in the game's language, such as
+            "Electric Charge" for `ElectricCharge`. `null` where the game gives none.
     ResourceTransferJob:
       type: object
       description: One resource transfer, running or recently ended.

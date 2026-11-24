@@ -28,7 +28,7 @@ namespace Sitrep.Host.Tests
             ["centreOfPressureOffset"] = new double[] { 0, 0, 0 },
             ["centreOfLiftOffset"] = new double[] { 0, 0, 0 },
             ["dragCube"] = Cube(),
-            ["resources"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "LiquidFuel", ["density"] = 0.005 } },
+            ["resources"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "LiquidFuel", ["density"] = 0.005, ["displayName"] = "Liquid Fuel" } },
             ["stackAttachments"] = new List<object?> { new Dictionary<string, object?> { ["partId"] = "12", ["direction"] = new double[] { 0, -1, 0 } } },
             ["engines"] = new List<object?>
             {
@@ -150,6 +150,7 @@ namespace Sitrep.Host.Tests
             AssertKeys(typeof(EditorPartPhysics), part);
             AssertKeys(typeof(EditorDragCube), Dict(part["dragCube"]));
             AssertKeys(typeof(EditorResourceDensity), Dict(Assert.Single((List<object?>)part["resources"]!)));
+            Assert.Equal("Liquid Fuel", Dict(Assert.Single((List<object?>)part["resources"]!))["displayName"]);
             AssertKeys(typeof(EditorStackAttachment), Dict(Assert.Single((List<object?>)part["stackAttachments"]!)));
             var engine = Dict(Assert.Single((List<object?>)part["engines"]!));
             AssertKeys(typeof(EditorEngine), engine);

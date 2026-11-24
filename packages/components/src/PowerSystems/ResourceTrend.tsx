@@ -1,7 +1,7 @@
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { Sparkline } from "@ksp-gonogo/ui";
 import { speakQuantity, Unit } from "@ksp-gonogo/ui-kit";
-import { type NetTone, splitCamel } from "./flow";
+import type { NetTone } from "./flow";
 import {
   SPARKLINE_LABEL,
   SPARKLINE_ROW,
@@ -18,6 +18,7 @@ const TREND_COLOUR: Record<NetTone, string> = {
 /** The stored level over the trend window, anchored to capacity so a half-full battery reads as half-full. */
 export function ResourceTrend({
   resource,
+  label,
   windowSec,
   values,
   domain,
@@ -25,6 +26,8 @@ export function ResourceTrend({
   projection,
 }: Readonly<{
   resource: string;
+  /** The resource's name as the game shows it. Absent, the resource's own name as the game gives it. */
+  label?: string;
   windowSec: number;
   values: number[];
   domain: [number, number] | undefined;
@@ -36,7 +39,7 @@ export function ResourceTrend({
     <div
       style={SPARKLINE_ROW}
       role="img"
-      aria-label={`${splitCamel(resource)} level over the last ${speakQuantity(
+      aria-label={`${label ?? resource} level over the last ${speakQuantity(
         value("s", windowSec),
       )}`}
     >
@@ -63,7 +66,7 @@ export function ResourceTrend({
             height={36}
             color={TREND_COLOUR[netTone]}
             yDomain={domain}
-            aria-label={`${splitCamel(resource)} level trend`}
+            aria-label={`${label ?? resource} level trend`}
           />
         )}
       </div>

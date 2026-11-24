@@ -22,8 +22,13 @@
  * Pure and deterministic; positions and velocities are plain metre and
  * metre-per-second triples in one inertial frame per solve.
  */
-import { timeToPeriapsis } from "./conic";
-import { encounterWith, signedPeriapsis } from "./encounter";
+import { type State, timeToPeriapsis } from "./conic";
+import {
+  type Encounter,
+  type EncounterBody,
+  encounterWith,
+  signedPeriapsis,
+} from "./encounter";
 import {
   type LambertResult,
   solveLambert,
@@ -48,6 +53,11 @@ export function hohmannTransferTime(
 ): number {
   const aT = (r1 + r2) / 2;
   return Math.PI * Math.sqrt((aT * aT * aT) / muParent);
+}
+
+/** The time in seconds one lap takes on an orbit of semi-major axis `sma` metres about a body of gravitational parameter `mu`, taking the axis's size for an open orbit. */
+export function orbitPeriod(sma: number, mu: number): number {
+  return 2 * Math.PI * Math.sqrt(Math.abs(sma) ** 3 / mu);
 }
 
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -346,6 +356,41 @@ function angleBetween(a: Vec3, b: Vec3): number {
 export function planMoonTransfer(
   input: MoonTransferInput,
 ): BodyTransferPlan | null {
+  const steps = moonTransferSteps(input);
+  let next = steps.next();
+  while (!next.done) {
+    const { body, from, t, within } = next.value;
+    next = steps.next(encounterWith(body, input.mu, from, t, within));
+  }
+  return next.value;
+}
+
+/**
+ * {@link planMoonTransfer} with each candidate path's meeting with the moon
+ * answered by `encounter`, which reads that path from a propagation provider.
+ * `input.craft` is read synchronously, so it holds the craft's path already.
+ */
+export async function planMoonTransferOn(
+  input: MoonTransferInput,
+  encounter: (ask: EncounterAsk) => Promise<Encounter | undefined>,
+): Promise<BodyTransferPlan | null> {
+  const steps = moonTransferSteps(input);
+  let next = steps.next();
+  while (!next.done) next = steps.next(await encounter(next.value));
+  return next.value;
+}
+
+/** A candidate path whose first entry into the moon's sphere of influence the search needs. */
+export interface EncounterAsk {
+  body: EncounterBody;
+  from: State;
+  t: number;
+  within: number;
+}
+
+function* moonTransferSteps(
+  input: MoonTransferInput,
+): Generator<EncounterAsk, BodyTransferPlan | null, Encounter | undefined> {
   const { mu, craft, moon, nowUt } = input;
   const lead = input.leadSeconds ?? DEFAULT_LEAD_SECONDS;
   if (!(mu > 0) || !(input.craftPeriod > 0) || !(moon.period > 0)) return null;
@@ -477,8 +522,7 @@ export function planMoonTransfer(
   if (!found) return null;
 
   const { burnVector, arc, offset, moonAt, from } = found.result;
-  const flown = aimThroughSphere(
-    mu,
+  const flown = yield* aimThroughSphere(
     moon,
     from,
     found.x,
@@ -486,6 +530,7 @@ export function planMoonTransfer(
     add(moonAt.position, offset),
     moonAt.position,
     periapsisRadius,
+    mu,
   );
   if (flown) {
     return {
@@ -515,8 +560,7 @@ const AIM_NARROWING_STEPS = 32;
  * from the moon, keeping the time of flight. `null` when no aim along that
  * line brackets the pass.
  */
-function aimThroughSphere(
-  mu: number,
+function* aimThroughSphere(
   moon: TargetBody & { soi: number },
   from: StateLike,
   burnUt: number,
@@ -524,7 +568,12 @@ function aimThroughSphere(
   aimPoint: Vec3,
   moonCentre: Vec3,
   wanted: number,
-): { burnVector: Vec3; periapsis: number; arrivalUt: number } | null {
+  mu: number,
+): Generator<
+  EncounterAsk,
+  { burnVector: Vec3; periapsis: number; arrivalUt: number } | null,
+  Encounter | undefined
+> {
   const offset = sub(aimPoint, moonCentre);
   const hRef = cross(from.position, from.velocity);
   const body = {
@@ -534,7 +583,16 @@ function aimThroughSphere(
       return { pos: at.position, vel: at.velocity };
     },
   };
-  const pass = (k: number) => {
+  type Pass = {
+    k: number;
+    miss: number;
+    burnVector: Vec3;
+    periapsis: number;
+    arrivalUt: number;
+  };
+  const pass = function* (
+    k: number,
+  ): Generator<EncounterAsk, Pass | null, Encounter | undefined> {
     const flownArc = solveArc(
       from.position,
       add(moonCentre, scale(offset, k)),
@@ -544,13 +602,12 @@ function aimThroughSphere(
       true,
     );
     if (!flownArc) return null;
-    const met = encounterWith(
+    const met: Encounter | undefined = yield {
       body,
-      mu,
-      { pos: from.position, vel: flownArc.v1 },
-      burnUt,
-      tof * 1.5,
-    );
+      from: { pos: from.position, vel: flownArc.v1 },
+      t: burnUt,
+      within: tof * 1.5,
+    };
     if (!met) return null;
     const signed = signedPeriapsis(met, moon.mu);
     return {
@@ -561,13 +618,13 @@ function aimThroughSphere(
       arrivalUt: met.t + (timeToPeriapsis(met.state, moon.mu) ?? 0),
     };
   };
-  const first = pass(1);
+  const first = yield* pass(1);
   if (!first) return null;
   const ratio = first.miss < 0 ? AIM_BRACKET_RATIO : 1 / AIM_BRACKET_RATIO;
   let near = first;
-  let far = null;
+  let far: Pass | null = null;
   for (let i = 1; i <= AIM_BRACKET_STEPS; i++) {
-    const next = pass(near.k * ratio);
+    const next: Pass | null = yield* pass(near.k * ratio);
     if (!next) return null;
     if (next.miss * near.miss <= 0) {
       far = next;
@@ -577,7 +634,7 @@ function aimThroughSphere(
   }
   if (!far) return null;
   for (let i = 0; i < AIM_NARROWING_STEPS; i++) {
-    const mid = pass((near.k + far.k) / 2);
+    const mid: Pass | null = yield* pass((near.k + far.k) / 2);
     if (!mid) break;
     if (mid.miss * near.miss <= 0) far = mid;
     else near = mid;

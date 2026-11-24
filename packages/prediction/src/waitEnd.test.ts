@@ -4,6 +4,7 @@ import { planPilot } from "./pilot/planPilot";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PredictionInput } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
@@ -70,6 +71,7 @@ const after: WaitEnd = {
 
 const fly = (input: PredictionInput, rule: WaitEnd = after) =>
   simulate(input, {
+    paths: keplerPaths,
     aero: stockAero,
     pilot: planPilot(input.body, input.system, [
       { steps: new Set(["scan"]), provider: rule },
@@ -199,5 +201,84 @@ describe("a scanner that draws charge only through the scan step", () => {
       kind: "note",
       step: "s",
     });
+    expect(run.steps.find((x) => x.stepId === "s")?.unknown).toBeUndefined();
+  });
+
+  it("marks the step not known when the rule could not end for want of something it could not read", async () => {
+    const unread: WaitEnd = {
+      begin: () => ({
+        step: () => ({
+          done: false,
+          cannotEnd: "SCANsat has published no coverage of Kerbin",
+          unknown: true as const,
+        }),
+      }),
+    };
+    const run = await fly(
+      inOrbit([
+        { id: "w", kind: "wait-time", inputs: { duration: value("s", 100) } },
+        { id: "s", kind: "scan", inputs: {} },
+      ]),
+      unread,
+    );
+    expect(run.steps.find((x) => x.stepId === "s")?.unknown).toBe(true);
+    expect(run.steps.find((x) => x.stepId === "w")?.unknown).toBeUndefined();
+    expect(
+      run.events.find((e) => e.text.startsWith("SCANsat has published")),
+    ).toMatchObject({ step: "s", unknown: true });
+  });
+});
+
+describe("a scanner that stops itself for want of charge in the middle of the scan", () => {
+  const PROBE = "236635546";
+  const model = {
+    id: "test.scanner-device",
+    switches: [
+      {
+        id: "scanner",
+        partId: PROBE,
+        label: "Scanner",
+        initially: true,
+        stopsWhenShort: {
+          resource: "ElectricCharge",
+          stopsAtOrBelow: 0,
+          restartsAtShare: 0.9,
+        },
+      },
+    ],
+    resources: [
+      {
+        partId: PROBE,
+        resource: "ElectricCharge",
+        perSecond: -1,
+        switch: "scanner",
+        when: { kind: "plan-step" as const, stepKind: "scan" },
+      },
+    ],
+  };
+
+  it("lists the stretch it was on as ending where it stopped, inside the scan's span, and no later one", async () => {
+    const watch: WaitEnd = {
+      begin: () => ({
+        step: (s) => ({ done: s.t >= 1_500, holdFor: 30 }),
+      }),
+    };
+    const input = {
+      ...inOrbit([
+        { id: "w", kind: "wait-time", inputs: { duration: value("s", 500) } },
+        { id: "s", kind: "scan", inputs: {} },
+      ]),
+      models: [model],
+    };
+    const run = await fly(input, watch);
+    const [device] = run.devices ?? [];
+    expect(device?.id).toBe("scanner");
+    expect(device?.unknownFrom).toBeUndefined();
+    /* The craft holds about 220 units and the scanner draws 1 a second from the step's start, so it stops about 220 s into the scan, which began at 500 s. */
+    const first = device?.on[0];
+    expect(first?.from).toBe(0);
+    expect(first?.to).toBeGreaterThan(500 + 210);
+    expect(first?.to).toBeLessThan(500 + 215 + 60);
+    expect(device?.on.length).toBe(1);
   });
 });

@@ -1,5 +1,6 @@
 import {
   type CoastAnswer,
+  type CoastAsk,
   setPathSource,
   setPredictionClient,
   setTerrainSource,
@@ -14,6 +15,7 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useRef } from "react";
+import { answeredRead, bodyStatesReply, statePathsReply } from "./answeredRead";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
 
 const warn = (message: string, context: Record<string, unknown>) =>
@@ -59,12 +61,22 @@ function useGameTerrain(): void {
  */
 function useGamePaths(): void {
   const paths = useCommand("system.trajectory.fromState", { rail: false });
-  const send = useRef(paths.dangerouslySendWithoutInput);
-  send.current = paths.dangerouslySendWithoutInput;
+  const pathsNow = useRef(paths);
+  pathsNow.current = paths;
+  const bodies = useCommand("trackingStation.bodies.statesAt", { rail: false });
+  const bodiesNow = useRef(bodies);
+  bodiesNow.current = bodies;
   useEffect(() => {
-    setPathSource({
-      paths: async (asks) => {
-        const reply = await send.current({
+    /* One request carries one certification, so the asks that accept the analytic answer travel apart from those that do not. */
+    const askGroup = async (
+      asks: readonly CoastAsk[],
+      certification: PropagationCertification,
+    ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
+      const reply = await answeredRead(
+        (args) => pathsNow.current.dangerouslySendWithoutInput(args),
+        () => pathsNow.current,
+        statePathsReply,
+        {
           seeds: asks.map((ask) => ({
             bodyIndex: ask.bodyIndex,
             mu: value("m³/s²", ask.mu),
@@ -97,30 +109,83 @@ function useGamePaths(): void {
             "count",
             Math.max(...asks.map((ask) => ask.maxPoints)),
           ),
-          certification: PropagationCertification.Unspecified,
-        });
-        if (!reply?.paths) return undefined;
-        return reply.paths.map((path): CoastAnswer | undefined => {
-          if (!path) return undefined;
-          if (!path.solved)
-            return {
-              kind: "refused",
-              refusal: path.refusal ?? "No path could be computed.",
-              stillWorking: path.stillWorking,
-            };
+          certification,
+        },
+      );
+      if (!reply?.paths) return undefined;
+      return reply.paths.map((path): CoastAnswer | undefined => {
+        if (!path) return undefined;
+        if (!path.solved)
           return {
-            kind:
-              path.kind === TrajectoryKind.Integrated
-                ? "integrated"
-                : "analytic",
-            centreBodyIndex: path.centreBodyIndex,
-            states: path.states.map((s) => ({
-              ut: Number(s.ut),
-              pos: [Number(s.x), Number(s.y), Number(s.z)],
-              vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
-            })),
+            kind: "refused",
+            refusal: path.refusal ?? "No path could be computed.",
+            stillWorking: path.stillWorking,
           };
-        });
+        return {
+          kind:
+            path.kind === TrajectoryKind.Integrated ? "integrated" : "analytic",
+          centreBodyIndex: path.centreBodyIndex,
+          states: path.states.map((s) => ({
+            ut: Number(s.ut),
+            pos: [Number(s.x), Number(s.y), Number(s.z)],
+            vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
+          })),
+        };
+      });
+    };
+    setPathSource({
+      paths: async (asks) => {
+        const analytic = asks.filter((ask) => ask.analytic);
+        const accurate = asks.filter((ask) => !ask.analytic);
+        const [fromAnalytic, fromAccurate] = await Promise.all([
+          analytic.length > 0
+            ? askGroup(analytic, PropagationCertification.Unbounded)
+            : [],
+          accurate.length > 0
+            ? askGroup(accurate, PropagationCertification.Unspecified)
+            : [],
+        ]);
+        if (!fromAnalytic || !fromAccurate) return undefined;
+        let a = 0;
+        let b = 0;
+        return asks.map((ask) =>
+          ask.analytic ? fromAnalytic[a++] : fromAccurate[b++],
+        );
+      },
+      bodies: async ({ bodyIndex, centreBodyIndex, uts, answer }) => {
+        const reply = await answeredRead(
+          (args) => bodiesNow.current.dangerouslySendWithoutInput(args),
+          () => bodiesNow.current,
+          bodyStatesReply,
+          {
+            bodyIndex,
+            centreBodyIndex,
+            uts: uts.map((ut) => value("ut", ut)),
+            certification:
+              answer === "analytic"
+                ? PropagationCertification.Unbounded
+                : PropagationCertification.CertifiedOnly,
+          },
+        );
+        if (!reply)
+          return {
+            kind: "refused",
+            refusal: "The game did not answer where the bodies are.",
+          };
+        if (!reply.solved)
+          return {
+            kind: "refused",
+            refusal: reply.refusal ?? "The provider could not place a body.",
+            stillWorking: reply.stillWorking,
+          };
+        return {
+          kind: "states",
+          states: reply.states.map((s) => ({
+            ut: Number(s.ut),
+            pos: [Number(s.x), Number(s.y), Number(s.z)],
+            vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
+          })),
+        };
       },
     });
     return () => setPathSource(undefined);

@@ -94,12 +94,43 @@ public class CommsContactPair
     public string? NoReachReason { get; set; }
 
     /// <summary>
+    /// The stretches, in time order, in which the pair's link model cannot say
+    /// whether the two are in contact, such as while a dish is aimed at a craft
+    /// the plan does not carry. Such a stretch is neither contact nor no
+    /// contact, and no window covers any of it. Absent when every moment is
+    /// known. Useful for showing the operator where the prediction does not
+    /// know, rather than a gap that reads as out of contact.
+    /// </summary>
+    [SitrepOmittedWhenNull]
+    public List<CommsNotKnownSpan>? NotKnown { get; set; }
+
+    /// <summary>
     /// True while either end was last heard of with its orbit still changing.
     /// It is reckoned on the orbit it reported mid-burn, which it has since
     /// left, so these windows are a rough guide until its next report.
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool LowConfidence { get; set; }
+}
+
+/// <summary>
+/// One stretch of a pair's plan in which its link model cannot say whether the
+/// pair is in contact. Part of <c>CommsContactPair</c>.
+/// </summary>
+/// <category>Comms</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class CommsNotKnownSpan
+{
+    /// <summary>When the stretch begins, or <c>null</c> when it is already under way at the plan's start.</summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? FromUt { get; set; }
+
+    /// <summary>When the stretch ends, or <c>null</c> when it lasts to the pair's horizon.</summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? ToUt { get; set; }
 }
 
 /// <summary>One predicted stretch of contact.</summary>

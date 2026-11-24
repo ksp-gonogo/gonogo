@@ -5,6 +5,7 @@ import type { Pilot, PilotState } from "./providers";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
 
 const UT = 77_560;
@@ -56,7 +57,7 @@ describe("the pilot's landing burn", () => {
     };
     await simulate(
       { ...input, plan: { steps: toTheMun.slice(0, 1) } },
-      { aero: stockAero, pilot: watching },
+      { paths: keplerPaths, aero: stockAero, pilot: watching },
     );
     const burning = seen.find((s) => s.availableThrust > 0);
     if (!burning?.exhaustVelocity || !burning.burnoutMass)
@@ -69,6 +70,7 @@ describe("the pilot's landing burn", () => {
 
   it("lights later than a constant deceleration would, as the craft lightens through the burn", async () => {
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body, input.system),
     });

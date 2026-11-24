@@ -416,6 +416,9 @@ namespace Sitrep.Host.Comms
         private readonly IContactGame _game;
         private readonly Func<float> _wallSeconds;
         private readonly Action<string> _warn;
+
+        /* Each link model defect is reported once, not once a round. */
+        private readonly HashSet<string> _reportedDefects = new HashSet<string>(StringComparer.Ordinal);
         private readonly bool _planInline;
         private readonly ContactPlanRunner _runner = new ContactPlanRunner();
         private readonly Action<string> _log;
@@ -2005,6 +2008,14 @@ namespace Sitrep.Host.Comms
             _lastFailure = null;
             foreach (var entry in finished)
             {
+                foreach (var defect in entry.Value.Defects)
+                {
+                    if (_reportedDefects.Add(defect))
+                    {
+                        _warn("contact plan: " + defect + "; the pair is planned on range alone");
+                    }
+                }
+
                 // A plan from after this instant belongs to a timeline the game
                 // has left, by a revert or a load; the next round replaces it.
                 if (!_offered.TryGetValue(entry.Key, out var from) || entry.Value.FromUt > ut)

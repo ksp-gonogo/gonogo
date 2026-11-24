@@ -5,6 +5,7 @@ import { planPilot } from "./pilot/planPilot";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
 
 const toOrbit: PlanStep[] = [
@@ -27,6 +28,7 @@ const flown = (steps: PlanStep[]) => {
     plan: { steps },
   };
   return simulate(input, {
+    paths: keplerPaths,
     aero: stockAero,
     pilot: planPilot(input.body, input.system),
   });

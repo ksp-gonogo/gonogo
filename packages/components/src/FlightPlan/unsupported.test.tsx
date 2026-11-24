@@ -3,9 +3,16 @@ import {
   PerfBudget,
   registerStockBodies,
   resetPlanningRun,
+  setPathSource,
   setPredictionClient,
 } from "@ksp-gonogo/core";
+import { predict } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { getModeSource, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  enterScreenMode,
+  resetScreenModeForTests,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -60,6 +67,7 @@ const launch: FlightPlan = {
 
 type Wire = typeof plane;
 type Say = (topic: string, payload: unknown) => void;
+type Fly = NonNullable<Parameters<typeof setPredictionClient>[0]>["predict"];
 
 const kerbin = (body: Wire["body"]) => ({
   bodies: [
@@ -128,6 +136,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     localStorage.clear();
     stream = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
     setPredictionClient(silent);
+    setPathSource(keplerSource);
   });
 
   afterEach(() => {
@@ -288,6 +297,254 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
         screen.getAllByText(UNSUPPORTED["no-body"]).length,
       ).toBeGreaterThan(0),
     );
+  });
+
+  it("says a provider's refusal in flight, in the provider's own words, and keeps the plan", async () => {
+    const words = "Principia's build is not available to integrate this.";
+    enterScreenMode({
+      mode: "planning",
+      name: "Planning",
+      answers: "craft",
+      modelled: true,
+    });
+    const flying = flightWire(
+      twoStage as never,
+      kerbin(twoStage.body) as never,
+      UT,
+    );
+    await open(
+      launch,
+      "Flight",
+      (say) => {
+        setPredictionClient({
+          ...silent,
+          predict: ({ input, paths, onPartial }) =>
+            predict(input, { batches: 0, paths, onPartial }),
+        });
+        setPathSource({
+          ...keplerSource,
+          paths: async (asks) =>
+            asks.map(() => ({
+              kind: "refused" as const,
+              refusal: words,
+              stillWorking: false,
+            })),
+        });
+        stream.emit("vessel.identity", flying["vessel.identity"]);
+        say("trackingStation.bodies", kerbin(twoStage.body));
+        for (const [topic, payload] of Object.entries(flying))
+          say(topic, payload);
+      },
+      vesselIdOf(flying["vessel.identity"]),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText(words).length).toBeGreaterThan(0),
+    );
+    expect(screen.queryByText("No plan applied")).toBeNull();
+    await act(async () => resetScreenModeForTests());
+  });
+
+  it("says a provider's refusal to place the bodies before the flight, in its words, with no verdict on any step", async () => {
+    const words =
+      "The elected propagation provider cannot say accurately where a body will be.";
+    enterScreenMode({
+      mode: "planning",
+      name: "Planning",
+      answers: "craft",
+      modelled: true,
+    });
+    const flying = flightWire(
+      twoStage as never,
+      kerbin(twoStage.body) as never,
+      UT,
+    );
+    await open(
+      launch,
+      "Flight",
+      (say) => {
+        setPredictionClient({
+          ...silent,
+          predict: ({ input, paths, onPartial }) =>
+            predict(input, { batches: 0, paths, onPartial }),
+        });
+        setPathSource({
+          ...keplerSource,
+          bodies: async (ask, listed) =>
+            ask.answer === "accurate"
+              ? { kind: "refused" as const, refusal: words }
+              : keplerSource.bodies(ask, listed),
+        });
+        stream.emit("vessel.identity", flying["vessel.identity"]);
+        /* A moon, so there is a body for the provider to place. */
+        say("trackingStation.bodies", {
+          bodies: [
+            ...kerbin(twoStage.body).bodies,
+            {
+              name: "Mun",
+              index: 2,
+              parentIndex: 1,
+              radius: 200_000,
+              gravParameter: 6.5138e10,
+              sphereOfInfluence: 2_429_559,
+              orbit: {
+                sma: 12_000_000,
+                ecc: 0,
+                inc: 0,
+                lan: 0,
+                argPe: 0,
+                meanAnomalyAtEpoch: 1.7,
+                epoch: 0,
+              },
+            },
+          ],
+        });
+        for (const [topic, payload] of Object.entries(flying))
+          say(topic, payload);
+      },
+      vesselIdOf(flying["vessel.identity"]),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText(words).length).toBeGreaterThan(0),
+    );
+    expect(screen.getAllByText("No prediction").length).toBeGreaterThan(0);
+    expect(screen.queryByText(UNSUPPORTED.failed)).toBeNull();
+    expect(screen.queryByText(/^Met$/i)).toBeNull();
+    await act(async () => resetScreenModeForTests());
+  });
+
+  const refusedWords = "Principia's build is not available to integrate this.";
+  const twoSteps: FlightPlan = {
+    ...launch,
+    steps: [
+      ...launch.steps,
+      {
+        id: "up",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("km", 80) },
+        needsDv: value("m/s", 3_400),
+      },
+    ],
+  };
+  const openInFlight = async (
+    plan: FlightPlan,
+    fly: Fly,
+    report?: () => void,
+  ) => {
+    enterScreenMode({
+      mode: "planning",
+      name: "Planning",
+      answers: "craft",
+      modelled: true,
+    });
+    const flying = flightWire(
+      twoStage as never,
+      kerbin(twoStage.body) as never,
+      UT,
+    );
+    const container = await open(
+      plan,
+      "Flight",
+      (say) => {
+        setPredictionClient({ ...silent, predict: fly });
+        stream.emit("vessel.identity", flying["vessel.identity"]);
+        say("trackingStation.bodies", kerbin(twoStage.body));
+        for (const [topic, payload] of Object.entries(flying))
+          say(topic, payload);
+      },
+      vesselIdOf(flying["vessel.identity"]),
+      report,
+    );
+    return container;
+  };
+
+  /** A real prediction of the plan, with a drawn run added and the main run and that drawn run refused as `shape` says. */
+  const flownAs =
+    (shape: {
+      mainRefused: boolean;
+      drawnRefused: boolean;
+      mainRefusedAfterLastStep?: boolean;
+    }): Fly =>
+    async ({ input, paths }) => {
+      const flown = await predict(input, { batches: 0, paths });
+      if (!flown) return undefined;
+      const main = flown.runs[flown.centre];
+      if (!main) throw new Error("the prediction flew no main run");
+      const refuse = (run: typeof main) => ({
+        ...run,
+        refused: refusedWords,
+        steps: run.steps.map((step, i) =>
+          i === 0 ? step : { stepId: step.stepId, covered: true },
+        ),
+      });
+      const drawn = { ...main, run: flown.runs.length, weight: 1 };
+      const pastTheLast = (run: typeof main) => ({
+        ...run,
+        refused: refusedWords,
+        steps: run.steps.map((step) => ({
+          ...step,
+          covered: true,
+          reachedAt: step.reachedAt ?? 100,
+        })),
+      });
+      const runs = flown.runs.map((run, i) => {
+        if (i !== flown.centre) return run;
+        if (shape.mainRefusedAfterLastStep) return pastTheLast(run);
+        return shape.mainRefused ? refuse(run) : run;
+      });
+      return {
+        ...flown,
+        runs: [...runs, shape.drawnRefused ? refuse(drawn) : drawn],
+      };
+    };
+
+  it("says No prediction in both badges and the words in both places when the main run is refused", async () => {
+    const reports: unknown[] = [];
+    await openInFlight(
+      twoSteps,
+      flownAs({ mainRefused: true, drawnRefused: true }),
+      ((status: unknown) => reports.push(status)) as never,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
+    );
+    expect(screen.getAllByText("No prediction").length).toBeGreaterThan(0);
+    expect(screen.queryByText("On plan")).toBeNull();
+    expect(reports.at(-1)).toMatchObject({ label: "No prediction" });
+    await act(async () => resetScreenModeForTests());
+  });
+
+  it("keeps the verdict and prints the words when only a drawn run is refused", async () => {
+    const reports: unknown[] = [];
+    await openInFlight(
+      twoSteps,
+      flownAs({ mainRefused: false, drawnRefused: true }),
+      ((status: unknown) => reports.push(status)) as never,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
+    );
+    expect(screen.queryByText("No prediction")).toBeNull();
+    expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
+    await act(async () => resetScreenModeForTests());
+  });
+
+  it("keeps the verdict and prints the words when the main run is refused after its last step", async () => {
+    const reports: unknown[] = [];
+    await openInFlight(
+      twoSteps,
+      flownAs({
+        mainRefused: false,
+        drawnRefused: false,
+        mainRefusedAfterLastStep: true,
+      }),
+      ((status: unknown) => reports.push(status)) as never,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
+    );
+    expect(screen.queryByText("No prediction")).toBeNull();
+    expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
+    await act(async () => resetScreenModeForTests());
   });
 
   it("draws nothing for a craft the prediction can fly", async () => {

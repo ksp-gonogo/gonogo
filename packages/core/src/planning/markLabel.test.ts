@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markLabel, stepReasons } from "./planningRun";
+import { markLabel, marksOf, stepReasons } from "./planningRun";
 
 describe("a pilot's event as a Timeline mark", () => {
   it("writes a reading after the text in the reader's units", () => {
@@ -39,5 +39,34 @@ describe("the reason a step was left", () => {
       ],
     });
     expect([...reasons]).toEqual([["a", "First"]]);
+  });
+});
+
+describe("a script that stops on a fault", () => {
+  const error = {
+    t: 4,
+    kind: "error" as const,
+    text: "agxtest.ks, line 4: The EVENT called START SCAN: RADAR on PARTMODULE(SCANsat) is not accessible right now",
+    step: "k1",
+  };
+
+  it("gives its step the error's words as the reason, as a note for the step does", () => {
+    expect([...stepReasons({ events: [error] })]).toEqual([["k1", error.text]]);
+    expect([
+      ...stepReasons({ events: [{ ...error, step: undefined }] }),
+    ]).toEqual([]);
+  });
+
+  it("is marked on the Timeline in the same words, as a failure that is never left unlabelled", () => {
+    const marks = marksOf({ stages: [], steps: [], events: [error] }, 0, [
+      { id: "k1", kind: "kos.script", inputs: {} },
+    ]);
+    expect(marks).toEqual([
+      expect.objectContaining({
+        label: error.text,
+        priority: 2,
+        tone: "no-go",
+      }),
+    ]);
   });
 });

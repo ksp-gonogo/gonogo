@@ -2,9 +2,11 @@ import {
   PerfBudget,
   registerStockBodies,
   resetPlanningRun,
+  setPathSource,
   setPlanningSteps,
   setPredictionClient,
 } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { getModeSource } from "@ksp-gonogo/sitrep-sdk";
 import { resetScreenModeForTests } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
@@ -165,6 +167,7 @@ describe("the Flight Plan's whole-plan figures tab", () => {
     expect(screen.getByText("No prediction yet")).toBeTruthy();
     await act(async () => {
       setPredictionClient(answering);
+      setPathSource(keplerSource);
       setPlanningSteps([
         {
           id: "up",

@@ -7,8 +7,8 @@ namespace Sitrep.Contract
     /// push it, window after window, under the provider's own gravity. An elected
     /// <see cref="IPropagationProvider"/> implements this beside
     /// <see cref="IPropagationFromState"/> to fly burns with the same physics as its
-    /// coasts. When the elected provider does not, a burn is refused, and a caller
-    /// flies it with its own one-body gravity and says so.
+    /// coasts. When the elected provider does not, a burn is refused, and a flight that
+    /// asked for it ends there with the refusal as its reason.
     /// <internal>
     /// Kept apart from IPropagationFromState so that a provider built before it existed
     /// still loads and keeps every other answer.

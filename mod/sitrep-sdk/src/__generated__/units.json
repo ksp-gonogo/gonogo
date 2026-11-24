@@ -132,7 +132,8 @@
     "BodyStatesReply": {
       "providerId": "id",
       "refusal": "text",
-      "solved": "flag"
+      "solved": "flag",
+      "stillWorking": "flag"
     },
     "BodyStatesRequest": {
       "bodyIndex": "id",
@@ -574,6 +575,10 @@
       "nextAcquisitionUt": "ut",
       "ut": "ut"
     },
+    "CommsNotKnownSpan": {
+      "fromUt": "ut",
+      "toUt": "ut"
+    },
     "CommsOcclusion": {
       "modelId": "id",
       "modelName": "text"
@@ -893,6 +898,7 @@
     },
     "EditorResourceDensity": {
       "density": "t",
+      "displayName": "text",
       "name": "text"
     },
     "EditorSolarPanel": {
@@ -1707,6 +1713,7 @@
     "ResourceAmount": {
       "active": "flag",
       "current": "units",
+      "displayName": "text",
       "max": "units"
     },
     "ResourceTransferJob": {
@@ -3298,6 +3305,7 @@
       "author": "CommcastAuthor"
     },
     "CommsContactPair": {
+      "notKnown": "CommsNotKnownSpan[]",
       "retargetWindows": "CommsRetargetWindow[]",
       "windows": "CommsContactWindow[]"
     },

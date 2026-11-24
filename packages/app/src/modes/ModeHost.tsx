@@ -120,6 +120,12 @@ export function ModeHost({
         ...(output.bands && output.bands.length > 0
           ? { bands: output.bands }
           : {}),
+        ...(output.subsolar && output.subsolar.length > 0
+          ? { subsolar: output.subsolar }
+          : {}),
+        ...(output.steps && output.steps.length > 0
+          ? { steps: output.steps }
+          : {}),
       };
       setModeLayer(layer);
       layerNow.current = layer;

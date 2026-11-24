@@ -32,10 +32,23 @@ export function encounterWith(
   t: number,
   within: number,
 ): Encounter | undefined {
-  const { soi } = target;
   const orbit = conicOf(s, mu, t);
+  return encounterOn(target, (at) => stateOn(orbit, at), t, within);
+}
+
+/**
+ * The same search along a path the caller holds: `craftAt` is the craft's
+ * state about the body at a time from `t` to `t + within`.
+ */
+export function encounterOn(
+  target: EncounterBody,
+  craftAt: (at: number) => State,
+  t: number,
+  within: number,
+): Encounter | undefined {
+  const { soi } = target;
   const gap = (at: number) => {
-    const craft = stateOn(orbit, at);
+    const craft = craftAt(at);
     const body = target.state(at);
     if (!body) return undefined;
     return {
@@ -57,7 +70,7 @@ export function encounterWith(
         if ((gap(mid)?.distance ?? Number.POSITIVE_INFINITY) < soi) hi = mid;
         else lo = mid;
       }
-      const craft = stateOn(orbit, hi);
+      const craft = craftAt(hi);
       const body = target.state(hi);
       if (!body) return undefined;
       return {

@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { SolarSystem } from "./conic";
+import { loadEphemeris } from "./ephemeris";
+import type { BodyAsk, PathSource } from "./flightPaths";
+import { PathRefused } from "./flightPaths";
+import { munCraft } from "./test/fixtures";
+import { stockSystem } from "./test/system";
+import { keplerSource } from "./testing/keplerPaths";
+import type { PredictionInput } from "./types";
+
+const UT = 77_560;
+const input = (): PredictionInput => ({
+  ...munCraft(),
+  system: stockSystem(UT),
+  plan: { steps: [] },
+});
+
+/* The stand-in with its accurate answer moved 1,000 m along +X, so the two tables can be told apart. */
+const shifted: PathSource = {
+  ...keplerSource,
+  bodies: async (ask, listed) => {
+    const answer = await keplerSource.bodies(ask, listed);
+    if (answer.kind !== "states" || ask.answer === "analytic") return answer;
+    return {
+      kind: "states",
+      states: answer.states.map((s) => ({
+        ...s,
+        pos: [s.pos[0] + 1_000, s.pos[1], s.pos[2]],
+      })),
+    };
+  },
+};
+
+describe("the bodies a flight is told about", () => {
+  it("asks the provider for its accurate answer and its analytic one by name", async () => {
+    const asked: BodyAsk["answer"][] = [];
+    await loadEphemeris(input(), {
+      ...keplerSource,
+      bodies: (ask, listed) => {
+        asked.push(ask.answer);
+        return keplerSource.bodies(ask, listed);
+      },
+    });
+    expect(asked.filter((a) => a === "accurate").length).toBeGreaterThan(0);
+    expect(asked.filter((a) => a === "analytic")).toHaveLength(
+      asked.filter((a) => a === "accurate").length,
+    );
+  });
+
+  it("flies among the accurate places and searches on the analytic ones", async () => {
+    const ephemeris = await loadEphemeris(input(), shifted);
+    const system = stockSystem(UT);
+    const flying = new SolarSystem("Kerbin", system.bodies, UT, ephemeris);
+    const flown = flying.stateAbout("Mun", 600);
+    const searched = flying.forSearch().stateAbout("Mun", 600);
+    expect(flown && searched).toBeTruthy();
+    const apart = Math.hypot(
+      (flown?.pos[0] ?? 0) - (searched?.pos[0] ?? 0),
+      (flown?.pos[1] ?? 0) - (searched?.pos[1] ?? 0),
+      (flown?.pos[2] ?? 0) - (searched?.pos[2] ?? 0),
+    );
+    expect(apart).toBeCloseTo(1_000, 3);
+  });
+
+  it("asks again while the provider is still working", async () => {
+    let asks = 0;
+    const ephemeris = await loadEphemeris(input(), {
+      ...keplerSource,
+      bodies: async (ask, listed) => {
+        if (ask.answer === "accurate" && asks++ === 0)
+          return {
+            kind: "refused",
+            refusal: "Catching up.",
+            stillWorking: true,
+          };
+        return keplerSource.bodies(ask, listed);
+      },
+    });
+    expect(asks).toBeGreaterThan(1);
+    expect(Object.keys(ephemeris.bodies).length).toBeGreaterThan(0);
+  });
+
+  it("ends in the provider's words when it refuses the accurate table, with no analytic stand-in", async () => {
+    const words = "Principia's build is not available to integrate this.";
+    await expect(
+      loadEphemeris(input(), {
+        ...keplerSource,
+        bodies: async (ask, listed) =>
+          ask.answer === "accurate"
+            ? { kind: "refused", refusal: words }
+            : keplerSource.bodies(ask, listed),
+      }),
+    ).rejects.toThrow(new PathRefused(words));
+  });
+});

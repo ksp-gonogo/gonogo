@@ -1,6 +1,14 @@
 export { resolveAero } from "./aero/resolve";
 export { stockAero } from "./aero/stock";
 export { type Balance, balanceOf } from "./balance";
+export {
+  type BiomeMap,
+  type BiomeMapAttribute,
+  biomeAt,
+  biomeIndexAt,
+  decodeBiomeMap,
+  type PublishedBiomeMap,
+} from "./biomeMap";
 export * from "./bodyTransfer";
 export {
   type BalanceRequest,
@@ -14,14 +22,28 @@ export {
   closestApproach,
   evaluateCondition,
 } from "./condition";
-export { SolarSystem } from "./conic";
+export { coast as coastOnConic, SolarSystem } from "./conic";
 export type { CurveKey } from "./curve";
+export { flightSpan, loadEphemeris } from "./ephemeris";
 export {
   type Distribution,
   ERROR_SOURCES,
   type ErrorSource,
 } from "./errorSources";
 export { type FlightOrbit, flightState } from "./flight";
+export {
+  type BodyAnswer,
+  type BodyAsk,
+  batchedPaths,
+  type CoastAnswer,
+  type CoastAsk,
+  type CoastSource,
+  FlightPaths,
+  type FlownPath,
+  NO_PROVIDER,
+  type PathSource,
+  type PathStart,
+} from "./flightPaths";
 export {
   type NoRoll,
   type RollGeometry,
@@ -71,6 +93,11 @@ export type {
   PilotRun,
   PilotState,
 } from "./providers";
+export {
+  flownDrawnRuns,
+  judgedRuns,
+  refusedBeforeLastStep,
+} from "./runsFlown";
 export { type SimulateOptions, simulate } from "./simulate";
 export {
   type LandingSolution,
@@ -79,7 +106,11 @@ export {
   solveSuicideBurn,
 } from "./solveLanding";
 export { coastFor, stateOnCoast } from "./suppliedCoast";
-export { planTransfer, type TransferPlan } from "./transfer";
+export {
+  type CoastReader,
+  planTransfer,
+  type TransferPlan,
+} from "./transfer";
 export type {
   Arrival,
   AtmosphereTable,
@@ -111,13 +142,13 @@ export type {
   PredictionSystem,
   PredictionVessel,
   RunConditions,
+  RunDevice,
   RunOutcome,
   RunStep,
   Runway,
   Six,
   StageMark,
   StepFeasibility,
-  SuppliedBurn,
   SuppliedCoast,
   SystemBody,
   Takeoff,

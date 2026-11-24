@@ -1,4 +1,5 @@
 import type { TopicId, TopicPayload } from "../topics";
+import type { UplinkClientIdentity } from "./types";
 
 /**
  * When a resource rate of a {@link PredictionModel} runs, from a fixed set the
@@ -113,6 +114,195 @@ export interface PredictionResourceRate {
   when?: PredictionWhen;
   /** The panel that makes it, for a `"sunlit"` rate that depends on how the craft faces. */
   panel?: PredictionPanel;
+  /**
+   * Units a second the rate never runs above, made or drawn, however much
+   * `when` scales it by, such as a lamp that makes up the light a greenhouse
+   * lacks and no more. Absent leaves the rate unbounded.
+   */
+  upTo?: number;
+  /**
+   * The id of the {@link PredictionSwitch} that gates the rate: it runs while
+   * the switch is on and not while it is off or not known. Absent runs it
+   * whatever any switch says.
+   */
+  switch?: string;
+  /** The id of a {@link PredictionGate} of the model: the rate runs only while the gate holds, and is not known while the gate is not known. Absent runs it wherever the craft is. */
+  gate?: string;
+}
+
+/**
+ * Where a rate or process may run, as plain facts of the craft's situation the
+ * prediction knows at every step: it holds while any of `anyOf` holds, and a
+ * term holds while every fact it gives holds. A fact the prediction does not
+ * know at a step, such as the temperature where the surroundings are not known,
+ * leaves a term that needs it not known, and a gate with no term that holds and
+ * one not known is not known either. Useful for an experiment that runs only in
+ * some situations, such as low over one body or in its shadow. Used by
+ * {@link PredictionModel}.
+ *
+ * @category Prediction
+ */
+export interface PredictionGate {
+  /** Stable id, unique within the model, that a rate's or process's `gate` names. */
+  id: string;
+  /** What the operator calls what it gates, such as an experiment's name. */
+  label: string;
+  /** The situations it holds in, any one of which is enough. */
+  anyOf: readonly PredictionGateTerm[];
+}
+
+/**
+ * One situation of a {@link PredictionGate}: every fact given must hold, and a
+ * fact left out does not matter. Distances are metres above the body's datum,
+ * speeds m/s, pressures kPa, density kg/m³, temperatures kelvin and angles
+ * degrees.
+ *
+ * @category Prediction
+ */
+export interface PredictionGateTerm {
+  /** The craft is about one of these bodies, by name. */
+  bodyIn?: readonly string[];
+  /** The craft is about none of these bodies, by name. */
+  bodyNotIn?: readonly string[];
+  /** The craft's height above the datum is at least this. */
+  altitudeMin?: number;
+  /** The craft's height above the datum is at most this. */
+  altitudeMax?: number;
+  /** The craft's height as a share of the depth of its body's air is at least this. Never holds about a body with no air. */
+  atmosphereShareMin?: number;
+  /** The craft's height as a share of the depth of its body's air is at most this. Never holds about a body with no air. */
+  atmosphereShareMax?: number;
+  /** True: the craft stands on the ground. False: it does not. */
+  landed?: boolean;
+  /** True: the craft is inside its body's air. False: it is not. */
+  inAtmosphere?: boolean;
+  /** True: the craft is in sunlight. False: it is in shadow. */
+  sunlit?: boolean;
+  /** The temperature of the craft's surroundings is at least this. */
+  temperatureMin?: number;
+  /** The temperature of the craft's surroundings is at most this. */
+  temperatureMax?: number;
+  /** The craft turns no faster than this, in rad/s. */
+  angularVelocityMax?: number;
+  /** The craft moves through the air, or over the surface, at least this fast. */
+  airSpeedMin?: number;
+  /** The craft moves through the air, or over the surface, at most this fast. */
+  airSpeedMax?: number;
+  /** The craft climbs at least this fast. */
+  verticalSpeedMin?: number;
+  /** The craft climbs at most this fast. */
+  verticalSpeedMax?: number;
+  /** The air presses on the craft from its motion with at least this. */
+  dynamicPressureMin?: number;
+  /** The air presses on the craft from its motion with at most this. */
+  dynamicPressureMax?: number;
+  /** The air's own pressure at the craft is at least this. */
+  staticPressureMin?: number;
+  /** The air's own pressure at the craft is at most this. */
+  staticPressureMax?: number;
+  /** The air's density at the craft is at least this. */
+  densityMin?: number;
+  /** The air's density at the craft is at most this. */
+  densityMax?: number;
+  /** The craft's orbit is inclined at least this. */
+  inclinationMin?: number;
+  /** The craft's orbit is inclined at most this. */
+  inclinationMax?: number;
+  /** The craft's orbit has at least this eccentricity. */
+  eccentricityMin?: number;
+  /** The craft's orbit has at most this eccentricity. */
+  eccentricityMax?: number;
+  /** The craft's orbit has an argument of periapsis of at least this. */
+  argumentOfPeriapsisMin?: number;
+  /** The craft's orbit has an argument of periapsis of at most this. */
+  argumentOfPeriapsisMax?: number;
+  /** The craft is at least this far from the centre of the star, in metres. */
+  starDistanceMin?: number;
+  /** The craft is at most this far from the centre of the star, in metres. */
+  starDistanceMax?: number;
+  /** These parts, by their ids in `editor.parts`, are all still on the craft. */
+  partsAboard?: readonly string[];
+  /** The craft's latitude, in degrees north, is greater than this. */
+  latitudeAbove?: number;
+  /** The craft's latitude, in degrees north, is at most this. */
+  latitudeAtOrBelow?: number;
+  /** The craft's latitude, in degrees, is a whole multiple of this, as at 0 or at a pole for 90. */
+  latitudeMultipleOf?: number;
+  /** The craft's latitude, in degrees, is not a whole multiple of this. */
+  latitudeNotMultipleOf?: number;
+}
+
+/**
+ * A device on a part that is on or off through a predicted flight, such as a
+ * scanner, a light, a converter or a solar panel's extension. Its state starts
+ * as the craft has it and changes where the plan, an action group or a pilot
+ * says so, or by its own rule for running short of a resource. Useful for predicting what a craft draws, makes and claims as the
+ * operator's plan switches its devices. Used by {@link PredictionModel}.
+ *
+ * @category Prediction
+ */
+export interface PredictionSwitch {
+  /** Stable id, unique among the switches of a flight, that a rate's `switch` and a pilot command name. */
+  id: string;
+  /** The part the device is on, by its id in `editor.parts`. */
+  partId: string;
+  /** What the operator calls the device, such as `"R-EO-1 Radar Antenna"`. */
+  label: string;
+  /**
+   * Whether the device starts on, as the craft file has it. Absent where the
+   * craft does not say: the device is then neither on nor off, whatever it
+   * gates does not run, and the model lists the gap.
+   */
+  initially?: boolean;
+  /**
+   * The part actions that set the switch, each by the label the part's menu
+   * gives it and what it does to the switch. A fired action group sets the
+   * switch through the action of the same part and label it is bound to.
+   * Absent for a device no action group reaches.
+   */
+  actions?: readonly {
+    label: string;
+    sets: "on" | "off" | "toggle";
+    /**
+     * True for an action that, fired by an action group, does what the group
+     * says: on when the group turns on and off when it turns off, as a light's
+     * toggle does. Absent for one that flips the device whatever the group says.
+     * Fired directly it is its `sets`.
+     */
+    followsGroup?: true;
+  }[];
+  /**
+   * The device's own rule for running short of a resource: while on, it stops
+   * itself once the craft holds `stopsAtOrBelow` units of `resource` or
+   * fewer, and it starts again once the craft holds `restartsAtShare` of its
+   * capacity. A device the plan, an action group or a pilot turned off does
+   * not start again by this rule. While the amount of `resource` is not
+   * known, a device on or stopped by the rule is not known either. Absent for
+   * a device that runs whatever the craft holds.
+   */
+  stopsWhenShort?: {
+    /** The resource, by the game's name for it. */
+    resource: string;
+    /** Units. */
+    stopsAtOrBelow: number;
+    /** The share of the resource's capacity, from 0 to 1. */
+    restartsAtShare: number;
+  };
+  /**
+   * What the device draws or makes while it moves between off and on, such
+   * as landing gear that draws charge while it deploys or retracts: `perSecond`
+   * units of `resource`, positive for what it makes and negative for what it
+   * draws, for `seconds` after each change of its state. Absent draws nothing
+   * for a change.
+   */
+  whileChanging?: {
+    /** The resource, by the game's name for it. */
+    resource: string;
+    /** Units a second. Positive makes, negative draws. */
+    perSecond: number;
+    /** Seconds after each change. */
+    seconds: number;
+  };
 }
 
 /**
@@ -275,6 +465,8 @@ export interface PredictionCondition {
   resource: string;
   /** Units. */
   atOrBelow: number;
+  /** Units. The condition holds only at this level or above it, for a resource that does harm as it builds up. Absent has no lower limit. */
+  atOrAbove?: number;
   /** What the craft cannot do while it holds. */
   effects: readonly PredictionEffect[];
   /** The share, from 0 to 1, of what is drawn that the craft must make for the condition not to hold once the resource is gone. Absent holds at the level alone. */
@@ -301,8 +493,12 @@ export interface PredictionCondition {
  * @category Prediction
  */
 export interface PredictionConsequence {
-  /** Seconds the condition has held for when the consequence arrives. */
+  /** Seconds the condition has held for when the consequence arrives, at a multiple of 1 where `scaledBy` is given. */
   afterSeconds: number;
+  /** Factors whose product multiplies how fast the consequence builds, such as a temperature difference in kelvin. While the product is 0 it does not build. Absent builds at a multiple of 1. */
+  scaledBy?: readonly PredictionFactor[];
+  /** The share per second by which what has built falls away, continuously, while the condition does not hold or `scaledBy` comes to 0. Absent, what has built is lost at once. */
+  recoversPerSecond?: number;
   /** The Timeline's mark where it arrives, such as "Crew lost, no Oxygen". */
   mark: string;
 }
@@ -355,14 +551,40 @@ export interface PredictionFactor {
 export interface PredictionProcess {
   /** The part, by its id in `editor.parts`. */
   partId: string;
-  /** What it draws at full rate, by resource name, in units a second. */
+  /**
+   * What it draws at full rate, by resource name, in units a second. A name
+   * may hold `{biome}`, which stands for the biome of the body's map where the
+   * craft is: it draws from the store of that biome, and while the biome is
+   * not known, neither is what it draws.
+   */
   inputs: Readonly<Record<string, number>>;
-  /** What it makes at full rate, by resource name, in units a second. */
+  /**
+   * What it makes at full rate, by resource name, in units a second. A name
+   * may hold `{biome}`, which stands for the biome of the body's map where the
+   * craft is: it makes into the store of that biome, and while the biome is
+   * not known, neither is what it makes.
+   */
   outputs: Readonly<Record<string, number>>;
   /** The outputs thrown overboard, which never hold the recipe back. Absent dumps none. */
   dumps?: readonly string[];
   /** Conditions it runs under, all of which must hold. Absent runs it everywhere. */
   factors?: readonly PredictionFactor[];
+  /** The id of the {@link PredictionSwitch} that gates it: it runs while the switch is on and not while it is off or not known. Absent runs it whatever any switch says. */
+  switch?: string;
+  /** The id of a {@link PredictionGate} of the model: it runs only while the gate holds, and what it draws and makes is not known while the gate is not known. Absent runs it wherever the craft is. */
+  gate?: string;
+  /** The ids of further switches that must all be on as well as `switch`, such as a drill that must be both deployed and running. While any of them is not known, neither is what it draws and makes. Absent needs no more. */
+  alsoSwitches?: readonly string[];
+  /**
+   * Conditions under which what it draws and makes is not known, all of which
+   * must hold, such as a drill that is landed where the ground's resource
+   * is not known. From the first step it runs under them, where its switches,
+   * its gate and its factors let it run, its resources are not known. Empty
+   * makes them not known wherever it runs, for a device whose
+   * draw depends on what the prediction cannot see. Absent leaves them known
+   * wherever it runs.
+   */
+  notKnownWhile?: readonly PredictionFactor[];
 }
 
 /**
@@ -498,10 +720,56 @@ export interface PredictionModel {
   conditions?: readonly PredictionCondition[];
   /** Rules that the craft is controlled only while the units on it cover its mass. */
   controlRules?: readonly PredictionControlRule[];
+  /** The devices of the craft that are on or off, which the rates and processes name by `switch`. */
+  switches?: readonly PredictionSwitch[];
+  /**
+   * Part actions a numbered action group fires beyond those the craft's own
+   * bindings give, such as the groups above ten a mod adds. Each names the
+   * group, the part by its id in `editor.parts` and the label the part's menu
+   * gives the action. `activated` is whether the action itself stands
+   * activated, which a plain toggle of the group flips: absent where it is not
+   * known, and a toggle of an action whose state is not known leaves the
+   * device it sets not known. Absent for a model that adds none.
+   */
+  groupActions?: readonly {
+    group: number;
+    partId: string;
+    label: string;
+    activated?: boolean;
+  }[];
   /** What the model leaves out. */
   gaps?: readonly PredictionGap[];
+  /** Where the model's rates and processes that name a gate may run. */
+  gates?: readonly PredictionGate[];
+  /**
+   * Stores of a resource that no part of the craft carries, such as an
+   * experiment's data or the room left on its drive, which hold `amount` of
+   * `capacity` units at the start and fill and empty like a tank. A process
+   * whose output has no room left stops, so a full store stops what fills
+   * it. Several models naming one resource share the first store declared.
+   */
+  stores?: readonly {
+    /** The resource, by a name unique to what it stores. */
+    resource: string;
+    /** Units it holds when full. */
+    capacity: number;
+    /** Units it holds at the start. Absent is empty. */
+    amount?: number;
+    /** What the operator calls what it stores, such as "Magnetometer Boom data", wherever the prediction names it. Absent names it by `resource`. */
+    label?: string;
+  }[];
   /** What the prediction needs to work out the temperature of the craft's surroundings, for a recipe under a `"temperature-difference"` factor. */
   environment?: PredictionEnvironment;
+  /**
+   * Every solar panel of the flight makes its rating times the square of
+   * `referenceDistance` over its distance from the star, in place of its own
+   * `distanceCurve`, as a mod that takes over the game's panels has it.
+   * Absent leaves each panel to its own curve.
+   */
+  panelFlux?: {
+    /** Metres from the star's centre at which a panel makes its rating. */
+    referenceDistance: number;
+  };
 }
 
 /**
@@ -576,6 +844,9 @@ export type PredictionModelTopics<Deps extends readonly TopicId[]> = {
  *
  * `build` must return directly, not through a promise. With `requires`, it is
  * called only once that Domain's `<domain>.available` Topic has said true.
+ * Where the Topics it needs are not there, as in a scene that does not publish
+ * them, it returns a model holding only a gap that says what is not predicted,
+ * never `null`, which means it has nothing to add.
  *
  * @category Prediction
  */
@@ -590,6 +861,8 @@ export interface PredictionModelDefinition<
   deps: Deps;
   /** The model for the craft as `deps` describe it, or `null` for none. */
   build: (topics: PredictionModelTopics<Deps>) => PredictionModel | null;
+  /** The Uplink that registered the model: the handle {@link defineUplinkClient} returned. It names the model wherever the operator sees it, such as a gap the prediction lists for it. */
+  owner?: UplinkClientIdentity;
 }
 
 const PREDICTION_MODELS_KEY = "__GONOGO_PREDICTION_MODELS__" as const;
@@ -637,6 +910,7 @@ export function registerPredictionModel<const Deps extends readonly TopicId[]>(
     def,
     model: {
       ...(def.requires ? { requires: def.requires } : {}),
+      ...(def.owner ? { owner: def.owner } : {}),
       id: def.id,
       deps: def.deps,
       build: (topics) => def.build(topics),

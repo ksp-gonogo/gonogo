@@ -1,9 +1,11 @@
 // @vitest-environment node
+
 import {
   type PlanStep,
   type PredictionInput,
   predict,
 } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   PropagationHorizonKind,
   Situation,
@@ -53,7 +55,10 @@ describe("a predicted flight as Topic frames", () => {
       editorReadings("editor-two-stage");
     const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
-    const prediction = await predict(input, { batches: 0 });
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];
     const frames: Frame[] = planningFrames({
@@ -99,12 +104,40 @@ describe("a predicted flight as Topic frames", () => {
     }
   });
 
-  it("leaves the reference body out of vessel.orbit while it is not known, as the contract has no null for it", async () => {
+  it("carries the game's display name of a resource in vessel.resources where it is given", async () => {
     const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");
     const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
     const prediction = await predict(input, { batches: 0 });
+    if (!prediction) throw new Error("cancelled");
+    const frames = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run: prediction.runs[prediction.centre],
+      steps,
+      resourceNames: { LiquidFuel: "Combustible líquido" },
+    }).frames.map((f) => JSON.parse(f));
+    const held = frames.find((f) => f.topic === "vessel.resources") as {
+      payload: { resources: Record<string, { displayName?: string }> };
+    };
+    expect(held.payload.resources.LiquidFuel?.displayName).toBe(
+      "Combustible líquido",
+    );
+    expect(held.payload.resources.Oxidizer?.displayName).toBeUndefined();
+  }, 60_000);
+
+  it("leaves the reference body out of vessel.orbit while it is not known, as the contract has no null for it", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof input === "string") throw new Error(input);
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
     if (!prediction) throw new Error("cancelled");
     const orbits = planningFrames({
       baseUt: 1_000,
@@ -124,7 +157,10 @@ describe("a predicted flight as Topic frames", () => {
       editorReadings("editor-two-stage");
     const input = predictionInput(craft, parts, physics, launch, body, steps);
     if (typeof input === "string") throw new Error(input);
-    const prediction = await predict(input, { batches: 0 });
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];
     const orbits = planningFrames({
@@ -263,7 +299,10 @@ describe("a predicted transfer as Topic frames", () => {
     const made = predictionInput(craft, parts, physics, launch, body, plan);
     if (typeof made === "string") throw new Error(made);
     const input = { ...toTheMun(made), system: systemOf(BODIES, 1_000) };
-    const prediction = await predict(input, { batches: 0 });
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];
     const entered = run.events.find((e) => e.text === "Enter Mun SOI");
@@ -318,7 +357,10 @@ describe("a predicted transfer as Topic frames", () => {
     const made = predictionInput(craft, parts, physics, launch, body, plan);
     if (typeof made === "string") throw new Error(made);
     const input = { ...toTheMun(made), system: systemOf(BODIES, 1_000) };
-    const prediction = await predict(input, { batches: 0 });
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];
     expect(run.outcome).toMatchObject({ kind: "impact", body: "Mun" });
@@ -381,7 +423,10 @@ describe("a predicted flight's power as Topic frames", () => {
         },
       ],
     };
-    const prediction = await predict(input, { batches: 0 });
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];
     expect(run.outcome.kind).toBe("orbit");
@@ -416,10 +461,79 @@ describe("a predicted flight's power as Topic frames", () => {
       }));
     const last = charge[charge.length - 1];
     /* The flight ends in orbit within minutes; the charge runs on until it is gone, past four thousand seconds. */
-    expect(last.at).toBeGreaterThan(run.outcome.t + 3_000);
+    expect(last.at).toBeGreaterThan(
+      (run.steps.at(-1)?.reachedAt ?? run.outcome.t) + 3_000,
+    );
     expect(last.current).toBe(0);
     expect(charge.every((c, i) => i === 0 || c.at >= charge[i - 1].at)).toBe(
       true,
     );
+  }, 60_000);
+});
+
+describe("a resource the run does not know", () => {
+  it("carries no figure for it: out of vessel.resources, and null with no flow on the parts", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const made = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof made === "string") throw new Error(made);
+    const probe = parts.parts.find((p) => p.name.startsWith("probeCoreOcto"));
+    if (!probe) throw new Error("no probe core");
+    const input = {
+      ...toTheMun(made),
+      system: systemOf(BODIES, 1_000),
+      models: [
+        {
+          id: "test.unknown-scanner",
+          switches: [{ id: "scanner", partId: probe.id, label: "Scanner" }],
+          resources: [
+            {
+              partId: probe.id,
+              resource: "ElectricCharge",
+              perSecond: -0.05,
+              switch: "scanner",
+            },
+          ],
+        },
+      ],
+    };
+    const prediction = await predict(input, {
+      batches: 0,
+      paths: keplerSource,
+    });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    expect(run.unknown?.map((u) => u.resource)).toEqual(["ElectricCharge"]);
+    const frames: Frame[] = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run,
+      steps,
+    }).frames.map((f) => JSON.parse(f));
+    const after = frames.filter(
+      (f) => f.topic === "vessel.resources" && f.meta.validAt > 1_000,
+    );
+    expect(after.length).toBeGreaterThan(0);
+    expect(
+      after.every((f) => f.payload.resources?.ElectricCharge === undefined),
+    ).toBe(true);
+    const rows = frames
+      .filter((f) => f.topic === "vessel.parts" && f.meta.validAt > 1_000)
+      .map(
+        (f) =>
+          f.payload.parts?.find((p) => p.id === probe.id)?.resources as
+            | Record<string, { amount?: number | null; flow?: number }>
+            | undefined,
+      );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(
+      rows.every(
+        (r) =>
+          r?.ElectricCharge === undefined ||
+          (r.ElectricCharge.amount === null && r.ElectricCharge.flow == null),
+      ),
+    ).toBe(true);
   }, 60_000);
 });

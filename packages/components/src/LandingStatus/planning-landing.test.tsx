@@ -3,9 +3,11 @@ import {
   PerfBudget,
   registerStockBodies,
   resetPlanningRun,
+  setPathSource,
   setPlanningSteps,
   setPredictionClient,
 } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { getModeSource } from "@ksp-gonogo/sitrep-sdk";
 import {
   enterScreenMode,
@@ -208,6 +210,7 @@ describe("LandingStatus in planning mode", () => {
     await mount();
     await act(async () => {
       setPredictionClient(answering);
+      setPathSource(keplerSource);
       setPlanningSteps([
         {
           id: "up",

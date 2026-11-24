@@ -70,6 +70,8 @@ export interface ScoredStep {
   late?: boolean;
   /** True when the prediction does not know whether the step is met. */
   unknown?: true;
+  /** For a step the run did not reach because an earlier step is not known: that step's number. Such a step has no verdict. */
+  behindUnknown?: number;
   /** The Δv left when the step starts, for a step still ahead. */
   has?: Value<"m/s">;
   /** How many of a prediction's runs met the step. */
@@ -208,6 +210,10 @@ export function scorePlan(
   predicted?: ReadonlyMap<string, PredictedStep>,
   /** Scoring a plan before flight: no step is current, and every step is scored from the Δv the craft has. */
   planning = false,
+  /** True when the main run ended with a step it never flew and nothing failed before it: the plan has no verdict. */
+  unflown = false,
+  /** The steps the main run reached before a propagation provider refused it. Each is judged by that run alone, and every other step ahead has no verdict. */
+  reachedBeforeRefusal?: ReadonlySet<string>,
 ): ScoredPlan {
   const current = planning ? undefined : currentStepIndex(plan, progress);
   const reserve = reserveDv(plan);
@@ -217,6 +223,7 @@ export function scorePlan(
   let carry = start?.carry;
   let need = start?.need ?? ZERO;
 
+  let firstUnknown: number | undefined;
   const steps: ScoredStep[] = plan.steps.map((step, i) => {
     const late = isLate(plan, progress, live, step, i, current);
     const flagged = late;
@@ -240,9 +247,15 @@ export function scorePlan(
       status = budgetStatus(after, stepNeed, reserve);
       carry = after;
     }
-    const p = predicted?.get(step.id);
+    const counted = predicted?.get(step.id);
+    /* With the main run refused, the drawn runs say nothing about the plan, so a step it reached is judged by that run alone. */
+    const p =
+      counted && reachedBeforeRefusal?.has(step.id)
+        ? { ...counted, met: 1, of: 1 }
+        : counted;
     /* A step whose verdict rests on a resource the prediction does not know has none: not met, not marginal, not likely to fail. A shortfall in m/s does not rest on it and stands. */
     if (p?.unknown && status.kind !== "short") {
+      firstUnknown ??= i + 1;
       return {
         step,
         status: { kind: "unscored" },
@@ -251,6 +264,25 @@ export function scorePlan(
         has,
         runs: p,
         unknown: true,
+      };
+    }
+    /* A step the run did not reach because an earlier one is not known rests on that one, so it has no verdict either. */
+    if (
+      firstUnknown !== undefined &&
+      p !== undefined &&
+      p.of > 0 &&
+      p.met === 0 &&
+      status.kind !== "short"
+    ) {
+      return {
+        step,
+        status: { kind: "unscored" },
+        flagged,
+        late,
+        has,
+        runs: p,
+        unknown: true,
+        behindUnknown: firstUnknown,
       };
     }
     if (
@@ -293,6 +325,15 @@ export function scorePlan(
     if (predicted !== undefined && p === undefined && status.kind === "met") {
       status = { kind: "unscored" };
     }
+    if (
+      reachedBeforeRefusal !== undefined &&
+      !reachedBeforeRefusal.has(step.id) &&
+      status.kind !== "done" &&
+      status.kind !== "failed" &&
+      status.kind !== "current"
+    ) {
+      return { step, status: { kind: "unscored" }, flagged, late, has };
+    }
     return { step, status, flagged, late, has, runs: p };
   });
 
@@ -302,7 +343,7 @@ export function scorePlan(
    * fails at that step.
    */
   const shortNow = current !== undefined && start?.carry.isNegative() === true;
-  const state = planState(steps);
+  const state = planState(steps, unflown);
   return {
     steps,
     current,
@@ -334,7 +375,7 @@ function isLate(
 }
 
 /** The plan's state: the first step that fails, else a late intent, else a marginal step, else on plan. */
-function planState(steps: readonly ScoredStep[]): PlanState {
+function planState(steps: readonly ScoredStep[], unflown: boolean): PlanState {
   const failing = steps.findIndex(
     (s) =>
       s.status.kind === "short" ||
@@ -343,7 +384,7 @@ function planState(steps: readonly ScoredStep[]): PlanState {
   );
   if (failing >= 0) return { kind: "fails-at", step: failing + 1 };
   if (steps.some((s) => s.flagged)) return { kind: "off-plan" };
-  if (steps.some((s) => s.unknown)) return { kind: "unknown" };
+  if (unflown || steps.some((s) => s.unknown)) return { kind: "unknown" };
   return steps.some((s) => s.status.kind === "marginal")
     ? { kind: "marginal" }
     : { kind: "on-plan" };

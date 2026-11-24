@@ -11,13 +11,22 @@ export interface PlannedContact {
     openUt?: Value<"ut"> | null;
     closeUt?: Value<"ut"> | null;
   }[];
+  /** The stretches the plan cannot say whether the pair is in contact; absent when every moment is known. */
+  notKnown?:
+    | readonly {
+        fromUt?: Value<"ut"> | null;
+        toUt?: Value<"ut"> | null;
+      }[]
+    | null;
 }
 
 /**
  * When the plan next opens direct contact between two addresses after `utNow`.
  * Undefined when the plan does not cover the pair, predicts no window before the
  * pair's horizon, or predicts contact at `utNow`: the roster has just said
- * otherwise, and the live link outranks a prediction.
+ * otherwise, and the live link outranks a prediction. Undefined too when a
+ * stretch the plan cannot say lies between now and that window, since contact
+ * may come back within it.
  */
 export function nextContactUt(
   plan: readonly PlannedContact[],
@@ -32,9 +41,27 @@ export function nextContactUt(
   for (const window of pair.windows) {
     const closes = window.closeUt ?? pair.horizonUt;
     if (!closes.greaterThan(utNow)) continue;
-    return window.openUt?.greaterThan(utNow) ? window.openUt : undefined;
+    const opens = window.openUt?.greaterThan(utNow) ? window.openUt : undefined;
+    return opens && !notKnownBefore(pair, utNow, opens) ? opens : undefined;
   }
   return undefined;
+}
+
+/** Whether a stretch the plan cannot say overlaps the time from `from` to `to`. */
+function notKnownBefore(
+  pair: PlannedContact,
+  from: Value<"ut">,
+  to: Value<"ut">,
+): boolean {
+  return (pair.notKnown ?? []).some(
+    (span) =>
+      (span.fromUt === undefined ||
+        span.fromUt === null ||
+        span.fromUt.lessThan(to)) &&
+      (span.toUt === undefined ||
+        span.toUt === null ||
+        span.toUt.greaterThan(from)),
+  );
 }
 
 /**

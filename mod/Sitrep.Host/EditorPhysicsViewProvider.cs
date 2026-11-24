@@ -98,6 +98,7 @@ namespace Sitrep.Host
             {
                 Name = SnapshotDict.GetString(r, "name") ?? "",
                 Density = SnapshotDict.GetDouble(r, "density") ?? 0.0,
+                DisplayName = SnapshotDict.GetString(r, "displayName"),
             }).ToList(),
             StackAttachments = Rows(raw, "stackAttachments").Select(r => new EditorStackAttachment
             {
@@ -329,6 +330,7 @@ namespace Sitrep.Host
         {
             ["name"] = resource.Name,
             ["density"] = resource.Density,
+            ["displayName"] = resource.DisplayName,
         };
 
         private static Dictionary<string, object?> ToWire(EditorStackAttachment attachment) => new Dictionary<string, object?>

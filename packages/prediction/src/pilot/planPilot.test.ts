@@ -3,6 +3,7 @@ import { stockAero } from "../aero/stock";
 import { predict } from "../predict";
 import { simulate } from "../simulate";
 import { recordedCraft } from "../test/fixtures";
+import { keplerPaths } from "../testing/keplerPaths";
 import type { PredictionInput, PredictionPlan } from "../types";
 import { planPilot } from "./planPilot";
 
@@ -53,7 +54,7 @@ describe("the plan pilot", () => {
   it("scores each step it can fly by how many runs met it, and leaves out a step it cannot", async () => {
     const prediction = await predict(
       { ...recordedCraft(), plan: toOrbit },
-      { batches: 1 },
+      { paths: keplerPaths, batches: 1 },
     );
     expect(prediction?.pilot).toBe("plan");
     /*
@@ -84,6 +85,7 @@ describe("the plan pilot", () => {
   it("flies a craft with the Δv for it into the orbit the plan asks for", async () => {
     const input = { ...capable(), plan: toOrbit };
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body),
     });
@@ -108,6 +110,7 @@ describe("the plan pilot", () => {
     const input = { ...capable(), plan: toOrbit };
     const fly = (hand: { throttleDelay: number; headingError: number }) =>
       simulate(input, {
+        paths: keplerPaths,
         aero: stockAero,
         pilot: planPilot(input.body),
         record: "track",
@@ -157,6 +160,7 @@ describe("the plan pilot", () => {
       plan: { steps: [toOrbit.steps[0]] },
     };
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body),
     });
@@ -172,6 +176,7 @@ describe("the plan pilot", () => {
       plan: { steps: [toOrbit.steps[0]] },
     };
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body),
     });
@@ -186,6 +191,7 @@ describe("the plan pilot", () => {
   it("leaves a craft with no plan on the pad", async () => {
     const input = { ...recordedCraft(), plan: { steps: [] } };
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body),
     });
@@ -216,7 +222,7 @@ describe("the plan pilot", () => {
     };
     const prediction = await predict(
       { ...recordedCraft(), plan },
-      { batches: 0 },
+      { paths: keplerPaths, batches: 0 },
     );
     expect(prediction?.gaps).toContain("action-groups");
     const run = prediction?.runs[0];
@@ -243,7 +249,7 @@ describe("the plan pilot", () => {
     };
     const prediction = await predict(
       { ...recordedCraft(), plan },
-      { batches: 0 },
+      { paths: keplerPaths, batches: 0 },
     );
     const run = prediction?.runs[0];
     const reached = (id: string) =>
@@ -274,6 +280,7 @@ describe("the plan pilot", () => {
       },
     };
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body),
     });
@@ -298,6 +305,7 @@ describe("the plan pilot", () => {
     if (!chute) throw new Error("the fixture craft has no parachute");
     const input = { ...craft, plan: toOrbit };
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body),
     });

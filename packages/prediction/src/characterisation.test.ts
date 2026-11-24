@@ -7,6 +7,7 @@ import { simulate } from "./simulate";
 import { recordedCraft, twoStageCraft } from "./test/fixtures";
 import { splashPilot } from "./test/splashPilot";
 import { twoStagePilot } from "./test/twoStagePilot";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PredictionInput, PredictionPlan, PredictionRun } from "./types";
 
 /*
@@ -138,7 +139,11 @@ describe("the model's figures for three flights", () => {
   beforeAll(async () => {
     for (const [name, make] of Object.entries(FLIGHTS)) {
       const { input, pilot } = make();
-      flown[name] = await simulate(input, { aero: stockAero, pilot });
+      flown[name] = await simulate(input, {
+        paths: keplerPaths,
+        aero: stockAero,
+        pilot,
+      });
       now[name] = rows(flown[name]);
     }
     if (update || !existsSync(FILE))

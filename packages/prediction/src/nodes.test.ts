@@ -8,6 +8,7 @@ import type { Pilot, PilotCommand, PilotState } from "./providers";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
@@ -78,7 +79,11 @@ async function flown(
       },
     }),
   };
-  const run = await simulate(input, { aero: stockAero, pilot });
+  const run = await simulate(input, {
+    paths: keplerPaths,
+    aero: stockAero,
+    pilot,
+  });
   return { states, run };
 }
 
@@ -118,6 +123,7 @@ describe("the plan's burns as manoeuvre nodes", () => {
     );
     expect(Math.min(...left)).toBeLessThan(0.5);
     const core = await simulate(inOrbit(), {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(inOrbit().body, inOrbit().system),
     });
@@ -229,10 +235,15 @@ describe("the plan's burns as manoeuvre nodes", () => {
     };
     const core = planPilot(input.body, input.system);
     const together = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: handOver(lead, core),
     });
-    const alone = await simulate(inOrbit(), { aero: stockAero, pilot: core });
+    const alone = await simulate(inOrbit(), {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: core,
+    });
 
     expect(together.events.some((e) => /^Burn 1$/.test(e.text))).toBe(false);
     expect(

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ModeId } from "../api/modes";
+import type { PlanDevice } from "../api/types";
 import { isWorldTopic } from "../delay-roles";
 import type { TelemetryClient } from "./client";
 import type { TimelineStore } from "./timeline-store";
@@ -39,6 +40,17 @@ export interface TelemetryOverlay {
    */
   runs?: (topic: string) => readonly OverlayRun[];
   /**
+   * Where the star is straight overhead on the body the craft is about, at
+   * moments along the overlay's timeline, in degrees and in time order. Absent
+   * where the mode states none.
+   */
+  subsolar?: readonly OverlaySubsolarPoint[];
+  /**
+   * The stretch of the overlay's timeline each step of the plan covers, in
+   * step order. Absent where the mode states none.
+   */
+  steps?: readonly OverlayStepSpan[];
+  /**
    * Whether a Topic is kept at home once delivered, by what the running mod
    * states (see `isKeptAtHomeTopic`). Such a Topic stays the live game's
    * under `wholeCraft`, as a world Topic does. Absent, none is.
@@ -50,10 +62,27 @@ export interface TelemetryOverlay {
   label?: string;
 }
 
+/** Where the star is straight overhead on a body at a moment, in degrees. Held in {@link TelemetryOverlay.subsolar}. */
+export interface OverlaySubsolarPoint {
+  ut: number;
+  latitude: number;
+  longitude: number;
+}
+
+/** The stretch of an overlay's timeline one step of the plan covers. Held in {@link TelemetryOverlay.steps}. */
+export interface OverlayStepSpan {
+  id: string;
+  kind: string;
+  fromUt: number;
+  toUt: number;
+}
+
 /** One alternative run of the craft an overlay holds for a Topic. Returned by {@link TelemetryOverlay.runs}. */
 export interface OverlayRun {
   /** The share of the likelihood the run stands for. */
   weight: number;
+  /** Each switchable device as the run has it, by game time. */
+  devices?: readonly PlanDevice[];
   /** True where the run ends with the craft down on a body, at its last sample. */
   landed: boolean;
   samples: readonly { validAt: number; payload: unknown }[];

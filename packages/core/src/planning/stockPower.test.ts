@@ -1,7 +1,9 @@
 // @vitest-environment node
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type PlanStep, predict } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import type {
   EditorCraft,
   EditorLaunch,
@@ -83,6 +85,7 @@ describe("the craft's electric charge as a prediction model", () => {
         perSecond: 1.64,
         when: { kind: "sunlit" },
         panel: { shape: "flat", tracking: false, normal: [0, 0, 1] },
+        switch: expect.stringMatching(/^device:core:/),
       },
       {
         partId: "core",
@@ -92,6 +95,18 @@ describe("the craft's electric charge as a prediction model", () => {
       },
     ]);
     expect(model?.gaps).toEqual([]);
+    /* The panel is a device a plan or an action group can switch, which starts as the craft has it. */
+    expect(model?.switches).toEqual([
+      expect.objectContaining({
+        partId: "core",
+        initially: true,
+        actions: expect.arrayContaining([
+          { label: "Toggle Panels", sets: "toggle", followsGroup: true },
+          { label: "Extend Panel", sets: "on" },
+          { label: "Retract Panel", sets: "off" },
+        ]),
+      }),
+    ]);
   });
 
   it("takes an alternator's output while the engine on its part burns", () => {
@@ -113,6 +128,24 @@ describe("the craft's electric charge as a prediction model", () => {
     ]);
   });
 
+  it("names each device by its module's class and its place among that class on the part, not among every device on it", () => {
+    const { parts, physics } = craft({
+      a: [
+        flow("light", -0.1, "constant", { module: "ModuleLight" }),
+        panel(false),
+        flow("light", -0.1, "constant", { module: "ModuleLight" }),
+      ],
+    });
+    /* The panel flow's module is its own class name, as the game has it. */
+    const model = stockPowerModel(parts, physics, true);
+    const ids = model?.switches?.map((d) => d.id) ?? [];
+    expect(ids).toEqual([
+      "device:a:ModuleLight:0",
+      "device:a:solarPanel:0",
+      "device:a:ModuleLight:1",
+    ]);
+  });
+
   it("says what it leaves out", () => {
     const { parts, physics } = craft({
       a: [
@@ -122,10 +155,14 @@ describe("the craft's electric charge as a prediction model", () => {
       ],
     });
     const model = stockPowerModel(parts, physics, false);
-    expect(model?.resources).toHaveLength(1);
+    /* A light switched off is kept, gated by a device that starts off, so a plan can switch it on. */
+    expect(model?.resources).toHaveLength(2);
+    expect(model?.switches?.map((d) => [d.partId, d.initially])).toEqual([
+      ["a", true],
+      ["a", false],
+    ]);
     expect(model?.gaps?.map((g) => g.id)).toEqual([
       "star-unknown",
-      "power-switched-off",
       "transmission-draw",
     ]);
   });
@@ -193,7 +230,7 @@ describe("the craft's electric charge as a prediction model", () => {
     if (typeof input === "string" || !model) throw new Error("no input");
     const prediction = await predict(
       { ...input, models: [model] },
-      { batches: 0 },
+      { paths: keplerSource, batches: 0 },
     );
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];
@@ -322,7 +359,7 @@ describe("a craft with robotic rotors and servos", () => {
     if (typeof input === "string" || !model) throw new Error("no input");
     const prediction = await predict(
       { ...input, models: [model] },
-      { batches: 0 },
+      { paths: keplerSource, batches: 0 },
     );
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];
@@ -367,7 +404,7 @@ describe("a plan of waits alone on a craft that runs out of power", () => {
     if (typeof input === "string" || !model) throw new Error("no input");
     const prediction = await predict(
       { ...input, models: [model] },
-      { batches: 0 },
+      { paths: keplerSource, batches: 0 },
     );
     if (!prediction) throw new Error("cancelled");
     const run = prediction.runs[prediction.centre];

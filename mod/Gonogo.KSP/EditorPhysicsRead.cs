@@ -284,7 +284,7 @@ namespace Gonogo.KSP
             {
                 if (resource != null && resource.info != null)
                 {
-                    resources.Add(new Dictionary<string, object?> { ["name"] = resource.resourceName, ["density"] = (double)resource.info.density });
+                    resources.Add(new Dictionary<string, object?> { ["name"] = resource.resourceName, ["density"] = (double)resource.info.density, ["displayName"] = resource.info.displayName });
                 }
             }
 

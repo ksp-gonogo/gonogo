@@ -102,6 +102,7 @@ namespace Sitrep.Propagation.Tests
                 nameof(IPropagationProvider.CanPropagate),
                 nameof(IPropagationProvider.SolveClosestApproach),
                 nameof(IPropagationFromState.PropagateFromState),
+                nameof(IPropagationUnderThrust.PropagateUnderThrust),
             })
             {
                 Assert.Contains(expected, seam);
@@ -120,7 +121,7 @@ namespace Sitrep.Propagation.Tests
         /// </summary>
         private static IEnumerable<MemberInfo> SeamMembers()
         {
-            var interfaces = new List<Type> { typeof(IPropagationProvider), typeof(IPropagationFromState) };
+            var interfaces = new List<Type> { typeof(IPropagationProvider), typeof(IPropagationFromState), typeof(IPropagationUnderThrust) };
             interfaces.AddRange(typeof(IPropagationProvider).GetInterfaces());
             return interfaces.SelectMany(
                 t => t.GetMembers(BindingFlags.Public | BindingFlags.Instance));

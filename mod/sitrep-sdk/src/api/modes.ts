@@ -7,7 +7,7 @@ import type {
 import type { TopicFieldHandle } from "../flight/types";
 import type { Value } from "../value";
 import type { Tone } from "./tone";
-import type { Seat } from "./types";
+import type { PlanDevice, Seat } from "./types";
 
 /*
  * The mode registry lives here, not in core, because an Uplink may declare a
@@ -853,6 +853,8 @@ export interface ModeRun {
   weight?: number;
   /** True where the run ends with the craft down on a body, at the place of its last sample. A widget that draws where the runs come down counts only these. Absent is not known, and is not counted. */
   landed?: boolean;
+  /** Each switchable device of the craft as the run has it, by game time. A screen that hands the plan to an Uplink's planning component passes these on as the run's `devices`. */
+  devices?: readonly PlanDevice[];
   /** The run's samples, in any order, of any Topic about the craft. A run need not have every Topic or every field: one that gives only the craft's place is drawn as a path. */
   samples: readonly Pick<ModeSample, "topic" | "validAt" | "payload">[];
 }
@@ -922,6 +924,21 @@ export interface ModeSourceOutput {
   }[];
   /** Stretches of the timeline the Timeline shades, such as the time the craft is out of contact. */
   bands?: readonly ModeBand[];
+  /**
+   * Where the star is straight overhead on the body the craft is about, in
+   * degrees, at moments along the timeline, in time order. A widget that
+   * needs the sun's place at a moment between two of them reads it by
+   * interpolating. Absent where the source does not work the sun out.
+   */
+  subsolar?: readonly { ut: number; latitude: number; longitude: number }[];
+  /**
+   * The stretch of the timeline each step of the plan covers, in step order,
+   * each from the moment the step before it was met (the start for the first)
+   * to the moment it was met, or to the end of the timeline for a step the
+   * run was still in. A step the run never reached is left out. Absent where
+   * the source does not work them out.
+   */
+  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
   /** The moment that counts as T+0, so times read as mission time. */
   launchUt?: number;
   /** Why there is nothing to show, such as "No recording chosen". */

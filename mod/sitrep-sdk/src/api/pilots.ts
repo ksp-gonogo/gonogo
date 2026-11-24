@@ -1,7 +1,7 @@
 import type { TopicId, TopicPayload } from "../topics";
 import type { Value } from "../value";
 import type { PlanStepValue } from "./modes";
-import type { PredictionEffect } from "./prediction-models";
+import type { PredictionEffect, PredictionSwitch } from "./prediction-models";
 
 /**
  * A place or velocity in a predicted flight, as `[x, y, z]` in metres or m/s on
@@ -97,6 +97,8 @@ export interface PilotEvent {
   quantity?: { magnitude: number; unit: string };
   /** The id of the plan step the mark is for, when it is for one, such as a step that settles the propellant. */
   step?: string;
+  /** True when the mark says a step cannot be judged because something it needs could not be read. The step then has no verdict. */
+  unknown?: true;
   /** Seconds the thing the mark names lasted, for one that takes time, such as the burn of a settling motor. */
   seconds?: number;
   /**
@@ -218,6 +220,24 @@ export interface PilotState {
    * Absent when there are none.
    */
   nodes?: readonly PilotNode[];
+  /**
+   * The craft's switchable devices as predicted at this step, each by the id
+   * of its {@link PredictionSwitch}. `on` is absent for a device whose state
+   * is not known, which is neither on nor off. `actions` are the part actions
+   * that set it, as its switch declares them. Absent when no model declares a
+   * device.
+   */
+  devices?: ReadonlyArray<{
+    id: string;
+    partId: string;
+    label: string;
+    on?: boolean;
+    actions?: PredictionSwitch["actions"];
+    /** True while the device is off because it stopped itself for want of a resource, by its switch's `stopsWhenShort` rule. */
+    stoppedItself?: boolean;
+  }>;
+  /** The numbers of the action groups that are on at this step. Absent when the prediction does not track them, which says nothing about any group. */
+  actionGroups?: readonly number[];
 }
 
 /**
@@ -342,6 +362,18 @@ export interface PilotCommand {
   parachutes?: boolean;
   /** Action groups to fire now, by number. */
   actionGroups?: readonly number[];
+  /** Devices to set now, each by the id of its {@link PredictionSwitch} and whether it is on. Absent sets none. */
+  switches?: readonly { id: string; on: boolean }[];
+  /** Action groups to set now, each by number and the state it is set to. A group already in that state does not fire. */
+  groups?: readonly { group: number; on: boolean }[];
+  /**
+   * Part actions to run now, each by the id of the part in `editor.parts` and
+   * the label its menu gives the action. `on` is the direction the action is
+   * run in, and absent for an action run with no direction.
+   */
+  partActions?: readonly { partId: string; label: string; on?: boolean }[];
+  /** The ids of devices whose state the pilot changed in a way it cannot say, each of which is not known from now on. */
+  unknown?: readonly string[];
   /** Seconds the craft can fly on this command before the pilot needs asking again. Absent asks every step. */
   holdFor?: number;
   /**

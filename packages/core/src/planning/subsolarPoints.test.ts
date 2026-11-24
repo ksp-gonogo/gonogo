@@ -1,0 +1,53 @@
+// @vitest-environment node
+import { SolarSystem } from "@ksp-gonogo/prediction";
+import { describe, expect, it } from "vitest";
+import { subsolarPoints } from "./planningRun";
+
+const system = new SolarSystem(
+  "Kerbin",
+  [
+    { name: "Sun", index: 0, radius: 261_600_000, mu: 1.1723327948324905e18 },
+    {
+      name: "Kerbin",
+      index: 1,
+      parent: "Sun",
+      radius: 600_000,
+      mu: 3.5316e12,
+      soi: 84_159_286,
+      rotationPeriod: 21_549.425183089825,
+      initialRotation: 90,
+      orbit: {
+        sma: 13_599_840_256,
+        ecc: 0,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 3.14,
+        epoch: 0,
+      },
+    },
+  ],
+  1_000,
+);
+
+describe("where a plan says the sun is overhead", () => {
+  it("is stated every minute from the start, and at the end", () => {
+    const points = subsolarPoints(system, "Kerbin", 1_000, 150);
+    expect(points.map((p) => p.ut)).toEqual([1_000, 1_060, 1_120, 1_150]);
+  });
+
+  it("carries the sun west at a solar day's rate, from a start at the plan's own moment", () => {
+    const points = subsolarPoints(system, "Kerbin", 1_000, 3_600);
+    const first = points[0];
+    const last = points[points.length - 1];
+    let moved = (last?.longitude ?? 0) - (first?.longitude ?? 0);
+    if (moved > 180) moved -= 360;
+    if (moved < -180) moved += 360;
+    expect(moved).toBeCloseTo(-60, 0);
+    expect(first?.latitude).toBeCloseTo(0, 1);
+  });
+
+  it("is empty for a body the system does not list", () => {
+    expect(subsolarPoints(system, "Duna", 1_000, 120)).toEqual([]);
+  });
+});

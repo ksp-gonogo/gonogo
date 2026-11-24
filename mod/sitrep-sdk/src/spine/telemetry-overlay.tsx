@@ -7,6 +7,7 @@ import {
 import {
   isDashboardTopic,
   type OverlayRun,
+  type OverlaySubsolarPoint,
   overlayCovers,
   type TelemetryOverlay,
   TelemetryOverlayContext,
@@ -47,6 +48,7 @@ export function useTelemetrySourceFor(topic: string): {
 export {
   isDashboardTopic,
   type OverlayRun,
+  type OverlaySubsolarPoint,
   overlayCovers,
   type TelemetryOverlay,
   useTelemetryOverlay,

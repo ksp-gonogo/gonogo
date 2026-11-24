@@ -1,13 +1,18 @@
 import type {
+  Pilot,
+  PilotCommand,
+  PilotState,
+  PredictionCondition,
   PredictionModel,
   PredictionPanel,
+  PredictionProcess,
   PredictionUllageSettings,
 } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { SolarSystem } from "./conic";
 import { LiveCraft } from "./liveCraft";
-import { ModelRun, type ModelStep } from "./models";
+import { ModelRun, type ModelStep, modelGaps } from "./models";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot } from "./pilot/planPilot";
 import { predict } from "./predict";
@@ -15,6 +20,7 @@ import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { SHIPPED_ULLAGE } from "./test/ullageSettings";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput, PredictionRun } from "./types";
 import { advanceTrack, relightFailChance, settledTrack } from "./ullage";
 
@@ -45,10 +51,15 @@ const input = (...models: PredictionModel[]): PredictionInput => ({
 });
 
 const fly = (i: PredictionInput) =>
-  simulate(i, { aero: stockAero, pilot: planPilot(i.body, i.system) });
+  simulate(i, {
+    paths: keplerPaths,
+    aero: stockAero,
+    pilot: planPilot(i.body, i.system),
+  });
 
 const flyInstant = (i: PredictionInput) =>
   simulate(i, {
+    paths: keplerPaths,
     aero: stockAero,
     pilot: withInstantSteps(planPilot(i.body, i.system)),
   });
@@ -213,7 +224,10 @@ describe("a model's resource rates and conditions", () => {
       replaces: ["test.power"],
       gaps: [{ id: "b", label: "Left out B" }],
     };
-    const prediction = await predict(input(replaced, instead), { batches: 0 });
+    const prediction = await predict(input(replaced, instead), {
+      paths: keplerPaths,
+      batches: 0,
+    });
     const run = prediction?.runs[0];
     expect(run?.stages.length).toBeGreaterThan(1);
     expect(prediction?.modelGaps).toEqual([{ id: "b", label: "Left out B" }]);
@@ -614,11 +628,14 @@ describe("a model's limits on engines", () => {
   });
 
   it("gives each drawn run a draw of its own for the relights, and the main run none", async () => {
-    const prediction = await predict(input(ullage()), { batches: 1 });
+    const prediction = await predict(input(ullage()), {
+      paths: keplerPaths,
+      batches: 1,
+    });
     const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
     expect(drawn.length).toBeGreaterThan(1);
     expect(drawn.every((r) => r.draws.ullage !== undefined)).toBe(true);
-    const plain = await predict(input(), { batches: 1 });
+    const plain = await predict(input(), { paths: keplerPaths, batches: 1 });
     expect(plain?.runs[1].draws.ullage).toBeUndefined();
   }, 60_000);
 });
@@ -1232,5 +1249,1320 @@ describe("a model's processes and consequences", () => {
         }),
       ).toBeUndefined();
     });
+  });
+});
+
+describe("a device a rate is gated by", () => {
+  const lamp = (initially?: boolean): PredictionModel => ({
+    id: "test.lamp",
+    switches: [
+      {
+        id: "lamp",
+        partId: PROBE,
+        label: "Floodlight",
+        ...(initially === undefined ? {} : { initially }),
+        actions: [{ label: "Toggle Light", sets: "toggle" }],
+      },
+    ],
+    resources: [
+      {
+        partId: PROBE,
+        resource: "ElectricCharge",
+        perSecond: -2,
+        switch: "lamp",
+      },
+    ],
+  });
+  const run = (model: PredictionModel) => {
+    const r = new ModelRun([model], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    r.advance(live, step({ t: 0 }), 0);
+    return { r, live };
+  };
+
+  it("draws nothing while off, and draws from the moment it is switched on", () => {
+    const { r, live } = run(lamp(false));
+    r.advance(live, step({ t: 100 }), 100);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE, 6);
+    r.devices.set("lamp", true);
+    r.advance(live, step({ t: 150 }), 50);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE - 100, 6);
+    r.devices.act(PROBE, "Toggle Light");
+    r.advance(live, step({ t: 250 }), 100);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE - 100, 6);
+  });
+
+  it("draws while on from the start", () => {
+    const { r, live } = run(lamp(true));
+    r.advance(live, step({ t: 10 }), 10);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE - 20, 6);
+  });
+
+  it("is neither on nor off when the craft does not say, so what it gates does not run until it is set", () => {
+    const { r, live } = run(lamp());
+    r.advance(live, step({ t: 100 }), 100);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE, 6);
+    expect(r.devices.state("lamp")).toBeUndefined();
+    r.devices.set("lamp", true);
+    r.advance(live, step({ t: 110 }), 10);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE - 20, 6);
+  });
+
+  it("gates a process the same way", () => {
+    const model: PredictionModel = {
+      id: "test.converter",
+      switches: [
+        { id: "conv", partId: PROBE, label: "Converter", initially: false },
+      ],
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { ElectricCharge: 1 },
+          outputs: { Waste: 1 },
+          dumps: ["Waste"],
+          switch: "conv",
+        },
+      ],
+    };
+    const { r, live } = run(model);
+    r.advance(live, step({ t: 10 }), 10);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE, 6);
+    r.devices.set("conv", true);
+    r.advance(live, step({ t: 20 }), 10);
+    expect(live.amountOf("ElectricCharge")).toBeCloseTo(CHARGE - 10, 6);
+  });
+});
+
+describe("a device whose state is not known", () => {
+  /* A scanner that draws more charge than the craft holds for long, and a crew that is lost a while after the charge is gone. */
+  const model = (initially?: boolean): PredictionModel => ({
+    id: "test.scanner",
+    switches: [
+      {
+        id: "scanner",
+        partId: PROBE,
+        label: "Scanner",
+        ...(initially === undefined ? {} : { initially }),
+      },
+    ],
+    resources: [
+      {
+        partId: PROBE,
+        resource: "ElectricCharge",
+        perSecond: -2,
+        switch: "scanner",
+      },
+      { partId: PROBE, resource: "ElectricCharge", perSecond: -0.01 },
+    ],
+    conditions: [
+      {
+        id: "out",
+        resource: "ElectricCharge",
+        atOrBelow: 0,
+        effects: [],
+        mark: "Out of power",
+        followedBy: { afterSeconds: 600, mark: "Crew lost" },
+      },
+    ],
+  });
+  const fly = (initially?: boolean) => {
+    const r = new ModelRun(
+      [model(initially)],
+      munCraft().craft.parts,
+      undefined,
+    );
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 5_000; t += 50)
+      r.advance(live, step({ t }), t === 0 ? 0 : 50);
+    return r;
+  };
+
+  it("kills the crew with the scanner on, spares them with it off, and says neither with it not known", () => {
+    const on = fly(true).events.map((e) => e.text);
+    expect(on).toContain("Out of power");
+    expect(on).toContain("Crew lost");
+
+    const off = fly(false);
+    expect(off.events.map((e) => e.text)).toEqual([]);
+    expect(off.unknown()).toEqual([]);
+
+    const unknown = fly();
+    const said = unknown.events.map((e) => e.text);
+    expect(said).not.toContain("Out of power");
+    expect(said).not.toContain("Crew lost");
+    expect(said).toEqual(["ElectricCharge not known"]);
+    expect(unknown.unknown()).toEqual([
+      { resource: "ElectricCharge", from: 0 },
+    ]);
+    /* Nor is a moment it runs out projected past the end of the flight, or looked for ahead. */
+    unknown.project(5_000, 1_000);
+    expect(unknown.events.map((e) => e.text)).toEqual([
+      "ElectricCharge not known",
+    ]);
+    expect(
+      unknown.untilNextCondition(
+        new LiveCraft(munCraft().craft),
+        step({ t: 5_000 }),
+      ),
+    ).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("calls the resource by the game's own display name where the input carries one, and by its name where it does not", () => {
+    const named = new ModelRun(
+      [model()],
+      munCraft().craft.parts,
+      undefined,
+      false,
+      [],
+      {
+        ElectricCharge: "Carga eléctrica",
+      },
+    );
+    const live = new LiveCraft(munCraft().craft);
+    named.advance(live, step({ t: 0 }), 0);
+    expect(named.events.map((e) => e.text)).toEqual([
+      "Carga eléctrica not known",
+    ]);
+    expect(named.unknown()).toEqual([
+      { resource: "ElectricCharge", name: "Carga eléctrica", from: 0 },
+    ]);
+    const bare = new ModelRun([model()], munCraft().craft.parts, undefined);
+    bare.advance(live, step({ t: 0 }), 0);
+    expect(bare.events.map((e) => e.text)).toEqual([
+      "ElectricCharge not known",
+    ]);
+  });
+
+  it("stays not known once the device is set, because the draw it missed cannot be recovered", () => {
+    const r = new ModelRun([model()], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    r.advance(live, step({ t: 0 }), 0);
+    r.advance(live, step({ t: 100 }), 100);
+    r.devices.set("scanner", true);
+    r.advance(live, step({ t: 5_000 }), 4_900);
+    expect(r.events.map((e) => e.text)).toEqual(["ElectricCharge not known"]);
+    expect(r.unknown()).toHaveLength(1);
+  });
+
+  it("carries not known through a process to what it makes", () => {
+    const converter: PredictionModel = {
+      id: "test.chain",
+      switches: [{ id: "c", partId: PROBE, label: "Converter" }],
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { ElectricCharge: 1 },
+          outputs: { Heat: 1 },
+          dumps: ["Heat"],
+          switch: "c",
+        },
+        {
+          partId: PROBE,
+          inputs: { Heat: 1 },
+          outputs: { Cold: 1 },
+          dumps: ["Cold"],
+        },
+      ],
+    };
+    const r = new ModelRun([converter], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    r.advance(live, step({ t: 0 }), 0);
+    r.advance(live, step({ t: 10 }), 10);
+    expect(
+      r
+        .unknown()
+        .map((u) => u.resource)
+        .sort(),
+    ).toEqual(["Cold", "ElectricCharge", "Heat"]);
+  });
+});
+
+describe("a pilot and the craft's devices", () => {
+  const lamp = (initially: boolean): PredictionModel => ({
+    id: "test.lamp",
+    switches: [
+      {
+        id: "lamp",
+        partId: PROBE,
+        label: "Floodlight",
+        initially,
+        actions: [{ label: "Lamp Off", sets: "off" }],
+      },
+    ],
+  });
+  /* Flies the plan's own pilot, adding `extra` to its command at the first step at or after 10 s, and keeps what the pilot reads of the lamp after it. */
+  const flyWith = async (
+    model: PredictionModel,
+    extra: Partial<PilotCommand>,
+  ) => {
+    const i = input(model);
+    const inner = planPilot(i.body, i.system);
+    const read: { t: number; on: boolean | undefined; has: boolean }[] = [];
+    let sent = false;
+    const pilot: Pilot = {
+      ...inner,
+      begin(...args) {
+        const run = inner.begin(...args);
+        return new Proxy(run, {
+          get(target, key) {
+            if (key !== "step") {
+              const v = Reflect.get(target, key);
+              return typeof v === "function" ? v.bind(target) : v;
+            }
+            return (s: PilotState) => {
+              const lit = s.devices?.find((d) => d.id === "lamp");
+              read.push({ t: s.t, on: lit?.on, has: lit !== undefined });
+              const c = target.step(s) as PilotCommand;
+              if (sent || s.t < 10) return c;
+              sent = true;
+              return { ...c, ...extra };
+            };
+          },
+        });
+      },
+    };
+    await simulate(i, { aero: stockAero, pilot, paths: keplerPaths });
+    return { before: read.find((r) => r.t < 10), after: read.at(-1) };
+  };
+
+  it("reads each device as predicted", async () => {
+    const { before } = await flyWith(lamp(true), {});
+    expect(before).toMatchObject({ has: true, on: true });
+  }, 60_000);
+
+  it("changes a device through a part action by its label", async () => {
+    const { after } = await flyWith(lamp(true), {
+      partActions: [{ partId: PROBE, label: "Lamp Off" }],
+    });
+    expect(after).toMatchObject({ has: true, on: false });
+  }, 60_000);
+
+  it("holds a device a pilot marks unknown as not known, never as off", async () => {
+    const { after } = await flyWith(lamp(true), { unknown: ["lamp"] });
+    expect(after?.has).toBe(true);
+    expect(after?.on).toBeUndefined();
+  }, 60_000);
+});
+
+describe("a run that loses control in a coast", () => {
+  const withWait = (model: PredictionModel): PredictionInput => ({
+    ...input(model),
+    plan: {
+      steps: [
+        ...toOrbit,
+        {
+          id: "wait",
+          kind: "wait-time",
+          inputs: { duration: value("s", 7_200) },
+        },
+      ],
+    },
+  });
+
+  it("coasts to the end of the flight in a few legs, without asking the pilot, and does not step through it", async () => {
+    /* About 1 500 s of charge: the craft is in orbit and into its wait when it is gone. */
+    const lost = await fly(
+      withWait({
+        ...outOfPower(-CHARGE / 1_500, ["no-control"]),
+        conditions: [
+          {
+            id: "flat",
+            resource: "ElectricCharge",
+            atOrBelow: 0,
+            effects: ["no-control"],
+            mark: "Out of power",
+          },
+        ],
+      }),
+    );
+    const marks = lost.events.map((e) => e.text);
+    expect(marks).toContain("Out of power");
+    /* The path is a point every few seconds at the finest, not every step of a 72 hour coast. */
+    expect(lost.track.length).toBeLessThan(40_000);
+    expect(lost.outcome.t).toBeGreaterThan(10_000);
+  }, 60_000);
+});
+
+describe("an action group fired in a flight", () => {
+  const lamp: PredictionModel = {
+    id: "test.lamp-groups",
+    switches: [
+      {
+        id: "lamp",
+        partId: PROBE,
+        label: "Floodlight",
+        initially: true,
+        actions: [
+          { label: "Toggle Light", sets: "toggle", followsGroup: true },
+          { label: "Turn Light Off", sets: "off" },
+          { label: "Toggle Converter", sets: "toggle" },
+        ],
+      },
+    ],
+  };
+  const withActions = (
+    actions: { label: string; mask: number }[],
+  ): ModelRun => {
+    const parts = munCraft().craft.parts.map((p) =>
+      p.id === PROBE ? { ...p, actions } : p,
+    );
+    return new ModelRun([lamp], parts, undefined);
+  };
+
+  it("sets a device that follows its group to the state the group takes, which starts off, so a light already on stays on until the group is fired again", () => {
+    const run = withActions([{ label: "Toggle Light", mask: 128 }]);
+    run.fireGroup(1);
+    /* The group turns on, so the light follows it on: it was already on. */
+    expect(run.devices.state("lamp")).toBe(true);
+    run.fireGroup(1);
+    expect(run.devices.state("lamp")).toBe(false);
+    run.fireGroup(1);
+    expect(run.devices.state("lamp")).toBe(true);
+  });
+
+  it("reads the bit of the group in the mask, and leaves a group the part is not bound to alone", () => {
+    const run = withActions([{ label: "Turn Light Off", mask: 256 }]);
+    run.fireGroup(1);
+    expect(run.devices.state("lamp")).toBe(true);
+    run.fireGroup(2);
+    expect(run.devices.state("lamp")).toBe(false);
+  });
+
+  it("flips a device whose action ignores the group, whatever the group says", () => {
+    const run = withActions([{ label: "Toggle Converter", mask: 128 }]);
+    run.fireGroup(1);
+    expect(run.devices.state("lamp")).toBe(false);
+    run.fireGroup(1);
+    expect(run.devices.state("lamp")).toBe(true);
+  });
+
+  it("leaves the devices of a part not known when an action bound to the group is one it cannot read the effect of", () => {
+    const run = withActions([
+      { label: "Toggle Autostrut Of Something", mask: 128 },
+    ]);
+    run.fireGroup(1);
+    expect(run.devices.state("lamp")).toBeUndefined();
+  });
+
+  it("applies the part actions a model names for a group beside the craft's own bindings, so a group past the mask is not left unknown", () => {
+    const named: PredictionModel = {
+      ...lamp,
+      groupActions: [{ group: 11, partId: PROBE, label: "Turn Light Off" }],
+    };
+    const run = new ModelRun([named], munCraft().craft.parts, undefined);
+    expect(run.devices.state("lamp")).toBe(true);
+    run.fireGroup(11);
+    expect(run.devices.state("lamp")).toBe(false);
+    /* A group no model names actions for stays unknown. */
+    run.fireGroup(12);
+    expect(run.devices.state("lamp")).toBeUndefined();
+  });
+
+  it("sets a group to a state, firing it only when it is not already there", () => {
+    const run = withActions([{ label: "Toggle Light", mask: 128 }]);
+    run.setGroup(1, false);
+    expect(run.groupsNowOn()).toEqual([]);
+    run.setGroup(1, true);
+    expect(run.groupsNowOn()).toEqual([1]);
+    run.setGroup(1, true);
+    expect(run.groupsNowOn()).toEqual([1]);
+    run.setGroup(1, false);
+    expect(run.groupsNowOn()).toEqual([]);
+  });
+
+  it("sends an action that follows its group, bound in a mod's group, to the opposite of its own activated state, and leaves the device not known where that is not given", () => {
+    const named = (activated?: boolean): PredictionModel => ({
+      ...lamp,
+      groupActions: [
+        {
+          group: 11,
+          partId: PROBE,
+          label: "Toggle Light",
+          ...(activated === undefined ? {} : { activated }),
+        },
+      ],
+    });
+    /* The light is on, but the mod's group says the action is not activated: the group turns it on, so the light stays on, where a flip would turn it off. */
+    const run = new ModelRun([named(false)], munCraft().craft.parts, undefined);
+    expect(run.devices.state("lamp")).toBe(true);
+    run.fireGroup(11);
+    expect(run.devices.state("lamp")).toBe(true);
+    /* Fired again, the action is now activated, so it goes off. */
+    run.fireGroup(11);
+    expect(run.devices.state("lamp")).toBe(false);
+    /* Not given, the device is not known. */
+    const unsaid = new ModelRun([named()], munCraft().craft.parts, undefined);
+    unsaid.fireGroup(11);
+    expect(unsaid.devices.state("lamp")).toBeUndefined();
+  });
+
+  it("keeps each group's state and reports the groups that are on", () => {
+    const run = withActions([{ label: "Toggle Light", mask: 128 }]);
+    expect(run.groupsNowOn()).toEqual([]);
+    run.fireGroup(1);
+    expect(run.groupsNowOn()).toEqual([1]);
+    run.fireGroup(2);
+    run.fireGroup(1);
+    expect(run.groupsNowOn()).toEqual([2]);
+  });
+
+  it("leaves every device not known for a group the game's mask does not hold", () => {
+    const run = withActions([{ label: "Turn Light Off", mask: 128 }]);
+    run.fireGroup(11);
+    expect(run.devices.state("lamp")).toBeUndefined();
+  });
+});
+
+describe("a consequence that builds", () => {
+  const CHARGE = "ElectricCharge";
+  const LOST = "Crew lost";
+  const ORBIT = 2_000;
+  const startingCharge = () => new LiveCraft(munCraft().craft).amountOf(CHARGE);
+
+  /** Sunlit for the first half of each orbit. The draw empties the craft 500 s into the shadow and the panel more than covers it in the light. */
+  const eclipsing = (
+    followedBy: PredictionCondition["followedBy"],
+  ): PredictionModel => {
+    const draw = startingCharge() / 500;
+    return {
+      id: "eclipse",
+      resources: [
+        { partId: PROBE, resource: CHARGE, perSecond: -draw },
+        {
+          partId: PROBE,
+          resource: CHARGE,
+          perSecond: draw * 3,
+          when: { kind: "sunlit" },
+        },
+      ],
+      conditions: [
+        {
+          id: "flat",
+          resource: CHARGE,
+          atOrBelow: 0,
+          effects: [],
+          followedBy,
+        },
+      ],
+    };
+  };
+  const flyOrbits = (
+    model: PredictionModel,
+    until: number,
+    over: (t: number) => Partial<ModelStep> = () => ({}),
+  ) => {
+    const run = new ModelRun([model], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= until; t++)
+      run.advance(
+        live,
+        step({
+          t,
+          star: { ...SUN_UP, shadowed: t % ORBIT >= ORBIT / 2 },
+          ...over(t),
+        }),
+        t === 0 ? 0 : 1,
+      );
+    return run;
+  };
+  const lostAt = (run: ModelRun) => run.events.find((e) => e.text === LOST)?.t;
+
+  it("carries across eclipses and arrives where the game's rule puts it", () => {
+    const run = flyOrbits(
+      eclipsing({
+        afterSeconds: 520,
+        mark: LOST,
+        recoversPerSecond: 0.002,
+      }),
+      6_000,
+    );
+    /* 500 s flat in the first shadow leaves 500/520. It decays for the 1500 s to the next flat spell, and the rest takes (1 - 0.0479) * 520 = 495 s. */
+    const left = (500 / 520) * Math.exp(-0.002 * 1_500);
+    const expected = 3_500 + (1 - left) * 520;
+    expect(lostAt(run)).toBeGreaterThan(expected - 3);
+    expect(lostAt(run)).toBeLessThan(expected + 3);
+    expect(run.events.filter((e) => e.text === LOST)).toHaveLength(1);
+  });
+
+  it("never arrives on the same craft when the time resets at each sunrise", () => {
+    const run = flyOrbits(eclipsing({ afterSeconds: 520, mark: LOST }), 6_000);
+    expect(lostAt(run)).toBeUndefined();
+  });
+
+  it("builds in proportion to its factor, and not at all while it comes to 0", () => {
+    const scaled = (temperature: number) =>
+      flyOrbits(
+        eclipsing({
+          afterSeconds: 10_000,
+          mark: LOST,
+          recoversPerSecond: 0.002,
+          scaledBy: [
+            { kind: "temperature-difference", survival: 295, range: 5 },
+          ],
+        }),
+        1_990,
+        () => ({ temperature }),
+      );
+    /* 25 K outside the band makes 10,000 s into 400 s, from the start of the flat spell at 1500 s. */
+    const at = lostAt(scaled(325));
+    expect(at).toBeGreaterThan(1_897);
+    expect(at).toBeLessThan(1_903);
+    expect(lostAt(scaled(298))).toBeUndefined();
+  });
+
+  it("claims nothing once the temperature it scales by is not known while it builds", () => {
+    const run = flyOrbits(
+      eclipsing({
+        afterSeconds: 10_000,
+        mark: LOST,
+        recoversPerSecond: 0.002,
+        scaledBy: [{ kind: "temperature-difference", survival: 295, range: 5 }],
+      }),
+      6_000,
+      (t) => (t < 1_700 ? { temperature: 325 } : { temperature: undefined }),
+    );
+    expect(lostAt(run)).toBeUndefined();
+    expect(run.unknownConsequences()).toEqual(["flat"]);
+    run.project(6_000, ORBIT);
+    expect(run.events.some((e) => e.text.startsWith(LOST))).toBe(false);
+  });
+
+  it("claims nothing once the charge it rests on is not known", () => {
+    const base = eclipsing({
+      afterSeconds: 520,
+      mark: LOST,
+      recoversPerSecond: 0.002,
+    });
+    const run = flyOrbits(
+      {
+        ...base,
+        switches: [{ id: "unsure", partId: PROBE, label: "Unsure" }],
+        resources: [
+          ...(base.resources ?? []),
+          {
+            partId: PROBE,
+            resource: CHARGE,
+            perSecond: -0.001,
+            switch: "unsure",
+          },
+        ],
+      },
+      6_000,
+    );
+    expect(lostAt(run)).toBeUndefined();
+    expect(run.unknownConsequences()).toEqual(["flat"]);
+  });
+
+  it("holds a condition only from its lower level up, for a resource that harms as it builds", () => {
+    const held = startingCharge();
+    const model: PredictionModel = {
+      id: "waste",
+      resources: [{ partId: PROBE, resource: CHARGE, perSecond: -held / 100 }],
+      conditions: [
+        {
+          id: "high",
+          resource: CHARGE,
+          atOrBelow: held,
+          atOrAbove: held / 2,
+          effects: [],
+          mark: "High",
+          restoredMark: "Clear",
+        },
+      ],
+    };
+    const run = new ModelRun([model], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 100; t++)
+      run.advance(live, step({ t }), t === 0 ? 0 : 1);
+    expect(run.events.find((e) => e.text === "High")?.t).toBe(0);
+    const clear = run.events.find((e) => e.text === "Clear")?.t ?? 0;
+    expect(clear).toBeGreaterThan(49);
+    expect(clear).toBeLessThan(52);
+  });
+});
+
+describe("a device that stops itself when the craft runs short", () => {
+  const CHARGE = "ElectricCharge";
+  const full = () => new LiveCraft(munCraft().craft).amountOf(CHARGE);
+  const capacity = () => new LiveCraft(munCraft().craft).capacityOf(CHARGE);
+  /** A scanner that empties the craft in 100 s, beside a panel that refills a quarter of it in 50 s while it is stopped. */
+  const model = (initially: boolean | undefined = true): PredictionModel => ({
+    id: "scanner",
+    switches: [
+      {
+        id: "scanner",
+        partId: PROBE,
+        label: "Scanner",
+        ...(initially === undefined ? {} : { initially }),
+        stopsWhenShort: {
+          resource: CHARGE,
+          stopsAtOrBelow: 0,
+          restartsAtShare: 0.25,
+        },
+      },
+    ],
+    resources: [
+      {
+        partId: PROBE,
+        resource: CHARGE,
+        perSecond: -(full() / 100) - (capacity() * 0.25) / 50,
+        switch: "scanner",
+      },
+      {
+        partId: PROBE,
+        resource: CHARGE,
+        perSecond: (capacity() * 0.25) / 50,
+      },
+    ],
+  });
+  const fly = (
+    m: PredictionModel,
+    until: number,
+    at?: (run: ModelRun, t: number) => void,
+  ) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const states: { t: number; on: boolean | undefined }[] = [];
+    for (let t = 0; t <= until; t++) {
+      at?.(run, t);
+      run.advance(live, step({ t }), t === 0 ? 0 : 1);
+      states.push({ t, on: run.devices.state("scanner") });
+    }
+    return { run, live, states };
+  };
+  const switches = (states: { t: number; on: boolean | undefined }[]) =>
+    states.flatMap((s, i) =>
+      i > 0 && states[i - 1].on !== s.on ? [{ t: s.t, on: s.on }] : [],
+    );
+
+  it("stops once the charge is gone and starts again at a quarter of the capacity", () => {
+    const { states, run } = fly(model(), 400);
+    const changes = switches(states);
+    expect(changes[0].on).toBe(false);
+    expect(changes[0].t).toBeGreaterThanOrEqual(99);
+    expect(changes[0].t).toBeLessThanOrEqual(101);
+    expect(changes[1].on).toBe(true);
+    expect(changes[1].t - changes[0].t).toBeGreaterThanOrEqual(49);
+    expect(changes[1].t - changes[0].t).toBeLessThanOrEqual(51);
+    expect(changes.length).toBeGreaterThan(3);
+    expect(run.unknown()).toEqual([]);
+  });
+
+  it("records the stretches it was on, with the stop for want of charge ending one and the restart beginning the next", () => {
+    const { run, states } = fly(model(), 400);
+    const changes = switches(states);
+    const [device] = run.deviceRuns(400);
+    expect(device.id).toBe("scanner");
+    expect(device.unknownFrom).toBeUndefined();
+    /* On from the start to the stop, then from the restart to the next stop. */
+    expect(device.on[0].from).toBe(0);
+    expect(device.on[0].to).toBeCloseTo(changes[0].t, 0);
+    expect(device.on[1].from).toBeCloseTo(changes[1].t, 0);
+    expect(device.on.length).toBeGreaterThan(2);
+    for (const [i, span] of device.on.entries())
+      if (i > 0) expect(span.from).toBeGreaterThan(device.on[i - 1].to);
+  });
+
+  it("records no stretch after the run second its state is not known, and says from when", () => {
+    const m = model();
+    const { run } = fly(
+      {
+        ...m,
+        switches: [
+          ...(m.switches ?? []),
+          { id: "unsure", partId: PROBE, label: "Unsure" },
+        ],
+        resources: [
+          ...(m.resources ?? []),
+          {
+            partId: PROBE,
+            resource: CHARGE,
+            perSecond: -0.001,
+            switch: "unsure",
+          },
+        ],
+      },
+      50,
+    );
+    const scanner = run.deviceRuns(50).find((d) => d.id === "scanner");
+    expect(scanner?.unknownFrom).toBeDefined();
+    for (const span of scanner?.on ?? [])
+      expect(span.to).toBeLessThanOrEqual(scanner?.unknownFrom ?? 0);
+  });
+
+  it("stays off once the plan turns it off, however much charge comes back", () => {
+    const { states } = fly(model(), 400, (run, t) => {
+      if (t === 120) run.devices.set("scanner", false);
+    });
+    expect(states.filter((s) => s.t > 120).every((s) => s.on === false)).toBe(
+      true,
+    );
+  });
+
+  it("starts again when the plan turns it on while it is stopped for want of charge, and stops again when short", () => {
+    const { states } = fly(model(), 400, (run, t) => {
+      if (t === 120) run.devices.set("scanner", false);
+      if (t === 300) run.devices.set("scanner", true);
+    });
+    const after = switches(states.filter((s) => s.t >= 300));
+    expect(after[0]?.on).toBe(false);
+  });
+
+  it("is not known once the charge it watches is not known", () => {
+    const m = model();
+    const { states, run } = fly(
+      {
+        ...m,
+        switches: [
+          ...(m.switches ?? []),
+          { id: "unsure", partId: PROBE, label: "Unsure" },
+        ],
+        resources: [
+          ...(m.resources ?? []),
+          {
+            partId: PROBE,
+            resource: CHARGE,
+            perSecond: -0.001,
+            switch: "unsure",
+          },
+        ],
+      },
+      50,
+    );
+    expect(states[states.length - 1].on).toBeUndefined();
+    expect(run.unknown().map((u) => u.resource)).toContain(CHARGE);
+  });
+});
+
+describe("panels that follow the star's flux", () => {
+  const panelled = (panelFlux?: { referenceDistance: number }) => {
+    const m: PredictionModel = {
+      id: "panel",
+      resources: [
+        {
+          partId: PROBE,
+          resource: "ElectricCharge",
+          perSecond: 1,
+          when: { kind: "sunlit" },
+          panel: {
+            shape: "flat",
+            tracking: true,
+            normal: [0, 0, 1],
+            distanceCurve: [
+              { x: 0, y: 3 },
+              { x: 1e12, y: 3 },
+            ],
+          },
+        },
+      ],
+      ...(panelFlux ? { panelFlux } : {}),
+    };
+    const run = new ModelRun([m], munCraft().craft.parts, undefined, true);
+    const live = new LiveCraft(munCraft().craft);
+    run.advance(live, step({ star: { ...SUN_UP, distance: 2e10 } }), 0, true);
+    return run.series[0]?.parts[PROBE]?.ElectricCharge;
+  };
+
+  it("makes the rating times the inverse square of the distance, in place of the panel's curve", () => {
+    expect(panelled({ referenceDistance: 1e10 })).toBeCloseTo(0.25, 9);
+  });
+
+  it("leaves each panel to its own curve when no model says otherwise", () => {
+    expect(panelled()).toBeCloseTo(3, 9);
+  });
+});
+
+describe("the gap for a device nothing is charged to", () => {
+  const device = {
+    id: "device:1:SCANsat:0",
+    partId: "1",
+    label: "R-EO-1 Radar Antenna",
+    initially: true,
+  };
+  const gating = (partId: string): PredictionModel => ({
+    id: "test.draw",
+    resources: [
+      {
+        partId,
+        resource: "ElectricCharge",
+        perSecond: -1,
+        switch: "device:1:SCANsat:0",
+      },
+    ],
+  });
+
+  it("is raised when no model gates a rate on the device", () => {
+    expect(
+      modelGaps([{ id: "a", switches: [device] }]).map((g) => g.label),
+    ).toEqual([
+      "R-EO-1 Radar Antenna declares no charge draw, so it is not charged",
+    ]);
+  });
+
+  it("is not raised when any model, either one, gates a rate on it", () => {
+    expect(modelGaps([{ id: "a", switches: [device] }, gating("1")])).toEqual(
+      [],
+    );
+    expect(modelGaps([gating("1"), { id: "a", switches: [device] }])).toEqual(
+      [],
+    );
+  });
+});
+
+describe("a rate held to a ceiling", () => {
+  const made = (upTo?: number) => {
+    const m: PredictionModel = {
+      id: "lamp",
+      resources: [
+        {
+          partId: PROBE,
+          resource: "ElectricCharge",
+          perSecond: 3,
+          when: { kind: "sunlit" },
+          ...(upTo === undefined ? {} : { upTo }),
+        },
+      ],
+    };
+    const run = new ModelRun([m], munCraft().craft.parts, undefined, true);
+    const live = new LiveCraft(munCraft().craft);
+    run.advance(live, step({ star: { ...SUN_UP, light: 2 } }), 0, true);
+    return run.series[0]?.parts[PROBE]?.ElectricCharge;
+  };
+
+  it("runs at its scaled rate up to the ceiling and no further", () => {
+    expect(made(4)).toBeCloseTo(4, 9);
+    expect(made(10)).toBeCloseTo(6, 9);
+  });
+
+  it("is unbounded without one", () => {
+    expect(made()).toBeCloseTo(6, 9);
+  });
+});
+
+describe("a process not known under some conditions", () => {
+  const drill = (initially: boolean): PredictionModel => ({
+    id: "drill",
+    switches: [{ id: "drill", partId: PROBE, label: "Drill", initially }],
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: 0.1 },
+        outputs: {},
+        factors: [{ kind: "landed" }],
+        notKnownWhile: [{ kind: "landed" }],
+        switch: "drill",
+      },
+    ],
+  });
+  const fly = (m: PredictionModel, landedFrom: number) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 100; t++)
+      run.advance(live, step({ t, landed: t >= landedFrom }), t === 0 ? 0 : 1);
+    return run.unknown();
+  };
+
+  it("is known while its conditions do not hold, and not known from the first step they do", () => {
+    expect(fly(drill(true), 1_000)).toEqual([]);
+    expect(fly(drill(true), 50)).toEqual([
+      { resource: "ElectricCharge", from: 50 },
+    ]);
+  });
+
+  it("stays known when it is off, wherever the craft is", () => {
+    expect(fly(drill(false), 50)).toEqual([]);
+  });
+
+  it("is not known wherever it runs when it names no conditions", () => {
+    const always: PredictionModel = {
+      ...drill(true),
+      processes: [
+        {
+          ...(drill(true).processes?.[0] as PredictionProcess),
+          factors: [],
+          notKnownWhile: [],
+        },
+      ],
+    };
+    expect(fly(always, 1_000)).toEqual([
+      { resource: "ElectricCharge", from: 0 },
+    ]);
+  });
+});
+
+describe("a device that draws while it changes", () => {
+  const gear: PredictionModel = {
+    id: "gear",
+    switches: [
+      {
+        id: "gear",
+        partId: PROBE,
+        label: "Gear",
+        initially: false,
+        whileChanging: {
+          resource: "ElectricCharge",
+          perSecond: -2,
+          seconds: 3,
+        },
+      },
+    ],
+  };
+  const fly = (changes: Record<number, boolean>) => {
+    const run = new ModelRun([gear], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const start = live.amountOf("ElectricCharge");
+    for (let t = 0; t <= 60; t++) {
+      if (changes[t] !== undefined) run.devices.set("gear", changes[t]);
+      run.advance(live, step({ t }), t === 0 ? 0 : 1);
+    }
+    return start - live.amountOf("ElectricCharge");
+  };
+
+  it("draws its rate for its seconds after each change, and nothing otherwise", () => {
+    expect(fly({})).toBeCloseTo(0, 9);
+    expect(fly({ 10: true })).toBeCloseTo(6, 9);
+    expect(fly({ 10: true, 30: false })).toBeCloseTo(12, 9);
+  });
+
+  it("draws nothing for a set that leaves it as it was", () => {
+    expect(fly({ 10: false })).toBeCloseTo(0, 9);
+  });
+});
+
+describe("a process gated by more than one device", () => {
+  const drill = (running?: boolean, deployed?: boolean): PredictionModel => ({
+    id: "drill",
+    switches: [
+      {
+        id: "running",
+        partId: PROBE,
+        label: "Running",
+        ...(running === undefined ? {} : { initially: running }),
+      },
+      {
+        id: "deployed",
+        partId: PROBE,
+        label: "Deployed",
+        ...(deployed === undefined ? {} : { initially: deployed }),
+      },
+    ],
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: 0.5 },
+        outputs: {},
+        switch: "running",
+        alsoSwitches: ["deployed"],
+      },
+    ],
+  });
+  const fly = (m: PredictionModel) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const start = live.amountOf("ElectricCharge");
+    for (let t = 0; t <= 10; t++)
+      run.advance(live, step({ t }), t === 0 ? 0 : 1);
+    return {
+      used: start - live.amountOf("ElectricCharge"),
+      unknown: run.unknown(),
+    };
+  };
+
+  it("runs only while every device is on", () => {
+    expect(fly(drill(true, true)).used).toBeCloseTo(5, 9);
+    expect(fly(drill(true, false)).used).toBeCloseTo(0, 9);
+    expect(fly(drill(false, true)).used).toBeCloseTo(0, 9);
+  });
+
+  it("is not known while any of its devices is not known", () => {
+    expect(fly(drill(true, undefined)).unknown.map((u) => u.resource)).toEqual([
+      "ElectricCharge",
+    ]);
+  });
+});
+
+describe("a rate under a gate", () => {
+  const gated = (
+    anyOf: PredictionModel["gates"] extends readonly (infer G)[] | undefined
+      ? G extends { anyOf: infer A }
+        ? A
+        : never
+      : never,
+  ): PredictionModel => ({
+    id: "experiment",
+    gates: [{ id: "situation", label: "Experiment", anyOf }],
+    resources: [
+      {
+        partId: PROBE,
+        resource: "ElectricCharge",
+        perSecond: -1,
+        gate: "situation",
+      },
+    ],
+  });
+  const fly = (m: PredictionModel, over: Partial<ModelStep> = {}) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const start = live.amountOf("ElectricCharge");
+    for (let t = 0; t <= 10; t++)
+      run.advance(
+        live,
+        step({ t, star: SUN_UP, atmosphereDepth: 70_000, ...over }),
+        t === 0 ? 0 : 1,
+      );
+    return {
+      used: start - live.amountOf("ElectricCharge"),
+      unknown: run.unknown().map((u) => u.resource),
+    };
+  };
+
+  it("runs while every fact of a situation holds, and not otherwise", () => {
+    const low = gated([
+      { bodyIn: ["Kerbin"], altitudeMax: 250_000, sunlit: true },
+    ]);
+    expect(fly(low).used).toBeCloseTo(10, 9);
+    expect(fly(low, { altitude: 300_000 }).used).toBeCloseTo(0, 9);
+    expect(fly(low, { body: "Mun" }).used).toBeCloseTo(0, 9);
+    expect(fly(low, { star: { ...SUN_UP, shadowed: true } }).used).toBeCloseTo(
+      0,
+      9,
+    );
+  });
+
+  it("runs while any one of its situations holds", () => {
+    const either = gated([{ landed: true }, { inAtmosphere: false }]);
+    expect(fly(either).used).toBeCloseTo(10, 9);
+    expect(fly(either, { altitude: 50_000 }).used).toBeCloseTo(0, 9);
+  });
+
+  it("is not known where a fact it needs is not known, and known where a fact it does not need is missing", () => {
+    const cold = gated([{ temperatureMax: 200 }]);
+    expect(fly(cold).unknown).toEqual(["ElectricCharge"]);
+    expect(fly(cold, { temperature: 150 }).used).toBeCloseTo(10, 9);
+    expect(fly(cold, { temperature: 250 }).unknown).toEqual([]);
+  });
+
+  it("reads the orbit, the speeds and the air as the flight gives them", () => {
+    const polar = gated([
+      {
+        inclinationMin: 80,
+        eccentricityMax: 0.1,
+        airSpeedMin: 2000,
+        staticPressureMax: 0,
+      },
+    ]);
+    const orbit = {
+      inclination: 85,
+      eccentricity: 0.01,
+      argumentOfPeriapsis: 10,
+    };
+    expect(
+      fly(polar, { orbit, airSpeed: 2200, staticPressure: 0 }).used,
+    ).toBeCloseTo(10, 9);
+    expect(
+      fly(polar, {
+        orbit: { ...orbit, inclination: 20 },
+        airSpeed: 2200,
+        staticPressure: 0,
+      }).used,
+    ).toBeCloseTo(0, 9);
+    expect(fly(polar, { airSpeed: 2200, staticPressure: 0 }).unknown).toEqual([
+      "ElectricCharge",
+    ]);
+  });
+
+  it("stops once a part it needs has left the craft", () => {
+    expect(fly(gated([{ partsAboard: [PROBE] }])).used).toBeCloseTo(10, 9);
+    expect(fly(gated([{ partsAboard: ["gone"] }])).used).toBeCloseTo(0, 9);
+  });
+
+  it("is not known when it names a gate its model does not declare", () => {
+    const m = gated([{ landed: false }]);
+    expect(fly({ ...m, gates: [] }).unknown).toEqual(["ElectricCharge"]);
+  });
+});
+
+describe("a process not known wherever it runs, under a gate", () => {
+  const drill: PredictionModel = {
+    id: "drill",
+    gates: [{ id: "ground", label: "Drill", anyOf: [{ landed: true }] }],
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: 0.1 },
+        outputs: {},
+        gate: "ground",
+        notKnownWhile: [],
+      },
+    ],
+  };
+  const fly = (landedFrom: number) => {
+    const run = new ModelRun([drill], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 100; t++)
+      run.advance(live, step({ t, landed: t >= landedFrom }), t === 0 ? 0 : 1);
+    return run.unknown();
+  };
+
+  it("stays known where its gate does not let it run, and is not known from where it does", () => {
+    expect(fly(1_000)).toEqual([]);
+    expect(fly(40)).toEqual([{ resource: "ElectricCharge", from: 40 }]);
+  });
+});
+
+describe("a store no part carries", () => {
+  const filling = (capacity: number): PredictionModel => ({
+    id: "experiment",
+    stores: [{ resource: "data.goo", capacity }],
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: 0.1 },
+        outputs: { "data.goo": 1 },
+      },
+    ],
+  });
+  const fly = (m: PredictionModel) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const start = live.amountOf("ElectricCharge");
+    for (let t = 0; t <= 100; t++)
+      run.advance(live, step({ t }), t === 0 ? 0 : 1);
+    return {
+      stored: live.amountOf("data.goo"),
+      used: start - live.amountOf("ElectricCharge"),
+      copy: new LiveCraft(live).amountOf("data.goo"),
+    };
+  };
+
+  it("fills like a tank and stops what fills it once full", () => {
+    const { stored, used, copy } = fly(filling(30));
+    expect(stored).toBeCloseTo(30, 6);
+    expect(used).toBeCloseTo(3, 6);
+    expect(copy).toBeCloseTo(30, 6);
+  });
+
+  it("stops nothing while it has room", () => {
+    expect(fly(filling(1_000)).used).toBeCloseTo(10, 6);
+  });
+});
+
+describe("a store's own name", () => {
+  it("names a store that is not known by its label, as the operator reads it", () => {
+    const m: PredictionModel = {
+      id: "experiment",
+      stores: [{ resource: "data.goo", capacity: 10, label: "Goo data" }],
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { ElectricCharge: 0.1 },
+          outputs: { "data.goo": 1 },
+          notKnownWhile: [],
+        },
+      ],
+    };
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    run.advance(live, step({ t: 0 }), 0);
+    run.advance(live, step({ t: 1 }), 1);
+    expect(run.unknown()).toContainEqual({
+      resource: "data.goo",
+      name: "Goo data",
+      from: 0,
+    });
+    expect(run.events.map((e) => e.text)).toContain("Goo data not known");
+  });
+});
+
+describe("a process that names the biome in its store", () => {
+  const perBiome: PredictionModel = {
+    id: "experiment",
+    stores: [
+      { resource: "data.goo.Shores", capacity: 1_000 },
+      { resource: "data.goo.Grasslands", capacity: 1_000 },
+    ],
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: 0.1 },
+        outputs: { "data.goo.{biome}": 1 },
+      },
+    ],
+  };
+  const fly = (biomeAt: (t: number) => string | undefined) => {
+    const run = new ModelRun([perBiome], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 100; t++)
+      run.advance(live, step({ t, biome: biomeAt(t) }), t === 0 ? 0 : 1);
+    return {
+      shores: live.amountOf("data.goo.Shores"),
+      grass: live.amountOf("data.goo.Grasslands"),
+      unknown: run.unknown().map((u) => u.resource),
+    };
+  };
+
+  it("fills the store of the biome the craft is over and no other", () => {
+    const r = fly((t) => (t < 60 ? "Shores" : "Grasslands"));
+    expect(r.shores).toBeCloseTo(59, 6);
+    expect(r.grass).toBeCloseTo(41, 6);
+    expect(r.unknown).toEqual([]);
+  });
+
+  it("leaves every store it could fill not known from the first step the biome is not known", () => {
+    const r = fly((t) => (t < 40 ? "Shores" : undefined));
+    expect(r.unknown.sort()).toEqual([
+      "ElectricCharge",
+      "data.goo.Grasslands",
+      "data.goo.Shores",
+    ]);
+  });
+});
+
+describe("a gate on the craft's latitude", () => {
+  const north: PredictionModel = {
+    id: "hemisphere",
+    gates: [
+      {
+        id: "north",
+        label: "North",
+        anyOf: [{ latitudeAbove: 0 }],
+      },
+      {
+        id: "landed-north",
+        label: "Landed north",
+        anyOf: [{ latitudeNotMultipleOf: 90 }],
+      },
+    ],
+    stores: [
+      { resource: "n", capacity: 1_000 },
+      { resource: "ln", capacity: 1_000 },
+    ],
+    processes: [
+      { partId: PROBE, inputs: {}, outputs: { n: 1 }, gate: "north" },
+      { partId: PROBE, inputs: {}, outputs: { ln: 1 }, gate: "landed-north" },
+    ],
+  };
+  const at = (latitude: number | undefined) => {
+    const run = new ModelRun([north], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 10; t++)
+      run.advance(live, step({ t, latitude }), t === 0 ? 0 : 1);
+    return {
+      n: live.amountOf("n"),
+      ln: live.amountOf("ln"),
+      unknown: run.unknown().map((u) => u.resource),
+    };
+  };
+
+  it("takes the hemisphere by Kerbalism's two rules, which differ only at 0 and the poles", () => {
+    expect(at(30)).toMatchObject({ n: 10, ln: 10 });
+    expect(at(-30)).toMatchObject({ n: 0, ln: 10 });
+    expect(at(0)).toMatchObject({ n: 0, ln: 0 });
+    expect(at(90)).toMatchObject({ n: 10, ln: 0 });
+    expect(at(-90)).toMatchObject({ n: 0, ln: 0 });
+  });
+
+  it("is not known where the craft has no latitude", () => {
+    expect(at(undefined).unknown.sort()).toEqual(["ln", "n"]);
   });
 });

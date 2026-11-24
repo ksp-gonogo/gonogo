@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {
+  coastOnConic,
   planMoonTransfer,
   planTransfer,
   SolarSystem,
@@ -19,7 +20,7 @@ const MUN_SMA = 12_000_000;
 const PARKING = KERBIN.radius + 100_000;
 
 describe("the Flight Plan's and the Maneuver Planner's transfer to the Mun", () => {
-  it("is the same burn from a 100 km orbit of Kerbin", () => {
+  it("is the same burn from a 100 km orbit of Kerbin", async () => {
     const system = new SolarSystem(
       KERBIN.name,
       [
@@ -49,7 +50,7 @@ describe("the Flight Plan's and the Maneuver Planner's transfer to the Mun", () 
     });
     const start = craft(0);
 
-    const flightPlan = planTransfer(
+    const flightPlan = await planTransfer(
       system,
       KERBIN.name,
       { pos: start.position, vel: start.velocity },
@@ -57,6 +58,7 @@ describe("the Flight Plan's and the Maneuver Planner's transfer to the Mun", () 
       "Mun",
       15_000,
       120,
+      async (_body, from, t) => (at) => coastOnConic(from, KERBIN.mu, at - t),
     );
     const planner = planMoonTransfer({
       mu: KERBIN.mu,

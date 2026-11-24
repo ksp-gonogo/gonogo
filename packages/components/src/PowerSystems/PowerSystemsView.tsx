@@ -20,12 +20,7 @@ import { ContributionSection } from "./ContributionSection";
 import { netRate, netUnit } from "./chargeRate";
 import { useSmoothedRate } from "./chargeTrend";
 import type { PowerSystemsConfig } from "./config";
-import {
-  formatUnits,
-  type NetTone,
-  netToneWithUnrated,
-  splitCamel,
-} from "./flow";
+import { formatUnits, type NetTone, netToneWithUnrated } from "./flow";
 import { HeldLine } from "./HeldLine";
 import { OtherDrawRow } from "./OtherDrawRow";
 import { PowerTotals } from "./PowerTotals";
@@ -37,7 +32,7 @@ import {
   COMPACT_RESOURCE,
   CONTRIB_LIST,
   HINT,
-  RESOURCE_SELECT,
+  resourceSelectStyle,
   SECTION_EMPTY,
   SectionsScroll,
 } from "./styles";
@@ -87,6 +82,15 @@ export function PowerSystemsComponent({
    * Held rates and levels are kept: a blank cell would read as a vessel with no load.
    */
   const partsReading = useTelemetry("vessel.parts");
+
+  /** The game's own display name of each resource the vessel carries, where the game gave one. */
+  const heldResources = useTelemetry("vessel.resources");
+  const shownNames =
+    heldResources.state === "observed" || heldResources.state === "held"
+      ? heldResources.value.resources
+      : undefined;
+  const shown = (name: string): string =>
+    shownNames?.[name]?.displayName || name;
 
   const { resource, pickerResources, pick } = useResourcePick(
     config?.defaultResource ?? "ElectricCharge",
@@ -230,7 +234,7 @@ export function PowerSystemsComponent({
         sections={
           <Section gap="related-dense" style={COMPACT_BODY}>
             {showHeader && (
-              <div style={COMPACT_RESOURCE}>{splitCamel(resource)}</div>
+              <div style={COMPACT_RESOURCE}>{shown(resource)}</div>
             )}
             {isEmpty ? (
               <>
@@ -274,14 +278,16 @@ export function PowerSystemsComponent({
         panelBadges={chargeTrendBadges(trend)}
         panelAside={
           <Select
-            style={RESOURCE_SELECT}
+            style={resourceSelectStyle(
+              Math.max(0, ...pickerResources.map((name) => shown(name).length)),
+            )}
             value={resource}
             onChange={(e) => pick(e.target.value)}
             aria-label="Resource"
           >
             {pickerResources.map((name) => (
               <option key={name} value={name}>
-                {name}
+                {shown(name)}
               </option>
             ))}
           </Select>
@@ -295,7 +301,7 @@ export function PowerSystemsComponent({
 
             {contributions.length === 0 && !netKnown && (
               <div style={SECTION_EMPTY} role="status">
-                No active {splitCamel(resource)} flow right now.
+                No active {shown(resource)} flow right now.
               </div>
             )}
 
@@ -329,6 +335,7 @@ export function PowerSystemsComponent({
             {storage && storage.maxAmount > 0 && sparkValues.length >= 2 && (
               <ResourceTrend
                 resource={resource}
+                label={shown(resource)}
                 windowSec={SPARKLINE_WINDOW_SEC}
                 values={sparkValues}
                 domain={sparkDomain}

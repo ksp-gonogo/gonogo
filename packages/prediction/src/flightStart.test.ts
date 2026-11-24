@@ -7,6 +7,7 @@ import { type SimulateOptions, simulate } from "./simulate";
 import { stateOnCoast } from "./suppliedCoast";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerCoast, keplerPaths } from "./testing/keplerPaths";
 import { planTransfer } from "./transfer";
 import type {
   BurnSeed,
@@ -14,6 +15,10 @@ import type {
   PredictionInput,
   SuppliedCoast,
 } from "./types";
+
+const searchCoast = keplerCoast(
+  (body) => stockSystem().bodies.find((b) => b.name === body)?.mu ?? 0,
+);
 
 const KERBIN_MU = 3_531_600_000_000;
 const UT = 77_560;
@@ -50,17 +55,14 @@ function inOrbit(steps: readonly PlanStep[]): PredictionInput {
   };
 }
 
-const fly = (
-  input: PredictionInput,
-  burnPaths?: SimulateOptions["burnPaths"],
-) =>
+const fly = (input: PredictionInput) =>
   simulate(input, {
+    paths: keplerPaths,
     aero: stockAero,
     pilot: planPilot(input.body, input.system),
-    burnPaths,
   });
 
-describe("a run from a craft already flying", () => {
+describe("a run from a craft already flying", async () => {
   it("coasts the orbit it is on for two turns when there is nothing to burn", async () => {
     const run = await fly(inOrbit([]));
     const period = 2 * Math.PI * Math.sqrt(ORBIT_RADIUS ** 3 / KERBIN_MU);
@@ -78,7 +80,7 @@ describe("a run from a craft already flying", () => {
     const input = inOrbit([]);
     const system = SolarSystem.of(input) as SolarSystem;
     const start = input.start as NonNullable<PredictionInput["start"]>;
-    const plan = planTransfer(
+    const plan = await planTransfer(
       system,
       "Kerbin",
       { pos: start.position, vel: start.velocity },
@@ -86,6 +88,7 @@ describe("a run from a craft already flying", () => {
       "Mun",
       20_000,
       600,
+      searchCoast,
     );
     expect(plan).toBeDefined();
     if (!plan) return;
@@ -329,7 +332,7 @@ describe("a run from a craft already flying", () => {
   });
 });
 
-describe("a run's coasts and the paths a provider supplies for them", () => {
+describe("a run's coasts and the paths a provider supplies for them", async () => {
   /* The conic from `from` under `mu`, sampled every `step` seconds for `span`, as a provider's points. */
   const sampled = (
     from: { pos: Vec3; vel: Vec3 },
@@ -343,7 +346,7 @@ describe("a run's coasts and the paths a provider supplies for them", () => {
       return { t: t0 + k * step, pos: s.pos, vel: s.vel };
     });
 
-  it("reads between a provider's points to within half a metre of the path they sample", () => {
+  it("reads between a provider's points to within half a metre of the path they sample", async () => {
     const from = {
       pos: [ORBIT_RADIUS, 0, 0] as Vec3,
       vel: [0, Math.sqrt(KERBIN_MU / ORBIT_RADIUS), 0] as Vec3,
@@ -372,45 +375,11 @@ describe("a run's coasts and the paths a provider supplies for them", () => {
     expect(first.until).toBeCloseTo(run.outcome.t, 6);
   });
 
-  it("rides a supplied path from the coast's start in place of the conic", async () => {
-    const plain = await fly(inOrbit([]));
-    const [seed] = plain.coasts ?? [];
-    /* A path under a pull 1 % stronger than the conic's, as an integrator that feels more than the one body would give. */
-    const states = sampled(seed, seed.t, KERBIN_MU * 1.01, seed.until + 60, 10);
-    const ridden = await fly({
-      ...inOrbit([]),
-      coasts: [{ t: seed.t, body: "Kerbin", states }],
-    });
-    const end = ridden.track.at(-1);
-    const on = stateOnCoast({ t: seed.t, body: "Kerbin", states }, end?.t ?? 0);
-    expect(end).toBeDefined();
-    expect(on).toBeDefined();
-    expect(end?.altitude ?? 0).toBeCloseTo(
-      length(on?.pos ?? ZERO) - 600_000,
-      0,
-    );
-    expect(end?.altitude).not.toBeCloseTo(
-      plain.track.at(-1)?.altitude ?? 0,
-      -2,
-    );
-  });
-
-  it("flies the conic where no supplied path starts at the coast's time and place", async () => {
-    const plain = await fly(inOrbit([]));
-    const [seed] = plain.coasts ?? [];
-    const states = sampled(seed, seed.t + 5, KERBIN_MU * 1.01, 600, 10);
-    const ridden = await fly({
-      ...inOrbit([]),
-      coasts: [{ t: seed.t + 5, body: "Kerbin", states }],
-    });
-    expect(ridden.track.at(-1)).toEqual(plain.track.at(-1));
-  });
-
   it("burns a node at its own time while the plan waits, and a wait for that node ends once its burn is done", async () => {
     const input = inOrbit([]);
     const system = SolarSystem.of(input) as SolarSystem;
     const start = input.start as NonNullable<PredictionInput["start"]>;
-    const plan = planTransfer(
+    const plan = await planTransfer(
       system,
       "Kerbin",
       { pos: start.position, vel: start.velocity },
@@ -418,6 +387,7 @@ describe("a run's coasts and the paths a provider supplies for them", () => {
       "Mun",
       20_000,
       600,
+      searchCoast,
     );
     if (!plan) throw new Error("no transfer");
     const run = await fly(
@@ -458,106 +428,7 @@ describe("a run's coasts and the paths a provider supplies for them", () => {
   });
 });
 
-describe("a supplied coast into another body's sphere", () => {
-  /* A Mun transfer from the 100 km orbit, as its node would be flown. */
-  const toMun = () => {
-    const input = inOrbit([]);
-    const system = SolarSystem.of(input) as SolarSystem;
-    const start = input.start as NonNullable<PredictionInput["start"]>;
-    const plan = planTransfer(
-      system,
-      "Kerbin",
-      { pos: start.position, vel: start.velocity },
-      0,
-      "Mun",
-      20_000,
-      600,
-    );
-    if (!plan) throw new Error("no transfer");
-    return {
-      system,
-      input: inOrbit([
-        {
-          id: "node-1",
-          kind: "burn",
-          inputs: {
-            at: value("s", plan.at),
-            prograde: value("m/s", plan.dv),
-            normal: value("m/s", 0),
-            radial: value("m/s", 0),
-          },
-        },
-      ]),
-    };
-  };
-
-  it("passes into the Mun's sphere and comes closest where the path about the Mun says", async () => {
-    const { system, input } = toMun();
-    const conic = await fly(input);
-    const seed = conic.coasts?.find((c) => c.entered === "Mun");
-    expect(seed).toBeDefined();
-    if (!seed) return;
-    /* The patched conic as the provider's path, about Kerbin and about the Mun, every 20 s past the Mun's periapsis. */
-    const munMu = system.body("Mun")?.mu ?? 0;
-    const entered =
-      conic.events.find((e) => e.text === "Enter Mun SOI")?.t ?? seed.until;
-    const atEntry = coastOn(seed, KERBIN_MU, entered - seed.t);
-    const munAtEntry = system.relativeToLaunch("Mun", entered);
-    const inMun = {
-      pos: sub(atEntry.pos, munAtEntry.pos),
-      vel: sub(atEntry.vel, munAtEntry.vel),
-    };
-    const span = (conic.arrival?.t ?? seed.until) - seed.t + 600;
-    const times = Array.from(
-      { length: Math.ceil(span / 20) + 1 },
-      (_, k) => seed.t + k * 20,
-    );
-    const about = times.map((t) => {
-      const mun = system.relativeToLaunch("Mun", t);
-      const s =
-        t < entered
-          ? (() => {
-              const k = coastOn(seed, KERBIN_MU, t - seed.t);
-              return { pos: sub(k.pos, mun.pos), vel: sub(k.vel, mun.vel) };
-            })()
-          : coastOn(inMun, munMu, t - entered);
-      return { t, ...s };
-    });
-    const states = about.map((s) => {
-      const mun = system.relativeToLaunch("Mun", s.t);
-      return {
-        t: s.t,
-        pos: add(s.pos, mun.pos),
-        vel: add(s.vel, mun.vel),
-      };
-    });
-    const ridden = await fly({
-      ...input,
-      coasts: [
-        {
-          t: seed.t,
-          body: "Kerbin",
-          states,
-          about: { body: "Mun", states: about },
-        },
-      ],
-    });
-    const entry = (run: typeof conic) =>
-      run.events.find((e) => e.text === "Enter Mun SOI")?.t ?? 0;
-    expect(Math.abs(entry(ridden) - entry(conic))).toBeLessThan(2);
-    expect(ridden.arrival?.body).toBe("Mun");
-    expect(
-      Math.abs(
-        (ridden.arrival?.periapsis ?? 0) - (conic.arrival?.periapsis ?? 0),
-      ),
-    ).toBeLessThan(500);
-    expect(
-      Math.abs((ridden.arrival?.t ?? 0) - (conic.arrival?.t ?? 0)),
-    ).toBeLessThan(5);
-  });
-});
-
-describe("a run's burns in vacuum and the paths a provider flies for them", () => {
+describe("a run's burns in vacuum and the paths a provider flies for them", async () => {
   /* The 100 km orbit with a 300 m/s prograde node ten minutes on. */
   const withNode = () =>
     inOrbit([
@@ -669,41 +540,5 @@ describe("a run's burns in vacuum and the paths a provider flies for them", () =
       }
     }
     expect(burn.until).toBeGreaterThan(burn.windows.at(-1)?.t ?? 0);
-  });
-
-  it("rides a supplied burn path, and one flown from its own windows ends where the run's own burn does", async () => {
-    const plain = await fly(withNode());
-    const [burn] = plain.burns ?? [];
-    const states = flown(burn);
-    const ridden = await fly(withNode(), [
-      { t: burn.t, body: "Kerbin", states, run: 0, index: 0 },
-    ]);
-    const pastBurn = (run: typeof plain) =>
-      run.samples.find((s) => s.t >= burn.until + 1);
-    const a = pastBurn(plain);
-    const b = pastBurn(ridden);
-    expect(a && b).toBeTruthy();
-    expect(
-      Math.abs((b?.orbit.apoapsis ?? 0) - (a?.orbit.apoapsis ?? 0)),
-    ).toBeLessThan(2_000);
-  });
-
-  it("follows the supplied burn path where it differs from the run's own", async () => {
-    const plain = await fly(withNode());
-    const [burn] = plain.burns ?? [];
-    /* The same burn flown with 5 % more force, as a provider with a stronger pull along the burn would differ. */
-    const states = flown({
-      ...burn,
-      windows: burn.windows.map((w) => ({
-        ...w,
-        force: scaleV(w.force, 1.05),
-      })),
-    });
-    const ridden = await fly(withNode(), [
-      { t: burn.t, body: "Kerbin", states, run: 0, index: 0 },
-    ]);
-    const at = (run: typeof plain) =>
-      run.samples.find((s) => s.t >= burn.until + 1)?.orbit.apoapsis ?? 0;
-    expect(at(ridden)).toBeGreaterThan(at(plain) + 10_000);
   });
 });

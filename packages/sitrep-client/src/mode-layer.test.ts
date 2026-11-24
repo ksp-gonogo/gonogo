@@ -99,6 +99,22 @@ describe("a mode's store", () => {
     });
   });
 
+  it("carries where the star is overhead along the timeline, when the layer states it", () => {
+    const sun = [
+      { ut: 1000, latitude: 0, longitude: 10 },
+      { ut: 2000, latitude: 0, longitude: -50 },
+    ];
+    const withSun = buildModeLayer({
+      mode: "replay",
+      entry: 1,
+      modelled: false,
+      frames: built.frames,
+      subsolar: sun,
+    });
+    expect(withSun?.subsolar).toEqual(sun);
+    expect(overlay.subsolar).toBeUndefined();
+  });
+
   it("is not built for a layer with no sample, so the Topic stays the live game's", () => {
     expect(
       buildModeLayer({ mode: "replay", entry: 1, modelled: false, frames: [] }),

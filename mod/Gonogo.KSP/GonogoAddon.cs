@@ -94,6 +94,7 @@ namespace Gonogo.KSP
         private SettingsStore? _settings;
         private ChannelEngine? _engine;
         private BodyTextureChannels? _bodyTextures;
+        private BodyBiomeChannels? _bodyBiomes;
         private GameLoadReporter? _loadReporter;
 
         /// <summary>The running engine, for the scenario that saves what store-and-forward holds; null before it starts.</summary>
@@ -217,6 +218,8 @@ namespace Gonogo.KSP
                 RegisterCoreUplink(_engine, new PartShapeChannels());
                 // The bodies.texture.<body> namespace: each body's surface map, read from the game.
                 _bodyTextures = RegisterCoreUplink(_engine, new BodyTextureChannels());
+                // The bodies.biomes.<body> namespace: each body's biome map, read from the game.
+                _bodyBiomes = RegisterCoreUplink(_engine, new BodyBiomeChannels());
                 // Command centres: the stock home-node + crewed-
                 // vessel sources feed BOTH set-vantage validation (the engine's own
                 // registry) AND the per-(authority, subject) delay pass + roster
@@ -513,6 +516,7 @@ namespace Gonogo.KSP
             try
             {
                 _bodyTextures?.UpdateOnMain();
+                _bodyBiomes?.UpdateOnMain();
             }
             catch (Exception ex)
             {

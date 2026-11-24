@@ -7,6 +7,7 @@ import { predict } from "./predict";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerCoast, keplerPaths } from "./testing/keplerPaths";
 import {
   arrivalMiss,
   arrivalMisses,
@@ -14,6 +15,10 @@ import {
   planTransfer,
 } from "./transfer";
 import type { PlanStep, PredictionInput } from "./types";
+
+const searchCoast = keplerCoast(
+  (body) => stockSystem().bodies.find((b) => b.name === body)?.mu ?? 0,
+);
 
 const KERBIN_MU = 3_531_600_000_000;
 const MUN_MU = 65_138_397_520.78069;
@@ -100,9 +105,9 @@ const toMun = (...more: PlanStep[]): PredictionInput => ({
   plan: { steps: [steps.launch, steps.orbit, steps.transfer, ...more] },
 });
 
-describe("a transfer from an 80 km circle about Kerbin to the Mun", () => {
+describe("a transfer from an 80 km circle about Kerbin to the Mun", async () => {
   const system = new SolarSystem("Kerbin", stockSystem(UT).bodies, UT);
-  const plan = planTransfer(
+  const plan = await planTransfer(
     system,
     "Kerbin",
     { pos: [R1, 0, 0], vel: [0, V1, 0] },
@@ -110,6 +115,7 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", () => {
     "Mun",
     15_000,
     100,
+    searchCoast,
   );
 
   /* The craft on its circle at the burn, with the plan's burn added. */
@@ -121,7 +127,7 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", () => {
     };
   };
 
-  it("costs within 1 % of the Hohmann transfer's burn and plans the periapsis asked for", () => {
+  it("costs within 1 % of the Hohmann transfer's burn and plans the periapsis asked for", async () => {
     expect(HOHMANN.dv).toBeCloseTo(856.36, 2);
     expect(plan).toBeDefined();
     expect(Math.abs((plan?.dv ?? 0) - HOHMANN.dv) / HOHMANN.dv).toBeLessThan(
@@ -131,7 +137,7 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", () => {
     expect(Math.abs((plan?.arrivalPeriapsis ?? 0) - 15_000)).toBeLessThan(50);
   });
 
-  it("climbs to the apoapsis it plans, when its burn is flown with no Mun at all", () => {
+  it("climbs to the apoapsis it plans, when its burn is flown with no Mun at all", async () => {
     if (!plan) throw new Error("no plan");
     let { pos, vel } = afterBurn(plan.at, plan.burn);
     for (;;) {
@@ -143,7 +149,7 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", () => {
     expect(Math.abs(length(pos) - plan.apoapsis)).toBeLessThan(1_000);
   });
 
-  it("passes the Mun at the periapsis it plans, when flown by an integrator that knows no conics", () => {
+  it("passes the Mun at the periapsis it plans, when flown by an integrator that knows no conics", async () => {
     if (!plan) throw new Error("no plan");
     let { pos, vel } = afterBurn(plan.at, plan.burn);
     let t = plan.at;
@@ -171,10 +177,11 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", () => {
   });
 });
 
-describe("a flight of a plan with a transfer to the Mun", () => {
+describe("a flight of a plan with a transfer to the Mun", async () => {
   it("flies the burn with the craft's own engine, and arrives at the periapsis the plan asks for to within 100 m", async () => {
     const input = toMun();
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body, input.system),
     });
@@ -225,6 +232,7 @@ describe("a flight of a plan with a transfer to the Mun", () => {
   it("carries the frames across the sphere of influence into the Mun's", async () => {
     const input = toMun();
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body, input.system),
     });
@@ -256,6 +264,7 @@ describe("a flight of a plan with a transfer to the Mun", () => {
   it("captures into an orbit of the Mun and lands on it, where the plan has those next", async () => {
     const input = toMun(steps.capture, steps.land);
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body, input.system),
     });
@@ -293,7 +302,10 @@ describe("a flight of a plan with a transfer to the Mun", () => {
   });
 
   it("spreads the arrival periapsis across the drawn runs, by a hand's slack and no more", async () => {
-    const prediction = await predict(toMun(), { batches: 1 });
+    const prediction = await predict(toMun(), {
+      paths: keplerPaths,
+      batches: 1,
+    });
     const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
     expect(drawn).toHaveLength(8);
     const periapses = drawn.map((r) => r.arrival?.periapsis ?? Number.NaN);
@@ -313,7 +325,7 @@ describe("a flight of a plan with a transfer to the Mun", () => {
   }, 60_000);
 });
 
-describe("circularising after a lofted climb", () => {
+describe("circularising after a lofted climb", async () => {
   it("holds the burn on the horizon, so the apoapsis stays near the one the plan asks for", async () => {
     const input: PredictionInput = {
       ...munCraft(),
@@ -321,6 +333,7 @@ describe("circularising after a lofted climb", () => {
     };
     /* A nose held 2° high lofts the climb, so circularising begins well short of the apoapsis with most of the speed still to gain. */
     const run = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body),
       conditions: { aero: 0.93 },
@@ -339,7 +352,7 @@ describe("circularising after a lofted climb", () => {
   }, 30_000);
 });
 
-describe("a transfer from a parking orbit tilted out of the Mun's plane", () => {
+describe("a transfer from a parking orbit tilted out of the Mun's plane", async () => {
   const system = new SolarSystem(
     "Kerbin",
     [
@@ -377,12 +390,21 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
     ["Mun", 6],
     ["Minmus", 0],
     ["Minmus", 6],
-  ] as const)("reaches %s at the periapsis asked for in one burn from an orbit tilted %d°", (target, degrees) => {
+  ] as const)("reaches %s at the periapsis asked for in one burn from an orbit tilted %d°", async (target, degrees) => {
     const state = tilted(degrees);
-    const plan = planTransfer(system, "Kerbin", state, 0, target, 15_000, 100);
+    const plan = await planTransfer(
+      system,
+      "Kerbin",
+      state,
+      0,
+      target,
+      15_000,
+      100,
+      searchCoast,
+    );
     if (!plan) throw new Error("no plan");
     const there = coast(state, KERBIN_MU, plan.at);
-    const miss = arrivalMiss(
+    const miss = await arrivalMiss(
       system,
       "Kerbin",
       { pos: there.pos, vel: add(there.vel, plan.burn) },
@@ -390,13 +412,23 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
       target,
       15_000,
       2 * (plan.arrivalAt - plan.at),
+      searchCoast,
     );
     expect(Math.abs(miss ?? Number.POSITIVE_INFINITY)).toBeLessThan(50);
   });
 
-  it("brings a path that left along its own orbit into the Mun's plane with a burn across it", () => {
+  it("brings a path that left along its own orbit into the Mun's plane with a burn across it", async () => {
     const state = tilted(3);
-    const plan = planTransfer(system, "Kerbin", state, 0, "Mun", 15_000, 100);
+    const plan = await planTransfer(
+      system,
+      "Kerbin",
+      state,
+      0,
+      "Mun",
+      15_000,
+      100,
+      searchCoast,
+    );
     expect(plan).toBeDefined();
     if (!plan) return;
     const angle = (V1 / R1) * plan.at;
@@ -413,11 +445,20 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
     const halfway = plan.at + (plan.arrivalAt - plan.at) / 2;
     const mid = coast(burned, KERBIN_MU, halfway - plan.at);
     const within = 2 * (plan.arrivalAt - plan.at);
-    const miss = (s: { pos: Vec3; vel: Vec3 }) =>
-      arrivalMisses(system, "Kerbin", s, halfway, "Mun", 15_000, within);
+    const miss = async (s: { pos: Vec3; vel: Vec3 }) =>
+      await arrivalMisses(
+        system,
+        "Kerbin",
+        s,
+        halfway,
+        "Mun",
+        15_000,
+        within,
+        searchCoast,
+      );
     /* Tilted 3°, the path aims tens of kilometres out of the Mun's plane. */
-    expect(Math.abs(miss(mid)?.out ?? 0)).toBeGreaterThan(10_000);
-    const fix = planPlaneCorrection(
+    expect(Math.abs((await miss(mid))?.out ?? 0)).toBeGreaterThan(10_000);
+    const fix = await planPlaneCorrection(
       system,
       "Kerbin",
       mid,
@@ -425,6 +466,7 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
       "Mun",
       15_000,
       within,
+      searchCoast,
     );
     expect(fix).toBeDefined();
     if (!fix) return;
@@ -432,7 +474,7 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
     expect(Math.hypot(fix.along, fix.normal)).toBeLessThan(60);
     const along = normalize(mid.vel);
     const across = normalize(cross(mid.pos, mid.vel));
-    const after = miss({
+    const after = await miss({
       pos: mid.pos,
       vel: add(
         mid.vel,
@@ -446,10 +488,12 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", () => 
   it("waits for the node of the two planes after a launch 2° off its heading, as the Maneuver Planner does, and arrives at the periapsis asked for", async () => {
     const input = toMun();
     const level = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body, input.system),
     });
     const tilted = await simulate(input, {
+      paths: keplerPaths,
       aero: stockAero,
       pilot: planPilot(input.body, input.system),
       hand: { pitchError: 0, headingError: 2, throttleDelay: 0, stageDelay: 0 },

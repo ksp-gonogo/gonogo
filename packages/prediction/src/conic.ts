@@ -3,8 +3,15 @@ import {
   type OrbitElements,
   solveAnomalies,
 } from "@ksp-gonogo/sitrep-sdk/maths";
+import { PathRefused } from "./flightPaths";
 import { add, DEG, dot, length, scale, sub, type Vec3, ZERO } from "./math";
-import type { PredictionInput, SystemBody } from "./types";
+import { stateOnCoast } from "./suppliedCoast";
+import type {
+  PredictionEphemeris,
+  PredictionInput,
+  SuppliedCoast,
+  SystemBody,
+} from "./types";
 
 /** A position and velocity relative to a body's centre, in metres and m/s, on the run's axes. */
 export interface State {
@@ -78,7 +85,7 @@ function turned(s: State, angle: number): State {
 }
 
 /** An orbit as the game lists it, angles in degrees, as the elements a conic is worked from about a body of `mu`. */
-function elementsOf(
+export function elementsOf(
   orbit: NonNullable<SystemBody["orbit"]>,
   mu: number,
 ): OrbitElements {
@@ -105,12 +112,16 @@ export class SolarSystem {
   /** Radians the run's +X lies east of the game's reference direction. */
   private readonly frameAngle: number;
   private readonly orbits = new Map<string, OrbitElements>();
+  private readonly tables = new Map<object, SuppliedCoast>();
+  private searching?: SolarSystem;
 
   constructor(
     readonly launchBody: string,
     bodies: readonly SystemBody[],
     /** The game time the run starts at, in UT seconds. */
     readonly ut: number,
+    /** The provider's places of the bodies and other craft. With it, nothing is read off their conics. */
+    private readonly ephemeris?: PredictionEphemeris,
   ) {
     this.byName = new Map(bodies.map((b) => [b.name, b]));
     const home = this.byName.get(launchBody);
@@ -127,7 +138,12 @@ export class SolarSystem {
   static of(input: PredictionInput): SolarSystem | undefined {
     const bodies = input.system?.bodies;
     if (!bodies?.some((b) => b.name === input.body.name)) return undefined;
-    return new SolarSystem(input.body.name, bodies, input.system?.ut ?? 0);
+    return new SolarSystem(
+      input.body.name,
+      bodies,
+      input.system?.ut ?? 0,
+      input.system?.ephemeris,
+    );
   }
 
   body(name: string): SystemBody | undefined {
@@ -176,10 +192,54 @@ export class SolarSystem {
     };
   }
 
+  /** The same system for a run to fly with the provider's places of the bodies and other craft. */
+  get places(): PredictionEphemeris | undefined {
+    return this.ephemeris;
+  }
+
+  /** The same system with the bodies where the provider's analytic answer puts them. */
+  forSearch(): SolarSystem {
+    if (!this.ephemeris) return this;
+    this.searching ??= new SolarSystem(
+      this.launchBody,
+      [...this.byName.values()],
+      this.ut,
+      { ...this.ephemeris, bodies: this.ephemeris.analyticBodies },
+    );
+    return this.searching;
+  }
+
   /** The body's position and velocity about its parent at run time `t`, on the run's axes. */
   stateAbout(name: string, t: number): State | undefined {
     const orbit = this.orbits.get(name);
-    return orbit ? this.fromGame(stateOn(orbit, this.ut + t)) : undefined;
+    if (!orbit) return undefined;
+    if (this.ephemeris)
+      return this.fromTable(this.ephemeris.bodies[name], name, t);
+    return this.fromGame(stateOn(orbit, this.ut + t));
+  }
+
+  /* A place the table was not asked for is a refusal, so a flight never reads a conic in its stead. */
+  private fromTable(
+    states: PredictionEphemeris["bodies"][string] | undefined,
+    name: string,
+    t: number,
+  ): State {
+    const ut = this.ut + t;
+    let table = states && this.tables.get(states);
+    if (states && !table) {
+      table = {
+        t: this.ut,
+        body: name,
+        states: states.map((s) => ({ t: s.ut, pos: s.pos, vel: s.vel })),
+      };
+      this.tables.set(states, table);
+    }
+    const at = table && stateOnCoast(table, ut);
+    if (!at)
+      throw new PathRefused(
+        `The propagation provider was not asked where ${name} is this far ahead.`,
+      );
+    return this.fromGame(at);
   }
 
   /** A craft's position and velocity about the body `about` at run time `t`, on the run's axes, from its orbit as the game lists a body's. */
@@ -187,9 +247,13 @@ export class SolarSystem {
     orbit: NonNullable<SystemBody["orbit"]>,
     about: string,
     t: number,
+    /** The craft's name, which the provider's table lists it by. */
+    vessel?: string,
   ): State | undefined {
     const body = this.byName.get(about);
     if (!body) return undefined;
+    if (this.ephemeris && vessel !== undefined)
+      return this.fromTable(this.ephemeris.vessels[vessel], vessel, t);
     return this.fromGame(stateOn(elementsOf(orbit, body.mu), this.ut + t));
   }
 

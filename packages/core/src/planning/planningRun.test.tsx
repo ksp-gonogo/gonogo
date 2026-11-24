@@ -7,6 +7,7 @@ import {
   predict,
   type Vec3,
 } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   clearPredictionModels,
   getModeSource,
@@ -17,14 +18,15 @@ import {
   usePlanningResources,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { act, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CoastAnswer, CoastAsk } from "./coastPaths";
 import { editorWire } from "./editorFixture";
 import { flightPredictionInput } from "./flightAdapter";
 import { flightWire } from "./flightFixture";
 import {
   delayLookup,
+  deviceSpans,
+  endedBeforeAStep,
   engineRefusals,
   markLabel,
   marksOf,
@@ -65,27 +67,32 @@ function inThread(): PredictionClient & {
     asked: 0,
     cancels: 0,
     flownAgain: [],
-    predict({ input, onPartial }) {
+    predict({ input, onPartial, paths }) {
       this.asked += 1;
       const mine = ++wanted;
       newest = input;
       fulls.clear();
       const flown = predict(input, {
         batches: 2,
+        paths,
         onPartial,
         cancelled: () => mine !== wanted,
       });
       flying = flown;
       return flown;
     },
-    idle: () => flying,
+    /* The bodies are placed before a flight starts, so a turn of the event loop lets the flight begin. */
+    idle: async () => {
+      await new Promise((tick) => setTimeout(tick, 0));
+      await flying;
+    },
     balance: () => Promise.resolve(undefined),
     full(run) {
       if (!newest) return Promise.resolve(undefined);
       const asked = fulls.get(run);
       if (asked) return asked;
       this.flownAgain.push(run);
-      const flown = flyRun(newest, run, { batches: 2 });
+      const flown = flyRun(newest, run, { batches: 2, paths: keplerSource });
       fulls.set(run, flown);
       return flown;
     },
@@ -277,6 +284,7 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     render(<Screen />);
     await flown(client, () => editorOpen(host as never));
@@ -328,6 +336,7 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     function Gaps() {
       return (
@@ -365,6 +374,7 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     render(<Screen />);
     await flown(client, () => editorOpen(host as never));
@@ -396,6 +406,7 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     render(<Screen />);
     const wire = editorWire();
@@ -452,6 +463,7 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     render(<Screen />);
     /* With no prediction there is nothing to move. */
@@ -504,6 +516,7 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     render(<Screen />);
     await flown(client, () => editorOpen(host as never));
@@ -537,6 +550,7 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     render(<Screen />);
     await act(async () => editorOpen(host as never, { bodies: false }));
@@ -915,11 +929,18 @@ describe("an Uplink's prediction model", () => {
       }),
     });
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     const host = started();
     editorOpen(host);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
     expect(asked.at(-1)?.models).toBeUndefined();
     host.say("test.available", true);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
     const first = editorWire().parts.parts[0].id;
     expect(asked.at(-1)?.models).toEqual([
       { id: "test.engines", engines: [{ partId: first, groundOnly: true }] },
@@ -927,6 +948,55 @@ describe("an Uplink's prediction model", () => {
     const before = asked.length;
     host.say("test.available", true);
     expect(asked).toHaveLength(before);
+    host.stop();
+  });
+
+  it("is named as a gap when its Domain is here but none of its Topics are published in this scene", async () => {
+    const asked: PredictionInput[] = [];
+    const client: PredictionClient = {
+      predict: ({ input }) => {
+        asked.push(input);
+        return new Promise(() => {});
+      },
+      balance: () => Promise.resolve(undefined),
+      full: () => Promise.resolve(undefined),
+      cancel: () => {},
+      dispose: () => {},
+    };
+    registerPredictionModel({
+      id: "test.elsewhere",
+      requires: "test",
+      owner: { id: "test", version: "1.0.0", name: "Test Uplink" },
+      deps: ["vessel.parts"],
+      build: (topics) =>
+        topics["vessel.parts"] ? { id: "test.elsewhere" } : null,
+    });
+    registerPredictionModel({
+      id: "test.quiet",
+      requires: "test",
+      deps: ["editor.parts"],
+      build: () => null,
+    });
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    const host = started();
+    editorOpen(host);
+    host.say("test.available", true);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(asked.at(-1)?.models).toEqual([
+      {
+        id: "test.elsewhere",
+        gaps: [
+          {
+            id: "nothing-to-read.test.elsewhere",
+            label:
+              "Test Uplink has nothing to read here, so its prediction is left out",
+          },
+        ],
+      },
+    ]);
     host.stop();
   });
 
@@ -956,6 +1026,7 @@ describe("an Uplink's prediction model", () => {
     });
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(plan);
     const seen: (ReturnType<typeof usePlanningResources> | undefined)[] = [];
     function Reader() {
@@ -976,8 +1047,9 @@ describe("an Uplink's prediction model", () => {
     host.stop();
   });
 
-  it("is built again, and the craft flown again, once a model is registered after the editor has opened", () => {
+  it("is built again, and the craft flown again, once a model is registered after the editor has opened", async () => {
     const asked: PredictionInput[] = [];
+    setPathSource(keplerSource);
     setPredictionClient({
       predict: ({ input }) => {
         asked.push(input);
@@ -995,6 +1067,9 @@ describe("an Uplink's prediction model", () => {
       id: "test.gap",
       deps: [],
       build: () => ({ id: "test.gap", gaps: [{ id: "g", label: "Gap" }] }),
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
     });
     expect(asked.at(-1)?.models).toEqual([
       { id: "test.gap", gaps: [{ id: "g", label: "Gap" }] },
@@ -1129,8 +1204,9 @@ describe("a model Topic that answers as soon as it is watched", () => {
         ...craftInFlight(),
       }),
     ],
-  ] as const)("starts in %s and flies the craft with that model", (scene, craft) => {
+  ] as const)("starts in %s and flies the craft with that model", async (scene, craft) => {
     const asked: PredictionInput[] = [];
+    setPathSource(keplerSource);
     setPredictionClient({
       predict: ({ input }) => {
         asked.push(input);
@@ -1162,6 +1238,9 @@ describe("a model Topic that answers as soon as it is watched", () => {
         return () => {};
       },
       publish: () => undefined,
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
     });
     expect(asked[0]?.models?.map((m) => m.id)).toEqual(["test.replayed"]);
     stop();
@@ -1210,6 +1289,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps([
       {
         id: "plan-burn",
@@ -1238,6 +1318,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps([
       {
         id: "maneuver-3",
@@ -1264,6 +1345,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps([
       {
         id: "maneuver-3",
@@ -1312,6 +1394,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     const wire = craftInOrbit(false);
     const integrated = {
       ...wire,
@@ -1383,6 +1466,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     render(<Screen />);
     await flown(client, () =>
       flying(host as never, withNode(recordedIntegratedNode(false))),
@@ -1402,6 +1486,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     render(<Screen />);
     await flown(client, () =>
       flying(host as never, withNode(recordedIntegratedNode(true))),
@@ -1432,6 +1517,7 @@ describe("the planning mode's source in flight", () => {
       host = started("Flight");
       const client = inThread();
       setPredictionClient(client);
+      setPathSource(keplerSource);
       setPlanningSteps([done]);
       const wire = craftInOrbit(false);
       const flight = listed
@@ -1468,6 +1554,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     render(<Screen />);
     await flown(client, () => flying(host as never));
     expect(screen.getByTestId("status").textContent).toBe("ready");
@@ -1505,6 +1592,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     render(<Screen />);
     const wire = craftInOrbit();
     await flown(client, () => flying(host as never, wire));
@@ -1534,6 +1622,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     render(<Screen />);
     await flown(client, () => flying(host as never, craftInOrbit(false)));
     const before = client.asked;
@@ -1552,6 +1641,7 @@ describe("the planning mode's source in flight", () => {
     host = started("Flight");
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     render(<Screen />);
     await flown(client, () => flying(host as never, craftInOrbit(false)));
     const last = host.published.at(-1);
@@ -1609,6 +1699,7 @@ describe("the ground a planned flight comes down on", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(launchOnly);
     render(<Ground />);
     await flownToGround(client, () => editorOpen(host as never));
@@ -1620,6 +1711,7 @@ describe("the ground a planned flight comes down on", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(launchOnly);
     render(<Ground />);
     await flownToGround(client, () => editorOpen(host as never));
@@ -1647,6 +1739,7 @@ describe("the ground a planned flight comes down on", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(launchOnly);
     setTerrainSource({
       label: "terrain",
@@ -1664,6 +1757,7 @@ describe("the ground a planned flight comes down on", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps(launchOnly);
     setTerrainSource({
       label: "terrain",
@@ -1676,7 +1770,7 @@ describe("the ground a planned flight comes down on", () => {
   });
 });
 
-describe("a planned flight's coasts, from the propagation provider", () => {
+describe("a planned flight asks the propagation provider", () => {
   let host: ReturnType<typeof started> | undefined;
   beforeEach(() => {
     host?.stop();
@@ -1684,265 +1778,47 @@ describe("a planned flight's coasts, from the propagation provider", () => {
     resetPlanningRun();
   });
 
-  const KERBIN_MU = 3_531_599_999_999.9995;
-  const inOrbit = (node = false) =>
-    flightWire(
-      editorWire("editor-two-stage"),
-      kerbinAndMun() as never,
-      PAD_UT,
-      { node },
-    );
-
-  /* A provider that integrates under a pull 1 % stronger than Kerbin's own, by fourth-order Runge-Kutta, as an integrator that feels more than one body would answer. */
-  const stronger = (
-    ask: CoastAsk,
-    share = 1.01,
-  ): Extract<CoastAnswer, { kind: "integrated" | "analytic" }> => {
-    const mu = KERBIN_MU * share;
-    /* The window in force at `at`, its thrust over the mass then, or none outside a burn. */
-    const thrust = (at: number): Vec3 => {
-      const w = [...(ask.burn ?? [])].reverse().find((x) => x.ut <= at + 1e-9);
-      if (!w) return [0, 0, 0];
-      const m = w.mass - (w.massFlow / 1_000) * (at - w.ut);
-      return [w.force[0] / m, w.force[1] / m, w.force[2] / m];
-    };
-    const pull = (p: Vec3, at: number): Vec3 => {
-      const r = Math.hypot(...p);
-      const a = thrust(at);
-      return [
-        (-mu * p[0]) / r ** 3 + a[0],
-        (-mu * p[1]) / r ** 3 + a[1],
-        (-mu * p[2]) / r ** 3 + a[2],
-      ];
-    };
-    const plus = (a: Vec3, b: Vec3, k: number): Vec3 => [
-      a[0] + b[0] * k,
-      a[1] + b[1] * k,
-      a[2] + b[2] * k,
-    ];
-    const states: { ut: number; pos: Vec3; vel: Vec3 }[] = [];
-    const every = (ask.toUt - ask.ut) / (ask.maxPoints - 1);
-    let pos = ask.pos;
-    let vel = ask.vel;
-    for (let k = 0, t = ask.ut; k < ask.maxPoints; k++) {
-      states.push({ ut: t, pos, vel });
-      const end = Math.min(ask.toUt, ask.ut + (k + 1) * every);
-      while (t < end - 1e-9) {
-        const h = Math.min(1, end - t);
-        const a1 = pull(pos, t);
-        const a2 = pull(plus(pos, vel, h / 2), t + h / 2);
-        const v2 = plus(vel, a1, h / 2);
-        const a3 = pull(plus(pos, v2, h / 2), t + h / 2);
-        const v3 = plus(vel, a2, h / 2);
-        const a4 = pull(plus(pos, v3, h), t + h);
-        const v4 = plus(vel, a3, h);
-        pos = plus(pos, plus(plus(vel, v2, 2), plus(v3, v4, 1), 2), h / 6);
-        vel = plus(vel, plus(plus(a1, a2, 2), plus(a3, a4, 1), 2), h / 6);
-        t += h;
-      }
-    }
-    return { kind: "integrated", centreBodyIndex: ask.bodyIndex, states };
-  };
-
-  function Coasting() {
-    const run = usePlanningRun();
+  function Gaps() {
     const gaps = usePlanningModelGaps();
-    const centre =
-      run.status === "ready"
-        ? run.prediction.runs[run.prediction.centre]
-        : undefined;
     return (
-      <>
-        <output data-testid="end">
-          {centre?.track.at(-1)?.altitude.toFixed(0)}
-        </output>
-        <output data-testid="gaps">{gaps.map((g) => g.label).join("|")}</output>
-      </>
+      <output data-testid="gaps">{gaps.map((g) => g.label).join("|")}</output>
     );
   }
 
-  const flyInOrbit = async (
-    client: ReturnType<typeof inThread>,
-    node = false,
-  ) => {
+  const flyInOrbit = async (client: ReturnType<typeof inThread>) => {
     host = started("Flight");
-    const view = render(<Coasting />);
+    render(<Gaps />);
     await flownToGround(client, () => {
       host?.say("trackingStation.bodies", kerbinAndMun());
-      for (const [topic, payload] of Object.entries(inOrbit(node)))
+      for (const [topic, payload] of Object.entries(
+        flightWire(
+          editorWire("editor-two-stage"),
+          kerbinAndMun() as never,
+          PAD_UT,
+          { node: false },
+        ),
+      ))
         host?.say(topic, payload);
     });
-    return view;
   };
 
-  it("flies the main run again on the provider's integrated path from where its coast began", async () => {
-    const conic = inThread();
-    setPredictionClient(conic);
-    const first = await flyInOrbit(conic);
-    const onConic = Number(screen.getByTestId("end").textContent);
-    first.unmount();
-    host?.stop();
-    resetPlanningRun();
-
-    const client = inThread();
-    setPredictionClient(client);
-    const asks: CoastAsk[] = [];
-    setPathSource({
-      paths: async (all) =>
-        all.map((ask) => {
-          asks.push(ask);
-          return stronger(ask);
-        }),
-    });
-    await flyInOrbit(client);
-    expect(asks).toHaveLength(1);
-    expect(asks[0].bodyIndex).toBe(1);
-    expect(asks[0].mu).toBeCloseTo(KERBIN_MU, -3);
-    expect(asks[0].ut).toBeCloseTo(PAD_UT, 3);
-    expect(client.asked).toBe(2);
-    expect(
-      Math.abs(Number(screen.getByTestId("end").textContent) - onConic),
-    ).toBeGreaterThan(1_000);
-  });
-
-  it("keeps the conic flight when the provider's answer is the conic", async () => {
+  it("shows a refused coast in the provider's own words", async () => {
     const client = inThread();
     setPredictionClient(client);
     setPathSource({
-      paths: async (all) =>
-        all.map((ask) => ({ ...stronger(ask), kind: "analytic" as const })),
-    });
-    await flyInOrbit(client);
-    expect(client.asked).toBe(1);
-  });
-
-  it("keeps the conic flight and shows the provider's words when it refuses", async () => {
-    const client = inThread();
-    setPredictionClient(client);
-    setPathSource({
+      ...keplerSource,
       paths: async (all) =>
         all.map(() => ({
           kind: "refused" as const,
-          refusal: "This install cannot integrate from a given state.",
+          refusal: "Principia's build is not available to integrate this.",
           stillWorking: false,
         })),
     });
     await flyInOrbit(client);
-    expect(client.asked).toBe(1);
-    expect(screen.getByTestId("gaps").textContent).toContain(
-      "This install cannot integrate from a given state.",
-    );
-  });
-
-  it("flies a node's burn again on the provider's path under its own gravity, and says nothing when the burns settle", async () => {
-    const client = inThread();
-    setPredictionClient(client);
-    const burnAsks: CoastAsk[] = [];
-    setPathSource({
-      paths: async (all) =>
-        all.map((ask) => {
-          if (ask.burn) burnAsks.push(ask);
-          return stronger(ask);
-        }),
-    });
-    await flyInOrbit(client, true);
-    expect(burnAsks.length).toBeGreaterThan(0);
-    expect(burnAsks[0].burn?.length).toBeGreaterThan(3);
-    expect(client.asked).toBeGreaterThan(1);
-    expect(screen.getByTestId("gaps").textContent).not.toContain("not settled");
-    expect(screen.getByTestId("gaps").textContent).not.toContain("one body");
-  });
-
-  it("asks the provider for a plan's constant-thrust burn, held inertially fixed, as one window", async () => {
-    const client = inThread();
-    setPredictionClient(client);
-    setPlanningSteps([
-      {
-        id: "plan-burn",
-        kind: "burn",
-        inputs: {
-          at: value("s", 2_400),
-          prograde: value("m/s", 100),
-          normal: value("m/s", 0),
-          radial: value("m/s", 0),
-          constant: 1,
-          fixed: 1,
-        },
-      },
-    ]);
-    const burnAsks: CoastAsk[] = [];
-    setPathSource({
-      paths: async (all) =>
-        all.map((ask) => {
-          if (ask.burn) burnAsks.push(ask);
-          return stronger(ask);
-        }),
-    });
-    await flyInOrbit(client);
-    expect(burnAsks.length).toBeGreaterThan(0);
-    expect(burnAsks[0].burn).toHaveLength(1);
-  });
-
-  it("says burns are on the one body when the provider flies its own gravity for coasts and refuses burns", async () => {
-    const client = inThread();
-    setPredictionClient(client);
-    setPathSource({
-      paths: async (all) =>
-        all.map(
-          (ask): CoastAnswer =>
-            ask.burn
-              ? {
-                  kind: "refused",
-                  refusal:
-                    "The elected propagation provider cannot fly a burn.",
-                  stillWorking: false,
-                }
-              : stronger(ask),
-        ),
-    });
-    await flyInOrbit(client, true);
-    expect(screen.getByTestId("gaps").textContent).toContain(
-      "Gravity during burns is the one body the craft orbits",
-    );
-  });
-
-  it("says nothing of burns when the provider's answers are the conic", async () => {
-    const client = inThread();
-    setPredictionClient(client);
-    setPathSource({
-      paths: async (all) =>
-        all.map(
-          (ask): CoastAnswer =>
-            ask.burn
-              ? {
-                  kind: "refused",
-                  refusal:
-                    "The elected propagation provider cannot fly a burn.",
-                  stillWorking: false,
-                }
-              : { ...stronger(ask), kind: "analytic" },
-        ),
-    });
-    await flyInOrbit(client, true);
-    expect(screen.getByTestId("gaps").textContent).not.toContain("one body");
-  });
-
-  it("says a run's burn did not settle when the provider's gravity differs between its flights of the same windows", async () => {
-    const client = inThread();
-    setPredictionClient(client);
-    let burnFlights = 0;
-    setPathSource({
-      paths: async (all) => {
-        if (all.some((ask) => ask.burn)) burnFlights += 1;
-        /* Each request flies its burns under a pull 1 % stronger than the last. */
-        return all.map((ask) =>
-          ask.burn ? stronger(ask, 1 + 0.01 * burnFlights) : stronger(ask),
-        );
-      },
-    });
-    await flyInOrbit(client, true);
-    expect(screen.getByTestId("gaps").textContent).toMatch(
-      /Burns not settled under the provider's gravity in \d+\s% of simulated runs/,
+    await waitFor(() =>
+      expect(screen.getByTestId("gaps").textContent).toContain(
+        "Principia's build is not available to integrate this.",
+      ),
     );
   });
 });
@@ -2063,5 +1939,73 @@ describe("the Timeline's mark for an Action group step", () => {
     expect(
       marksOf(run, 1_000, [group("command")], delayLookup({ delay: [] })),
     ).toEqual([{ ut: 1_100, label: "Fairing" }]);
+  });
+});
+
+describe("a run that ended before a step", () => {
+  const step = (stepId: string, covered: boolean, reachedAt?: number) => ({
+    stepId,
+    covered,
+    reachedAt,
+  });
+  const plan = [
+    { id: "a", kind: "launch", inputs: {} },
+    { id: "b", kind: "wait-time", inputs: {} },
+    { id: "c", kind: "manual", inputs: {} },
+  ];
+
+  it("is one with a flown step never reached and nothing gone wrong before it", () => {
+    const run = {
+      steps: [step("a", true, 10), step("b", false)],
+    } as never;
+    expect(endedBeforeAStep(run, plan)).toBe(true);
+  });
+
+  it("is not one where control was lost, or the run stopped on an error", () => {
+    const steps = [step("a", true, 10), step("b", false)];
+    expect(endedBeforeAStep({ steps, departedAt: 40 } as never, plan)).toBe(
+      false,
+    );
+    expect(endedBeforeAStep({ steps, error: "x" } as never, plan)).toBe(false);
+  });
+
+  it("does not count a step done by hand, which no run flies", () => {
+    const run = {
+      steps: [step("a", true, 10), step("b", true, 50), step("c", false)],
+    } as never;
+    expect(endedBeforeAStep(run, plan)).toBe(false);
+  });
+});
+
+describe("a run's devices on the game's clock", () => {
+  it("places each stretch a device is on at the game time of its run seconds, and the second its state stopped being known", () => {
+    expect(
+      deviceSpans(
+        [
+          {
+            id: "device:7:SCANsat:0",
+            label: "Scanner",
+            on: [
+              { from: 10, to: 60 },
+              { from: 90, to: 120 },
+            ],
+            unknownFrom: 200,
+          },
+          { id: "device:8:Light:0", label: "Light", on: [] },
+        ],
+        1_000,
+      ),
+    ).toEqual([
+      {
+        id: "device:7:SCANsat:0",
+        label: "Scanner",
+        on: [
+          { fromUt: 1_010, toUt: 1_060 },
+          { fromUt: 1_090, toUt: 1_120 },
+        ],
+        unknownFromUt: 1_200,
+      },
+      { id: "device:8:Light:0", label: "Light", on: [] },
+    ]);
   });
 });

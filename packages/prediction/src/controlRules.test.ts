@@ -10,6 +10,7 @@ import { planPilot } from "./pilot/planPilot";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
 
 const PROBE = "236635546";
@@ -299,7 +300,11 @@ describe("a flight under a control rule", () => {
       plan: { steps: toOrbit },
       models: [model(rule)],
     };
-    return simulate(i, { aero: stockAero, pilot: planPilot(i.body, i.system) });
+    return simulate(i, {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: planPilot(i.body, i.system),
+    });
   };
 
   it("lets a craft over its limit leave the pad under the clamps' control and shows it not controlled only from liftoff", async () => {

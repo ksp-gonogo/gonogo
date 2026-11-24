@@ -4,6 +4,7 @@ import type {
   Takeoff,
   TakeoffPoint,
 } from "@ksp-gonogo/prediction";
+import { flownDrawnRuns, judgedRuns } from "@ksp-gonogo/prediction";
 
 /** A curve the main run draws and the area the drawn runs cover about it, over one shared horizontal axis. */
 export interface Band {
@@ -93,8 +94,8 @@ export function summariseTakeoff(
 ): PlanningTakeoff | undefined {
   const main = prediction.runs.find((r) => r.weight === 0)?.takeoff;
   if (!main) return undefined;
-  const drawn: PredictionRun[] = prediction.runs.filter((r) => r.weight > 0);
-  const judged = drawn.length > 0 ? drawn : prediction.runs;
+  const drawn: PredictionRun[] = flownDrawnRuns(prediction.runs);
+  const judged = judgedRuns(prediction.runs);
   const count = (pick: (r: PredictionRun) => boolean) =>
     judged.filter(pick).length;
   const profiles = drawn.map((r) => r.takeoff?.profile ?? []);

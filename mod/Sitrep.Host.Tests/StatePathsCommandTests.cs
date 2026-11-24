@@ -130,6 +130,20 @@ namespace Sitrep.Host.Tests
             }
         }
 
+        /// <summary>A provider built before burns could be asked of one.</summary>
+        private sealed class NoThrustProvider : IPropagationProvider
+        {
+            private readonly KeplerProvider _conics = new KeplerProvider();
+
+            public string ProviderId => "no-thrust";
+            public StateVector Solve(PropagationTarget target, PropagationFrame frame, double ut) => _conics.Solve(target, frame, ut);
+            public void SolveMany(PropagationTarget target, PropagationFrame frame, IReadOnlyList<double> uts, StateVector[] into) => _conics.SolveMany(target, frame, uts, into);
+            public double? CharacteristicCycleSeconds(PropagationTarget target) => _conics.CharacteristicCycleSeconds(target);
+            public bool CanPropagate(PropagationTarget target, PropagationFrame frame, double fromUt, double toUt) => _conics.CanPropagate(target, frame, fromUt, toUt);
+            public RadiusExtremes? RadiusExtremesOf(PropagationTarget target) => _conics.RadiusExtremesOf(target);
+            public ClosestApproach? SolveClosestApproach(PropagationTarget subject, PropagationTarget other, PropagationFrame frame, double fromUt, double toUt) => _conics.SolveClosestApproach(subject, other, frame, fromUt, toUt);
+        }
+
         [Fact]
         public void ASeedWithABurnIsFlownByAProviderThatTakesThrustAndRefusedByOneThatDoesNot()
         {
@@ -142,7 +156,7 @@ namespace Sitrep.Host.Tests
             var provider = new ThrustProvider();
 
             var flown = ChannelEngine.StatePathsFrom(provider, true, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
-            var refused = ChannelEngine.StatePathsFrom(new KeplerProvider(), false, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
+            var refused = ChannelEngine.StatePathsFrom(new NoThrustProvider(), false, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
 
             Assert.Equal(new[] { 2 }, provider.WindowCounts);
             Assert.True(flown.Paths.Single().Solved, flown.Paths.Single().Refusal);

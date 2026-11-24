@@ -90,6 +90,18 @@ describe("nextContactUt", () => {
     ).toEqual(ut(9_000));
   });
 
+  it("claims no return when a stretch the plan cannot say comes before the next window, since contact may come back within it", () => {
+    const blind: PlannedContact[] = [
+      { ...plan[0], notKnown: [{ fromUt: ut(2_000), toUt: ut(2_500) }] },
+    ];
+    expect(
+      nextContactUt(blind, "ground:ksc", "vessel:probe", value("ut", 1_000)),
+    ).toBeUndefined();
+    expect(
+      nextContactUt(blind, "ground:ksc", "vessel:probe", value("ut", 5_000)),
+    ).toEqual(ut(9_000));
+  });
+
   it("claims no return while the plan predicts contact now, since the roster has just said otherwise", () => {
     expect(
       nextContactUt(plan, "ground:ksc", "vessel:probe", value("ut", 500)),

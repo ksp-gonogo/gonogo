@@ -5,6 +5,7 @@ import type {
   PredictionModel,
   PilotEvent as SdkPilotEvent,
 } from "@ksp-gonogo/sitrep-sdk";
+import type { BiomeMap } from "./biomeMap";
 import type { CurveKey } from "./curve";
 import type { Quat, Vec3 } from "./math";
 
@@ -137,6 +138,12 @@ export interface CraftPart {
   dragCube?: DragCube;
   /** The speed in m/s the part can meet the ground at without being destroyed. Absent when the game did not say. */
   crashTolerance?: number;
+  /**
+   * The actions bound to action groups on the part, each by the label its menu
+   * gives it and the groups it fires with as the game's bit mask (`Custom01` is
+   * 128, `Custom02` 256, and so on). Absent for a part with none.
+   */
+  actions?: readonly { label: string; mask: number }[];
   /** The part's `angularDrag`. */
   angularDrag: number;
   /** The part's `bodyLiftMultiplier`. */
@@ -281,6 +288,27 @@ export interface PredictionSystem {
   ut: number;
   /** Every body, the launch body among them. */
   bodies: readonly SystemBody[];
+  /** Where the propagation provider puts the bodies and other craft over the flight. A flight reads them from here. */
+  ephemeris?: PredictionEphemeris;
+}
+
+/**
+ * The propagation provider's places over a flight, each list in rising game
+ * time on the game's non-rotating axes, metres and m/s: each body about its
+ * parent, by name, and each other craft about the body it orbits, by name.
+ */
+export interface PredictionEphemeris {
+  /** Where each body is, by the provider's accurate answer, which a flight flies among. */
+  bodies: Readonly<
+    Record<string, readonly { ut: number; pos: Vec3; vel: Vec3 }[]>
+  >;
+  /** Where each body is, by the provider's analytic answer. */
+  analyticBodies: Readonly<
+    Record<string, readonly { ut: number; pos: Vec3; vel: Vec3 }[]>
+  >;
+  vessels: Readonly<
+    Record<string, readonly { ut: number; pos: Vec3; vel: Vec3 }[]>
+  >;
 }
 
 /**
@@ -307,32 +335,24 @@ export interface PredictionInput {
   start?: FlightStart;
   /** The other bodies, for a plan that leaves the launch body. Without them a run flies about the launch body alone. */
   system?: PredictionSystem;
+  /**
+   * The biome map of each body a model names biomes for, by the body's name,
+   * as the game holds it. A body with no entry, or with `null`, has no map the
+   * game can read, and a run about it knows no biome.
+   */
+  biomeMaps?: Readonly<Record<string, BiomeMap | null>>;
   /** The other craft the plan picks as a target, by name. A craft is placed on its orbit, so only with `system`. */
   vessels?: readonly PredictionVessel[];
   /** What core and the Uplinks add to the flight: resource rates, engine limits, conditions and what they leave out. */
   models?: readonly PredictionModel[];
+  /** The game's own display name of each resource, by the resource's name, in the game's language. A resource with none is called by its name. */
+  resourceNames?: Readonly<Record<string, string>>;
   /**
    * The height of the ground each run comes down on, in metres above sea
    * level, by the run's own number. A run with none comes down at sea level.
    * The draws of a prediction are the same with it as without it.
    */
   ground?: readonly (number | undefined)[];
-  /**
-   * Coasts a propagation provider integrated, each from a {@link CoastSeed}
-   * of an earlier flight of the same input. A coast of a run that begins at a
-   * seed's time and place is carried along the supplied path in place of the
-   * conic. The draws of a prediction are the same with them as without them.
-   */
-  coasts?: readonly SuppliedCoast[];
-  /**
-   * Burns a propagation provider flew from the windows of a {@link BurnSeed}
-   * of an earlier flight of the same input, each for one run's burn by the
-   * run's number and the burn's place in that run. The burn is carried along
-   * its supplied path while it burns, when it begins at the same time and
-   * place, the run's own engines, fuel and steering going on as before. The
-   * draws of a prediction are the same with them as without them.
-   */
-  burnPaths?: readonly SuppliedBurn[];
 }
 
 /**
@@ -350,14 +370,6 @@ export interface BurnWindow {
 /** Where a burn in vacuum begins in a run, as a {@link CoastSeed} does for a coast, with the windows it was flown in. */
 export interface BurnSeed extends CoastSeed {
   windows: readonly BurnWindow[];
-}
-
-/** A burn a propagation provider flew, for the burn at `index` of the run numbered `run`. */
-export interface SuppliedBurn extends SuppliedCoast {
-  run: number;
-  index: number;
-  /** The windows the provider flew it from. */
-  windows?: readonly BurnWindow[];
 }
 
 /**
@@ -384,14 +396,19 @@ export interface SuppliedCoast {
   t: number;
   body: string;
   states: readonly { t: number; pos: Vec3; vel: Vec3 }[];
+  /** True when the provider integrated this path rather than answering it analytically. */
+  integrated?: boolean;
   /**
    * The same coast relative to a body it falls towards, from the same
-   * provider: where the craft passes inside that body's sphere of influence on
-   * this path, it goes on along this one about that body.
+   * provider. An integrated path goes on along this one about that body once
+   * the craft is inside its sphere of influence. An analytic one only places
+   * the crossing.
    */
   about?: {
     body: string;
     states: readonly { t: number; pos: Vec3; vel: Vec3 }[];
+    /** True when the path feels the body it is read about, so the craft can ride it inside that body's sphere. An analytic path is the old conic seen from the body, and only places the crossing. */
+    feelsBody: boolean;
   };
 }
 
@@ -567,6 +584,8 @@ export interface RunStep {
   stepId: string;
   /** False for a step the model cannot fly, which the run neither meets nor fails. */
   covered: boolean;
+  /** True when the run does not know whether it met the step, because a resource it depends on stopped being known before the step ended. */
+  unknown?: boolean;
   reachedAt?: number;
   /** The craft's remaining Δv in vacuum, in m/s, at the moment the run reached the step. Absent when the run did not reach it. */
   dvLeft?: number;
@@ -684,6 +703,8 @@ export interface PredictionRun {
    * its track alone, and for a craft with no model that changes a resource.
    */
   resources?: readonly ResourceSample[];
+  /** Why the propagation provider would not answer, in its own words, when that ended the flight or stopped it being followed on. */
+  refused?: string;
   /** The time from which the craft coasts past the end of the flight with its attitude held, as nothing steers it there. */
   attitudeHeldFrom?: number;
   /** Where each coast in vacuum began, in the order flown. Absent for a run with none. */
@@ -694,6 +715,22 @@ export interface PredictionRun {
   takeoff?: Takeoff;
   /** The stretches a model's control rule finds the craft not controlled. Absent when there are none. */
   controlBands?: readonly ControlBand[];
+  /** Each switchable device of the craft as the run had it: the stretches it was on, in run seconds, and from when its state was not known. Absent when no model declares a device. */
+  devices?: readonly RunDevice[];
+  /** The resources whose amount the run does not know, each from when, because a device a rate or process on it depends on has no known state. No condition or verdict that rests on one is given. Absent when every amount is known. */
+  unknown?: readonly { resource: string; name?: string; from: number }[];
+}
+
+/** One switchable device through a run. */
+export interface RunDevice {
+  /** The device's shared id. */
+  id: string;
+  /** The device's name as the part names it. */
+  label: string;
+  /** The stretches it was on, in run seconds, in order. */
+  on: readonly { from: number; to: number }[];
+  /** The run second from which its state was not known. Absent while it is known to the end of the run. */
+  unknownFrom?: number;
 }
 
 /** How many of the runs met a step, of those that could judge it. The drawn runs are counted once any has flown, and the main run alone until then. */
@@ -701,6 +738,8 @@ export interface StepFeasibility {
   stepId: string;
   met: number;
   of: number;
+  /** True when a run does not know whether it met the step, because a resource it depends on stopped being known before the step ended. The step is then given no verdict. */
+  unknown?: true;
   /** The Δv left in vacuum, in m/s, at the moment the runs that met the step reached it: their median and the lowest and highest. Absent when none did. */
   dvLeft?: { median: number; min: number; max: number };
   /** The Δv used in vacuum, in m/s, by the runs that met the step since the step before it: their median and the lowest and highest. Absent when none did. */

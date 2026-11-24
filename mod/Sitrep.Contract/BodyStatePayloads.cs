@@ -66,23 +66,14 @@ namespace Sitrep.Contract
         public List<double> Uts { get; set; } = new();
 
         /// <summary>
-        /// Whether this caller accepts a result past the span the provider
-        /// vouches for. Only <see cref="PropagationCertification.Unbounded"/>
-        /// is accepted.
+        /// Which answer this caller wants.
+        /// <see cref="PropagationCertification.Unbounded"/> is the provider's analytic
+        /// answer at any instant.
+        /// <see cref="PropagationCertification.CertifiedOnly"/> is the provider's accurate
+        /// answer, and is refused when the provider cannot give one.
         ///
-        /// <para><see cref="PropagationCertification.Unspecified"/> is refused
-        /// rather than defaulted, and so is
-        /// <see cref="PropagationCertification.CertifiedOnly"/>, because the
-        /// request carries instants with no origin to measure a span from.</para>
-        /// <internal>
-        /// <see cref="PropagationCertification.CertifiedOnly"/> is refused too,
-        /// and not because it is unwanted: certification is a property of a
-        /// span (from one instant to another), and this request carries a bare
-        /// list of instants with no origin to measure one from. Making it
-        /// expressible means adding that origin, which is a change to the
-        /// request rather than to the handler. Refusing is what keeps the field
-        /// from appearing to offer something it cannot honour.
-        /// </internal>
+        /// <para><see cref="PropagationCertification.Unspecified"/> is refused rather than
+        /// defaulted.</para>
         /// </summary>
         [SitrepUnit(Units.Enumeration)]
         public PropagationCertification Certification { get; set; }
@@ -124,6 +115,11 @@ namespace Sitrep.Contract
         /// when <see cref="Solved"/> is false; null when it is true.</summary>
         [SitrepUnit(Units.Text)]
         public string? Refusal { get; set; }
+
+        /// <summary>True on a refusal that asking again shortly will answer, because the
+        /// provider is still working the states out.</summary>
+        [SitrepUnit(Units.Flag)]
+        public bool StillWorking { get; set; }
 
         /// <summary>
         /// A refusal carrying <paramref name="why"/>, with <see cref="States"/>

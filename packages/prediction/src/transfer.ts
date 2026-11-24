@@ -1,5 +1,7 @@
 import {
-  planMoonTransfer,
+  type EncounterAsk,
+  type MoonTransferInput,
+  planMoonTransferOn,
   type StateLike,
   velocityAfterBurn,
 } from "./bodyTransfer";
@@ -7,13 +9,12 @@ import {
   periapsisRadius,
   type SolarSystem,
   type State,
-  stateOn,
   timeToPeriapsis,
 } from "./conic";
 import {
   conicOf,
   type Encounter,
-  encounterWith,
+  encounterOn,
   signedPeriapsis,
 } from "./encounter";
 import {
@@ -27,27 +28,38 @@ import {
   type Vec3,
 } from "./math";
 
-/** Where a coasting craft enters a body's sphere of influence: when, and its state about that body there. */
+/**
+ * How a search reads a candidate coast from the propagation provider: the
+ * craft's state at any time from `t` to `until`, from state `s` about `body`.
+ */
+export type CoastReader = (
+  body: string,
+  s: State,
+  t: number,
+  until: number,
+) => Promise<(at: number) => State>;
+
 /**
  * When a craft coasting about `from` from state `s` at run time `t` first
  * enters `target`'s sphere of influence, looking no further than `within`
  * seconds ahead. The target orbits `from`.
  */
-export function findEncounter(
+export async function findEncounter(
   system: SolarSystem,
   from: string,
   s: State,
   t: number,
   target: string,
   within: number,
-): Encounter | undefined {
+  coast: CoastReader,
+): Promise<Encounter | undefined> {
   const soi = system.body(target)?.soi;
   const mu = system.body(from)?.mu;
   if (!soi || !mu) return undefined;
-  return encounterWith(
+  const craftAt = await coast(from, s, t, t + within);
+  return encounterOn(
     { soi, state: (at) => system.stateAbout(target, at) },
-    mu,
-    s,
+    craftAt,
     t,
     within,
   );
@@ -76,7 +88,7 @@ export interface TransferPlan {
  * bodies. The burn is reckoned as instant. Answers `undefined` when no
  * departure meets the target.
  */
-export function planTransfer(
+export async function planTransfer(
   system: SolarSystem,
   from: string,
   s: State,
@@ -85,7 +97,8 @@ export function planTransfer(
   arrivalAltitude: number,
   /** The soonest the burn can be centred on, as run time. */
   earliest: number,
-): TransferPlan | undefined {
+  coast: CoastReader,
+): Promise<TransferPlan | undefined> {
   const mu = system.body(from)?.mu;
   const goal = system.body(target);
   const targetAt = system.stateAbout(target, t);
@@ -97,11 +110,22 @@ export function planTransfer(
     position: state.pos,
     velocity: state.vel,
   });
-  const craft = (at: number) => asState(stateOn(orbit, at));
-  const plan = planMoonTransfer({
+  const period = 2 * Math.PI * Math.sqrt(goal.orbit.sma ** 3 / mu);
+  const craftPeriod = 2 * Math.PI * Math.sqrt(orbit.sma ** 3 / mu);
+  /* The search reads the craft's own path many times, over the moon's whole orbit and a turn of its own either side. */
+  const along = await coast(from, s, t, earliest + period + 3 * craftPeriod);
+  const craft = (at: number) => asState(along(at));
+  const encounter = async (ask: EncounterAsk) =>
+    encounterOn(
+      ask.body,
+      await coast(from, ask.from, ask.t, ask.t + ask.within),
+      ask.t,
+      ask.within,
+    );
+  const moonInput: MoonTransferInput = {
     mu,
     craft,
-    craftPeriod: 2 * Math.PI * Math.sqrt(orbit.sma ** 3 / mu),
+    craftPeriod,
     nowUt: t,
     leadSeconds: earliest - t,
     periapsisAltitude: arrivalAltitude,
@@ -109,10 +133,11 @@ export function planTransfer(
       mu: goal.mu,
       radius: goal.radius,
       soi: goal.soi,
-      period: 2 * Math.PI * Math.sqrt(goal.orbit.sma ** 3 / mu),
+      period,
       state: (at) => asState(system.stateAbout(target, at) ?? targetAt),
     },
-  });
+  };
+  const plan = await planMoonTransferOn(moonInput, encounter);
   if (!plan) return undefined;
   const at = craft(plan.burnUt);
   const velocity = velocityAfterBurn(at, plan);
@@ -150,7 +175,7 @@ function inPlanePeriapsis(e: Encounter, mu: number): number {
  * {@link signedPeriapsis} is, or `undefined` when the craft does not meet the
  * target within `within` seconds.
  */
-export function arrivalMiss(
+export async function arrivalMiss(
   system: SolarSystem,
   from: string,
   s: State,
@@ -158,10 +183,11 @@ export function arrivalMiss(
   target: string,
   wanted: number,
   within: number,
-): number | undefined {
+  coast: CoastReader,
+): Promise<number | undefined> {
   const goal = system.body(target);
   if (!goal) return undefined;
-  const e = findEncounter(system, from, s, t, target, within);
+  const e = await findEncounter(system, from, s, t, target, within, coast);
   return e ? signedPeriapsis(e, goal.mu) - (goal.radius + wanted) : undefined;
 }
 
@@ -171,10 +197,12 @@ const CORRECTION_MOST = 40;
 /**
  * The Δv along the craft's path, in m/s and negative against it, that brings
  * a coasting craft's periapsis at `target` to `wanted` metres above its datum,
- * as if the burn were instant: the smallest that does it within
- * {@link CORRECTION_MOST}, or `undefined` for none.
+ * as if the burn were instant, found to within `precision` of its own size. It
+ * walks from no burn along the slope of the miss, no further than
+ * {@link CORRECTION_MOST}, then closes on the burn where the miss changes
+ * sign. `undefined` for none.
  */
-export function planCorrection(
+export async function planCorrection(
   system: SolarSystem,
   from: string,
   s: State,
@@ -182,7 +210,9 @@ export function planCorrection(
   target: string,
   wanted: number,
   within: number,
-): number | undefined {
+  coast: CoastReader,
+  precision: number,
+): Promise<number | undefined> {
   const along = normalize(s.vel);
   const miss = (dv: number) =>
     arrivalMiss(
@@ -193,37 +223,62 @@ export function planCorrection(
       target,
       wanted,
       within,
+      coast,
     );
-  const STEP = 0.25;
-  const found: number[] = [];
-  for (const sign of [1, -1]) {
-    let last = miss(0);
-    let lastDv = 0;
-    for (let k = 1; k * STEP <= CORRECTION_MOST; k++) {
-      const dv = sign * k * STEP;
-      const now = miss(dv);
-      if (last !== undefined && now !== undefined && last * now <= 0) {
-        let lo = lastDv;
-        let hi = dv;
-        let loMiss = last;
-        for (let i = 0; i < 40; i++) {
-          const mid = (lo + hi) / 2;
-          const m = miss(mid);
-          if (m === undefined) break;
-          if (loMiss * m <= 0) hi = mid;
-          else {
-            lo = mid;
-            loMiss = m;
-          }
-        }
-        found.push((lo + hi) / 2);
-        break;
-      }
-      last = now;
-      lastDv = dv;
+  const NUDGE = 0.25;
+  const LONGEST_STRIDE = 5;
+  const atZero = await miss(0);
+  if (atZero === undefined) return undefined;
+  if (atZero === 0) return 0;
+  let nudgedBy = NUDGE;
+  let nudged = await miss(nudgedBy);
+  if (nudged === undefined) {
+    nudgedBy = -NUDGE;
+    nudged = await miss(nudgedBy);
+  }
+  if (nudged === undefined) return undefined;
+  const slope = (nudged - atZero) / nudgedBy;
+  if (slope === 0) return undefined;
+  const sign = -Math.sign(atZero) * Math.sign(slope);
+  const finest = precision * Math.abs(atZero / slope);
+  let lo = 0;
+  let loMiss = atZero;
+  let hi: number | undefined;
+  let stride = Math.min(LONGEST_STRIDE, Math.abs(atZero / slope));
+  while (Math.abs(lo) < CORRECTION_MOST) {
+    const next = lo + sign * Math.min(stride, CORRECTION_MOST - Math.abs(lo));
+    const m = await miss(next);
+    if (m === undefined) {
+      stride /= 2;
+      if (stride < finest) return undefined;
+      continue;
+    }
+    if (loMiss * m <= 0) {
+      hi = next;
+      break;
+    }
+    const closing = (m - loMiss) / (next - lo);
+    lo = next;
+    loMiss = m;
+    if (closing !== 0)
+      stride = Math.min(
+        LONGEST_STRIDE,
+        Math.max(finest, Math.abs(m / closing)),
+      );
+  }
+  if (hi === undefined) return undefined;
+  let far: number = hi;
+  while (Math.abs(far - lo) > finest) {
+    const mid = (lo + far) / 2;
+    const m = await miss(mid);
+    if (m === undefined) break;
+    if (loMiss * m <= 0) far = mid;
+    else {
+      lo = mid;
+      loMiss = m;
     }
   }
-  return found.sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+  return (lo + far) / 2;
 }
 
 /**
@@ -235,7 +290,7 @@ export function planCorrection(
  * burn. `undefined` when the craft does not meet the target within `within`
  * seconds.
  */
-export function arrivalMisses(
+export async function arrivalMisses(
   system: SolarSystem,
   from: string,
   s: State,
@@ -243,10 +298,11 @@ export function arrivalMisses(
   target: string,
   wanted: number,
   within: number,
-): { across: number; out: number } | undefined {
+  coast: CoastReader,
+): Promise<{ across: number; out: number } | undefined> {
   const goal = system.body(target);
   if (!goal) return undefined;
-  const e = findEncounter(system, from, s, t, target, within);
+  const e = await findEncounter(system, from, s, t, target, within, coast);
   if (!e) return undefined;
   const aim = aimOf(e.state, goal.mu);
   if (!aim) return undefined;
@@ -270,7 +326,7 @@ const STEP_MOST = 20;
  * `undefined` when the steps do not settle within a hundred metres across
  * and a kilometre out of the plane.
  */
-export function planPlaneCorrection(
+export async function planPlaneCorrection(
   system: SolarSystem,
   from: string,
   s: State,
@@ -278,7 +334,8 @@ export function planPlaneCorrection(
   target: string,
   wanted: number,
   within: number,
-): { along: number; normal: number } | undefined {
+  coast: CoastReader,
+): Promise<{ along: number; normal: number } | undefined> {
   const along = normalize(s.vel);
   const normal = normalize(cross(s.pos, s.vel));
   const misses = (a: number, n: number) =>
@@ -290,16 +347,17 @@ export function planPlaneCorrection(
       target,
       wanted,
       within,
+      coast,
     );
   let a = 0;
   let n = 0;
-  let now = misses(a, n);
+  let now = await misses(a, n);
   const NUDGE = 0.5;
   for (let i = 0; i < 60 && now; i++) {
     if (Math.abs(now.across) < 100 && Math.abs(now.out) < 1_000)
       return { along: a, normal: n };
-    const byA = misses(a + NUDGE, n);
-    const byN = misses(a, n + NUDGE);
+    const byA = await misses(a + NUDGE, n);
+    const byN = await misses(a, n + NUDGE);
     if (!byA || !byN) return undefined;
     const j11 = (byA.across - now.across) / NUDGE;
     const j21 = (byA.out - now.out) / NUDGE;
@@ -315,10 +373,10 @@ export function planPlaneCorrection(
      * target, and one that loses the encounter is halved until it keeps it.
      */
     let scaleBy = Math.min(1, STEP_MOST / Math.hypot(da, dn));
-    let next = misses(a + da, n + dn);
+    let next = await misses(a + da, n + dn);
     while (!next && scaleBy > 1 / 64) {
       scaleBy /= 2;
-      next = misses(a + da * scaleBy, n + dn * scaleBy);
+      next = await misses(a + da * scaleBy, n + dn * scaleBy);
     }
     if (!next) return undefined;
     a += da * scaleBy;

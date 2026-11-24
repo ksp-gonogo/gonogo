@@ -1,6 +1,7 @@
 import {
   getModes,
   resetPlanningRun,
+  setPathSource,
   setPlanningCentre,
   setPlanningSteps,
   setPredictionClient,
@@ -13,6 +14,7 @@ import {
   type PredictionInput,
   predict,
 } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   layerDelta,
   type ModeLayer,
@@ -49,10 +51,11 @@ function inThread(
   let newest: PredictionInput | undefined;
   let flying: Promise<unknown> = Promise.resolve();
   return {
-    predict({ input, onPartial }) {
+    predict({ input, onPartial, paths }) {
       const mine = ++wanted;
       newest = input;
       const flown = predict(input, {
+        paths,
         batches,
         onPartial,
         cancelled: () => mine !== wanted,
@@ -62,12 +65,18 @@ function inThread(
     },
     balance: () => Promise.resolve(undefined),
     full: (run) =>
-      newest ? flyRun(newest, run, { batches }) : Promise.resolve(undefined),
+      newest
+        ? flyRun(newest, run, { batches, paths: keplerSource })
+        : Promise.resolve(undefined),
     cancel() {
       wanted += 1;
     },
     dispose() {},
-    idle: () => flying,
+    /* The bodies are placed before a flight starts, so a turn of the event loop lets the flight begin. */
+    idle: async () => {
+      await new Promise((tick) => setTimeout(tick, 0));
+      await flying;
+    },
   };
 }
 
@@ -166,6 +175,7 @@ describe("planning mode in the vehicle editor", () => {
     const relay = { setModeLayer: (l: ModeLayer | null) => sent.push(l) };
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps([
       {
         id: "up",
@@ -307,6 +317,7 @@ describe("planning mode in the vehicle editor", () => {
     const relay = { setModeLayer: (l: ModeLayer | null) => sent.push(l) };
     const client = inThread();
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps([
       {
         id: "up",
@@ -384,6 +395,7 @@ describe("planning mode in the vehicle editor", () => {
     const batches = Number(process.env.PLANNING_BATCHES ?? 3);
     const client = inThread(batches);
     setPredictionClient(client);
+    setPathSource(keplerSource);
     setPlanningSteps([
       {
         id: "up",

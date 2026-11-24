@@ -106,12 +106,12 @@ export interface BodyStatesRequest
 	*/
 	uts: Value<"ut">[];
 	/**
-	* Whether this caller accepts a result past the span the provider vouches for.
-	* Only `PropagationCertification.Unbounded` is accepted.
+	* Which answer this caller wants. `PropagationCertification.Unbounded` is the
+	* provider's analytic answer at any instant.
+	* `PropagationCertification.CertifiedOnly` is the provider's accurate answer,
+	* and is refused when the provider cannot give one.
 	*
-	* `PropagationCertification.Unspecified` is refused rather than defaulted, and
-	* so is `PropagationCertification.CertifiedOnly`, because the request carries
-	* instants with no origin to measure a span from.
+	* `PropagationCertification.Unspecified` is refused rather than defaulted.
 	*/
 	certification: PropagationCertification;
 }
@@ -148,6 +148,11 @@ export interface BodyStatesReply
 	* `BodyStatesReply.solved` is false; null when it is true.
 	*/
 	refusal?: string | null;
+	/**
+	* True on a refusal that asking again shortly will answer, because the
+	* provider is still working the states out.
+	*/
+	stillWorking: boolean;
 	/**
 	* A refusal carrying `why`, with `BodyStatesReply.states` empty: there is no
 	* partial reply.
@@ -2890,11 +2895,36 @@ export interface CommsContactPair
 	*/
 	noReachReason?: string;
 	/**
+	* The stretches, in time order, in which the pair's link model cannot say
+	* whether the two are in contact, such as while a dish is aimed at a craft the
+	* plan does not carry. Such a stretch is neither contact nor no contact, and
+	* no window covers any of it. Absent when every moment is known. Useful for
+	* showing the operator where the prediction does not know, rather than a gap
+	* that reads as out of contact.
+	*/
+	notKnown?: CommsNotKnownSpan[];
+	/**
 	* True while either end was last heard of with its orbit still changing. It is
 	* reckoned on the orbit it reported mid-burn, which it has since left, so
 	* these windows are a rough guide until its next report.
 	*/
 	lowConfidence: boolean;
+}
+/**
+* One stretch of a pair's plan in which its link model cannot say whether the
+* pair is in contact. Part of `CommsContactPair`.
+*
+* @category Comms
+*/
+export interface CommsNotKnownSpan
+{
+	/**
+	* When the stretch begins, or `null` when it is already under way at the
+	* plan's start.
+	*/
+	fromUt?: Value<"ut"> | null;
+	/** When the stretch ends, or `null` when it lasts to the pair's horizon. */
+	toUt?: Value<"ut"> | null;
 }
 /**
 * One predicted stretch of contact.
@@ -4412,6 +4442,11 @@ export interface EditorResourceDensity
 	name: string;
 	/** The mass of one unit of the resource (tonnes). */
 	density: Value<"t">;
+	/**
+	* The resource's name as the game shows it, in the game's language, such as
+	* "Electric Charge" for `ElectricCharge`. `null` where the game gives none.
+	*/
+	displayName?: string | null;
 }
 /**
 * A part attached at one of another part's stack nodes.
@@ -15587,6 +15622,11 @@ export interface ResourceAmount
 	* says nothing about flow or rate.
 	*/
 	active: boolean;
+	/**
+	* The resource's name as the game shows it, in the game's language, such as
+	* "Electric Charge" for `ElectricCharge`. `null` where the game gives none.
+	*/
+	displayName?: string | null;
 }
 /**
 * What the active vessel carries, keyed by resource name, each with its

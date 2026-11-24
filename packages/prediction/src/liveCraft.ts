@@ -75,6 +75,12 @@ export class LiveCraft {
   /** Engines kept from burning, by part id, whatever the throttle: ones that did not light. */
   held: ReadonlySet<string> = new Set();
 
+  /* Stores the models declare that no part carries, by resource. */
+  private readonly stores = new Map<
+    string,
+    { capacity: number; amount: number }
+  >();
+
   constructor(
     source: PredictionCraft | LiveCraft,
     chutes?: ReadonlyMap<
@@ -83,6 +89,8 @@ export class LiveCraft {
     >,
   ) {
     if (source instanceof LiveCraft) {
+      for (const [name, store] of source.stores)
+        this.stores.set(name, { ...store });
       const copies = new Map<LivePart, LivePart>();
       this.parts = source.parts.map((l) => {
         const copy = { ...l, amounts: [...l.amounts], pool: [] };
@@ -390,9 +398,22 @@ export class LiveCraft {
     return this.parts.some((l) => l.attached && l.part.id === partId);
   }
 
+  /**
+   * Adds a store a model declares that no part carries, such as an
+   * experiment's data, which counts toward the craft's amount and room of the
+   * resource like a tank. A store already added is left as it is.
+   */
+  addStore(resource: string, capacity: number, amount = 0): void {
+    if (this.stores.has(resource)) return;
+    this.stores.set(resource, {
+      capacity,
+      amount: Math.min(Math.max(amount, 0), capacity),
+    });
+  }
+
   /** Units of the resource the craft can hold. */
   capacityOf(resource: string): number {
-    let sum = 0;
+    let sum = this.stores.get(resource)?.capacity ?? 0;
     for (const l of this.parts) {
       if (!l.attached) continue;
       const r = l.part.resources.find((x) => x.name === resource);
@@ -434,7 +455,7 @@ export class LiveCraft {
 
   /** Units of the resource on the craft. */
   amountOf(resource: string): number {
-    let sum = 0;
+    let sum = this.stores.get(resource)?.amount ?? 0;
     for (const l of this.parts) {
       if (!l.attached) continue;
       const i = l.part.resources.findIndex((r) => r.name === resource);
@@ -457,11 +478,18 @@ export class LiveCraft {
     });
     const share = (h: (typeof holders)[number]) =>
       units > 0 ? h.max - h.l.amounts[h.i] : h.l.amounts[h.i];
-    const total = holders.reduce((sum, h) => sum + share(h), 0);
+    const store = this.stores.get(resource);
+    const storeShare = store
+      ? units > 0
+        ? store.capacity - store.amount
+        : store.amount
+      : 0;
+    const total = holders.reduce((sum, h) => sum + share(h), storeShare);
     if (total <= 0) return;
     const fraction = Math.min(1, Math.abs(units) / total);
     for (const h of holders)
       h.l.amounts[h.i] += Math.sign(units) * share(h) * fraction;
+    if (store) store.amount += Math.sign(units) * storeShare * fraction;
   }
 
   /** Units of each propellant the lit engines can still draw, by resource name. */

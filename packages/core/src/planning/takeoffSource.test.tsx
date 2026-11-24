@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+
 import {
   balanceOf,
   type PredictionClient,
   type PredictionInput,
   predict,
 } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   clearAeroModels,
   getModeSource,
@@ -18,6 +20,7 @@ import tables from "./__fixtures__/aeris4a-far-tables.json";
 import editor from "./__fixtures__/editor-aeris4a.json";
 import {
   resetPlanningRun,
+  setPathSource,
   setPlanningSteps,
   setPredictionClient,
   usePlanningBalance,
@@ -95,11 +98,12 @@ function inThread() {
   const balances: Array<{ aero: boolean }> = [];
   let settled: Promise<unknown> = Promise.resolve();
   const client: PredictionClient = {
-    predict: ({ input, aero, onPartial }) => {
+    predict: ({ input, aero, onPartial, paths }) => {
       asked.push({ input, aero: aero as Asked["aero"] });
       const flown = predict(input, {
         ...(aero ? { aero: tableAero, aeroData: aero.data } : {}),
         batches: 1,
+        paths,
         onPartial,
       });
       settled = flown;
@@ -120,7 +124,16 @@ function inThread() {
     cancel: () => undefined,
     dispose: () => undefined,
   };
-  return { client, asked, balances, idle: () => settled };
+  return {
+    client,
+    asked,
+    balances,
+    /* The bodies are placed before a flight starts, so a turn of the event loop lets the flight begin. */
+    idle: async () => {
+      await new Promise((tick) => setTimeout(tick, 0));
+      await settled;
+    },
+  };
 }
 
 let seen: {
@@ -176,6 +189,7 @@ describe("the take-off readout's source for the Aeris 4A", () => {
     render(<Readout />);
     await act(async () => {
       setPredictionClient(flight.client);
+      setPathSource(keplerSource);
       setPlanningSteps(takeOff as never);
       const started = startPlanning();
       stop = started.stop;
@@ -222,6 +236,7 @@ describe("the take-off readout's source for the Aeris 4A", () => {
       aero: tableAero,
       aeroData: { tables: tables.tables },
       batches: 1,
+      paths: keplerSource,
     });
     const referenceMain = mainOf(reference);
     expect(referenceMain).toBeDefined();

@@ -72,6 +72,26 @@ namespace Sitrep.Contract
     }
 
     /// <summary>
+    /// A contact link model that can say where it cannot answer: a stretch in
+    /// which something it needs is not known, such as where a dish points when
+    /// it is aimed at a craft the plan does not carry, or a body whose
+    /// orientation the propagation provider does not give. The planner reads
+    /// the model's margin only where it is known, and reports every other
+    /// stretch as not known, never as contact or as no contact.
+    /// </summary>
+    /// <category>Comms models</category>
+    public interface IContactLinkKnowledge
+    {
+        /// <summary>Whether the model can say if the link holds at <paramref name="ut"/>.</summary>
+        /// <param name="ut">The universal time to evaluate at.</param>
+        /// <param name="from">Where the <c>from</c> end the model was made for is, in metres.</param>
+        /// <param name="to">Where the <c>to</c> end is, in the same frame.</param>
+        /// <param name="positions">Where every other node and body is at <paramref name="ut"/>.</param>
+        /// <returns>False where the margin would rest on something not known.</returns>
+        bool KnownAt(double ut, Vector3d from, Vector3d to, IContactPositions positions);
+    }
+
+    /// <summary>
     /// Where the contact planner predicts every node and body to be, in one
     /// inertial frame, so a link model can resolve what its dishes are aimed at:
     /// another craft, or a body. The planner supplies it; a link model only reads

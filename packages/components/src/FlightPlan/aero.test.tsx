@@ -3,8 +3,10 @@ import {
   PerfBudget,
   registerStockBodies,
   resetPlanningRun,
+  setPathSource,
   setPredictionClient,
 } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   clearAeroModels,
   getModeSource,
@@ -125,6 +127,7 @@ describe("the Flight Plan section for a craft the game flies with a mod's aerody
     ready = false;
     stream = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
     setPredictionClient(recording);
+    setPathSource(keplerSource);
   });
 
   afterEach(() => {

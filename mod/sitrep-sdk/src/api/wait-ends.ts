@@ -7,6 +7,7 @@ import {
   type PilotState,
   type PilotVector,
 } from "./pilots";
+import type { UplinkClientIdentity } from "./types";
 
 /**
  * The Flight Plan step a wait-end rule is flying: its id, its kind and the
@@ -48,7 +49,45 @@ export interface WaitEndContext {
   sunDirection(t: number): PilotVector | undefined;
   /** The run second past which a wait that has not ended is given up. */
   horizon: number;
+  /**
+   * The path the craft coasts from `from` to run second `until`, about the
+   * body the craft is about, from the propagation provider in use. Useful for
+   * a rule that reads where the craft will be. Absent where the prediction has
+   * no provider to ask. A refusal carries the provider's own words, which a
+   * rule returns as {@link WaitEndAnswer.refused}.
+   */
+  coast?(
+    from: Pick<PilotState, "t" | "position" | "velocity">,
+    until: number,
+  ): Promise<WaitEndCoast>;
 }
+
+/**
+ * The answer to {@link WaitEndContext.coast}: the craft's points in rising run
+ * seconds, each with its place in metres and velocity in m/s on the axes of
+ * {@link PilotState.position}, or the propagation provider's reason for having
+ * none. The last point can fall short of the second asked for. Useful for a
+ * wait-end rule that follows the craft along its coast.
+ *
+ * @category Prediction
+ */
+export type WaitEndCoast =
+  | {
+      /** The provider gave the path. */
+      kind: "path";
+      /** The craft's points along the coast, in rising run seconds. */
+      points: ReadonlyArray<{
+        t: number;
+        position: PilotVector;
+        velocity: PilotVector;
+      }>;
+    }
+  | {
+      /** The provider would not give the path. */
+      kind: "refused";
+      /** The provider's reason, in its own words. */
+      refusal: string;
+    };
 
 /**
  * What a wait-end rule answers at one ask: whether the step is done, or how
@@ -70,6 +109,18 @@ export interface WaitEndAnswer {
   }>;
   /** Why the step cannot end, in words the Flight Plan shows. The run ends there with it as its error. */
   cannotEnd?: string;
+  /**
+   * True with `cannotEnd` when the step cannot end because something it needs could not be read, such as a coverage the game did not give. The Flight Plan then gives the step no verdict, since it does not know whether the step would end. Absent, `cannotEnd` is a fact about the plan and the step is judged as one that does not end.
+   */
+  unknown?: true;
+  /**
+   * What the propagation provider said when it would not give the path, in its
+   * own words. The run ends there unanswered, so it is no evidence for or
+   * against the plan. Takes precedence over {@link WaitEndAnswer.cannotEnd}.
+   * Return the same words in `cannotEnd` too, so a host without this field
+   * still ends the run.
+   */
+  refused?: string;
 }
 
 /**
@@ -137,6 +188,8 @@ export interface WaitEndDefinition<
 > {
   /** Stable id, unique across every Uplink. */
   id: string;
+  /** The Uplink that registered the rule: the handle {@link defineUplinkClient} returned. It names the rule wherever the operator or the log sees it. */
+  owner?: UplinkClientIdentity;
   /** A Domain id: the rule applies only while that Domain is present. */
   requires?: string;
   /** The ids of the step kinds the rule ends. */
@@ -198,6 +251,7 @@ export function registerWaitEnd<const Deps extends readonly TopicId[]>(
     def,
     rule: {
       ...(def.requires ? { requires: def.requires } : {}),
+      ...(def.owner ? { owner: def.owner } : {}),
       id: def.id,
       steps: def.steps,
       module: {

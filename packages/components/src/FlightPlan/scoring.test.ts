@@ -188,6 +188,58 @@ describe("scorePlan", () => {
     expect(scored.state).toEqual({ kind: "unknown" });
   });
 
+  it("gives no verdict to a step the run did not reach because an earlier step is not known", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 5_620 }),
+      progress,
+      new Map([
+        ["s3", { met: 0, of: 9, unknown: true as const }],
+        ["s4", { met: 0, of: 9 }],
+      ]),
+    );
+    expect(scored.steps[3]?.status).toEqual({ kind: "unscored" });
+    expect(scored.steps[3]?.unknown).toBe(true);
+    expect(scored.steps[3]?.behindUnknown).toBe(3);
+    expect(scored.steps[2]?.behindUnknown).toBeUndefined();
+    expect(scored.state).toEqual({ kind: "unknown" });
+  });
+
+  it("reads a plan whose run ended before a step as not known, never on plan", () => {
+    const flown = new Map([
+      ["s1", { met: 9, of: 9 }],
+      ["s2", { met: 9, of: 9 }],
+    ]);
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 5_620 }),
+      progress,
+      flown,
+      true,
+      true,
+    );
+    expect(scored.state).toEqual({ kind: "unknown" });
+    expect(
+      scorePlan(plan, live({ dvLeft: 5_620 }), progress, flown, true, false)
+        .state,
+    ).not.toEqual({ kind: "unknown" });
+  });
+
+  it("lets a failure before the step the run never flew stand", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 5_620 }),
+      progress,
+      new Map([
+        ["s1", { met: 9, of: 9 }],
+        ["s2", { met: 0, of: 9 }],
+      ]),
+      true,
+      true,
+    );
+    expect(scored.state).toEqual({ kind: "fails-at", step: 2 });
+  });
+
   it("still fails a step that is short in m/s whatever else is not known", () => {
     const scored = scorePlan(
       plan,
@@ -197,6 +249,44 @@ describe("scorePlan", () => {
       true,
     );
     expect(scored.state.kind).toBe("fails-at");
+  });
+
+  it("gives no verdict to a step the main run did not reach before a provider refused it", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 3_000 }),
+      { doneAt: new Map(), vacuumDvAtLaunch: undefined },
+      new Map([
+        ["s1", { met: 9, of: 9 }],
+        ["s2", { met: 0, of: 9 }],
+        ["s3", { met: 0, of: 9 }],
+      ]),
+      true,
+      false,
+      new Set(["s1"]),
+    );
+    expect(scored.steps.map((s) => s.status.kind)).toEqual([
+      "unscored",
+      "unscored",
+      "unscored",
+      "unscored",
+    ]);
+    expect(scored.steps[1]?.runs).toBeUndefined();
+    expect(scored.state).toEqual({ kind: "on-plan" });
+  });
+
+  it("judges a step the main run reached before a provider refused it by that run alone", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 5_620 }),
+      { doneAt: new Map(), vacuumDvAtLaunch: undefined },
+      new Map([["s2", { met: 0, of: 9 }]]),
+      true,
+      false,
+      new Set(["s1", "s2"]),
+    );
+    expect(scored.steps[1]?.status).toEqual({ kind: "met" });
+    expect(scored.steps[1]?.runs).toMatchObject({ met: 1, of: 1 });
   });
 
   describe("a step with no Δv of its own", () => {

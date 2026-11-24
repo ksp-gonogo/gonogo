@@ -1,6 +1,14 @@
-import { DashboardItemContext } from "@ksp-gonogo/core";
+import {
+  DashboardItemContext,
+  planningStepsNow,
+  resetPlanningRun,
+} from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
-import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  enterScreenMode,
+  resetScreenModeForTests,
+  TelemetryOverlayProvider,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   act,
   fireEvent,
@@ -513,6 +521,72 @@ describe("FlightPlanSection after a launch from the editor", () => {
     await waitFor(() => expect(visibleText()).toContain("No plan applied"));
     expect(applied()["flying-1"]).toBeUndefined();
     expect(applied().editor).toBe(plan.id);
+  });
+});
+
+describe("the steps Planning flies while the craft is in flight", () => {
+  const identify = (
+    fixture: ReturnType<typeof setupStreamFixture>,
+    vesselId: string | null,
+  ) =>
+    fixture.emit(
+      "vessel.identity",
+      vesselId === null
+        ? null
+        : {
+            vesselId,
+            name: "Mun Hopper",
+            vesselType: 0,
+            situation: 32,
+            parentBodyIndex: KERBIN.index,
+            launchUt: 0,
+          },
+    );
+
+  async function planningOn(craft: string) {
+    resetPlanStoreCache();
+    localStorage.clear();
+    resetPlanningRun();
+    resetScreenModeForTests();
+    savePlan(plan);
+    applyPlan(craft, plan.id);
+    enterScreenMode({
+      mode: "planning",
+      name: "Planning",
+      answers: "craft",
+      modelled: true,
+    });
+    const fixture = setupStreamFixture({ pinnedUt: 100, suspendFrames: true });
+    renderSection(fixture);
+    act(() => {
+      emitCraft(fixture, 5_620);
+      fixture.emit("spaceCenter.scene", { scene: "Flight" });
+      identify(fixture, craft);
+    });
+    await waitFor(() => expect(planningStepsNow()).toHaveLength(4));
+    return fixture;
+  }
+
+  it("keeps the steps, the same list, while the craft is not known, so no prediction restarts", async () => {
+    const fixture = await planningOn("craft-a");
+    const flying = planningStepsNow();
+    await act(async () => identify(fixture, null));
+    await act(async () => {});
+    expect(planningStepsNow()).toBe(flying);
+    await act(async () => identify(fixture, "craft-a"));
+    await act(async () => {});
+    expect(planningStepsNow()).toBe(flying);
+    resetScreenModeForTests();
+    resetPlanningRun();
+  });
+
+  it("does not carry one craft's plan onto another that has none", async () => {
+    const fixture = await planningOn("craft-a");
+    await act(async () => identify(fixture, null));
+    await act(async () => identify(fixture, "craft-b"));
+    await waitFor(() => expect(planningStepsNow()).toBeUndefined());
+    resetScreenModeForTests();
+    resetPlanningRun();
   });
 });
 

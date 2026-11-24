@@ -1,4 +1,4 @@
-import { flightState, planTransfer, SolarSystem } from "@ksp-gonogo/prediction";
+import { coastOnConic, flightState, SolarSystem } from "@ksp-gonogo/prediction";
 import {
   type EditorLaunch,
   type EditorParts,
@@ -12,6 +12,7 @@ import {
   type WireOf,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
+import { planMoonTransfer } from "../calc";
 import { systemOf } from "./editorAdapter";
 
 /** The radius of the fixture craft's circular orbit of Kerbin, in metres. */
@@ -104,15 +105,36 @@ export function flightWire(
   const nodes: FixtureNode[] = [];
   const start = home ? flightState({ ...orbit, mu }, home, ut) : undefined;
   if (node && home && start) {
-    const plan = planTransfer(
-      new SolarSystem("Kerbin", system.bodies, ut),
-      "Kerbin",
-      { pos: start.position, vel: start.velocity },
-      0,
-      "Mun",
-      ARRIVAL,
-      600,
-    );
+    /* A fixture has no game to ask, so its node is the planner's own answer on the craft's and the Mun's conics. */
+    const kerbin = new SolarSystem("Kerbin", system.bodies, ut);
+    const moon = system.bodies.find((b) => b.name === "Mun");
+    const from = { pos: start.position, vel: start.velocity };
+    const found =
+      moon?.soi && moon.orbit
+        ? planMoonTransfer({
+            mu,
+            craft: (at) => {
+              const s = coastOnConic(from, mu, at);
+              return { position: s.pos, velocity: s.vel };
+            },
+            craftPeriod: 2 * Math.PI * Math.sqrt(ORBIT_RADIUS ** 3 / mu),
+            nowUt: 0,
+            leadSeconds: 600,
+            periapsisAltitude: ARRIVAL,
+            moon: {
+              mu: moon.mu,
+              radius: moon.radius,
+              soi: moon.soi,
+              period: 2 * Math.PI * Math.sqrt(moon.orbit.sma ** 3 / mu),
+              state: (at) => {
+                const s = kerbin.stateAbout("Mun", at);
+                if (!s) throw new Error("no Mun");
+                return { position: s.pos, velocity: s.vel };
+              },
+            },
+          })
+        : null;
+    const plan = found && { at: found.burnUt, dv: found.deltaV };
     if (plan)
       nodes.push({
         id: "fixture-node-1",

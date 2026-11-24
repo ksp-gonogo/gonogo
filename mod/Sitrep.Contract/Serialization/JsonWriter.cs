@@ -275,6 +275,9 @@ namespace Sitrep.Contract.Serialization
                 case Sitrep.Contract.CommsContactWindow contactWindow:
                     AppendCommsContactWindow(sb, contactWindow);
                     break;
+                case Sitrep.Contract.CommsNotKnownSpan notKnownSpan:
+                    AppendCommsNotKnownSpan(sb, notKnownSpan);
+                    break;
                 case Sitrep.Contract.CommsRetargetWindow retargetWindow:
                     AppendCommsRetargetWindow(sb, retargetWindow);
                     break;
@@ -2431,6 +2434,35 @@ namespace Sitrep.Contract.Serialization
                 sb.Append(':');
                 AppendString(sb, p.NoReachReason);
             }
+            if (p.NotKnown != null && p.NotKnown.Count > 0)
+            {
+                sb.Append(',');
+                AppendString(sb, "notKnown");
+                sb.Append(':');
+                sb.Append('[');
+                var firstSpan = true;
+                foreach (var span in p.NotKnown)
+                {
+                    if (!firstSpan) sb.Append(',');
+                    firstSpan = false;
+                    AppendCommsNotKnownSpan(sb, span);
+                }
+                sb.Append(']');
+            }
+            sb.Append('}');
+        }
+
+        private static void AppendCommsNotKnownSpan(
+            StringBuilder sb, Sitrep.Contract.CommsNotKnownSpan span)
+        {
+            sb.Append('{');
+            AppendString(sb, "fromUt");
+            sb.Append(':');
+            AppendNullableNumber(sb, span.FromUt);
+            sb.Append(',');
+            AppendString(sb, "toUt");
+            sb.Append(':');
+            AppendNullableNumber(sb, span.ToUt);
             sb.Append('}');
         }
 

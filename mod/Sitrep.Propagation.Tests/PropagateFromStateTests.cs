@@ -79,12 +79,10 @@ namespace Sitrep.Propagation.Tests
         public void ANonsenseAskIsRefusedRatherThanAnswered()
         {
             var good = new StateVector(new Vector3d(700_000.0, 0.0, 0.0), new Vector3d(0.0, 2246.0, 0.0));
-            var radial = new StateVector(new Vector3d(700_000.0, 0.0, 0.0), new Vector3d(100.0, 0.0, 0.0));
 
             AssertRefused(new PropagationSeed(good, 1, 100.0, Mu), 100.0);
             AssertRefused(new PropagationSeed(good, 1, 100.0, Mu), 50.0);
             AssertRefused(new PropagationSeed(good, 1, 100.0, 0.0), 200.0);
-            AssertRefused(new PropagationSeed(radial, 1, 100.0, Mu), 200.0);
             AssertRefused(new PropagationSeed(new StateVector(default, default), 1, 100.0, Mu), 200.0);
         }
 

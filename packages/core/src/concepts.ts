@@ -44,7 +44,7 @@ export const CONCEPTS: readonly Concept[] = [
       prediction: [
         {
           file: "packages/prediction/src/transfer.ts",
-          symbol: "planMoonTransfer",
+          symbol: "planMoonTransferOn",
         },
       ],
     },

@@ -14,8 +14,9 @@ namespace Sitrep.Propagation
     ///
     /// Deterministic and side-effect-free: no wall-clock, no RNG. Only
     /// elliptical orbits (0 &lt;= ecc &lt; 1) and escape hyperbolas (ecc &gt; 1,
-    /// negative semi-major axis) are solved; a parabola is declined. Period, radius
-    /// extremes and closest approach stay questions about closed orbits.
+    /// negative semi-major axis) are solved from elements; a parabola is declined
+    /// there, and answered from a state by <see cref="PropagateFromState"/>. Period,
+    /// radius extremes and closest approach stay questions about closed orbits.
     ///
     /// <para><b>Reaching another body's frame is done here, by summing conics up and
     /// down the body tree.</b> That sum used to be the visibility geometry's, which
@@ -29,7 +30,7 @@ namespace Sitrep.Propagation
     /// own parent frame, which is what the overwhelming majority of callers want and
     /// what the elements alone describe. Asked for any other frame it refuses.</para>
     /// </summary>
-    public class KeplerProvider : IPropagationProvider, IPropagationFromState
+    public class KeplerProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationUnderThrust
     {
         private const int MaxNewtonIterations = 50;
         private const double NewtonTolerance = 1e-12;
@@ -458,8 +459,11 @@ namespace Sitrep.Propagation
         }
 
         /// <summary>
-        /// The conic through the seed, sampled evenly. Under two-body physics there is
-        /// one answer, so the certification changes nothing.
+        /// The two-body path through the seed, sampled evenly, for any conic: closed,
+        /// parabolic, hyperbolic or radial. Under two-body physics there is one answer,
+        /// so the certification changes nothing. A radial path that falls to the body's
+        /// centre ends just short of it, with <see cref="PropagatedPath.ReachedUt"/>
+        /// saying where.
         /// </summary>
         public PropagatedPath PropagateFromState(
             PropagationSeed seed,
@@ -471,124 +475,364 @@ namespace Sitrep.Propagation
             {
                 return PropagatedPath.Refused("The path has to end after the state it starts from.");
             }
-
-            var orbit = ElementsThrough(seed);
-            if (orbit == null)
+            if (!IsFlyableSeed(seed))
             {
-                return PropagatedPath.Refused("That state does not lie on a conic this solver can follow.");
+                return PropagatedPath.Refused("That state has no finite place and velocity about a body with gravity.");
             }
 
-            var count = maxPoints > 1 ? maxPoints : maxPoints == 1 ? 2 : PropagatedPath.DefaultPoints;
-            var path = new PropagatedPath
-            {
-                Solved = true,
-                Kind = TrajectoryKind.Analytic,
-                CentreBodyIndex = seed.ParentBodyIndex,
-                ReachedUt = toUt,
-            };
-            path.States.Capacity = count;
+            var reached = Math.Min(toUt, seed.Ut + SecondsToCentre(seed.State, seed.Mu) * ShortOfCentre);
+            var count = PointCount(maxPoints);
+            var path = SolvedPath(seed.ParentBodyIndex, TrajectoryKind.Analytic, reached, count);
             for (var i = 0; i < count; i++)
             {
-                var ut = i == count - 1 ? toUt : seed.Ut + ((toUt - seed.Ut) * i / (count - 1));
-                var state = Solve(orbit.Value, ut);
-                path.States.Add(new BodyState
-                {
-                    Ut = ut,
-                    X = state.Position.X,
-                    Y = state.Position.Y,
-                    Z = state.Position.Z,
-                    Vx = state.Velocity.X,
-                    Vy = state.Velocity.Y,
-                    Vz = state.Velocity.Z,
-                });
+                var ut = i == count - 1 ? reached : seed.Ut + ((reached - seed.Ut) * i / (count - 1));
+                path.States.Add(ToBodyState(ut, Coast(seed.State, seed.Mu, ut - seed.Ut)));
             }
             return path;
         }
 
         /// <summary>
-        /// The elements of the conic through a state, or null when it is not one the
-        /// solver follows: a parabola, a degenerate radial path, or non-finite input.
-        /// The inverse of <see cref="Solve(OrbitElements, double)"/>.
+        /// The two-body path from <paramref name="seed"/>, each point relative to
+        /// <paramref name="centreBodyIndex"/> on the bodies' own conics. Refused when the
+        /// body table has no bound conic at every link between the two.
         /// </summary>
-        internal static OrbitElements? ElementsThrough(PropagationSeed seed)
+        PropagatedPath IPropagationFromStateAbout.PropagateFromState(
+            PropagationSeed seed,
+            int centreBodyIndex,
+            double toUt,
+            int maxPoints,
+            PropagationCertification certification)
         {
-            var mu = seed.Mu;
-            var r = seed.State.Position;
-            var v = seed.State.Velocity;
-            var radius = r.Magnitude();
-            if (!(mu > 0.0) || !(radius > 0.0) || double.IsInfinity(mu))
+            var own = ((IPropagationFromState)this).PropagateFromState(seed, toUt, maxPoints, certification);
+            if (centreBodyIndex == seed.ParentBodyIndex || !own.Solved)
             {
-                return null;
+                return own;
+            }
+            var seedBody = PropagationTarget.Body(seed.ParentBodyIndex);
+            if (!CanPropagate(seedBody, PropagationFrame.CentredOn(centreBodyIndex), seed.Ut, toUt))
+            {
+                return PropagatedPath.Refused(
+                    "The body table has no conic between the craft's body and the one asked about.");
             }
 
-            var hx = (r.Y * v.Z) - (r.Z * v.Y);
-            var hy = (r.Z * v.X) - (r.X * v.Z);
-            var hz = (r.X * v.Y) - (r.Y * v.X);
-            var h = Math.Sqrt((hx * hx) + (hy * hy) + (hz * hz));
-            if (!(h > 0.0) || double.IsInfinity(h))
+            var path = SolvedPath(centreBodyIndex, TrajectoryKind.Analytic, own.States[own.States.Count - 1].Ut, own.States.Count);
+            foreach (var point in own.States)
             {
-                return null;
+                var offset = OffsetTo(centreBodyIndex, seed.ParentBodyIndex, point.Ut);
+                path.States.Add(ToBodyState(point.Ut, new StateVector(
+                    new Vector3d(point.X, point.Y, point.Z) + offset.Position,
+                    new Vector3d(point.Vx, point.Vy, point.Vz) + offset.Velocity)));
             }
-
-            var speedSquared = (v.X * v.X) + (v.Y * v.Y) + (v.Z * v.Z);
-            var radialDot = (r.X * v.X) + (r.Y * v.Y) + (r.Z * v.Z);
-            var ex = (((speedSquared - (mu / radius)) * r.X) - (radialDot * v.X)) / mu;
-            var ey = (((speedSquared - (mu / radius)) * r.Y) - (radialDot * v.Y)) / mu;
-            var ez = (((speedSquared - (mu / radius)) * r.Z) - (radialDot * v.Z)) / mu;
-            var ecc = Math.Sqrt((ex * ex) + (ey * ey) + (ez * ez));
-            var energy = (speedSquared / 2.0) - (mu / radius);
-            if (!(Math.Abs(energy) > 0.0) || Math.Abs(ecc - 1.0) < 1e-12)
-            {
-                return null;
-            }
-
-            var inc = Math.Acos(Math.Max(-1.0, Math.Min(1.0, hz / h)));
-            var nodeX = -hy;
-            var nodeY = hx;
-            var nodeLength = Math.Sqrt((nodeX * nodeX) + (nodeY * nodeY));
-            var equatorial = nodeLength < h * 1e-12;
-            var lan = equatorial ? 0.0 : WrapTwoPi(Math.Atan2(nodeY, nodeX));
-
-            // The in-plane axes the 3-1-3 rotation puts the ascending node and its
-            // perpendicular on, so an angle measured against them is the one that
-            // rotation reproduces.
-            var cosLan = Math.Cos(lan);
-            var sinLan = Math.Sin(lan);
-            var cosInc = Math.Cos(inc);
-            var sinInc = Math.Sin(inc);
-            double AlongNode(double x, double y) => (cosLan * x) + (sinLan * y);
-            double AcrossNode(double x, double y, double z) =>
-                (-sinLan * cosInc * x) + (cosLan * cosInc * y) + (sinInc * z);
-
-            var circular = ecc < 1e-12;
-            var argPe = circular ? 0.0 : WrapTwoPi(Math.Atan2(AcrossNode(ex, ey, ez), AlongNode(ex, ey)));
-            var latitude = Math.Atan2(AcrossNode(r.X, r.Y, r.Z), AlongNode(r.X, r.Y));
-            var trueAnomaly = latitude - argPe;
-
-            var sma = -mu / (2.0 * energy);
-            double meanAnomaly;
-            if (ecc < 1.0)
-            {
-                var eccentric = 2.0 * Math.Atan2(
-                    Math.Sqrt(1.0 - ecc) * Math.Sin(trueAnomaly / 2.0),
-                    Math.Sqrt(1.0 + ecc) * Math.Cos(trueAnomaly / 2.0));
-                meanAnomaly = WrapTwoPi(eccentric - (ecc * Math.Sin(eccentric)));
-            }
-            else
-            {
-                var tanHalf = Math.Tan(trueAnomaly / 2.0) * Math.Sqrt((ecc - 1.0) / (ecc + 1.0));
-                if (!(Math.Abs(tanHalf) < 1.0))
-                {
-                    return null;
-                }
-                var hyperbolic = 2.0 * Atanh(tanHalf);
-                meanAnomaly = (ecc * Math.Sinh(hyperbolic)) - hyperbolic;
-            }
-
-            return new OrbitElements(sma, ecc, inc, lan, argPe, meanAnomaly, seed.Ut, mu);
+            return path;
         }
 
-        private static double Atanh(double x) => 0.5 * Math.Log((1.0 + x) / (1.0 - x));
+        /// <summary>
+        /// The body on its rails at each instant, which is where the game puts it. Refused
+        /// when the body table has no bound conic between the two.
+        /// </summary>
+        PropagatedPath IPropagationBodyStates.BodyStatesAt(int bodyIndex, int centreBodyIndex, IReadOnlyList<double> uts)
+        {
+            if (uts == null || uts.Count == 0)
+            {
+                return PropagatedPath.Refused("No instants were asked for.");
+            }
+            var target = PropagationTarget.Body(bodyIndex);
+            var frame = PropagationFrame.CentredOn(centreBodyIndex);
+            if (!CanPropagate(target, frame, uts[0], uts[uts.Count - 1]))
+            {
+                return PropagatedPath.Refused("The body table has no conic between these two bodies.");
+            }
+            var path = SolvedPath(centreBodyIndex, TrajectoryKind.Analytic, uts[uts.Count - 1], uts.Count);
+            foreach (var ut in uts)
+            {
+                path.States.Add(ToBodyState(ut, Solve(target, frame, ut)));
+            }
+            return path;
+        }
+
+        /// <summary>
+        /// The path through <paramref name="burn"/>'s windows under the one body's
+        /// gravity, stepped with fourth-order Runge-Kutta. Before the first window the
+        /// craft coasts. A path that reaches the body's centre ends there.
+        /// </summary>
+        public PropagatedPath PropagateUnderThrust(
+            PropagationSeed seed,
+            int centreBodyIndex,
+            IReadOnlyList<ThrustWindow> burn,
+            double toUt,
+            int maxPoints)
+        {
+            if (!(toUt > seed.Ut) || double.IsInfinity(toUt))
+            {
+                return PropagatedPath.Refused("The path has to end after the state it starts from.");
+            }
+            if (!IsFlyableSeed(seed))
+            {
+                return PropagatedPath.Refused("That state has no finite place and velocity about a body with gravity.");
+            }
+            if (centreBodyIndex != seed.ParentBodyIndex)
+            {
+                return PropagatedPath.Refused("Two-body gravity cannot read a burn about another body.");
+            }
+            if (burn == null || burn.Count == 0)
+            {
+                return PropagatedPath.Refused("A burn needs at least one window of thrust.");
+            }
+
+            var count = PointCount(maxPoints);
+            var span = toUt - seed.Ut;
+            var states = new List<BodyState>(count) { ToBodyState(seed.Ut, seed.State) };
+            var position = seed.State.Position;
+            var velocity = seed.State.Velocity;
+            var t = seed.Ut;
+            var at = 0;
+            for (var i = 1; i < count; i++)
+            {
+                var sampleUt = i == count - 1 ? toUt : seed.Ut + (span * i / (count - 1));
+                while (t < sampleUt)
+                {
+                    while (at + 1 < burn.Count && burn[at + 1].Ut <= t)
+                    {
+                        at++;
+                    }
+                    var window = burn[at].Ut <= t ? burn[at] : null;
+                    var nextWindow = window == null ? burn[at].Ut : at + 1 < burn.Count ? burn[at + 1].Ut : double.PositiveInfinity;
+                    var radius = position.Magnitude();
+                    if (radius < CentreRadius)
+                    {
+                        return EndedAt(seed.ParentBodyIndex, states);
+                    }
+                    var step = Math.Min(
+                        Math.Min(sampleUt, nextWindow) - t,
+                        Math.Max(ShortestThrustStep, Math.Min(LongestThrustStep, ThrustStepShare * Math.Sqrt(radius * radius * radius / seed.Mu))));
+                    if (window != null && !(MassAt(window, t + step) > 0.0))
+                    {
+                        return PropagatedPath.Refused("The burn uses more mass than the craft has.");
+                    }
+                    StepUnderThrust(ref position, ref velocity, t, step, seed.Mu, window);
+                    t = step >= sampleUt - t ? sampleUt : t + step;
+                }
+                states.Add(ToBodyState(sampleUt, new StateVector(position, velocity)));
+            }
+            return EndedAt(seed.ParentBodyIndex, states);
+        }
+
+        private const double ShortOfCentre = 1.0 - 1e-6;
+        private const double CentreRadius = 1.0;
+        private const double LongestThrustStep = 0.5;
+        private const double ShortestThrustStep = 1e-3;
+        private const double ThrustStepShare = 0.01;
+
+        private static int PointCount(int maxPoints) =>
+            maxPoints > 1 ? maxPoints : maxPoints == 1 ? 2 : PropagatedPath.DefaultPoints;
+
+        private static PropagatedPath SolvedPath(int centre, TrajectoryKind kind, double reachedUt, int capacity)
+        {
+            var path = new PropagatedPath { Solved = true, Kind = kind, CentreBodyIndex = centre, ReachedUt = reachedUt };
+            path.States.Capacity = capacity;
+            return path;
+        }
+
+        private static PropagatedPath EndedAt(int centre, List<BodyState> states)
+        {
+            if (states.Count < 2)
+            {
+                return PropagatedPath.Refused("The burn starts at the body's centre.");
+            }
+            var path = SolvedPath(centre, TrajectoryKind.Integrated, states[states.Count - 1].Ut, states.Count);
+            path.States.AddRange(states);
+            return path;
+        }
+
+        private static BodyState ToBodyState(double ut, StateVector state) => new BodyState
+        {
+            Ut = ut,
+            X = state.Position.X,
+            Y = state.Position.Y,
+            Z = state.Position.Z,
+            Vx = state.Velocity.X,
+            Vy = state.Velocity.Y,
+            Vz = state.Velocity.Z,
+        };
+
+        private static bool IsFlyableSeed(PropagationSeed seed)
+        {
+            var r = seed.State.Position;
+            var v = seed.State.Velocity;
+            var sum = r.X + r.Y + r.Z + v.X + v.Y + v.Z;
+            return seed.Mu > 0.0
+                && !double.IsInfinity(seed.Mu)
+                && !double.IsNaN(sum)
+                && !double.IsInfinity(sum)
+                && r.Magnitude() > 0.0;
+        }
+
+        /* Mass in tonnes, with the flow in kg/s, so kN over mass is m/s². */
+        private static double MassAt(ThrustWindow window, double ut) =>
+            window.Mass - (window.MassFlow / 1000.0 * (ut - window.Ut));
+
+        private static Vector3d Acceleration(Vector3d position, double ut, double mu, ThrustWindow? window)
+        {
+            var radius = position.Magnitude();
+            var gravity = position * (-mu / (radius * radius * radius));
+            if (window == null)
+            {
+                return gravity;
+            }
+            return gravity + (new Vector3d(window.ForceX, window.ForceY, window.ForceZ) * (1.0 / MassAt(window, ut)));
+        }
+
+        private static void StepUnderThrust(
+            ref Vector3d position, ref Vector3d velocity, double ut, double h, double mu, ThrustWindow? window)
+        {
+            var k1r = velocity;
+            var k1v = Acceleration(position, ut, mu, window);
+            var k2r = velocity + (k1v * (h / 2.0));
+            var k2v = Acceleration(position + (k1r * (h / 2.0)), ut + (h / 2.0), mu, window);
+            var k3r = velocity + (k2v * (h / 2.0));
+            var k3v = Acceleration(position + (k2r * (h / 2.0)), ut + (h / 2.0), mu, window);
+            var k4r = velocity + (k3v * h);
+            var k4v = Acceleration(position + (k3r * h), ut + h, mu, window);
+            position = position + ((k1r + (k2r * 2.0) + (k3r * 2.0) + k4r) * (h / 6.0));
+            velocity = velocity + ((k1v + (k2v * 2.0) + (k3v * 2.0) + k4v) * (h / 6.0));
+        }
+
+        /// <summary>
+        /// Seconds until a radial path reaches the body's centre, or infinity for a
+        /// path that has angular momentum or is climbing away for good.
+        /// </summary>
+        private static double SecondsToCentre(StateVector state, double mu)
+        {
+            var r = state.Position;
+            var v = state.Velocity;
+            var radius = r.Magnitude();
+            var speedSquared = v.MagnitudeSquared();
+            var radialDot = Vector3d.Dot(r, v);
+            var angular = (radius * radius * speedSquared) - (radialDot * radialDot);
+            if (angular > RadialShare * radius * radius * (speedSquared + (mu / radius)))
+            {
+                return double.PositiveInfinity;
+            }
+
+            var energy = (speedSquared / 2.0) - (mu / radius);
+            if (Math.Abs(energy) < 1e-9 * mu / radius)
+            {
+                return radialDot < 0.0
+                    ? Math.Sqrt(2.0 * radius * radius * radius / (9.0 * mu))
+                    : double.PositiveInfinity;
+            }
+            if (energy > 0.0)
+            {
+                if (radialDot >= 0.0)
+                {
+                    return double.PositiveInfinity;
+                }
+                var a = mu / (2.0 * energy);
+                var anomaly = Acosh((radius / a) + 1.0);
+                return (Math.Sinh(anomaly) - anomaly) / Math.Sqrt(mu / (a * a * a));
+            }
+
+            var sma = -mu / (2.0 * energy);
+            var outbound = Math.Acos(Math.Max(-1.0, Math.Min(1.0, 1.0 - (radius / sma))));
+            var eccentric = radialDot < 0.0 ? (2.0 * Math.PI) - outbound : outbound;
+            return ((2.0 * Math.PI) - (eccentric - Math.Sin(eccentric))) / Math.Sqrt(mu / (sma * sma * sma));
+        }
+
+        private const double RadialShare = 1e-18;
+
+        private static double Acosh(double x) => Math.Log(x + Math.Sqrt((x * x) - 1.0));
+
+        /// <summary>
+        /// The state <paramref name="dt"/> seconds along the two-body path from
+        /// <paramref name="from"/>, by the universal-variable form of Kepler's equation,
+        /// which holds for every conic including a radial one.
+        /// </summary>
+        private static StateVector Coast(StateVector from, double mu, double dt)
+        {
+            var r0 = from.Position;
+            var v0 = from.Velocity;
+            var radius = r0.Magnitude();
+            var sigma = Vector3d.Dot(r0, v0) / Math.Sqrt(mu);
+            var alpha = (2.0 / radius) - (v0.MagnitudeSquared() / mu);
+            var flown = dt;
+            if (alpha > 0.0)
+            {
+                flown = dt % (2.0 * Math.PI / Math.Sqrt(mu * alpha * alpha * alpha));
+            }
+
+            double Remainder(double x)
+            {
+                var z = alpha * x * x;
+                return (sigma * x * x * StumpffC(z))
+                    + ((1.0 - (alpha * radius)) * x * x * x * StumpffS(z))
+                    + (radius * x)
+                    - (Math.Sqrt(mu) * flown);
+            }
+
+            double low = 0.0;
+            var high = Math.Max(Math.Sqrt(mu) * flown / radius, 1e-3);
+            for (var i = 0; i < 200 && !(Remainder(high) > 0.0); i++)
+            {
+                low = high;
+                high *= 2.0;
+            }
+
+            var chi = 0.5 * (low + high);
+            for (var i = 0; i < 200; i++)
+            {
+                var value = Remainder(chi);
+                if (value > 0.0) high = chi;
+                else low = chi;
+                var z = alpha * chi * chi;
+                var slope = (sigma * chi * (1.0 - (z * StumpffS(z))))
+                    + ((1.0 - (alpha * radius)) * chi * chi * StumpffC(z))
+                    + radius;
+                var next = slope > 0.0 ? chi - (value / slope) : double.NaN;
+                if (!(next > low && next < high))
+                {
+                    next = 0.5 * (low + high);
+                }
+                var moved = Math.Abs(next - chi);
+                chi = next;
+                if (moved <= NewtonTolerance * Math.Max(1.0, Math.Abs(chi)))
+                {
+                    break;
+                }
+            }
+
+            var zEnd = alpha * chi * chi;
+            var c = StumpffC(zEnd);
+            var s = StumpffS(zEnd);
+            var f = 1.0 - (chi * chi * c / radius);
+            var g = flown - (chi * chi * chi * s / Math.Sqrt(mu));
+            var position = (r0 * f) + (v0 * g);
+            var reached = position.Magnitude();
+            var fDot = Math.Sqrt(mu) / (reached * radius) * chi * ((zEnd * s) - 1.0);
+            var gDot = 1.0 - (chi * chi * c / reached);
+            return new StateVector(position, (r0 * fDot) + (v0 * gDot));
+        }
+
+        private static double StumpffC(double z)
+        {
+            if (z > 1e-6) return (1.0 - Math.Cos(Math.Sqrt(z))) / z;
+            if (z < -1e-6) return (Math.Cosh(Math.Sqrt(-z)) - 1.0) / -z;
+            return 0.5 - (z / 24.0) + (z * z / 720.0);
+        }
+
+        private static double StumpffS(double z)
+        {
+            if (z > 1e-6)
+            {
+                var root = Math.Sqrt(z);
+                return (root - Math.Sin(root)) / (z * root);
+            }
+            if (z < -1e-6)
+            {
+                var root = Math.Sqrt(-z);
+                return (Math.Sinh(root) - root) / (-z * root);
+            }
+            return (1.0 / 6.0) - (z / 120.0) + (z * z / 5040.0);
+        }
 
         /// <summary>
         /// The same two-body solve, from elements a caller holds rather than from

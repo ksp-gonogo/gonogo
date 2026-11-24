@@ -437,6 +437,14 @@ namespace Sitrep.Host.Comms
                 {
                     wire.RetargetWindows.Add(new CommsRetargetWindow { Node = turn.NodeId, Dish = turn.DishId, Peer = turn.PeerId, OpenUt = turn.OpenUt, CloseUt = turn.CloseUt });
                 }
+                if (pair.NotKnown.Count > 0)
+                {
+                    wire.NotKnown = new List<CommsNotKnownSpan>(pair.NotKnown.Count);
+                    foreach (var span in pair.NotKnown)
+                    {
+                        wire.NotKnown.Add(new CommsNotKnownSpan { FromUt = span.OpenUt, ToUt = span.CloseUt });
+                    }
+                }
                 payload.Pairs.Add(wire);
             }
             return payload;

@@ -1,4 +1,5 @@
 import type { Balance } from "./balance";
+import type { CoastSource } from "./flightPaths";
 import type {
   Prediction,
   PredictionCraft,
@@ -34,6 +35,8 @@ export interface PredictionRequest {
   relay?: (message: unknown) => Promise<unknown>;
   /** The wait-end rules of the plan's steps. */
   waitEnds?: readonly WaitEndRef[];
+  /** The propagation provider the runs ask at each coast and burn in vacuum. */
+  paths?: CoastSource;
   onProgress?: (done: number, of: number) => void;
   /** Called with the prediction so far: after its main run, then after each batch of drawn runs. */
   onPartial?: (prediction: Prediction) => void;
@@ -94,6 +97,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         onProgress?: (done: number, of: number) => void;
         onPartial?: (prediction: Prediction) => void;
         relay?: (message: unknown) => Promise<unknown>;
+        paths?: CoastSource;
         latest: Prediction | undefined;
         fulls: Map<
           number,
@@ -146,6 +150,23 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       );
       return;
     }
+    if (data.type === "paths-ask") {
+      const { id, ask } = data;
+      const asked = current.paths
+        ? current.paths.paths(data.asks)
+        : Promise.resolve(undefined);
+      asked.then(
+        (answers) =>
+          worker.postMessage({
+            type: "paths-answer",
+            id,
+            ask,
+            ...(answers ? { answers } : {}),
+          }),
+        () => worker.postMessage({ type: "paths-answer", id, ask }),
+      );
+      return;
+    }
     if (data.type === "progress") {
       current.onProgress?.(data.done, data.of);
       return;
@@ -188,6 +209,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       pilotSettings,
       relay,
       waitEnds,
+      paths,
       onProgress,
       onPartial,
     }) {
@@ -200,6 +222,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           onProgress,
           onPartial,
           relay,
+          paths,
           latest: undefined,
           fulls: new Map(),
         };
@@ -212,6 +235,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           pilotSettings,
           ...(relay ? { relayed: true } : {}),
           ...(waitEnds?.length ? { waitEnds } : {}),
+          ...(paths ? { pathed: true } : {}),
         });
       });
     },

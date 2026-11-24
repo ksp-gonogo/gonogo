@@ -1,10 +1,12 @@
 // @vitest-environment node
+
 import { readFileSync } from "node:fs";
 import {
   type PredictionInput,
   simulate,
   stockAero,
 } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { KspEditorFacility, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { craftParts, massDisagreement, predictionInput } from "./editorAdapter";

@@ -55,7 +55,17 @@ namespace Sitrep.Contract.TestSupport
             }
         }
 
-        private static void AssertWellFormed(string name, PropagatedPath path, PropagationSeed seed, double toUt, int maxPoints)
+        private static void AssertWellFormed(string name, PropagatedPath path, PropagationSeed seed, double toUt, int maxPoints) =>
+            AssertWellFormed(name, path, seed, seed.ParentBodyIndex, toUt, maxPoints);
+
+        /// <summary>
+        /// What every answer to a path ask owes its caller, about the body the points are
+        /// relative to: a refusal carries no points and says why, and a solved path
+        /// ascends from the seed, stays finite and within the point count, ends at its
+        /// reached instant and no later than asked, and says what kind it is.
+        /// </summary>
+        internal static void AssertWellFormed(
+            string name, PropagatedPath path, PropagationSeed seed, int centreBodyIndex, double toUt, int maxPoints)
         {
             Assert.NotNull(path);
             Assert.NotNull(path.States);
@@ -76,9 +86,9 @@ namespace Sitrep.Contract.TestSupport
                 path.Kind != TrajectoryKind.Unspecified,
                 name + " returned a path that does not say whether it is a conic or an integrated one.");
             Assert.True(
-                path.CentreBodyIndex == seed.ParentBodyIndex,
-                name + " returned a path about body " + path.CentreBodyIndex + " for a seed about body "
-                + seed.ParentBodyIndex + ". The points are relative to the seed's body.");
+                path.CentreBodyIndex == centreBodyIndex,
+                name + " returned a path about body " + path.CentreBodyIndex + " when asked for body "
+                + centreBodyIndex + ". The points are relative to the body asked for, which is the seed's own when none is named.");
             Assert.True(
                 path.States.Count >= 2 && path.States.Count <= (maxPoints == 0 ? PropagatedPath.DefaultPoints : maxPoints),
                 name + " returned " + path.States.Count + " points for a limit of " + maxPoints + ".");
@@ -104,7 +114,7 @@ namespace Sitrep.Contract.TestSupport
                 + toUt + ". ReachedUt is the last point, and never beyond what was asked.");
         }
 
-        private static bool Same(PropagatedPath a, PropagatedPath b)
+        internal static bool Same(PropagatedPath a, PropagatedPath b)
         {
             if (a.Solved != b.Solved || a.Kind != b.Kind || a.States.Count != b.States.Count || !Equals(a.ReachedUt, b.ReachedUt))
             {

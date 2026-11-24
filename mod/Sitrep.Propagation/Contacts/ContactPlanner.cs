@@ -197,9 +197,11 @@ namespace Sitrep.Propagation.Contacts
             double[]? separationMeters = null,
             IReadOnlyList<RetargetWindow>? retargetWindows = null,
             IContactPositions? positions = null,
-            string? noReachReason = null)
+            string? noReachReason = null,
+            IReadOnlyList<ContactWindow>? notKnown = null)
         {
             _positions = positions;
+            NotKnown = notKnown ?? new ContactWindow[0];
             NoReachReason = noReachReason;
             A = a;
             B = b;
@@ -237,7 +239,7 @@ namespace Sitrep.Propagation.Contacts
 
         /// <summary>This plan with <paramref name="retargets"/> as its retarget windows.</summary>
         internal PairPlan WithRetargetWindows(IReadOnlyList<RetargetWindow> retargets) =>
-            new PairPlan(A, B, HorizonUt, Windows, _fromUt, _stepSeconds, _separation, retargets, _positions, NoReachReason);
+            new PairPlan(A, B, HorizonUt, Windows, _fromUt, _stepSeconds, _separation, retargets, _positions, NoReachReason, NotKnown);
 
         /// <summary>
         /// Where the two ends of a hop between this pair are at <paramref name="ut"/>,
@@ -270,6 +272,13 @@ namespace Sitrep.Propagation.Contacts
         public IReadOnlyList<ContactWindow> Windows { get; }
 
         /// <summary>
+        /// The stretches in which the pair's link model cannot say whether the
+        /// two are in contact, in time order. No window covers any of them.
+        /// Empty when every moment is known.
+        /// </summary>
+        public IReadOnlyList<ContactWindow> NotKnown { get; }
+
+        /// <summary>
         /// The stretches in which either end could turn an idle dish to the other and
         /// carry a message, in time order. Empty without a retarget model.
         /// </summary>
@@ -279,8 +288,9 @@ namespace Sitrep.Propagation.Contacts
     /// <summary>The predicted contact windows for every pair asked about, and what it cost to work them out.</summary>
     public sealed class ContactPlan
     {
-        public ContactPlan(double fromUt, double horizonUt, double stepSeconds, IReadOnlyList<PairPlan> pairs, long positionSolves, long marginEvaluations)
+        public ContactPlan(double fromUt, double horizonUt, double stepSeconds, IReadOnlyList<PairPlan> pairs, long positionSolves, long marginEvaluations, IReadOnlyList<string>? defects = null)
         {
+            Defects = defects ?? new string[0];
             FromUt = fromUt;
             HorizonUt = horizonUt;
             StepSeconds = stepSeconds;
@@ -297,6 +307,13 @@ namespace Sitrep.Propagation.Contacts
         public double StepSeconds { get; }
 
         public IReadOnlyList<PairPlan> Pairs { get; }
+
+        /// <summary>
+        /// Each link model that threw or answered with something that is not a
+        /// number, by its model and its pair. Its pair was planned on range alone.
+        /// A defect in the model, for the host to report.
+        /// </summary>
+        public IReadOnlyList<string> Defects { get; }
 
         private Dictionary<string, List<(PairPlan Pair, string Other)>>? _adjacency;
 
@@ -397,8 +414,12 @@ namespace Sitrep.Propagation.Contacts
         private static bool SameWindows(PairPlan? a, PairPlan? b, double lo, double tolerance)
         {
             var hi = Math.Min(a?.HorizonUt ?? double.PositiveInfinity, b?.HorizonUt ?? double.PositiveInfinity);
-            var left = Clip(a, lo, hi);
-            var right = Clip(b, lo, hi);
+            return SameSpans(Clip(a?.Windows, lo, hi), Clip(b?.Windows, lo, hi), tolerance)
+                && SameSpans(Clip(a?.NotKnown, lo, hi), Clip(b?.NotKnown, lo, hi), tolerance);
+        }
+
+        private static bool SameSpans(List<(double Open, double Close)> left, List<(double Open, double Close)> right, double tolerance)
+        {
             if (left.Count != right.Count)
             {
                 return false;
@@ -413,14 +434,14 @@ namespace Sitrep.Propagation.Contacts
             return true;
         }
 
-        private static List<(double Open, double Close)> Clip(PairPlan? pair, double lo, double hi)
+        private static List<(double Open, double Close)> Clip(IReadOnlyList<ContactWindow>? windows, double lo, double hi)
         {
             var clipped = new List<(double Open, double Close)>();
-            if (pair == null || hi <= lo)
+            if (windows == null || hi <= lo)
             {
                 return clipped;
             }
-            foreach (var window in pair.Windows)
+            foreach (var window in windows)
             {
                 var open = Math.Max(window.OpenUt ?? lo, lo);
                 var close = Math.Min(window.CloseUt ?? hi, hi);
@@ -636,6 +657,7 @@ namespace Sitrep.Propagation.Contacts
 
             var kept = new LockedPositions(cache);
             var plans = new List<PairPlan>();
+            var defects = new List<string>();
             var geometries = new Dictionary<PlanPair, PairGeometry>();
             foreach (var pair in pairs)
             {
@@ -669,7 +691,14 @@ namespace Sitrep.Propagation.Contacts
                 {
                     windows = Attributed(windows, attributed, cache, pair, fromUt, sweepEnd, stepSeconds);
                 }
-                plans.Add(new PairPlan(pair.A, pair.B, sweepEnd, windows, fromUt, stepSeconds, separation, null, kept, pair.NoReachReason));
+                var notKnown = pair.Link is IContactLinkKnowledge
+                    ? WindowsOf(VisibilitySweep.Run(new UnknownGeometry(geometry), fromUt, sweepEnd, stepSeconds, refinementToleranceSeconds))
+                    : new ContactWindow[0];
+                if (geometry.Defect != null)
+                {
+                    defects.Add(geometry.Defect);
+                }
+                plans.Add(new PairPlan(pair.A, pair.B, sweepEnd, windows, fromUt, stepSeconds, separation, null, kept, pair.NoReachReason, notKnown));
                 geometries[pair] = geometry;
             }
 
@@ -677,7 +706,7 @@ namespace Sitrep.Propagation.Contacts
             {
                 plans = WithRetargets(plans, pairs, geometries, retarget, cache, fromUt, stepSeconds, refinementToleranceSeconds);
             }
-            return new ContactPlan(fromUt, horizonUt, stepSeconds, plans, cache.Solves, cache.MarginEvaluations);
+            return new ContactPlan(fromUt, horizonUt, stepSeconds, plans, cache.Solves, cache.MarginEvaluations, defects);
         }
 
         /// <summary>
@@ -1084,6 +1113,21 @@ namespace Sitrep.Propagation.Contacts
         }
 
         /// <summary>One pair's continuous margin: the worst occluder's horizon margin, cut by the link's reach.</summary>
+        /// <summary>A pair's not-known stretches as a sweep reads them: positive where the link model cannot say.</summary>
+        private sealed class UnknownGeometry : IVisibilityGeometry
+        {
+            private readonly PairGeometry _pair;
+
+            public UnknownGeometry(PairGeometry pair)
+            {
+                _pair = pair;
+            }
+
+            public double MarginAt(double ut) => _pair.KnownAt(ut) ? -1.0 : 1.0;
+
+            public double SeparationAt(double ut) => _pair.SeparationAt(ut);
+        }
+
         private sealed class PairGeometry : IVisibilityGeometry
         {
             private readonly PositionCache _cache;
@@ -1096,11 +1140,41 @@ namespace Sitrep.Propagation.Contacts
                 _pair = pair;
             }
 
+            /// <summary>What went wrong with the pair's link model, or null when nothing did.</summary>
+            public string? Defect { get; private set; }
+
+            /// <summary>
+            /// Whether the pair's link model can answer at <paramref name="ut"/>.
+            /// Always true for a model that does not say, and for one dropped for
+            /// a defect, whose pair is planned on range alone.
+            /// </summary>
+            public bool KnownAt(double ut)
+            {
+                if (!(_pair.Link is IContactLinkKnowledge knowledge) || _linkFailed)
+                {
+                    return true;
+                }
+                try
+                {
+                    return knowledge.KnownAt(ut, _cache.NodeAt(_pair.A, ut), _cache.NodeAt(_pair.B, ut), _cache);
+                }
+                catch (Exception ex)
+                {
+                    Fail("threw " + ex.GetType().Name + " saying whether it knows: " + ex.Message);
+                    return true;
+                }
+            }
+
             public double MarginAt(double ut)
             {
                 _cache.MarginEvaluations++;
                 var a = _cache.NodeAt(_pair.A, ut);
                 var b = _cache.NodeAt(_pair.B, ut);
+                /* Where the model cannot say, no window opens; the stretch is reported as not known. */
+                if (!KnownAt(ut))
+                {
+                    return -1.0;
+                }
                 var margin = double.PositiveInfinity;
                 foreach (var occluder in _pair.Occluders)
                 {
@@ -1190,12 +1264,21 @@ namespace Sitrep.Propagation.Contacts
                     {
                         return margin;
                     }
+                    Fail("answered a margin of " + margin.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    Fail("threw " + ex.GetType().Name + ": " + ex.Message);
                 }
-                _linkFailed = true;
                 return null;
+            }
+
+            /* The model is dropped for the rest of the plan, and its pair is planned on range alone. */
+            private void Fail(string what)
+            {
+                _linkFailed = true;
+                var model = _pair.Link is IPersistableContactLinkModel persistable ? persistable.ModelId : _pair.Link?.GetType().Name ?? "?";
+                Defect ??= "link model " + model + " for " + _pair.A + " to " + _pair.B + " " + what;
             }
         }
     }

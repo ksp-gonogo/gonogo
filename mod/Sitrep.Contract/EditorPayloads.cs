@@ -412,6 +412,10 @@ public class EditorResourceDensity
     /// <summary>The mass of one unit of the resource (tonnes).</summary>
     [SitrepUnit(Units.Tonnes)]
     public double Density { get; set; }
+
+    /// <summary>The resource's name as the game shows it, in the game's language, such as "Electric Charge" for <c>ElectricCharge</c>. <c>null</c> where the game gives none.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? DisplayName { get; set; }
 }
 
 /// <summary>A part attached at one of another part's stack nodes.</summary>

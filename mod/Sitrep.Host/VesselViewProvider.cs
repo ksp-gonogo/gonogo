@@ -738,7 +738,13 @@ namespace Sitrep.Host
                 // R7 Fix 2: Active = true -- every resource this producer emits
                 // is one it actually reported this tick (a present-but-zero
                 // resource is a real reading, not an absence).
-                map[kvp.Key] = new ResourceAmount { Current = current.Value, Max = max.Value, Active = true };
+                map[kvp.Key] = new ResourceAmount
+                {
+                    Current = current.Value,
+                    Max = max.Value,
+                    Active = true,
+                    DisplayName = raw.TryGetValue("displayName", out var shown) ? shown as string : null,
+                };
             }
 
             return new VesselResources
@@ -2008,6 +2014,7 @@ namespace Sitrep.Host
             ["current"] = amount.Current,
             ["max"] = amount.Max,
             ["active"] = amount.Active,
+            ["displayName"] = amount.DisplayName,
         };
 
         private static Dictionary<string, object?> ToWire(VesselThermal thermal) => new Dictionary<string, object?>

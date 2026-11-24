@@ -2,9 +2,11 @@ import {
   PerfBudget,
   registerStockBodies,
   resetPlanningRun,
+  setPathSource,
   setPlanningSteps,
   setPredictionClient,
 } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { getModeSource, value } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -190,6 +192,7 @@ describe("the take-off readout in the Flight Plan section", () => {
     );
     await act(async () => {
       setPredictionClient(answering);
+      setPathSource(keplerSource);
       setPlanningSteps([
         {
           id: "up",
@@ -234,6 +237,7 @@ describe("the take-off readout in the Flight Plan section", () => {
     );
     await act(async () => {
       setPredictionClient(stuckAnswer);
+      setPathSource(keplerSource);
       setPlanningSteps([
         {
           id: "up",

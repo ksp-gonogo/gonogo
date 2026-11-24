@@ -1771,7 +1771,18 @@ namespace Gonogo.KSP
                 }
             }
 
-            return VesselResourceTotals.Sum(connected, parts);
+            var totals = VesselResourceTotals.Sum(connected, parts);
+            foreach (var entry in totals)
+            {
+                if (entry.Value is Dictionary<string, object?> reading
+                    && library.GetDefinition(entry.Key)?.displayName is string shown
+                    && shown.Length > 0)
+                {
+                    reading["displayName"] = shown;
+                }
+            }
+
+            return totals;
         }
 
         /// <summary>

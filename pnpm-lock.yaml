@@ -430,6 +430,9 @@ importers:
       '@fontsource/jetbrains-mono':
         specifier: ^5.2.8
         version: 5.2.8
+      '@ksp-gonogo/prediction':
+        specifier: workspace:*
+        version: link:../prediction
       '@ksp-gonogo/sitrep-sdk':
         specifier: workspace:*
         version: link:../../mod/sitrep-sdk

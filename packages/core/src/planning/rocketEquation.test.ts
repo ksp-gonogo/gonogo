@@ -1,6 +1,8 @@
 // @vitest-environment node
+
 import { readFileSync } from "node:fs";
 import { planPilot, simulate } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { predictionInput } from "./editorAdapter";
@@ -77,6 +79,7 @@ describe("a recorded rocket against the rocket equation", () => {
       },
     };
     const run = await simulate(input, {
+      paths: keplerSource,
       aero: dragArea(area) as never,
       pilot: pilot as never,
     });

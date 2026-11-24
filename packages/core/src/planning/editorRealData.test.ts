@@ -1,5 +1,7 @@
 // @vitest-environment node
+
 import { predict } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { massDisagreement, predictionInput } from "./editorAdapter";
@@ -78,7 +80,10 @@ describe("the adapter on a real game's editor data", () => {
     expect(
       input.craft.parts.find((p) => p.decoupler)?.dragCube,
     ).toBeUndefined();
-    const prediction = await predict(input, { batches: 1 });
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 1,
+    });
     expect(prediction?.gaps).toContain("parts-without-drag");
     expect(prediction?.runs).toHaveLength(9);
   });

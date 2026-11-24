@@ -2,21 +2,23 @@ import {
   CORE_UPLINK_CLIENT,
   type ComponentDefinition,
   flightWire,
+  getAugmentsForSlot,
   getComponent,
   getModes,
-  ONE_BODY_BURNS,
   registerAugment,
   registerDataSource,
   registerStockBodies,
   ScreenProvider,
+  setPathSource,
   setPlanningFrom,
   setPredictionClient,
   setTerrainSource,
-  unsettledBurnsLabel,
 } from "@ksp-gonogo/core";
+import { CoverageMaskCacheProvider } from "@ksp-gonogo/data";
 import {
   type AeroModel,
   balanceOf,
+  createPredictionClient,
   flyRun,
   type Pilot,
   type PilotLink,
@@ -27,6 +29,7 @@ import {
   predict,
   resolveAero,
 } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { SerialDeviceProvider, SerialDeviceService } from "@ksp-gonogo/serial";
 import {
   clearAeroModels,
@@ -176,6 +179,10 @@ interface Scene {
   world?: Record<string, unknown>;
   /** The editor's payloads as a game sent them for the craft, in place of the recorded two-stage craft. */
   editorWire?: unknown;
+  /** The last payload of each Topic a game sent for a craft in flight, by Topic, in place of the two-stage craft flown aloft. Needs `flight`. */
+  flightWire?: Record<string, unknown>;
+  /** The game time the scene is drawn at, in seconds, such as the time a `flightWire` was recorded at. Absent is the probe's own. */
+  now?: number;
   /** Seconds after the pad the Timeline's cursor is moved to. */
   cursor: number;
   /** The plan applied to the craft. */
@@ -225,6 +232,8 @@ interface Scene {
   /** The step the to-orbit-and-a-module-step plan ends with, of a kind a loaded module contributes. */
   moduleStep?: { kind: string; inputs: Record<string, number | string> };
   extraWorld?: Record<string, unknown>;
+  /** A scanner that draws `perSecond` charge through a scan step and stops itself once the craft is out of it: the part it is on and its draw. It joins the SCANsat model's device by the shared id. */
+  scannerStops?: { partId: string; perSecond: number };
   heading?: number;
   /** RCS on the upper stack as the stock parts are configured: four RV-105 thruster blocks, or a Vernor Engine. */
   rcs?: "blocks" | "vernor";
@@ -262,6 +271,8 @@ interface Scene {
   power?: "drain" | "panels";
   /** With `power`, leaves the probe core's command module drawing nothing, as a mod that moves the draw to its own part leaves it. */
   commandDrawMoved?: boolean;
+  /** Review only: a power-hungry device on the probe core, left on or off as the editor has it, with the charge the core holds. */
+  device?: { on: boolean; rate: number; charge: number; unknown?: boolean };
   /** A Breaking Ground craft's editor payloads, in place of the two-stage craft. */
   craft?: "heli-electric" | "heli-engine" | "arm-rover";
   /** Gaps-only models, registered as an Uplink for an n-body mod or a failure mod registers its own. */
@@ -288,6 +299,8 @@ interface Scene {
   realTrack?: { lat: number; lon: number }[];
   /** A second script waits for a target part-way through the predicted flight. */
   kosWait?: boolean;
+  /** A provider that refuses the bodies' accurate places, in these words. */
+  refuseBodies?: string;
   /** The single-stage craft with a parachute, in place of the two-stage craft. */
   chute?: boolean;
   /**
@@ -1126,6 +1139,7 @@ function withPower(
   wire: typeof editor,
   kind: "drain" | "panels",
   commandDrawMoved = false,
+  device?: { on: boolean; rate: number; charge: number; unknown?: boolean },
 ): typeof editor {
   const flow = (
     module: string,
@@ -1133,7 +1147,8 @@ function withPower(
     rate: number,
     demand: string,
     panel: unknown = null,
-  ) => ({ module, kind: flowKind, rate, onByDefault: true, demand, panel });
+    on = true,
+  ) => ({ module, kind: flowKind, rate, onByDefault: on, demand, panel });
   const rows: Record<string, unknown[]> = {
     probeCoreOcto: [
       flow(
@@ -1143,6 +1158,18 @@ function withPower(
         "constant",
       ),
       flow("ModuleReactionWheel", "reactionWheel", -0.03, "steering"),
+      ...(device && !device.unknown
+        ? [
+            flow(
+              "ModuleLight",
+              "light",
+              -device.rate,
+              "constant",
+              null,
+              device.on,
+            ),
+          ]
+        : []),
       ...(kind === "panels"
         ? [
             flow("ModuleDeployableSolarPanel", "solarPanel", 1.64, "constant", {
@@ -1155,6 +1182,17 @@ function withPower(
         : []),
     ],
   };
+  /* The game gives each resource its own display name on the wire, which this recorded craft predates. */
+  const DISPLAY: Record<string, string> = {
+    ElectricCharge: "Electric Charge",
+    LiquidFuel: "Liquid Fuel",
+    Oxidizer: "Oxidizer",
+  };
+  for (const part of wire.physics.parts as unknown as {
+    resources: { name: string; displayName?: string }[];
+  }[])
+    for (const r of part.resources)
+      if (DISPLAY[r.name]) r.displayName = DISPLAY[r.name];
   const named = new Map(wire.parts.parts.map((p) => [p.id, p.name]));
   for (const part of wire.physics.parts as unknown as {
     id: string;
@@ -1162,6 +1200,48 @@ function withPower(
   }[]) {
     const name = (named.get(part.id) ?? "").replace(/\.v2$/, "");
     part.power = rows[name] ?? [];
+  }
+  if (device?.unknown) {
+    /* A device the craft does not say the state of, declared as an Uplink's model would. */
+    const part = wire.parts.parts.find((p) =>
+      p.name.startsWith("probeCoreOcto"),
+    );
+    const rate = device.rate;
+    registerPredictionModel({
+      id: "probe.unknown-device",
+      deps: [],
+      build: () => ({
+        id: "probe.unknown-device",
+        switches: [{ id: "device", partId: part?.id ?? "", label: "Scanner" }],
+        resources: [
+          {
+            partId: part?.id ?? "",
+            resource: "ElectricCharge",
+            perSecond: -rate,
+            switch: "device",
+          },
+        ],
+        conditions: [
+          {
+            id: "unknown-out",
+            resource: "ElectricCharge",
+            atOrBelow: 0,
+            effects: ["no-control"],
+            mark: "Out of power",
+          },
+        ],
+      }),
+    } as never);
+  }
+  if (device) {
+    const core = wire.parts.parts.find((p) =>
+      p.name.startsWith("probeCoreOcto"),
+    );
+    const ec = (
+      core?.resources as Record<string, { amount: number; maxAmount: number }>
+    ).ElectricCharge;
+    ec.amount = device.charge;
+    ec.maxAmount = device.charge;
   }
   if (kind === "panels") {
     const core = wire.parts.parts.find((p) =>
@@ -1282,12 +1362,14 @@ const inThread: PredictionClient = {
     relay,
     aero,
     waitEnds,
+    paths,
   }) => {
     const mine = ++wanted;
     newest = input;
     asked = { pilot, pilotSettings, relay, aero, waitEnds };
     const flight = (async () =>
       predict(input, {
+        paths,
         ...(await registered(asked)),
         onPartial,
         cancelled: () => mine !== wanted,
@@ -1303,12 +1385,44 @@ const inThread: PredictionClient = {
       : undefined;
   },
   full: async (run) =>
-    newest ? flyRun(newest, run, await registered(asked)) : undefined,
+    newest
+      ? flyRun(newest, run, {
+          ...(await registered(asked)),
+          paths: keplerSource,
+        })
+      : undefined,
   cancel: () => {
     wanted += 1;
   },
   dispose: () => {},
 };
+
+/**
+ * The client a wired scene predicts through: the page's own thread by default, or
+ * a real Worker where the render was asked for one, which the page then waits on
+ * as it waits on its own thread.
+ */
+let workerClient: PredictionClient | undefined;
+function predictionClient(): PredictionClient {
+  if (
+    !(globalThis as { __realPredictionWorker?: boolean }).__realPredictionWorker
+  )
+    return inThread;
+  if (!workerClient) {
+    const real = createPredictionClient(
+      new Worker("/prediction-worker.js", { type: "module" }),
+    );
+    workerClient = {
+      ...real,
+      predict: (request) => {
+        const flight = real.predict(request);
+        flying = flight;
+        return flight;
+      },
+    };
+  }
+  return workerClient;
+}
 
 /* The real flight's track for the comparison picture. Nothing in the app registers this: it exists in this probe only. */
 let realTrack: { lat: number; lon: number }[] = [];
@@ -1413,10 +1527,15 @@ function storeScenePlan(
       reserve: 0.1,
       steps: scene.steps,
     };
+    const flying = (
+      aloftWire?.["vessel.identity"] as { vesselId?: string } | undefined
+    )?.vesselId;
     localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
     localStorage.setItem(
       "gonogo.flightPlans.applied",
-      JSON.stringify({ editor: plan.id }),
+      JSON.stringify(
+        flying ? { editor: plan.id, [flying]: plan.id } : { editor: plan.id },
+      ),
     );
     return;
   }
@@ -1495,6 +1614,7 @@ function storeScenePlan(
 }
 
 async function render(scene: Scene): Promise<void> {
+  const now = scene.now ?? NOW_UT;
   const host = document.getElementById("root");
   if (!host) throw new Error("#root missing");
   root?.unmount();
@@ -1537,6 +1657,42 @@ async function render(scene: Scene): Promise<void> {
     });
   }
   for (const model of FROM_MODULES) registerPredictionModel(model);
+  if (scene.scannerStops) {
+    const { partId, perSecond } = scene.scannerStops;
+    const device = `device:${partId}:SCANsat:0`;
+    registerPredictionModel({
+      id: "probe.scanner-stops",
+      deps: [],
+      build: () => ({
+        id: "probe.scanner-stops",
+        switches: [
+          {
+            id: device,
+            partId,
+            label: "Scanner",
+            initially: true,
+            stopsWhenShort: {
+              resource: "ElectricCharge",
+              stopsAtOrBelow: 0,
+              restartsAtShare: 0.99,
+            },
+          },
+        ],
+        resources: [
+          {
+            partId,
+            resource: "ElectricCharge",
+            perSecond: -perSecond,
+            switch: device,
+            when: {
+              kind: "plan-step" as const,
+              stepKind: "scansat.scan.altimetry-low",
+            },
+          },
+        ],
+      }),
+    });
+  }
   if (scene.engineModel) {
     const rule: Omit<PredictionEngineRule, "partId"> =
       scene.engineModel === "ground-only"
@@ -1579,24 +1735,20 @@ async function render(scene: Scene): Promise<void> {
               label: "Orbits are patched conics; the n-body orbits drift",
             },
           ]
-        : gap === "burns-one-body"
-          ? [{ id: "burns-one-body", label: ONE_BODY_BURNS }]
-          : gap === "burns-unsettled"
-            ? [{ id: "burns-unsettled", label: unsettledBurnsLabel(31, 97) }]
-            : gap === "nbody-integrated"
-              ? [
-                  {
-                    id: "nbody-burns",
-                    label:
-                      "Burns are flown by the pilot, not as constant-thrust burns",
-                  },
-                ]
-              : [
-                  {
-                    id: "random-failures",
-                    label: "Random failures are not modelled",
-                  },
-                ];
+        : gap === "nbody-integrated"
+          ? [
+              {
+                id: "nbody-burns",
+                label:
+                  "Burns are flown by the pilot, not as constant-thrust burns",
+              },
+            ]
+          : [
+              {
+                id: "random-failures",
+                label: "Random failures are not modelled",
+              },
+            ];
     registerPredictionModel({
       id: `probe.gaps.${gap}`,
       deps: [],
@@ -1613,8 +1765,20 @@ async function render(scene: Scene): Promise<void> {
   realTrack = scene.realTrack ?? [];
   flownByScript = scene.realTrack !== undefined;
   waitingScript = scene.kosWait === true;
-  const live = setupStreamFixture({ pinnedUt: NOW_UT });
-  setPredictionClient(scene.wired ? inThread : undefined);
+  const live = setupStreamFixture({ pinnedUt: now });
+  const refuseBodies = scene.refuseBodies;
+  setPathSource(
+    refuseBodies
+      ? {
+          ...keplerSource,
+          bodies: async (ask, listed) =>
+            ask.answer === "accurate"
+              ? { kind: "refused", refusal: refuseBodies }
+              : keplerSource.bodies(ask, listed),
+        }
+      : keplerSource,
+  );
+  setPredictionClient(scene.wired ? predictionClient() : undefined);
   setTerrainSource(
     scene.terrain
       ? {
@@ -1627,15 +1791,19 @@ async function render(scene: Scene): Promise<void> {
       : undefined,
   );
   const aloftWire = scene.flight
-    ? integrated(
-        flightWire(
-          structuredClone(baseEditor) as never,
-          structuredClone(baseWorld["trackingStation.bodies"]) as never,
-          NOW_UT,
-          { node: scene.flight.node },
-        ),
-        scene.integratedPlanner,
-      )
+    ? scene.flightWire
+      ? (structuredClone(scene.flightWire) as unknown as ReturnType<
+          typeof flightWire
+        >)
+      : integrated(
+          flightWire(
+            structuredClone(baseEditor) as never,
+            structuredClone(baseWorld["trackingStation.bodies"]) as never,
+            now,
+            { node: scene.flight.node },
+          ),
+          scene.integratedPlanner,
+        )
     : undefined;
   storeScenePlan(scene, aloftWire);
   if (!getModes().some((m) => m.id === "planning")) {
@@ -1696,6 +1864,24 @@ async function render(scene: Scene): Promise<void> {
   const domains = createDomainAvailabilityStore();
   for (const domain of scene.available ?? [])
     domains.setAvailable(domain, true);
+  /* Review only: the scan badge moved beside the body name, where Ground Track's own chip used to sit, to see the two positions side by side. */
+  if ((scene as { badgeInToolbar?: boolean }).badgeInToolbar) {
+    const labels =
+      /^(IMAGING|TOO LOW|TOO HIGH|OUT OF RANGE|SCANNERS OFF|NO LIGHT)/;
+    setInterval(() => {
+      const badge = [...document.querySelectorAll("span")].find(
+        (el) => el.children.length === 0 && labels.test(el.textContent ?? ""),
+      );
+      const name = [...document.querySelectorAll("span")].find(
+        (el) => el.children.length === 0 && el.textContent === "Kerbin",
+      );
+      const chip = badge?.closest("[class]") ? badge : undefined;
+      if (!chip || !name?.parentElement) return;
+      const shell = chip.parentElement as HTMLElement;
+      if (name.parentElement.contains(shell)) return;
+      name.parentElement.insertBefore(shell, name.nextSibling);
+    }, 100);
+  }
   root = createRoot(host);
   root.render(
     <ThemeProvider theme={harnessTheme}>
@@ -1703,62 +1889,64 @@ async function render(scene: Scene): Promise<void> {
         <ScreenProvider value="main">
           <ModalProvider>
             <live.Provider>
-              <ReplaySessionProvider>
-                <ModeHost />
-                {scene.wired ? <CentreOnLandings /> : null}
-                <div
-                  data-screen=""
-                  style={{
-                    width: scene.screen.w,
-                    height: scene.screen.h,
-                    position: "relative",
-                    // Anchors the pane and the Timeline, which are fixed to the screen, to this box.
-                    transform: "translateZ(0)",
-                    overflow: "hidden",
-                    // The screen's own layout keeps clear of the Timeline, and its tiles of the docked pane, as the main screen's do.
-                    padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) 8px`,
-                    boxSizing: "border-box",
-                  }}
-                >
-                  <ModeFrame
-                    titleFor={() =>
-                      scene.flight
-                        ? "Two Stage"
-                        : scene.craft
-                          ? scene.craft
-                          : scene.plane
-                            ? "Test plane"
-                            : baseEditor.craft.name
-                    }
+              <CoverageMaskCacheProvider>
+                <ReplaySessionProvider>
+                  <ModeHost />
+                  {scene.wired ? <CentreOnLandings /> : null}
+                  <div
+                    data-screen=""
+                    style={{
+                      width: scene.screen.w,
+                      height: scene.screen.h,
+                      position: "relative",
+                      // Anchors the pane and the Timeline, which are fixed to the screen, to this box.
+                      transform: "translateZ(0)",
+                      overflow: "hidden",
+                      // The screen's own layout keeps clear of the Timeline, and its tiles of the docked pane, as the main screen's do.
+                      padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) 8px`,
+                      boxSizing: "border-box",
+                    }}
                   >
-                    {scene.flight ? (
-                      <PlannerLinkProvider link={othersLink(scene.others)}>
-                        <MissionBanner
-                          actions={
-                            <span data-plan-button="" style={{ padding: 6 }}>
-                              <PlanFlightButton />
-                            </span>
-                          }
-                        />
-                      </PlannerLinkProvider>
-                    ) : null}
-                    <ClearOfPane>
-                      <div
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          gap: 8,
-                          alignContent: "flex-start",
-                        }}
-                      >
-                        <OverlayAs mode={scene.overlayMode}>
-                          {layouts ?? tiles}
-                        </OverlayAs>
-                      </div>
-                    </ClearOfPane>
-                  </ModeFrame>
-                </div>
-              </ReplaySessionProvider>
+                    <ModeFrame
+                      titleFor={() =>
+                        scene.flight
+                          ? "Two Stage"
+                          : scene.craft
+                            ? scene.craft
+                            : scene.plane
+                              ? "Test plane"
+                              : baseEditor.craft.name
+                      }
+                    >
+                      {scene.flight ? (
+                        <PlannerLinkProvider link={othersLink(scene.others)}>
+                          <MissionBanner
+                            actions={
+                              <span data-plan-button="" style={{ padding: 6 }}>
+                                <PlanFlightButton />
+                              </span>
+                            }
+                          />
+                        </PlannerLinkProvider>
+                      ) : null}
+                      <ClearOfPane>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: 8,
+                            alignContent: "flex-start",
+                          }}
+                        >
+                          <OverlayAs mode={scene.overlayMode}>
+                            {layouts ?? tiles}
+                          </OverlayAs>
+                        </div>
+                      </ClearOfPane>
+                    </ModeFrame>
+                  </div>
+                </ReplaySessionProvider>
+              </CoverageMaskCacheProvider>
             </live.Provider>
           </ModalProvider>
         </ScreenProvider>
@@ -1772,7 +1960,7 @@ async function render(scene: Scene): Promise<void> {
   /* In flight every screen is live as the mod says, and this one plans by itself. */
   if (aloft) {
     live.emit("mode.state" as never, liveState as never, {
-      validAt: NOW_UT - 10_000,
+      validAt: now - 10_000,
     });
     if (aloft.planning) {
       enterScreenMode({
@@ -1781,13 +1969,12 @@ async function render(scene: Scene): Promise<void> {
         answers: "craft",
         modelled: true,
       });
-      if (scene.planFrom !== undefined)
-        setPlanningFrom(NOW_UT + scene.planFrom);
+      if (scene.planFrom !== undefined) setPlanningFrom(now + scene.planFrom);
     }
   } else {
     /* The editor is live as the mod says, and this screen plans by itself unless the scene keeps it live. */
     live.emit("mode.state" as never, liveState as never, {
-      validAt: NOW_UT - 10_000,
+      validAt: now - 10_000,
     });
     if (!scene.editorLive)
       enterScreenMode({
@@ -1805,13 +1992,28 @@ async function render(scene: Scene): Promise<void> {
     live.emit(
       topic as never,
       structuredClone(payload) as never,
-      worldEmitOptions(scene.capture !== undefined, NOW_UT),
+      worldEmitOptions(scene.capture !== undefined, now),
     );
   }
   for (const [topic, payload] of Object.entries(scene.extraWorld ?? {})) {
     live.subscribe(topic as never);
     live.emit(topic as never, structuredClone(payload) as never, {
-      validAt: NOW_UT,
+      validAt: now,
+    });
+  }
+  /* Review only: a base layer that stops withholding the stock texture, which the app never does while the Domain is live. */
+  if ((scene as { stockBase?: boolean }).stockBase)
+    for (const a of getAugmentsForSlot("ground-track.base"))
+      a.suppressesVanillaBase = false;
+  const unvisited = (scene as { unvisited?: string[] }).unvisited;
+  if (unvisited?.length) {
+    const listed = structuredClone(baseWorld["trackingStation.bodies"]) as {
+      bodies: { name: string; visited?: boolean }[];
+    };
+    for (const b of listed.bodies)
+      if (unvisited.includes(b.name)) b.visited = false;
+    live.emit("trackingStation.bodies" as never, listed as never, {
+      validAt: now,
     });
   }
   /* Each body's map as the mod sends it: one PNG segment on its texture Topic. */
@@ -1832,7 +2034,7 @@ async function render(scene: Scene): Promise<void> {
     const wire = aloftWire;
     for (const [topic, payload] of Object.entries(wire)) {
       live.subscribe(topic as never);
-      live.emit(topic as never, payload as never, { validAt: NOW_UT });
+      live.emit(topic as never, payload as never, { validAt: now });
     }
     const ut = wire["vessel.maneuver"].nodes[0]?.ut;
     nodeAt = typeof ut === "number" ? ut : undefined;
@@ -1881,7 +2083,7 @@ async function render(scene: Scene): Promise<void> {
                     : baseEditor,
               );
   const powered = scene.power
-    ? withPower(staged, scene.power, scene.commandDrawMoved)
+    ? withPower(staged, scene.power, scene.commandDrawMoved, scene.device)
     : staged;
   const withRcsParts =
     scene.rcs === "blocks"
@@ -2032,7 +2234,11 @@ async function render(scene: Scene): Promise<void> {
       ...document.querySelectorAll<HTMLElement>(
         '[aria-label="Timeline"] button, [role="region"][aria-label="Timeline"] button',
       ),
-    ].find((b) => b.textContent?.trim() === scene.mark);
+    ].find(
+      (b) =>
+        b.textContent?.trim() === scene.mark ||
+        b.getAttribute("aria-label") === scene.mark,
+    );
     if (!mark) throw new Error(`the Timeline has no mark "${scene.mark}"`);
     mark.click();
     await new Promise((r) => setTimeout(r, 200));
@@ -2040,7 +2246,7 @@ async function render(scene: Scene): Promise<void> {
   }
   const cursor =
     scene.cursorFromNode !== undefined && nodeAt !== undefined
-      ? nodeAt - NOW_UT + scene.cursorFromNode
+      ? nodeAt - now + scene.cursorFromNode
       : scene.cursor;
   if (cursor > 0) {
     /* Moves the Timeline the way a drag does: through its own slider. */

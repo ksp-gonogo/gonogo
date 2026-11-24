@@ -134,6 +134,39 @@ describe("PowerSystems: states + resource pick", () => {
     );
   });
 
+  it("writes a resource in the picker by the name the game shows it by, and by the name as the game gives it where it gave none", async () => {
+    const { fixture } = renderWidget("ps-display-name");
+    act(() => {
+      fixture.emit("vessel.parts", {
+        parts: [
+          part("1", "Battery", {
+            ElectricCharge: { amount: 50, maxAmount: 100 },
+          }),
+          part("2", "Booster", {
+            SolidFuel: { amount: 200, maxAmount: 400, flow: -2 },
+          }),
+        ],
+      });
+      fixture.emit("vessel.resources", {
+        resources: {
+          ElectricCharge: {
+            current: 50,
+            max: 100,
+            active: true,
+            displayName: "Carga eléctrica",
+          },
+          SolidFuel: { current: 200, max: 400, active: true },
+        },
+      });
+    });
+    await waitFor(() => expect(screen.getByLabelText("Resource")).toBeTruthy());
+    const picker = screen.getByLabelText("Resource") as HTMLSelectElement;
+    const labels = [...picker.options].map((o) => o.textContent);
+    expect(labels).toContain("Carga eléctrica");
+    expect(labels).toContain("SolidFuel");
+    expect(picker.value).toBe("ElectricCharge");
+  });
+
   it("keeps ElectricCharge in the picker after another resource is picked", async () => {
     const { fixture } = renderWidget("ps-ec-stays");
     act(() =>
@@ -217,7 +250,7 @@ describe("PowerSystems: states + resource pick", () => {
     act(() => fixture.emit("vessel.parts", EC_ONLY_WIRE));
 
     await waitFor(() =>
-      expect(screen.getByText(/No active Liquid Fuel flow/)).toBeTruthy(),
+      expect(screen.getByText(/No active LiquidFuel flow/)).toBeTruthy(),
     );
     expect((screen.getByLabelText("Resource") as HTMLSelectElement).value).toBe(
       "LiquidFuel",

@@ -1,5 +1,7 @@
 // @vitest-environment node
+
 import { type Pilot, type PlanStep, predict } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { predictionInput } from "./editorAdapter";
@@ -42,7 +44,7 @@ async function flown(name: "editor-scripted-launch" | "editor-two-stage") {
   const { craft, parts, physics, launch, body } = editorReadings(name);
   const input = predictionInput(craft, parts, physics, launch, body, steps);
   if (typeof input === "string") throw new Error(input);
-  const prediction = await predict(input, { batches: 0 });
+  const prediction = await predict(input, { paths: keplerSource, batches: 0 });
   if (!prediction) throw new Error("cancelled");
   return {
     chutes: input.craft.parts.filter((p) => p.parachute),
@@ -76,6 +78,7 @@ describe("a plan flown from the vehicle editor, on the way down", () => {
     const input = predictionInput(craft, parts, physics, launch, body, []);
     if (typeof input === "string") throw new Error(input);
     const prediction = await predict(input, {
+      paths: keplerSource,
       batches: 0,
       pilot: armsParachutesAt(30),
     });

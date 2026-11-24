@@ -231,6 +231,12 @@ export function predictionInput(
     : undefined;
   if (typeof roll === "string") return roll;
 
+  /* The game's own name for each resource the craft carries, where the game gives one. */
+  const resourceNames: Record<string, string> = {};
+  for (const p of physics.parts)
+    for (const r of p.resources)
+      if (typeof r.displayName === "string" && r.displayName !== "")
+        resourceNames[r.name] = r.displayName;
   return {
     craft: {
       name: craft.name,
@@ -238,6 +244,7 @@ export function predictionInput(
       parts: out,
       aerodynamics: physics.aerodynamics,
     },
+    ...(Object.keys(resourceNames).length > 0 ? { resourceNames } : {}),
     body: {
       name: launch.bodyName,
       radius: body.radius,
@@ -385,6 +392,14 @@ export function craftParts(
         density: density.get(name) ?? 0,
       })),
       crossfeed: p.crossfeed,
+      ...(row.actionBindings.length > 0
+        ? {
+            actions: row.actionBindings.map((b) => ({
+              label: b.action,
+              mask: num(b.groupsMask) ?? 0,
+            })),
+          }
+        : {}),
       dragCube: p.dragCube ? cube(p.dragCube) : undefined,
       ...(num(p.crashTolerance) !== undefined
         ? { crashTolerance: num(p.crashTolerance) }

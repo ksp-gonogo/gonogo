@@ -1,4 +1,5 @@
-import { coast, type SolarSystem, type State } from "../conic";
+import type { SolarSystem, State } from "../conic";
+import { type PathedState, PathReader } from "../flightPaths";
 import { cross, DEG, dot, length, normalize } from "../math";
 import type { PilotState } from "../providers";
 import type { PlanStep } from "../types";
@@ -85,24 +86,18 @@ function angleAbout(a: State["pos"], b: State["pos"], axis: State["pos"]) {
 const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 /**
- * The first run time after `s.t`, within the context's horizon, at which
- * `sign` along the craft's coast about its body changes from what it is now,
- * narrowed to a fraction of a second. `undefined` when it does not change.
+ * The first run time after `t0`, within the context's horizon, at which
+ * `sign` along the craft's coast changes from what it is at `from`, narrowed
+ * to a fraction of a second. `undefined` when it does not change, or the
+ * provider's path stops first.
  */
-function firstChange(
-  s: PilotState,
-  ctx: WaitContext,
-  sign: (state: State, t: number) => number,
-): number | undefined {
-  return changeFrom({ pos: s.position, vel: s.velocity }, s.t, ctx, sign);
-}
-
-function changeFrom(
+async function changeFrom(
   from: State,
   t0: number,
   ctx: WaitContext,
   sign: (state: State, t: number) => number,
-): number | undefined {
+  read: (t: number) => Promise<State | undefined>,
+): Promise<number | undefined> {
   const r = length(from.pos);
   const energy = dot(from.vel, from.vel) / 2 - ctx.mu / r;
   const sma = energy < 0 ? -ctx.mu / (2 * energy) : r;
@@ -111,12 +106,15 @@ function changeFrom(
   const now = sign(from, t0);
   let before = 0;
   for (let dt = step; t0 + dt <= ctx.horizon; dt += step) {
-    if (sign(coast(from, ctx.mu, dt), t0 + dt) !== now) {
+    const there = await read(t0 + dt);
+    if (!there) return undefined;
+    if (sign(there, t0 + dt) !== now) {
       let lo = before;
       let hi = dt;
       while (hi - lo > NARROW) {
         const mid = (lo + hi) / 2;
-        if (sign(coast(from, ctx.mu, mid), t0 + mid) === now) lo = mid;
+        const middle = await read(t0 + mid);
+        if (middle && sign(middle, t0 + mid) === now) lo = mid;
         else hi = mid;
       }
       return t0 + hi;
@@ -133,9 +131,9 @@ function changeFrom(
  */
 export function waitEnd(
   step: PlanStep,
-  s: PilotState,
+  s: PathedState,
   ctx: WaitContext,
-): number | undefined {
+): number | undefined | Promise<number | undefined> {
   const hold = timedHold(step);
   if (hold && "duration" in hold) return s.t + hold.duration;
   if (hold) {
@@ -145,6 +143,35 @@ export function waitEnd(
   }
   /* A manual step with no time passes at once. */
   if (step.kind === MANUAL.id) return s.t;
+  if (step.kind === WAIT_ORBIT.id) {
+    const at = str(step, WAIT_ORBIT, "at") as OrbitMoment | undefined;
+    if (at === "apoapsis")
+      return s.timeToApoapsis === undefined
+        ? undefined
+        : s.t + s.timeToApoapsis;
+    if (at === "periapsis")
+      return s.timeToPeriapsis === undefined
+        ? undefined
+        : s.t + s.timeToPeriapsis;
+  }
+  return searched(step, s, ctx);
+}
+
+/** A wait that ends where something changes along the provider's path of the craft's coast. */
+async function searched(
+  step: PlanStep,
+  s: PathedState,
+  ctx: WaitContext,
+): Promise<number | undefined> {
+  const along = new PathReader({
+    t: s.t,
+    body: s.body,
+    pos: s.position,
+    vel: s.velocity,
+  });
+  const read = (t: number) => along.at(s, t);
+  const firstChange = (sign: (state: State, t: number) => number) =>
+    changeFrom({ pos: s.position, vel: s.velocity }, s.t, ctx, sign, read);
   if (step.kind === WAIT_ALTITUDE.id) {
     const wanted = qty(step, WAIT_ALTITUDE, "altitude", "m");
     if (wanted === undefined) return undefined;
@@ -152,7 +179,7 @@ export function waitEnd(
       Math.sign(length(state.pos) - ctx.radius - wanted);
     const direction = str(step, WAIT_ALTITUDE, "direction");
     if (direction !== "rising" && direction !== "falling")
-      return firstChange(s, ctx, side);
+      return firstChange(side);
     /*
      * With a direction the wait ends at the first crossing that goes that way:
      * a crossing the other way is passed over and the search goes on from it.
@@ -160,9 +187,10 @@ export function waitEnd(
     let from: State = { pos: s.position, vel: s.velocity };
     let t0 = s.t;
     for (let tries = 0; tries < 4; tries += 1) {
-      const met = changeFrom(from, t0, ctx, side);
+      const met = await changeFrom(from, t0, ctx, side, read);
       if (met === undefined) return undefined;
-      const there = coast(from, ctx.mu, met - t0);
+      const there = await read(met);
+      if (!there) return undefined;
       if (side(there) > 0 === (direction === "rising")) return met;
       from = there;
       t0 = met;
@@ -202,9 +230,10 @@ export function waitEnd(
     let from: State = { pos: s.position, vel: s.velocity };
     let t0 = s.t;
     for (let tries = 0; tries < 4; tries += 1) {
-      const met = changeFrom(from, t0, ctx, side);
+      const met = await changeFrom(from, t0, ctx, side, read);
       if (met === undefined) return undefined;
-      const there = coast(from, ctx.mu, met - t0);
+      const there = await read(met);
+      if (!there) return undefined;
       if (Math.abs(off(there, met)) < 90) return met;
       from = there;
       t0 = met;
@@ -213,24 +242,17 @@ export function waitEnd(
   }
   if (step.kind === WAIT_ORBIT.id) {
     const at = str(step, WAIT_ORBIT, "at") as OrbitMoment | undefined;
-    if (at === "apoapsis")
-      return s.timeToApoapsis === undefined
-        ? undefined
-        : s.t + s.timeToApoapsis;
-    if (at === "periapsis")
-      return s.timeToPeriapsis === undefined
-        ? undefined
-        : s.t + s.timeToPeriapsis;
     if (at === "ascending node" || at === "descending node") {
       /* The craft crosses the equator going north at the ascending node and south at the descending one, so the second crossing is taken when the first goes the other way. */
       const north = at === "ascending node";
       const side = (state: State) => Math.sign(state.pos[2]);
       const from: State = { pos: s.position, vel: s.velocity };
-      const first = changeFrom(from, s.t, ctx, side);
+      const first = await changeFrom(from, s.t, ctx, side, read);
       if (first === undefined) return undefined;
-      const there = coast(from, ctx.mu, first - s.t);
+      const there = await read(first);
+      if (!there) return undefined;
       if (there.vel[2] > 0 === north) return first;
-      return changeFrom(there, first, ctx, side);
+      return changeFrom(there, first, ctx, side, read);
     }
     if (at === "sunlight" || at === "shadow") {
       const system = ctx.system;
@@ -240,7 +262,7 @@ export function waitEnd(
       const wantLit = at === "sunlight" ? 1 : 0;
       if (lit({ pos: s.position, vel: s.velocity }, s.t) === wantLit)
         return s.t;
-      return firstChange(s, ctx, lit);
+      return firstChange(lit);
     }
   }
   return undefined;

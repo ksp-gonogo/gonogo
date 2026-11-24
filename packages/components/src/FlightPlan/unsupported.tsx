@@ -2,9 +2,12 @@ import {
   AERO_WORDS,
   type NoFlightPrediction,
   type NoPrediction,
+  PATH_REFUSED,
+  usePlanningModelGaps,
+  usePlanningRefusedMainRun,
   usePlanningRun,
 } from "@ksp-gonogo/core";
-import { Text } from "@ksp-gonogo/ui-kit";
+import { Stack, Text } from "@ksp-gonogo/ui-kit";
 
 type Reason =
   | Exclude<NoPrediction | NoFlightPrediction, "revisions-differ">
@@ -45,6 +48,35 @@ export function useNoPredictionReason(): Reason | undefined {
   if (run.status !== "unsupported" || run.why === "revisions-differ")
     return undefined;
   return run.why;
+}
+
+/** The state label for a plan's badge while nothing stands behind a verdict: the prediction cannot fly the craft, or a propagation provider refused its main run. */
+export function useNoPredictionLabel(): string | undefined {
+  const reason = useNoPredictionReason();
+  const refused = usePlanningRefusedMainRun() !== undefined;
+  if (reason !== undefined) return predictionLabel(reason);
+  return refused ? NO_PREDICTION : undefined;
+}
+
+/**
+ * Why a propagation provider would not answer for the prediction's flight, in
+ * the provider's own words, one line for each thing it said. Draws nothing
+ * when no run was refused. Used by the Flight Plan widget.
+ */
+export function RefusedRun() {
+  const refusals = usePlanningModelGaps().filter((gap) =>
+    gap.id.startsWith(PATH_REFUSED),
+  );
+  if (refusals.length === 0) return null;
+  return (
+    <Stack gap="related-dense">
+      {refusals.map((gap) => (
+        <Text key={gap.id} size="sm" tone="caution">
+          {gap.label}
+        </Text>
+      ))}
+    </Stack>
+  );
 }
 
 /**

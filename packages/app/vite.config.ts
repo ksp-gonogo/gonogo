@@ -297,7 +297,14 @@ const versionMeta = (): PluginOption => ({
 
 export default defineConfig({
   plugins: [
-    react(),
+    /*
+     * The prediction worker imports the Sitrep SDK's barrel, which holds React
+     * components. The dev server's refresh wrapper reads `window` as each loads,
+     * which a Worker does not have, so with it on those files no prediction
+     * could start under `pnpm dev`. The SDK's components are left out of refresh
+     * and reload the page when edited.
+     */
+    react({ exclude: [/[\\/]mod[\\/]sitrep-sdk[\\/]src[\\/].*\.[jt]sx$/] }),
     versionMeta(),
     uplinkBundles(),
     uplinkImportMap(),

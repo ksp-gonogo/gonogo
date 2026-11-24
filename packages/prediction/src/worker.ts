@@ -1,6 +1,7 @@
 import type { WaitEnd } from "@ksp-gonogo/sitrep-sdk";
 import { resolveAero } from "./aero/resolve";
 import { type Balance, balanceOf } from "./balance";
+import type { CoastAnswer, CoastAsk, CoastSource } from "./flightPaths";
 import { flyRun, type PredictOptions, predict } from "./predict";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
 import type {
@@ -53,6 +54,8 @@ export type WorkerRequest =
       relayed?: boolean;
       /** The wait-end rules of the plan's steps, each with the module that holds it and what its registration built. */
       waitEnds?: readonly WaitEndRef[];
+      /** True when the page has a propagation provider for the runs to ask. */
+      pathed?: boolean;
     }
   | { type: "cancel"; id: number }
   | {
@@ -72,6 +75,13 @@ export type WorkerRequest =
       answer?: unknown;
       /** Why the relay could not answer, in place of `answer`. */
       error?: string;
+    }
+  | {
+      /** The page's answer to a `"paths-ask"`. */
+      type: "paths-answer";
+      id: number;
+      ask: number;
+      answers?: readonly (CoastAnswer | undefined)[];
     }
   | {
       /** Asks for one run of the prediction request `id` made, flown again with full samples. */
@@ -106,6 +116,13 @@ export type WorkerResponse =
       id: number;
       ask: number;
       message: unknown;
+    }
+  | {
+      /** Paths the runs want from the propagation provider, for the page to answer with a `"paths-answer"` of the same `ask`. */
+      type: "paths-ask";
+      id: number;
+      ask: number;
+      asks: readonly CoastAsk[];
     };
 
 async function provider<T>(ref: ProviderModule): Promise<T> {
@@ -152,6 +169,27 @@ export function createRequestHandler(
         post({ type: "pilot-send", id, ask, message });
       }),
   });
+  const pathsWaiting = new Map<
+    number,
+    {
+      id: number;
+      resolve: (
+        answers: readonly (CoastAnswer | undefined)[] | undefined,
+      ) => void;
+    }
+  >();
+  const pathsFor = (id: number): CoastSource => ({
+    paths: (asks) =>
+      new Promise((resolve) => {
+        if (cancelled.has(id)) {
+          resolve(undefined);
+          return;
+        }
+        const ask = nextAsk++;
+        pathsWaiting.set(ask, { id, resolve });
+        post({ type: "paths-ask", id, ask, asks });
+      }),
+  });
   /* A wait-end rule's messages reach the page through the same link, tagged with the registration they are for. */
   const waitEndLink = (id: number, rule: string): PilotLink => ({
     send: (message) => linkFor(id).send({ waitEnd: rule, message }),
@@ -169,6 +207,7 @@ export function createRequestHandler(
           | "pilot"
           | "pilotSettings"
           | "link"
+          | "paths"
           | "batches"
           | "waitEnds"
         >;
@@ -207,6 +246,7 @@ export function createRequestHandler(
         pilot: request.pilot ? await provider<Pilot>(request.pilot) : undefined,
         pilotSettings: request.pilotSettings,
         ...(request.relayed ? { link: linkFor(id) } : {}),
+        ...(request.pathed ? { paths: pathsFor(id) } : {}),
         waitEnds: await Promise.all(
           (request.waitEnds ?? []).map(async (ref) => ({
             steps: new Set(ref.steps),
@@ -249,6 +289,17 @@ export function createRequestHandler(
         waiting.delete(ask);
         pending.reject(new Error("the prediction was cancelled"));
       }
+      for (const [ask, pending] of pathsWaiting) {
+        if (pending.id !== request.id) continue;
+        pathsWaiting.delete(ask);
+        pending.resolve(undefined);
+      }
+      return;
+    }
+    if (request.type === "paths-answer") {
+      const pending = pathsWaiting.get(request.ask);
+      pathsWaiting.delete(request.ask);
+      pending?.resolve(request.answers);
       return;
     }
     if (request.type === "pilot-answer") {

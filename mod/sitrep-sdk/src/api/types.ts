@@ -1281,6 +1281,113 @@ export interface SizeDelta {
 }
 
 /**
+ * One alternative flight of the craft in a plan, with the share of the
+ * likelihood it stands for. Part of {@link SlotPlan}.
+ *
+ * @category Extensions
+ */
+export interface PlanFlightRun {
+  /** The share of the likelihood the run stands for, where the runs of a plan add up to 1. */
+  weight: number;
+  /** Each switchable device of the craft as this run has it. Absent where no model declares a device. */
+  devices?: readonly PlanDevice[];
+  /** Where the craft is along the run, in time order: the moment in UT seconds, latitude and longitude in degrees, and height above the body's datum in metres. */
+  samples: readonly {
+    ut: number;
+    latitude: number;
+    longitude: number;
+    altitude: number;
+  }[];
+}
+
+/**
+ * One stretch a device is on in a predicted flight. Part of {@link PlanDevice}.
+ *
+ * @category Extensions
+ */
+export interface PlanDeviceOn {
+  /** The game time the device switches on, in seconds. */
+  fromUt: number;
+  /** The game time the device switches off, or the run ends, in seconds. */
+  toUt: number;
+}
+
+/**
+ * A device of the craft as a predicted flight has it. Useful for claiming
+ * what a device does only over the stretches it is on, such as a scanner's
+ * coverage. A run's `devices` list each device with a model, whichever Uplink
+ * declares it.
+ *
+ * @category Extensions
+ */
+export interface PlanDevice {
+  /** The device's shared id, such as `"device:<partId>:SCANsat:0"`. */
+  id: string;
+  /** The device's name as the part names it. */
+  label: string;
+  /** The stretches it is on, in order. Empty for a device that is never on, and none after `unknownFromUt`. */
+  on: readonly PlanDeviceOn[];
+  /** The game time from which the device's state is not known, in seconds. Absent while it is known to the end of the run. A device not known is neither on nor off. */
+  unknownFromUt?: number;
+}
+
+/**
+ * Where a body's star is straight overhead at a moment, in degrees. Part of
+ * {@link SlotPlan}.
+ *
+ * @category Extensions
+ */
+export interface PlanSubsolarPoint {
+  latitude: number;
+  longitude: number;
+}
+
+/**
+ * The stretch of a plan one of its steps covers: from the moment the step
+ * before it was met (the plan's start for the first) to the moment it was met,
+ * or to the end of the plan for a step the plan's flight was still in. Part of
+ * {@link SlotPlan}.
+ *
+ * @category Extensions
+ */
+export interface PlanStepSpan {
+  /** The step's id in the plan. */
+  id: string;
+  /** The step's kind, such as `"scansat.scan-altimetry-low"`. */
+  kind: string;
+  /** The game time the step begins, in seconds. */
+  fromUt: number;
+  /** The game time the step ends, in seconds. */
+  toUt: number;
+}
+
+/**
+ * What a plan predicts, handed to an augment's `planning` component.
+ * Useful for drawing the flight the plan predicts: where each run of it
+ * goes, and where the sun stands over the body along it.
+ *
+ * @category Extensions
+ */
+export interface SlotPlan {
+  /** The plan's alternative flights of the craft, each with its weight. Empty while the plan has none. */
+  runs: readonly PlanFlightRun[];
+  /** Where the star is straight overhead on the body the craft is about at a moment in the plan, or `undefined` for a moment the plan does not cover or when it states none. */
+  subsolarAt: (ut: number) => PlanSubsolarPoint | undefined;
+  /** The stretch of the plan each of its steps covers, in step order. Empty where the plan states none. */
+  steps?: readonly PlanStepSpan[];
+}
+
+/**
+ * The props of an augment's `planning` component: the slot's usual
+ * {@link SlotProps} and the plan.
+ *
+ * @category Extensions
+ */
+export type PlanningSlotProps<Slot extends string> = SlotProps<Slot> & {
+  plan: SlotPlan;
+};
+
+/**
  * An Uplink's component, the slot id it draws in, the Domain it needs and the
  * Topics it reads, registered so a widget renders the component inside one of
  * its slots. Useful for showing the operator information from your Uplink
@@ -1346,6 +1453,21 @@ export interface AugmentDefinition<Slot extends string = string> {
    * props, {@link SlotProps}, and reads any Topic it needs itself.
    */
   component: ComponentType<SlotProps<Slot>>;
+  /**
+   * The component the widget renders in the slot in place of `component` while
+   * the screen is in planning mode, given the slot's usual props and the plan
+   * as {@link PlanningSlotProps}. Useful for an augment that has something to
+   * show about the flight the plan predicts, such as the ground a scanner
+   * would cover, and draws its live content with it so both sit under one
+   * layer. Absent, `component` is rendered in planning mode as in any other.
+   *
+   * `component` and `planning` are different components, so the host unmounts
+   * one and mounts the other when the screen enters or leaves planning mode.
+   * State held in either, such as React state or a ref, is lost at the swap and
+   * starts again in the other, so keep what must carry across in a store or in
+   * a Topic read.
+   */
+  planning?: ComponentType<PlanningSlotProps<Slot>>;
   /** The Topics the component reads, listed on the Uplink's generated page. */
   channels?: readonly TopicId[];
   /**

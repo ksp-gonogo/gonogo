@@ -3,6 +3,7 @@ import {
   type ModeBand,
   type ModeRun,
   type ModeSample,
+  type PlanDevice,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   isDashboardTopic,
@@ -35,12 +36,17 @@ export interface ModeLayer {
   runs?: readonly LayerRun[];
   /** Stretches of the timeline the Timeline shades. See `ModeSourceOutput.bands`. */
   bands?: readonly ModeBand[];
+  /** Where the star is overhead along the timeline. See `ModeSourceOutput.subsolar`. */
+  subsolar?: readonly { ut: number; latitude: number; longitude: number }[];
+  /** The stretch each step of the plan covers. See `ModeSourceOutput.steps`. */
+  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
 }
 
 /** One alternative run on a layer: its weight and its samples, as plain values a station is sent. */
 export interface LayerRun {
   weight: number;
   landed?: boolean;
+  devices?: readonly PlanDevice[];
   samples: readonly { topic: string; validAt: number; payload: unknown }[];
 }
 
@@ -62,6 +68,7 @@ export function modeRuns(runs: readonly ModeRun[] | undefined): LayerRun[] {
     return {
       weight: run.weight !== undefined && run.weight > 0 ? run.weight : 1,
       ...(run.landed === true ? { landed: true } : {}),
+      ...(run.devices ? { devices: run.devices } : {}),
       samples,
     };
   });
@@ -78,7 +85,10 @@ export interface LayerReuse {
 }
 
 const sameRun = (a: LayerRun, b: LayerRun) =>
-  a.samples === b.samples && a.weight === b.weight && a.landed === b.landed;
+  a.samples === b.samples &&
+  a.weight === b.weight &&
+  a.landed === b.landed &&
+  a.devices === b.devices;
 
 /**
  * `next` as it is sent to a station that holds `sent`: without the frames
@@ -283,7 +293,12 @@ function runsByTopic(
       samples.sort((a, b) => a.validAt - b.validAt);
       const held = byTopic.get(topic) ?? [];
       byTopic.set(topic, held);
-      held.push({ weight: run.weight, landed: run.landed === true, samples });
+      held.push({
+        weight: run.weight,
+        landed: run.landed === true,
+        ...(run.devices ? { devices: run.devices } : {}),
+        samples,
+      });
     }
   }
   return byTopic;
@@ -446,6 +461,10 @@ export function buildModeLayer(
         }
       : {}),
     runs: runsOf,
+    ...(layer.subsolar && layer.subsolar.length > 0
+      ? { subsolar: layer.subsolar }
+      : {}),
+    ...(layer.steps && layer.steps.length > 0 ? { steps: layer.steps } : {}),
     client: built.client,
     store: built.store,
   };

@@ -6,6 +6,7 @@ import {
   seedOf,
   ULLAGE_SOURCE,
 } from "./errorSources";
+import { batchedPaths, type CoastSource } from "./flightPaths";
 import { modelGaps, modelsInForce } from "./models";
 import {
   ACTION_GROUP_KIND,
@@ -15,6 +16,7 @@ import { handOver } from "./pilot/handOver";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot, type WaitEndRule } from "./pilot/planPilot";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
+import { judgedRuns } from "./runsFlown";
 import { settleGaps } from "./settle";
 import { simulate } from "./simulate";
 import type {
@@ -51,6 +53,8 @@ export interface PredictOptions {
    * one, the runs of each batch fly together, so the pilot's requests overlap.
    */
   link?: PilotLink;
+  /** The propagation provider, asked at each coast and burn in vacuum. With none, a run ends at the first of them. */
+  paths?: CoastSource;
   /** How many batches of drawn runs to fly after the main run. Absent flies {@link BATCHES}. */
   batches?: number;
   /** Called as each run finishes, with how many are done of how many. */
@@ -89,6 +93,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       ? options.pilot
       : handOver(options.pilot, core);
   const { pilotSettings, link } = options;
+  const paths = options.paths && batchedPaths(options.paths);
   const sources = ERROR_SOURCES.filter(
     (s) => s.applies === "every-run" || pilot.flownByHand,
   );
@@ -96,13 +101,16 @@ function flights(input: PredictionInput, options: PredictOptions) {
     (m.engines ?? []).some((e) => e.ullage),
   );
   const { ground } = input;
-  /* The ground and the supplied coasts are left out of the seed, so the runs draw the same values with them as without them. */
+  /* The ground, the provider's places and the game's numbering of the bodies are left out of the seed, so the runs draw the same values with them as without them. */
   const seed = seedOf(
     JSON.stringify({
       ...input,
       ground: undefined,
-      coasts: undefined,
-      burnPaths: undefined,
+      system: input.system && {
+        ...input.system,
+        ephemeris: undefined,
+        bodies: input.system.bodies.map(({ index: _index, ...body }) => body),
+      },
     }),
   );
   const batches = options.batches ?? BATCHES;
@@ -146,7 +154,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
         waitKinds,
         record,
         ground: ground?.[0],
-        burnPaths: input.burnPaths?.filter((b) => b.run === 0),
+        paths,
       });
     const draws = drawn[run - 1];
     const flown = await simulate(input, {
@@ -158,7 +166,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       link,
       waitKinds,
       record,
-      burnPaths: input.burnPaths?.filter((b) => b.run === run),
+      paths,
       conditions: {
         aero: draws.aero,
         rolling: draws.rolling,
@@ -244,8 +252,8 @@ export async function predict(
 
   /* The answer is the last prediction handed to `onPartial`, the same object. */
   let latest = soFar();
-  /* With a link the runs of a batch fly together; without one, one after another. */
-  const together = options.link ? RUNS_PER_BATCH : 1;
+  /* With a link or a provider to wait on, the runs of a batch fly together, so their requests share a tick; otherwise one after another. */
+  const together = options.link || options.paths ? RUNS_PER_BATCH : 1;
   for (let run = 0; run < planned; ) {
     if (run > 0) await breathe();
     if (options.cancelled?.()) return undefined;
@@ -282,7 +290,13 @@ export async function flyRun(
   run: number,
   options: Pick<
     PredictOptions,
-    "aero" | "aeroData" | "pilot" | "pilotSettings" | "link" | "batches"
+    | "aero"
+    | "aeroData"
+    | "pilot"
+    | "pilotSettings"
+    | "link"
+    | "paths"
+    | "batches"
   > = {},
 ): Promise<PredictionRun | undefined> {
   const { planned, fly } = flights(input, options);
@@ -292,14 +306,14 @@ export async function flyRun(
 
 /**
  * How many runs met each step the model can fly. The drawn runs are counted
- * once any has flown, and the main run alone until then.
+ * once any has flown, and the main run alone until then. A run a provider
+ * refused before its last step is not counted.
  */
 function feasibilityOf(
   input: PredictionInput,
   all: readonly PredictionRun[],
 ): StepFeasibility[] {
-  const drawn = all.filter((r) => r.weight > 0);
-  const runs = drawn.length > 0 ? drawn : all;
+  const runs = judgedRuns(all);
   const feasibility: StepFeasibility[] = [];
   for (const step of input.plan.steps) {
     const judged = runs.filter((r) =>
@@ -331,6 +345,11 @@ function feasibilityOf(
       met: judged.filter((r) =>
         r.steps.some((s) => s.stepId === step.id && s.reachedAt !== undefined),
       ).length,
+      ...(judged.some((r) =>
+        r.steps.some((s) => s.stepId === step.id && s.unknown),
+      )
+        ? { unknown: true as const }
+        : {}),
       ...(dvLeft ? { dvLeft } : {}),
       ...(dvUsed ? { dvUsed } : {}),
     });

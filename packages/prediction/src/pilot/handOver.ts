@@ -32,6 +32,12 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
   const attitude = leaves.has("attitude") ? core.attitude : lead.attitude;
   const stage = (lead.stage ?? 0) + (core.stage ?? 0);
   const groups = [...(lead.actionGroups ?? []), ...(core.actionGroups ?? [])];
+  const both = <K extends "switches" | "groups" | "partActions" | "unknown">(
+    key: K,
+  ) => {
+    const all = [...(lead[key] ?? []), ...(core[key] ?? [])];
+    return all.length > 0 ? { [key]: all } : {};
+  };
   const holdFor =
     lead.holdFor !== undefined && core.holdFor !== undefined
       ? Math.min(lead.holdFor, core.holdFor)
@@ -41,6 +47,10 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
     ...(attitude ? { attitude } : {}),
     ...(stage > 0 ? { stage } : {}),
     ...(groups.length > 0 ? { actionGroups: [...new Set(groups)] } : {}),
+    ...both("switches"),
+    ...both("groups"),
+    ...both("partActions"),
+    ...both("unknown"),
     ...(lead.parachutes || core.parachutes ? { parachutes: true } : {}),
     ...(holdFor !== undefined ? { holdFor } : {}),
     ...(lead.ahead !== undefined ? { ahead: lead.ahead } : {}),

@@ -6,6 +6,7 @@ import { planPilot } from "./pilot/planPilot";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
 
 const PROBE = "236635546";
@@ -45,6 +46,7 @@ describe("the coast the models follow past an orbit", () => {
     const flown = (models: PredictionModel[]) => {
       const i = { ...base, models };
       return simulate(i, {
+        paths: keplerPaths,
         aero: stockAero,
         pilot: planPilot(i.body, i.system),
       });

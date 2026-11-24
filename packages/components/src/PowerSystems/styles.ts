@@ -5,13 +5,22 @@ import type { CSSProperties } from "react";
 import styled from "styled-components";
 import type { NetTone } from "./flow";
 
-export const RESOURCE_SELECT: CSSProperties = {
-  // A set width, so a long resource name cannot change whether the header's aside fits beside the title, which would make the render gate see the badge beside this select on one machine and not on another. Narrow enough that the widest badge still fits inline beside it at twelve columns, so the aside does not collapse there.
-  width: "10em",
+/**
+ * The picker's style for its longest option, in characters. The font is monospaced, so the width in `ch` is the same on every machine, which keeps the header's aside from fitting beside the title on one machine and not on another, and the whole name reads.
+ */
+export const resourceSelectStyle = (longest: number): CSSProperties => ({
+  width: `${Math.max(longest, MOST_SHORT_NAME) + SELECT_CHROME_CH}ch`,
+  maxWidth: "100%",
   textOverflow: "ellipsis",
   fontSize: "var(--font-size-value)",
   padding: "var(--inset-control)",
-};
+});
+
+/** Characters the picker is never narrower than, so a short list of short names does not shrink it to a sliver. */
+const MOST_SHORT_NAME = 8;
+
+/** Characters of room the picker's padding and arrow take beside its text. */
+const SELECT_CHROME_CH = 5;
 
 export const TOTALS: CSSProperties = {
   display: "grid",

@@ -2,6 +2,7 @@ import {
   usePlanningEngineRefusals,
   usePlanningPilotFacts,
   usePlanningSettleBurns,
+  usePlanningUnknown,
 } from "@ksp-gonogo/core";
 import { getPilots } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
@@ -94,6 +95,7 @@ export function StepCard({
   const facts = usePlanningPilotFacts();
   const refusals = usePlanningEngineRefusals();
   const burns = usePlanningSettleBurns();
+  const unknownNow = usePlanningUnknown();
   const conflicts = planning
     ? facts.conflicts.filter((c) => c.stepId === step.id)
     : [];
@@ -204,6 +206,16 @@ export function StepCard({
         {long ? (
           <Text size="xs" level="muted">
             {target}
+          </Text>
+        ) : null}
+        {scored.unknown && unknownNow.length > 0 ? (
+          <Text size="xs" level="muted">
+            {unknownReason(unknownNow)}
+          </Text>
+        ) : null}
+        {scored.behindUnknown !== undefined ? (
+          <Text size="xs" level="muted">
+            {`Follows step ${scored.behindUnknown}, which is not known`}
           </Text>
         ) : null}
         {refused.map((text) => (
@@ -348,4 +360,11 @@ function ObjectiveValue({ objective }: { objective: CheckedObjective }) {
     );
   }
   return null;
+}
+
+/** The one line a step with no verdict gives for having none: the resources its result rests on that the prediction does not know. */
+function unknownReason(
+  unknown: readonly { resource: string; name?: string }[],
+): string {
+  return `${unknown.map((u) => u.name ?? u.resource).join(", ")} not known`;
 }

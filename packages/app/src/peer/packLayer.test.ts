@@ -4,6 +4,7 @@ import {
   type PredictionRun,
   predict,
 } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   getModeLayer,
   layerDelta,
@@ -90,7 +91,7 @@ async function firstLayer(wire: Wire, steps: PlanStep[]) {
     steps,
   );
   if (typeof input === "string") throw new Error(input);
-  const prediction = await predict(input, { batches: 1 });
+  const prediction = await predict(input, { paths: keplerSource, batches: 1 });
   if (!prediction) throw new Error("no prediction");
   const run: PredictionRun = prediction.runs[0];
   const layer: ModeLayer = {

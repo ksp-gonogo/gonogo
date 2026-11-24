@@ -1233,6 +1233,23 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildResourcesCarriesTheGamesOwnDisplayNameWhereItGivesOneAndNullWhereItDoesNot()
+        {
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                resources: new Dictionary<string, object?>
+                {
+                    ["ElectricCharge"] = new Dictionary<string, object?> { ["current"] = 1.0, ["max"] = 5.0, ["displayName"] = "Electric Charge" },
+                    ["LiquidFuel"] = new Dictionary<string, object?> { ["current"] = 40.0, ["max"] = 100.0 },
+                });
+
+            var resources = VesselViewProvider.BuildResources(snapshot);
+
+            Assert.Equal("Electric Charge", resources!.Resources["ElectricCharge"].DisplayName);
+            Assert.Null(resources.Resources["LiquidFuel"].DisplayName);
+        }
+
+        [Fact]
         public void BuildResourcesReturnsEmptyMapNotNullWhenVesselCarriesNoTrackedResourcesAtAll()
         {
             var snapshot = SnapshotWith(

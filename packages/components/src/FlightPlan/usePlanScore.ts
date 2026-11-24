@@ -1,6 +1,8 @@
 import {
   useGameContext,
   usePlanningFeasibility,
+  usePlanningRefusedMainRun,
+  usePlanningUnflown,
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
@@ -54,6 +56,8 @@ export function usePlanScore(
   const planning = useGameContext().scene === "Editor";
   const { live, progress, markDone } = usePlanLive(plan);
   const runs = usePlanningFeasibility();
+  const unflown = usePlanningUnflown();
+  const reachedBeforeRefusal = usePlanningRefusedMainRun();
   // With no vessel in the editor, the craft's Δv is the game's own figure for the craft being built.
   const built = stillTrue(useTelemetry("editor.craft"), undefined)?.deltaV;
   if (!planning) {
@@ -98,6 +102,8 @@ export function usePlanScore(
     NOT_FLOWN,
     predicted ? runs : undefined,
     true,
+    predicted && unflown,
+    predicted ? reachedBeforeRefusal : undefined,
   );
   const now = scorePlan(plan, live, progress);
   const scored: ScoredPlan = {

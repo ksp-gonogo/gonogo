@@ -262,7 +262,7 @@ describe("the client", () => {
   });
 
   it("hands a linked pilot's messages to the relay, with a batch's runs asking together", async () => {
-    /* A pilot that asks the page for its throttle at its first step and flies that throughout. */
+    /* A pilot that asks the page for its throttle at its first step, flies it for one step more and ends the run. */
     const source = `export const linked = {
       id: "linked",
       begin(plan, hand, flying, settings, link) {
@@ -271,7 +271,10 @@ describe("the client", () => {
           reached: new Map(), covers: new Set(plan.map((s) => s.id)), events: [],
           finished: false, error: undefined,
           step(s) {
-            if (command) return command;
+            if (command) {
+              this.finished = true;
+              return command;
+            }
             return link.send({ t: s.t }).then((a) => (command = a));
           },
         };

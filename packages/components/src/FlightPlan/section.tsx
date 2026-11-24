@@ -1,4 +1,5 @@
 import {
+  PATH_REFUSED,
   registerAugment,
   setPlanningSteps,
   useGameContext,
@@ -37,7 +38,7 @@ import {
   useModal,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   controlLossLabel,
   forecastDvDetail,
@@ -74,19 +75,23 @@ import {
 } from "./planStore";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
 import { StepCard } from "./steps";
-import {
-  predictionLabel,
-  UnsupportedRun,
-  useNoPredictionReason,
-} from "./unsupported";
+import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
 
 /** The craft a plan is applied to: the craft in the editor, or the active vessel in flight. */
 export function useCraftKey(): string | undefined {
   const { scene } = useGameContext();
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
+  /*
+   * In Planning the identity comes from the predicted frames, which are absent
+   * while a prediction starts and after one the provider refused. The craft is
+   * still the last one heard until another is.
+   */
+  const lastHeard = useRef<string | undefined>(undefined);
+  if (!identity?.vesselId && scene !== "Flight") lastHeard.current = undefined;
+  if (identity?.vesselId) lastHeard.current = identity.vesselId;
   if (scene === "Editor") return EDITOR;
-  return identity?.vesselId;
+  return lastHeard.current;
 }
 
 /*
@@ -178,16 +183,11 @@ function useReportStatus(
   report: ModeSectionProps["reportStatus"] | undefined,
   planning: boolean,
   loss: { runs: number; of: number } | undefined,
-  noReason: ReturnType<typeof useNoPredictionReason>,
+  noPrediction: string | undefined,
   neverEnds: boolean,
 ): void {
   const badge = scored
-    ? planVerdict(
-        scored.state,
-        loss,
-        noReason !== undefined && predictionLabel(noReason),
-        neverEnds,
-      )
+    ? planVerdict(scored.state, loss, noPrediction ?? false, neverEnds)
     : undefined;
   const label = badge?.label;
   const tone: Tone | undefined = badge?.tone;
@@ -267,17 +267,21 @@ function FlightPlanSectionBody({
   const hangar =
     stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
     KspEditorFacility.SPH;
-  const modelGaps = usePlanningModelGaps();
+  const predicting = usePlanningActive();
+  /* A provider's refusal ended the flight, so Planning says it in flight as well as in the editor. */
+  const modelGaps = usePlanningModelGaps().filter(
+    (gap) => planning || (predicting && gap.id.startsWith(PATH_REFUSED)),
+  );
   const burns = usePlanningSettleBurns();
   const loss = usePlanningControlLoss();
-  const noReason = useNoPredictionReason();
+  const noPrediction = useNoPredictionLabel();
   const neverEnds = usePlanningNeverEnds();
   useReportStatus(
     scored,
     reportStatus,
     planning,
     planning ? loss : undefined,
-    noReason,
+    noPrediction,
     planning && neverEnds,
   );
   useManeuversFollowNodes(plan);
@@ -321,7 +325,7 @@ function FlightPlanSectionBody({
         <Stack gap="related-dense">
           {scored.steps.map((s, i) => {
             const badge =
-              i === scored.current
+              i === scored.current && noPrediction === undefined
                 ? {
                     label: s.flagged ? "Off plan" : "On plan",
                     tone: (s.flagged ? "caution" : "go") as Tone,
@@ -412,7 +416,7 @@ function FlightPlanSectionBody({
         <Button onClick={openApply}>Apply plan</Button>
       </Inline>
       <UnsupportedRun />
-      {planning && modelGaps.length > 0 ? (
+      {modelGaps.length > 0 ? (
         <Stack gap="related-dense">
           {modelGaps.map((gap) => (
             <Text key={gap.id} size="sm" tone="caution">

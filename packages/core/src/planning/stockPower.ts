@@ -5,6 +5,7 @@ import type {
   PredictionGap,
   PredictionModel,
   PredictionResourceRate,
+  PredictionSwitch,
 } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "./editorAdapter";
 
@@ -18,6 +19,37 @@ const SERVO_SHARE = 0.999;
 
 /* The share of what it asks for below which a command module gives no control (ModuleCommand). */
 const COMMAND_SHARE = 0.9;
+
+/*
+ * The part actions of each device a plan or an action group can switch, by the
+ * label the part's menu gives them, read from the game's own modules. A light's,
+ * a panel's and a generator's toggle does what the group says when a group fires
+ * it; a converter's toggle flips the converter whatever the group says.
+ */
+const DEVICE_ACTIONS: Readonly<
+  Record<string, NonNullable<PredictionSwitch["actions"]>>
+> = {
+  light: [
+    { label: "Toggle Light", sets: "toggle", followsGroup: true },
+    { label: "Turn Light On", sets: "on" },
+    { label: "Turn Light Off", sets: "off" },
+  ],
+  solarPanel: [
+    { label: "Toggle Panels", sets: "toggle", followsGroup: true },
+    { label: "Extend Panel", sets: "on" },
+    { label: "Retract Panel", sets: "off" },
+  ],
+  generator: [
+    { label: "Toggle Generator", sets: "toggle", followsGroup: true },
+    { label: "Activate Generator", sets: "on" },
+    { label: "Shutdown Generator", sets: "off" },
+  ],
+  converter: [
+    { label: "Toggle Converter", sets: "toggle" },
+    { label: "Start Converter", sets: "on" },
+    { label: "Stop Converter", sets: "off" },
+  ],
+};
 
 /**
  * The electric charge of the craft in the vehicle editor as a prediction
@@ -53,7 +85,10 @@ const COMMAND_SHARE = 0.9;
  */
 export function stockPowerModel(
   parts: {
-    parts: readonly Pick<EditorParts["parts"][number], "id" | "modules">[];
+    parts: readonly Pick<
+      EditorParts["parts"][number],
+      "id" | "modules" | "title"
+    >[];
   },
   physics: {
     parts: readonly Pick<
@@ -65,6 +100,10 @@ export function stockPowerModel(
 ): PredictionModel | undefined {
   const inCraft = new Set(parts.parts.map((p) => p.id));
   const resources: PredictionResourceRate[] = [];
+  const switches: PredictionSwitch[] = [];
+  const titles = new Map(parts.parts.map((p) => [p.id, p.title]));
+  /* The switch the flow being read is gated by, if it is a device a plan or an action group can switch. */
+  let gating: string | undefined;
   const drawsForCommand = new Set<string>();
   let panels = false;
   let switchedOff = false;
@@ -91,12 +130,29 @@ export function stockPowerModel(
       partId,
       resource: ELECTRIC_CHARGE,
       perSecond,
+      ...(gating ? { switch: gating } : {}),
       ...rest,
     });
   for (const part of physics.parts) {
     if (!inCraft.has(part.id)) continue;
+    /* The n-th module of each class on the part, in module order, as the shared id counts it. */
+    const ordinals = new Map<string, number>();
     for (const flow of part.power ?? []) {
       any = true;
+      const actions = DEVICE_ACTIONS[flow.kind];
+      gating = undefined;
+      if (actions && flow.demand !== "transmission") {
+        const ordinal = ordinals.get(flow.module) ?? 0;
+        ordinals.set(flow.module, ordinal + 1);
+        gating = `device:${part.id}:${flow.module}:${ordinal}`;
+        switches.push({
+          id: gating,
+          partId: part.id,
+          label: titles.get(part.id) ?? flow.module,
+          initially: flow.onByDefault,
+          actions,
+        });
+      }
       const rate = num(flow.rate) ?? 0;
       if (flow.kind === "transmitter") {
         transmitting = true;
@@ -106,7 +162,7 @@ export function stockPowerModel(
         servoUnplanned = true;
         continue;
       }
-      if (!flow.onByDefault) {
+      if (!flow.onByDefault && gating === undefined) {
         switchedOff = true;
         continue;
       }
@@ -255,5 +311,11 @@ export function stockPowerModel(
       id: "alternator-without-engine",
       label: "An alternator that is not on an engine makes no charge",
     });
-  return { id: STOCK_ELECTRIC, resources, conditions, gaps };
+  return {
+    id: STOCK_ELECTRIC,
+    resources,
+    ...(switches.length > 0 ? { switches } : {}),
+    conditions,
+    gaps,
+  };
 }

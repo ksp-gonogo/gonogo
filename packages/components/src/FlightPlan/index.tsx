@@ -1,6 +1,7 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import {
   ACTION_GROUP_KIND,
+  PATH_REFUSED,
   registerComponent,
   usePlanningControlLoss,
   usePlanningModelGaps,
@@ -36,8 +37,9 @@ import { useCraftPlanId } from "./section";
 import { StepCard } from "./steps";
 import {
   isAeroReason,
-  predictionLabel,
+  RefusedRun,
   UnsupportedRun,
+  useNoPredictionLabel,
   useNoPredictionReason,
 } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
@@ -69,6 +71,10 @@ function FlightPlanComponent({
   const loss = plan?.id === applied ? predicted : undefined;
   const reason = useNoPredictionReason();
   const noPrediction = plan?.id === applied && reason !== undefined;
+  const noPredictionLabel = useNoPredictionLabel();
+  const refusedWords = usePlanningModelGaps().some((gap) =>
+    gap.id.startsWith(PATH_REFUSED),
+  );
   if (!plan || !scored) {
     return (
       <Panel
@@ -84,7 +90,7 @@ function FlightPlanComponent({
   const badge = planVerdict(
     scored.state,
     loss,
-    noPrediction && predictionLabel(reason),
+    (plan.id === applied && noPredictionLabel) || false,
     plan.id === applied && neverEnds,
   );
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
@@ -101,6 +107,11 @@ function FlightPlanComponent({
             {noPrediction && !isAeroReason(reason) ? (
               <Section>
                 <UnsupportedRun />
+              </Section>
+            ) : null}
+            {plan.id === applied && refusedWords ? (
+              <Section>
+                <RefusedRun />
               </Section>
             ) : null}
           </>
@@ -129,6 +140,11 @@ function FlightPlanComponent({
             {noPrediction && !isAeroReason(reason) ? (
               <Section>
                 <UnsupportedRun />
+              </Section>
+            ) : null}
+            {plan.id === applied && refusedWords ? (
+              <Section>
+                <RefusedRun />
               </Section>
             ) : null}
             {loss ? (

@@ -1,0 +1,79 @@
+import {
+  TelemetryClient,
+  TelemetryProvider,
+  useCommand,
+} from "@ksp-gonogo/sitrep-client";
+import { PropagationCertification } from "@ksp-gonogo/sitrep-sdk";
+import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, render } from "@ksp-gonogo/test-utils";
+import { describe, expect, it } from "vitest";
+import {
+  answeredRead,
+  bodyStatesReply,
+  type LateAnswers,
+} from "./answeredRead";
+
+const REPLY = { solved: true, states: [], providerId: "stock", refusal: null };
+
+const useStatesAt = () =>
+  useCommand("trackingStation.bodies.statesAt", { rail: false });
+
+/* The game answers, but only after the client has called the ask lost. */
+function lateGame() {
+  const transport = new StubTransport();
+  transport.setCommandHandler(() => REPLY);
+  transport.holdCommands();
+  const client = new TelemetryClient(transport);
+  client.setDelaySource(() => 0);
+  const handle: { current?: ReturnType<typeof useStatesAt> } = {};
+  function Asker() {
+    handle.current = useStatesAt();
+    return null;
+  }
+  render(
+    <TelemetryProvider client={client}>
+      <Asker />
+    </TelemetryProvider>,
+  );
+  const send = (args: typeof ARGS) =>
+    handle.current?.dangerouslySendWithoutInput(args) ?? Promise.reject();
+  const late = (): LateAnswers =>
+    handle.current ?? { founds: [], dismiss: () => {} };
+  const answerAfterTheMargin = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3_500));
+      transport.answerHeldCommands();
+    });
+  return { transport, send, late, answerAfterTheMargin };
+}
+
+const ARGS = {
+  bodyIndex: 2,
+  centreBodyIndex: 1,
+  uts: [],
+  certification: PropagationCertification.CertifiedOnly,
+};
+
+describe("a read the game answers after the client gave up on it", () => {
+  it("is answered by the late reply, without being sent again", async () => {
+    const game = lateGame();
+    const read = answeredRead(
+      game.send,
+      game.late,
+      bodyStatesReply,
+      { ...ARGS },
+      10_000,
+      50,
+    );
+    await game.answerAfterTheMargin();
+    expect(await read).toMatchObject({ solved: true });
+    expect(game.transport.sentCommands).toHaveLength(1);
+  }, 20_000);
+
+  it("is lost when sent on its own", async () => {
+    const game = lateGame();
+    const sent = game.send({ ...ARGS }).catch((e: { code?: string }) => e.code);
+    await game.answerAfterTheMargin();
+    expect(await sent).toBe("E_LOST");
+  }, 20_000);
+});

@@ -4,7 +4,13 @@ import type {
   WaitEndRun,
 } from "@ksp-gonogo/sitrep-sdk";
 import { circularSpeed, orbitSpeedAt } from "@ksp-gonogo/sitrep-sdk/maths";
-import { coast, periapsisRadius, SolarSystem } from "../conic";
+import { periapsisRadius, SolarSystem, type State } from "../conic";
+import {
+  NO_PROVIDER,
+  type PathedState,
+  PathReader,
+  PathRefused,
+} from "../flightPaths";
 import {
   add,
   cross,
@@ -25,8 +31,8 @@ import type {
 } from "../providers";
 import { solveSuicideBurn } from "../solveLanding";
 import {
-  arrivalMiss,
   arrivalMisses,
+  type CoastReader,
   planCorrection,
   planPlaneCorrection,
   planTransfer,
@@ -76,14 +82,12 @@ const EASED = 0.05;
 const SETUP = 120;
 /** Seconds after the transfer burn before the pilot looks at where it leads, and corrects it. */
 const SETTLE = 60;
-/** Metres of the arrival periapsis a pilot leaves uncorrected. */
-const CLOSE_ENOUGH = 100;
 /** Seconds a pilot takes to turn the craft to a burn worked out in the middle of a coast. */
 const TURN = 30;
 /** Metres out of the target's equatorial plane at which an arrival is turned into it. */
 const OUT_OF_PLANE = 1_000;
-/** The least throttle a correction is eased down to. */
-const CORRECTION_LEAST = 0.001;
+/** Seconds of the game's physics step, the finest an engine can be cut to. */
+const PHYSICS_STEP = 0.02;
 /** Seconds a correction burn is throttled to last. */
 const CORRECTION_LENGTH = 4;
 /** Speed over the ground, in m/s, under which a craft touching the ground counts as landed. */
@@ -138,6 +142,15 @@ interface NodeBurn {
   lastT?: number;
   lastThrottle: number;
   cutDueAt?: number;
+  /** Where the provider says the craft is when the burn lights. */
+  ahead?: State;
+}
+
+/** What a burn measured against the coast it would have flown holds of that coast. */
+interface BurnReference {
+  from?: { pos: Vec3; vel: Vec3; t: number; mu: number };
+  /** The provider's path of that coast. */
+  along?: PathReader;
 }
 
 /** A hand with no slack, which flies the plan to the letter. */
@@ -152,17 +165,15 @@ const STEADY: HandSlack = {
 type Beyond =
   | { kind: "planning" }
   | { kind: "waiting"; plan: TransferPlan; start: number }
-  | {
+  | (BurnReference & {
       kind: "burning";
       plan: TransferPlan;
-      /** The craft as it was when the burn began, to measure what the burn has given it against the coast it would have flown. */
-      from?: { pos: Vec3; vel: Vec3; t: number; mu: number };
       cutDueAt?: number;
       /** The throttle last set, which stays set while the pilot is late to cut. */
       throttle?: number;
-    }
+    })
   | { kind: "settling"; plan: TransferPlan; until: number }
-  | {
+  | (BurnReference & {
       kind: "aligning";
       plan: TransferPlan;
       /** The burn's way, as a unit vector, and its size in m/s. */
@@ -170,23 +181,9 @@ type Beyond =
       size: number;
       /** The run time the craft has turned to the burn by, and the burn starts. */
       start: number;
-      /** The craft as it was when the burn began, to measure what the burn has given it against the coast it would have flown. */
-      from?: { pos: Vec3; vel: Vec3; t: number; mu: number };
       throttle: number;
       cutDueAt?: number;
-    }
-  | {
-      kind: "correcting";
-      plan: TransferPlan;
-      /** The sign the miss takes once the correction has gone far enough. */
-      past: number;
-      along: 1 | -1;
-      throttle: number;
-      cutDueAt?: number;
-      /** The miss and the time it was last read, for how fast the burn is closing it. */
-      lastMiss?: number;
-      lastT?: number;
-    }
+    })
   | { kind: "coasting"; plan: TransferPlan }
   | { kind: "arrived" }
   | {
@@ -194,6 +191,15 @@ type Beyond =
       start: number;
       cutDueAt?: number;
       burning: boolean;
+      throttle?: number;
+    }
+  | {
+      kind: "reshaping";
+      /* Out to the step's height when true, in to it when false. */
+      outward: boolean;
+      /* The burn that puts the far side at the height, the coast to it, then the burn that rounds the orbit there. */
+      phase: "first" | "coast" | "second";
+      cutDueAt?: number;
       throttle?: number;
     }
   | { kind: "orbiting" }
@@ -235,6 +241,8 @@ class PlanRun implements PilotRun {
   readonly events: PilotEvent[] = [];
   readonly error = undefined;
   finished = false;
+  /** Why the flight cannot go on, in the provider's words, when it refused a path. */
+  cannotFollow: string | undefined;
 
   private readonly launch: PlanStep | undefined;
   private readonly orbit: PlanStep | undefined;
@@ -246,6 +254,8 @@ class PlanRun implements PilotRun {
   private beyond: Beyond = { kind: "planning" };
   private orbitNoted = false;
   private planeCorrected = false;
+  /** The size in m/s of the last correction flown toward the target. */
+  private lastCorrection: number | undefined;
   private descentNoted = false;
   private lastStaged = Number.NEGATIVE_INFINITY;
   private launched = false;
@@ -266,6 +276,8 @@ class PlanRun implements PilotRun {
   /** The plan's waits a craft in flight coasts through after its burns, and the one it is on. */
   private readonly waits: PlanWait[] = [];
   private waitAt = 0;
+  /** The waits the plan puts after a capture, held until the craft is in orbit of the target. */
+  private readonly waitsInOrbit: PlanWait[] = [];
   /** Run seconds to which a craft in flight is followed once its plan is done. */
   private followUntil: number | undefined;
   /** The waits a plan opens with, which hold the craft on the pad before its launch, and the one it is on. */
@@ -338,7 +350,7 @@ class PlanRun implements PilotRun {
       ) {
         this.capture = steps[next];
         this.covers.add(steps[next].id);
-        next += 1;
+        next = this.takeWaitsInOrbit(steps, next + 1);
       }
       if (
         steps[next]?.kind === LAND.id &&
@@ -360,6 +372,16 @@ class PlanRun implements PilotRun {
       }
     /* A plan of waits alone holds the craft on the pad for them and is done when they end. */
     if (!this.launch && this.padWaits.length === 0) this.finished = true;
+  }
+
+  /** Takes the waits the plan puts after a capture, to fly about the target, and returns the index of the step after them. */
+  private takeWaitsInOrbit(steps: readonly PlanStep[], from: number): number {
+    let next = from;
+    for (; steps[next] && this.isWait(steps[next].kind); next += 1) {
+      this.waitsInOrbit.push({ step: steps[next] });
+      this.covers.add(steps[next].id);
+    }
+    return next;
   }
 
   private ruleFor(kind: string): WaitEndRule | undefined {
@@ -414,7 +436,7 @@ class PlanRun implements PilotRun {
     ) {
       this.capture = steps[next];
       this.covers.add(steps[next].id);
-      next += 1;
+      next = this.takeWaitsInOrbit(steps, next + 1);
     }
     if (steps[next]?.kind === LAND.id && str(steps[next], LAND, "on") === to) {
       this.land = steps[next];
@@ -433,7 +455,7 @@ class PlanRun implements PilotRun {
     const planned =
       this.waits[this.waitAt] !== undefined || this.transfer !== undefined;
     if (burn) {
-      this.aim(s, burn);
+      if (!this.aim(s, burn)) return this.aimAhead(s, burn);
       if (burn.lit || !planned || s.t >= (burn.start ?? burn.at) - 1e-6)
         return this.node(s, burn);
       const command = this.plan(s);
@@ -507,20 +529,54 @@ class PlanRun implements PilotRun {
       if (s.body !== wait.body) return done();
       return { throttle: 0, holdFor: FOLLOW_LIMIT };
     }
-    wait.until ??= waitEnd(wait.step, s, {
+    const held = (until: number | undefined) => {
+      wait.until = until;
+      if (until === undefined) {
+        this.note(s.t, "note", "The wait does not end", wait.step.id);
+        this.finished = true;
+        return { throttle: 0 };
+      }
+      if (s.t >= until - 1e-6) return done();
+      return { throttle: 0, holdFor: until - s.t };
+    };
+    if (wait.until !== undefined) return held(wait.until);
+    const until = waitEnd(wait.step, s, {
       mu: this.muAbout(s.body),
       radius: this.radiusAbout(s.body),
       startUt: this.system?.ut,
       system: this.system,
       horizon: s.t + FOLLOW_LIMIT,
     });
-    if (wait.until === undefined) {
-      this.note(s.t, "note", "The wait does not end", wait.step.id);
-      this.finished = true;
-      return { throttle: 0 };
-    }
-    if (s.t >= wait.until - 1e-6) return done();
-    return { throttle: 0, holdFor: wait.until - s.t };
+    return until instanceof Promise
+      ? until.then(held, (e: unknown) => this.pathFailed(e))
+      : held(until);
+  }
+
+  /** Ends the flight on a path the provider would not give, in its words. */
+  private pathFailed(e: unknown): PilotCommand {
+    if (!(e instanceof PathRefused)) throw e;
+    this.cannotFollow = e.message;
+    this.finished = true;
+    return { throttle: 0 };
+  }
+
+  /**
+   * Where the craft would have coasted to by now from where a burn began, for
+   * what the burn has given, from the provider.
+   */
+  private async coastedSince(s: PilotState, b: BurnReference): Promise<State> {
+    b.along ??= new PathReader({
+      t: b.from?.t ?? s.t,
+      body: s.body,
+      pos: b.from?.pos ?? s.position,
+      vel: b.from?.vel ?? s.velocity,
+    });
+    const state = await b.along.at(s as PathedState, s.t);
+    if (!state)
+      throw new PathRefused(
+        "The propagation provider's path ends before the burn does.",
+      );
+    return state;
   }
 
   /**
@@ -544,6 +600,29 @@ class PlanRun implements PilotRun {
         rotationPeriod: s.rotationPeriod,
         sunDirection: (t) => this.system?.star(s.body, [0, 0, 0], t)?.direction,
         horizon: began + FOLLOW_LIMIT,
+        coast: async (from, until) => {
+          const ask = (s as PathedState).askPath;
+          if (!ask) return { kind: "refused", refusal: NO_PROVIDER };
+          const answer = await ask(
+            {
+              t: from.t,
+              body: s.body,
+              pos: [...from.position],
+              vel: [...from.velocity],
+            },
+            until,
+          );
+          return answer.kind === "refused"
+            ? answer
+            : {
+                kind: "path",
+                points: answer.path.states.map((p) => ({
+                  t: p.t,
+                  position: p.pos,
+                  velocity: p.vel,
+                })),
+              };
+        },
       },
       rule.settings,
       rule.link,
@@ -558,8 +637,13 @@ class PlanRun implements PilotRun {
           text: n.text,
           ...(n.quantity ? { quantity: n.quantity } : {}),
         });
+      if (answer.refused !== undefined) {
+        this.cannotFollow = answer.refused;
+        this.finished = true;
+        return { throttle: 0 };
+      }
       if (answer.cannotEnd !== undefined) {
-        this.note(s.t, "note", answer.cannotEnd, wait.step.id);
+        this.note(s.t, "note", answer.cannotEnd, wait.step.id, answer.unknown);
         this.finished = true;
         return { throttle: 0 };
       }
@@ -606,7 +690,7 @@ class PlanRun implements PilotRun {
    * engines have given the node's Δv.
    */
   /** Works out a node's burn: its direction where the craft will be at the node, and when it lights. */
-  private aim(s: PilotState, burn: NodeBurn): void {
+  private aim(s: PilotState, burn: NodeBurn): boolean {
     /*
      * A node the state carries gives the Δv still to burn, which another
      * pilot, such as a script, may already have flown, so until this burn is
@@ -624,7 +708,9 @@ class PlanRun implements PilotRun {
         0,
         (qty(burn.step, BURN_STEP, "ignition", "s") ?? burn.at) - s.t,
       );
-      const there = coast({ pos: s.position, vel: s.velocity }, mu, ahead);
+      const there =
+        ahead > 0 ? burn.ahead : { pos: s.position, vel: s.velocity };
+      if (!there) return false;
       const prograde = normalize(there.vel);
       const normal = normalize(cross(there.pos, there.vel));
       const radial = normalize(cross(prograde, normal));
@@ -646,6 +732,29 @@ class PlanRun implements PilotRun {
           ? burn.at
           : burn.at - span / 2);
     }
+    return true;
+  }
+
+  /** Reads where the craft will be when a node's burn lights, from the provider, and flies this look again. */
+  private aimAhead(s: PilotState, burn: NodeBurn): Promise<PilotCommand> {
+    const lights = qty(burn.step, BURN_STEP, "ignition", "s") ?? burn.at;
+    const along = new PathReader({
+      t: s.t,
+      body: s.body,
+      pos: s.position,
+      vel: s.velocity,
+    });
+    return along
+      .at(s as PathedState, lights)
+      .then((state) => {
+        if (!state)
+          throw new PathRefused(
+            "The propagation provider's path ends before the burn.",
+          );
+        burn.ahead = state;
+        return this.inFlight(s);
+      })
+      .catch((e: unknown) => this.pathFailed(e));
   }
 
   private node(
@@ -653,7 +762,7 @@ class PlanRun implements PilotRun {
     burn: NodeBurn,
   ): PilotCommand | Promise<PilotCommand> {
     const label = `${FIXED_DV_BURN} ${this.burnAt + 1}`;
-    this.aim(s, burn);
+    if (!this.aim(s, burn)) return this.aimAhead(s, burn);
     const total = length(burn.vector ?? [0, 0, 0]);
     const done = () => {
       this.reached.set(burn.step.id, s.t);
@@ -740,12 +849,14 @@ class PlanRun implements PilotRun {
     kind: PilotEvent["kind"],
     text: string,
     step?: string,
+    unknown?: true,
   ): void {
     this.events.push({
       t,
       kind,
       text,
       ...(step !== undefined ? { step } : {}),
+      ...(unknown ? { unknown } : {}),
     });
   }
 
@@ -790,12 +901,13 @@ class PlanRun implements PilotRun {
     ) {
       if (!this.orbitNoted) this.note(s.t, "throttle", "Engines cut in orbit");
       this.orbitNoted = true;
-      if (!this.transfer) {
-        if (this.waits.length > 0) return this.inFlight(s);
+      if (this.transfer) return this.onward(s);
+      /* With no bodies known there is no provider to follow the orbit on. */
+      if (!this.system && this.waits.length === 0) {
         this.finished = true;
         return { throttle: 0 };
       }
-      return this.onward(s);
+      return this.inFlight(s);
     }
     /* A plan that ends at its launch cuts its engines once the craft is clear. */
     if (
@@ -971,8 +1083,40 @@ class PlanRun implements PilotRun {
   }
 
   /** The transfer and whatever the plan does at the target, from a parking orbit about the launch body. */
-  private onward(s: PilotState): PilotCommand {
+  /** How the transfer's searches read a candidate coast: the provider's analytic answer, which they opt into. */
+  private searchCoast(s: PilotState): CoastReader {
+    return this.coastReader(s, true);
+  }
+
+  /** How a correction reads a candidate coast: the provider's accurate answer. */
+  private flownCoast(s: PilotState): CoastReader {
+    return this.coastReader(s, false);
+  }
+
+  private coastReader(s: PilotState, analytic: boolean): CoastReader {
+    return async (body, from, t, until) => {
+      const reader = new PathReader(
+        { t, body, pos: from.pos, vel: from.vel },
+        analytic,
+      );
+      await reader.at(s as PathedState, until);
+      return (at) => reader.heldAt(at);
+    };
+  }
+
+  /* A refusal met in a search ends the flight in the provider's words. */
+  private async onward(s: PilotState): Promise<PilotCommand> {
+    try {
+      return await this.onwardFlown(s);
+    } catch (e) {
+      return this.pathFailed(e);
+    }
+  }
+
+  private async onwardFlown(s: PilotState): Promise<PilotCommand> {
     const system = this.system as SolarSystem;
+    /* The transfer is searched for on the provider's analytic answer, asked for by name. */
+    const search = system.forSearch();
     const target = this.target as string;
     const transfer = this.transfer as PlanStep;
     const prograde = { kind: "prograde", frame: "orbit" } as const;
@@ -1013,7 +1157,7 @@ class PlanRun implements PilotRun {
           stage: this.spentStage(s),
         };
       const goal = system.body(target);
-      const around = system.stateAbout(target, s.t);
+      const around = search.stateAbout(target, s.t);
       if (!goal || !around || s.availableThrust <= 0) {
         this.note(s.t, "note", `No engine left for the transfer to ${target}`);
         this.finished = true;
@@ -1023,8 +1167,8 @@ class PlanRun implements PilotRun {
       const far = length(around.pos);
       const guess =
         Math.sqrt((2 * mu * far) / (r * (r + far))) - Math.sqrt(mu / r);
-      const plan = planTransfer(
-        system,
+      const plan = await planTransfer(
+        search,
         s.body,
         { pos: s.position, vel: s.velocity },
         s.t,
@@ -1032,6 +1176,7 @@ class PlanRun implements PilotRun {
         qty(transfer, TRANSFER, "arrivalPeriapsis", "m") ??
           defaultQuantity(TRANSFER, "arrivalPeriapsis", "m"),
         s.t + SETUP + burnTime(guess) / 2,
+        this.searchCoast(s),
       );
       if (!plan) {
         this.note(s.t, "note", `No transfer to ${target} found`);
@@ -1060,11 +1205,7 @@ class PlanRun implements PilotRun {
     if (b.kind === "burning") {
       const direction = normalize(b.plan.burn);
       b.from ??= { pos: s.position, vel: s.velocity, t: s.t, mu };
-      const coasted = coast(
-        { pos: b.from.pos, vel: b.from.vel },
-        b.from.mu,
-        s.t - b.from.t,
-      );
+      const coasted = await this.coastedSince(s, b);
       const given = dot(sub(s.velocity, coasted.vel), direction);
       const [cut, since] = this.cutDue(s, given >= b.plan.dv, b.cutDueAt);
       b.cutDueAt = since;
@@ -1102,7 +1243,7 @@ class PlanRun implements PilotRun {
        */
       const off = this.planeCorrected
         ? undefined
-        : arrivalMisses(
+        : await arrivalMisses(
             system,
             s.body,
             here,
@@ -1110,6 +1251,7 @@ class PlanRun implements PilotRun {
             target,
             wanted,
             lookAhead(b.plan),
+            this.flownCoast(s),
           );
       /*
        * The burn across the orbit is made halfway to the target: right after
@@ -1127,7 +1269,7 @@ class PlanRun implements PilotRun {
       }
       this.planeCorrected = true;
       if (outOfPlane) {
-        const burn = planPlaneCorrection(
+        const burn = await planPlaneCorrection(
           system,
           s.body,
           here,
@@ -1135,6 +1277,7 @@ class PlanRun implements PilotRun {
           target,
           wanted,
           lookAhead(b.plan),
+          this.flownCoast(s),
         );
         if (burn) {
           const along = normalize(s.velocity);
@@ -1151,74 +1294,58 @@ class PlanRun implements PilotRun {
             direction: scale(vector, 1 / size),
             size,
             start: s.t + TURN,
-            throttle: Math.max(
-              0.005,
-              Math.min(
-                1,
-                (size * s.mass) / (s.availableThrust * CORRECTION_LENGTH),
-              ),
+            throttle: Math.min(
+              1,
+              (size * s.mass) / (s.availableThrust * CORRECTION_LENGTH),
             ),
           };
           return this.onward(s);
         }
       }
-      const miss = arrivalMiss(
-        system,
-        s.body,
-        here,
-        s.t,
-        target,
-        wanted,
-        lookAhead(b.plan),
-      );
-      if (miss !== undefined && Math.abs(miss) <= CLOSE_ENOUGH) {
+      /*
+       * The aim is the periapsis the step asks for. Corrections are flown
+       * until the next one is within how closely the last could be cut, or no
+       * smaller than it, which is as close as this craft can bring it. A burn
+       * throttled to last CORRECTION_LENGTH is cut a physics step late at
+       * best, and later by the pilot's own delay, so that is the share of
+       * its size it can be wrong by.
+       */
+      const precision =
+        (PHYSICS_STEP + this.hand.throttleDelay) / CORRECTION_LENGTH;
+      const dv =
+        s.availableThrust > 0
+          ? await planCorrection(
+              system,
+              s.body,
+              here,
+              s.t,
+              target,
+              wanted,
+              lookAhead(b.plan),
+              this.flownCoast(s),
+              precision,
+            )
+          : undefined;
+      if (
+        dv === undefined ||
+        (this.lastCorrection !== undefined &&
+          (Math.abs(dv) <= this.lastCorrection * precision ||
+            Math.abs(dv) >= this.lastCorrection))
+      ) {
         this.beyond = { kind: "coasting", plan: b.plan };
         return this.onward(s);
       }
-      const dv = planCorrection(
-        system,
-        s.body,
-        here,
-        s.t,
-        target,
-        wanted,
-        lookAhead(b.plan),
-      );
-      if (dv === undefined || s.availableThrust <= 0) {
-        this.beyond = { kind: "coasting", plan: b.plan };
-        return this.onward(s);
-      }
-      const along = dv >= 0 ? 1 : -1;
-      const past = Math.sign(
-        arrivalMiss(
-          system,
-          s.body,
-          {
-            pos: s.position,
-            vel: [
-              s.velocity[0] * (1 + (1.2 * dv) / speed),
-              s.velocity[1] * (1 + (1.2 * dv) / speed),
-              s.velocity[2] * (1 + (1.2 * dv) / speed),
-            ],
-          },
-          s.t,
-          target,
-          wanted,
-          lookAhead(b.plan),
-        ) ?? 0,
-      );
+      this.lastCorrection = Math.abs(dv);
       this.note(s.t, "throttle", `Correction burn to ${target}`);
       this.beyond = {
-        kind: "correcting",
+        kind: "aligning",
         plan: b.plan,
-        past,
-        along,
-        throttle: Math.max(
-          0.005,
-          Math.min(
-            1,
-            (Math.abs(dv) * s.mass) / (s.availableThrust * CORRECTION_LENGTH),
-          ),
+        direction: scale(normalize(s.velocity), Math.sign(dv)),
+        size: Math.abs(dv),
+        start: s.t + TURN,
+        throttle: Math.min(
+          1,
+          (Math.abs(dv) * s.mass) / (s.availableThrust * CORRECTION_LENGTH),
         ),
       };
       return this.onward(s);
@@ -1233,11 +1360,7 @@ class PlanRun implements PilotRun {
         };
       b.from ??= { pos: s.position, vel: s.velocity, t: s.t, mu };
       /* What the burn has given is the craft's velocity against the one it would have coasted to, along the burn. */
-      const coasted = coast(
-        { pos: b.from.pos, vel: b.from.vel },
-        b.from.mu,
-        s.t - b.from.t,
-      );
+      const coasted = await this.coastedSince(s, b);
       const given = dot(sub(s.velocity, coasted.vel), b.direction);
       const [cut, since] = this.cutDue(s, given >= b.size, b.cutDueAt);
       b.cutDueAt = since;
@@ -1248,53 +1371,6 @@ class PlanRun implements PilotRun {
       if (since === undefined)
         b.throttle = Math.min(b.throttle, this.eased(s, b.size - given));
       return { throttle: b.throttle, attitude };
-    }
-    if (b.kind === "correcting") {
-      const miss = arrivalMiss(
-        system,
-        s.body,
-        { pos: s.position, vel: s.velocity },
-        s.t,
-        target,
-        wanted,
-        lookAhead(b.plan),
-      );
-      const [cut, since] = this.cutDue(
-        s,
-        miss !== undefined && b.past !== 0 && Math.sign(miss) === b.past,
-        b.cutDueAt,
-      );
-      b.cutDueAt = since;
-      if (cut || s.availableThrust <= 0) {
-        this.beyond = { kind: "coasting", plan: b.plan };
-        return this.onward(s);
-      }
-      /*
-       * The throttle comes down as the predicted periapsis closes on the one
-       * wanted, so the burn takes at least its last second to close the rest,
-       * and a late cut overshoots by little.
-       */
-      if (since === undefined && miss !== undefined) {
-        if (
-          b.lastMiss !== undefined &&
-          b.lastT !== undefined &&
-          s.t > b.lastT
-        ) {
-          const closing = Math.abs(miss - b.lastMiss) / (s.t - b.lastT);
-          const left =
-            closing > 0 ? Math.abs(miss) / closing : Number.POSITIVE_INFINITY;
-          b.throttle = Math.max(
-            CORRECTION_LEAST,
-            b.throttle * Math.min(1, left / EASE),
-          );
-        }
-        b.lastMiss = miss;
-        b.lastT = s.t;
-      }
-      return {
-        throttle: b.throttle,
-        attitude: b.along > 0 ? prograde : retrograde,
-      };
     }
     if (b.kind === "coasting") {
       if (s.body === target) {
@@ -1357,10 +1433,18 @@ class PlanRun implements PilotRun {
         this.note(s.t, "throttle", `Engines cut in orbit of ${target}`);
         const wanted = qty(this.capture, ORBIT, "periapsis", "m");
         if (
-          this.capture &&
-          (wanted === undefined || s.periapsis >= wanted * 0.95)
-        )
-          this.reached.set(this.capture.id, s.t);
+          wanted !== undefined &&
+          s.availableThrust > 0 &&
+          s.periapsis < wanted * 0.95
+        ) {
+          this.beyond = {
+            kind: "reshaping",
+            outward: wanted > s.altitude,
+            phase: "first",
+          };
+          return this.onward(s);
+        }
+        if (this.capture) this.reached.set(this.capture.id, s.t);
         this.beyond = { kind: "orbiting" };
         return this.onward(s);
       }
@@ -1372,7 +1456,75 @@ class PlanRun implements PilotRun {
         stage: this.spentStage(s),
       };
     }
+    if (b.kind === "reshaping") {
+      /*
+       * The capture step's orbit is reached the way a player flies it: a burn
+       * where the craft is that puts the far side of the orbit at the step's
+       * height, a coast to there, and a burn that rounds the orbit off at it.
+       * The provider flies both burns, as every burn in the plan.
+       */
+      const wanted = qty(this.capture, ORBIT, "periapsis", "m") ?? 0;
+      const far = radius + wanted;
+      const along = b.outward ? prograde : retrograde;
+      const circular = Math.sqrt(mu / r);
+      if (b.phase === "first") {
+        const reaching = b.outward
+          ? s.apoapsis >= wanted
+          : s.periapsis <= wanted;
+        const [cut, since] = this.cutDue(s, reaching, b.cutDueAt);
+        b.cutDueAt = since;
+        if (cut || s.availableThrust <= 0) {
+          this.beyond = {
+            kind: "reshaping",
+            outward: b.outward,
+            phase: "coast",
+          };
+          return this.onward(s);
+        }
+        const needed = Math.sqrt(Math.max(0, mu * (2 / r - 2 / (r + far))));
+        if (since === undefined || b.throttle === undefined)
+          b.throttle = this.eased(s, Math.abs(needed - speed));
+        return {
+          throttle: b.throttle,
+          attitude: along,
+          stage: this.spentStage(s),
+        };
+      }
+      if (b.phase === "coast") {
+        const rounding = Math.abs(Math.sqrt(mu / far) - speed * (r / far));
+        const until = (b.outward ? s.timeToApoapsis : s.timeToPeriapsis) ?? 0;
+        const lead = burnTime(rounding) / 2;
+        if (until > lead + 1e-3)
+          return { throttle: 0, attitude: along, holdFor: until - lead };
+        this.note(s.t, "throttle", `Orbit burn at ${target}`);
+        this.beyond = {
+          kind: "reshaping",
+          outward: b.outward,
+          phase: "second",
+        };
+        return this.onward(s);
+      }
+      const rounded = b.outward ? speed >= circular : speed <= circular;
+      const [cut, since] = this.cutDue(s, rounded, b.cutDueAt);
+      b.cutDueAt = since;
+      if (cut || s.availableThrust <= 0) {
+        this.note(s.t, "throttle", `Engines cut in orbit of ${target}`);
+        if (this.capture && s.periapsis >= wanted * 0.95)
+          this.reached.set(this.capture.id, s.t);
+        this.beyond = { kind: "orbiting" };
+        return this.onward(s);
+      }
+      if (since === undefined || b.throttle === undefined)
+        b.throttle = this.eased(s, Math.abs(circular - speed));
+      return {
+        throttle: b.throttle,
+        attitude: along,
+        stage: this.spentStage(s),
+      };
+    }
     if (b.kind === "orbiting") {
+      this.waits.push(...this.waitsInOrbit.splice(0));
+      if (this.waits[this.waitAt]) return this.inFlight(s);
       if (!this.land) {
         this.finished = true;
         return { throttle: 0 };
@@ -1470,7 +1622,7 @@ export function planPilot(
   rules: readonly WaitEndRule[] = [],
 ): Pilot {
   const bodies = system?.bodies.some((b) => b.name === body.name)
-    ? new SolarSystem(body.name, system.bodies, system.ut)
+    ? new SolarSystem(body.name, system.bodies, system.ut, system.ephemeris)
     : undefined;
   return {
     id: "plan",

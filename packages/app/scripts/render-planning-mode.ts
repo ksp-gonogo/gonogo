@@ -164,6 +164,10 @@ async function page(): Promise<string> {
         `../../components/${SRC}/index.ts`,
       ),
       "@ksp-gonogo/core": resolve(HERE, `../../core/${SRC}/index.ts`),
+      "@ksp-gonogo/prediction/testing": resolve(
+        HERE,
+        `../../prediction/${SRC}/testing/keplerPaths.ts`,
+      ),
       "@ksp-gonogo/prediction": resolve(
         HERE,
         `../../prediction/${SRC}/index.ts`,
@@ -1301,6 +1305,39 @@ mkdirSync(OUT, { recursive: true });
 const file = await page();
 
 /*
+ * RENDER_REAL_WORKER: the prediction flies in a real Worker, which has no
+ * `window`, bundled the way the app's build bundles it, instead of in the page's
+ * own thread, where `window` exists and a fault that only a Worker shows is
+ * hidden. The probe's wait-end rules and pilot modules load in that Worker by
+ * their blob URLs, as the app's do.
+ */
+const workerFile = process.env.RENDER_REAL_WORKER
+  ? join(dirname(file), "prediction-worker.js")
+  : undefined;
+if (workerFile) {
+  const out = await build({
+    stdin: {
+      contents: 'import "@ksp-gonogo/prediction/worker";',
+      resolveDir: HERE,
+      loader: "ts",
+    },
+    bundle: true,
+    format: "esm",
+    target: "es2022",
+    platform: "browser",
+    write: false,
+    logLevel: "silent",
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "import.meta.env.DEV": "false",
+      "import.meta.env.PROD": "true",
+      "import.meta.env.MODE": '"production"',
+    },
+  });
+  await writeFile(workerFile, out.outputFiles[0]?.text ?? "");
+}
+
+/*
  * The page and the body maps are served from one origin, so the probe can
  * hand the Ground Track each body's map as the mod would.
  *
@@ -1321,15 +1358,21 @@ if (!MAPS)
 const server = createServer((req, res) => {
   const path = decodeURIComponent((req.url ?? "/").split("?")[0]);
   const target =
-    path.startsWith("/bodies/") && BODIES
-      ? join(BODIES, path.slice("/bodies/".length).replace(/\.\./g, ""))
-      : file;
+    path === "/prediction-worker.js" && workerFile
+      ? workerFile
+      : path.startsWith("/bodies/") && BODIES
+        ? join(BODIES, path.slice("/bodies/".length).replace(/\.\./g, ""))
+        : file;
   if (!existsSync(target)) {
     res.writeHead(404).end();
     return;
   }
   res.writeHead(200, {
-    "content-type": target.endsWith(".png") ? "image/png" : "text/html",
+    "content-type": target.endsWith(".png")
+      ? "image/png"
+      : target.endsWith(".js")
+        ? "text/javascript"
+        : "text/html",
   });
   createReadStream(target).pipe(res);
 });
@@ -1346,13 +1389,39 @@ try {
         width: (scene.screen as typeof screen).w + 32,
         height: (scene.screen as typeof screen).h + 32,
       },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: Number(process.env.RENDER_SCALE ?? 2),
     });
     const errors: string[] = [];
     tab.on("pageerror", (e) => errors.push(String(e)));
     tab.on("console", (m) => {
+      if (process.env.RENDER_CONSOLE && m.type() !== "debug")
+        console.log("PAGE", m.type(), m.text().slice(0, 400));
       if (m.type() === "error") errors.push(m.text());
     });
+    /* RENDER_PILOT_SOURCES: JSON `{id: entry.ts}`, each bundled to the self-contained source `uplink-tools bundle` writes for a pilot or wait end the Uplink declares under `gonogo.pilots`. */
+    if (process.env.RENDER_PILOT_SOURCES) {
+      const entries = JSON.parse(process.env.RENDER_PILOT_SOURCES) as Record<
+        string,
+        string
+      >;
+      const sources: Record<string, string> = {};
+      for (const [id, entry] of Object.entries(entries)) {
+        const out = await build({
+          entryPoints: [resolve(entry)],
+          bundle: true,
+          write: false,
+          format: "esm",
+          platform: "browser",
+          logLevel: "silent",
+        });
+        sources[id] = out.outputFiles[0].text;
+      }
+      await tab.addInitScript(
+        `globalThis.__GONOGO_PILOT_SOURCES__ = ${JSON.stringify(sources)};`,
+      );
+    }
+    if (workerFile)
+      await tab.addInitScript("globalThis.__realPredictionWorker = true;");
     await tab.goto(`${origin}/`);
     await tab
       .waitForFunction(() => "__renderPlanning" in window)

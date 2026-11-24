@@ -5,6 +5,7 @@ import type { Pilot, PilotState } from "./providers";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PredictionInput, PredictionVessel } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
@@ -63,7 +64,11 @@ async function seen(picked: string, vessels: PredictionVessel[]) {
       },
     }),
   };
-  await simulate(input(picked, vessels), { aero: stockAero, pilot });
+  await simulate(input(picked, vessels), {
+    paths: keplerPaths,
+    aero: stockAero,
+    pilot,
+  });
   return states;
 }
 

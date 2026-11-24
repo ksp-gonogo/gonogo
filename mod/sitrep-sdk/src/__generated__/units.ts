@@ -173,6 +173,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     providerId: "id",
     refusal: "text",
     solved: "flag",
+    stillWorking: "flag",
   },
   "BodyStatesRequest": {
     bodyIndex: "id",
@@ -614,6 +615,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     nextAcquisitionUt: "ut",
     ut: "ut",
   },
+  "CommsNotKnownSpan": {
+    fromUt: "ut",
+    toUt: "ut",
+  },
   "CommsOcclusion": {
     modelId: "id",
     modelName: "text",
@@ -933,6 +938,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "EditorResourceDensity": {
     density: "t",
+    displayName: "text",
     name: "text",
   },
   "EditorSolarPanel": {
@@ -1747,6 +1753,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "ResourceAmount": {
     active: "flag",
     current: "units",
+    displayName: "text",
     max: "units",
   },
   "ResourceTransferJob": {
@@ -3372,6 +3379,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     author: "CommcastAuthor",
   },
   "CommsContactPair": {
+    notKnown: "CommsNotKnownSpan[]",
     retargetWindows: "CommsRetargetWindow[]",
     windows: "CommsContactWindow[]",
   },

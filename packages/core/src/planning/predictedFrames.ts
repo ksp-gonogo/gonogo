@@ -98,12 +98,26 @@ function toWire(v: unknown): unknown {
   );
 }
 
-/** Resource totals in the shape of `vessel.resources`, where every resource on the craft counts as in use. */
+/** Resource totals in the shape of `vessel.resources`, where every resource on the craft counts as in use. A resource not known at the moment is left out, since no figure for it is a figure the prediction knows. */
 const withActive = (
   totals: Readonly<Record<string, { current: number; max: number }>>,
+  unknown: ReadonlyMap<string, number>,
+  t: number,
+  names: Readonly<Record<string, string>> = {},
 ) =>
   Object.fromEntries(
-    Object.entries(totals).map(([name, r]) => [name, { ...r, active: true }]),
+    Object.entries(totals)
+      .filter(
+        ([name]) => !((unknown.get(name) ?? Number.POSITIVE_INFINITY) <= t),
+      )
+      .map(([name, r]) => [
+        name,
+        {
+          ...r,
+          active: true,
+          ...(names[name] === undefined ? {} : { displayName: names[name] }),
+        },
+      ]),
   );
 
 /** A manoeuvre node as `vessel.maneuver` carries it on the wire. */
@@ -123,6 +137,8 @@ export interface FlyingCraft {
 }
 
 export interface PlanningFramesInput {
+  /** The game's own display name of each resource, by the resource's name, where the game gave one. */
+  resourceNames?: Readonly<Record<string, string>>;
   /** The game time the run starts at: the craft stands on the pad then, or flies as `flying` says. */
   baseUt: number;
   craft: Pick<
@@ -167,8 +183,13 @@ export interface PlanningFramesInput {
  */
 export function planningFrames(input: PlanningFramesInput): ReplayFixture {
   const { baseUt, craft, parts, body, run, flying } = input;
+  const resourceNames = input.resourceNames ?? {};
   const frames: string[] = [];
   let seq = 0;
+  /* From when each resource is not known, so the readings of it carry no figure. */
+  const unknownFrom = new Map(
+    (run?.unknown ?? []).map((u) => [u.resource, u.from] as const),
+  );
   const emit = <Topic extends TopicId, Payload>(
     topic: Topic,
     t: number,
@@ -275,7 +296,9 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
         stocked[name] = total;
       }
     }
-    emit("vessel.resources", 0, { resources: withActive(stocked) });
+    emit("vessel.resources", 0, {
+      resources: withActive(stocked, unknownFrom, 0, resourceNames),
+    });
     padDv();
     return { subscribedTopics: topics, frames };
   }
@@ -348,21 +371,27 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
         .map(({ part, wire }) => {
           const held = s.tanks[part.id];
           const flow = flows?.[part.id];
-          if (!held && !flow) return wire;
+          const lost = (name: string) =>
+            (unknownFrom.get(name) ?? Number.POSITIVE_INFINITY) <= s.t;
+          if (!held && !flow && !Object.keys(part.resources ?? {}).some(lost))
+            return wire;
           const resources: Record<
             string,
             Record<string, unknown>
           > = Object.fromEntries(
             Object.entries(part.resources ?? {}).map(([name, r]) => [
               name,
-              { ...toWire(r), amount: held?.[name] ?? num(r.amount) },
+              lost(name)
+                ? { ...toWire(r), amount: null }
+                : { ...toWire(r), amount: held?.[name] ?? num(r.amount) },
             ]),
           );
           for (const [name, rate] of Object.entries(flow ?? {}))
-            resources[name] = {
-              ...(resources[name] ?? { amount: null, maxAmount: null }),
-              flow: rate,
-            };
+            if (!lost(name))
+              resources[name] = {
+                ...(resources[name] ?? { amount: null, maxAmount: null }),
+                flow: rate,
+              };
           return { ...wire, resources };
         }),
     });
@@ -432,7 +461,9 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
       pitch: s.attitude.pitch,
       angleOfAttack: s.attitude.angleOfAttack,
     });
-    emit("vessel.resources", s.t, { resources: withActive(s.resources) });
+    emit("vessel.resources", s.t, {
+      resources: withActive(s.resources, unknownFrom, s.t, resourceNames),
+    });
     if (s.t === 0 && padDv()) continue;
     emit("dv.stages", s.t, s.dv.stages);
     emit("dv.summary", s.t, s.dv.summary);
@@ -449,7 +480,12 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
   for (const p of after) {
     if (!end) break;
     emit("vessel.resources", p.t, {
-      resources: withActive({ ...end.resources, ...p.amounts }),
+      resources: withActive(
+        { ...end.resources, ...p.amounts },
+        unknownFrom,
+        p.t,
+        resourceNames,
+      ),
     });
     const tanks = Object.fromEntries(
       Object.entries(end.tanks).map(([id, held]) => {

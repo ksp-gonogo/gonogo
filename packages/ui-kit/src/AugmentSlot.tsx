@@ -1,4 +1,10 @@
-import { type ReactElement, useSyncExternalStore } from "react";
+import type { SlotPlan } from "@ksp-gonogo/sitrep-sdk";
+import { usePlanForSlot } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type ComponentType,
+  type ReactElement,
+  useSyncExternalStore,
+} from "react";
 import {
   type AnyAugment,
   type AugmentSegmentProps,
@@ -210,10 +216,20 @@ function AugmentEntry({
   slotProps: Record<string, unknown>;
   asSection: boolean;
 }): ReactElement | null {
-  if (!useAugmentAvailable(augment)) {
+  const available = useAugmentAvailable(augment);
+  // Called before the gate returns, so the hooks are the same on every render.
+  const plan = usePlanForSlot();
+  if (!available) {
     return null;
   }
 
+  /* In planning mode an augment that declares a `planning` component is drawn by it, given the plan, in place of its own. */
+  /* The registry holds the augment with its slot props erased, so its planning component is read with them erased too. */
+  const Planning = plan
+    ? (augment.planning as
+        | ComponentType<Record<string, unknown> & { plan: SlotPlan }>
+        | undefined)
+    : undefined;
   const Component = augment.component;
   return (
     <LockScope
@@ -227,7 +243,11 @@ function AugmentEntry({
           : null
       }
     >
-      <Component {...slotProps} />
+      {Planning ? (
+        <Planning {...slotProps} plan={plan as NonNullable<typeof plan>} />
+      ) : (
+        <Component {...slotProps} />
+      )}
     </LockScope>
   );
 }

@@ -156,6 +156,12 @@ export const DYNAMIC_WHOLE_TOPIC_PREFIXES: readonly string[] = [
    */
   "bodies.texture.",
   /*
+   * bodies.biomes.<body>: one body's biome map as binary segments on the
+   * binary lane (a JSON header, the palette, then the pixels as runs). The mod
+   * reads a body's map only once its topic is subscribed.
+   */
+  "bodies.biomes.",
+  /*
    * alarm.game.craft.<guid>.list: the game alarms whose time the game works
    * out from that craft, revealed after the signal delay from it.
    */

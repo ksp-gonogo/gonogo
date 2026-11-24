@@ -42,6 +42,10 @@ public class ResourceAmount
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool Active { get; set; } = true;
+
+    /// <summary>The resource's name as the game shows it, in the game's language, such as "Electric Charge" for <c>ElectricCharge</c>. <c>null</c> where the game gives none.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? DisplayName { get; set; }
 }
 
 /// <summary>

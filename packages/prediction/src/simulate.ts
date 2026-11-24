@@ -1,7 +1,7 @@
 import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
+import { biomeAt } from "./biomeMap";
 import { airAt, KPA_PER_ATM, warmed } from "./body";
 import {
-  coast as coastOn,
   periapsisRadius,
   SolarSystem,
   type State,
@@ -9,7 +9,18 @@ import {
   timeToPeriapsis,
 } from "./conic";
 import { deepCopy, reachable } from "./copy";
+import {
+  type CoastSource,
+  FlightPaths,
+  type FlownPath,
+  NO_PROVIDER,
+  type PathedState,
+  PathReader,
+  PathRefused,
+  type PathStart,
+} from "./flightPaths";
 import { type RollGeometry, rollGeometry } from "./ground";
+import { lastMomentBeforeLightChanges } from "./lightChange";
 import { LiveCraft } from "./liveCraft";
 import {
   add,
@@ -54,7 +65,7 @@ import type {
   PilotTargetOrbit,
 } from "./providers";
 import { holdAttitude, newHold } from "./steering";
-import { closestOnCoast, coastFor, stateOnCoast } from "./suppliedCoast";
+import { closestOnCoast, stateOnCoast } from "./suppliedCoast";
 import { touchdownLimit } from "./touchdown";
 import type {
   Arrival,
@@ -72,7 +83,6 @@ import type {
   RunConditions,
   RunOutcome,
   StageMark,
-  SuppliedBurn,
   SuppliedCoast,
   SystemBody,
   Takeoff,
@@ -123,12 +133,15 @@ export interface SimulateOptions {
   attitude?: "dynamic" | "commanded";
   /** The run's draw of the ullage error source, from 0 to 1. Absent is the main run, which takes the middle at every light. */
   ullage?: number;
-  /** The burns a provider flew for this run, by their place in it. */
-  burnPaths?: readonly SuppliedBurn[];
+  /** The propagation provider, asked at each coast and burn in vacuum. With none, the run ends at the first of them. */
+  paths?: CoastSource;
 }
 
 /** The most seconds a run from flight goes on past its last burn: 72 hours. */
 export const FLIGHT_COAST_LIMIT = 72 * 3_600;
+
+/** The least a coast step is cut to at a change of light, so the step that lands on a boundary does not stop short of it again and again. */
+const LIGHT_STEP_LEAST = 0.05;
 /** Seconds of a burn in vacuum gathered into one window for a provider to fly. */
 const BURN_WINDOW = 2;
 /** Seconds between the points of a run's track. */
@@ -141,6 +154,10 @@ const COAST_HORIZON = 6 * 3_600;
 const COAST_ORBITS = 4;
 /** The most seconds a coast is carried forward in one go, short enough that no sphere of influence is crossed whole. */
 const LONGEST_COAST = 60;
+/** The most seconds of a coast asked of the provider at once. */
+const COAST_LOOK_AHEAD = 3_600;
+/** The m/s still to give a node below which it is read from the provider at every look. */
+const NODE_NEARLY_FLOWN = 5;
 /**
  * The seconds between two samples of a coast, at most: a coast is sampled
  * about four times while the craft travels its own height, so a long transfer
@@ -229,7 +246,8 @@ function placeOf(
   }
   const vessel = vessels.find((v) => v.name === picked);
   const about = vessel && system.body(vessel.about);
-  const there = vessel && system.craftAbout(vessel.orbit, vessel.about, t);
+  const there =
+    vessel && system.craftAbout(vessel.orbit, vessel.about, t, vessel.name);
   if (!vessel || !about || !there) return undefined;
   const orbit = closedOrbit(vessel.orbit, about);
   return {
@@ -321,6 +339,7 @@ export async function simulate(
     options.ullage,
     full,
     plan.steps,
+    input.resourceNames,
   );
   let effects = models.effects();
   /* The acceleration the craft felt at the last step, gravity aside, and the time the models were last run to. */
@@ -366,7 +385,7 @@ export async function simulate(
   const waitsOnly =
     plan.steps.length > 0 &&
     plan.steps.every((s) => s.kind === "wait-time" || s.kind === "wait-ut");
-  const maxTime =
+  let maxTime =
     options.maxTime ??
     3_600 +
       transferTime +
@@ -421,6 +440,15 @@ export async function simulate(
       latitude: Math.asin(p[2] / r) / DEG,
       longitude: ((((lon + 180) % 360) + 360) % 360) - 180,
       altitude: r - body.radius,
+    };
+  };
+
+  /* The biome and latitude at a place on the body the craft is about, where the body's biome map is known. */
+  const placeFacts = (here: { latitude: number; longitude: number }) => {
+    const map = input.biomeMaps?.[body.name];
+    return {
+      latitude: here.latitude,
+      ...(map ? { biome: biomeAt(map, here.latitude, here.longitude) } : {}),
     };
   };
 
@@ -609,27 +637,89 @@ export async function simulate(
   let burnFlown:
     | {
         seed: BurnSeed & { windows: BurnWindow[] };
-        path?: SuppliedCoast;
-        window?: { t: number; impulse: Vec3; span: number; mass: number };
+        window?: {
+          t: number;
+          impulse: Vec3;
+          span: number;
+          mass: number;
+          pos: Vec3;
+          vel: Vec3;
+        };
       }
     | undefined;
+  const flightPaths = system
+    ? new FlightPaths(options.paths, system)
+    : undefined;
+  /* Ends the run where it is, in the provider's own words. */
+  let refusal: string | undefined;
+  const refused = (words: string) => {
+    refusal = words;
+    error = words;
+    outcome = { kind: "flying", t };
+  };
+  /* What a pilot asks the provider through its state. A refusal it hears is the flight's too. */
+  const askPath = async (
+    from: PathStart,
+    until: number,
+  ): Promise<FlownPath> => {
+    if (refusal !== undefined) return { kind: "refused", refusal };
+    const answer = flightPaths
+      ? await flightPaths.coast(from, until)
+      : ({ kind: "refused", refusal: NO_PROVIDER } as const);
+    if (answer.kind === "refused") refusal ??= answer.refusal;
+    return answer;
+  };
+  const askAnalytic = async (
+    from: PathStart,
+    until: number,
+  ): Promise<FlownPath> => {
+    if (refusal !== undefined) return { kind: "refused", refusal };
+    const answer = flightPaths
+      ? await flightPaths.coast(from, until, true)
+      : ({ kind: "refused", refusal: NO_PROVIDER } as const);
+    if (answer.kind === "refused") refusal ??= answer.refusal;
+    return answer;
+  };
   /* The craft's mass at the start of the last step flown. */
   let massNow = 0;
   /* The throttle the craft flew at last step, and the one it is held at while a model takes the throttle from the pilot. */
-  const closeWindow = () => {
-    const w = burnFlown?.window;
-    if (!burnFlown || !w || w.span <= 0) return;
-    burnFlown.seed.windows.push({
+  /* The provider flies the window just gathered, and the craft goes on from where it says. False when it refused. */
+  const closeWindow = async (end: number): Promise<boolean> => {
+    const flying = burnFlown;
+    const w = flying?.window;
+    if (refusal !== undefined) return false;
+    if (!flying || !w || w.span <= 0 || !flightPaths) return true;
+    const flown: BurnWindow = {
       t: w.t,
       force: scale(w.impulse, 1 / w.span),
       mass: w.mass,
       massFlow: Math.max(0, (w.mass - massNow) / w.span),
-    });
-    burnFlown.window = undefined;
+    };
+    flying.seed.windows.push(flown);
+    flying.window = undefined;
+    const from = { t: w.t, body: flying.seed.body, pos: w.pos, vel: w.vel };
+    const answer = await flightPaths.burn(from, [flown], end);
+    if (answer.kind === "refused") {
+      refused(answer.refusal);
+      return false;
+    }
+    const last = answer.path.states.at(-1);
+    if (!last || last.t < end - 1e-6) {
+      refused("The propagation provider's path ends before the burn does.");
+      return false;
+    }
+    const there =
+      flying.seed.body === body.name || !system
+        ? last
+        : system.transform(last, flying.seed.body, body.name, end);
+    pos = there.pos;
+    vel = there.vel;
+    return true;
   };
-  const endBurn = () => {
-    closeWindow();
+  const endBurn = async (end: number): Promise<boolean> => {
+    const flown = await closeWindow(end);
     burnFlown = undefined;
+    return flown;
   };
   /* The run time of the periapsis the craft is falling to on arriving at a body, until it passes it. */
   let periapsisDue: number | undefined;
@@ -759,6 +849,7 @@ export async function simulate(
     ({ pivot, ahead, rollUp, maxPitchUp, tailStruck } = saved);
     ({ fastFor, travelled, nextProfile, liftedAt } = saved);
     ({ liftedSpeed, liftOffSpeed, massNow } = saved);
+    nodeAhead.clear();
     ({ live, models, hold, coast, burnFlown } = saved.state);
     coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
     burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
@@ -782,7 +873,7 @@ export async function simulate(
   const rewound = async (): Promise<boolean> => {
     const open = window;
     window = undefined;
-    if (!open || !run.review) return false;
+    if (!open || !run.review || refusal !== undefined) return false;
     let held: number;
     try {
       ({ held } = await run.review());
@@ -840,6 +931,56 @@ export async function simulate(
   };
   /* Whether an engine burned over the last step. */
   let thrusting = false;
+  /* Where the provider puts the craft at each node still ahead, read again once a burn has moved it. */
+  const nodeAhead = new Map<
+    string,
+    { t: number; state: State; pushed: Vec3 }
+  >();
+  /* The velocity the engines have given so far, and when the craft last left the path a read was made on. */
+  let pushedSoFar: Vec3 = ZERO;
+  let offPathAt = Number.NEGATIVE_INFINITY;
+  const readNodes = async (
+    p: Vec3,
+    v: Vec3,
+    orbiting: boolean,
+  ): Promise<boolean> => {
+    for (const step of burnSteps) {
+      if (run.reached.has(step.id)) continue;
+      const at = amount(step, "at", "s") ?? 0;
+      if (at <= t) continue;
+      const had = nodeAhead.get(step.id);
+      const aimed = aims.get(step.id);
+      /* A node is aimed only from an orbit, so nothing asks where it is before then. */
+      if (!aimed && (!orbiting || thrusting)) continue;
+      /* Close to done, a burn toward a node reads it at every look, so it stops where the node says. */
+      const nearlyThere =
+        had &&
+        aimed &&
+        length(
+          sub(aimed.vel, add(had.state.vel, sub(pushedSoFar, had.pushed))),
+        ) < NODE_NEARLY_FLOWN;
+      if (
+        had &&
+        (had.t >= offPathAt || (!nearlyThere && t - had.t < BURN_WINDOW))
+      )
+        continue;
+      if (!flightPaths) {
+        refused(NO_PROVIDER);
+        return false;
+      }
+      const along = new PathReader({ t, body: body.name, pos: p, vel: v });
+      try {
+        const state = await along.at({ askPath } as PathedState, at);
+        if (state) nodeAhead.set(step.id, { t, state, pushed: pushedSoFar });
+        else nodeAhead.delete(step.id);
+      } catch (e) {
+        if (!(e instanceof PathRefused)) throw e;
+        refused(e.message);
+        return false;
+      }
+    }
+    return true;
+  };
   const nodesOf = (
     p: Vec3,
     v: Vec3,
@@ -848,7 +989,17 @@ export async function simulate(
     const nodes = burnSteps.flatMap((step): PilotNode[] => {
       if (run.reached.has(step.id)) return [];
       const at = amount(step, "at", "s") ?? 0;
-      const there = coastOn({ pos: p, vel: v }, body.mu, at - t);
+      /* Between two reads under thrust, the place at the node stands and its velocity takes what the engines have given since. */
+      const read = nodeAhead.get(step.id);
+      const there = read
+        ? {
+            pos: read.state.pos,
+            vel: add(read.state.vel, sub(pushedSoFar, read.pushed)),
+          }
+        : at > t
+          ? undefined
+          : { pos: p, vel: v };
+      if (!there) return [];
       const frame = nodeFrame(there);
       let aim = aims.get(step.id);
       if (!aim && (!orbiting || thrusting || !planReaches(step.id))) return [];
@@ -880,8 +1031,17 @@ export async function simulate(
     return nodes.length > 0 ? { nodes } : {};
   };
 
+  const orbitSteps = plan.steps
+    .filter((step) => step.kind === CORE_STEPS.reachOrbit.id)
+    .map((step) => step.id);
+  let followed = false;
   while ((t < maxTime && typeof geometry !== "string") || (await rewound())) {
     if (window && t >= window.until && (await rewound())) continue;
+    /* A plan that has made its orbit is followed on along it. */
+    if (!followed && system && orbitSteps.some((id) => run.reached.has(id))) {
+      followed = true;
+      maxTime = Math.max(maxTime, t + FLIGHT_COAST_LIMIT);
+    }
     if (!window && flownAhead > 0)
       window = { saved: save(), until: t + flownAhead, asks: 0 };
     const here = geo(pos, t);
@@ -913,6 +1073,7 @@ export async function simulate(
       t,
       body: body.name,
       altitude: here.altitude,
+      ...(models.any ? placeFacts(here) : {}),
       star: models.any ? system?.star(body.name, pos, t) : undefined,
       attitude,
       steering:
@@ -937,6 +1098,17 @@ export async function simulate(
       rate: lastTurn,
       mass: massNow,
       inFlight: plan.steps.find((s) => !run.reached.has(s.id))?.id,
+      atmosphereDepth: depth,
+      airSpeed,
+      verticalSpeed,
+      dynamicPressure: q,
+      staticPressure: air.pressure,
+      density: air.density,
+      orbit: {
+        inclination: orbit.inc,
+        eccentricity: orbit.ecc,
+        argumentOfPeriapsis: orbit.argPe,
+      },
     };
     if (models.any) {
       models.advance(live, modelStep, t - modelledTo);
@@ -951,8 +1123,30 @@ export async function simulate(
 
     /* With no control the pilot has nothing to act with, so the last command stands. A plan of timed waits asks nothing of the craft, so its waits end by time whatever the craft can do. */
     const controlled = !effects.has("no-control") || waitsOnly;
+    /*
+     * With control lost the pilot is not asked, so no ask is due until control
+     * is back. The run coasts as far as the next thing that wants a look, as
+     * any coast does (a sample, a point of the track, a periapsis, a condition
+     * beginning), and a look at the models after each of those finds control
+     * back where a condition has ended. The pilot is asked the moment it is.
+     */
+    if (!controlled && nextAsk <= t) nextAsk = Number.POSITIVE_INFINITY;
+    else if (controlled && nextAsk === Number.POSITIVE_INFINITY) nextAsk = t;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
-      const state: PilotState = {
+      if (
+        burnSteps.length > 0 &&
+        !(await readNodes(
+          pos,
+          vel,
+          !onPad && here.altitude >= depth && orbit.periapsis > depth,
+        ))
+      ) {
+        if (await rewound()) continue;
+        break;
+      }
+      const state: PathedState = {
+        askPath,
+        askAnalytic,
         t,
         body: body.name,
         bodyMu: body.mu,
@@ -995,6 +1189,8 @@ export async function simulate(
         onGround: rolling,
         liftOffSpeed,
         effects: [...effects],
+        ...(models.devices.any ? { devices: models.devices.snapshot() } : {}),
+        ...(models.groupsNowOn() ? { actionGroups: models.groupsNowOn() } : {}),
         ...targetOf(pos, vel),
         ...nodesOf(
           pos,
@@ -1012,13 +1208,20 @@ export async function simulate(
       const answer = run.step(state);
       command = answer instanceof Promise ? await answer : answer;
       noteReached();
-      if (run.cannotFollow) {
-        error = run.cannotFollow;
-        outcome = { kind: "flying", t };
-        if (await rewound()) continue;
+      const stopped = run.cannotFollow ?? refusal;
+      if (stopped !== undefined) {
+        refused(refusal ?? stopped);
         break;
       }
       nextAsk = t + (command.holdFor ?? 0);
+      for (const change of command.switches ?? [])
+        models.devices.set(change.id, change.on);
+      for (const group of command.actionGroups ?? []) models.fireGroup(group);
+      for (const set of command.groups ?? [])
+        models.setGroup(set.group, set.on);
+      for (const action of command.partActions ?? [])
+        models.devices.act(action.partId, action.label, action.on);
+      for (const id of command.unknown ?? []) models.devices.forgetDevice(id);
       if (window) window.asks++;
       flownAhead = run.review ? (command.ahead ?? 0) : 0;
       const staging = effects.has("no-staging") ? 0 : (command.stage ?? 0);
@@ -1491,11 +1694,14 @@ export async function simulate(
      * have turned to where the pilot points it while it coasted.
      */
     if (coasting && !onPad && waiting && system) {
-      if (burnFlown) endBurn();
+      if (burnFlown && !(await endBurn(t))) {
+        if (await rewound()) continue;
+        break;
+      }
       if (!coast) {
         const seed = { t, body: body.name, pos, vel, until: t };
         coastSeeds.push(seed);
-        coast = { seed, path: coastFor(input.coasts, seed) };
+        coast = { seed };
       }
       if (wanted) {
         attitude = normalizeQuat(
@@ -1516,20 +1722,85 @@ export async function simulate(
           maxTime,
           t + LONGEST_COAST,
         ) - t;
-      const step = Math.max(ahead, 1e-3);
-      const from: State = { pos, vel };
+      const wantedStep = Math.max(ahead, 1e-3);
+      if (!flightPaths) {
+        refused(NO_PROVIDER);
+        if (await rewound()) continue;
+        break;
+      }
+      if (!coast.path || (coast.path.states.at(-1)?.t ?? t) < t + wantedStep) {
+        const reach = Math.max(
+          wantedStep,
+          Math.min(nextAsk - t, COAST_LOOK_AHEAD),
+        );
+        const start = { t, body: body.name, pos, vel };
+        const answer = await flightPaths.coast(start, t + reach);
+        if (answer.kind === "refused") {
+          refused(answer.refusal);
+          if (await rewound()) continue;
+          break;
+        }
+        coast.path = answer.path;
+      }
       const supplied = coast.path;
-      /* On a supplied coast the craft rides the provider's path for as far as it reaches, and the conic past its end. */
+      const pathEnd = supplied.states.at(-1)?.t ?? t;
+      if (pathEnd <= t + 1e-6) {
+        refused("The propagation provider's path ends here.");
+        if (await rewound()) continue;
+        break;
+      }
+      /* The step ends where the craft passes into or out of its body's shadow, so what depends on the light is stepped to exactly there. */
+      const lightChange = models.any
+        ? lastMomentBeforeLightChanges(
+            system,
+            body.name,
+            supplied,
+            t,
+            t + wantedStep,
+          )
+        : undefined;
+      const step = Math.min(
+        wantedStep,
+        pathEnd - t,
+        lightChange === undefined
+          ? Number.POSITIVE_INFINITY
+          : Math.max(lightChange - t, LIGHT_STEP_LEAST),
+      );
+      /* The craft rides the provider's path, and the last point stands for a step that lands on its end. */
       const ride = (at: number): State =>
-        (supplied && stateOnCoast(supplied, t + at)) ??
-        coastOn(from, body.mu, at);
+        stateOnCoast(supplied, Math.min(t + at, pathEnd)) ?? { pos, vel };
+      const entering = sphereAt(system, body.name, ride(step), t + step);
+      if (
+        !supplied.about &&
+        entering !== body.name &&
+        system.body(entering)?.parent === body.name
+      ) {
+        const first = supplied.states[0];
+        const read = await flightPaths.about(
+          { t: first.t, body: body.name, pos: first.pos, vel: first.vel },
+          pathEnd,
+          entering,
+        );
+        if (read.kind === "refused") {
+          refused(read.refusal);
+          if (await rewound()) continue;
+          break;
+        }
+        coast.path = {
+          ...supplied,
+          about: {
+            body: entering,
+            states: read.path.states,
+            feelsBody: read.path.integrated === true,
+          },
+        };
+      }
+      const into = (coast.path ?? supplied).about;
       /*
-       * With the same coast supplied about the body it falls towards, the
-       * craft passes into that body's sphere where the provider's path about
-       * it says, and the provider's positions decide it rather than the conic
-       * ones of the bodies.
+       * With the same coast read about the body it falls towards, the craft
+       * passes into that body's sphere where the provider's path about it
+       * says, and the provider's positions decide it.
        */
-      const into = supplied?.about;
       const intoCoast = into && {
         t: supplied.t,
         body: into.body,
@@ -1574,17 +1845,20 @@ export async function simulate(
         periapsisDue = undefined;
       if (entered !== body.name) {
         const left = body.name;
-        if (crossedInto && intoCoast) {
+        if (crossedInto && intoCoast && into?.feelsBody) {
           /* Already about the body entered, on the provider's path, which the craft rides on from here. */
           coast = {
             seed: { t, body: entered, pos, vel, until: t },
             path: intoCoast,
           };
         } else {
+          /* An analytic path about the body entered is the old conic seen from it, so it places the crossing and the provider is asked afresh from there. */
           coast = undefined;
-          const moved = system.transform({ pos, vel }, left, entered, t);
-          pos = moved.pos;
-          vel = moved.vel;
+          if (!crossedInto) {
+            const moved = system.transform({ pos, vel }, left, entered, t);
+            pos = moved.pos;
+            vel = moved.vel;
+          }
         }
         enter(entered);
         periapsisDue = undefined;
@@ -1599,7 +1873,9 @@ export async function simulate(
           | { t: number; periapsis: number; speed: number }
           | undefined => {
           const onPath =
-            crossedInto && intoCoast ? closestOnCoast(intoCoast, t) : undefined;
+            crossedInto && intoCoast && into?.feelsBody
+              ? closestOnCoast(intoCoast, t)
+              : undefined;
           if (onPath)
             return {
               t: onPath.t,
@@ -1648,21 +1924,29 @@ export async function simulate(
     const dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
     /* A burn in vacuum is gathered into windows for a provider to fly, and rides the path it flew when one was supplied. */
     const burningInVacuum = burns.length > 0 && !inAir && !!system;
-    if (!burningInVacuum && burnFlown) endBurn();
+    if (!burningInVacuum && burnFlown && !(await endBurn(t))) {
+      if (await rewound()) continue;
+      break;
+    }
+    if (burningInVacuum && !flightPaths) {
+      refused(NO_PROVIDER);
+      if (await rewound()) continue;
+      break;
+    }
     if (burningInVacuum && !burnFlown) {
       const seed = { t, body: body.name, pos, vel, until: t, windows: [] };
       burnSeeds.push(seed);
-      const index = burnSeeds.length - 1;
-      burnFlown = {
-        seed,
-        path: coastFor(
-          options.burnPaths?.filter((b) => b.index === index),
-          seed,
-        ),
-      };
+      burnFlown = { seed };
     }
     if (burnFlown) {
-      burnFlown.window ??= { t, impulse: ZERO, span: 0, mass: mass.mass };
+      burnFlown.window ??= {
+        t,
+        impulse: ZERO,
+        span: 0,
+        mass: mass.mass,
+        pos,
+        vel,
+      };
       burnFlown.window.impulse = add(
         burnFlown.window.impulse,
         scale(pushedWorld, dt),
@@ -1670,16 +1954,19 @@ export async function simulate(
       burnFlown.window.span += dt;
     }
     live.consume(burns, dt);
+    pushedSoFar = add(pushedSoFar, scale(felt, dt));
+    offPathAt = t + dt;
     vel = add(vel, scale(add(felt, gravity), dt));
     pos = add(pos, scale(vel, dt));
-    const onPath = burnFlown?.path && stateOnCoast(burnFlown.path, t + dt);
-    if (onPath) {
-      pos = onPath.pos;
-      vel = onPath.vel;
-    }
     if (burnFlown) {
       burnFlown.seed.until = t + dt;
-      if ((burnFlown.window?.span ?? 0) >= BURN_WINDOW - 1e-9) closeWindow();
+      if (
+        (burnFlown.window?.span ?? 0) >= BURN_WINDOW - 1e-9 &&
+        !(await closeWindow(t + dt))
+      ) {
+        if (await rewound()) continue;
+        break;
+      }
     }
     if (dynamic && !coasting) {
       rate = advanceRate(
@@ -1722,7 +2009,9 @@ export async function simulate(
   }
 
   /* The arrival is marked where the craft would pass its periapsis on the path it came in on, if the run got that far. */
-  if (burnFlown) endBurn();
+  const impacted = outcome?.kind === "impact";
+  if (impacted) burnFlown = undefined;
+  if (!impacted && burnFlown) await endBurn(t);
   if (arrival && arrival.t <= t)
     encounters.push({
       t: arrival.t,
@@ -1758,6 +2047,7 @@ export async function simulate(
         t: at,
         body: body.name,
         altitude: length(state.pos) - body.radius,
+        ...placeFacts(geo(state.pos, at)),
         star: system?.star(body.name, state.pos, at),
         attitude,
         steering: 0,
@@ -1775,13 +2065,37 @@ export async function simulate(
         lag: freeFallPerturbation(state.pos, state.vel, body.mu),
         rate: ZERO,
         mass: massNow,
+        atmosphereDepth: depth,
+        airSpeed: length(sub(state.vel, cross(spin, state.pos))),
+        verticalSpeed: dot(state.vel, normalize(state.pos)),
+        dynamicPressure: 0,
+        staticPressure: 0,
+        density: 0,
+        orbit: (() => {
+          const o = orbitOf(state.pos, state.vel, body.mu, body.radius, at);
+          return {
+            inclination: o.inc,
+            eccentricity: o.ecc,
+            argumentOfPeriapsis: o.argPe,
+          };
+        })(),
       });
-      let state: State = { pos, vel };
+      const state: State = { pos, vel };
       models.advance(live, coastStep(t, state), t - modelledTo, true);
-      for (until = t; until < horizon && !models.marked; ) {
+      const ahead = await flightPaths?.coast(
+        { t, body: body.name, pos, vel },
+        horizon,
+      );
+      if (ahead?.kind === "refused") {
+        refusal ??= ahead.refusal;
+        error ??= ahead.refusal;
+      }
+      const path = ahead?.kind === "path" ? ahead.path : undefined;
+      for (until = t; path && until < horizon && !models.marked; ) {
         const next = Math.min(until + RESOURCE_COAST_STEP, horizon);
-        state = coastOn(state, body.mu, next - until);
-        models.advance(live, coastStep(next, state), next - until, true);
+        const there = stateOnCoast(path, next);
+        if (!there) break;
+        models.advance(live, coastStep(next, there), next - until, true);
         until = next;
       }
     }
@@ -1812,9 +2126,13 @@ export async function simulate(
           (band) =>
             band.from >= began && (ended === undefined || band.from < ended),
         );
+      const unsure =
+        models.unknown().some((u) => ended === undefined || u.from <= ended) ||
+        run.events.some((e) => e.step === step.id && e.unknown);
       return {
         stepId: step.id,
         covered: run.covers.has(step.id),
+        ...(unsure ? { unknown: true } : {}),
         reachedAt: lost ? undefined : ended,
         ...(dvLeftAt.has(step.id)
           ? { dvLeft: dvLeftAt.get(step.id), dvUsed: dvUsedAt.get(step.id) }
@@ -1835,7 +2153,10 @@ export async function simulate(
     ...(models.controlBands.length > 0
       ? { controlBands: models.controlBands }
       : {}),
+    ...(models.devices.any ? { devices: models.deviceRuns(t) } : {}),
+    ...(models.unknown().length > 0 ? { unknown: models.unknown() } : {}),
     ...(attitudeHeldFrom !== undefined ? { attitudeHeldFrom } : {}),
+    ...(refusal !== undefined ? { refused: refusal } : {}),
     ...(coastSeeds.length > 0 ? { coasts: coastSeeds } : {}),
     ...(burnSeeds.length > 0 ? { burns: burnSeeds } : {}),
     departedAt,

@@ -20,7 +20,7 @@ namespace Sitrep.Propagation.Tests.Contacts
         private const double MunSma = 12_000_000.0;
         private const double SunMu = 1.1723328e18;
         private const double KerbinSma = 13_599_840_256.0;
-        private const int Sun = 0, Kerbin = 1, Mun = 2;
+        internal const int Sun = 0, Kerbin = 1, Mun = 2;
 
         private readonly ITestOutputHelper _output;
 
@@ -33,18 +33,18 @@ namespace Sitrep.Propagation.Tests.Contacts
             new SystemBody(Kerbin, new OrbitElements(MunSma, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, KerbinMu)),
         };
 
-        private static IPropagationProvider Propagator() => new KeplerProvider(System());
+        internal static IPropagationProvider Propagator() => new KeplerProvider(System());
 
-        private static OrbitElements KerbinOrbit(double altitude, double meanAnomaly, double inclination = 0.0, double lan = 0.0) =>
+        internal static OrbitElements KerbinOrbit(double altitude, double meanAnomaly, double inclination = 0.0, double lan = 0.0) =>
             new OrbitElements(KerbinRadius + altitude, 0.0, inclination, lan, 0.0, meanAnomaly, 0.0, KerbinMu);
 
         private static RotatingGroundStation Station(double longitudeDeg) =>
             RotatingGroundStation.FromLatitudeLongitude(0.0, longitudeDeg, 0.0, KerbinSiderealDay, KerbinRadius, 0.0);
 
-        private static PlanNode Craft(string id, OrbitElements orbit, int parent = Kerbin) =>
+        internal static PlanNode Craft(string id, OrbitElements orbit, int parent = Kerbin) =>
             PlanNode.Orbiting(id, PropagationTarget.Vessel(id, parent, orbit));
 
-        private static OccludingBody[] KerbinOnly() => new[] { new OccludingBody(Kerbin, KerbinRadius) };
+        internal static OccludingBody[] KerbinOnly() => new[] { new OccludingBody(Kerbin, KerbinRadius) };
 
         [Fact]
         public void APlanForOneStationAndOneCraftMatchesTheSingleStationSweep()
