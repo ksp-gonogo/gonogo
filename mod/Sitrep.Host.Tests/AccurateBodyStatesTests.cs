@@ -58,8 +58,8 @@ namespace Sitrep.Host.Tests
         [Fact]
         public void AProviderTooOldToPlaceTheBodiesNamesItsUplink()
         {
-            var words = ChannelEngine.UpdateWordsFor(new UplinkManifest { Id = "principia", Name = "Principia", Version = "1.0.2" });
-            Assert.Equal("Principia Uplink 1.0.2 cannot model this, please update.", words);
+            var words = ChannelEngine.UpdateWordsFor(new UplinkManifest { Id = "orbits", Name = "Orbits", Version = "1.0.2" });
+            Assert.Equal("Orbits Uplink 1.0.2 cannot model this, please update.", words);
 
             var reply = ChannelEngine.AccurateBodyStates(new OnlyConics(), Ask(), words);
             Assert.False(reply.Solved);
@@ -113,7 +113,7 @@ namespace Sitrep.Host.Tests
             var elected = new Elected();
             var seed = new PropagationSeed(
                 new StateVector(new Vector3d(700_000, 0, 0), new Vector3d(0, 2_200, 0)), 1, 0.0, 3.5316e12);
-            var path = ChannelEngine.FromState(elected, true, seed, 600.0, 8, PropagationCertification.Unbounded);
+            var path = ChannelEngine.FromState(elected, seed, 600.0, 8, PropagationCertification.Unbounded);
             Assert.Same(Elected.Own, path);
             Assert.Equal(PropagationCertification.Unbounded, elected.Asked);
         }

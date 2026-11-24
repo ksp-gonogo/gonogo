@@ -300,7 +300,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
   });
 
   it("says a provider's refusal in flight, in the provider's own words, and keeps the plan", async () => {
-    const words = "Principia's build is not available to integrate this.";
+    const words = "The integrator's build is not available to integrate this.";
     enterScreenMode({
       mode: "planning",
       name: "Planning",
@@ -412,7 +412,8 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await act(async () => resetScreenModeForTests());
   });
 
-  const refusedWords = "Principia's build is not available to integrate this.";
+  const refusedWords =
+    "The integrator's build is not available to integrate this.";
   const twoSteps: FlightPlan = {
     ...launch,
     steps: [

@@ -41188,6 +41188,46 @@
         "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
       },
       {
+        "key": "sitrep-sdk . BiomeCoverage",
+        "note": "A grid of the cells of a body whose biome the operator knows"
+      },
+      {
+        "key": "sitrep-sdk . BiomeCoverage#cells",
+        "note": "One byte a cell, nonzero where the biome is known"
+      },
+      {
+        "key": "sitrep-sdk . BiomeCoverage#height",
+        "note": "Cells from pole to pole"
+      },
+      {
+        "key": "sitrep-sdk . BiomeCoverage#width",
+        "note": "Cells around the body"
+      },
+      {
+        "key": "sitrep-sdk . BiomeKnowledgeDefinition",
+        "note": "An Uplink says where the operator knows the biomes of a body"
+      },
+      {
+        "key": "sitrep-sdk . BiomeKnowledgeDefinition#id",
+        "note": "The definition names itself"
+      },
+      {
+        "key": "sitrep-sdk . BiomeKnowledgeDefinition#known",
+        "note": "The coverage of a body from the Topics it reads"
+      },
+      {
+        "key": "sitrep-sdk . BiomeKnowledgeDefinition#owner?",
+        "note": "The Uplink that registered the definition"
+      },
+      {
+        "key": "sitrep-sdk . BiomeKnowledgeDefinition#requires?",
+        "note": "The definition counts only while its Domain is present"
+      },
+      {
+        "key": "sitrep-sdk . BiomeKnowledgeDefinition#topicsFor",
+        "note": "The Topics a body is read from"
+      },
+      {
         "key": "sitrep-sdk . ComponentDefinition#expandable?",
         "note": "New: a widget opts in to an Expand button that shows it, as the same instance, in a near-fullscreen dialog"
       },
@@ -44172,6 +44212,10 @@
         "note": "New: removes every registered aero model for a test"
       },
       {
+        "key": "sitrep-sdk . clearBiomeKnowledge",
+        "note": "A test clears every registered definition"
+      },
+      {
         "key": "sitrep-sdk . clearPilots",
         "note": "New: clears the registered pilots"
       },
@@ -44218,6 +44262,10 @@
       {
         "key": "sitrep-sdk . registerAeroModel",
         "note": "New: adds an aero model for an aerodynamics id"
+      },
+      {
+        "key": "sitrep-sdk . registerBiomeKnowledge",
+        "note": "An Uplink registers where the operator knows the biomes of a body"
       },
       {
         "key": "sitrep-sdk . registerFlightTagSource",
@@ -44968,6 +45016,10 @@
         "note": "New: reads the registered aero models on /registry"
       },
       {
+        "key": "sitrep-sdk ./registry getBiomeKnowledge",
+        "note": "The planning source reads the registered definitions"
+      },
+      {
         "key": "sitrep-sdk ./registry getPilots",
         "note": "New: lists the registered pilots"
       },
@@ -44982,6 +45034,10 @@
       {
         "key": "sitrep-sdk ./registry onAeroModelsChange",
         "note": "New: calls back when an aero model is registered on /registry"
+      },
+      {
+        "key": "sitrep-sdk ./registry onBiomeKnowledgeChange",
+        "note": "The planning source hears when a definition is registered"
       },
       {
         "key": "sitrep-sdk ./registry onPilotsChange",
@@ -45034,6 +45090,46 @@
       {
         "key": "sitrep-sdk ./registry ~AeroModelInput#value",
         "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeCoverage",
+        "note": "A grid of the cells of a body whose biome the operator knows"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeCoverage#cells",
+        "note": "One byte a cell, nonzero where the biome is known"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeCoverage#height",
+        "note": "Cells from pole to pole"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeCoverage#width",
+        "note": "Cells around the body"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeKnowledgeDefinition",
+        "note": "An Uplink says where the operator knows the biomes of a body"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeKnowledgeDefinition#id",
+        "note": "The definition names itself"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeKnowledgeDefinition#known",
+        "note": "The coverage of a body from the Topics it reads"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeKnowledgeDefinition#owner?",
+        "note": "The Uplink that registered the definition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeKnowledgeDefinition#requires?",
+        "note": "The definition counts only while its Domain is present"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BiomeKnowledgeDefinition#topicsFor",
+        "note": "The Topics a body is read from"
       },
       {
         "key": "sitrep-sdk ./registry ~ComponentDefinition#expandable?",

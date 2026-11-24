@@ -5,7 +5,7 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { PorkchopAxes } from "./transferData";
 import {
   type BodyRef,
-  type BodyStatePropagators,
+  type BodyStateAnswer,
   useBodyStatePropagators,
 } from "./useBodyStatePropagators";
 
@@ -64,7 +64,7 @@ function renderProbe(
   fixture: ReturnType<typeof setupStreamFixture>,
   input: PorkchopAxes | null,
 ) {
-  const seen: { current: BodyStatePropagators | null } = { current: null };
+  const seen: { current: BodyStateAnswer } = { current: { status: "idle" } };
   function Probe() {
     seen.current = useBodyStatePropagators(earth, mars, bodies, input);
     return null;
@@ -117,17 +117,38 @@ describe("useBodyStatePropagators: the porkchop asks the game where the bodies a
     const seen = renderProbe(fixture, axes);
 
     await waitFor(() => {
-      expect(seen.current).not.toBeNull();
+      expect(seen.current.status).toBe("ready");
     });
-    expect(seen.current?.propagateOrigin(100).position).toEqual([100, 0, 0]);
-    expect(seen.current?.propagateDest(1100).position).toEqual([2200, 0, 0]);
+    const answer = seen.current;
+    if (answer.status !== "ready") throw new Error("expected a ready answer");
+    expect(answer.propagateOrigin(100).position).toEqual([100, 0, 0]);
+    expect(answer.propagateDest(1100).position).toEqual([2200, 0, 0]);
+  });
+
+  it("refuses with the provider's own words, and holds no grid", async () => {
+    const fixture = setupStreamFixture();
+    fixture.transport.setCommandHandler(() => ({
+      solved: false,
+      states: [],
+      refusal: "No propagation provider is installed.",
+      stillWorking: false,
+    }));
+
+    const seen = renderProbe(fixture, axes);
+
+    await waitFor(() => {
+      expect(seen.current).toEqual({
+        status: "refused",
+        why: "No propagation provider is installed.",
+      });
+    });
   });
 
   it("declines entirely when a reply does not cover the instants asked", async () => {
     const fixture = setupStreamFixture();
     fixture.transport.setCommandHandler((_command, args) => {
       const { uts, bodyIndex } = asked(args);
-      // One state short: the caller must get nothing and fall back whole.
+      // One state short: the caller must get nothing, whole.
       return reply(bodyIndex === 2 ? uts.slice(1) : uts, bodyIndex);
     });
 
@@ -136,14 +157,16 @@ describe("useBodyStatePropagators: the porkchop asks the game where the bodies a
     await waitFor(() => {
       expect(fixture.transport.sentCommands).toHaveLength(2);
     });
-    expect(seen.current).toBeNull();
+    await waitFor(() => {
+      expect(seen.current.status).toBe("refused");
+    });
   });
 
   it("asks nothing at all when the two bodies do not share a parent", async () => {
     const fixture = setupStreamFixture();
     fixture.transport.setCommandHandler(() => reply(axes.departureUts, 1));
 
-    const seen: { current: BodyStatePropagators | null } = { current: null };
+    const seen: { current: BodyStateAnswer } = { current: { status: "idle" } };
     function Probe() {
       // No single frame expresses both, and a centre picked anyway would be silently wrong.
       seen.current = useBodyStatePropagators(earth, moon, bodies, axes);
@@ -155,9 +178,7 @@ describe("useBodyStatePropagators: the porkchop asks the game where the bodies a
       </fixture.Provider>,
     );
 
-    await waitFor(() => {
-      expect(seen.current).toBeNull();
-    });
+    expect(seen.current).toEqual({ status: "idle" });
     expect(fixture.transport.sentCommands).toHaveLength(0);
   });
 });

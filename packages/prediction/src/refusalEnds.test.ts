@@ -12,7 +12,7 @@ import type { PlanStep, PredictionInput } from "./types";
 const UT = 77_560;
 const KERBIN_MU = 3_531_600_000_000;
 const WORDS =
-  "Principia flies a burn here only about the body the game's frame is centred on";
+  "The provider flies a burn here only about the body the game's frame is centred on";
 
 const steps: PlanStep[] = [
   {

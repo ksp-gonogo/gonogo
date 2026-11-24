@@ -6,6 +6,8 @@
  * the game's for every point.
  */
 
+import type { BiomeCoverage } from "@ksp-gonogo/sitrep-sdk";
+
 const f32 = Math.fround;
 const BYTE_TO_FLOAT = f32(1 / 255);
 /** Unity's Vector4 and Color equality: squared distance under this. */
@@ -284,4 +286,22 @@ export function decodeBiomeMap(
   } catch {
     return null;
   }
+}
+
+/** Whether the biome is known at a latitude and longitude in degrees, by the cell of the coverage it falls in. */
+export function biomeKnownAt(
+  coverage: BiomeCoverage,
+  latDegrees: number,
+  lonDegrees: number,
+): boolean {
+  const lon = ((((lonDegrees + 180) % 360) + 360) % 360) / 360;
+  const column = Math.min(
+    coverage.width - 1,
+    Math.max(0, Math.floor(lon * coverage.width)),
+  );
+  const row = Math.min(
+    coverage.height - 1,
+    Math.max(0, Math.floor(((90 - latDegrees) / 180) * coverage.height)),
+  );
+  return coverage.cells[row * coverage.width + column] !== 0;
 }

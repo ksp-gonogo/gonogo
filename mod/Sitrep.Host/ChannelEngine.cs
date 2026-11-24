@@ -7259,7 +7259,7 @@ namespace Sitrep.Host
             return null;
         }
 
-        /// <summary>"Principia Uplink 1.0.2 cannot model this, please update.", under its id for a 1.0 Uplink that declares no name.</summary>
+        /// <summary>"Orbits Uplink 1.0.2 cannot model this, please update.", under its id for a 1.0 Uplink that declares no name.</summary>
         internal static string UpdateWordsFor(UplinkManifest manifest) =>
             (string.IsNullOrWhiteSpace(manifest.Name) ? manifest.Id : manifest.Name)
             + " Uplink " + manifest.Version + " cannot model this, please update.";
@@ -7311,7 +7311,6 @@ namespace Sitrep.Host
             var seededAt = observed.ObservedAtUt.Value;
             var path = FromState(
                 provider,
-                Propagation.PropagationElection.ElectedIntegrates(_kernel),
                 new PropagationSeed(
                     AtTheSameInstant(KeplerProvider.StateFrom(heard.Value, seededAt), heard.Value.Mu, physicsStep),
                     heardBody,
@@ -7343,8 +7342,7 @@ namespace Sitrep.Host
             }
 
             var provider = Propagation.PropagationElection.Elected(_kernel);
-            var integrates = Propagation.PropagationElection.ElectedIntegrates(_kernel);
-            return ToWire(StatePathsFrom(provider, integrates, bound));
+            return ToWire(StatePathsFrom(provider, bound));
         }
 
         /// <summary>
@@ -7354,7 +7352,6 @@ namespace Sitrep.Host
         /// </summary>
         internal static StatePathsReply StatePathsFrom(
             IPropagationProvider? provider,
-            bool electedIntegrates,
             StatePathsRequest request)
         {
             var reply = new StatePathsReply();
@@ -7393,7 +7390,7 @@ namespace Sitrep.Host
 
                 reply.Paths.Add(centre == seed.BodyIndex
                     && !(provider is IPropagationFromStateAbout)
-                    ? FromState(provider, electedIntegrates, from, seed.ToUt, points, request.Certification)
+                    ? FromState(provider, from, seed.ToUt, points, request.Certification)
                     : provider is IPropagationFromStateAbout about
                         ? about.PropagateFromState(from, centre, seed.ToUt, points, AcceptsAnalytic(request.Certification) ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly)
                         : PropagatedPath.Refused(
@@ -7412,14 +7409,12 @@ namespace Sitrep.Host
             certification == PropagationCertification.Unbounded;
 
         /// <summary>
-        /// The path from <paramref name="seed"/>: the elected provider's own answer when it
-        /// answers from a given state, else the two-body answer where that is the right
-        /// one, which is an analytic ask, or an accurate one with no integrating provider
-        /// elected.
+        /// The path from <paramref name="seed"/>: the elected provider's own answer, analytic
+        /// or accurate as asked. A provider that cannot predict from a given state is refused,
+        /// since nothing but the elected provider answers a propagation.
         /// </summary>
         internal static PropagatedPath FromState(
             IPropagationProvider elected,
-            bool electedIntegrates,
             PropagationSeed seed,
             double toUt,
             int maxPoints,
@@ -7427,20 +7422,10 @@ namespace Sitrep.Host
         {
             var analytic = AcceptsAnalytic(certification);
             var asked = analytic ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly;
-            if (elected is IPropagationFromState answers)
-            {
-                return answers.PropagateFromState(seed, toUt, maxPoints, asked);
-            }
-            if (!analytic && electedIntegrates)
-            {
-                return PropagatedPath.Refused(
-                    "The elected propagation provider integrates, and cannot predict from a given state.");
-            }
-            return TwoBody.PropagateFromState(seed, toUt, maxPoints, asked);
+            return elected is IPropagationFromState answers
+                ? answers.PropagateFromState(seed, toUt, maxPoints, asked)
+                : PropagatedPath.Refused("The elected propagation provider cannot predict from a given state.");
         }
-
-        /// <summary>The two-body answer an ask falls back to when the elected provider gives none of its own.</summary>
-        private static readonly KeplerProvider TwoBody = new KeplerProvider();
 
         /// <summary>
         /// A recorded <c>vessel.orbit</c> sample as a state a propagation can start from,

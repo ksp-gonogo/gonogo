@@ -51,7 +51,7 @@ namespace Sitrep.Host.Tests
         public void EachSeedIsAskedOfTheElectedProviderInTheOrderGiven()
         {
             var provider = new AnsweringProvider();
-            var reply = ChannelEngine.StatePathsFrom(provider, true, new StatePathsRequest
+            var reply = ChannelEngine.StatePathsFrom(provider, new StatePathsRequest
             {
                 Seeds = new List<StateSeed> { Seed(100.0, 400.0), Seed(200.0, 900.0) },
             });
@@ -89,7 +89,7 @@ namespace Sitrep.Host.Tests
             var provider = new AboutProvider();
             var about = Seed(100.0, 400.0);
             about.CentreBodyIndex = 2;
-            var reply = ChannelEngine.StatePathsFrom(provider, true, new StatePathsRequest
+            var reply = ChannelEngine.StatePathsFrom(provider, new StatePathsRequest
             {
                 Seeds = new List<StateSeed> { about, Seed(100.0, 400.0) },
             });
@@ -106,7 +106,7 @@ namespace Sitrep.Host.Tests
             about.CentreBodyIndex = 2;
             var own = Seed(100.0, 400.0);
             own.CentreBodyIndex = 1;
-            var reply = ChannelEngine.StatePathsFrom(new KeplerProvider(), false, new StatePathsRequest
+            var reply = ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
             {
                 Seeds = new List<StateSeed> { about, own },
                 MaxPoints = 4,
@@ -155,8 +155,8 @@ namespace Sitrep.Host.Tests
             };
             var provider = new ThrustProvider();
 
-            var flown = ChannelEngine.StatePathsFrom(provider, true, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
-            var refused = ChannelEngine.StatePathsFrom(new NoThrustProvider(), false, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
+            var flown = ChannelEngine.StatePathsFrom(provider, new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
+            var refused = ChannelEngine.StatePathsFrom(new NoThrustProvider(), new StatePathsRequest { Seeds = new List<StateSeed> { burning } });
 
             Assert.Equal(new[] { 2 }, provider.WindowCounts);
             Assert.True(flown.Paths.Single().Solved, flown.Paths.Single().Refusal);
@@ -167,7 +167,7 @@ namespace Sitrep.Host.Tests
         [Fact]
         public void WithNoProviderEverySeedIsRefused()
         {
-            var reply = ChannelEngine.StatePathsFrom(null, false, new StatePathsRequest
+            var reply = ChannelEngine.StatePathsFrom(null, new StatePathsRequest
             {
                 Seeds = new List<StateSeed> { Seed(100.0, 400.0) },
             });
@@ -179,7 +179,7 @@ namespace Sitrep.Host.Tests
         [Fact]
         public void ASeedWithNoBodyOrNoTimeToRunIsRefusedAndTheRestAnswered()
         {
-            var reply = ChannelEngine.StatePathsFrom(new KeplerProvider(), false, new StatePathsRequest
+            var reply = ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
             {
                 Seeds = new List<StateSeed>
                 {

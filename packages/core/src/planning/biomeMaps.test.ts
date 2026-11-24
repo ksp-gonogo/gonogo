@@ -1,11 +1,17 @@
 import type { PlanStep } from "@ksp-gonogo/prediction";
 import type { PredictionModel } from "@ksp-gonogo/sitrep-sdk";
-import { describe, expect, it, vi } from "vitest";
+import {
+  clearBiomeKnowledge,
+  registerBiomeKnowledge,
+} from "@ksp-gonogo/sitrep-sdk";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   biomeTopic,
   bodiesOfPlan,
+  knownKey,
   mapsKey,
   modelsNameBiomes,
+  watchBiomeKnowledge,
   watchBiomes,
 } from "./biomeMaps";
 
@@ -63,5 +69,70 @@ describe("the biome maps a planning run asks for", () => {
     expect(mapsKey({ Mun: null })).toEqual([["Mun", null]]);
     biomes.stop();
     expect(releases).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("where the operator knows the biomes", () => {
+  afterEach(() => clearBiomeKnowledge());
+
+  const fake = () => {
+    const handlers = new Map<string, (p: unknown) => void>();
+    const watch = vi.fn((topic: string, onValue: (p: unknown) => void) => {
+      handlers.set(topic, onValue);
+      return () => handlers.delete(topic);
+    });
+    return { handlers, watch };
+  };
+  const scanning = {
+    id: "scan",
+    requires: "scansat",
+    topicsFor: (body: string) => [`scan.${body}`],
+    known: (body: string, payloads: Readonly<Record<string, unknown>>) => {
+      const cells = payloads[`scan.${body}`];
+      return cells instanceof Uint8Array
+        ? { width: 2, height: 1, cells }
+        : undefined;
+    },
+  };
+
+  it("is known everywhere with no definition, and while the Domain of the only one is not there", () => {
+    const { watch, handlers } = fake();
+    const k = watchBiomeKnowledge(watch as never, vi.fn());
+    k.want(["Kerbin"]);
+    expect(k.known(["Kerbin"])).toBeUndefined();
+    registerBiomeKnowledge(scanning);
+    k.want(["Kerbin"]);
+    expect(k.known(["Kerbin"])).toBeUndefined();
+    expect(handlers.has("scansat.available")).toBe(true);
+    expect(handlers.has("scan.Kerbin")).toBe(false);
+  });
+
+  it("is known nowhere until the definition has said, then only where it says, once its Domain is there", () => {
+    const { watch, handlers } = fake();
+    const changed = vi.fn();
+    registerBiomeKnowledge(scanning);
+    const k = watchBiomeKnowledge(watch as never, changed);
+    k.want(["Kerbin"]);
+    handlers.get("scansat.available")?.(true);
+    k.want(["Kerbin"]);
+    expect(k.known(["Kerbin"])).toEqual({ Kerbin: null });
+    handlers.get("scan.Kerbin")?.(Uint8Array.from([1, 0]));
+    expect(k.known(["Kerbin"])).toEqual({
+      Kerbin: { width: 2, height: 1, cells: Uint8Array.from([1, 0]) },
+    });
+    expect(changed).toHaveBeenCalled();
+    k.stop();
+  });
+
+  it("names what it was given for the key a run is flown again by", () => {
+    expect(knownKey(undefined)).toBeNull();
+    const a = {
+      Kerbin: { width: 2, height: 1, cells: Uint8Array.from([1, 0]) },
+    };
+    const b = {
+      Kerbin: { width: 2, height: 1, cells: Uint8Array.from([1, 1]) },
+    };
+    expect(knownKey(a)).not.toEqual(knownKey(b));
+    expect(knownKey({ Kerbin: null })).toEqual([["Kerbin", null]]);
   });
 });

@@ -97,7 +97,7 @@ describe("a flight that asks the propagation provider", () => {
   });
 
   it("ends where the provider refuses a coast, in its own words", async () => {
-    const words = "Principia's build is not available to integrate this.";
+    const words = "The integrator's build is not available to integrate this.";
     const run = await fly(
       inOrbit(),
       refusing(words, () => true),
@@ -120,7 +120,7 @@ describe("a flight that asks the propagation provider", () => {
   });
 
   it("leaves drawn runs the provider refused out of the count", async () => {
-    const words = "Principia's build is not available to integrate this.";
+    const words = "The integrator's build is not available to integrate this.";
     let mainFlown = false;
     const prediction = await predict(inOrbit([burn]), {
       batches: 1,
@@ -142,7 +142,7 @@ describe("a flight that asks the propagation provider", () => {
   });
 
   it("ends as a refusal when a wait rule says the provider refused", async () => {
-    const words = "Principia's build is not available to integrate this.";
+    const words = "The integrator's build is not available to integrate this.";
     const input = inOrbit([{ id: "wait", kind: "test.wait", inputs: {} }]);
     const provider = {
       begin: () => ({

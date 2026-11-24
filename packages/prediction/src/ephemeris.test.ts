@@ -81,7 +81,7 @@ describe("the bodies a flight is told about", () => {
   });
 
   it("ends in the provider's words when it refuses the accurate table, with no analytic stand-in", async () => {
-    const words = "Principia's build is not available to integrate this.";
+    const words = "The integrator's build is not available to integrate this.";
     await expect(
       loadEphemeris(input(), {
         ...keplerSource,

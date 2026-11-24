@@ -39,7 +39,7 @@ import {
 } from "./config";
 import { bodyLabel, STATUS_LABEL, STATUS_SEVERITY } from "./labels";
 import { PhaseDial } from "./PhaseDial";
-import { Porkchop } from "./Porkchop";
+import { Porkchop, PorkchopUnknown } from "./Porkchop";
 import { type BudgetGap, ReachList } from "./ReachList";
 import {
   Body,
@@ -233,7 +233,7 @@ function TransferWindowComponent({
       : quantise(solution.departureUt);
 
   // The base porkchop is windowed on the next window's ideal departure.
-  const basePorkchop = usePorkchop({
+  const baseResult = usePorkchop({
     origin,
     dest,
     bodies,
@@ -241,9 +241,12 @@ function TransferWindowComponent({
     centerDepUt: gridCenterDepUt,
   });
 
+  const basePorkchop = baseResult.grid;
+
+  // Timing is the phase solution's and stands without the grid; the Δv is the grid's and reads as not known until the provider has given it.
   const solvedWindows = useMemo(
     () =>
-      solution && basePorkchop
+      solution
         ? upcomingWindows(solution, basePorkchop, nowUt, WINDOW_COUNT)
         : [],
     [solution, basePorkchop, nowUt],
@@ -284,7 +287,7 @@ function TransferWindowComponent({
     ? quantise(selected.departureUt)
     : undefined;
   const focusedOwnGrid = !focusedIsBase && focusedCenterDepUt !== undefined;
-  const focusedGrid = usePorkchop({
+  const focusedResult = usePorkchop({
     origin,
     dest,
     bodies,
@@ -292,8 +295,9 @@ function TransferWindowComponent({
     centerDepUt: focusedCenterDepUt,
     enabled: focusedOwnGrid,
   });
+  const focusedGrid = focusedResult.grid;
   const focusedPorkchop =
-    origin && dest && focusedOwnGrid ? focusedGrid : basePorkchop;
+    origin && dest && focusedOwnGrid ? focusedResult : baseResult;
 
   // The selected later window takes its Δv from the grid centred on its own departure; the others stay unsolved.
   const focusedDeltaV = focusedOwnGrid
@@ -437,9 +441,12 @@ function TransferWindowComponent({
                 />
               </LeftCol>
 
-              {showPorkchop && focusedPorkchop && (
-                <Porkchop grid={focusedPorkchop} nowUt={nowUt} />
-              )}
+              {showPorkchop &&
+                (focusedPorkchop.grid ? (
+                  <Porkchop grid={focusedPorkchop.grid} nowUt={nowUt} />
+                ) : (
+                  <PorkchopUnknown result={focusedPorkchop} />
+                ))}
             </ContentGrid>
           </Body>
         </Section>

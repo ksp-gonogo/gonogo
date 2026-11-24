@@ -13,11 +13,7 @@ import {
   type StateLike,
   type TransferSolution,
 } from "@ksp-gonogo/core";
-import {
-  type OrbitElements,
-  type SystemPoses,
-  solve,
-} from "@ksp-gonogo/sitrep-client";
+import type { OrbitElements, SystemPoses } from "@ksp-gonogo/sitrep-client";
 import type { CelestialBody } from "../TrackingStation/useCelestialBodies";
 
 const degToRad = (deg: number): number => (deg * Math.PI) / 180;
@@ -141,7 +137,7 @@ export function computeTransfer(
   });
 }
 
-export interface PorkchopBuildInput {
+export interface PorkchopAxesInput {
   origin: CelestialBody;
   dest: CelestialBody;
   bodies: CelestialBody[];
@@ -152,13 +148,12 @@ export interface PorkchopBuildInput {
   arrivalSamples?: number;
   /** UT the grid centres its departure axis on; default `nowUt`. */
   centerDepUt?: number;
-  /**
-   * Where each body is, at an instant on the grid's own axes. Both default to
-   * the client's Keplerian `solve`; the widget injects `trackingStation.bodies.statesAt`
-   * so the grid uses the game's elected propagation provider.
-   */
-  propagateOrigin?: (ut: number) => StateLike;
-  propagateDest?: (ut: number) => StateLike;
+}
+
+/** What a grid is built from: its axes' inputs and where each body is on them, as the game's propagation provider gave it. */
+export interface PorkchopBuildInput extends PorkchopAxesInput {
+  propagateOrigin: (ut: number) => StateLike;
+  propagateDest: (ut: number) => StateLike;
 }
 
 /** The instants a grid built from this input will ask about. */
@@ -172,7 +167,7 @@ export interface PorkchopAxes {
  * The grid's two time axes, without solving anything on them, so a caller can
  * pre-fetch body states for exactly the instants the grid will plot.
  */
-export function porkchopAxes(input: PorkchopBuildInput): PorkchopAxes | null {
+export function porkchopAxes(input: PorkchopAxesInput): PorkchopAxes | null {
   const { origin, dest, bodies, nowUt } = input;
   const muParent = parentMu(origin, bodies);
   if (
@@ -220,25 +215,17 @@ export function porkchopAxes(input: PorkchopBuildInput): PorkchopAxes | null {
 export function buildTransferPorkchop(
   input: PorkchopBuildInput,
 ): PorkchopGrid | null {
-  const { origin, dest, bodies } = input;
+  const { origin, dest } = input;
 
-  const originEl = celestialToOrbitElements(origin, bodies);
-  const destEl = celestialToOrbitElements(dest, bodies);
   const axes = porkchopAxes(input);
-  if (
-    !originEl ||
-    !destEl ||
-    !axes ||
-    origin.period == null ||
-    dest.period == null
-  ) {
+  if (!axes || origin.period == null || dest.period == null) {
     return null;
   }
 
   return buildPorkchop({
     muParent: axes.muParent,
-    propagateOrigin: input.propagateOrigin ?? ((ut) => solve(originEl, ut)),
-    propagateDest: input.propagateDest ?? ((ut) => solve(destEl, ut)),
+    propagateOrigin: input.propagateOrigin,
+    propagateDest: input.propagateDest,
     departureUts: axes.departureUts,
     arrivalUts: axes.arrivalUts,
   });
@@ -266,7 +253,7 @@ export interface TransferWindowEntry {
 function makeWindow(
   index: number,
   departureUt: number,
-  deltaV: number,
+  deltaV: number | null,
   transferTimeSec: number,
   solution: TransferSolution,
   nowUt: number,
@@ -289,19 +276,19 @@ function makeWindow(
  * The next `count` transfer windows, each a synodic period after the last.
  * Window timing comes from the phase solution, not the porkchop's global-min
  * departure (which can land a synodic away); the Δv magnitude comes from the
- * porkchop optimum. Empty when no transfer solves.
+ * porkchop optimum, and is null while there is no grid. Empty when no transfer
+ * solves.
  */
 export function upcomingWindows(
   solution: TransferSolution,
-  grid: PorkchopGrid,
+  grid: PorkchopGrid | null,
   nowUt: number,
   count: number,
 ): TransferWindowEntry[] {
-  const best = grid.best;
-  if (!best) return [];
+  if (grid && !grid.best) return [];
   const baseDep = solution.departureUt;
   const tof = solution.transferTimeSec;
-  const dv = best.deltaV;
+  const dv = grid?.best?.deltaV ?? null;
   const synodic = solution.synodicPeriodSec;
   if (!Number.isFinite(synodic) || synodic <= 0) {
     // Co-orbital / degenerate: only the one window is meaningful.

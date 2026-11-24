@@ -1,4 +1,4 @@
-import type { StateLike } from "@ksp-gonogo/core";
+import { PerfBudget, type StateLike } from "@ksp-gonogo/core";
 import { useBodyStates } from "@ksp-gonogo/sitrep-client";
 import {
   type BodyState,
@@ -62,30 +62,66 @@ const ORIGIN_UNKNOWN: StateLike = {
   velocity: [0, 0, 0],
 };
 
+const BODY_STATE_ASK_BUDGET = new PerfBudget({
+  name: "TransferWindow body-state asks/sec",
+  threshold: 10,
+  windowMs: 1000,
+  unit: "asks",
+});
+
+/** How soon to ask again when the provider says it is still working. */
+const RETRY_MS = 1000;
+
+/**
+ * What the game's propagation provider has said about the two bodies' places on
+ * the porkchop's axes. `idle` is nothing asked, `pending` an ask outstanding or
+ * the provider still working, `refused` its words (or the reason the request
+ * never reached it), `ready` the whole of both axes.
+ */
+export type BodyStateAnswer =
+  | { status: "idle" }
+  | { status: "pending" }
+  | { status: "refused"; why: string }
+  | ({ status: "ready" } & BodyStatePropagators);
+
+const IDLE: BodyStateAnswer = { status: "idle" };
+const PENDING: BodyStateAnswer = { status: "pending" };
+
+const NO_REASON_GIVEN = "The game did not say why.";
+const NO_ANSWER = "The game gave no answer.";
+const SHORT_REPLY = "The game's answer did not cover every instant asked.";
+
 /**
  * Where the two bodies are on a porkchop's own time axes, asked of the game's
- * elected propagation provider rather than solved in the browser. Requests are
- * `Unbounded`: a transfer search asks about instants nobody has reached. One
- * batched dispatch per body.
+ * elected propagation provider and nothing else. Requests are `Unbounded`: a
+ * transfer search asks about instants nobody has reached. One batched dispatch
+ * per body.
  *
- * Null unless it can deliver the whole of both axes, since a half-provider,
- * half-local grid would put a seam through the Δv surface. `axes` must be
- * memoised by the caller: a new identity dispatches again.
+ * Ready only when it holds the whole of both axes, since a half-answered grid
+ * would put a seam through the Δv surface. `axes` must be memoised by the
+ * caller: a new identity dispatches again.
  */
 export function useBodyStatePropagators(
   origin: BodyRef | null,
   dest: BodyRef | null,
   bodies: BodyRef[],
   axes: PorkchopAxes | null,
-): BodyStatePropagators | null {
+): BodyStateAnswer {
   const { solve } = useBodyStates();
-  const [resolved, setResolved] = useState<BodyStatePropagators | null>(null);
+  const [held, setHeld] = useState<{
+    axes: PorkchopAxes;
+    originIndex: number;
+    destIndex: number;
+    answer: BodyStateAnswer;
+  } | null>(null);
+  const [retry, setRetry] = useState(0);
 
   const originIndex = origin?.index ?? null;
   const destIndex = dest?.index ?? null;
   const centreIndex =
     origin && dest ? sharedParentIndex(origin, dest, bodies) : null;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` re-runs the ask when the provider said it was still working.
   useEffect(() => {
     if (
       originIndex == null ||
@@ -93,18 +129,23 @@ export function useBodyStatePropagators(
       !axes ||
       centreIndex == null
     ) {
-      setResolved(null);
+      setHeld(null);
       return;
     }
 
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const departureUts = axes.departureUts;
     const arrivalUts = axes.arrivalUts;
 
     // The one place the plain-number axes meet the command's `Value<"ut">` instants.
     const asUts = (uts: number[]) => uts.map((ut) => value("ut", ut));
 
+    const hold = (answer: BodyStateAnswer) =>
+      setHeld({ axes, originIndex, destIndex, answer });
+
     const ask = async () => {
+      BODY_STATE_ASK_BUDGET.record();
       try {
         const [originReply, destReply] = await Promise.all([
           solve({
@@ -123,32 +164,65 @@ export function useBodyStatePropagators(
         if (!live) {
           return;
         }
-        const originStates = originReply.solved
-          ? statesByUt(departureUts, originReply.states)
-          : null;
-        const destStates = destReply.solved
-          ? statesByUt(arrivalUts, destReply.states)
-          : null;
-        if (!originStates || !destStates) {
-          setResolved(null);
+        if (!originReply || !destReply) {
+          hold({ status: "refused", why: NO_ANSWER });
           return;
         }
-        setResolved({
+        if (originReply.stillWorking || destReply.stillWorking) {
+          timer = setTimeout(() => setRetry((n) => n + 1), RETRY_MS);
+          return;
+        }
+        const refused = [originReply, destReply].find((r) => !r.solved);
+        if (refused) {
+          hold({
+            status: "refused",
+            why: refused.refusal ?? NO_REASON_GIVEN,
+          });
+          return;
+        }
+        const originStates = statesByUt(departureUts, originReply.states);
+        const destStates = statesByUt(arrivalUts, destReply.states);
+        if (!originStates || !destStates) {
+          hold({ status: "refused", why: SHORT_REPLY });
+          return;
+        }
+        hold({
+          status: "ready",
           propagateOrigin: (ut) => originStates.get(ut) ?? ORIGIN_UNKNOWN,
           propagateDest: (ut) => destStates.get(ut) ?? ORIGIN_UNKNOWN,
         });
-      } catch {
-        // A dispatch that never left is a network fact; the caller draws the local conic.
+      } catch (error) {
         if (live) {
-          setResolved(null);
+          hold({
+            status: "refused",
+            why:
+              error instanceof Error
+                ? `The request did not reach the game: ${error.message}`
+                : "The request did not reach the game.",
+          });
         }
       }
     };
     void ask();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [originIndex, destIndex, centreIndex, axes, solve]);
+  }, [originIndex, destIndex, centreIndex, axes, solve, retry]);
 
-  return resolved;
+  // An answer belongs to the bodies and axes it was asked for; against any others the question is still open.
+  if (
+    !axes ||
+    originIndex == null ||
+    destIndex == null ||
+    centreIndex == null
+  ) {
+    return IDLE;
+  }
+  return held &&
+    held.axes === axes &&
+    held.originIndex === originIndex &&
+    held.destIndex === destIndex
+    ? held.answer
+    : PENDING;
 }

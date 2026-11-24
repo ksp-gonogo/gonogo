@@ -9,6 +9,7 @@ import {
   PorkchopWrap,
 } from "./styles";
 import type { buildTransferPorkchop } from "./transferData";
+import type { PorkchopResult } from "./usePorkchop";
 
 // Continuous Δv to colour ramp, violet (cheap optimum) through to red (worst), with no discrete banding. `t` is the capped, normalised Δv in [0,1].
 function clamp01(t: number): number {
@@ -29,6 +30,29 @@ const PLOT_H = VB_H - M.top - M.bottom;
 /** Three tick indices (first, middle, last) for an axis of `n` samples. */
 const tickIndices = (n: number): number[] =>
   n <= 1 ? [0] : [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
+
+/**
+ * What the Δv plot's place shows while there is no grid: that it is not known,
+ * and the game's own words when it refused. Used by the Transfer Window.
+ */
+export function PorkchopUnknown({
+  result,
+}: {
+  result: Exclude<PorkchopResult, { status: "ready" }>;
+}) {
+  return (
+    <PorkchopWrap>
+      <PorkchopTitle>Transfer Δv: departure vs arrival</PorkchopTitle>
+      <Inspector aria-live="polite">
+        {result.status === "refused"
+          ? `Not known. ${result.why}`
+          : result.status === "pending"
+            ? "Not known yet."
+            : NULL_DISPLAY}
+      </Inspector>
+    </PorkchopWrap>
+  );
+}
 
 export function Porkchop({
   grid,

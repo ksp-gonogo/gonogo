@@ -577,6 +577,12 @@ export {
   registerAeroModel,
 } from "./aero-models";
 export {
+  type BiomeCoverage,
+  type BiomeKnowledgeDefinition,
+  clearBiomeKnowledge,
+  registerBiomeKnowledge,
+} from "./biome-knowledge";
+export {
   clearPilots,
   type Pilot,
   type PilotAttitude,

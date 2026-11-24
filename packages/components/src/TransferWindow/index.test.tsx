@@ -4,6 +4,7 @@ import {
   DashboardItemContext,
   dispatchAction,
 } from "@ksp-gonogo/core";
+import { solve } from "@ksp-gonogo/sitrep-client";
 import {
   act,
   fireEvent,
@@ -80,16 +81,49 @@ const VENUS = {
   },
 };
 
-function setup(targetBodyIndex?: number, opts?: { budgetDvVac?: number }) {
+/** The bodies on their catalogue conics, answering `trackingStation.bodies.statesAt` the way a provider would. */
+function conicProvider(args: unknown) {
+  const { bodyIndex, uts } = args as { bodyIndex: number; uts: number[] };
+  const body = [EARTH, MARS, VENUS].find((b) => b.index === bodyIndex);
+  if (!body) throw new Error(`no fixture body ${bodyIndex}`);
+  const elements = { ...body.orbit, mu: SUN.gravParameter };
+  return {
+    solved: true,
+    providerId: "fixture",
+    stillWorking: false,
+    states: uts.map((ut) => {
+      const s = solve(elements, ut);
+      return {
+        ut,
+        x: s.position[0],
+        y: s.position[1],
+        z: s.position[2],
+        vx: s.velocity[0],
+        vy: s.velocity[1],
+        vz: s.velocity[2],
+      };
+    }),
+  };
+}
+
+function setup(
+  targetBodyIndex?: number,
+  opts?: { budgetDvVac?: number; refuses?: boolean },
+) {
   const fixture = setupStreamFixture({
     pinnedUt: 0,
     suspendFrames: true,
   });
-  // A fixture with no propagation provider refuses the body-state ask, so the grid falls back to the client's own conic without a hanging dispatch.
-  fixture.transport.setCommandHandler(() => ({
-    solved: false,
-    refusal: "this fixture elects no propagation provider",
-  }));
+  fixture.transport.setCommandHandler((_command, args) =>
+    opts?.refuses
+      ? {
+          solved: false,
+          states: [],
+          stillWorking: false,
+          refusal: "this fixture elects no propagation provider",
+        }
+      : conicProvider(args),
+  );
   const view = render(
     <fixture.Provider>
       <DashboardItemContext.Provider value={{ instanceId: "transfer-test" }}>
@@ -193,6 +227,22 @@ describe("TransferWindow widget", () => {
     expect(
       screen.getAllByRole("button", { name: /in |now/i }).length,
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("draws the Δv grid and the window Δv as not known, with the provider's words, when it refuses", async () => {
+    setup(undefined, { refuses: true });
+    expect(
+      await screen.findByText(
+        "Not known. this fixture elects no propagation provider",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("grid", { name: /Δv contour/i })).toBeNull();
+    // The windows keep their timing, which the phase solution gives without the grid.
+    expect(
+      screen.getAllByRole("button", { name: /in |now/i }).length,
+    ).toBeGreaterThanOrEqual(2);
+    const firstRow = screen.getAllByRole("button", { expanded: true })[0];
+    expect(firstRow.textContent).toContain(NULL_DISPLAY);
   });
 
   it("expands the selected window's detail (window 0 selected by default)", async () => {

@@ -70,8 +70,8 @@ namespace Sitrep.Host.Tests
         {
             var provider = new AnsweringProvider();
 
-            var path = ChannelEngine.FromState(provider, false, Seed, 200.0, 4, PropagationCertification.Unspecified);
-            ChannelEngine.FromState(provider, false, Seed, 200.0, 4, PropagationCertification.Unbounded);
+            var path = ChannelEngine.FromState(provider, Seed, 200.0, 4, PropagationCertification.Unspecified);
+            ChannelEngine.FromState(provider, Seed, 200.0, 4, PropagationCertification.Unbounded);
 
             Assert.Equal(TrajectoryKind.Integrated, path.Kind);
             Assert.Equal(
@@ -82,33 +82,26 @@ namespace Sitrep.Host.Tests
         [Fact]
         public void WithTheTwoBodySolverElectedEitherAskIsAnsweredByIt()
         {
-            var accurate = ChannelEngine.FromState(new KeplerProvider(), false, Seed, 200.0, 4, PropagationCertification.Unspecified);
+            var accurate = ChannelEngine.FromState(new KeplerProvider(), Seed, 200.0, 4, PropagationCertification.Unspecified);
 
             Assert.True(accurate.Solved, accurate.Refusal);
             Assert.Equal(TrajectoryKind.Analytic, accurate.Kind);
         }
 
         [Fact]
-        public void AClosedFormProviderWithoutTheInterfaceGetsTheTwoBodyAnswerEitherWay()
-        {
-            var accurate = ChannelEngine.FromState(new OlderIntegratingProvider(), false, Seed, 200.0, 4, PropagationCertification.Unspecified);
-
-            Assert.True(accurate.Solved, accurate.Refusal);
-            Assert.Equal(TrajectoryKind.Analytic, accurate.Kind);
-        }
-
-        [Fact]
-        public void AnOlderIntegratingProviderGetsAnAccurateAskRefusedAndAnAnalyticOneAnsweredInTwoBody()
+        public void AProviderThatCannotPredictFromAStateIsRefusedRatherThanAnsweredByTheHost()
         {
             var older = new OlderIntegratingProvider();
 
-            var accurate = ChannelEngine.FromState(older, true, Seed, 200.0, 4, PropagationCertification.Unspecified);
-            var analytic = ChannelEngine.FromState(older, true, Seed, 200.0, 4, PropagationCertification.Unbounded);
+            var accurate = ChannelEngine.FromState(older, Seed, 200.0, 4, PropagationCertification.Unspecified);
+            var analytic = ChannelEngine.FromState(older, Seed, 200.0, 4, PropagationCertification.Unbounded);
 
-            Assert.False(accurate.Solved);
-            Assert.False(string.IsNullOrEmpty(accurate.Refusal));
-            Assert.True(analytic.Solved, analytic.Refusal);
-            Assert.Equal(TrajectoryKind.Analytic, analytic.Kind);
+            foreach (var path in new[] { accurate, analytic })
+            {
+                Assert.False(path.Solved);
+                Assert.Empty(path.States);
+                Assert.Equal("The elected propagation provider cannot predict from a given state.", path.Refusal);
+            }
         }
     }
 }

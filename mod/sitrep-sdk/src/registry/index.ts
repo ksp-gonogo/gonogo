@@ -19,6 +19,11 @@
 // ---------------------------------------------------------------------------
 
 export { getAeroModels, onAeroModelsChange } from "../api/aero-models";
+/** The planning source's read of where the operator knows the biomes of a body. */
+export {
+  getBiomeKnowledge,
+  onBiomeKnowledgeChange,
+} from "../api/biome-knowledge";
 /**
  * The planning source's half of `registerPredictionModel`: the read that builds
  * each model into a prediction, for the same reason as the reads above.

@@ -1,5 +1,5 @@
 import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
-import { biomeAt } from "./biomeMap";
+import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { airAt, KPA_PER_ATM, warmed } from "./body";
 import {
   periapsisRadius,
@@ -446,9 +446,15 @@ export async function simulate(
   /* The biome and latitude at a place on the body the craft is about, where the body's biome map is known. */
   const placeFacts = (here: { latitude: number; longitude: number }) => {
     const map = input.biomeMaps?.[body.name];
+    const known = input.biomeKnown?.[body.name];
+    const learnt =
+      known === undefined ||
+      (known !== null && biomeKnownAt(known, here.latitude, here.longitude));
     return {
       latitude: here.latitude,
-      ...(map ? { biome: biomeAt(map, here.latitude, here.longitude) } : {}),
+      ...(map && learnt
+        ? { biome: biomeAt(map, here.latitude, here.longitude) }
+        : {}),
     };
   };
 

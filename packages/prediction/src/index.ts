@@ -6,6 +6,7 @@ export {
   type BiomeMapAttribute,
   biomeAt,
   biomeIndexAt,
+  biomeKnownAt,
   decodeBiomeMap,
   type PublishedBiomeMap,
 } from "./biomeMap";

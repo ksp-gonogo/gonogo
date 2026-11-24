@@ -22,6 +22,7 @@ import {
   createFakeWallClock,
   type FakeWallClock,
   StubTransport,
+  setActiveTelemetryClientForTests,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { WidgetAtTileSize } from "@ksp-gonogo/ui";
@@ -358,6 +359,14 @@ export async function renderScene(scene: ParityScene): Promise<SceneRenders> {
       </ScreenTree>,
     );
     unmounts.push(() => stationView.unmount());
+    /*
+     * In production each page mounts one provider, so the client a command
+     * leaves through outside React is that page's own. Both screens share this
+     * process and the last to mount takes the slot, so it goes back to the
+     * main screen's, which is the one the peer host sends a station's command
+     * through.
+     */
+    act(() => setActiveTelemetryClientForTests(main.client));
 
     const mainHtml = markupOf(mainView.container);
     let stationHtml = "";

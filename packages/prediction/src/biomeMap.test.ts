@@ -3,6 +3,7 @@ import {
   type BiomeMap,
   biomeAt,
   biomeIndexAt,
+  biomeKnownAt,
   decodeBiomeMap,
 } from "./biomeMap";
 
@@ -240,5 +241,26 @@ describe("a published biome map, decoded", () => {
         );
       }
     }
+  });
+});
+
+describe("where the operator knows the biome", () => {
+  /* Four columns by two rows: only the north-west cell is known. */
+  const coverage = {
+    width: 4,
+    height: 2,
+    cells: Uint8Array.from([1, 0, 0, 0, 0, 0, 0, 0]),
+  };
+
+  it("takes the cell a latitude and longitude fall in, row 0 being the north and column 0 beginning at -180", () => {
+    expect(biomeKnownAt(coverage, 45, -150)).toBe(true);
+    expect(biomeKnownAt(coverage, 45, -80)).toBe(false);
+    expect(biomeKnownAt(coverage, -45, -150)).toBe(false);
+  });
+
+  it("wraps a longitude and holds at the poles and the antimeridian", () => {
+    expect(biomeKnownAt(coverage, 90, -180)).toBe(true);
+    expect(biomeKnownAt(coverage, 45, 210)).toBe(true);
+    expect(biomeKnownAt(coverage, -90, 180)).toBe(false);
   });
 });

@@ -70,8 +70,10 @@ import { useMemo, useSyncExternalStore } from "react";
 import { STOCK_CUSTOM_GROUP_COUNT } from "../actionGroups";
 import {
   bodiesOfPlan,
+  knownKey,
   mapsKey,
   modelsNameBiomes,
+  watchBiomeKnowledge,
   watchBiomes,
 } from "./biomeMaps";
 import {
@@ -1992,6 +1994,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
   let key: string | undefined;
   const models = watchModels(watch, OWN_TOPICS, () => look());
   const biomes = watchBiomes(watch, () => look());
+  const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
   /* Ends whatever the craft and plan as they were had in flight. */
   let endRound: (() => void) | undefined;
 
@@ -2037,10 +2040,13 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
         )
       : [];
     biomes.want(wanted);
+    biomeKnowledge.want(wanted);
     const biomeMaps = biomes.maps(wanted);
+    const biomeKnown = biomeKnowledge.known(wanted);
     const next = JSON.stringify([
       flown,
       mapsKey(biomeMaps),
+      knownKey(biomeKnown),
       num(craft.revision),
       num(physics?.revision),
       craft.dvReady,
@@ -2143,6 +2149,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
             ...(vessels.length > 0 ? { vessels } : {}),
             ...(flown.length > 0 ? { models: flown } : {}),
             ...(Object.keys(biomeMaps).length > 0 ? { biomeMaps } : {}),
+            ...(biomeKnown ? { biomeKnown } : {}),
           };
     if (typeof input === "string") {
       /* The next sample of the editor brings the three back to one revision. */
@@ -2280,6 +2287,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     stopped = true;
     models.stop();
     biomes.stop();
+    biomeKnowledge.stop();
     if (refresh === look) refresh = undefined;
     choose = undefined;
     endRound?.();
@@ -2347,6 +2355,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   let endRound: (() => void) | undefined;
   const models = watchModels(watch, FLIGHT_TOPICS, () => look());
   const biomes = watchBiomes(watch, () => look());
+  const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
 
   const look = () => {
     if (stopped) return;
@@ -2381,9 +2390,12 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
         )
       : [];
     biomes.want(named);
+    biomeKnowledge.want(named);
     const biomeMaps = biomes.maps(named);
+    const biomeKnown = biomeKnowledge.known(named);
     const next = JSON.stringify([
       mapsKey(biomeMaps),
+      knownKey(biomeKnown),
       identity.vesselId,
       [...parts.parts.map((p) => p.id)].sort(),
       model.parts.map((p) => p.id).sort(),
@@ -2514,6 +2526,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       ...(vessels.length > 0 ? { vessels } : {}),
       ...(flown.length > 0 ? { models: flown } : {}),
       ...(Object.keys(biomeMaps).length > 0 ? { biomeMaps } : {}),
+      ...(biomeKnown ? { biomeKnown } : {}),
     });
   };
 
@@ -2558,6 +2571,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     stopped = true;
     models.stop();
     biomes.stop();
+    biomeKnowledge.stop();
     if (refresh === look) refresh = undefined;
     choose = undefined;
     resay = undefined;

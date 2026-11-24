@@ -109,6 +109,19 @@ placedAt(mars, 44.3);
 const bodies = [sun, earth, mars];
 const poses = posesOf(bodies);
 
+/** A stand-in for the game's propagation provider: the bodies on their catalogue conics, as a test's fixed answer. */
+function providerStates() {
+  const states = (body: CelestialBody) => {
+    const elements = celestialToOrbitElements(body, bodies);
+    if (!elements) throw new Error("the fixture body has no elements");
+    return (ut: number) => solve(elements, ut);
+  };
+  return {
+    propagateOrigin: states(earth),
+    propagateDest: states(mars),
+  };
+}
+
 describe("transferData bridge", () => {
   it("parentMu resolves the shared parent's μ", () => {
     expect(parentMu(earth, bodies)).toBe(MU_SUN);
@@ -208,6 +221,7 @@ describe("transferData bridge", () => {
       nowUt: 0,
       departureSamples: 12,
       arrivalSamples: 12,
+      ...providerStates(),
     });
     expect(grid).not.toBeNull();
     if (!grid) return;
@@ -232,6 +246,7 @@ describe("transferData bridge", () => {
       centerDepUt: 0,
       departureSamples: N,
       arrivalSamples: N,
+      ...providerStates(),
     });
     expect(grid).not.toBeNull();
     if (!grid?.best) return;
@@ -269,7 +284,7 @@ describe("transferData bridge", () => {
       arrivalSamples: 8,
     };
     const axes = porkchopAxes(input);
-    const grid = buildTransferPorkchop(input);
+    const grid = buildTransferPorkchop({ ...input, ...providerStates() });
     expect(axes).not.toBeNull();
     expect(grid).not.toBeNull();
     if (!axes || !grid) return;
@@ -278,8 +293,8 @@ describe("transferData bridge", () => {
     expect(grid.cells[0].map((cell) => cell.arrUt)).toEqual(axes.arrivalUts);
   });
 
-  // The grid must read the injected provider states, not its own conic: fed states the conic cannot produce, they must come back out.
-  it("buildTransferPorkchop propagates through injected states, not its own solve", () => {
+  // The grid must read the states it is given: fed states the catalogue conic cannot produce, they must come back out.
+  it("buildTransferPorkchop propagates through the states it is given", () => {
     const base = {
       origin: earth,
       dest: mars,
@@ -305,7 +320,7 @@ describe("transferData bridge", () => {
         return { position: [0, 2.28e11, 0], velocity: [-24070, 0, 0] };
       },
     });
-    const local = buildTransferPorkchop(base);
+    const local = buildTransferPorkchop({ ...base, ...providerStates() });
     expect(injected?.best).toBeTruthy();
     expect(local?.best).toBeTruthy();
     if (!injected?.best || !local?.best) return;

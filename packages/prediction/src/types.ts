@@ -1,4 +1,5 @@
 import type {
+  BiomeCoverage,
   PilotPlanStep,
   PilotTrigger,
   PredictionGap,
@@ -341,6 +342,12 @@ export interface PredictionInput {
    * game can read, and a run about it knows no biome.
    */
   biomeMaps?: Readonly<Record<string, BiomeMap | null>>;
+  /**
+   * Where the operator knows the biome of each body, by the body's name: a
+   * body with no entry has its biome known everywhere, and one with `null`
+   * nowhere. A run gives a step a biome only in a cell known here.
+   */
+  biomeKnown?: Readonly<Record<string, BiomeCoverage | null>>;
   /** The other craft the plan picks as a target, by name. A craft is placed on its orbit, so only with `system`. */
   vessels?: readonly PredictionVessel[];
   /** What core and the Uplinks add to the flight: resource rates, engine limits, conditions and what they leave out. */

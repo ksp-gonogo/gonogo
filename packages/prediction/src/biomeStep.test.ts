@@ -111,4 +111,32 @@ describe("a flight over a body whose biome map is known", () => {
     expect(last?.["data.West"]?.current ?? 0).toBe(0);
     expect(last?.["data.East"]?.current ?? 0).toBe(0);
   });
+
+  it("gives a step a biome only in a cell the operator knows, and none where nothing is known", async () => {
+    const stored = async (known: PredictionInput["biomeKnown"]) => {
+      const run = await fly({
+        ...inOrbit(1_700),
+        models: [perBiome],
+        biomeMaps: { Kerbin: halves },
+        ...(known ? { biomeKnown: known } : {}),
+      });
+      const last = run.resources?.at(-1)?.amounts;
+      return (
+        (last?.["data.West"]?.current ?? 0) +
+        (last?.["data.East"]?.current ?? 0)
+      );
+    };
+    const half = {
+      width: 360,
+      height: 180,
+      cells: Uint8Array.from({ length: 360 * 180 }, (_, i) =>
+        i % 360 < 180 ? 1 : 0,
+      ),
+    };
+    const free = await stored(undefined);
+    const partly = await stored({ Kerbin: half });
+    expect(await stored({ Kerbin: null })).toBe(0);
+    expect(partly).toBeGreaterThan(100);
+    expect(partly).toBeLessThan(free * 0.8);
+  });
 });
