@@ -189,6 +189,7 @@ namespace Sitrep.Host
                         result.Add(new ActionBinding
                         {
                             Action = GetString(row, "action") ?? "",
+                            Module = GetString(row, "module"),
                             Groups = groups,
                             GroupsMask = GetInt(row, "groupsMask") ?? 0,
                         });
@@ -385,6 +386,7 @@ namespace Sitrep.Host
         private static Dictionary<string, object?> ToWire(ActionBinding binding) => new Dictionary<string, object?>
         {
             ["action"] = binding.Action,
+            ["module"] = binding.Module,
             ["groups"] = binding.Groups.Select(g => (object?)g).ToList(),
             ["groupsMask"] = binding.GroupsMask,
         };

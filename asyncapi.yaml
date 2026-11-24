@@ -11990,6 +11990,15 @@ components:
           description: |-
             The action's label in the part's right-click menu: `BaseAction.guiName`
             (e.g. "Toggle", "Extend Panel").
+        module:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The class name of the part module the action belongs to (e.g.
+            `"ModuleDeployableSolarPanel"`), which tells apart two modules' actions of
+            the same label. `null` for an action of the part itself.
         groups:
           type: array
           items:

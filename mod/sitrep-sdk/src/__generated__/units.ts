@@ -91,6 +91,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     action: "text",
     groups: "text",
     groupsMask: "enum",
+    module: "text",
   },
   "ActionGroupState": {
     index: "id",

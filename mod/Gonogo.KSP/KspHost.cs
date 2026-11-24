@@ -8960,21 +8960,50 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Per-action action-group bindings for the parts tree, one entry per
-        /// part action bound to at least one action group. <c>BaseAction.actionGroup</c>
-        /// is a <see cref="KSPActionGroup"/> Flags bitmask; decode it to the named
-        /// groups (Custom01..., SAS, Brakes, ...) + the action's <c>guiName</c>.
-        /// Actions bound to no group are omitted. Retires the legacy
-        /// <c>f.ag.bindings</c> shim.
+        /// action bound to at least one action group: the part's own actions,
+        /// then each module's, in module order, each named by its module's class.
+        /// <c>BaseAction.actionGroup</c> is a <see cref="KSPActionGroup"/> Flags
+        /// bitmask; decode it to the named groups (Custom01..., SAS, Brakes, ...)
+        /// + the action's <c>guiName</c>. Actions bound to no group are omitted.
         /// </summary>
         private static List<object?> BuildActionBindings(Part part)
         {
             var result = new List<object?>();
-            if (part.Actions == null)
+            AddActionBindings(result, part.Actions, null);
+            if (part.Modules == null)
             {
                 return result;
             }
 
-            foreach (var action in part.Actions)
+            /* Nearly every action a player binds is a module's (a panel's extend, a light's toggle, a scanner's start), and none of them is in part.Actions. */
+            foreach (PartModule module in part.Modules)
+            {
+                if (module == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    AddActionBindings(result, module.Actions, module.moduleName);
+                }
+                catch (Exception ex)
+                {
+                    GonogoLog.WarnLimited("action bindings of a part module unreadable, omitting them", ex);
+                }
+            }
+
+            return result;
+        }
+
+        private static void AddActionBindings(List<object?> result, BaseActionList? actions, string? module)
+        {
+            if (actions == null)
+            {
+                return;
+            }
+
+            foreach (var action in actions)
             {
                 if (action == null)
                 {
@@ -8998,14 +9027,13 @@ namespace Gonogo.KSP
                 result.Add(new Dictionary<string, object?>
                 {
                     ["action"] = action.guiName ?? "",
+                    ["module"] = module,
                     ["groups"] = groups,
                     // The whole bitmask, so a client is never limited to the
                     // groups this capture happened to name.
                     ["groupsMask"] = (int)action.actionGroup,
                 });
             }
-
-            return result;
         }
 
         /// <summary>

@@ -21,6 +21,7 @@ import { act, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CoastAnswer, CoastAsk } from "./coastPaths";
 import { editorWire } from "./editorFixture";
+import { flightPredictionInput } from "./flightAdapter";
 import { flightWire } from "./flightFixture";
 import {
   delayLookup,
@@ -970,6 +971,43 @@ const kerbinAndMun = () => ({
       },
     },
   ],
+});
+
+describe("a craft's action groups in flight", () => {
+  it("binds a module's action, such as a scanner's Stop Scan on Custom01, to the part the group fires it on", () => {
+    const wire = flightWire(
+      editorWire("editor-two-stage"),
+      kerbinAndMun() as never,
+      PAD_UT,
+      { node: false },
+    );
+    const parts = wire["vessel.parts"] as {
+      parts: { id: string; actionBindings: unknown[] }[];
+    };
+    const scanner = parts.parts[0];
+    scanner.actionBindings = [
+      {
+        action: "Stop Scan",
+        module: "SCANsat",
+        groups: ["Custom01"],
+        groupsMask: 128,
+      },
+    ];
+    const made = flightPredictionInput(
+      {
+        orbit: wire["vessel.orbit"] as never,
+        parts: parts as never,
+        model: wire["vessel.flightModel"] as never,
+        stage: 0,
+        bodies: kerbinAndMun() as never,
+      },
+      PAD_UT,
+      [],
+    );
+    if (typeof made === "string") throw new Error(made);
+    const flown = made.input.craft.parts.find((p) => p.id === scanner.id);
+    expect(flown?.actions).toEqual([{ label: "Stop Scan", mask: 128 }]);
+  });
 });
 
 describe("a model Topic that answers as soon as it is watched", () => {

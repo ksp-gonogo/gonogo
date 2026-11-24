@@ -15090,6 +15090,12 @@ export interface ActionBinding
 	*/
 	action: string;
 	/**
+	* The class name of the part module the action belongs to (e.g.
+	* `"ModuleDeployableSolarPanel"`), which tells apart two modules' actions of
+	* the same label. `null` for an action of the part itself.
+	*/
+	module?: string | null;
+	/**
 	* Named `KSPActionGroup` groups this action is bound to (e.g.
 	* `["SAS","Custom01"]`). Never empty: an action bound to no group is not
 	* emitted. Display labels, and possibly incomplete; see

@@ -50,7 +50,8 @@
     "ActionBinding": {
       "action": "text",
       "groups": "text",
-      "groupsMask": "enum"
+      "groupsMask": "enum",
+      "module": "text"
     },
     "ActionGroupState": {
       "index": "id",

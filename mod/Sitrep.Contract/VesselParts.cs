@@ -269,6 +269,12 @@ public class ActionBinding
     [SitrepUnit(Units.Text)]
     public string Action { get; set; } = "";
 
+    /// <summary>The class name of the part module the action belongs to (e.g.
+    /// <c>"ModuleDeployableSolarPanel"</c>), which tells apart two modules' actions
+    /// of the same label. <c>null</c> for an action of the part itself.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Module { get; set; }
+
     /// <summary>Named <c>KSPActionGroup</c> groups this action is bound to (e.g.
     /// <c>["SAS","Custom01"]</c>). Never empty: an action bound to no group is
     /// not emitted. Display labels, and possibly incomplete; see

@@ -107,6 +107,27 @@ namespace Sitrep.Host.Tests
             AssertTopicTag(typeof(VesselParts), "vessel.parts", expectArray: false);
         }
 
+        [Fact]
+        public void a_module_action_keeps_its_module_and_a_part_action_has_none()
+        {
+            var snapshot = Snapshot();
+            var vessel = (Dictionary<string, object?>)snapshot.Values["vessel"]!;
+            var row = (Dictionary<string, object?>)((List<object?>)vessel["topology"]!)[0]!;
+            row["actionBindings"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["action"] = "Stop Scan", ["module"] = "SCANsat", ["groups"] = new List<object?> { "Custom01" }, ["groupsMask"] = 128 },
+                new Dictionary<string, object?> { ["action"] = "Toggle", ["module"] = null, ["groups"] = new List<object?> { "Custom02" }, ["groupsMask"] = 256 },
+            };
+
+            var root = (Dictionary<string, object?>)VesselPartsViewProvider.BuildPartsWire(snapshot)!;
+            var part = (Dictionary<string, object?>)((List<object?>)root["parts"]!)[0]!;
+            var bindings = ((List<object?>)part["actionBindings"]!).Cast<Dictionary<string, object?>>().ToList();
+
+            Assert.Equal("SCANsat", bindings[0]["module"]);
+            Assert.Equal(128, bindings[0]["groupsMask"]);
+            Assert.Null(bindings[1]["module"]);
+        }
+
         private static KspSnapshot Snapshot() => new KspSnapshot
         {
             Ut = 0.0,
