@@ -166,8 +166,10 @@ export function EditActionGroup({
         <UnitInput
           label="Time after lift-off"
           unit="s"
-          rungs={["min", "s"]}
-          value={dynamicValue("s", draft.after ?? 0)}
+          rungs={["h", "min", "s"]}
+          value={
+            draft.after === undefined ? null : dynamicValue("s", draft.after)
+          }
           onChange={(v) => set({ after: v.in("s").valueOf() })}
         />
       ) : null}
@@ -238,6 +240,7 @@ export function EditActionGroup({
             <UnitInput
               label="Sustain"
               unit="s"
+              rungs={["min", "s"]}
               value={dynamicValue("s", draft.sustain)}
               onChange={(v) =>
                 set({ sustain: Math.max(0, v.in("s").valueOf()) })

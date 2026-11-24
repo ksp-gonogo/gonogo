@@ -4,7 +4,7 @@ import {
   TransitionType,
   wrapTypePayload,
 } from "@ksp-gonogo/sitrep-sdk";
-import { splitAtPoleCrossings, wrapPath } from "@ksp-gonogo/ui-kit";
+import { splitAtPoleCrossings, wrapPathInView } from "@ksp-gonogo/ui-kit";
 import { describe, expect, it } from "vitest";
 import munPolarOrbit from "./__fixtures__/mun-polar-orbit.json";
 
@@ -37,7 +37,7 @@ describe("a ground track across the antimeridian", () => {
     0, 90,
   ])("never strokes across the map, with the texture rotated %s degrees", (offset) => {
     const projected = PASS.map((p) => drawn(p.lat, p.lon, offset));
-    const copies = wrapPath(projected, WORLD, 0, WORLD);
+    const copies = wrapPathInView(projected, WORLD, 0, WORLD);
     expect(copies.length).toBeGreaterThan(0);
     for (const copy of copies) {
       for (let i = 1; i < copy.length; i++)
@@ -47,7 +47,7 @@ describe("a ground track across the antimeridian", () => {
 
   it("is drawn on both sides of the seam, so it leaves one edge and enters the other", () => {
     const projected = PASS.map((p) => drawn(p.lat, p.lon, 90));
-    const copies = wrapPath(projected, WORLD, 0, WORLD);
+    const copies = wrapPathInView(projected, WORLD, 0, WORLD);
     expect(copies).toHaveLength(2);
     const reaches = (edge: number) =>
       copies.some((copy) =>

@@ -491,17 +491,15 @@ export function AlarmsModal({
 
         {kind === "time" ? (
           <SideBySide>
-            <Field>
-              <FieldLabel htmlFor="alarm-offset">
-                Fires in (seconds from now)
-              </FieldLabel>
-              <Input
-                id="alarm-offset"
-                type="number"
-                min="1"
-                step="1"
-                value={offsetSeconds}
-                onChange={(e) => setOffsetSeconds(e.target.value)}
+            <Stack gap="related-dense">
+              <UnitInput
+                label="Fires in"
+                unit="s"
+                rungs={["d", "h", "min", "s"]}
+                value={
+                  Number.isFinite(offsetN) ? dynamicValue("s", offsetN) : null
+                }
+                onChange={(v) => setOffsetSeconds(String(v.valueOf()))}
               />
               {snapshot.ut !== null && (
                 <FieldHint>
@@ -519,21 +517,21 @@ export function AlarmsModal({
                   />
                 </FieldHint>
               )}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="alarm-lead">Lead time (s)</FieldLabel>
-              <Input
-                id="alarm-lead"
-                type="number"
-                min="0"
-                step="1"
-                value={leadSeconds}
-                onChange={(e) => setLeadSeconds(e.target.value)}
+            </Stack>
+            <Stack gap="related-dense">
+              <UnitInput
+                label="Lead time"
+                unit="s"
+                rungs={["min", "s"]}
+                value={
+                  Number.isFinite(Number.parseFloat(leadSeconds))
+                    ? dynamicValue("s", Number.parseFloat(leadSeconds))
+                    : null
+                }
+                onChange={(v) => setLeadSeconds(String(v.valueOf()))}
               />
-              <FieldHint>
-                Warp drops to 1× this many seconds before trigger.
-              </FieldHint>
-            </Field>
+              <FieldHint>Warp drops to 1× this long before trigger.</FieldHint>
+            </Stack>
           </SideBySide>
         ) : (
           <>
@@ -615,6 +613,7 @@ export function AlarmsModal({
                 <UnitInput
                   label="Sustain"
                   unit="s"
+                  rungs={["min", "s"]}
                   value={
                     Number.isFinite(Number.parseFloat(sustainSeconds))
                       ? dynamicValue("s", Number.parseFloat(sustainSeconds))

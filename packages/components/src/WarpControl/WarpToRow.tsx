@@ -68,7 +68,7 @@ export function WarpToRow({
   const { owltSeconds } = useTimeContexts();
   const nodes = useManeuverNodes();
   const [target, setTarget] = useState<Target>("for");
-  const [forDuration, setForDuration] = useState(value("s", 0));
+  const [forDuration, setForDuration] = useState<Value<"s"> | null>(null);
   const [utTarget, setUtTarget] = useState<number | null>(null);
   const [leadSeconds, setLeadSeconds] = useState<number>(
     LEAD_CHOICES_SECONDS[1],
@@ -79,7 +79,9 @@ export function WarpToRow({
   // A duration counts from the UT the widget is showing when it is confirmed, so the instant is read at the press and not fixed while the operator types.
   const instant =
     target === "for"
-      ? viewUt === undefined || !forDuration.greaterThan(value("s", 0))
+      ? viewUt === undefined ||
+        forDuration === null ||
+        !forDuration.greaterThan(value("s", 0))
         ? null
         : instantAfterWait(viewUt, owltSeconds, forDuration)
       : event !== null
@@ -107,7 +109,7 @@ export function WarpToRow({
     createAlarm({
       name:
         target === "for"
-          ? `Warp for ${writeQuantity(forDuration)}`
+          ? `Warp for ${forDuration === null ? "" : writeQuantity(forDuration)}`
           : target === "ut"
             ? "Warp to UT"
             : `${writeQuantity(value("s", leadSeconds))} before node`,
@@ -181,7 +183,7 @@ export function WarpToRow({
           <UnitInput
             label="Warp for"
             unit="s"
-            rungs={["d", "h", "min"]}
+            rungs={["d", "h", "min", "s"]}
             value={forDuration}
             onChange={setForDuration}
           />

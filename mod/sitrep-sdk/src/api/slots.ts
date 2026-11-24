@@ -699,7 +699,7 @@ export interface MapOverlayContext {
    * The point is placed in the repeat of the world nearest the centre of the
    * view, so a single mark is always where the operator is looking. To draw a
    * mark in every repeat in view, or a line that crosses the antimeridian,
-   * use `repeatsInView` and `wrapPath` from `@ksp-gonogo/ui-kit` with the
+   * use `repeatsInView` and `wrapPathInView` from `@ksp-gonogo/ui-kit` with the
    * repeat width above.
    */
   project: (lat: number, lon: number) => { x: number; y: number };

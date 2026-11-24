@@ -60,6 +60,8 @@ export function splitAtPoleCrossings<Point extends GroundPoint>(
  * continuous line can be told apart from. Useful for drawing a track that
  * leaves one edge of the map and carries on at the other. Used by the ground track widget.
  *
+ * @deprecated Removed at the next major version. Use {@link wrapPathInView}, which returns only the runs in view, so a track that goes round the world many times costs by its points and not by its laps.
+ *
  * @category Extensions
  */
 export function wrapPath<Point extends { x: number }>(
@@ -82,6 +84,65 @@ export function wrapPath<Point extends { x: number }>(
   return repeatsInView(min, max, viewMin, viewMax, period).map((shift) =>
     points.map((point, i) => ({ ...point, x: xs[i] + shift })),
   );
+}
+
+/**
+ * The runs of a projected path that cross a view of a map repeating every
+ * `period` pixels across, for a path that may go round the map many times. The
+ * path is made continuous as {@link wrapPath} does, then cut for each whole
+ * period that brings some of it into the view: only the points in view, and the
+ * one point either side of them so a line to the edge of the view is drawn,
+ * are kept, as one run for each stretch of the path that is in view. Useful for
+ * drawing the track of a craft that circles the body hundreds of times, where
+ * {@link wrapPath} returns a whole copy of the track for every lap and the cost
+ * grows with the square of the laps; here it grows with the number of points.
+ * Runs come west to east by period, each in the order of the path. Used by the
+ * ground track widget.
+ *
+ * @category Extensions
+ */
+export function wrapPathInView<Point extends { x: number }>(
+  points: readonly Point[],
+  period: number,
+  viewMin: number,
+  viewMax: number,
+): Point[][] {
+  if (points.length === 0 || !(period > 0)) return [];
+  const xs: number[] = [points[0].x];
+  for (let i = 1; i < points.length; i++) {
+    const previous = xs[i - 1];
+    xs.push(previous + wrapToHalfPeriod(points[i].x - previous, period));
+  }
+  const byShift = new Map<number, { runs: Point[][]; last: number }>();
+  for (let i = 0; i < points.length; i++) {
+    /* A point is kept for a shift when it or the point either side of it is in view, which covers a line that crosses the view with neither end in it. */
+    const near = [
+      xs[Math.max(0, i - 1)],
+      xs[i],
+      xs[Math.min(points.length - 1, i + 1)],
+    ];
+    const lo = Math.min(...near);
+    const hi = Math.max(...near);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) continue;
+    const first = Math.ceil((viewMin - hi) / period);
+    const last = Math.floor((viewMax - lo) / period);
+    for (let k = first; k <= last; k++) {
+      let held = byShift.get(k);
+      if (!held) {
+        held = { runs: [], last: -2 };
+        byShift.set(k, held);
+      }
+      // Adding zero turns the -0 of a negative k times zero into 0.
+      const moved = { ...points[i], x: xs[i] + k * period + 0 };
+      if (held.last === i - 1 && held.runs.length > 0)
+        held.runs[held.runs.length - 1].push(moved);
+      else held.runs.push([moved]);
+      held.last = i;
+    }
+  }
+  return [...byShift.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((k) => byShift.get(k)?.runs ?? []);
 }
 
 /**

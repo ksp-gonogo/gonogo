@@ -164,7 +164,7 @@ describe("FlightPlanSection in the editor", () => {
     };
     expect(saved()?.inputs).toEqual({ label: "Manual step" });
     fireEvent.click(await screen.findByRole("button", { name: "Manual" }));
-    const time = await screen.findByLabelText("Time");
+    const time = await screen.findByLabelText("Time s");
     /* The game time is typed as a game date, not as a number of seconds. */
     expect((await screen.findAllByLabelText(/year/i)).length).toBeGreaterThan(
       0,

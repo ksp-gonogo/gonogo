@@ -220,6 +220,7 @@ function UtModeInputs({ api, currentUT }: UtModeInputsProps) {
         <UnitInput
           label="Burn in"
           unit="s"
+          rungs={["d", "h", "min", "s"]}
           value={value("s", inputs.burnInSeconds)}
           onChange={(next) => setBurnInSeconds(next.magnitude)}
         />

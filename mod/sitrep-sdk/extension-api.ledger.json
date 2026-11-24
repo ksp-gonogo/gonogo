@@ -48316,6 +48316,10 @@
         "note": "New: a duration spelled whole in words, for the tip on a duration written short"
       },
       {
+        "key": "ui-kit . wrapPathInView",
+        "note": "A track that goes round the world many times drawn as the runs in view, beside wrapPath, whose whole copy of the path for every lap grows with the square of the laps"
+      },
+      {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
       }

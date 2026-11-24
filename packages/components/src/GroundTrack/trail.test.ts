@@ -122,8 +122,8 @@ describe("the flown trail across the antimeridian", () => {
 
   it("carries on past the east edge, and in from the west, in one unbroken line", () => {
     const { spans } = paint(fit, crossing);
-    // Three steps, drawn in this world and again in the one to its west.
-    expect(spans).toHaveLength(6);
+    // Three steps, drawn in this world and again in the one to its west, each only where it is in view or beside a step that is.
+    expect(spans).toHaveLength(4);
     expect(spans.some(([from, to]) => from < WORLD_W && to > WORLD_W)).toBe(
       true,
     );

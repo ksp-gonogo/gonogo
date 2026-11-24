@@ -15,6 +15,7 @@ import { resolveCurrency, type UnitValue } from "./readingCurrency";
 import { Slider } from "./Slider";
 import { Stack } from "./Stack";
 import { Text } from "./Text";
+import { durationParts, TimePartsField } from "./TimeParts";
 import type { FormatsFor } from "./units";
 
 /** Wide enough for `D6 04:17:36` in the caret label. */
@@ -120,7 +121,10 @@ function splitAcross(total: number, sizes: readonly number[]): number[] {
  * never emitted.
  *
  * - One number field in `unit` by default
- * - `rungs` splits the value across several fields that add up
+ * - `rungs` splits the value across several fields that add up. On a duration
+ *   in seconds they are one box of parts typed straight through: a full part
+ *   moves to the next, space, colon or period moves early, and the up and down
+ *   arrow keys step a part and carry on the game's calendar
  * - `range` adds a slider beside the field; `rate` adds a rate wheel
  * - A point-like unit such as `ut` is entered as a game-calendar date through
  *   {@link MissionDateField}, and `rungs` is ignored
@@ -240,6 +244,22 @@ export function UnitInput<Unit extends string>({
 
   if (rungs && rungs.length > 0) {
     const sizes = rungs.map((symbol) => worth(String(symbol), unit));
+    if (isTimeLadder(unit, rungs)) {
+      return (
+        <Control>
+          <GroupName id={`${id}-label`}>{name}</GroupName>
+          <TimePartsField
+            label={label}
+            labelledBy={`${id}-label`}
+            parts={durationParts(rungs.map(String), sizes)}
+            value={Number.isFinite(magnitude) ? magnitude : null}
+            disabled={disabled}
+            onChange={(next) => onChange(dynamicValue(unit, next))}
+          />
+          {wheel}
+        </Control>
+      );
+    }
     const parts = splitAcross(magnitude, sizes);
     const emit = (index: number, text: string) => {
       const amount = readNumber(text);
@@ -349,6 +369,16 @@ function fieldText(typing: Typing | null, magnitude: number): string {
 /** The unit a value of this kind is moved by: its affine companion vector, else itself. */
 function movesBy(unit: string): string {
   return affineVectorUnitFor(unit) ?? unit;
+}
+
+/** True when the rungs are game-time units of a duration in seconds, which are typed as one box of parts. */
+function isTimeLadder(unit: string, rungs: readonly unknown[]): boolean {
+  return (
+    unit === "s" &&
+    rungs.every((symbol) =>
+      ["y", "d", "h", "min", "s"].includes(String(symbol)),
+    )
+  );
 }
 
 /** True when this kind names an instant rather than an amount. */

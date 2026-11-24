@@ -520,11 +520,11 @@ describe("AlarmsModal recommended presets", () => {
     );
 
     await user.type(screen.getByLabelText(/^name$/i), "Soon");
-    await user.clear(screen.getByLabelText(/fires in/i));
-    await user.type(screen.getByLabelText(/fires in/i), "60");
+    await user.clear(screen.getByLabelText("Fires in min"));
+    await user.type(screen.getByLabelText("Fires in min"), "2");
     await user.click(screen.getByRole("button", { name: /^add alarm$/i }));
 
-    expect(onAdd.mock.calls[0][0].trigger.ut).toBeCloseTo(1000 + 240 + 60, 3);
+    expect(onAdd.mock.calls[0][0].trigger.ut).toBeCloseTo(1000 + 240 + 120, 3);
   });
 
   /* The SCET is what the button states, and it says which clock it is on: the
@@ -680,8 +680,8 @@ describe("AlarmsModal lead time", () => {
     );
 
     await user.type(screen.getByLabelText(/^name$/i), "No warning");
-    await user.clear(screen.getByLabelText(/lead time/i));
-    await user.type(screen.getByLabelText(/lead time/i), "0");
+    await user.clear(screen.getByLabelText("Lead time s"));
+    await user.type(screen.getByLabelText("Lead time s"), "0");
     await user.click(screen.getByRole("button", { name: /^add alarm$/i }));
 
     expect(onAdd.mock.calls[0][0].trigger).toMatchObject({

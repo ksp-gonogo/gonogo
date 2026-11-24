@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { repeatsInView, splitAtPoleCrossings, wrapPath } from "./wrappedMap";
+import {
+  repeatsInView,
+  splitAtPoleCrossings,
+  wrapPath,
+  wrapPathInView,
+} from "./wrappedMap";
 
 const xs = (copies: { x: number }[][]) => copies.map((c) => c.map((p) => p.x));
 
@@ -91,5 +96,51 @@ describe("splitAtPoleCrossings", () => {
       { lat: 79, lon: 20 },
     ];
     expect(splitAtPoleCrossings(turn)).toEqual([turn]);
+  });
+});
+
+describe("wrapPathInView", () => {
+  it("keeps only the points in view and the one either side of them", () => {
+    const path = [-400, -300, -200, -100, 10, 20, 30, 130, 230, 330, 430].map(
+      (x) => ({ x }),
+    );
+    expect(xs(wrapPathInView(path, 1000, 0, 100))).toEqual([
+      [-100, 10, 20, 30, 130],
+    ]);
+  });
+
+  it("keeps a line that crosses the view with neither end in it", () => {
+    const path = [{ x: -50 }, { x: 150 }];
+    expect(xs(wrapPathInView(path, 1000, 0, 100))).toEqual([[-50, 150]]);
+  });
+
+  it("returns about as many points as the path has, however many times it goes round the world", () => {
+    /* A prograde track of 500 orbits, 40 points each, that slips 22 degrees west a lap on a 760 px world. */
+    const period = 760;
+    const path: { x: number }[] = [];
+    for (let i = 0; i < 500 * 40; i++) {
+      const lon = (i / 40) * 338 + (i % 40) * (338 / 40);
+      path.push({ x: ((((lon % 360) + 360) % 360) / 360) * period });
+    }
+    const runs = wrapPathInView(path, period, 0, period);
+    const returned = runs.reduce((sum, run) => sum + run.length, 0);
+    expect(returned).toBeLessThanOrEqual(4 * path.length);
+  });
+
+  it("splits a path that leaves the view and comes back into separate runs", () => {
+    const path = Array.from({ length: 12 }, (_, i) => ({ x: 10 + 40 * i }));
+    /* A 100 px world seen over 0 to 50: each lap's pass is its own run. */
+    const runs = wrapPathInView(path, 100, 0, 50);
+    expect(runs.length).toBeGreaterThan(1);
+    for (const run of runs)
+      for (let i = 1; i < run.length; i++)
+        expect(run[i].x - run[i - 1].x).toBeCloseTo(40);
+  });
+
+  it("keeps each point's other fields and draws nothing for an empty path or a world with no width", () => {
+    const [run] = wrapPathInView([{ x: 10, alpha: 0.5 }], 100, 0, 100);
+    expect(run).toEqual([{ x: 10, alpha: 0.5 }]);
+    expect(wrapPathInView([], 100, 0, 100)).toEqual([]);
+    expect(wrapPathInView([{ x: 1 }], 0, 0, 100)).toEqual([]);
   });
 });

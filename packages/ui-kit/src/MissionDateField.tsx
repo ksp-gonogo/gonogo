@@ -7,12 +7,12 @@ import {
   type CommandInputState,
   useCommandInput,
 } from "./CommandButton/commandInput";
-import { FieldLabel, Input } from "./Form";
 import { kspCalendar } from "./kspTime";
 import { LiveRegion } from "./LiveRegion";
 import { NULL_DISPLAY } from "./NullValue";
 import { Stack } from "./Stack";
 import { Text } from "./Text";
+import { instantParts, TimePartsField } from "./TimeParts";
 import { Tooltip } from "./Tooltip";
 import { writeQuantity } from "./units";
 
@@ -143,15 +143,6 @@ export function partsOfUt(ut: number): MissionDateParts {
   };
 }
 
-/** What an instant typed into an empty field is built on top of. */
-const EPOCH_PARTS: MissionDateParts = {
-  year: 1,
-  day: 1,
-  hour: 0,
-  minute: 0,
-  second: 0,
-};
-
 /**
  * The UT (seconds since the game's epoch) of a set of calendar components.
  * Useful for turning the year, day, hour, minute and second the operator typed
@@ -182,10 +173,15 @@ function stepLabel(seconds: number): string {
 }
 
 /**
- * A universal time entered as a calendar instant: year, day, hour, minute,
- * second, each its own field, plus coarse steps. Useful for letting the operator
- * type an instant they know, or step to one they are looking for. Used by the
- * warp control to warp to a chosen time.
+ * A universal time entered as a calendar instant in one box of parts: year,
+ * day, hour, minute and second, or day, month and year where the game has a
+ * real-world epoch, plus coarse steps. Useful for letting the operator type an
+ * instant they know, or step to one they are looking for. Used by the warp
+ * control to warp to a chosen time.
+ *
+ * Digits are typed straight through: a full part moves to the next, and space,
+ * colon or period moves early. The up and down arrow keys step the focused part
+ * and carry into the larger ones.
  *
  * Calendar lengths come from the running game's calendar, so day 300 means
  * what the game's own clock calls day 300. Edits round to the second, so the
@@ -195,8 +191,8 @@ function stepLabel(seconds: number): string {
  * calendar): `null` comes up empty with {@link NULL_DISPLAY}, the dash that
  * stands for no value, and nothing is committed until a component is typed.
  *
- * Given a `command`, a nudge sends at once and a typed field sends when the
- * operator leaves it or presses Enter.
+ * Given a `command`, a nudge sends at once and typed parts send together when
+ * focus leaves the field or the operator presses Enter. Escape drops them.
  *
  * {@link UnitInput} with a `ut` unit renders this for you and emits a `Value`;
  * use this directly when you hold the instant as a bare number of seconds.
@@ -278,8 +274,11 @@ function MissionDateFieldView({
   const absentId = `${groupId}-absent`;
   // A non-finite number is the same absence as a null, reached by a different route.
   const instant = value !== null && Number.isFinite(value) ? value : null;
-  const parts = instant === null ? null : partsOfUt(instant);
   const calendar = kspCalendar();
+  // The edge without the phase, which would pad each box for a word it does not draw.
+  const { "data-command-phase": _phase, ...edge } = input?.edge ?? {
+    "data-command-phase": "",
+  };
   const coarse = steps ?? [
     calendar.minute,
     10 * calendar.minute,
@@ -288,92 +287,53 @@ function MissionDateFieldView({
   ];
 
   /*
-   * An in-progress edit is held as text for the one field being typed in, so a
-   * cleared field stays empty instead of snapping back. Dropped on blur, so the
-   * field never disagrees with the instant.
+   * A commanded field holds what is typed across its parts and sends it once,
+   * on Enter or when focus leaves the field, so moving between parts sends
+   * nothing.
    */
-  const [draft, setDraft] = useState<{
-    key: keyof MissionDateParts;
-    text: string;
-  } | null>(null);
+  const [held, setHeld] = useState<number | null>(null);
+  const shown = input && held !== null ? held : instant;
 
   const commit = () => {
-    if (!input || draft === null) return;
-    const typed = draft.text.trim();
-    const typedNumber = Number(typed);
-    setDraft(null);
-    if (typed === "" || !Number.isFinite(typedNumber)) return;
-    const min = draft.key === "year" || draft.key === "day" ? 1 : 0;
-    const next = Math.max(min, Math.round(typedNumber));
-    const sent = utOfParts({ ...(parts ?? EPOCH_PARTS), [draft.key]: next });
-    if (sent !== instant) onChange(sent);
+    if (held === null) return;
+    setHeld(null);
+    if (held !== instant) onChange(held);
   };
 
-  // The edge without the phase, which would pad each box for a word it does not draw.
-  const { "data-command-phase": _phase, ...edge } = input?.edge ?? {
-    "data-command-phase": "",
+  const nudge = (step: number) => {
+    if (shown === null) return;
+    setHeld(null);
+    onChange(shown + step);
   };
-
-  const field = (
-    key: keyof MissionDateParts,
-    text: string,
-    min: number,
-    width: string,
-  ) => (
-    <Stack gap="caption" key={key}>
-      <FieldLabel htmlFor={`${groupId}-${key}`}>{text}</FieldLabel>
-      <Input
-        {...edge}
-        id={`${groupId}-${key}`}
-        type="number"
-        inputMode="numeric"
-        // Named for the group as well as the column, so two of these on one panel are distinguishable.
-        aria-label={`${label} ${text}`}
-        // On every field, so the absence is spoken on focus.
-        aria-describedby={parts === null ? absentId : undefined}
-        min={min}
-        step={1}
-        style={{ width }}
-        disabled={disabled}
-        placeholder={parts === null ? NULL_DISPLAY : undefined}
-        value={
-          draft?.key === key
-            ? draft.text
-            : parts === null
-              ? ""
-              : String(parts[key])
-        }
-        onBlur={() => (input ? commit() : setDraft(null))}
-        onKeyDown={(event) => {
-          if (input && event.key === "Enter") commit();
-        }}
-        onChange={(event) => {
-          const typed = event.target.value;
-          setDraft({ key, text: typed });
-          if (input) return;
-          if (typed.trim() === "") return;
-          const typedNumber = Number(typed);
-          if (!Number.isFinite(typedNumber)) return;
-          // The box's own floor and whole numbers, so the emitted instant is the one the fields then read back.
-          const next = Math.max(min, Math.round(typedNumber));
-          // The epoch is the base only once the operator has typed something.
-          onChange(utOfParts({ ...(parts ?? EPOCH_PARTS), [key]: next }));
-        }}
-      />
-    </Stack>
-  );
 
   const group = (
-    <Stack gap="related-dense" role="group" aria-label={label}>
-      <Cluster gap="related-dense" wrap justify="start">
-        {field("year", "YEAR", 1, "5rem")}
-        {field("day", "DAY", 1, "5rem")}
-        {field("hour", "HR", 0, "4rem")}
-        {field("minute", "MIN", 0, "4rem")}
-        {field("second", "SEC", 0, "4rem")}
-      </Cluster>
+    <Stack
+      gap="related-dense"
+      role="group"
+      aria-label={label}
+      onBlur={(event) => {
+        if (input && !event.currentTarget.contains(event.relatedTarget)) {
+          commit();
+        }
+      }}
+      onKeyDown={(event) => {
+        if (!input) return;
+        if (event.key === "Enter") commit();
+        if (event.key === "Escape") setHeld(null);
+      }}
+    >
+      <TimePartsField
+        label={label}
+        parts={instantParts()}
+        value={shown}
+        disabled={disabled}
+        describedBy={absentId}
+        labelParts
+        edge={edge}
+        onChange={(next) => (input ? setHeld(next) : onChange(next))}
+      />
       {/* Words as well as the token, since the dash carries the absence only to an eye. */}
-      {parts === null && (
+      {shown === null && (
         <Text id={absentId} level="muted" size="sm">
           {`${NULL_DISPLAY} no ${label.toLowerCase()} to show. Type one to state it.`}
         </Text>
@@ -389,9 +349,10 @@ function MissionDateFieldView({
               variant="ghost"
               size="sm"
               key={`minus-${step}`}
-              disabled={disabled || instant === null}
+              disabled={disabled || shown === null}
               aria-label={`${label} earlier by ${stepLabel(step)}`}
-              onClick={() => instant !== null && onChange(instant - step)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => nudge(-step)}
             >
               {`-${stepLabel(step)}`}
             </Button>
@@ -401,9 +362,10 @@ function MissionDateFieldView({
               variant="ghost"
               size="sm"
               key={`plus-${step}`}
-              disabled={disabled || instant === null}
+              disabled={disabled || shown === null}
               aria-label={`${label} later by ${stepLabel(step)}`}
-              onClick={() => instant !== null && onChange(instant + step)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => nudge(step)}
             >
               {`+${stepLabel(step)}`}
             </Button>

@@ -65,7 +65,7 @@ export function ActionGroupDialogMock({
             <UnitInput
               label="Time after lift-off"
               unit="s"
-              rungs={["min", "s"]}
+              rungs={["h", "min", "s"]}
               value={after}
               onChange={setAfter}
             />

@@ -462,6 +462,9 @@ function EditStep({
             <UnitInput
               label={input.label}
               unit={input.default.unit}
+              rungs={
+                input.default.unit === "s" ? ["d", "h", "min", "s"] : undefined
+              }
               value={quantities[k]}
               onChange={(next) => setQuantities((q) => ({ ...q, [k]: next }))}
             />

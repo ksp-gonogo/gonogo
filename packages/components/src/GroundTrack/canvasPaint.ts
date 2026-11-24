@@ -5,7 +5,7 @@ import {
   RANGE_MARK,
   RECKONING_MARK,
   splitAtPoleCrossings,
-  wrapPath,
+  wrapPathInView,
 } from "@ksp-gonogo/ui-kit";
 import type { EncounterKind } from "../shared/encounterKind";
 import {
@@ -220,7 +220,7 @@ function drawFadedSegments(
       ...toMap(WORLD_W, WORLD_H, sample.lat, sample.lon),
       t: (globalIndex + i) / Math.max(1, total - 1),
     }));
-    for (const copy of wrapPath(projected, WORLD_W, view.min, view.max)) {
+    for (const copy of wrapPathInView(projected, WORLD_W, view.min, view.max)) {
       for (let i = 1; i < copy.length; i++) {
         const alpha = Math.max(0.15, 1 - 0.85 * copy[i].t);
         ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
@@ -386,7 +386,7 @@ export function paintTrail(
       ...adjustedMap(WORLD_W, WORLD_H, point.lat, point.lon),
       point,
     }));
-    for (const copy of wrapPath(projected, WORLD_W, view.min, view.max)) {
+    for (const copy of wrapPathInView(projected, WORLD_W, view.min, view.max)) {
       for (let i = 1; i < copy.length; i++) {
         const to = copy[i].point;
         const style = getTrajectoryStyle({

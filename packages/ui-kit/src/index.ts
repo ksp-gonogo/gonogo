@@ -919,4 +919,5 @@ export {
   repeatsInView,
   splitAtPoleCrossings,
   wrapPath,
+  wrapPathInView,
 } from "./wrappedMap";
