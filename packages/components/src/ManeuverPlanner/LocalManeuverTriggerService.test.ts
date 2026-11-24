@@ -1,3 +1,5 @@
+import { setPathSource } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   setActiveTelemetryClientForTests,
   setActiveTimelineStoreForTests,
@@ -8,7 +10,7 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import { CommandErrorCode, value } from "@ksp-gonogo/sitrep-sdk";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { LocalManeuverTriggerService } from "./LocalManeuverTriggerService";
 import type { FrozenPlanInputs } from "./triggerTypes";
@@ -147,7 +149,9 @@ const FROZEN: FrozenPlanInputs = {
 };
 
 describe("LocalManeuverTriggerService", () => {
+  beforeEach(() => setPathSource(keplerSource));
   afterEach(() => {
+    setPathSource(undefined);
     setActiveViewClockForTests(undefined);
     setActiveTimelineStoreForTests(undefined);
     setActiveTelemetryClientForTests(undefined);
@@ -352,6 +356,77 @@ describe("LocalManeuverTriggerService", () => {
         kind: "no-plan",
         reason: "no-orbit",
       });
+      expect(commands).toEqual([]);
+    } finally {
+      svc.dispose();
+    }
+  });
+
+  it("plans a burn at an instant from the provider's path, and sends it", async () => {
+    const { commands } = fixture();
+    const svc = new LocalManeuverTriggerService();
+    try {
+      svc.arm({
+        dataKey: "vessel.orbit.sma",
+        op: ">=",
+        value: 6_000_000,
+        inputs: { ...FROZEN, preset: "custom-ut", prograde: 25 },
+      });
+      await vi.waitFor(() => expect(commands).toContain("vessel.maneuver.add"));
+    } finally {
+      svc.dispose();
+    }
+  });
+
+  it("plans nothing for a burn at an instant when no provider is set, and says so", async () => {
+    setPathSource(undefined);
+    const { commands } = fixture();
+    const svc = new LocalManeuverTriggerService();
+    try {
+      svc.arm({
+        dataKey: "vessel.orbit.sma",
+        op: ">=",
+        value: 6_000_000,
+        inputs: { ...FROZEN, preset: "custom-ut", prograde: 25 },
+      });
+      await vi.waitFor(() =>
+        expect(svc.snapshot().triggers[0]?.failure).toEqual({
+          kind: "no-plan",
+          reason: "not-computable",
+        }),
+      );
+      expect(commands).toEqual([]);
+    } finally {
+      svc.dispose();
+    }
+  });
+
+  it("carries the provider's refusal of the craft's path into the failure", async () => {
+    setPathSource({
+      ...keplerSource,
+      paths: async (asks) =>
+        asks.map(() => ({
+          kind: "refused" as const,
+          refusal: "No integrator is loaded for Kerbin.",
+          stillWorking: false,
+        })),
+    });
+    const { commands } = fixture();
+    const svc = new LocalManeuverTriggerService();
+    try {
+      svc.arm({
+        dataKey: "vessel.orbit.sma",
+        op: ">=",
+        value: 6_000_000,
+        inputs: { ...FROZEN, preset: "custom-ut", prograde: 25 },
+      });
+      await vi.waitFor(() =>
+        expect(svc.snapshot().triggers[0]?.failure).toEqual({
+          kind: "no-plan",
+          reason: "not-computable",
+          refusal: "No integrator is loaded for Kerbin.",
+        }),
+      );
       expect(commands).toEqual([]);
     } finally {
       svc.dispose();

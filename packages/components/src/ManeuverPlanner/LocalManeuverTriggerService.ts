@@ -180,6 +180,7 @@ export class LocalManeuverTriggerService implements ManeuverTriggerService {
       // The parent body's GM as the orbit carries it; 0 is the planner's own "no mu" and plans nothing.
       mu: orbit?.mu?.magnitude ?? 0,
       trueAnomaly: solve?.trueAnomaly ?? undefined,
+      orbitedIndex: orbit?.referenceBodyIndex,
       argPe: orbit?.argPe?.magnitude,
       inclination: orbit?.inc?.magnitude,
       lan: orbit?.lan?.magnitude,

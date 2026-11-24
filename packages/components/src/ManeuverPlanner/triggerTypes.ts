@@ -90,7 +90,7 @@ export type NoPlanReason =
  * came back as something other than taken, each in the kit's own outcome kind.
  */
 export type TriggerFailure =
-  | { kind: "no-plan"; reason: NoPlanReason }
+  | { kind: "no-plan"; reason: NoPlanReason; refusal?: string }
   | {
       kind: "dispatch";
       refused: readonly CommandRefusalEntry[];

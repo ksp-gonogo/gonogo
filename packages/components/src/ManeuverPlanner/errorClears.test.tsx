@@ -1,3 +1,5 @@
+import { setPathSource } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   act,
   fireEvent,
@@ -6,13 +8,16 @@ import {
   waitFor,
 } from "@ksp-gonogo/test-utils";
 import { Button } from "@ksp-gonogo/ui-kit";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { useNodeCommands } from "./useNodeCommands";
 import { usePlan } from "./usePlan";
 import type { PlannerInputs } from "./usePlannerInputs";
 import { usePlannerTelemetry } from "./usePlannerTelemetry";
+
+beforeEach(() => setPathSource(keplerSource));
+afterEach(() => setPathSource(undefined));
 
 const UT_NOW = 1_000_000;
 

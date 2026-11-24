@@ -4,6 +4,7 @@
  * Not a reckoner: each preset solves the burn that would reach a chosen orbit or rendezvous from the orbit as measured at the view time. A planned node is an event nobody has flown, so it is exactly as current as the elements it was solved from, which the planner's inputs already label. The plan sits on no channel, and `registerReckoner` takes a `TopicId`.
  */
 import {
+  type BurnStateAt,
   type CurrentOrbit,
   captureAtPeri,
   captureToCircular,
@@ -19,7 +20,6 @@ import {
   matchInclination,
   matchTargetPlane,
   type OpenOrbit,
-  stateAtUT,
 } from "@ksp-gonogo/core";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { isFiniteNumber, type PresetId } from "./presets";
@@ -60,6 +60,13 @@ export interface PlanInputs {
   targetPeriod: number | undefined;
   /** Rendezvous standoff offset along-track on target orbit (m). */
   standoffMeters: number;
+  /** The body the craft orbits, by its index in the game: the body its path is asked about. */
+  orbitedIndex?: number;
+  /**
+   * Where the craft is at a burn instant, from the propagation provider's path.
+   * Absent until the provider has answered, and a burn that needs it plans nothing until it does.
+   */
+  burnState?: BurnStateAt;
   /** The transfer to another body already solved; absent until a target is picked and the bodies have arrived. */
   transferPlan?: ManeuverPlan | null;
 }
@@ -187,6 +194,9 @@ function planHohmann(i: PlanInputs): ManeuverSequence | null {
   return hohmannToRadius(i.currentOrbit, i.mu, i.currentUT, targetR);
 }
 
+/** A burn state for a plan whose provider path has not answered: nothing is known anywhere. */
+const NOT_KNOWN: BurnStateAt = () => null;
+
 function planHohmannRendezvous(i: PlanInputs): ManeuverSequence | null {
   if (
     !i.currentOrbit ||
@@ -226,32 +236,28 @@ function planHohmannRendezvous(i: PlanInputs): ManeuverSequence | null {
       period: i.targetPeriod,
     },
     i.standoffMeters,
+    i.burnState ?? NOT_KNOWN,
   );
 }
 
 function planCustomUT(i: PlanInputs): ManeuverPlan | null {
-  if (
-    i.trueAnomaly === undefined ||
-    !i.currentOrbit ||
-    i.currentUT === undefined
-  ) {
+  if (!i.burnState || !i.currentOrbit || i.currentUT === undefined) {
     return null;
   }
   const burnUT = burnInstant(i, i.currentUT);
   return customAtUT(
-    i.currentOrbit,
-    i.trueAnomaly,
     i.mu,
     i.currentUT,
     burnUT,
     i.prograde,
     i.normal,
     i.radial,
+    i.burnState,
   );
 }
 
 /** The custom burn's instant: as entered, or the entered lead from now, never earlier than now. */
-function burnInstant(
+export function burnInstant(
   i: Pick<PlanInputs, "utMode" | "burnAtUT" | "burnInSeconds">,
   currentUT: Value<"ut">,
 ): Value<"ut"> {
@@ -269,7 +275,8 @@ function planMatchInclination(
     i.currentUT === undefined ||
     i.trueAnomaly === undefined ||
     i.argPe === undefined ||
-    i.inclination === undefined
+    i.inclination === undefined ||
+    !i.burnState
   ) {
     return null;
   }
@@ -281,6 +288,7 @@ function planMatchInclination(
     i.mu,
     i.currentUT,
     targetInc,
+    i.burnState,
   );
 }
 
@@ -293,7 +301,8 @@ function planMatchTargetPlane(i: PlanInputs): ManeuverPlan | null {
     i.inclination === undefined ||
     i.lan === undefined ||
     i.targetInclinationLive === undefined ||
-    i.targetLanLive === undefined
+    i.targetLanLive === undefined ||
+    !i.burnState
   ) {
     return null;
   }
@@ -307,6 +316,7 @@ function planMatchTargetPlane(i: PlanInputs): ManeuverPlan | null {
     i.targetLanLive,
     i.mu,
     i.currentUT,
+    i.burnState,
   );
 }
 
@@ -432,6 +442,8 @@ export interface BurnTrueAnomalyInputs {
   utMode: "relative" | "absolute";
   burnAtUT: number;
   burnInSeconds: number;
+  /** Where the craft is at the burn instant, from the provider's path; absent until it has answered. */
+  burnState?: BurnStateAt;
 }
 
 /** True anomaly at the burn, for the drag handle; null outside the custom presets or before inputs are ready. */
@@ -442,17 +454,10 @@ export function computeBurnTrueAnomaly(
   if (i.preset === "custom-apo") return 180;
   if (i.preset === "custom-peri") return 0;
   if (i.preset !== "custom-ut") return null;
-  if (i.trueAnomaly === undefined) return null;
+  if (!i.burnState) return null;
   const burnUT = burnInstant(i, i.currentUT);
   if (burnUT.lessThanOrEqual(i.currentUT)) return null;
-  const state = stateAtUT(
-    i.currentOrbit,
-    i.trueAnomaly,
-    i.mu,
-    i.currentUT,
-    burnUT,
-  );
-  return state ? state.trueAnomalyDeg : null;
+  return i.burnState(burnUT)?.trueAnomalyDeg ?? null;
 }
 
 /**

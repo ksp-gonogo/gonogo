@@ -6,7 +6,6 @@ import {
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import GOLDEN from "./__fixtures__/conic-golden.json";
-import { stateAtUT } from "./maneuver";
 
 const KERBIN_MU = 3.5316e12;
 
@@ -92,30 +91,5 @@ describe("one conic arithmetic path keeps its numbers", () => {
       }),
     );
     expectGolden(actual, GOLDEN.patchStateAt);
-  });
-
-  it("stateAtUT", () => {
-    const actual = SHAPES.flatMap((shape) =>
-      OFFSETS.map((dt) => {
-        const ApR = shape.sma * (1 + shape.ecc);
-        const PeR = shape.sma * (1 - shape.ecc);
-        const s = stateAtUT(
-          {
-            sma: shape.sma,
-            eccentricity: shape.ecc,
-            ApR,
-            PeR,
-            timeToAp: value("s", 0),
-            timeToPe: value("s", 0),
-          },
-          shape.m0 * 20,
-          KERBIN_MU,
-          value("ut", 100),
-          value("ut", 100 + dt),
-        );
-        return s && [s.r, s.speed, s.flightPathAngle, s.trueAnomalyDeg];
-      }),
-    );
-    expectGolden(actual, GOLDEN.stateAtUT);
   });
 });

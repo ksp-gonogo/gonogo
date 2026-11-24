@@ -9,7 +9,13 @@ import { CAPTURE_PRESET } from "./capturePreset";
 import { ManeuverPreview } from "./ManeuverPreview";
 import { NewManeuverSection } from "./NewManeuverSection";
 import { NotPlannableNotice } from "./NotPlannableNotice";
-import { type ManeuverPlannerConfig, usesTarget } from "./presets";
+import { ProviderNotice } from "./ProviderNotice";
+import {
+  awaitsBurnPath,
+  type ManeuverPlannerConfig,
+  usesBodyTransfer,
+  usesTarget,
+} from "./presets";
 import { useTriggerSnapshot, useTriggersAccepted } from "./triggerService";
 import type { FrozenPlanInputs, ThresholdOp } from "./triggerTypes";
 import { type NodeCommandOptions, useNodeCommands } from "./useNodeCommands";
@@ -69,6 +75,8 @@ export function useNewManeuver(
     captureFault,
     landed,
     meetsSurface,
+    heldTransfer,
+    heldBurn,
   } = usePlan(inputs, telemetry);
   const {
     sendDelay,
@@ -131,7 +139,22 @@ export function useNewManeuver(
       capturing={capturable}
     />
   );
-  const preview = planReady ? (
+  const providerStanding =
+    usesBodyTransfer(inputs.preset) &&
+    (heldTransfer.kind === "waiting" || heldTransfer.kind === "refused")
+      ? { held: heldTransfer, what: "transfer" as const }
+      : awaitsBurnPath(inputs.preset) &&
+          (heldBurn.kind === "waiting" || heldBurn.kind === "refused")
+        ? { held: heldBurn, what: "burn" as const }
+        : null;
+  const preview = providerStanding ? (
+    <Section key="preview">
+      <ProviderNotice
+        held={providerStanding.held}
+        what={providerStanding.what}
+      />
+    </Section>
+  ) : planReady ? (
     <ManeuverPreview
       key="preview"
       plan={plan}

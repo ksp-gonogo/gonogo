@@ -671,7 +671,7 @@ public class EditorRcs
     public List<EditorCurveKey> IspCurve { get; set; } = new();
 
     /// <summary>The way each thruster pushes the craft, as unit vectors in the part's frame, one per thruster.</summary>
-    [SitrepUnit(Units.Dimensionless)]
+    [SitrepUnit(Units.NotApplicable)]
     [SitrepFrame(Frames.PartLocal)]
     public List<Vec3> ThrusterDirections { get; set; } = new();
 }

@@ -7601,6 +7601,7 @@ namespace Sitrep.Host
                 ["vx"] = state.Vx,
                 ["vy"] = state.Vy,
                 ["vz"] = state.Vz,
+                ["orientation"] = state.Orientation,
             };
             if (state.Orientation != null)
             {

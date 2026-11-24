@@ -26,8 +26,7 @@ import { PerfBudget } from "../perf/PerfBudget";
  * can act on.
  *
  * <b>It refuses `ecc >= 1`</b> rather than answering with a confident number.
- * Both patch-based callers already filter unbound trajectories; `maneuver.ts`'s
- * `stateAtUT` does not.
+ * Both patch-based callers already filter unbound trajectories.
  *
  * All angles in radians.
  */

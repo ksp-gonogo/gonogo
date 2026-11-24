@@ -98,9 +98,9 @@ export function conceptViolations(
     } else {
       for (const name of concept.implementation.exports) {
         if (
-          !new RegExp(`export\\s+(?:const|function)\\s+${name}\\b`).test(
-            home.text,
-          )
+          !new RegExp(
+            `export\\s+(?:async\\s+)?(?:const|function)\\s+${name}\\b`,
+          ).test(home.text)
         )
           out.push(
             `${concept.id}: its implementation no longer exports ${name}`,

@@ -13,6 +13,7 @@ import {
   setPlanningFrom,
   setPredictionClient,
   setTerrainSource,
+  transferNodeFor,
 } from "@ksp-gonogo/core";
 import { CoverageMaskCacheProvider } from "@ksp-gonogo/data";
 import {
@@ -1804,7 +1805,16 @@ async function render(scene: Scene): Promise<void> {
             structuredClone(baseEditor) as never,
             structuredClone(baseWorld["trackingStation.bodies"]) as never,
             now,
-            { node: scene.flight.node },
+            {
+              node: scene.flight.node
+                ? ((await transferNodeFor(
+                    structuredClone(
+                      baseWorld["trackingStation.bodies"],
+                    ) as never,
+                    now,
+                  )) ?? false)
+                : false,
+            },
           ),
           scene.integratedPlanner,
         )

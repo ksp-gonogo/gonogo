@@ -26,7 +26,6 @@ import { type State, timeToPeriapsis } from "./conic";
 import {
   type Encounter,
   type EncounterBody,
-  encounterWith,
   signedPeriapsis,
 } from "./encounter";
 import {
@@ -123,8 +122,6 @@ interface TargetBody {
 export interface MoonTransferInput {
   /** Gravitational parameter of the body the craft and the moon orbit. */
   mu: number;
-  /** The craft's state about that body. */
-  craft(ut: number): StateLike;
   /** The craft's orbital period, seconds. */
   craftPeriod: number;
   nowUt: number;
@@ -142,6 +139,23 @@ export interface MoonTransferInput {
   onSolves?: (solves: number) => void;
 }
 
+/** The craft's state about its own body at any time a {@link CraftSpan} covers. */
+export type StateReader = (ut: number) => StateLike;
+
+/**
+ * A stretch of the craft's path a search needs read: answers at `from` and
+ * every `spacing` seconds after it, to at least `to`. The search reads between
+ * them, and never at a time outside the span it asked for.
+ */
+export interface CraftSpan {
+  from: number;
+  to: number;
+  spacing: number;
+}
+
+/** Answers per orbit of the craft that a stretch of its path is asked at when a search reads it closely. */
+export const CRAFT_ANSWERS_PER_ORBIT = 128;
+
 export interface PlanetTransferInput {
   /** Gravitational parameter of the shared parent of the craft's body and the target. */
   muParent: number;
@@ -155,8 +169,7 @@ export interface PlanetTransferInput {
   };
   /** The target body, about the shared parent. */
   dest: TargetBody & { sma: number; period: number };
-  /** The craft's state about its own body. */
-  craft(ut: number): StateLike;
+  /** The craft's orbital period about its own body, seconds. */
   craftPeriod: number;
   nowUt: number;
   leadSeconds?: number;
@@ -344,7 +357,10 @@ function angleBetween(a: Vec3, b: Vec3): number {
 
 /**
  * The plan to put a craft on an encounter with a moon of the body it orbits,
- * or `null` where no transfer is found.
+ * or `null` where no transfer is found. Each candidate path's meeting with the
+ * moon is answered by `encounter`, which reads that path from a propagation
+ * provider; `input.craft` is read synchronously, so it holds the craft's path
+ * already.
  *
  * Phase search: over one orbit of the moon, the departure instants at which the
  * point opposite the craft is where the moon will be after a Hohmann transfer's
@@ -353,28 +369,14 @@ function angleBetween(a: Vec3, b: Vec3): number {
  * the window, so a moon in the craft's plane gives the next orbit and an inclined
  * moon waits for its node.
  */
-export function planMoonTransfer(
-  input: MoonTransferInput,
-): BodyTransferPlan | null {
-  const steps = moonTransferSteps(input);
-  let next = steps.next();
-  while (!next.done) {
-    const { body, from, t, within } = next.value;
-    next = steps.next(encounterWith(body, input.mu, from, t, within));
-  }
-  return next.value;
-}
-
-/**
- * {@link planMoonTransfer} with each candidate path's meeting with the moon
- * answered by `encounter`, which reads that path from a propagation provider.
- * `input.craft` is read synchronously, so it holds the craft's path already.
- */
 export async function planMoonTransferOn(
   input: MoonTransferInput,
+  craftOver: (span: CraftSpan) => Promise<StateReader>,
   encounter: (ask: EncounterAsk) => Promise<Encounter | undefined>,
 ): Promise<BodyTransferPlan | null> {
-  const steps = moonTransferSteps(input);
+  const span = moonCraftSpan(input);
+  if (span === null) return null;
+  const steps = moonTransferSteps(input, await craftOver(span));
   let next = steps.next();
   while (!next.done) next = steps.next(await encounter(next.value));
   return next.value;
@@ -388,10 +390,35 @@ export interface EncounterAsk {
   within: number;
 }
 
+/** The most answers a stretch of the craft's path is asked at in one go. */
+export const MOST_CRAFT_ANSWERS = 20_000;
+
+/**
+ * The stretch of the craft's path a moon search reads: from the earliest burn
+ * to a lap of the moon and a few of the craft's own laps after it. `null`
+ * where the figures give no search.
+ */
+export function moonCraftSpan(input: MoonTransferInput): CraftSpan | null {
+  const lead = input.leadSeconds ?? DEFAULT_LEAD_SECONDS;
+  if (!(input.mu > 0) || !(input.craftPeriod > 0) || !(input.moon.period > 0))
+    return null;
+  const from = input.nowUt + lead;
+  const to = from + input.moon.period + 3 * input.craftPeriod;
+  return {
+    from,
+    to,
+    spacing: Math.max(
+      input.craftPeriod / CRAFT_ANSWERS_PER_ORBIT,
+      (to - from) / MOST_CRAFT_ANSWERS,
+    ),
+  };
+}
+
 function* moonTransferSteps(
   input: MoonTransferInput,
+  craft: StateReader,
 ): Generator<EncounterAsk, BodyTransferPlan | null, Encounter | undefined> {
-  const { mu, craft, moon, nowUt } = input;
+  const { mu, moon, nowUt } = input;
   const lead = input.leadSeconds ?? DEFAULT_LEAD_SECONDS;
   if (!(mu > 0) || !(input.craftPeriod > 0) || !(moon.period > 0)) return null;
 
@@ -776,10 +803,20 @@ const PLANET_GRID = 32;
  * placed on the craft's orbit within one orbit of the instant the escape
  * hyperbola must start at, whichever point on it costs least.
  */
-export function planPlanetTransfer(
+export async function planPlanetTransferOn(
   input: PlanetTransferInput,
-): BodyTransferPlan | null {
-  const { muParent, origin, dest, craft, nowUt } = input;
+  craftOver: (span: CraftSpan) => Promise<StateReader>,
+): Promise<BodyTransferPlan | null> {
+  const steps = planetTransferSteps(input);
+  let next = steps.next();
+  while (!next.done) next = steps.next(await craftOver(next.value));
+  return next.value;
+}
+
+function* planetTransferSteps(
+  input: PlanetTransferInput,
+): Generator<CraftSpan, BodyTransferPlan | null, StateReader> {
+  const { muParent, origin, dest, nowUt } = input;
   const lead = input.leadSeconds ?? DEFAULT_LEAD_SECONDS;
   const start = nowUt + lead;
   const relativeRate = Math.abs(1 / origin.period - 1 / dest.period);
@@ -849,6 +886,12 @@ export function planPlanetTransfer(
    * escape time is worked from is the refined cell's, which the burn's own
    * answer differs from by a few metres per second at most.
    */
+  const closely = input.craftPeriod / CRAFT_ANSWERS_PER_ORBIT;
+  let craft: StateReader = yield {
+    from: Math.max(start, refined.x - input.craftPeriod),
+    to: refined.x + input.craftPeriod,
+    spacing: closely,
+  };
   const exitFor = (burnUt: number): number =>
     burnUt +
     escapeTimeToSoi(
@@ -884,6 +927,11 @@ export function planPlanetTransfer(
   };
 
   const centre = Math.max(start, refined.x - (exitFor(refined.x) - refined.x));
+  craft = yield {
+    from: Math.max(start, centre - input.craftPeriod),
+    to: centre + input.craftPeriod,
+    spacing: closely,
+  };
   let placed: {
     x: number;
     cost: number;
@@ -930,9 +978,7 @@ export interface ParentReturnInput {
     soi: number;
     period: number;
   };
-  /** The craft's state about its body. */
-  craft(ut: number): StateLike;
-  /** The craft's orbital period, seconds. */
+  /** The craft's orbital period about its body, seconds. */
   craftPeriod: number;
   nowUt: number;
   /** Least time from now to the burn; defaults to {@link DEFAULT_LEAD_SECONDS}. */
@@ -1027,10 +1073,20 @@ function stateAtSphereEdge(
  * craft's orbit, over one orbit of the body, wherever it costs least; the
  * earliest burn within a small margin of the cheapest is the one planned.
  */
-export function planParentReturn(
+export async function planParentReturnOn(
   input: ParentReturnInput,
-): BodyTransferPlan | null {
-  const { muParent, origin, craft, nowUt } = input;
+  craftOver: (span: CraftSpan) => Promise<StateReader>,
+): Promise<BodyTransferPlan | null> {
+  const steps = parentReturnSteps(input);
+  let next = steps.next();
+  while (!next.done) next = steps.next(await craftOver(next.value));
+  return next.value;
+}
+
+function* parentReturnSteps(
+  input: ParentReturnInput,
+): Generator<CraftSpan, BodyTransferPlan | null, StateReader> {
+  const { muParent, origin, nowUt } = input;
   const start = nowUt + (input.leadSeconds ?? DEFAULT_LEAD_SECONDS);
   const target = input.parentRadius + input.periapsisAltitude;
   if (!(muParent > 0) || !(origin.soi > 0) || !(target > 0)) return null;
@@ -1059,6 +1115,14 @@ export function planParentReturn(
     return (lo + hi) / 2;
   };
 
+  const window = origin.period;
+  const step = Math.max(input.craftPeriod / 24, window / 6000);
+  /* The coarse scan reads the craft only where it asked for an answer, so it is the provider's state and no reading between. */
+  let craft: StateReader = yield {
+    from: start,
+    to: start + window + 2 * step,
+    spacing: step,
+  };
   const burnAt = (burnUt: number) => {
     const state = craft(burnUt);
     const radius = norm(state.position);
@@ -1081,8 +1145,6 @@ export function planParentReturn(
     return { cost: norm(burnVector), burnVector, state, exitUt, excess };
   };
 
-  const window = origin.period;
-  const step = Math.max(input.craftPeriod / 24, window / 6000);
   const samples: { ut: number; cost: number }[] = [];
   for (let ut = start; ut <= start + window; ut += step) {
     const hit = burnAt(ut);
@@ -1169,6 +1231,11 @@ export function planParentReturn(
     };
   };
 
+  craft = yield {
+    from: Math.max(start, first.ut - 2 * step),
+    to: first.ut + 2 * step,
+    spacing: input.craftPeriod / CRAFT_ANSWERS_PER_ORBIT,
+  };
   let best = exactAt(first.ut);
   let bestUt = first.ut;
   let half = step;

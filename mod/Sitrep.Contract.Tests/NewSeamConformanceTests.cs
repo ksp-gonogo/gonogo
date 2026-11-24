@@ -94,6 +94,27 @@ namespace Sitrep.Contract.Tests
                 ManeuverPlanAuthorConformance.AssertManeuverPlanAuthorContract(new Author(true), 5000.0));
         }
 
+        private sealed class Orientation : IBodyOrientationProvider
+        {
+            private readonly double _length;
+
+            public Orientation(double length) => _length = length;
+
+            public Rotation? BodyOrientation(int bodyIndex, double ut)
+            {
+                var half = ut * 1e-4;
+                return new Rotation(0.0, 0.0, Math.Sin(half) * _length, Math.Cos(half) * _length);
+            }
+        }
+
+        [Fact]
+        public void BodyOrientationPassesForUnitQuaternionsAndFailsForOneThatStretches()
+        {
+            BodyOrientationConformance.AssertBodyOrientationContract(new Orientation(1.0), 1, 0.0, 86_400.0);
+            Assert.ThrowsAny<Exception>(() =>
+                BodyOrientationConformance.AssertBodyOrientationContract(new Orientation(1.5), 1, 0.0, 86_400.0));
+        }
+
         private sealed class Thrust : IPropagationUnderThrust
         {
             private readonly bool _backwards;

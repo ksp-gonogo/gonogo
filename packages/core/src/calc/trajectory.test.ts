@@ -70,8 +70,7 @@ describe("solveKepler", () => {
     // in (-pi, pi] would differ by exactly one revolution and still mean the
     // same orbital position.
     // Nothing downstream can see it: every consumer uses E through cos(E) or through
-    // eccentricToTrueAnomaly, both of which are periodic, and `stateAtUT` normalises
-    // its reported true anomaly into [0, 360) anyway.
+    // eccentricToTrueAnomaly, both of which are periodic.
     const E = solveKepler(-1.0, 0.3);
     const residual = E - 0.3 * Math.sin(E) - -1.0;
     const wrapped =

@@ -1,0 +1,108 @@
+{
+  "_meta": {
+    "shows": "The same orbit with the propagation provider refusing every path and body place.",
+    "scenario": "kerbin-circular-provider-refuses",
+    "notes": "The scene's provider refuses in its own words, which the planner shows in place of a plan."
+  },
+  "_stream": {
+    "pinnedUt": 250000,
+    "emits": [
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "horizon": {
+                "kind": 1,
+                "trajectoryKind": 1
+              },
+              "name": "Kerbol",
+              "index": 0,
+              "parentIndex": null,
+              "radius": 261600000,
+              "gravParameter": 1.1723328e18,
+              "sphereOfInfluence": null,
+              "orbit": null
+            },
+            {
+              "horizon": {
+                "kind": 1,
+                "trajectoryKind": 1
+              },
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "gravParameter": 3531600000000.0,
+              "sphereOfInfluence": 84159286,
+              "orbit": {
+                "sma": 13599840256,
+                "ecc": 0,
+                "inc": 0,
+                "lan": 0,
+                "argPe": 0,
+                "meanAnomalyAtEpoch": 3.14,
+                "epoch": 0
+              }
+            },
+            {
+              "horizon": {
+                "kind": 1,
+                "trajectoryKind": 1
+              },
+              "name": "Mun",
+              "index": 2,
+              "parentIndex": 1,
+              "radius": 200000,
+              "gravParameter": 65138398000.0,
+              "sphereOfInfluence": 2429559,
+              "orbit": {
+                "sma": 12000000,
+                "ecc": 0,
+                "inc": 0,
+                "lan": 0,
+                "argPe": 0,
+                "meanAnomalyAtEpoch": 1.7,
+                "epoch": 0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "v-tug",
+          "name": "Orbital Tug",
+          "vesselType": 0,
+          "situation": 3,
+          "parentBodyIndex": 1,
+          "launchUt": 246800
+        }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "meta": {
+            "source": "vessel:v-tug",
+            "quality": 0
+          },
+          "referenceBodyIndex": 1,
+          "sma": 800000,
+          "ecc": 0,
+          "inc": 0.35,
+          "lan": 12.0,
+          "argPe": 0,
+          "meanAnomalyAtEpoch": 0,
+          "epoch": 250000,
+          "mu": 3531600000000.0,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1
+          }
+        }
+      }
+    ],
+    "pathsRefused": "No integrator is loaded for Kerbin, so no path can be computed."
+  }
+}

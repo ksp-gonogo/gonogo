@@ -2,7 +2,7 @@ import {
   elementsFromState,
   type OrbitElements,
 } from "@ksp-gonogo/sitrep-sdk/maths";
-import { periapsisRadius, type State, stateOn } from "./conic";
+import { periapsisRadius, type State } from "./conic";
 import { cross, length, sub } from "./math";
 
 /** A craft entering a body's sphere of influence: when, and its state relative to that body. */
@@ -21,24 +21,9 @@ export const conicOf = (s: State, mu: number, t: number): OrbitElements =>
   elementsFromState({ position: s.pos, velocity: s.vel }, mu, t);
 
 /**
- * When a craft coasting about a body of gravitational parameter `mu` from
- * state `s` at time `t` first enters `target`'s sphere of influence, looking
- * no further than `within` seconds ahead.
- */
-export function encounterWith(
-  target: EncounterBody,
-  mu: number,
-  s: State,
-  t: number,
-  within: number,
-): Encounter | undefined {
-  const orbit = conicOf(s, mu, t);
-  return encounterOn(target, (at) => stateOn(orbit, at), t, within);
-}
-
-/**
- * The same search along a path the caller holds: `craftAt` is the craft's
- * state about the body at a time from `t` to `t + within`.
+ * When a craft first enters `target`'s sphere of influence, looking no further
+ * than `within` seconds ahead of `t`, along a path the caller holds: `craftAt`
+ * is the craft's state about the body at a time from `t` to `t + within`.
  */
 export function encounterOn(
   target: EncounterBody,

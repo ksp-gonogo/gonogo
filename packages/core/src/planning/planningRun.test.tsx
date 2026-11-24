@@ -6,7 +6,6 @@ import {
   type PredictionRequest,
   type PredictionRun,
   predict,
-  type Vec3,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
@@ -25,10 +24,14 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { editorWire } from "./editorFixture";
 import { flightPredictionInput } from "./flightAdapter";
-import { flightWire } from "./flightFixture";
+import {
+  flightWire,
+  type TransferNode,
+  transferNodeFor,
+} from "./flightFixture";
 import {
   delayLookup,
   deviceSpans,
@@ -1169,6 +1172,12 @@ const isWireParts = (
 const isFlightModel = (v: unknown): v is VesselFlightModel =>
   typeof v === "object" && v !== null && "rootPartId" in v;
 
+/** The transfer to the Mun the stand-in provider finds for the fixture craft, planned once for every test that flies it with a node. */
+let moonNode: TransferNode | false = false;
+beforeAll(async () => {
+  moonNode = (await transferNodeFor(kerbinAndMun() as never, PAD_UT)) ?? false;
+});
+
 describe("a craft's action groups in flight", () => {
   it("binds a module's action, such as a scanner's Stop Scan on Custom01, to the part the group fires it on", () => {
     const wire = flightWire(
@@ -1220,7 +1229,7 @@ describe("a model Topic that answers as soon as it is watched", () => {
       kerbinAndMun() as never,
       PAD_UT,
       {
-        node: true,
+        node: moonNode,
       },
     );
   const editorCraft = () => {
@@ -1292,6 +1301,7 @@ describe("the planning mode's source in flight", () => {
     host?.stop();
     host = undefined;
     resetPlanningRun();
+    setPathSource(keplerSource);
   });
 
   const flying = (h: ReturnType<typeof started>, wire = craftInOrbit()) => {
@@ -1304,7 +1314,7 @@ describe("the planning mode's source in flight", () => {
       kerbinAndMun() as never,
       PAD_UT,
       {
-        node,
+        node: node ? moonNode : false,
       },
     );
 

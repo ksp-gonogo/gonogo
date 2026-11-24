@@ -85,6 +85,9 @@ function FiredTriggerFailure({ failure }: { failure: TriggerFailure }) {
     return (
       <Text tone="warn" size="xs">
         {NO_PLAN_SENTENCE[failure.reason]}
+        {failure.refusal
+          ? ` The propagation provider said: ${failure.refusal}`
+          : ""}
       </Text>
     );
   }

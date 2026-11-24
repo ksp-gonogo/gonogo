@@ -188,9 +188,9 @@ export interface BodyState
 	* How the body placed is turned at this instant, as the unit quaternion [x, y,
 	* z, w] that carries a direction fixed to the body into the axes of a frame
 	* centred on it, as IBodyOrientationProvider.BodyOrientation gives it. Null
-	* where the elected provider does not model the body's turning.
+	* where the propagation provider does not model the body's turning.
 	*/
-	orientation?: Value<"1">[] | null;
+	orientation?: number[] | null;
 }
 /**
 * Activate a strategy at a chosen commitment. Takes the strategy's stable id
@@ -4407,7 +4407,7 @@ export interface EditorPartPhysics
 	* The part's reaction-control thrusters, one per RCS module. Empty for a part
 	* with none.
 	*/
-	rcs: IEditorRcs[];
+	rcs: EditorRcs[];
 	/** The part's parachute, or `null` when it has none. */
 	parachute?: EditorParachute | null;
 	/** The part's wheel, or `null` when it has none. */
@@ -4639,22 +4639,22 @@ export interface EditorReactionWheel
 *
 * @category Editor
 */
-export interface IEditorRcs
+export interface EditorRcs
 {
 	/** The thrust of one thruster at full power, the game's `thrusterPower` (kN). */
-	thrusterPower: number;
+	thrusterPower: Value<"kN">;
 	/** The thrust limiter, 0 to 100. */
-	thrustPercentage: number;
+	thrustPercentage: Value<"%">;
 	/**
 	* Whether a thruster that is asked for any share of its power above
-	* `IEditorRcs.fullThrustMin` fires at full power.
+	* `EditorRcs.fullThrustMin` fires at full power.
 	*/
 	fullThrust: boolean;
 	/**
 	* The share of its power a thruster is asked for, from 0 to 1, from which it
-	* fires at full power when `IEditorRcs.fullThrust` is set.
+	* fires at full power when `EditorRcs.fullThrust` is set.
 	*/
-	fullThrustMin: number;
+	fullThrustMin: Value<"1">;
 	/** The propellants the thrusters burn and their ratios. */
 	propellants: EditorPropellant[];
 	/**

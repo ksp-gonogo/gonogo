@@ -45,7 +45,12 @@ export {
   predictionInput,
 } from "./editorAdapter";
 export type { NoFlightPrediction } from "./flightAdapter";
-export { type FlightWire, flightWire } from "./flightFixture";
+export {
+  type FlightWire,
+  flightWire,
+  type TransferNode,
+  transferNodeFor,
+} from "./flightFixture";
 export type {
   ChuteEvents,
   DescentMoment,

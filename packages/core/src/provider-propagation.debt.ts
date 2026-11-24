@@ -15,8 +15,6 @@ export const PROPAGATION_ALLOWED: Readonly<Record<string, string>> = {
  * nothing is added without the operator.
  */
 export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
-  "packages/prediction/src/encounter.ts#stateOn":
-    "The body-to-body transfer search finds its encounter on the craft's conic",
   "packages/components/src/GroundTrack/modelledSpread.ts#predictGroundTrack":
     "Ground Track draws the spread of the modelled track from its own conic",
   "packages/components/src/GroundTrack/useGroundTrackPrediction.ts#predictGroundTrack":
@@ -25,10 +23,6 @@ export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
     "Ground Track places the craft between telemetry samples from its own conic",
   "packages/components/src/Rendezvous/geometry/encounter.ts#trueAnomalyAt":
     "Rendezvous holds its own Kepler solver for the craft's true anomaly on a patch",
-  "packages/components/src/ManeuverPlanner/transferPlan.ts#solve":
-    "Maneuver Planner steps the craft and both bodies to many future times in its transfer search",
-  "packages/core/src/calc/maneuver.ts#solveConic":
-    "Maneuver Planner carries the craft from now to the burn time for its burn projection and drag handle",
   "packages/prediction/src/conic.ts#solveAnomalies":
     "The conic coast's own step, and the timing of a periapsis it is asked for",
   "packages/prediction/src/orbit.ts#solveAnomalies":

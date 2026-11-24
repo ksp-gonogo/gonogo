@@ -17,10 +17,6 @@
  * carried through but not reflected in the projected in-plane shape.
  */
 
-import {
-  eccentricFromTrueAnomaly,
-  solveConic,
-} from "@ksp-gonogo/sitrep-client";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { degToRad, radToDeg } from "../utils/math";
 
@@ -209,60 +205,49 @@ function projectBurn(
 }
 
 /**
- * Analytically propagate a point on a Keplerian orbit to an arbitrary UT.
- * Returns scalar in-plane state at the target UT, enough to feed
- * `projectBurn`. Does not attempt SOI transitions; burns that cross a
- * patch boundary need `trajectory.patchStateAt` on the right patch
- * instead.
+ * The craft's place on its orbit at a burn instant, in the in-plane terms a
+ * burn projection works from: its radius and speed, its flight-path angle from
+ * the local horizontal, and its true anomaly in degrees. Used by the planner to
+ * project a burn at a chosen time.
  */
-export function stateAtUT(
-  current: CurrentOrbit,
-  currentTrueAnomalyDeg: number,
-  mu: number,
-  currentUT: Value<"ut">,
-  targetUT: Value<"ut">,
-): {
+export interface BurnState {
   r: number;
   speed: number;
   flightPathAngle: number;
   trueAnomalyDeg: number;
-} | null {
-  const a = current.sma;
-  const e = current.eccentricity;
+}
 
-  // An unbound trajectory has no answer here, and null is that answer. The
-  // elliptical form this function propagates does not describe it, so every
-  // alternative is worse: a number here would be a confident fiction, and
-  // throwing would take the whole panel down over one unplannable burn.
-  // `ProjectedRows` already renders a null projection as
-  // "escape / invalid", which is exactly what this is.
-  if (!(e >= 0) || e >= 1) {
-    return null;
-  }
+/**
+ * Where the craft is at a burn instant, as the propagation provider's path
+ * answers it, or `null` where the path does not reach that instant, the
+ * provider has not answered, or the craft is on an unbound path there.
+ */
+export type BurnStateAt = (ut: Value<"ut">) => BurnState | null;
 
-  // Current true anomaly → eccentric anomaly.
-  const nu0 = degToRad(currentTrueAnomalyDeg);
-  const E0 = eccentricFromTrueAnomaly(nu0, e);
-  const M0 = E0 - e * Math.sin(E0);
-  const { radius: r, trueAnomaly: nu } = solveConic(
-    {
-      sma: value("m", a),
-      ecc: value("1", e),
-      meanAnomalyAtEpoch: value("rad", M0),
-      epoch: currentUT,
-    },
-    meanMotionOf(mu, a),
-    targetUT,
-  );
-
-  const speed = Math.sqrt(mu * (2 / r - 1 / a));
-  // γ from local horizontal: tan(γ) = e·sin(ν) / (1 + e·cos(ν)).
-  const flightPathAngle = Math.atan2(e * Math.sin(nu), 1 + e * Math.cos(nu));
+/**
+ * The in-plane burn state of a craft at `position` and `velocity` about a body
+ * of gravitational parameter `mu`, with true anomaly `trueAnomalyDeg`. `null`
+ * on an unbound path, which has no ellipse to project a burn on.
+ */
+export function burnStateOf(
+  position: readonly [number, number, number],
+  velocity: readonly [number, number, number],
+  mu: number,
+  trueAnomalyDeg: number,
+): BurnState | null {
+  const r = Math.hypot(position[0], position[1], position[2]);
+  const speed = Math.hypot(velocity[0], velocity[1], velocity[2]);
+  if (!(r > 0) || !(speed > 0) || !(speed * speed < (2 * mu) / r)) return null;
+  const radialSpeed =
+    (position[0] * velocity[0] +
+      position[1] * velocity[1] +
+      position[2] * velocity[2]) /
+    r;
   return {
     r,
     speed,
-    flightPathAngle,
-    trueAnomalyDeg: (radToDeg(nu) + 360) % 360,
+    flightPathAngle: Math.asin(Math.max(-1, Math.min(1, radialSpeed / speed))),
+    trueAnomalyDeg: ((trueAnomalyDeg % 360) + 360) % 360,
   };
 }
 
@@ -432,24 +417,21 @@ export function customAtApsis(
 }
 
 /**
- * Arbitrary ΔV at an arbitrary UT. Propagates the current orbit to the
- * burn point with `stateAtUT` so the projected shape reflects the real
- * flight-path angle at that point (unlike the apsis presets which assume
- * γ = 0). `currentTrueAnomalyDeg` is the true anomaly at
- * `currentUT`.
+ * Arbitrary ΔV at an arbitrary UT. The craft's place at the burn point comes
+ * from `burnState`, so the projected shape reflects the real flight-path angle
+ * at that point (unlike the apsis presets which assume γ = 0).
  *
  * If `burnUT <= currentUT`, projected is null, we can't plan a burn in
  * the past.
  */
 export function customAtUT(
-  current: CurrentOrbit,
-  currentTrueAnomalyDeg: number,
   mu: number,
   currentUT: Value<"ut">,
   burnUT: Value<"ut">,
   prograde: number,
   normal: number,
   radial: number,
+  burnState: BurnStateAt,
 ): ManeuverPlan {
   if (burnUT.lessThanOrEqual(currentUT)) {
     return {
@@ -461,14 +443,8 @@ export function customAtUT(
       projected: null,
     };
   }
-  const state = stateAtUT(
-    current,
-    currentTrueAnomalyDeg,
-    mu,
-    currentUT,
-    burnUT,
-  );
-  // Unbound: there is no point on this trajectory to plan a burn from, which is the same "no projection" the past-burn branch above already returns.
+  const state = burnState(burnUT);
+  // Unknown or unbound: there is no point on this trajectory to plan a burn from, which is the same "no projection" the past-burn branch above already returns.
   const projected = state
     ? projectBurn(
         state.r,
@@ -630,6 +606,7 @@ export function matchInclination(
   mu: number,
   currentUT: Value<"ut">,
   targetInclinationDeg: number,
+  burnState: BurnStateAt,
 ): ManeuverPlan | null {
   const nodes = nodeAnomalies(currentArgumentOfPeriapsisDeg);
   const dtAN = timeToTrueAnomaly(current, currentTrueAnomalyDeg, nodes.an, mu);
@@ -643,15 +620,9 @@ export function matchInclination(
   const nodeDirection = useAN ? 1 : -1;
 
   const burnUT = currentUT.plus(dt);
-  const state = stateAtUT(
-    current,
-    currentTrueAnomalyDeg,
-    mu,
-    currentUT,
-    burnUT,
-  );
+  const state = burnState(burnUT);
 
-  // Unbound: `stateAtUT` has no answer, so neither has this. Returning a plan with a
+  // Unknown or unbound: the burn state has no answer, so neither has this. Returning a plan with a
   // fabricated normal component would be that same confident fiction one layer
   // up. The UI wrappers in
   // `ManeuverPlanner/planning.ts` already return `ManeuverPlan | null`.
@@ -710,6 +681,7 @@ export function matchTargetPlane(
   targetLanDeg: number,
   mu: number,
   currentUT: Value<"ut">,
+  burnState: BurnStateAt,
 ): ManeuverPlan | null {
   const i1 = degToRad(currentInclinationDeg);
   const i2 = degToRad(targetInclinationDeg);
@@ -740,15 +712,9 @@ export function matchTargetPlane(
   const nodeDirection = useAN ? 1 : -1;
 
   const burnUT = currentUT.plus(dt);
-  const state = stateAtUT(
-    current,
-    currentTrueAnomalyDeg,
-    mu,
-    currentUT,
-    burnUT,
-  );
+  const state = burnState(burnUT);
 
-  // Unbound: `stateAtUT` has no answer, so neither has this. Returning a plan with a
+  // Unknown or unbound: the burn state has no answer, so neither has this. Returning a plan with a
   // fabricated normal component would be that same confident fiction one layer
   // up. The UI wrappers in
   // `ManeuverPlanner/planning.ts` already return `ManeuverPlan | null`.
@@ -930,6 +896,7 @@ export function hohmannRendezvous(
   currentUT: Value<"ut">,
   target: TargetOrbitState,
   standoffMeters: number,
+  burnState: BurnStateAt,
 ): ManeuverSequence | null {
   if (!(mu > 0)) return null;
   if (!(target.PeR > 0)) return null;
@@ -961,6 +928,7 @@ export function hohmannRendezvous(
       target.lanDeg,
       mu,
       currentUT,
+      burnState,
     );
     // Null means the vessel is unbound, and a rendezvous plan for a craft on an
     // escape trajectory is not a partial answer to give: it is no answer. This

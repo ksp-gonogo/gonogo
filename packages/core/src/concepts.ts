@@ -32,13 +32,17 @@ export const CONCEPTS: readonly Concept[] = [
     widget: "maneuver-planner",
     implementation: {
       module: "packages/prediction/src/bodyTransfer.ts",
-      exports: ["planMoonTransfer", "planPlanetTransfer", "planParentReturn"],
+      exports: [
+        "planMoonTransferOn",
+        "planPlanetTransferOn",
+        "planParentReturnOn",
+      ],
     },
     usedBy: {
       widget: [
         {
           file: "packages/components/src/ManeuverPlanner/transferPlan.ts",
-          symbol: "planMoonTransfer",
+          symbol: "planMoonTransferOn",
         },
       ],
       prediction: [
@@ -49,8 +53,8 @@ export const CONCEPTS: readonly Concept[] = [
       ],
     },
     reimplementedBy: [
-      /^plan(?:Moon|Planet)Transfer$/,
-      /^planParentReturn$/,
+      /^plan(?:Moon|Planet)Transfer(?:On)?$/,
+      /^planParentReturn(?:On)?$/,
       /^aimThroughSphere$/,
     ],
   },

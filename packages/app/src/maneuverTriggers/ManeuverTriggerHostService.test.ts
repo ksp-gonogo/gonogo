@@ -1,4 +1,6 @@
 import type { FrozenPlanInputs } from "@ksp-gonogo/components";
+import { setPathSource } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   setActiveTelemetryClientForTests,
   setActiveTimelineStoreForTests,
@@ -253,10 +255,12 @@ describe("ManeuverTriggerHostService", () => {
   let built: ManeuverTriggerHostService[];
   beforeEach(() => {
     vi.useFakeTimers();
+    setPathSource(keplerSource);
     storage = memoryStorage();
     built = [];
   });
   afterEach(() => {
+    setPathSource(undefined);
     for (const svc of built) svc.dispose();
     vi.useRealTimers();
     setActiveViewClockForTests(undefined);

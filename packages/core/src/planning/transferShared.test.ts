@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {
-  planMoonTransfer,
+  encounterOn,
+  planMoonTransferOn,
   planTransfer,
   SolarSystem,
   type Vec3,
@@ -65,23 +66,32 @@ describe("the Flight Plan's and the Maneuver Planner's transfer to the Mun", () 
       120,
       async (_body, from, t) => (at) => coastOnConic(from, KERBIN.mu, at - t),
     );
-    const planner = planMoonTransfer({
-      mu: KERBIN.mu,
-      craft,
-      craftPeriod: (2 * Math.PI) / rate,
-      nowUt: 0,
-      leadSeconds: 120,
-      periapsisAltitude: 15_000,
-      moon: {
-        ...MUN,
-        period: 2 * Math.PI * Math.sqrt(MUN_SMA ** 3 / KERBIN.mu),
-        state: (t) => {
-          const at = system.stateAbout("Mun", t);
-          if (!at) throw new Error("no Mun");
-          return { position: at.pos, velocity: at.vel };
+    const planner = await planMoonTransferOn(
+      {
+        mu: KERBIN.mu,
+        craftPeriod: (2 * Math.PI) / rate,
+        nowUt: 0,
+        leadSeconds: 120,
+        periapsisAltitude: 15_000,
+        moon: {
+          ...MUN,
+          period: 2 * Math.PI * Math.sqrt(MUN_SMA ** 3 / KERBIN.mu),
+          state: (t) => {
+            const at = system.stateAbout("Mun", t);
+            if (!at) throw new Error("no Mun");
+            return { position: at.pos, velocity: at.vel };
+          },
         },
       },
-    });
+      async () => craft,
+      async (ask) =>
+        encounterOn(
+          ask.body,
+          (at) => coastOnConic(ask.from, KERBIN.mu, at - ask.t),
+          ask.t,
+          ask.within,
+        ),
+    );
 
     if (!flightPlan || !planner) throw new Error("a caller found no transfer");
     expect(flightPlan.at).toBeCloseTo(planner.burnUt, 0);

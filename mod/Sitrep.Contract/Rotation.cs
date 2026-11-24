@@ -8,6 +8,11 @@ namespace Sitrep.Contract
     /// <category>Propagation and models</category>
     public readonly struct Rotation
     {
+        /// <summary>A rotation from its four parts of a unit quaternion.</summary>
+        /// <param name="x">The vector part along x.</param>
+        /// <param name="y">The vector part along y.</param>
+        /// <param name="z">The vector part along z.</param>
+        /// <param name="w">The scalar part.</param>
         public Rotation(double x, double y, double z, double w)
         {
             X = x;

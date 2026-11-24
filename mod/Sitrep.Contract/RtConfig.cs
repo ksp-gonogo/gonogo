@@ -490,6 +490,7 @@ public static class RtConfig
                 typeof(EditorCurveKey),
                 typeof(EditorLiftingSurface),
                 typeof(EditorReactionWheel),
+                typeof(EditorRcs),
                 typeof(EditorParachute),
                 typeof(EditorWheel),
                 typeof(EditorPowerFlow),

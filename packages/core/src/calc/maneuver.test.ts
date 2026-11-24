@@ -1,6 +1,10 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { gridUts, readBetween } from "@ksp-gonogo/prediction";
+import { coast as coastOnConic } from "@ksp-gonogo/prediction/testing";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import {
+  type BurnStateAt,
+  burnStateOf,
   type CurrentOrbit,
   captureAtPeri,
   captureToCircular,
@@ -13,15 +17,13 @@ import {
   hohmannToRadius,
   matchInclination,
   matchTargetPlane,
-  stateAtUT,
 } from "./maneuver";
 
 /**
  * Narrows a planner answer that cannot legitimately be null at the call site.
  *
- * `stateAtUT`, `matchInclination` and `matchTargetPlane` all answer `null` for
- * an unbound trajectory: there is no apoapsis to propagate to and no node to
- * burn at. Every fixture below except `ESCAPING` is a closed orbit, so a null
+ * `matchInclination` and `matchTargetPlane` answer `null` for an unbound
+ * trajectory: there is no ellipse to burn on and no node to burn at. Every fixture below except `ESCAPING` is a closed orbit, so a null
  * from one of these is the function under test being wrong, and the tests that
  * do expect null (`plane-change presets return null rather than a fabricated
  * normal burn`) assert it directly instead of coming through here.
@@ -38,6 +40,55 @@ function bound<Answer>(answer: Answer | null, what: string): Answer {
 }
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
+
+/**
+ * The stand-in for the propagation provider's path of a craft on `current`,
+ * `nuDeg` along it at `now`: its answers at 512 instants a period over three
+ * periods, read between. The orbit is in the reference plane with periapsis on
+ * +X, which a burn's in-plane state does not depend on.
+ */
+function burnStateFrom(
+  current: CurrentOrbit,
+  nuDeg: number,
+  mu: number,
+  now: Value<"ut">,
+): BurnStateAt {
+  const e = current.eccentricity;
+  const p = current.sma * (1 - e * e);
+  const nu = rad(nuDeg);
+  const r = p / (1 + e * Math.cos(nu));
+  const speed = Math.sqrt(mu / p);
+  const from = {
+    pos: [r * Math.cos(nu), r * Math.sin(nu), 0] as [number, number, number],
+    vel: [-speed * Math.sin(nu), speed * (e + Math.cos(nu)), 0] as [
+      number,
+      number,
+      number,
+    ],
+  };
+  const t0 = now.valueOf();
+  const period = 2 * Math.PI * Math.sqrt(current.sma ** 3 / mu);
+  const read = readBetween(
+    gridUts(t0, t0 + 3 * period, 3 * 512 + 1).map((ut) => {
+      const s = coastOnConic(from, mu, ut - t0);
+      return { ut, position: s.pos, velocity: s.vel };
+    }),
+  );
+  return (burnUt) => {
+    const state = read(burnUt.valueOf());
+    if (!state) return null;
+    const swept = Math.atan2(
+      from.pos[0] * state.position[1] - from.pos[1] * state.position[0],
+      from.pos[0] * state.position[0] + from.pos[1] * state.position[1],
+    );
+    return burnStateOf(
+      state.position,
+      state.velocity,
+      mu,
+      nuDeg + (swept * 180) / Math.PI,
+    );
+  };
+}
 const ut = (seconds: number) => value("ut", seconds);
 const s = (seconds: number) => value("s", seconds);
 
@@ -334,18 +385,30 @@ describe("an unbound trajectory has no plan, and says so with null", () => {
   // null projection as "escape / invalid".
   const ESCAPING: CurrentOrbit = { ...KERBIN_ELLIPTIC, eccentricity: 1.4 };
 
-  it("stateAtUT returns null rather than a fabricated state", () => {
-    expect(stateAtUT(ESCAPING, 30, KERBIN_MU, ut(0), ut(600))).toBeNull();
+  /** The provider's path at an instant where the craft moves faster than escape speed: an unbound state, so the in-plane ellipse a burn is projected on does not exist. */
+  const escapingState: BurnStateAt = () =>
+    burnStateOf([700_000, 0, 0], [0, 5_000, 0], KERBIN_MU, 30);
+
+  it("an unbound state has no burn state rather than a fabricated one", () => {
+    expect(escapingState(ut(600))).toBeNull();
   });
 
-  it("stateAtUT still answers for a bound orbit", () => {
+  it("a bound state has one", () => {
     expect(
-      stateAtUT(KERBIN_ELLIPTIC, 30, KERBIN_MU, ut(0), ut(600)),
+      burnStateOf([700_000, 0, 0], [0, 2_246, 0], KERBIN_MU, 0),
     ).not.toBeNull();
   });
 
   it("customAtUT yields a plan with no projection rather than throwing", () => {
-    const plan = customAtUT(ESCAPING, 30, KERBIN_MU, ut(0), ut(600), 100, 0, 0);
+    const plan = customAtUT(
+      KERBIN_MU,
+      ut(0),
+      ut(600),
+      100,
+      0,
+      0,
+      escapingState,
+    );
 
     expect(plan.projected).toBeNull();
     // The requested burn is still echoed back: what is unknowable is the SHAPE it would produce, not what the operator asked for.
@@ -354,18 +417,18 @@ describe("an unbound trajectory has no plan, and says so with null", () => {
 
   it("plane-change presets return null rather than a fabricated normal burn", () => {
     expect(
-      matchInclination(ESCAPING, 30, 0, 0, KERBIN_MU, ut(0), 30),
+      matchInclination(ESCAPING, 30, 0, 0, KERBIN_MU, ut(0), 30, escapingState),
     ).toBeNull();
   });
 });
 
-describe("stateAtUT", () => {
-  it("recovers the current state when dt = 0", () => {
+describe("the burn state read from the provider's path", () => {
+  const at = (orbit: CurrentOrbit, nu: number, at: number) =>
+    bound(burnStateFrom(orbit, nu, KERBIN_MU, ut(0))(ut(at)), "burn state");
+
+  it("is the current state at the instant the path starts", () => {
     // True anomaly 0 = at periapsis on the elliptic orbit.
-    const s = bound(
-      stateAtUT(KERBIN_ELLIPTIC, 0, KERBIN_MU, ut(0), ut(0)),
-      "stateAtUT",
-    );
+    const s = at(KERBIN_ELLIPTIC, 0, 0);
     expect(s.r).toBeCloseTo(KERBIN_ELLIPTIC.PeR, -1);
     // At periapsis γ = 0.
     expect(s.flightPathAngle).toBeCloseTo(0, 6);
@@ -374,57 +437,81 @@ describe("stateAtUT", () => {
   it("returns to the same state after one full period", () => {
     const a = KERBIN_ELLIPTIC.sma;
     const period = 2 * Math.PI * Math.sqrt((a * a * a) / KERBIN_MU);
-    const at0 = bound(
-      stateAtUT(KERBIN_ELLIPTIC, 30, KERBIN_MU, ut(0), ut(0)),
-      "stateAtUT",
-    );
-    const at1 = bound(
-      stateAtUT(KERBIN_ELLIPTIC, 30, KERBIN_MU, ut(0), ut(period)),
-      "stateAtUT",
-    );
+    const at0 = at(KERBIN_ELLIPTIC, 30, 0);
+    const at1 = at(KERBIN_ELLIPTIC, 30, period);
     expect(at1.r).toBeCloseTo(at0.r, -1);
     expect(at1.speed).toBeCloseTo(at0.speed, -1);
     expect(at1.flightPathAngle).toBeCloseTo(at0.flightPathAngle, 4);
+    expect(at1.trueAnomalyDeg).toBeCloseTo(at0.trueAnomalyDeg, 3);
   });
 
-  it("returns constant r / speed and γ=0 on a circular orbit", () => {
-    const s0 = bound(
-      stateAtUT(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0), ut(0)),
-      "stateAtUT",
-    );
-    const s1 = bound(
-      stateAtUT(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0), ut(500)),
-      "stateAtUT",
-    );
+  it("has constant r / speed and γ=0 on a circular orbit", () => {
+    const s0 = at(KERBIN_100KM_CIRCULAR, 0, 0);
+    const s1 = at(KERBIN_100KM_CIRCULAR, 0, 500);
     expect(s1.r).toBeCloseTo(s0.r, -1);
     expect(s1.speed).toBeCloseTo(s0.speed, -1);
     expect(s1.flightPathAngle).toBeCloseTo(0, 6);
   });
 
-  it("reaches apoapsis r when propagated by timeToAp from periapsis", () => {
-    // True anomaly 0° = periapsis. Half a period later we're at apoapsis.
+  it("reaches apoapsis r half a period after periapsis", () => {
     const a = KERBIN_ELLIPTIC.sma;
     const halfPeriod = Math.PI * Math.sqrt((a * a * a) / KERBIN_MU);
-    const s = bound(
-      stateAtUT(KERBIN_ELLIPTIC, 0, KERBIN_MU, ut(0), ut(halfPeriod)),
-      "stateAtUT",
-    );
+    const s = at(KERBIN_ELLIPTIC, 0, halfPeriod);
     expect(s.r).toBeCloseTo(KERBIN_ELLIPTIC.ApR, -1);
     expect(s.flightPathAngle).toBeCloseTo(0, 4);
+    expect(s.trueAnomalyDeg).toBeCloseTo(180, 3);
+  });
+
+  it("tracks the true anomaly the burn is dragged to, read between the provider's answers", () => {
+    const a = KERBIN_ELLIPTIC.sma;
+    const period = 2 * Math.PI * Math.sqrt((a * a * a) / KERBIN_MU);
+    const nu = (ut0: number) => at(KERBIN_ELLIPTIC, 20, ut0).trueAnomalyDeg;
+    let last = nu(0);
+    for (let k = 1; k <= 60; k++) {
+      const next = nu((period * k) / 60 + 0.37);
+      expect((next - last + 360) % 360).toBeGreaterThan(0);
+      last = next;
+    }
+  });
+
+  it("knows nothing at an instant the path does not reach", () => {
+    const read = burnStateFrom(KERBIN_ELLIPTIC, 30, KERBIN_MU, ut(0));
+    expect(read(ut(-1))).toBeNull();
+    const a = KERBIN_ELLIPTIC.sma;
+    const period = 2 * Math.PI * Math.sqrt((a * a * a) / KERBIN_MU);
+    expect(read(ut(3 * period + 1))).toBeNull();
+  });
+
+  it("gives a plan with no projection, and no normal burn, where the provider has not answered", () => {
+    const unanswered: BurnStateAt = () => null;
+    expect(
+      customAtUT(KERBIN_MU, ut(0), ut(600), 100, 0, 0, unanswered).projected,
+    ).toBeNull();
+    expect(
+      matchInclination(
+        KERBIN_100KM_CIRCULAR,
+        0,
+        0,
+        0,
+        KERBIN_MU,
+        ut(0),
+        30,
+        unanswered,
+      ),
+    ).toBeNull();
   });
 });
 
 describe("customAtUT", () => {
   it("is a no-op for zero ΔV at any future UT", () => {
     const plan = customAtUT(
-      KERBIN_ELLIPTIC,
-      30,
       KERBIN_MU,
       ut(0),
       ut(800),
       0,
       0,
       0,
+      burnStateFrom(KERBIN_ELLIPTIC, 30, KERBIN_MU, ut(0)),
     );
     expect(plan.projected).not.toBeNull();
     expect(plan.projected?.sma).toBeCloseTo(KERBIN_ELLIPTIC.sma, -2);
@@ -450,14 +537,13 @@ describe("customAtUT", () => {
       0,
     );
     const utPlan = customAtUT(
-      orbit,
-      0,
       KERBIN_MU,
       currentUT,
       currentUT.plus(s(halfPeriod)),
       -100,
       0,
       0,
+      burnStateFrom(orbit, 0, KERBIN_MU, currentUT),
     );
     expect(utPlan.ut.magnitude).toBe(apoPlan.ut.magnitude);
     expect(utPlan.projected?.ApR).toBeCloseTo(apoPlan.projected?.ApR ?? 0, -1);
@@ -473,14 +559,13 @@ describe("customAtUT", () => {
     const a = KERBIN_ELLIPTIC.sma;
     const quarterPeriod = (Math.PI / 2) * Math.sqrt((a * a * a) / KERBIN_MU);
     const plan = customAtUT(
-      KERBIN_ELLIPTIC,
-      0,
       KERBIN_MU,
       ut(0),
       ut(quarterPeriod),
       50,
       0,
       0,
+      burnStateFrom(KERBIN_ELLIPTIC, 0, KERBIN_MU, ut(0)),
     );
     expect(plan.projected).not.toBeNull();
     // Prograde boost away from an apsis raises sma.
@@ -489,14 +574,13 @@ describe("customAtUT", () => {
 
   it("refuses to plan burns in the past", () => {
     const plan = customAtUT(
-      KERBIN_ELLIPTIC,
-      0,
       KERBIN_MU,
       ut(1000),
       ut(500),
       100,
       0,
       0,
+      burnStateFrom(KERBIN_ELLIPTIC, 0, KERBIN_MU, ut(1000)),
     );
     expect(plan.projected).toBeNull();
     expect(plan.ut.magnitude).toBe(500);
@@ -515,6 +599,7 @@ describe("matchInclination", () => {
         KERBIN_MU,
         ut(0),
         45, // same target
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
       ),
       "matchInclination",
     );
@@ -540,6 +625,7 @@ describe("matchInclination", () => {
         KERBIN_MU,
         ut(0),
         30, // target +30°
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
       ),
       "matchInclination",
     );
@@ -553,11 +639,29 @@ describe("matchInclination", () => {
 
   it("reverses the normal sign when the target inclination is lower", () => {
     const planUp = bound(
-      matchInclination(KERBIN_100KM_CIRCULAR, 0, 0, 0, KERBIN_MU, ut(0), 30),
+      matchInclination(
+        KERBIN_100KM_CIRCULAR,
+        0,
+        0,
+        0,
+        KERBIN_MU,
+        ut(0),
+        30,
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
+      ),
       "matchInclination",
     );
     const planDown = bound(
-      matchInclination(KERBIN_100KM_CIRCULAR, 0, 0, 30, KERBIN_MU, ut(0), 0),
+      matchInclination(
+        KERBIN_100KM_CIRCULAR,
+        0,
+        0,
+        30,
+        KERBIN_MU,
+        ut(0),
+        0,
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
+      ),
       "matchInclination",
     );
     // Same geometry → same magnitude, opposite sign.
@@ -576,6 +680,7 @@ describe("matchInclination", () => {
         KERBIN_MU,
         ut(1000),
         10,
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 10, KERBIN_MU, ut(1000)),
       ),
       "matchInclination",
     );
@@ -595,7 +700,16 @@ const PLANE_CHANGE_INCLINATION =
 describe("plane change preview", () => {
   // 100 km Kerbin circular, 0 to 6 degrees: the rig measured 707 km semi-major axis and 5.977 degrees after the burn.
   const plan = bound(
-    matchInclination(KERBIN_100KM_CIRCULAR, 0, 0, 0, KERBIN_MU, ut(0), 6),
+    matchInclination(
+      KERBIN_100KM_CIRCULAR,
+      0,
+      0,
+      0,
+      KERBIN_MU,
+      ut(0),
+      6,
+      burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
+    ),
     "matchInclination",
   );
 
@@ -636,6 +750,7 @@ describe("plane change preview", () => {
         0,
         KERBIN_MU,
         ut(0),
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
       ),
       "matchTargetPlane",
     );
@@ -660,6 +775,12 @@ describe("matchTargetPlane", () => {
         50, // target LAN (same)
         KERBIN_MU,
         ut(0),
+        burnStateFrom(
+          KERBIN_100KM_CIRCULAR,
+          45, // target LAN (same)
+          KERBIN_MU,
+          ut(0),
+        ),
       ),
       "matchTargetPlane",
     );
@@ -681,6 +802,7 @@ describe("matchTargetPlane", () => {
         0,
         KERBIN_MU,
         ut(0),
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 10, KERBIN_MU, ut(0)),
       ),
       "matchTargetPlane",
     );
@@ -693,6 +815,7 @@ describe("matchTargetPlane", () => {
         KERBIN_MU,
         ut(0),
         targetInc,
+        burnStateFrom(KERBIN_100KM_CIRCULAR, 10, KERBIN_MU, ut(0)),
       ),
       "matchInclination",
     );
@@ -711,6 +834,12 @@ describe("matchTargetPlane", () => {
         45, // LAN shifted 45° → relative plane differs
         KERBIN_MU,
         ut(0),
+        burnStateFrom(
+          KERBIN_100KM_CIRCULAR,
+          0, // LAN shifted 45° → relative plane differs
+          KERBIN_MU,
+          ut(0),
+        ),
       ),
       "matchTargetPlane",
     );
@@ -914,7 +1043,18 @@ describe("hohmannRendezvous", () => {
   it("returns null on degenerate inputs", () => {
     const v = VESSEL_100KM_CIRCULAR_RICH;
     expect(
-      hohmannRendezvous(v, 0, 0, 0, 0, 0, ut(0), TARGET_200KM_CIRCULAR, 0),
+      hohmannRendezvous(
+        v,
+        0,
+        0,
+        0,
+        0,
+        0,
+        ut(0),
+        TARGET_200KM_CIRCULAR,
+        0,
+        burnStateFrom(v, 0, 0, ut(0)),
+      ),
     ).toBeNull();
     expect(
       hohmannRendezvous(
@@ -930,6 +1070,7 @@ describe("hohmannRendezvous", () => {
           PeR: 0,
         },
         0,
+        burnStateFrom(v, 0, KERBIN_MU, ut(0)),
       ),
     ).toBeNull();
   });
@@ -946,6 +1087,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       TARGET_200KM_CIRCULAR,
       0,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     if (!seq) throw new Error("expected sequence");
     expect(seq.burns).toHaveLength(2);
@@ -968,6 +1110,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       { ...TARGET_200KM_CIRCULAR, inclinationDeg: 5 },
       0,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     if (!seq) throw new Error("expected sequence");
     expect(seq.burns).toHaveLength(3);
@@ -992,6 +1135,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       { ...TARGET_200KM_CIRCULAR, inclinationDeg: 0.3 },
       0,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     if (!seqLow) throw new Error("expected sequence");
     expect(seqLow.burns).toHaveLength(2);
@@ -1009,6 +1153,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       TARGET_200KM_CIRCULAR,
       0,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     if (!seq) throw new Error("expected sequence");
     const transferSma = (KERBIN_R + 100_000 + (KERBIN_R + 200_000)) / 2;
@@ -1029,6 +1174,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       TARGET_200KM_CIRCULAR,
       0,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     const withStandoff = hohmannRendezvous(
       v,
@@ -1040,6 +1186,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       TARGET_200KM_CIRCULAR,
       500,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     if (!noStandoff || !withStandoff) throw new Error("expected sequences");
     // Same Hohmann ΔV (standoff doesn't change radii, just timing)
@@ -1078,6 +1225,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       eccTarget,
       0,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     if (!seq) throw new Error("expected sequence");
     // Final orbit should be circular at PeR, not at SMA.
@@ -1097,6 +1245,7 @@ describe("hohmannRendezvous", () => {
       ut(0),
       { ...TARGET_200KM_CIRCULAR, inclinationDeg: 5 },
       0,
+      burnStateFrom(v, v.trueAnomaly, KERBIN_MU, ut(0)),
     );
     if (!seq) throw new Error("expected sequence");
     const summed = seq.burns.reduce((s, b) => s + b.requiredDeltaV, 0);

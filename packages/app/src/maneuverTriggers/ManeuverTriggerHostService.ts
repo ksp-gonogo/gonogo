@@ -489,6 +489,7 @@ export class ManeuverTriggerHostService implements ManeuverTriggerService {
       // The parent body's GM as the orbit carries it; 0 is the planner's own "no mu" and plans nothing.
       mu: solverInput(orbit?.mu) ?? 0,
       trueAnomaly: solve?.trueAnomaly ?? undefined,
+      orbitedIndex: orbit?.referenceBodyIndex,
       argPe: solverInput(orbit?.argPe),
       inclination: solverInput(orbit?.inc),
       lan: solverInput(orbit?.lan),

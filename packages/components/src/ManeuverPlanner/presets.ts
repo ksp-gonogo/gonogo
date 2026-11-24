@@ -38,6 +38,21 @@ export function usesBodyTransfer(preset: PresetId): boolean {
   return preset === "transfer-to-body";
 }
 
+/** Whether the preset projects a burn from where the craft is at the burn instant, which the propagation provider's path says. */
+export function usesBurnPath(preset: PresetId): boolean {
+  return awaitsBurnPath(preset) || preset === "hohmann-rendezvous-target";
+}
+
+/** Whether the preset plans nothing until the propagation provider has answered the craft's path. */
+export function awaitsBurnPath(preset: PresetId): boolean {
+  return (
+    preset === "custom-ut" ||
+    preset === "match-inclination" ||
+    preset === "match-target-inclination" ||
+    preset === "match-target-plane"
+  );
+}
+
 export const PRESETS: Array<{
   id: PresetId;
   label: string;

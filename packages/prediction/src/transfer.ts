@@ -124,7 +124,6 @@ export async function planTransfer(
     );
   const moonInput: MoonTransferInput = {
     mu,
-    craft,
     craftPeriod,
     nowUt: t,
     leadSeconds: earliest - t,
@@ -137,7 +136,11 @@ export async function planTransfer(
       state: (at) => asState(system.stateAbout(target, at) ?? targetAt),
     },
   };
-  const plan = await planMoonTransferOn(moonInput, encounter);
+  const plan = await planMoonTransferOn(
+    moonInput,
+    async () => craft,
+    encounter,
+  );
   if (!plan) return undefined;
   const at = craft(plan.burnUt);
   const velocity = velocityAfterBurn(at, plan);

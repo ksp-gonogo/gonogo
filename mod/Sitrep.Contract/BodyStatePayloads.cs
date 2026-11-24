@@ -175,9 +175,9 @@ namespace Sitrep.Contract
         /// How the body placed is turned at this instant, as the unit quaternion
         /// [x, y, z, w] that carries a direction fixed to the body into the axes of a
         /// frame centred on it, as <see cref="IBodyOrientationProvider.BodyOrientation"/>
-        /// gives it. Null where the elected provider does not model the body's turning.
+        /// gives it. Null where the propagation provider does not model the body's turning.
         /// </summary>
-        [SitrepUnit(Units.Dimensionless)]
+        [SitrepUnit(Units.NotApplicable)]
         public List<double>? Orientation { get; set; }
     }
 }

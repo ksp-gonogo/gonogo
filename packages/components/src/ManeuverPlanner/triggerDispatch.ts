@@ -1,3 +1,9 @@
+import { getPathSource } from "@ksp-gonogo/core";
+import {
+  type PathSource,
+  ProviderRefused,
+  Unanswered,
+} from "@ksp-gonogo/prediction";
 import { dispatchActiveCommandTopic } from "@ksp-gonogo/sitrep-client";
 import {
   classifyCommandRejection,
@@ -10,13 +16,15 @@ import type {
   CommandRefusalEntry,
   CommandUndeliveredEntry,
 } from "@ksp-gonogo/ui-kit";
+import { askBurnPath, pathEnd } from "./burnPath";
 import {
+  burnInstant,
   computePlan,
   isSequence,
   type PlanInputs,
   type PlanResult,
 } from "./planning";
-import type { PresetId } from "./presets";
+import { type PresetId, usesBurnPath } from "./presets";
 import type { NoPlanReason, TriggerFailure } from "./triggerTypes";
 
 const ADD_NODE = "vessel.maneuver.add";
@@ -40,18 +48,100 @@ export function fireTriggerPlan(
   triggerId: string,
   inputs: PlanInputs,
   onSettled: (failure: TriggerFailure | undefined) => void,
+  source: PathSource | undefined = getPathSource(),
 ): void {
-  const planned = planFor(inputs);
-  if ("reason" in planned) {
-    onSettled({ kind: "no-plan", reason: planned.reason });
+  const settle = (planned: Planned) => {
+    if ("reason" in planned) {
+      onSettled({
+        kind: "no-plan",
+        reason: planned.reason,
+        ...(planned.refusal ? { refusal: planned.refusal } : {}),
+      });
+      return;
+    }
+    dispatchPlan(triggerId, planned.plan, onSettled);
+  };
+  const needsPath =
+    usesBurnPath(inputs.preset) &&
+    !inputs.burnState &&
+    !(
+      TARGET_PRESETS.has(inputs.preset) &&
+      inputs.targetInclinationLive === undefined
+    );
+  if (!needsPath) {
+    settle(planFor(inputs));
     return;
   }
-  dispatchPlan(triggerId, planned.plan, onSettled);
+  void planWithBurnPath(inputs, source).then(settle);
 }
 
-function planFor(
+type Planned =
+  | { plan: PlanResult }
+  | { reason: NoPlanReason; refusal?: string };
+
+/**
+ * A burn that is projected from where the craft is at the burn instant asks the
+ * propagation provider for the craft's path first, so a trigger fired with no
+ * provider, or one that refuses, plans nothing and says so.
+ */
+async function planWithBurnPath(
   inputs: PlanInputs,
-): { plan: PlanResult } | { reason: NoPlanReason } {
+  source: PathSource | undefined,
+): Promise<Planned> {
+  const {
+    currentOrbit,
+    currentUT,
+    trueAnomaly,
+    argPe,
+    inclination,
+    lan,
+    orbitedIndex,
+  } = inputs;
+  if (
+    !source ||
+    !currentOrbit ||
+    currentUT === undefined ||
+    trueAnomaly === undefined ||
+    argPe === undefined ||
+    inclination === undefined ||
+    lan === undefined ||
+    orbitedIndex === undefined ||
+    !(inputs.mu > 0)
+  )
+    return { reason: noPlanReason(inputs) };
+  const period = 2 * Math.PI * Math.sqrt(currentOrbit.sma ** 3 / inputs.mu);
+  try {
+    const { at } = await askBurnPath(
+      source,
+      {
+        ut: currentUT.valueOf(),
+        mu: inputs.mu,
+        orbitedIndex,
+        sma: currentOrbit.sma,
+        ecc: currentOrbit.eccentricity,
+        inclination,
+        lan,
+        argPe,
+        trueAnomaly,
+      },
+      pathEnd(
+        currentUT.valueOf(),
+        period,
+        inputs.preset === "custom-ut"
+          ? burnInstant(inputs, currentUT).valueOf()
+          : currentUT.valueOf(),
+      ),
+    );
+    return planFor({ ...inputs, burnState: at });
+  } catch (error) {
+    if (error instanceof ProviderRefused)
+      return { reason: "not-computable", refusal: error.refusal };
+    if (error instanceof Unanswered) return { reason: "not-computable" };
+    return { reason: "error" };
+  }
+}
+
+function planFor(inputs: PlanInputs): Planned {
   try {
     const plan = computePlan(inputs);
     if (plan) return { plan };

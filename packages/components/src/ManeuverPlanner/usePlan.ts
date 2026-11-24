@@ -1,8 +1,10 @@
 import { useTelemetry } from "@ksp-gonogo/core";
 import { useMemo } from "react";
-import { useThrottledBucket } from "../GroundTrack/predictionThrottle";
 import { isGroundedSituation } from "../LandingStatus/grounded";
+import type { BurnPathSeed } from "./burnPath";
+import { usePathSource } from "./pathSource";
 import {
+  burnInstant,
   type CaptureFault,
   captureFault as captureFaultOf,
   computeBurnTrueAnomaly,
@@ -11,19 +13,21 @@ import {
   meetsSurfaceBeforeBurn,
   type PlanResult,
 } from "./planning";
-import { isFiniteNumber, usesBodyTransfer } from "./presets";
-import { planBodyTransfer, type TransferContext } from "./transferPlan";
+import { isFiniteNumber, usesBodyTransfer, usesBurnPath } from "./presets";
+import type { TransferContext } from "./transferPlan";
+import { useBurnPath } from "./useBurnPath";
 import type { PlannerInputs } from "./usePlannerInputs";
 import type { PlannerTelemetry } from "./usePlannerTelemetry";
+import { useTransferPlan } from "./useTransferPlan";
 
 /** The plan the current inputs describe against the current orbit, and whether it can be judged, flown or drawn. */
 export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
   const identityReading = useTelemetry("vessel.identity");
-  const landed = isGroundedSituation(
+  const identity =
     identityReading.state === "observed" || identityReading.state === "held"
-      ? identityReading.value.situation
-      : undefined,
-  );
+      ? identityReading.value
+      : undefined;
+  const landed = isGroundedSituation(identity?.situation);
   const {
     preset,
     prograde,
@@ -70,45 +74,21 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
     nowUtSeconds,
   } = telemetry;
 
-  // The search starts from the view's instant, which moves every frame; a held whole second gives the operator the same plan without a Lambert search per frame.
-  const transferNowUt = useThrottledBucket(nowUtSeconds, 1);
-  // Held on the orbit's shape and a whole second: the reckoned elements are re-dated to the view's instant every frame without the orbit changing, and a Lambert search keyed on them ran once a frame.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: craftElements is read at the held second; its shape is keyed below
-  const transfer = useMemo<TransferContext | null>(() => {
-    if (
-      !usesBodyTransfer(preset) ||
-      !craftElements ||
-      !craftBody ||
-      nowUtSeconds === undefined
-    ) {
-      return null;
-    }
-    const target = celestialBodies.find((b) => b.name === transferBody);
-    if (!target) return null;
-    return {
-      craft: craftElements,
-      craftBody,
-      target,
-      bodies: celestialBodies,
-      periapsisAltitude: targetAltitudeKm * 1000,
-      nowUt: nowUtSeconds,
-    };
-  }, [
-    preset,
-    craftElements !== null,
-    craftElements?.sma,
-    craftElements?.ecc,
-    craftElements?.inc,
-    craftElements?.lan,
-    craftElements?.argPe,
-    craftElements?.mu,
-    craftBody,
-    celestialBodies,
-    transferBody,
-    targetAltitudeKm,
-    transferNowUt,
-    nowUtSeconds === undefined,
-  ]);
+  const target = usesBodyTransfer(preset)
+    ? celestialBodies.find((b) => b.name === transferBody)
+    : undefined;
+  const transfer: TransferContext | null =
+    target && craftElements && craftBody && nowUtSeconds !== undefined
+      ? {
+          vesselId: identity?.vesselId,
+          craft: craftElements,
+          craftBody,
+          target,
+          bodies: celestialBodies,
+          periapsisAltitude: targetAltitudeKm * 1000,
+          nowUt: nowUtSeconds,
+        }
+      : null;
 
   // Altitude is over the body the craft is approaching; unset follows the periapsis, which is a circular capture.
   const captureTargetRadius =
@@ -126,11 +106,42 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
       : null;
 
   // Solved on its own so the per-frame inputs of every other plan do not run the search again.
-  const planned = !openOrbit && currentOrbit !== null && mu > 0;
-  const transferPlan = useMemo(
-    () => (planned && transfer ? planBodyTransfer(transfer) : null),
-    [planned, transfer],
+  const planned = !landed && !openOrbit && currentOrbit !== null && mu > 0;
+  const source = usePathSource();
+  const heldTransfer = useTransferPlan(planned ? transfer : null, source);
+  const burnSeed: BurnPathSeed | null =
+    usesBurnPath(preset) &&
+    !openOrbit &&
+    craftBody &&
+    currentUT?.isFinite() === true &&
+    isFiniteNumber(sma) &&
+    isFiniteNumber(ecc) &&
+    isFiniteNumber(inclination) &&
+    isFiniteNumber(lan) &&
+    isFiniteNumber(argPe) &&
+    isFiniteNumber(trueAnomaly) &&
+    mu > 0
+      ? {
+          ut: currentUT.valueOf(),
+          mu,
+          orbitedIndex: craftBody.index,
+          sma,
+          ecc,
+          inclination,
+          lan,
+          argPe,
+          trueAnomaly,
+        }
+      : null;
+  const heldBurn = useBurnPath(
+    burnSeed,
+    preset === "custom-ut" && currentUT
+      ? burnInstant({ utMode, burnAtUT, burnInSeconds }, currentUT).valueOf()
+      : null,
+    source,
   );
+  const burnState = heldBurn.kind === "ready" ? heldBurn.at : undefined;
+  const transferPlan = heldTransfer.kind === "plan" ? heldTransfer.plan : null;
 
   const plan: PlanResult | null = useMemo(
     () =>
@@ -164,6 +175,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
         targetPeriod,
         standoffMeters,
         transferPlan,
+        burnState,
       }),
     [
       currentOrbit,
@@ -196,6 +208,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
       targetPeriod,
       standoffMeters,
       transferPlan,
+      burnState,
     ],
   );
 
@@ -221,6 +234,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
         utMode,
         burnAtUT,
         burnInSeconds,
+        burnState,
       }),
     [
       preset,
@@ -231,6 +245,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
       utMode,
       burnAtUT,
       burnInSeconds,
+      burnState,
     ],
   );
 
@@ -290,5 +305,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
     captureFault,
     landed,
     meetsSurface,
+    heldTransfer,
+    heldBurn,
   };
 }

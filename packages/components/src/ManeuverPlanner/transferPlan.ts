@@ -2,26 +2,38 @@
 /**
  * The Maneuver Planner's transfer to another body, from the game's body catalogue and the craft's own orbit.
  *
- * Not a reckoner: the plan solves a burn that nobody has flown against body positions at instants that have not happened, so there is no observed value being carried and no Topic it belongs to. Bodies are advanced with the same two-body propagation the Transfer Window falls back to.
+ * Every place a body or the craft is read at an instant nobody has reached is asked of the elected propagation provider: the bodies as one batched table per body, the craft as the path the provider answers from its state, and each candidate encounter as the path from the burn's state. A search never steps an orbit itself, and what the provider has not answered or refuses is not known.
  */
 import {
   BODY_TRANSFER_SOLVE_BUDGET,
   type BodyTransferPlan,
+  type CraftSpan,
   type ManeuverPlan,
-  planMoonTransfer,
-  planParentReturn,
-  planPlanetTransfer,
+  planMoonTransferOn,
+  planParentReturnOn,
+  planPlanetTransferOn,
+  type StateReader,
 } from "@ksp-gonogo/core";
 import {
-  type CelestialBody,
-  type OrbitElements,
-  solve,
-} from "@ksp-gonogo/sitrep-client";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+  type AnsweredState,
+  askBodyTable,
+  CraftPath,
+  DEFAULT_LEAD_SECONDS,
+  encounterThrough,
+  type ListedBody,
+  type PathSource,
+  ProviderRefused,
+  stateAtEpoch,
+  Unanswered,
+} from "@ksp-gonogo/prediction";
+import type { CelestialBody, OrbitElements } from "@ksp-gonogo/sitrep-client";
+import { PerfBudget, value } from "@ksp-gonogo/sitrep-sdk";
 
 const degToRad = (deg: number): number => (deg * Math.PI) / 180;
 
 export interface TransferContext {
+  /** The craft the transfer is for, where it has said which it is. */
+  vesselId?: string;
   /** The craft's orbit about its body, in radians. */
   craft: OrbitElements;
   /** The body the craft orbits. */
@@ -120,108 +132,264 @@ export function bodyElements(
 const periodOf = (e: OrbitElements): number =>
   2 * Math.PI * Math.sqrt(e.sma ** 3 / e.mu);
 
+/** Asks of the provider per second across every transfer search: its body tables, craft paths and candidate encounters. */
+const TRANSFER_ASK_BUDGET = new PerfBudget({
+  name: "Transfer search provider asks/sec",
+  threshold: 150,
+  windowMs: 1000,
+  unit: "asks",
+});
+
+/** How a transfer search ended: a plan, no transfer to be found, or why nothing can be said. */
+export type TransferResult =
+  | { kind: "plan"; plan: ManeuverPlan }
+  | { kind: "none" }
+  | { kind: "refused"; refusal: string; stillWorking: boolean };
+
+/** The craft's state at its elements' own epoch, the state the provider is asked from. */
+function seedOf(craft: OrbitElements): AnsweredState {
+  const deg = 180 / Math.PI;
+  const s = stateAtEpoch({
+    sma: craft.sma,
+    ecc: craft.ecc,
+    inc: craft.inc * deg,
+    lan: craft.lan * deg,
+    argPe: craft.argPe * deg,
+    meanAnomalyAtEpoch: craft.meanAnomalyAtEpoch,
+    epoch: craft.epoch,
+    mu: craft.mu,
+  });
+  return { ut: craft.epoch, position: s.pos, velocity: s.vel };
+}
+
+/** The body as the game lists it, for a source that holds no list of its own. */
+function listedOf(
+  body: CelestialBody,
+  bodies: readonly CelestialBody[],
+): ListedBody | null {
+  const parentMu = bodies.find(
+    (b) => b.name === body.referenceBody,
+  )?.gravParameter;
+  if (
+    parentMu == null ||
+    body.semiMajorAxis == null ||
+    body.eccentricity == null ||
+    body.inclination == null ||
+    body.lan == null ||
+    body.argumentOfPeriapsis == null ||
+    body.meanAnomalyAtEpoch == null ||
+    body.epoch == null
+  )
+    return null;
+  return {
+    parentMu,
+    orbit: {
+      sma: body.semiMajorAxis,
+      ecc: body.eccentricity,
+      inc: body.inclination,
+      lan: body.lan,
+      argPe: body.argumentOfPeriapsis,
+      meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
+      epoch: body.epoch,
+    },
+  };
+}
+
 /**
  * The single burn that sends the craft to the target body, as a plan the
- * planner can add as a node. Null while any body figure it needs has not
- * arrived, for a craft on an escape orbit, and for a target a single burn
- * cannot reach.
+ * planner can add as a node, with every body and path read from `source`.
+ * `none` while any figure it needs has not arrived, for a craft on an escape
+ * orbit, and for a target a single burn cannot reach; `refused` carries the
+ * provider's own words when it would not answer, or says what its answer did
+ * not cover.
  */
-export function planBodyTransfer(ctx: TransferContext): ManeuverPlan | null {
+export async function planBodyTransferOn(
+  ctx: TransferContext,
+  source: PathSource,
+): Promise<TransferResult> {
   const { craft, craftBody, target, bodies, nowUt } = ctx;
   const kind = transferKind(craftBody, target);
-  if (kind === null || !(craft.ecc < 1) || !(craft.sma > 0)) return null;
+  if (kind === null || !(craft.ecc < 1) || !(craft.sma > 0))
+    return { kind: "none" };
   const targetElements = bodyElements(target, bodies);
+  const targetListed = listedOf(target, bodies);
   if (
     !targetElements ||
+    !targetListed ||
     target.radius == null ||
     target.gravParameter == null ||
-    craftBody.gravParameter == null
-  ) {
-    return null;
-  }
+    craftBody.gravParameter == null ||
+    target.name === null
+  )
+    return { kind: "none" };
   const craftPeriod = periodOf(craft);
   const onSolves = (solves: number) =>
     BODY_TRANSFER_SOLVE_BUDGET.record(solves);
-  const craftState = (ut: number) => solve(craft, ut);
-
-  let plan: BodyTransferPlan | null = null;
-  if (kind === "parent") {
-    const originElements = bodyElements(craftBody, bodies);
-    if (!originElements || craftBody.soi == null) return null;
-    plan = planParentReturn({
-      muParent: target.gravParameter,
-      parentRadius: target.radius,
-      origin: {
-        state: (ut) => solve(originElements, ut),
-        mu: craftBody.gravParameter,
-        soi: craftBody.soi,
-        period: periodOf(originElements),
+  const onAsk = () => TRANSFER_ASK_BUDGET.record();
+  const start = nowUt + DEFAULT_LEAD_SECONDS;
+  const path = new CraftPath(
+    source,
+    { index: craftBody.index, mu: craft.mu },
+    seedOf(craft),
+    onAsk,
+  );
+  const craftOver = (span: CraftSpan): Promise<StateReader> => path.over(span);
+  const table = (
+    body: CelestialBody,
+    centre: CelestialBody,
+    period: number,
+    until: number,
+  ): Promise<StateReader> => {
+    const listed = listedOf(body, bodies);
+    if (!listed) throw new Unanswered("A body figure has not arrived");
+    return askBodyTable(
+      source,
+      {
+        bodyIndex: body.index,
+        centreBodyIndex: centre.index,
+        from: start,
+        to: until,
+        period,
       },
-      craft: craftState,
-      craftPeriod,
-      nowUt,
-      periapsisAltitude: ctx.periapsisAltitude,
-      onSolves,
-    });
-  }
-  if (kind === "moon") {
-    if (target.soi == null) return null;
-    plan = planMoonTransfer({
-      mu: craft.mu,
-      craft: craftState,
-      craftPeriod,
-      nowUt,
-      moon: {
-        state: (ut) => solve(targetElements, ut),
-        mu: target.gravParameter,
-        radius: target.radius,
-        period: periodOf(targetElements),
-        soi: target.soi,
-      },
-      periapsisAltitude: ctx.periapsisAltitude,
-      onSolves,
-    });
-  }
-  if (kind === "planet") {
-    const originElements = bodyElements(craftBody, bodies);
-    const parentMu = targetElements.mu;
-    if (!originElements || craftBody.soi == null) return null;
-    plan = planPlanetTransfer({
-      muParent: parentMu,
-      origin: {
-        state: (ut) => solve(originElements, ut),
-        mu: craftBody.gravParameter,
-        soi: craftBody.soi,
-        sma: originElements.sma,
-        period: periodOf(originElements),
-      },
-      dest: {
-        state: (ut) => solve(targetElements, ut),
-        mu: target.gravParameter,
-        radius: target.radius,
-        sma: targetElements.sma,
-        period: periodOf(targetElements),
-      },
-      craft: craftState,
-      craftPeriod,
-      nowUt,
-      periapsisAltitude: ctx.periapsisAltitude,
-      onSolves,
-    });
-  }
-  if (!plan || target.name === null) return null;
-  return {
-    ut: value("ut", plan.burnUt),
-    prograde: plan.prograde,
-    normal: plan.normal,
-    radial: plan.radial,
-    requiredDeltaV: plan.deltaV,
-    projected: null,
-    transfer: {
-      target: target.name,
-      transferTime: plan.transferTime,
-      arrivalUt: plan.arrivalUt,
-      periapsisAltitude: plan.periapsisAltitude,
-    },
+      listed,
+      onAsk,
+    );
   };
+
+  try {
+    let plan: BodyTransferPlan | null = null;
+    if (kind === "moon") {
+      if (target.soi == null) return { kind: "none" };
+      const moonPeriod = periodOf(targetElements);
+      const moonAt = await table(
+        target,
+        craftBody,
+        moonPeriod,
+        start + 2.5 * moonPeriod + 3 * craftPeriod,
+      );
+      plan = await planMoonTransferOn(
+        {
+          mu: craft.mu,
+          craftPeriod,
+          nowUt,
+          moon: {
+            state: moonAt,
+            mu: target.gravParameter,
+            radius: target.radius,
+            period: moonPeriod,
+            soi: target.soi,
+          },
+          periapsisAltitude: ctx.periapsisAltitude,
+          onSolves,
+        },
+        craftOver,
+        encounterThrough(
+          source,
+          { index: craftBody.index, mu: craft.mu },
+          onAsk,
+        ),
+      );
+    }
+    if (kind === "parent") {
+      const originElements = bodyElements(craftBody, bodies);
+      if (!originElements || craftBody.soi == null) return { kind: "none" };
+      const originPeriod = periodOf(originElements);
+      const originAt = await table(
+        craftBody,
+        target,
+        originPeriod,
+        start + 2 * originPeriod + 3 * craftPeriod,
+      );
+      plan = await planParentReturnOn(
+        {
+          muParent: target.gravParameter,
+          parentRadius: target.radius,
+          origin: {
+            state: originAt,
+            mu: craftBody.gravParameter,
+            soi: craftBody.soi,
+            period: originPeriod,
+          },
+          craftPeriod,
+          nowUt,
+          periapsisAltitude: ctx.periapsisAltitude,
+          onSolves,
+        },
+        craftOver,
+      );
+    }
+    if (kind === "planet") {
+      const originElements = bodyElements(craftBody, bodies);
+      const parent = bodies.find((b) => b.name === craftBody.referenceBody);
+      if (!originElements || !parent || craftBody.soi == null)
+        return { kind: "none" };
+      const originPeriod = periodOf(originElements);
+      const destPeriod = periodOf(targetElements);
+      const synodic = 1 / Math.abs(1 / originPeriod - 1 / destPeriod);
+      const horizon = 1.05 * synodic;
+      const flight =
+        Math.PI *
+        Math.sqrt(
+          ((originElements.sma + targetElements.sma) / 2) ** 3 /
+            targetElements.mu,
+        );
+      const until = start + horizon + 1.5 * flight + originPeriod / 4;
+      const [originAt, destAt] = await Promise.all([
+        table(craftBody, parent, originPeriod, until),
+        table(target, parent, destPeriod, until),
+      ]);
+      plan = await planPlanetTransferOn(
+        {
+          muParent: targetElements.mu,
+          origin: {
+            state: originAt,
+            mu: craftBody.gravParameter,
+            soi: craftBody.soi,
+            sma: originElements.sma,
+            period: originPeriod,
+          },
+          dest: {
+            state: destAt,
+            mu: target.gravParameter,
+            radius: target.radius,
+            sma: targetElements.sma,
+            period: destPeriod,
+          },
+          craftPeriod,
+          nowUt,
+          periapsisAltitude: ctx.periapsisAltitude,
+          onSolves,
+        },
+        craftOver,
+      );
+    }
+    if (!plan) return { kind: "none" };
+    return {
+      kind: "plan",
+      plan: {
+        ut: value("ut", plan.burnUt),
+        prograde: plan.prograde,
+        normal: plan.normal,
+        radial: plan.radial,
+        requiredDeltaV: plan.deltaV,
+        projected: null,
+        transfer: {
+          target: target.name,
+          transferTime: plan.transferTime,
+          arrivalUt: plan.arrivalUt,
+          periapsisAltitude: plan.periapsisAltitude,
+        },
+      },
+    };
+  } catch (error) {
+    if (error instanceof ProviderRefused)
+      return {
+        kind: "refused",
+        refusal: error.refusal,
+        stillWorking: error.stillWorking,
+      };
+    if (error instanceof Unanswered)
+      return { kind: "refused", refusal: error.message, stillWorking: false };
+    throw error;
+  }
 }

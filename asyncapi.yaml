@@ -12715,12 +12715,12 @@ components:
             - "null"
           items:
             type: number
-            x-sitrep-unit: "1"
+            x-sitrep-unit: n/a
           description: |-
             How the body placed is turned at this instant, as the unit quaternion [x, y,
             z, w] that carries a direction fixed to the body into the axes of a frame
             centred on it, as IBodyOrientationProvider.BodyOrientation gives it. Null
-            where the elected provider does not model the body's turning.
+            where the propagation provider does not model the body's turning.
     BodyStatesReply:
       type: object
       description: |-
@@ -19045,7 +19045,7 @@ components:
         rcs:
           type: array
           items:
-            $ref: "#/components/schemas/IEditorRcs"
+            $ref: "#/components/schemas/EditorRcs"
           description: |-
             The part's reaction-control thrusters, one per RCS module. Empty for a part
             with none.
@@ -19232,6 +19232,58 @@ components:
           type: number
           x-sitrep-unit: ratio
           description: The share of the mixture this propellant makes.
+    EditorRcs:
+      type: object
+      description: "One RCS module of a part: the thrusters it fires and what they burn."
+      required:
+        - thrusterPower
+        - thrustPercentage
+        - fullThrust
+        - fullThrustMin
+        - propellants
+        - ispCurve
+        - thrusterDirections
+      properties:
+        thrusterPower:
+          type: number
+          x-sitrep-unit: kN
+          description: The thrust of one thruster at full power, the game's `thrusterPower` (kN).
+        thrustPercentage:
+          type: number
+          x-sitrep-unit: "%"
+          description: The thrust limiter, 0 to 100.
+        fullThrust:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether a thruster that is asked for any share of its power above
+            `EditorRcs.fullThrustMin` fires at full power.
+        fullThrustMin:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The share of its power a thruster is asked for, from 0 to 1, from which it
+            fires at full power when `EditorRcs.fullThrust` is set.
+        propellants:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorPropellant"
+          description: The propellants the thrusters burn and their ratios.
+        ispCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorCurveKey"
+          description: |-
+            Specific impulse against air pressure: the keys of the game's curve, with
+            the tangents it interpolates by.
+        thrusterDirections:
+          type: array
+          items:
+            $ref: "#/components/schemas/Vec3"
+            x-sitrep-unit: n/a
+          description: |-
+            The way each thruster pushes the craft, as unit vectors in the part's frame,
+            one per thruster.
     EditorReactionWheel:
       type: object
       description: A part's reaction wheel and the torque it gives about each axis.
@@ -21278,53 +21330,6 @@ components:
           type: string
           x-sitrep-unit: id
           description: The token the screen keeps for itself.
-    IEditorRcs:
-      type: object
-      description: "One RCS module of a part: the thrusters it fires and what they burn."
-      required:
-        - thrusterPower
-        - thrustPercentage
-        - fullThrust
-        - fullThrustMin
-        - propellants
-        - ispCurve
-        - thrusterDirections
-      properties:
-        thrusterPower:
-          type: number
-          description: The thrust of one thruster at full power, the game's `thrusterPower` (kN).
-        thrustPercentage:
-          type: number
-          description: The thrust limiter, 0 to 100.
-        fullThrust:
-          type: boolean
-          description: |-
-            Whether a thruster that is asked for any share of its power above
-            `IEditorRcs.fullThrustMin` fires at full power.
-        fullThrustMin:
-          type: number
-          description: |-
-            The share of its power a thruster is asked for, from 0 to 1, from which it
-            fires at full power when `IEditorRcs.fullThrust` is set.
-        propellants:
-          type: array
-          items:
-            $ref: "#/components/schemas/EditorPropellant"
-          description: The propellants the thrusters burn and their ratios.
-        ispCurve:
-          type: array
-          items:
-            $ref: "#/components/schemas/EditorCurveKey"
-          description: |-
-            Specific impulse against air pressure: the keys of the game's curve, with
-            the tangents it interpolates by.
-        thrusterDirections:
-          type: array
-          items:
-            $ref: "#/components/schemas/Vec3"
-          description: |-
-            The way each thruster pushes the craft, as unit vectors in the part's frame,
-            one per thruster.
     InboundFrame:
       description: |-
         Every frame the mod sends, told apart by `type`.

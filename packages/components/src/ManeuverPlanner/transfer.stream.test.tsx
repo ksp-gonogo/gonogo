@@ -1,5 +1,16 @@
-import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { ManeuverFrame, Quality, TransitionType } from "@ksp-gonogo/sitrep-sdk";
+import {
+  clearActionHandlers,
+  DashboardItemContext,
+  setPathSource,
+} from "@ksp-gonogo/core";
+import type { PathSource } from "@ksp-gonogo/prediction";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import {
+  ManeuverFrame,
+  Quality,
+  Situation,
+  TransitionType,
+} from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +23,7 @@ wideTileForTests();
 
 afterEach(() => {
   clearActionHandlers();
+  setPathSource(undefined);
 });
 
 const NODE_ID = "5e1e5cf4-52f6-4f5d-8e32-0d5a7a5d2a11";
@@ -100,8 +112,12 @@ const KERBIN_SYSTEM = [
 
 const MUN_ORBIT = { referenceBodyIndex: 2, sma: 230_000, mu: 6.5138398e10 };
 
-function mount(orbit: Record<string, number> = {}) {
+function mount(
+  orbit: Record<string, number> = {},
+  source: PathSource | undefined = keplerSource,
+) {
   const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+  setPathSource(source);
   const commandHandler = vi.fn(() => ({ ok: true }));
   fixture.transport.setCommandHandler(commandHandler);
   render(
@@ -260,6 +276,78 @@ describe("Maneuver Planner transfer to a body", () => {
         }),
       ),
     );
+  });
+});
+
+describe("Maneuver Planner transfer when the provider has not answered", () => {
+  it("plans nothing while no propagation provider is set, and says it is waiting", async () => {
+    mount({}, undefined);
+    await pickBody("Mun");
+    expect(
+      await screen.findByText("Waiting for the propagation provider"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Mun Pe")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add node" })).toBeNull();
+  });
+
+  it("says a craft on the ground has no orbit to plan on, rather than waiting for an answer", async () => {
+    const never = () => new Promise<never>(() => {});
+    const { fixture } = mount(
+      {},
+      { ...keplerSource, paths: never, bodies: never },
+    );
+    act(() =>
+      fixture.emit("vessel.identity", {
+        vesselId: "mk1",
+        situation: Situation.PreLaunch,
+      }),
+    );
+    await pickBody("Mun");
+    expect(
+      await screen.findByText(
+        "The vessel is landed, so there is no orbit to plan a maneuver on.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/is not known yet/)).not.toBeInTheDocument();
+  });
+
+  it("shows the provider's own words when it refuses to place the bodies", async () => {
+    mount(
+      {},
+      {
+        ...keplerSource,
+        bodies: async () => ({
+          kind: "refused",
+          refusal: "The ephemeris for Kerbin is still loading.",
+        }),
+      },
+    );
+    await pickBody("Mun");
+    expect(
+      await screen.findByText("The ephemeris for Kerbin is still loading."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Mun Pe")).toBeNull();
+  });
+
+  it("shows the provider's refusal of a craft path in its own words", async () => {
+    mount(
+      {},
+      {
+        ...keplerSource,
+        paths: async (asks) =>
+          asks.map(() => ({
+            kind: "refused" as const,
+            refusal: "This install cannot integrate a path about Kerbin.",
+            stillWorking: false,
+          })),
+      },
+    );
+    await pickBody("Duna");
+    expect(
+      await screen.findByText(
+        "This install cannot integrate a path about Kerbin.",
+      ),
+    ).toBeInTheDocument();
   });
 });
 

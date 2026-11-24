@@ -25,6 +25,7 @@ export {
 } from "./condition";
 export { SolarSystem } from "./conic";
 export type { CurveKey } from "./curve";
+export { type Encounter, type EncounterBody, encounterOn } from "./encounter";
 export {
   carryStart,
   type FlightOrbit,
@@ -49,6 +50,7 @@ export {
   type CoastSource,
   FlightPaths,
   type FlownPath,
+  type ListedBody,
   NO_PROVIDER,
   type PathSource,
   type PathStart,
@@ -87,6 +89,7 @@ export {
   predict,
   RUNS_PER_BATCH,
 } from "./predict";
+export * from "./providerReads";
 export type {
   AeroConfiguration,
   AeroLoads,
@@ -114,6 +117,7 @@ export {
   type SuicideBurnInputs,
   solveSuicideBurn,
 } from "./solveLanding";
+export * from "./stateTable";
 export { coastFor, stateOnCoast } from "./suppliedCoast";
 export {
   type CoastReader,

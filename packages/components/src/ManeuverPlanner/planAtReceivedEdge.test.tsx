@@ -1,5 +1,7 @@
+import { setPathSource } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { usePlan } from "./usePlan";
@@ -25,6 +27,9 @@ const BURN_IN_60: PlannerInputs = {
   captureCircularise: true,
   transferBody: "",
 };
+
+beforeEach(() => setPathSource(keplerSource));
+afterEach(() => setPathSource(undefined));
 
 describe("ManeuverPlanner under signal delay", () => {
   it("counts a relative burn from the received edge, never from when the command lands", async () => {

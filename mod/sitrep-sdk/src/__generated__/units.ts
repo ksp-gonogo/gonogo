@@ -174,7 +174,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     visited: "flag",
   },
   "BodyState": {
-    orientation: "1",
+    orientation: "n/a",
     ut: "ut",
     vx: "m/s",
     vy: "m/s",
@@ -949,7 +949,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     fullThrust: "flag",
     fullThrustMin: "1",
     thrustPercentage: "%",
-    thrusterDirections: "1",
+    thrusterDirections: "n/a",
     thrusterPower: "kN",
   },
   "EditorReactionWheel": {

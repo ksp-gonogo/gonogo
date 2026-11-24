@@ -1,19 +1,26 @@
 import {
   type BodyTransferPlan,
+  type CraftSpan,
+  type EncounterAsk,
   ejectionVelocity,
+  encounterOn,
   escapeAsymptote,
   escapeTimeToSoi,
   flybyImpactParameter,
   flybyPeriapsisRadius,
+  gridUts,
   nodeComponents,
-  planMoonTransfer,
-  planParentReturn,
-  planPlanetTransfer,
+  planMoonTransferOn,
+  planParentReturnOn,
+  planPlanetTransferOn,
+  readBetween,
   type StateLike,
+  type StateReader,
   type Vec3Tuple,
 } from "@ksp-gonogo/prediction";
 import { type OrbitElements, solve } from "@ksp-gonogo/sitrep-client";
-import { describe, expect, it } from "vitest";
+import { elementsFromState } from "@ksp-gonogo/sitrep-sdk/maths";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -97,15 +104,63 @@ function craftOrbit(incDeg: number, phase = 0.4): OrbitElements {
 
 const NOW = 1_000_000;
 
+/**
+ * The stand-in for a propagation provider's answers about a craft: its place
+ * at the instants a span asks, which a search reads between.
+ */
+const providerPath =
+  (craft: OrbitElements) =>
+  async (span: CraftSpan): Promise<StateReader> => {
+    const count = Math.ceil((span.to - span.from) / span.spacing) + 1;
+    const uts = gridUts(
+      span.from,
+      span.from + (count - 1) * span.spacing,
+      count,
+    );
+    const read = readBetween(uts.map((ut) => ({ ut, ...solve(craft, ut) })));
+    return (ut) => {
+      const state = read(ut);
+      if (!state) throw new Error(`${ut} is outside the span answered`);
+      return state;
+    };
+  };
+
+/** The stand-in's answer for a candidate path: the coast from the state about the body, which the search reads the moon's sphere of influence off. */
+const providerEncounter = (mu: number) => async (ask: EncounterAsk) => {
+  const orbit = elementsFromState(
+    { position: ask.from.pos, velocity: ask.from.vel },
+    mu,
+    ask.t,
+  );
+  const answers = gridUts(ask.t, ask.t + ask.within, 2048).map((ut) => ({
+    ut,
+    ...solve(orbit, ut),
+  }));
+  const read = readBetween(answers);
+  return encounterOn(
+    ask.body,
+    (at) => {
+      const s = read(at);
+      if (!s) throw new Error(`${at} is outside the path answered`);
+      return { pos: s.position, vel: s.velocity };
+    },
+    ask.t,
+    ask.within,
+  );
+};
+
 function moonPlan(moon: typeof MUN_BODY, craft = craftOrbit(0)) {
-  return planMoonTransfer({
-    mu: KERBIN_MU,
-    craft: (ut) => solve(craft, ut),
-    craftPeriod: periodOf(craft),
-    nowUt: NOW,
-    moon,
-    periapsisAltitude: 100_000,
-  });
+  return planMoonTransferOn(
+    {
+      mu: KERBIN_MU,
+      craftPeriod: periodOf(craft),
+      nowUt: NOW,
+      moon,
+      periapsisAltitude: 100_000,
+    },
+    providerPath(craft),
+    providerEncounter(KERBIN_MU),
+  );
 }
 
 const dot = (a: Vec3Tuple, b: Vec3Tuple) =>
@@ -224,8 +279,8 @@ function closestApproach(
 }
 
 describe("transfer to a moon", () => {
-  it("sends a 100 km Kerbin craft to the Mun for about 837 m/s, a single prograde burn", () => {
-    const plan = moonPlan(MUN_BODY);
+  it("sends a 100 km Kerbin craft to the Mun for about 837 m/s, a single prograde burn", async () => {
+    const plan = await moonPlan(MUN_BODY);
     expect(plan).not.toBeNull();
     if (!plan) return;
     expect(plan.deltaV).toBeGreaterThan(825);
@@ -234,16 +289,16 @@ describe("transfer to a moon", () => {
     expect(Math.abs(plan.normal)).toBeLessThan(5);
   });
 
-  it("departs within the next orbit when the moon is in the craft's plane", () => {
-    const plan = moonPlan(MUN_BODY);
+  it("departs within the next orbit when the moon is in the craft's plane", async () => {
+    const plan = await moonPlan(MUN_BODY);
     expect(plan?.burnUt).toBeGreaterThan(NOW);
     expect((plan?.burnUt ?? 0) - NOW).toBeLessThan(
       periodOf(craftOrbit(0)) * 1.1,
     );
   });
 
-  it("takes about the Hohmann flight time", () => {
-    const plan = moonPlan(MUN_BODY);
+  it("takes about the Hohmann flight time", async () => {
+    const plan = await moonPlan(MUN_BODY);
     const hohmann =
       Math.PI *
       Math.sqrt(((KERBIN_R + 100_000 + 12_000_000) / 2) ** 3 / KERBIN_MU);
@@ -251,58 +306,61 @@ describe("transfer to a moon", () => {
     expect(plan?.transferTime).toBeLessThan(hohmann * 1.1);
   });
 
-  it("aims for the periapsis asked for", () => {
-    const plan = moonPlan(MUN_BODY);
+  it("aims for the periapsis asked for", async () => {
+    const plan = await moonPlan(MUN_BODY);
     expect(plan?.periapsisAltitude).toBeGreaterThan(80_000);
     expect(plan?.periapsisAltitude).toBeLessThan(120_000);
   });
 
-  it("gives the periapsis asked for to within a kilometre", () => {
-    const plan = moonPlan(MUN_BODY);
+  it("gives the periapsis asked for to within a kilometre", async () => {
+    const plan = await moonPlan(MUN_BODY);
     expect(Math.abs((plan?.periapsisAltitude ?? 0) - 100_000)).toBeLessThan(
       1_000,
     );
   });
 
-  it("reaches the Mun's sphere of influence once Kerbin's and the Mun's gravity both act", () => {
+  it("reaches the Mun's sphere of influence once Kerbin's and the Mun's gravity both act", async () => {
     const craft = craftOrbit(0);
-    const plan = moonPlan(MUN_BODY, craft);
+    const plan = await moonPlan(MUN_BODY, craft);
     if (!plan) throw new Error("no Mun plan");
     expect(closestApproach(plan, craft, MUN_BODY)).toBeLessThan(MUN_BODY.soi);
   });
 
-  it("sends the craft to Minmus for about 908 m/s", () => {
-    const plan = moonPlan(MINMUS_BODY);
+  it("sends the craft to Minmus for about 908 m/s", async () => {
+    const plan = await moonPlan(MINMUS_BODY);
     expect(plan).not.toBeNull();
     expect(plan?.deltaV).toBeGreaterThan(895);
     expect(plan?.deltaV).toBeLessThan(925);
   });
 
-  it("waits for Minmus's node rather than paying a 6 degree plane change, which is over 300 m/s", () => {
-    const plan = moonPlan(MINMUS_BODY);
+  it("waits for Minmus's node rather than paying a 6 degree plane change, which is over 300 m/s", async () => {
+    const plan = await moonPlan(MINMUS_BODY);
     expect(plan?.normal).toBeDefined();
     expect(Math.abs(plan?.normal ?? 0)).toBeLessThan(60);
   });
 
-  it("reaches Minmus's sphere of influence under both gravities", () => {
+  it("reaches Minmus's sphere of influence under both gravities", async () => {
     const craft = craftOrbit(0);
-    const plan = moonPlan(MINMUS_BODY, craft);
+    const plan = await moonPlan(MINMUS_BODY, craft);
     if (!plan) throw new Error("no Minmus plan");
     expect(closestApproach(plan, craft, MINMUS_BODY)).toBeLessThan(
       MINMUS_BODY.soi,
     );
   });
 
-  it("answers null for a craft period of nothing", () => {
+  it("answers null for a craft period of nothing", async () => {
     expect(
-      planMoonTransfer({
-        mu: KERBIN_MU,
-        craft: (ut) => solve(craftOrbit(0), ut),
-        craftPeriod: 0,
-        nowUt: NOW,
-        moon: MUN_BODY,
-        periapsisAltitude: 100_000,
-      }),
+      await planMoonTransferOn(
+        {
+          mu: KERBIN_MU,
+          craftPeriod: 0,
+          nowUt: NOW,
+          moon: MUN_BODY,
+          periapsisAltitude: 100_000,
+        },
+        providerPath(craftOrbit(0)),
+        providerEncounter(KERBIN_MU),
+      ),
     ).toBeNull();
   });
 });
@@ -325,7 +383,6 @@ describe("transfer to another planet", () => {
       sma: DUNA.sma,
       period: periodOf(DUNA),
     },
-    craft: (ut: number) => solve(craft, ut),
     craftPeriod: periodOf(craft),
     nowUt: NOW,
     periapsisAltitude: 100_000,
@@ -343,7 +400,10 @@ describe("transfer to another planet", () => {
     );
   }
 
-  const plan = planPlanetTransfer(input);
+  let plan: Awaited<ReturnType<typeof planPlanetTransferOn>>;
+  beforeAll(async () => {
+    plan = await planPlanetTransferOn(input, providerPath(craft));
+  });
 
   it("finds a Duna departure", () => {
     expect(plan).not.toBeNull();
@@ -520,23 +580,25 @@ describe("return from a moon to its parent", () => {
     mu: MUN_MU,
   });
   const returnPlan = (craft: OrbitElements, periapsisAltitude = 40_000) =>
-    planParentReturn({
-      muParent: KERBIN_MU,
-      parentRadius: KERBIN_R,
-      origin: {
-        state: MUN_BODY.state,
-        mu: MUN_MU,
-        soi: MUN_BODY.soi,
-        period: MUN_BODY.period,
+    planParentReturnOn(
+      {
+        muParent: KERBIN_MU,
+        parentRadius: KERBIN_R,
+        origin: {
+          state: MUN_BODY.state,
+          mu: MUN_MU,
+          soi: MUN_BODY.soi,
+          period: MUN_BODY.period,
+        },
+        craftPeriod: periodOf(craft),
+        nowUt: NOW,
+        periapsisAltitude,
       },
-      craft: (ut) => solve(craft, ut),
-      craftPeriod: periodOf(craft),
-      nowUt: NOW,
-      periapsisAltitude,
-    });
+      providerPath(craft),
+    );
 
-  it("leaves a 30 km Mun orbit for a 40 km Kerbin periapsis", () => {
-    const plan = returnPlan(orbit(0));
+  it("leaves a 30 km Mun orbit for a 40 km Kerbin periapsis", async () => {
+    const plan = await returnPlan(orbit(0));
     expect(plan).not.toBeNull();
     if (!plan) return;
     expect(plan.deltaV).toBeGreaterThan(250);
@@ -546,9 +608,9 @@ describe("return from a moon to its parent", () => {
     expect(plan.arrivalUt).toBeGreaterThan(plan.burnUt);
   });
 
-  it("escapes against the Mun's motion", () => {
+  it("escapes against the Mun's motion", async () => {
     const craft = orbit(0);
-    const plan = returnPlan(craft);
+    const plan = await returnPlan(craft);
     if (!plan) throw new Error("no plan");
     const before = solve(craft, plan.burnUt);
     const burn = burnVector(plan, before);
@@ -569,9 +631,9 @@ describe("return from a moon to its parent", () => {
     expect(against).toBeGreaterThan(0.99);
   });
 
-  it("reaches the periapsis asked once the escape is flown to the sphere edge", () => {
+  it("reaches the periapsis asked once the escape is flown to the sphere edge", async () => {
     const craft: OrbitElements = { ...orbit(0), sma: 250_000 };
-    const plan = returnPlan(craft, 100_000);
+    const plan = await returnPlan(craft, 100_000);
     if (!plan) throw new Error("no plan");
     const before = solve(craft, plan.burnUt);
     const burn = burnVector(plan, before);
@@ -641,16 +703,16 @@ describe("return from a moon to its parent", () => {
     expect(periapsisAltitude).toBeCloseTo(100_000, -4);
   });
 
-  it("costs more for an inclined orbit than the one in the Mun's plane", () => {
-    const flat = returnPlan(orbit(0));
-    const tilted = returnPlan(orbit(60));
+  it("costs more for an inclined orbit than the one in the Mun's plane", async () => {
+    const flat = await returnPlan(orbit(0));
+    const tilted = await returnPlan(orbit(60));
     expect(flat).not.toBeNull();
     expect(tilted).not.toBeNull();
     if (!flat || !tilted) return;
     expect(tilted.deltaV).toBeGreaterThanOrEqual(flat.deltaV - 1);
   });
 
-  it("finds no return to a periapsis above the Mun's own orbit", () => {
-    expect(returnPlan(orbit(0), 20_000_000)).toBeNull();
+  it("finds no return to a periapsis above the Mun's own orbit", async () => {
+    expect(await returnPlan(orbit(0), 20_000_000)).toBeNull();
   });
 });

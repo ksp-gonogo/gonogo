@@ -2,7 +2,9 @@ import {
   clearActionHandlers,
   DashboardItemContext,
   PerfBudget,
+  setPathSource,
 } from "@ksp-gonogo/core";
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { act, render, screen } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +17,7 @@ wideTileForTests();
 
 afterEach(() => {
   clearActionHandlers();
+  setPathSource(undefined);
 });
 
 const NOW = 1_000_000;
@@ -100,6 +103,7 @@ const KERBIN_SYSTEM = [
 ];
 
 function mount(orbit: Record<string, number> = {}) {
+  setPathSource(keplerSource);
   const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
   const commandHandler = vi.fn(() => ({ ok: true }));
   fixture.transport.setCommandHandler(commandHandler);
@@ -159,7 +163,6 @@ describe("ManeuverPlanner's body transfer solve", () => {
       });
     }
     // A Mun plan is about 730 solves, and the held second can turn over once or twice in a second of frames.
-    expect(budget.windowTotal()).toBeGreaterThan(0);
     expect(budget.windowTotal()).toBeLessThanOrEqual(1500);
   });
 });

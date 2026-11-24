@@ -1,5 +1,7 @@
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
+import { askBurnPath } from "./burnPath";
 import {
   buildCurrentOrbit,
   captureFault,
@@ -53,9 +55,32 @@ describe("computePlan with a custom burn", () => {
     "custom-apo",
     "custom-peri",
     "custom-ut",
-  ] as const)("plans no node for %s until a component is entered", (preset) => {
-    expect(computePlan(inputs({ preset }))).toBeNull();
-    expect(computePlan(inputs({ preset, prograde: 10 }))).not.toBeNull();
+  ] as const)("plans no node for %s until a component is entered", async (preset) => {
+    const { at } = await askBurnPath(
+      keplerSource,
+      {
+        ut: 1000,
+        mu: 3.5e12,
+        orbitedIndex: 1,
+        sma: 700_000,
+        ecc: 0.01,
+        inclination: 0,
+        lan: 0,
+        argPe: 0,
+        trueAnomaly: 0,
+      },
+      1000 + 3 * 5_800,
+    );
+    expect(computePlan(inputs({ preset, burnState: at }))).toBeNull();
+    expect(
+      computePlan(inputs({ preset, prograde: 10, burnState: at })),
+    ).not.toBeNull();
+  });
+
+  it("plans no custom burn at an instant until the provider has answered the craft's path", () => {
+    expect(
+      computePlan(inputs({ preset: "custom-ut", prograde: 10 })),
+    ).toBeNull();
   });
 });
 

@@ -19,7 +19,10 @@ import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plane from "../../../core/src/planning/__fixtures__/editor-plane.json";
 import twoStage from "../../../core/src/planning/__fixtures__/editor-two-stage.json";
-import { flightWire } from "../../../core/src/planning/flightFixture";
+import {
+  flightWire,
+  transferNodeFor,
+} from "../../../core/src/planning/flightFixture";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
@@ -280,6 +283,10 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       twoStage as never,
       kerbin(twoStage.body) as never,
       UT,
+      {
+        node:
+          (await transferNodeFor(kerbin(twoStage.body) as never, UT)) ?? false,
+      },
     );
     await open(
       launch,
@@ -311,6 +318,10 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       twoStage as never,
       kerbin(twoStage.body) as never,
       UT,
+      {
+        node:
+          (await transferNodeFor(kerbin(twoStage.body) as never, UT)) ?? false,
+      },
     );
     await open(
       launch,
@@ -357,6 +368,10 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       twoStage as never,
       kerbin(twoStage.body) as never,
       UT,
+      {
+        node:
+          (await transferNodeFor(kerbin(twoStage.body) as never, UT)) ?? false,
+      },
     );
     await open(
       launch,
@@ -441,6 +456,10 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       twoStage as never,
       kerbin(twoStage.body) as never,
       UT,
+      {
+        node:
+          (await transferNodeFor(kerbin(twoStage.body) as never, UT)) ?? false,
+      },
     );
     const container = await open(
       plan,
