@@ -969,9 +969,9 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     thrusterPower: "kN",
   },
   "EditorReactionWheel": {
-    pitchTorque: "kN",
-    rollTorque: "kN",
-    yawTorque: "kN",
+    pitchTorque: "N·m",
+    rollTorque: "N·m",
+    yawTorque: "N·m",
   },
   "EditorResourceDensity": {
     density: "t",

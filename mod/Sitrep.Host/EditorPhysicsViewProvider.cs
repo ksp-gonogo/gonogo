@@ -204,11 +204,14 @@ namespace Sitrep.Host
             }
         }
 
+        /// <summary>The game states a reaction wheel's torque in kilonewton metres.</summary>
+        private const double NewtonMetresPerKilonewtonMetre = 1000.0;
+
         private static EditorReactionWheel ReadWheel(IDictionary<string, object?> raw) => new EditorReactionWheel
         {
-            PitchTorque = SnapshotDict.GetDouble(raw, "pitchTorque") ?? 0.0,
-            YawTorque = SnapshotDict.GetDouble(raw, "yawTorque") ?? 0.0,
-            RollTorque = SnapshotDict.GetDouble(raw, "rollTorque") ?? 0.0,
+            PitchTorque = (SnapshotDict.GetDouble(raw, "pitchTorque") ?? 0.0) * NewtonMetresPerKilonewtonMetre,
+            YawTorque = (SnapshotDict.GetDouble(raw, "yawTorque") ?? 0.0) * NewtonMetresPerKilonewtonMetre,
+            RollTorque = (SnapshotDict.GetDouble(raw, "rollTorque") ?? 0.0) * NewtonMetresPerKilonewtonMetre,
         };
 
         private static EditorPowerFlow ReadPowerFlow(IDictionary<string, object?> raw) => new EditorPowerFlow

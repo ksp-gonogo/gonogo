@@ -1699,9 +1699,9 @@
         "engines": [],
         "liftingSurface": null,
         "reactionWheel": {
-          "pitchTorque": 0.30000001192092896,
-          "yawTorque": 0.30000001192092896,
-          "rollTorque": 0.30000001192092896
+          "pitchTorque": 300.00001192092896,
+          "yawTorque": 300.00001192092896,
+          "rollTorque": 300.00001192092896
         },
         "parachute": null,
         "decoupler": false,

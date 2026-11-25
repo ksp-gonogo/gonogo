@@ -19412,17 +19412,17 @@ components:
       properties:
         pitchTorque:
           type: number
-          x-sitrep-unit: kN
+          x-sitrep-unit: N·m
           description: |-
-            Pitch torque, the game's `PitchTorque`. The contract has no torque unit, so
-            the figure is in the kN·m the game states it in.
+            Pitch torque, the game's `PitchTorque`, in newton metres. The game states it
+            in kilonewton metres and the provider converts.
         yawTorque:
           type: number
-          x-sitrep-unit: kN
+          x-sitrep-unit: N·m
           description: Yaw torque, in the same unit as `EditorReactionWheel.pitchTorque`.
         rollTorque:
           type: number
-          x-sitrep-unit: kN
+          x-sitrep-unit: N·m
           description: Roll torque, in the same unit as `EditorReactionWheel.pitchTorque`.
     EditorResourceDensity:
       type: object

@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -19,6 +20,12 @@ namespace Sitrep.Core.Tests
     /// </summary>
     public class UnitDescriptorTests
     {
+        /// <summary>The units the SDK's own table defines, read from the validator, which keeps them internal.</summary>
+        private static readonly string[] SdkDefinedUnits =
+            (string[])typeof(UnitDescriptor)
+                .GetField("SdkDefinedUnits", BindingFlags.Static | BindingFlags.NonPublic)!
+                .GetValue(null)!;
+
         /// <summary>
         /// Walks up from the test binary to the repo root. The committed
         /// descriptor lives in the SDK's generated directory, which is not
@@ -76,7 +83,11 @@ namespace Sitrep.Core.Tests
                 .SelectMany(fields => fields.Values)
                 .Distinct();
 
-            Assert.All(used, token => Assert.Contains(token, maps.Vocabulary));
+            // A token outside the vocabulary has to be one the SDK's own unit table
+            // defines, which is what lets a consumer still resolve it.
+            Assert.All(used, token => Assert.True(
+                maps.Vocabulary.Contains(token) || Array.IndexOf(SdkDefinedUnits, token) >= 0,
+                token + " is used by a wire field but is in neither the vocabulary nor the SDK-defined units."));
         }
 
         /// <summary>

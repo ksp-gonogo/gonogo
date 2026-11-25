@@ -627,16 +627,16 @@ public class EditorWheel
 #endif
 public class EditorReactionWheel
 {
-    /// <summary>Pitch torque, the game's <c>PitchTorque</c>. The contract has no torque unit, so the figure is in the kN·m the game states it in.</summary>
-    [SitrepUnit(Units.Kilonewtons)]
+    /// <summary>Pitch torque, the game's <c>PitchTorque</c>, in newton metres. The game states it in kilonewton metres and the provider converts.</summary>
+    [SitrepUnit("N\u00b7m")]
     public double PitchTorque { get; set; }
 
     /// <summary>Yaw torque, in the same unit as <see cref="PitchTorque"/>.</summary>
-    [SitrepUnit(Units.Kilonewtons)]
+    [SitrepUnit("N\u00b7m")]
     public double YawTorque { get; set; }
 
     /// <summary>Roll torque, in the same unit as <see cref="PitchTorque"/>.</summary>
-    [SitrepUnit(Units.Kilonewtons)]
+    [SitrepUnit("N\u00b7m")]
     public double RollTorque { get; set; }
 }
 

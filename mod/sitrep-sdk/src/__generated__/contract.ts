@@ -4637,14 +4637,14 @@ export interface EditorWheel
 export interface EditorReactionWheel
 {
 	/**
-	* Pitch torque, the game's `PitchTorque`. The contract has no torque unit, so
-	* the figure is in the kN·m the game states it in.
+	* Pitch torque, the game's `PitchTorque`, in newton metres. The game states it
+	* in kilonewton metres and the provider converts.
 	*/
-	pitchTorque: Value<"kN">;
+	pitchTorque: Value<"N·m">;
 	/** Yaw torque, in the same unit as `EditorReactionWheel.pitchTorque`. */
-	yawTorque: Value<"kN">;
+	yawTorque: Value<"N·m">;
 	/** Roll torque, in the same unit as `EditorReactionWheel.pitchTorque`. */
-	rollTorque: Value<"kN">;
+	rollTorque: Value<"N·m">;
 }
 /**
 * One RCS module of a part: the thrusters it fires and what they burn.

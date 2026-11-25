@@ -181,6 +181,23 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void AReactionWheelsTorqueIsWrittenInNewtonMetresWhereTheGameStatesKilonewtonMetres()
+        {
+            var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+            {
+                ["revision"] = 4,
+                ["rootPartId"] = "11",
+                ["aerodynamics"] = "far",
+                ["parts"] = new List<object?> { FullPart() },
+            })!;
+
+            var wheel = Dict(Dict(Assert.Single((List<object?>)wire["parts"]!))["reactionWheel"]);
+            Assert.Equal(5000.0, wheel["pitchTorque"]);
+            Assert.Equal(5000.0, wheel["yawTorque"]);
+            Assert.Equal(5000.0, wheel["rollTorque"]);
+        }
+
+        [Fact]
         public void LaunchWireCarriesExactlyTheContractKeys()
         {
             var wire = EditorPhysicsViewProvider.BuildLaunchWire(Launch())!;

@@ -558,7 +558,11 @@
           "ctrlSurfaceArea": null,
           "ignorePitch": null
         },
-        "reactionWheel": { "pitchTorque": 5, "yawTorque": 5, "rollTorque": 5 },
+        "reactionWheel": {
+          "pitchTorque": 5000,
+          "yawTorque": 5000,
+          "rollTorque": 5000
+        },
         "parachute": null,
         "wheel": null,
         "power": [

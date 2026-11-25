@@ -206,6 +206,15 @@ namespace Sitrep.Contract
         }
 
         /// <summary>
+        /// Units the TypeScript unit table defines that the wire catalog does not
+        /// enumerate. A field may declare one, and it is never added to the
+        /// vocabulary, so the generated <c>KnownSitrepUnit</c> union does not
+        /// change. Every entry must be a key of the SDK's unit table, which a test
+        /// holds.
+        /// </summary>
+        internal static readonly string[] SdkDefinedUnits = { "N\u00b7m" };
+
+        /// <summary>
         /// Whether a declared token is one the catalog knows, treating a
         /// compound as known when both of its components are.
         /// </summary>
@@ -219,7 +228,7 @@ namespace Sitrep.Contract
         private static bool IsKnownToken(string token, SortedSet<string> vocabulary)
         {
             if (token == null) return false;
-            if (vocabulary.Contains(token)) return true;
+            if (vocabulary.Contains(token) || Array.IndexOf(SdkDefinedUnits, token) >= 0) return true;
             var slash = token.IndexOf('/');
             if (slash <= 0 || slash == token.Length - 1) return false;
             var numerator = token.Substring(0, slash);

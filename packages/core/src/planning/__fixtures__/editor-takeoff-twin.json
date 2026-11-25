@@ -1513,9 +1513,9 @@
           "ignorePitch": null
         },
         "reactionWheel": {
-          "pitchTorque": 15,
-          "yawTorque": 15,
-          "rollTorque": 15
+          "pitchTorque": 15000,
+          "yawTorque": 15000,
+          "rollTorque": 15000
         },
         "parachute": null,
         "wheel": null,

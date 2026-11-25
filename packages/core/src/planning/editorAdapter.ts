@@ -35,6 +35,9 @@ export function num(v: unknown): number | undefined {
   return isValue(v) ? Number(v) : undefined;
 }
 
+/** The editor states a reaction wheel's torque in newton metres, and the prediction counts it in kilonewton metres. */
+const NEWTON_METRES_PER_KILONEWTON_METRE = 1000;
+
 const vec = (v: { x: unknown; y: unknown; z: unknown }): Vec3 => [
   num(v.x) ?? 0,
   num(v.y) ?? 0,
@@ -452,9 +455,13 @@ export function craftParts(
         : undefined,
       reactionWheel: wheel
         ? {
-            pitch: num(wheel.pitchTorque) ?? 0,
-            yaw: num(wheel.yawTorque) ?? 0,
-            roll: num(wheel.rollTorque) ?? 0,
+            pitch:
+              (num(wheel.pitchTorque) ?? 0) /
+              NEWTON_METRES_PER_KILONEWTON_METRE,
+            yaw:
+              (num(wheel.yawTorque) ?? 0) / NEWTON_METRES_PER_KILONEWTON_METRE,
+            roll:
+              (num(wheel.rollTorque) ?? 0) / NEWTON_METRES_PER_KILONEWTON_METRE,
           }
         : undefined,
       ...((p.rcs ?? []).length > 0
