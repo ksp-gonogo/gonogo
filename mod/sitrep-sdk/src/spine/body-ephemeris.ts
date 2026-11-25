@@ -475,7 +475,6 @@ function stateIn(entry: Held, ut: number, step: number): EphemerisState | null {
  */
 export const BODY_EPHEMERIS: BodyEphemeris = createBodyEphemeris();
 
-/** Answers the ephemeris's demands with the provider's analytic answer for each grid, which is exact for a body on rails and the provider's own model otherwise. */
 /**
  * The body as the catalogue lists it, for a path source that holds no list of
  * its own: its orbit about `parent` when the catalogue gives one, and its
@@ -540,6 +539,13 @@ export function useBodyEphemerisRevision(): number {
   );
 }
 
+/*
+ * A body on rails is asked for by the provider's analytic answer, which is exact
+ * for it. Any other body is asked for by the accurate one: the analytic answer
+ * for such a body is a conic fitted to where the body is now, so it gives a
+ * different place for the same instant each time it is asked. A provider still
+ * working on the accurate answer leaves the body with no state until it lands.
+ */
 function sourceOverPaths(
   paths: PathSource,
   ephemeris: BodyEphemeris,
@@ -555,7 +561,7 @@ function sourceOverPaths(
               bodyIndex: body.index,
               centreBodyIndex: parent.index,
               uts,
-              answer: "analytic",
+              answer: body.deterministic ? "analytic" : "accurate",
             },
             listedBodyOf(body, parent),
           )

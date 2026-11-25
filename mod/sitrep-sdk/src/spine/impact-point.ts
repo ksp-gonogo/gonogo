@@ -25,7 +25,7 @@ import {
   Quality,
 } from "../__generated__/contract";
 import { magnitudeOr, type Quantityish } from "../magnitude";
-import { canPropagate, solve, type Vec3Tuple } from "./kepler";
+import { canPropagate, type Vec3Tuple } from "./kepler";
 import { buildElements } from "./kepler-reckoning";
 import {
   groundTrackSamples,
@@ -307,22 +307,15 @@ function lerpPoint(
 }
 
 /**
- * Where a walk along `points` begins, and the body-fixed longitude converter it
- * is read with.
- *
- * With a point at or before `ref.ut` and one at or after it, the walk begins at
- * the craft's place between them. A path whose first point falls after `ref.ut`
- * (a provider answers on its own steps, so its first state follows the instant
- * asked from) begins at that first point: nothing is placed before it, so the
- * stretch from `ref.ut` to it is not walked, and a crossing inside that stretch
- * is not found. The craft's inertial longitude at `ref.ut`, which the converter
- * is calibrated on, then comes from the orbit's own elements at that instant.
- * Null when the points do not reach `ref.ut`, or the elements place the craft
- * nowhere finite there.
+ * Where a walk along `points` begins: the craft's place at `ref.ut`, between
+ * the point at or before it and the one at or after it, and the body-fixed
+ * longitude converter calibrated on that place. Null, which is not known, when
+ * the points do not bracket `ref.ut`: nothing places the craft at the view
+ * instant before the path's first point, and the orbit is not moved through
+ * time here, since the elected provider is the one that places it.
  */
 function beginWalk(
   points: readonly TrajectoryPoint[],
-  orbit: ImpactPointInput["orbit"],
   ref: PredictionRef,
   rotationPeriod: number,
 ): {
@@ -330,26 +323,6 @@ function beginWalk(
   nextIndex: number;
   toBodyLon: (inertialLon: number, ut: number) => number;
 } | null {
-  const lift = (p: TrajectoryPoint): Vec3Tuple => [p.x, p.y, p.z];
-  if (points.length === 0) return null;
-  if (points[0].ut > ref.ut) {
-    let inertialAtRef: Vec3Tuple;
-    try {
-      inertialAtRef = solve(buildElements(orbit), ref.ut).position;
-    } catch {
-      return null;
-    }
-    if (!Number.isFinite(inertialAtRef[0] + inertialAtRef[1])) return null;
-    return {
-      previous: { at: lift(points[0]), ut: points[0].ut },
-      nextIndex: 1,
-      toBodyLon: calibratedLongitude(
-        radToDeg(Math.atan2(inertialAtRef[1], inertialAtRef[0])),
-        ref,
-        rotationPeriod,
-      ),
-    };
-  }
   const startAt = points.findIndex(
     (p, i) => i > 0 && points[i - 1].ut <= ref.ut && p.ut >= ref.ut,
   );
@@ -357,14 +330,17 @@ function beginWalk(
   const before = points[startAt - 1];
   const after = points[startAt];
   const span = after.ut - before.ut;
-  const start = lift(
-    lerpPoint(before, after, span > 0 ? (ref.ut - before.ut) / span : 0),
+  const start = lerpPoint(
+    before,
+    after,
+    span > 0 ? (ref.ut - before.ut) / span : 0,
   );
+  const at: Vec3Tuple = [start.x, start.y, start.z];
   return {
-    previous: { at: start, ut: ref.ut },
+    previous: { at, ut: ref.ut },
     nextIndex: startAt,
     toBodyLon: calibratedLongitude(
-      radToDeg(Math.atan2(start[1], start[0])),
+      radToDeg(Math.atan2(at[1], at[0])),
       ref,
       rotationPeriod,
     ),
@@ -385,9 +361,8 @@ function beginWalk(
  * The longitude is calibrated the same way as the conic walk's: the craft's
  * inertial longitude at the view instant, read off the arc itself, is its
  * observed longitude, and the surface turns under the path at the body's
- * sidereal rate from there to the crossing instant. An arc that ends before
- * the view instant gives no point, and one that starts after it is walked from
- * its first point, as {@link beginWalk} lays out.
+ * sidereal rate from there to the crossing instant. An arc that does not span
+ * the view instant cannot be calibrated and gives no point.
  */
 function arcImpact(
   arc: TrajectoryArcAnswer,
@@ -411,7 +386,7 @@ function arcImpact(
   const surface = bodyRadius + MIN_IMPACT_ALT_M;
   const endUt = ref.ut + walkSec;
   const points = arc.points;
-  const begun = beginWalk(points, orbit, ref, rotationPeriod);
+  const begun = beginWalk(points, ref, rotationPeriod);
   if (begun === null) return null;
   const { toBodyLon } = begun;
 
@@ -483,8 +458,9 @@ function impactSetting(input: ImpactPointInput): {
 /**
  * The path to ask the propagation provider for, to find where a descending
  * craft meets the surface: the craft at its orbit's own epoch, its points from
- * the view instant out to the fall bound, stopped where the provider's horizon
- * stops. Null where {@link predictImpactPoint} would have no point before any
+ * that epoch out to the fall bound, stopped where the provider's horizon stops.
+ * The points start at the epoch so that the first answered state is at or
+ * before the view instant, which {@link impactPointOnPath} places the craft by. Null where {@link predictImpactPoint} would have no point before any
  * path is walked. Useful for marking the operator's predicted landing site from
  * the provider's own path. Used by the ground track widget's telemetry hook.
  *
@@ -508,7 +484,6 @@ export function impactPathAsk(input: ImpactPointInput): CoastAsk | null {
     mu: elements.mu,
     ut: seed.ut,
     toUt,
-    fromUt: viewUt > seed.ut ? viewUt : undefined,
     pos: seed.pos,
     vel: seed.vel,
     maxPoints: IMPACT_WALK_MIN_STEPS * 2,

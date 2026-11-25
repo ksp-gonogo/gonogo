@@ -10,6 +10,7 @@ import {
   trueAnomalyOfStateDeg,
 } from "./body-derivations";
 import {
+  BODY_EPHEMERIS,
   type BodyEphemeris,
   type BodyEphemerisDemand,
   createBodyEphemeris,
@@ -20,6 +21,13 @@ import { systemPosesAt, systemPosesFrom } from "./body-pose";
 import { elementsOf, parentOf } from "./catalogue-elements";
 import { type CelestialFacts, deriveCelestialFacts } from "./celestial-facts";
 import { solve } from "./kepler";
+import {
+  type BodyAnswer,
+  type BodyAsk,
+  getPathSource,
+  type PathSource,
+  setPathSource,
+} from "./path-source";
 import { systemInstantAt, systemInstantOf } from "./reference-frame";
 
 const facts = deriveCelestialFacts(stockBodies());
@@ -413,5 +421,73 @@ describe("bodyOrbitCurveFrom", () => {
       "conic",
     );
     expect(asked).toHaveLength(0);
+  });
+});
+
+describe("the page's path source as the ephemeris's source", () => {
+  let before: PathSource | undefined;
+  beforeEach(() => {
+    before = getPathSource();
+  });
+  afterEach(() => {
+    setPathSource(before);
+  });
+
+  /** A path source that records each body ask and answers it as `reply` says. */
+  function recording(reply: (ask: BodyAsk) => BodyAnswer) {
+    const asks: BodyAsk[] = [];
+    setPathSource({
+      paths: () => Promise.resolve([]),
+      bodies: (ask) => {
+        asks.push(ask);
+        return Promise.resolve(reply(ask));
+      },
+    });
+    return asks;
+  }
+
+  const settle = async () => {
+    await flush();
+    await flush();
+    await flush();
+  };
+
+  const placed = (ask: BodyAsk): BodyAnswer => ({
+    kind: "states",
+    states: ask.uts.map((ut) => ({ ut, pos: [1, 2, 3], vel: [0, 0, 0] })),
+  });
+
+  it("asks the analytic answer for a body on rails", async () => {
+    const asks = recording(placed);
+    const { body, parent } = named("Mun");
+    BODY_EPHEMERIS.read({ ...body, deterministic: true }, parent, UT);
+    await settle();
+    expect(asks.map((a) => a.answer)).toEqual(["analytic"]);
+  });
+
+  it("asks the accurate answer for a body that is not on rails", async () => {
+    const asks = recording(placed);
+    const { body, parent } = named("Mun");
+    const moving = { ...body, deterministic: false };
+    BODY_EPHEMERIS.read(moving, parent, UT);
+    await settle();
+    expect(asks.map((a) => a.answer)).toEqual(["accurate"]);
+    expect(BODY_EPHEMERIS.read(moving, parent, UT)?.position).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("has no state for such a body while the provider is still working, and asks for no analytic answer in its place", async () => {
+    const asks = recording(() => ({
+      kind: "refused",
+      refusal: "Principia is still working out where the bodies are.",
+      stillWorking: true,
+    }));
+    const { body, parent } = named("Mun");
+    const moving = { ...body, deterministic: false };
+    expect(BODY_EPHEMERIS.read(moving, parent, UT)).toBeNull();
+    await settle();
+    expect(BODY_EPHEMERIS.read(moving, parent, UT)).toBeNull();
+    expect(asks.map((a) => a.answer)).toEqual(["accurate"]);
   });
 });

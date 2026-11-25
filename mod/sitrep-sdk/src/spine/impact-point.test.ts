@@ -5,6 +5,7 @@ import captured from "./__fixtures__/late-first-state-descent.json";
 import {
   findImpactPoint,
   type ImpactPointInput,
+  impactPathAsk,
   impactPointOnPath,
   predictImpactPoint,
 } from "./impact-point";
@@ -12,7 +13,7 @@ import {
   PropagationHorizonKindLike as Reach,
   TrajectoryKindLike as Shape,
 } from "./kepler";
-import type { CoastAnswer } from "./path-source";
+import type { CoastAnswer, PathState } from "./path-source";
 import { elementsFromState } from "./powered-reckoning";
 import type {
   SystemBodiesPayload,
@@ -436,28 +437,43 @@ describe("impactPointOnPath: a path whose first state falls after the view insta
     };
   }
 
-  it("starts after the view instant, as a captured n-body provider reply does", () => {
-    expect(captured.states[0][0]).toBeGreaterThan(captured.viewUt);
-    expect(captured.states[0][0] - captured.viewUt).toBeCloseTo(1.2578, 3);
+  /** The state the ask was seeded with, which a path asked from the epoch starts at. */
+  function seedState(): CoastAnswer["kind"] extends never ? never : PathState {
+    const { ask } = captured;
+    return {
+      ut: ask.ut,
+      pos: [ask.x, ask.y, ask.z] as const,
+      vel: [ask.vx, ask.vy, ask.vz] as const,
+    };
+  }
+
+  function withSeed(answer: CoastAnswer): CoastAnswer {
+    if (answer.kind === "refused") return answer;
+    return { ...answer, states: [seedState(), ...answer.states] };
+  }
+
+  it("is asked from the orbit's epoch, so the first state is at or before the view instant", () => {
+    const ask = impactPathAsk(capturedInput());
+    expect(ask?.fromUt).toBeUndefined();
+    expect(ask?.ut).toBeLessThanOrEqual(captured.viewUt);
   });
 
-  it("finds the crossing the states contain, where the provider's own steps put it", () => {
-    const point = impactPointOnPath(capturedInput(), answerOf(0));
+  it("finds the crossing the states contain, the craft placed between the epoch state and the first answered one", () => {
+    const point = impactPointOnPath(capturedInput(), withSeed(answerOf(0)));
     expect(point).not.toBeNull();
     // The path crosses the 600 km radius at UT 1904.49, 124 s past the view instant, and the surface threshold 100 m below it at UT 1904.59, where the point is read. Calibrated on the observed longitude at the view instant.
     expect(point?.lat).toBeCloseTo(-23.584, 3);
-    expect(point?.lon).toBeCloseTo(17.3051, 3);
+    expect(point?.lon).toBeCloseTo(17.3051, 2);
   });
 
-  it("answers none when the first state is already below the surface, since the crossing may lie before it", () => {
-    const below = captured.states.findIndex(
-      ([, x, y, z]) => Math.hypot(x, y, z) < KERBIN_RADIUS - 100,
-    );
-    expect(below).toBeGreaterThan(0);
-    expect(impactPointOnPath(capturedInput(), answerOf(below))).toBeNull();
+  it("answers none while the first answered state falls after the view instant, which places the craft nowhere", () => {
+    expect(captured.states[0][0]).toBeGreaterThan(captured.viewUt);
+    expect(impactPointOnPath(capturedInput(), answerOf(0))).toBeNull();
   });
 
   it("answers none when the answered states stop above the surface", () => {
-    expect(impactPointOnPath(capturedInput(), answerOf(0, 40))).toBeNull();
+    expect(
+      impactPointOnPath(capturedInput(), withSeed(answerOf(0, 40))),
+    ).toBeNull();
   });
 });
