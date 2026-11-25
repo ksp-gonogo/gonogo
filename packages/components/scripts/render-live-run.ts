@@ -21,6 +21,9 @@ const SHEETS = [
   { id: "altitude-before" },
   { id: "altitude-after" },
   { id: "not-known" },
+  { id: "could-not-be-flown" },
+  { id: "ends-here" },
+  { id: "target" },
 ];
 
 const HERE = dirname(fileURLToPath(import.meta.url));

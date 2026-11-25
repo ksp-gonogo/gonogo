@@ -5,6 +5,29 @@ using Reinforced.Typings.Attributes;
 namespace Sitrep.Contract;
 
 /// <summary>
+/// What the navball's speed readout is measured against: the orbit about the
+/// body, the surface of the body or the current target. The directional SAS
+/// modes follow it, so it says which velocity prograde and retrograde point
+/// along. Read from the game's speed display mode.
+/// </summary>
+/// <category>Vessel</category>
+#if SITREP_CODEGEN
+[TsEnum]
+#endif
+[SitrepContract]
+public enum SpeedDisplayMode
+{
+    /// <summary>Speed relative to the body's centre: the orbital velocity.</summary>
+    Orbit,
+
+    /// <summary>Speed relative to the body's surface: the velocity through its air.</summary>
+    Surface,
+
+    /// <summary>Speed relative to the current target.</summary>
+    Target,
+}
+
+/// <summary>
 /// The SAS autopilot's hold mode, KSP's <c>VesselAutopilot.AutopilotMode</c>
 /// with the same member names. The directional modes follow the navball's
 /// current speed mode (orbit, surface or target). <see cref="Unknown"/> stands
@@ -160,6 +183,14 @@ public class VesselControl
     [SitrepControlChannel("vessel.control.sasMode", "vessel.control.setSasMode", typeof(SetSasModeArgs), nameof(SetSasModeArgs.Mode))]
     [SitrepUnit(Units.Enumeration)]
     public SasMode? SasMode { get; set; }
+
+    /// <summary>
+    /// What the navball's speed readout is measured against, which decides the
+    /// velocity the prograde and retrograde SAS modes point along. Null when
+    /// the game does not state it, never a default.
+    /// </summary>
+    [SitrepUnit(Units.Enumeration)]
+    public SpeedDisplayMode? SpeedMode { get; set; }
 
     /// <summary>
     /// The SAS hold modes the vessel can be put in right now, by KSP's own

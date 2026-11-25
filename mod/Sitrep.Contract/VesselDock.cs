@@ -111,6 +111,46 @@ public class DockAlignment
     [SitrepUnit(Units.Id)]
     public uint? TargetPortPersistentId { get; set; }
 
+    /// <summary>The own port's local right axis (the port frame's <c>x</c>) as a unit vector in the game's scene axes, the same axes
+    /// <see cref="VesselTarget.RelativePosition"/> is given in. With <see cref="OwnPortUp"/> and
+    /// <see cref="OwnPortForward"/> it turns a vector of those axes into the own port's axes. Null only when the port's
+    /// transform was unavailable this tick.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.SubjectRelative)]
+    public Vec3? OwnPortRight { get; set; }
+
+    /// <summary>The own port's local up axis (the port frame's <c>y</c>) in the game's scene axes, as <see cref="OwnPortRight"/>.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.SubjectRelative)]
+    public Vec3? OwnPortUp { get; set; }
+
+    /// <summary>The own port's docking axis (the port frame's <c>z</c>) in the game's scene axes, as <see cref="OwnPortRight"/>.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.SubjectRelative)]
+    public Vec3? OwnPortForward { get; set; }
+
+    /// <summary>Whether the targeted port's vessel is loaded into the game's physics, so its attitude and turn are simulated.
+    /// A vessel that is not loaded has neither this tick. Null only when the game did not report it.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? TargetLoaded { get; set; }
+
+    /// <summary>Whether SAS is on in the targeted port's vessel. Null when that vessel is not loaded or the game did not report it.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? TargetSasOn { get; set; }
+
+    /// <summary>The SAS hold mode of the targeted port's vessel. Null when that vessel is not loaded or the game did not report it.</summary>
+    [SitrepUnit(Units.Enumeration)]
+    public SasMode? TargetSasMode { get; set; }
+
+    /// <summary>How fast the targeted port's vessel is turning, in radians a second (the magnitude of its angular velocity).
+    /// Null when that vessel is not loaded or the game did not report it.</summary>
+    [SitrepUnit(Units.RadPerSecond)]
+    public double? TargetAngularSpeed { get; set; }
+
+    /// <summary>The own vessel's turn rate, in radians a second (the magnitude of its angular velocity). Null when the game did not report it.</summary>
+    [SitrepUnit(Units.RadPerSecond)]
+    public double? OwnAngularSpeed { get; set; }
+
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>
     public PayloadMeta Meta { get; set; } = new();
 }

@@ -207,6 +207,16 @@ public class BodyEntry
     [SitrepStatic]
     public bool? HasOcean { get; set; }
 
+    /// <summary>
+    /// The highest the body's terrain reaches above its datum, metres, as the
+    /// game's own terrain map states it. Above it nothing of the body's ground
+    /// can be met, so a craft that stays higher cannot be at the ground. Null
+    /// for a body with no terrain map, never 0.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepStatic]
+    public double? HighestTerrain { get; set; }
+
     /// <summary>KSP's per-body flavour text (<c>CelestialBody.bodyDescription</c>); null when absent. May be a raw, unresolved <c>#autoLOC...</c> localization tag, which is not text to show.</summary>
     [SitrepUnit(Units.Text)]
     public string? Description { get; set; }

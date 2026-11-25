@@ -489,9 +489,37 @@ async function simulateOnce(
   let vel: Vec3 =
     flying && !flying.resting ? flying.velocity : cross(spin, pos);
   /* A flying craft's own attitude is not read, so it starts pointed along its path. */
+  /* The craft's own pointing as the game states it: the nose along the compass heading and pitch, the craft turned about it by its roll from the level reading, which has the craft's right horizontal. */
+  const statedAttitude = (
+    p: Vec3,
+    a: { heading: number; pitch: number; roll: number },
+  ): Quat => {
+    const { up, east, north } = frameAt(p);
+    const h = a.heading * DEG;
+    const pitch = a.pitch * DEG;
+    const bank = a.roll * DEG;
+    const nose = normalize(
+      add(
+        scale(
+          add(scale(north, Math.cos(h)), scale(east, Math.sin(h))),
+          Math.cos(pitch),
+        ),
+        scale(up, Math.sin(pitch)),
+      ),
+    );
+    const level = normalize(
+      sub(scale(east, Math.cos(h)), scale(north, Math.sin(h))),
+    );
+    const top = cross(level, nose);
+    const right = sub(scale(level, Math.cos(bank)), scale(top, Math.sin(bank)));
+    const roof = add(scale(top, Math.cos(bank)), scale(level, Math.sin(bank)));
+    return multiply(quatFromAxes(right, nose, roof), conjugate(rootRotation));
+  };
   let attitude =
     flying && !flying.resting
-      ? rotationBetween(forward, normalize(vel))
+      ? flying.attitude
+        ? statedAttitude(pos, flying.attitude)
+        : rotationBetween(forward, normalize(vel))
       : padAttitude(pos);
   let rate: Vec3 = ZERO;
   let t = 0;
@@ -1594,6 +1622,10 @@ async function simulateOnce(
       samples.push({
         t,
         body: body.name,
+        state: {
+          position: [pos[0], pos[1], pos[2]],
+          velocity: [vel[0], vel[1], vel[2]],
+        },
         flight: {
           latitude: here.latitude,
           longitude: here.longitude,

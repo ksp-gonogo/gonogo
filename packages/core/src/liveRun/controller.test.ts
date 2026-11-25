@@ -1,6 +1,6 @@
 import { predict } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
-import { SasMode, value } from "@ksp-gonogo/sitrep-sdk";
+import { SasMode, SpeedDisplayMode, value } from "@ksp-gonogo/sitrep-sdk";
 import { liveRunNow, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
@@ -39,6 +39,7 @@ const bodies = () => ({
       gravParameter: 3_531_599_999_999.9995,
       sphereOfInfluence: 84_159_286.47963049,
       rotationPeriod: 21_549.425183089825,
+      highestTerrain: 6_761,
       initialRotation: 90,
       orbit: {
         sma: 13_599_840_256,
@@ -47,6 +48,25 @@ const bodies = () => ({
         lan: 0,
         argPe: 0,
         meanAnomalyAtEpoch: 3.14000010490417,
+        epoch: 0,
+      },
+    },
+    {
+      name: "Mun",
+      index: 2,
+      parentIndex: 1,
+      radius: 200_000,
+      gravParameter: 65_138_397_520.78069,
+      sphereOfInfluence: 2_429_559.1165647474,
+      rotationPeriod: 138_984.37657447575,
+      initialRotation: 230,
+      orbit: {
+        sma: 12_000_000,
+        ecc: 0,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 1.70000004768372,
         epoch: 0,
       },
     },
@@ -77,6 +97,7 @@ function hub() {
 const control = (over: Record<string, unknown> = {}) => ({
   sas: true,
   sasMode: SasMode.Prograde,
+  speedMode: SpeedDisplayMode.Orbit,
   throttle: 0,
   flyByWire: false,
   pitch: 0,
@@ -96,6 +117,18 @@ const pendingEntry = (over: Record<string, unknown>) => ({
   dispatchedAt: UT - 5,
   oneWaySeconds: 10,
   ...over,
+});
+
+/** A craft targeted on a circular orbit of Kerbin of this radius, in phase with the craft at the reading. */
+const targetOn = (sma: number) => ({
+  name: "Target",
+  kind: 0,
+  vesselId: "target-1",
+  bodyIndex: null,
+  orbit: {
+    ...craft()["vessel.orbit"],
+    sma,
+  },
 });
 
 let h: ReturnType<typeof hub>;
@@ -132,7 +165,7 @@ const craft = () =>
 
 function hear(over: Record<string, unknown> = {}, at = UT) {
   const wire = craft();
-  h.say("trackingStation.bodies", bodies(), at);
+  h.say("trackingStation.bodies", over.bodies ?? bodies(), at);
   h.say("vessel.parts", wire["vessel.parts"], at);
   h.say("vessel.flightModel", wire["vessel.flightModel"], at);
   h.say("vessel.structure", wire["vessel.structure"], at);
@@ -141,6 +174,7 @@ function hear(over: Record<string, unknown> = {}, at = UT) {
   h.say("vessel.attitude", { heading: 90, pitch: 0, roll: 0 }, at);
   h.say("system.uplink.pending", { pending: over.pending ?? [] }, at);
   h.say("dv.stages", [{ stage: 0, burnTime: 60 }], at);
+  h.say("vessel.target", over.target ?? null, at);
   h.say(
     "vessel.flight",
     over.terrain === false
@@ -178,66 +212,11 @@ describe("the live run's controller", () => {
     const state = run?.stateAt(UT + 600);
     expect(state?.altitudeAsl).toBeCloseTo(700_000 - KERBIN_RADIUS, -2);
     expect(state?.referenceBodyIndex).toBe(1);
-    expect(run?.gaps.join(" ")).toContain("pointing along its path");
+    expect(run?.gaps).toEqual([]);
     expect(run?.endReason).toBe("one orbit ahead");
   });
 
-  it("states no terrain gap for a run that does not come down", async () => {
-    mount();
-    hear();
-    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
-    expect(liveRunNow()?.gaps.join(" ")).not.toContain("terrain");
-  });
-
-  it("states the ground as taken below the craft now when the run comes down and nothing gives the ground", async () => {
-    mount();
-    hear({ orbit: FALLING() });
-    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
-    expect(liveRunNow()?.endReason).toBe("the craft reaches the ground");
-    expect(liveRunNow()?.gaps.join(" ")).toContain(
-      "terrain ahead of the craft is not known",
-    );
-  });
-
-  it("says the ground is taken as sea level when the reading does not give its height", async () => {
-    mount();
-    hear({ orbit: FALLING(), terrain: false });
-    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
-    expect(liveRunNow()?.gaps.join(" ")).toContain("taken as sea level");
-  });
-
-  it("flies the run again down to the game's height of the ground where it comes down, and drops the gap", async () => {
-    const asked: unknown[] = [];
-    mount(() => ({
-      label: "terrain",
-      heights: async (body, points) => {
-        asked.push([body, points]);
-        return [1_500];
-      },
-    }));
-    hear({ orbit: FALLING() });
-    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
-    const sea = liveRunNow();
-    await vi.waitFor(() => expect(predictions).toBe(2));
-    await vi.waitFor(() =>
-      expect(liveRunNow()?.gaps.join(" ")).not.toContain("terrain"),
-    );
-    expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject(["Kerbin", [{}]]);
-    /* Higher ground is met sooner. */
-    expect(liveRunNow()?.endUt).toBeLessThan(sea?.endUt ?? 0);
-  });
-
-  it("keeps the gap where the mod gives no height", async () => {
-    mount(() => ({ label: "terrain", heights: async () => undefined }));
-    hear({ orbit: FALLING() });
-    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
-    await new Promise((r) => setTimeout(r, 50));
-    expect(predictions).toBe(1);
-    expect(liveRunNow()?.gaps.join(" ")).toContain("terrain ahead");
-  });
-
-  it("does not ask for terrain for a run that does not come down", async () => {
+  it("is known all the way for a run that stays above the highest terrain, and asks no terrain", async () => {
     let asks = 0;
     mount(() => ({
       label: "terrain",
@@ -249,7 +228,85 @@ describe("the live run's controller", () => {
     hear();
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
     await new Promise((r) => setTimeout(r, 50));
+    expect(liveRunNow()?.endReason).toBe("one orbit ahead");
+    expect(liveRunNow()?.gaps).toEqual([]);
     expect(asks).toBe(0);
+  });
+
+  it("ends the run where the craft comes to the highest terrain when the game gives no ground", async () => {
+    mount();
+    hear({ orbit: FALLING() });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const run = liveRunNow();
+    expect(run?.endReason).toMatch(
+      /^the ground ahead of the craft is not known below 6\.8\s*km, the highest terrain of Kerbin$/,
+    );
+    expect(run?.gaps).toEqual([]);
+    /* Nothing past that moment is read as the ground being anywhere. */
+    expect(run?.stateAt((run?.endUt ?? 0) + 1)).toBeUndefined();
+    expect(run?.stateAt(run?.endUt ?? 0)?.altitudeAsl).toBeLessThanOrEqual(
+      6_761 + 500,
+    );
+  });
+
+  it("is not known when the body states no highest terrain", async () => {
+    mount();
+    const noTerrain = bodies();
+    const kerbin = noTerrain.bodies[1] as Record<string, unknown>;
+    kerbin.highestTerrain = null;
+    hear({ orbit: FALLING(), bodies: noTerrain });
+    await vi.waitFor(() =>
+      expect(liveRunNow()?.notKnown).toContain(
+        "the highest terrain of Kerbin is not stated",
+      ),
+    );
+  });
+
+  it("flies the run again down to the ground the game gives where it meets it, until the two agree", async () => {
+    const asked: unknown[] = [];
+    mount(() => ({
+      label: "terrain",
+      heights: async (body, points) => {
+        asked.push([body, points.length]);
+        return points.map(() => 1_500);
+      },
+    }));
+    hear({ orbit: FALLING() });
+    await vi.waitFor(() =>
+      expect(liveRunNow()?.endReason).toBe("the craft reaches the ground"),
+    );
+    expect(predictions).toBeGreaterThanOrEqual(2);
+    expect(liveRunNow()?.gaps).toEqual([]);
+    expect(asked.length).toBeGreaterThanOrEqual(1);
+    expect(asked[0]).toEqual(["Kerbin", expect.any(Number)]);
+    /* Ground at 1500 m is met well above sea level. */
+    expect(
+      liveRunNow()?.stateAt(liveRunNow()?.endUt ?? 0)?.altitudeAsl,
+    ).toBeGreaterThan(1_000);
+  });
+
+  it("ends where the craft comes to the highest terrain when the game gives no height for the places", async () => {
+    mount(() => ({ label: "terrain", heights: async () => undefined }));
+    hear({ orbit: FALLING() });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    await vi.waitFor(() =>
+      expect(liveRunNow()?.endReason).toContain("highest terrain of Kerbin"),
+    );
+  });
+
+  it("is not known when the ground under a craft at rest is not read", async () => {
+    mount();
+    const wire = craft();
+    hear({ terrain: false });
+    h.say(
+      "vessel.identity",
+      Object.assign({}, wire["vessel.identity"], { situation: 0 }),
+    );
+    await vi.waitFor(() =>
+      expect(liveRunNow()?.notKnown).toBe(
+        "the ground height under the craft is not read",
+      ),
+    );
   });
 
   it("does not fly again for a reading that changes nothing it is flown against", async () => {
@@ -348,7 +405,10 @@ describe("the live run's controller", () => {
   });
 
   it("is read the same on a screen it is relayed to, after a trip through JSON, and is small enough to send", async () => {
-    mount();
+    mount(() => ({
+      label: "terrain",
+      heights: async (_body, points) => points.map(() => 0),
+    }));
     hear({ orbit: FALLING() });
     await vi.waitFor(() =>
       expect(liveRunNow()?.endReason).toBe("the craft reaches the ground"),
@@ -370,6 +430,159 @@ describe("the live run's controller", () => {
       `relayed descent: ${sent.columns.t.length} samples, ${JSON.stringify(sent).length} bytes`,
     );
     expect(JSON.stringify(sent).length).toBeLessThan(150_000);
+  });
+
+  it("places the target against the craft from the provider's own path for it, in the craft's orbit frame", async () => {
+    mount();
+    hear({ target: targetOn(720_000) });
+    await vi.waitFor(() => expect(liveRunNow()?.targetAt).toBeDefined());
+    const run = liveRunNow();
+    const near = run?.targetAt?.(UT + 1);
+    /* Same phase, 20 km higher: straight above, none along the track, none off the plane. */
+    expect(near?.id).toBe("target-1");
+    expect(near?.orbitRelativePosition[0]).toBeCloseTo(20_000, -2);
+    expect(Math.abs(near?.orbitRelativePosition[1] ?? 1e9)).toBeLessThan(500);
+    expect(Math.abs(near?.orbitRelativePosition[2] ?? 1e9)).toBeLessThan(1);
+    /* The higher craft is slower, so it falls behind along the track over time: not the straight line a closing velocity draws. */
+    const later = run?.targetAt?.(UT + 900);
+    expect(later?.orbitRelativePosition[1]).toBeLessThan(-10_000);
+    expect(run?.targetNotKnown).toBeUndefined();
+  });
+
+  it("reads zero rate for a target in the craft's own orbit, because the frame turns with them", async () => {
+    mount();
+    hear({
+      target: {
+        ...targetOn(700_000),
+        orbit: { ...targetOn(700_000).orbit, meanAnomalyAtEpoch: 0.05 },
+      },
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.targetAt).toBeDefined());
+    const at = liveRunNow()?.targetAt?.(UT + 600);
+    expect(
+      Math.hypot(...(at?.orbitRelativePosition ?? [0, 0, 0])),
+    ).toBeGreaterThan(30_000);
+    for (const v of at?.orbitRelativeVelocity ?? [1e9])
+      expect(Math.abs(v)).toBeLessThan(0.5);
+  });
+
+  it("states the target in the game's scene axes by the turn the game states, with the same range", async () => {
+    mount();
+    hear({
+      target: { ...targetOn(720_000), sceneTurn: 0.4, sceneTurnsBelow: 70_000 },
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.targetAt).toBeDefined());
+    const at = liveRunNow()?.targetAt?.(UT + 300);
+    expect(at?.relativePosition).toBeDefined();
+    const range = (v: readonly number[] = [0, 0, 0]) =>
+      Math.hypot(v[0], v[1], v[2]);
+    expect(range(at?.relativePosition)).toBeCloseTo(
+      range(at?.orbitRelativePosition),
+      0,
+    );
+    /* Turning the game's axes by another angle turns the scene figure and nothing else. */
+    stop();
+    given = [];
+    mount();
+    hear({
+      target: { ...targetOn(720_000), sceneTurn: 1.4, sceneTurnsBelow: 70_000 },
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.targetAt).toBeDefined());
+    const other = liveRunNow()?.targetAt?.(UT + 300);
+    expect(other?.orbitRelativePosition[0]).toBeCloseTo(
+      at?.orbitRelativePosition[0] ?? 0,
+      3,
+    );
+    expect(other?.relativePosition).not.toEqual(at?.relativePosition);
+  });
+
+  it("states no scene axes when the game states none, only the orbit-frame figures", async () => {
+    mount();
+    hear({ target: targetOn(720_000) });
+    await vi.waitFor(() => expect(liveRunNow()?.targetAt).toBeDefined());
+    expect(liveRunNow()?.targetAt?.(UT + 10)?.relativePosition).toBeUndefined();
+    expect(
+      liveRunNow()?.targetAt?.(UT + 10)?.orbitRelativePosition,
+    ).toBeDefined();
+  });
+
+  it("ends the target figures where the craft crosses the height the scene axes turn with the body below", async () => {
+    mount(() => ({
+      label: "terrain",
+      heights: async (_b, p) => p.map(() => 0),
+    }));
+    hear({
+      orbit: FALLING(),
+      target: {
+        ...targetOn(720_000),
+        sceneTurn: 0.4,
+        sceneTurnsBelow: 120_000,
+      },
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.targetEndReason).toBeDefined());
+    const run = liveRunNow();
+    expect(run?.targetEndReason).toMatch(
+      /scene axes change meaning at .*km above the body/,
+    );
+    expect(run?.targetAt?.((run?.endUt ?? 0) - 1)).toBeUndefined();
+    expect(run?.targetAt?.(UT + 1)).toBeDefined();
+  });
+
+  it("says why when the target's orbit is not read, and still flies the craft", async () => {
+    mount();
+    hear({ target: { ...targetOn(720_000), orbit: null } });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    expect(liveRunNow()?.targetNotKnown).toBe("the target's orbit is not read");
+    expect(liveRunNow()?.targetAt).toBeUndefined();
+    expect(liveRunNow()?.notKnown).toBeUndefined();
+  });
+
+  it("places a targeted body from the system's own bodies", async () => {
+    mount();
+    hear({
+      target: {
+        name: "Mun",
+        kind: 1,
+        bodyIndex: 2,
+        vesselId: null,
+        orbit: null,
+      },
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.targetAt).toBeDefined());
+    const placed = liveRunNow()?.targetAt?.(UT + 1);
+    expect(placed?.id).toBe("2");
+    const range = Math.hypot(...(placed?.orbitRelativePosition ?? [0, 0, 0]));
+    /* The Mun circles Kerbin at 12 000 km, the craft at 700 km: between 11 300 km and 12 700 km away. */
+    expect(range).toBeGreaterThan(11_000_000);
+    expect(range).toBeLessThan(13_000_000);
+  });
+
+  it("leaves the craft's own figures when the provider refuses the target", async () => {
+    stop?.();
+    predictions = 0;
+    given = [];
+    stop = startLiveRun({
+      onRun: (run) => given.push(run),
+      watch: h.watch,
+      paths: () => ({
+        ...keplerSource,
+        paths: async (asks) =>
+          asks.length > 0 && asks[0].toUt > UT + 1_000_000
+            ? undefined
+            : keplerSource.paths(asks),
+      }),
+      client: {
+        predict: async (request) =>
+          predict(request.input, {
+            paths: request.paths,
+            batches: 0,
+            maxTime: request.maxTime,
+          }),
+      },
+    });
+    hear({ target: targetOn(720_000) });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    expect(liveRunNow()?.notKnown).toBeUndefined();
   });
 
   it("gives the store nothing when it is stopped", async () => {

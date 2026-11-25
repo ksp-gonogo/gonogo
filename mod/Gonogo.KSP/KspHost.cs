@@ -1985,6 +1985,7 @@ namespace Gonogo.KSP
                 ["sasUnavailableReason"] = canEngageSas.HasValue ? ActionGroupWrite.SasUnavailableReason(canEngageSas.Value) : null,
                 ["sasMode"] = autopilot != null ? autopilot.Mode.ToString() : null,
                 ["sasModesAvailable"] = autopilot != null ? SasModesAvailable(autopilot) : null,
+                ["speedMode"] = FlightGlobals.fetch != null ? FlightGlobals.speedDisplayMode.ToString() : null,
                 ["rcs"] = actionGroups != null ? (bool?)actionGroups[KSPActionGroup.RCS] : null,
                 ["gear"] = actionGroups != null ? (bool?)actionGroups[KSPActionGroup.Gear] : null,
                 ["brakes"] = actionGroups != null ? (bool?)actionGroups[KSPActionGroup.Brakes] : null,
@@ -3178,12 +3179,13 @@ namespace Gonogo.KSP
         /// the channel keeps reporting through the dock and carries each port's
         /// state.</para>
         ///
-        /// <para><see cref="ModuleDockingNode.GetFwdVector"/> (not the
-        /// node's raw <c>Transform.forward</c>) is used for
-        /// <c>forwardDot</c> -- it's the API KSP itself exposes specifically
-        /// for "which way does this docking port face," so it's safe against
-        /// a docking node's local axis convention differing from its
-        /// transform's own forward axis.</para>
+        /// <para><see cref="ModuleDockingNode.GetFwdVector"/> is used for
+        /// <c>forwardDot</c> and <c>ownPortForward</c>: it is the API KSP itself
+        /// exposes for "which way does this docking port face". It returns
+        /// <c>nodeTransform.forward</c>, and <see cref="ModuleDockingNode.GetTransform"/>
+        /// returns that same <c>nodeTransform</c> (both read from the decompile), so
+        /// the port frame <c>relativePosition</c> is given in and the facing the dot
+        /// and the axes carry are one and the same.</para>
         ///
         /// <para>KSP clears the target as the ports dock, so the pair last
         /// approached is kept in <see cref="DockPairs"/> and reported through
@@ -3267,6 +3269,7 @@ namespace Gonogo.KSP
                 ? ToPortFrame(ownTransform, new Vector3d(slope[0], slope[1], slope[2]))
                 : ToPortFrame(ownTransform, worldVel);
             var forwardDot = (double)Vector3.Dot(ownPort.GetFwdVector(), targetPort.GetFwdVector());
+            var targetLoaded = targetPort.vessel != null && targetPort.vessel.loaded;
 
             return new Dictionary<string, object?>
             {
@@ -3278,8 +3281,18 @@ namespace Gonogo.KSP
                 ["targetPortState"] = targetPort.state,
                 ["targetVesselPersistentId"] = targetPort.vessel != null ? (double?)targetPort.vessel.persistentId : null,
                 ["targetPortPersistentId"] = targetPort.part != null ? (double?)targetPort.part.persistentId : null,
+                ["ownPortRight"] = SceneAxis(ownTransform.right),
+                ["ownPortUp"] = SceneAxis(ownTransform.up),
+                ["ownPortForward"] = SceneAxis(ownPort.GetFwdVector()),
+                ["targetLoaded"] = targetPort.vessel != null ? (bool?)targetPort.vessel.loaded : null,
+                ["targetSasOn"] = targetLoaded ? (bool?)targetPort.vessel.ActionGroups[KSPActionGroup.SAS] : null,
+                ["targetSasMode"] = targetLoaded && targetPort.vessel.Autopilot != null ? targetPort.vessel.Autopilot.Mode.ToString() : null,
+                ["targetAngularSpeed"] = targetLoaded ? (double?)targetPort.vessel.angularVelocity.magnitude : null,
+                ["ownAngularSpeed"] = (double?)vessel.angularVelocity.magnitude,
             };
         }
+
+        private static double[] SceneAxis(Vector3 v) => new double[] { v.x, v.y, v.z };
 
         private static readonly ApproachTrack DockHistory = new ApproachTrack();
 
@@ -4621,6 +4634,13 @@ namespace Gonogo.KSP
                     result["orbitRelativeVelocity"] = new[] { split.Velocity.X, split.Velocity.Y, split.Velocity.Z };
                 }
             }
+
+            var sceneX = Planetarium.Zup.WorldToLocal(new Vector3d(1, 0, 0));
+            var sceneZ = Planetarium.Zup.WorldToLocal(new Vector3d(0, 0, 1));
+            result["sceneTurn"] = SceneFrame.TurnAboutPole(
+                new ContractVector(sceneX.x, sceneX.y, sceneX.z),
+                new ContractVector(sceneZ.x, sceneZ.y, sceneZ.z));
+            result["sceneTurnsBelow"] = vessel.mainBody != null ? (double?)vessel.mainBody.inverseRotThresholdAltitude : null;
 
             var targetOrbit = CurrentOrbitOf(target);
             if (targetOrbit != null)
@@ -7279,6 +7299,8 @@ namespace Gonogo.KSP
                 // Almanac enrichment consumed by SystemViewProvider.BuildBody.
                 ["tidallyLocked"] = TidalLock.Of(DefinedTidalLock(body), body.tidallyLocked),
                 ["hasOcean"] = body.ocean,
+                // The highest the body's terrain reaches above its datum, as the game's own terrain map states it; null for a body with no terrain map.
+                ["highestTerrain"] = body.pqsController != null ? (double?)body.pqsController.mapMaxHeight : null,
                 ["description"] = body.bodyDescription,
                 ["isHome"] = body.isHomeWorld,
                 ["visited"] = body.isHomeWorld ? true : BodyVisited(body),

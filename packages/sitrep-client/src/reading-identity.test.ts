@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { registerCoreReckoners } from "./reckoners";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
 import { TimelineStore } from "./timeline-store";
@@ -131,7 +131,7 @@ describe("reading identity is keyed on the data, not the frame", () => {
     };
 
     function movingStore() {
-      registerCoreReckoners();
+      registerLegacyCoreReckoners();
       const clock = new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 });
       const s = new TimelineStore(clock);
       let viewUt = 1_000;

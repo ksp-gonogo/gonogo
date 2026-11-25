@@ -724,5 +724,15 @@
     "rates": ["relativeVelocity.x", "relativeVelocity.y", "relativeVelocity.z"],
     "reason": "The velocity components ARE the derivative of the position components, so this pairing is real. First-order only: relative motion between an orbiting pair is curved, so it is honest for seconds and wrong for minutes, and it assumes nothing has thrusted, which a craft out of contact is exactly what we cannot know.",
     "verdict": "real-but-unmodelled"
+  },
+  "VesselTarget.sceneTurnsBelow": {
+    "rates": ["relativeVelocity"],
+    "reason": "A height in metres beside the target's relative velocity, which is a speed: the pairing is a coincidence of dimension. The height is a fixed property of the body's frame (the altitude below which the game's scene axes turn with the body) and nothing accumulates at the target's relative speed to reach it.",
+    "verdict": "coincidence"
+  },
+  "vessel.target.sceneTurnsBelow": {
+    "rates": ["relativeVelocity"],
+    "reason": "A height in metres beside the target's relative velocity, which is a speed: the pairing is a coincidence of dimension. The height is a fixed property of the body's frame (the altitude below which the game's scene axes turn with the body) and nothing accumulates at the target's relative speed to reach it.",
+    "verdict": "coincidence"
   }
 }

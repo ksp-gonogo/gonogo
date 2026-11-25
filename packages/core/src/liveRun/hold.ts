@@ -7,10 +7,12 @@ import {
   isCommandId,
   type PendingEntry,
   SasMode,
+  SpeedDisplayMode,
   type VesselAttitude,
   type VesselControl,
 } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "../planning/editorAdapter";
+import { reasons } from "./reasons";
 
 /** What the craft's controls hold and what is on its way to them, as readings and the command queue say. */
 export interface HoldReadings {
@@ -29,8 +31,6 @@ export type HoldAnswer =
       hold: LiveHold;
       /** The throttle the craft holds now. */
       throttle: number;
-      /** What the run takes for granted about the controls. */
-      gaps: readonly string[];
       /** The first command that reaches the craft and that the run cannot apply, as seconds from the start. */
       cap?: { t: number; reason: string };
     }
@@ -65,26 +65,33 @@ const SAS_NAMES: Record<number, string> = {
   [SasMode.Unknown]: "an unknown",
 };
 
-const FRAME_GAP =
-  "SAS prograde and retrograde follow the navball's speed mode, which is not read, so the orbit's is taken";
-
 /** Where SAS in `mode` points the craft, or why it cannot be said. */
 function pointing(
   mode: number,
   attitude: VesselAttitude | undefined,
-): { to: PilotAttitude; gap?: string } | { notKnown: string } {
+  speedMode: number | undefined,
+): { to: PilotAttitude } | { notKnown: string } {
   if (mode === SasMode.StabilityAssist) {
     const heading = num(attitude?.heading);
     const pitch = num(attitude?.pitch);
     if (heading === undefined || pitch === undefined)
-      return { notKnown: "the craft's pointing is not read" };
+      return { notKnown: reasons.pointingUnread };
     return { to: { kind: "heading", heading, pitch } };
   }
-  if (mode === SasMode.Prograde)
-    return { to: { kind: "prograde", frame: "orbit" }, gap: FRAME_GAP };
-  if (mode === SasMode.Retrograde)
-    return { to: { kind: "retrograde", frame: "orbit" }, gap: FRAME_GAP };
-  return { notKnown: `SAS ${SAS_NAMES[mode] ?? "this"} mode is not modelled` };
+  if (mode === SasMode.Prograde || mode === SasMode.Retrograde) {
+    const kind = mode === SasMode.Prograde ? "prograde" : "retrograde";
+    if (speedMode === SpeedDisplayMode.Orbit)
+      return { to: { kind, frame: "orbit" } };
+    if (speedMode === SpeedDisplayMode.Surface)
+      return { to: { kind, frame: "surface" } };
+    return {
+      notKnown:
+        speedMode === SpeedDisplayMode.Target
+          ? reasons.speedModeTarget
+          : reasons.speedModeUnread,
+    };
+  }
+  return { notKnown: reasons.sasModeUnmodelled(SAS_NAMES[mode] ?? "this") };
 }
 
 const sameCraft = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -111,29 +118,31 @@ export function liveHoldOf({
   craft,
 }: HoldReadings): HoldAnswer {
   const throttle = num(control?.throttle);
-  if (throttle === undefined)
-    return { notKnown: "the throttle setting is not read" };
-  if (control?.flyByWire === true)
-    return { notKnown: "a fly-by-wire override is steering the craft" };
+  if (throttle === undefined) return { notKnown: reasons.throttleUnread };
+  if (control?.flyByWire === true) return { notKnown: reasons.flyByWire };
   if (
     [control?.pitch, control?.yaw, control?.roll].some((axis) => {
       const v = num(axis);
       return v !== undefined && v !== 0;
     })
   )
-    return { notKnown: "the craft is being steered by hand" };
-  if (typeof control?.sas !== "boolean")
-    return { notKnown: "whether SAS is on is not read" };
+    return { notKnown: reasons.steeredByHand };
+  if (typeof control?.sas !== "boolean") return { notKnown: reasons.sasUnread };
+  if (
+    [attitude?.heading, attitude?.pitch, attitude?.roll].some(
+      (angle) => num(angle) === undefined,
+    )
+  )
+    return { notKnown: reasons.pointingUnread };
 
-  const gaps = new Set<string>();
+  const speedMode = num(control.speedMode);
   let sasOn = control.sas;
   let mode: number = num(control.sasMode) ?? SasMode.StabilityAssist;
   let start: PilotAttitude | undefined;
   if (sasOn) {
-    const held = pointing(mode, attitude);
+    const held = pointing(mode, attitude, speedMode);
     if ("notKnown" in held) return held;
     start = held.to;
-    if (held.gap) gaps.add(held.gap);
   }
 
   const due = pending
@@ -160,19 +169,16 @@ export function liveHoldOf({
     /* A command for another craft is not this run's, and one that names no craft cannot be given to this one. */
     if (entry.craft && !sameCraft(entry.craft, craft)) continue;
     if (!entry.craft) {
-      stop(
-        at === undefined ? 0 : at - baseUt,
-        `${command} is on its way and the queue does not say which craft it is for`,
-      );
+      stop(at === undefined ? 0 : at - baseUt, reasons.commandNoCraft(command));
       continue;
     }
     if (at === undefined) {
-      stop(0, `${command} is on its way and when it arrives is not known`);
+      stop(0, reasons.commandArrivalUnknown(command));
       continue;
     }
     const t = at - baseUt;
     if (unmodelled) {
-      stop(t, `${command} reaches the craft and what it does is not modelled`);
+      stop(t, reasons.commandUnmodelled(command));
       continue;
     }
     const value = num(entry.commandedValue);
@@ -181,10 +187,7 @@ export function liveHoldOf({
       continue;
     }
     if (value === undefined) {
-      stop(
-        t,
-        `${command} reaches the craft and the value it sets is not known`,
-      );
+      stop(t, reasons.commandValueUnknown(command));
       continue;
     }
     if (command === "vessel.control.setThrottle") {
@@ -197,19 +200,17 @@ export function liveHoldOf({
       changes.push({ t, attitude: null });
       continue;
     }
-    const held = pointing(mode, attitude);
+    const held = pointing(mode, attitude, speedMode);
     if ("notKnown" in held) {
       stop(t, held.notKnown);
       continue;
     }
-    if (held.gap) gaps.add(held.gap);
     changes.push({ t, attitude: held.to });
   }
 
   return {
     hold: { ...(start ? { attitude: start } : {}), changes },
     throttle,
-    gaps: [...gaps],
     ...(cap ? { cap } : {}),
   };
 }

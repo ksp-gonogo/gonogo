@@ -259,6 +259,7 @@ namespace Sitrep.Host.Tests
                             ["rotationPeriod"] = 21_549.425,
                             ["tidallyLocked"] = false,
                             ["hasOcean"] = true,
+                            ["highestTerrain"] = 6_761.0,
                             ["description"] = "Kerbin.",
                             ["hasAtmosphere"] = true,
                             ["atmosphereDepth"] = 70_000.0,
@@ -288,7 +289,10 @@ namespace Sitrep.Host.Tests
             Assert.Equal("The Mun.", mun["description"]);
             Assert.Null(mun["atmosphere"]); // airless -> null, never an empty descriptor
 
+            // A body with no terrain map states no highest terrain, never 0.
+            Assert.Null(mun["highestTerrain"]);
             var kerbin = Assert.IsType<Dictionary<string, object?>>(bodies[1]);
+            Assert.Equal(6_761.0, kerbin["highestTerrain"]);
             Assert.Equal(3.5316e12, kerbin["gravParameter"]);
             Assert.Equal(84_159_286.0, kerbin["sphereOfInfluence"]);
             Assert.Equal(true, kerbin["hasOcean"]);

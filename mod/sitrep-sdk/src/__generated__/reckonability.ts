@@ -68,5 +68,5 @@ export const GENERATED_RECKONABLE_FIELDS = {
   "vessel.flight": ["altitudeAsl", "orbitalSpeed"],
   "vessel.orbit": ["argPe", "ecc", "epoch", "inc", "lan", "meanAnomalyAtEpoch", "mu", "referenceBodyIndex", "sma"],
   "vessel.orbit.truth": ["position", "velocity"],
-  "vessel.target": ["relativePosition"],
+  "vessel.target": ["orbitRelativePosition", "orbitRelativeVelocity", "relativePosition", "relativeVelocity"],
 } as const satisfies Record<string, readonly string[]>;

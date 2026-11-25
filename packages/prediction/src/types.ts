@@ -349,6 +349,13 @@ export interface FlightStart {
   stage: number;
   /** The throttle setting the craft holds now, 0 to 1. Absent where it is not known. */
   throttle?: number;
+  /**
+   * Where the craft points at the start, as the game states it, in degrees:
+   * the compass heading and the height above the horizon of its nose, and its
+   * roll about the nose with a bank to the right positive. Absent starts it
+   * pointing along its path.
+   */
+  attitude?: { heading: number; pitch: number; roll: number };
   /** What the craft's controls hold now and what is still on its way to it. Absent leaves the controls to the plan's own pilot. */
   hold?: LiveHold;
   /**
@@ -501,6 +508,8 @@ export interface PredictedSample {
   t: number;
   /** The body the craft is about, by name: the one its place and orbit are measured over. */
   body: string;
+  /** Where the craft is and how it moves, relative to `body`'s centre on the run's axes, in metres and m/s. */
+  state: { position: Vec3; velocity: Vec3 };
   flight: {
     latitude: number;
     longitude: number;

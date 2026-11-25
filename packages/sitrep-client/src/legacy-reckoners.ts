@@ -2,6 +2,7 @@ import {
   registerCoreReckoners,
   registerLegacyFlightReckoner,
   registerLegacyOrbitReckoner,
+  registerLegacyTargetReckoner,
 } from "./reckoners";
 
 /**
@@ -12,4 +13,5 @@ export function registerLegacyCoreReckoners(): void {
   registerCoreReckoners();
   registerLegacyFlightReckoner();
   registerLegacyOrbitReckoner();
+  registerLegacyTargetReckoner();
 }

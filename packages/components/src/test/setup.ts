@@ -3,6 +3,7 @@ import { PerfBudget } from "@ksp-gonogo/core";
 import {
   registerLegacyFlightReckoner,
   registerLegacyOrbitReckoner,
+  registerLegacyTargetReckoner,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   installActGateStretch,
@@ -19,6 +20,7 @@ import { muteFixtureEmits } from "./setupStreamFixture";
  */
 registerLegacyFlightReckoner();
 registerLegacyOrbitReckoner();
+registerLegacyTargetReckoner();
 
 installDomStubs();
 

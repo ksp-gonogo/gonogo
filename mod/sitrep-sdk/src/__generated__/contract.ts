@@ -11911,6 +11911,13 @@ export interface BodyEntry
 	*/
 	hasOcean?: boolean | null;
 	/**
+	* The highest the body's terrain reaches above its datum, metres, as the
+	* game's own terrain map states it. Above it nothing of the body's ground can
+	* be met, so a craft that stays higher cannot be at the ground. Null for a
+	* body with no terrain map, never 0.
+	*/
+	highestTerrain?: Value<"m"> | null;
+	/**
 	* KSP's per-body flavour text (`CelestialBody.bodyDescription`); null when
 	* absent. May be a raw, unresolved `#autoLOC...` localization tag, which is
 	* not text to show.
@@ -13702,6 +13709,22 @@ export interface VesselComms
 	meta: PayloadMeta;
 }
 /**
+* What the navball's speed readout is measured against: the orbit about the
+* body, the surface of the body or the current target. The directional SAS
+* modes follow it, so it says which velocity prograde and retrograde point
+* along. Read from the game's speed display mode.
+*
+* @category Vessel
+*/
+export enum SpeedDisplayMode {
+	/** Speed relative to the body's centre: the orbital velocity. */
+	Orbit = 0,
+	/** Speed relative to the body's surface: the velocity through its air. */
+	Surface = 1,
+	/** Speed relative to the current target. */
+	Target = 2
+}
+/**
 * The SAS autopilot's hold mode, KSP's `VesselAutopilot.AutopilotMode` with
 * the same member names. The directional modes follow the navball's current
 * speed mode (orbit, surface or target). `SasMode.Unknown` stands for a value
@@ -13808,6 +13831,12 @@ export interface VesselControl
 	sasUnavailableReason?: string | null;
 	/** The SAS hold mode. Changed with `vessel.control.setSasMode`. */
 	sasMode?: SasMode | null;
+	/**
+	* What the navball's speed readout is measured against, which decides the
+	* velocity the prograde and retrograde SAS modes point along. Null when the
+	* game does not state it, never a default.
+	*/
+	speedMode?: SpeedDisplayMode | null;
 	/**
 	* The SAS hold modes the vessel can be put in right now, by KSP's own per-mode
 	* check: the Pilot's skill or the probe core's SAS tier, a target for the
@@ -14092,6 +14121,51 @@ export interface DockAlignment
 	* when the game did not report it this tick.
 	*/
 	targetPortPersistentId?: number | null;
+	/**
+	* The own port's local right axis (the port frame's `x`) as a unit vector in
+	* the game's scene axes, the same axes `VesselTarget.relativePosition` is
+	* given in. With `DockAlignment.ownPortUp` and `DockAlignment.ownPortForward`
+	* it turns a vector of those axes into the own port's axes. Null only when the
+	* port's transform was unavailable this tick.
+	*/
+	ownPortRight?: Vec3Of<"1"> | null;
+	/**
+	* The own port's local up axis (the port frame's `y`) in the game's scene
+	* axes, as `DockAlignment.ownPortRight`.
+	*/
+	ownPortUp?: Vec3Of<"1"> | null;
+	/**
+	* The own port's docking axis (the port frame's `z`) in the game's scene axes,
+	* as `DockAlignment.ownPortRight`.
+	*/
+	ownPortForward?: Vec3Of<"1"> | null;
+	/**
+	* Whether the targeted port's vessel is loaded into the game's physics, so its
+	* attitude and turn are simulated. A vessel that is not loaded has neither
+	* this tick. Null only when the game did not report it.
+	*/
+	targetLoaded?: boolean | null;
+	/**
+	* Whether SAS is on in the targeted port's vessel. Null when that vessel is
+	* not loaded or the game did not report it.
+	*/
+	targetSasOn?: boolean | null;
+	/**
+	* The SAS hold mode of the targeted port's vessel. Null when that vessel is
+	* not loaded or the game did not report it.
+	*/
+	targetSasMode?: SasMode | null;
+	/**
+	* How fast the targeted port's vessel is turning, in radians a second (the
+	* magnitude of its angular velocity). Null when that vessel is not loaded or
+	* the game did not report it.
+	*/
+	targetAngularSpeed?: Value<"rad/s"> | null;
+	/**
+	* The own vessel's turn rate, in radians a second (the magnitude of its
+	* angular velocity). Null when the game did not report it.
+	*/
+	ownAngularSpeed?: Value<"rad/s"> | null;
 	/** The payload's provenance (`"vessel:<guid>"`). */
 	meta: PayloadMeta;
 }
@@ -16044,6 +16118,22 @@ export interface VesselTarget
 	* `VesselTarget.orbitRelativePosition` is.
 	*/
 	orbitRelativeVelocity?: Vec3Of<"m/s"> | null;
+	/**
+	* The turn about the reference body's pole, in radians, that carries a vector
+	* of the game's scene axes, with its components taken in the order (x, z, y)
+	* as Frames.SubjectRelative values are laid out, into the game's non-rotating
+	* axes the orbits are defined against. It is what turns
+	* `VesselTarget.relativePosition` and `VesselTarget.relativeVelocity` into the
+	* same axes as a vessel's orbit. Null when the game's frame is not a turn
+	* about the pole this tick, never 0.
+	*/
+	sceneTurn?: Value<"rad"> | null;
+	/**
+	* The height above the reference body's datum, in metres, below which the
+	* scene axes turn with the body's spin and above which they stand still (the
+	* body's inverse-rotation altitude). Null when the game states none.
+	*/
+	sceneTurnsBelow?: Value<"m"> | null;
 	/**
 	* The target's orbit. Null when the target has no orbit (it is landed, say, or
 	* its orbit could not be resolved this tick).

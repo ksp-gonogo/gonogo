@@ -1,6 +1,7 @@
 import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { type RegimeInputs, regimeFor, type Steps, spreadOf } from "./envelope";
 import { type SampleColumns, stateAtColumns } from "./samples";
+import { type TargetColumns, targetAtColumns } from "./target";
 
 /**
  * The live run as a screen with no simulation of its own is sent it: the
@@ -17,6 +18,10 @@ export interface RelayedRun {
   gaps: readonly string[];
   terminal: boolean;
   notKnown?: string;
+  /** The target's place at each sample, when the run states one. */
+  target?: TargetColumns;
+  /** Why the run states no target figures for a target that is set. */
+  targetNotKnown?: string;
   columns: SampleColumns;
   regime: RegimeInputs;
   steps: Steps;
@@ -37,6 +42,20 @@ export function runFromRelay(relayed: RelayedRun): LiveRun {
     ...(relayed.terminal ? {} : { endsForWantOfTime: true }),
     gaps: relayed.gaps,
     stateAt,
+    ...(relayed.target
+      ? {
+          targetAt: (ut: number) =>
+            ut > relayed.endUt + 1e-9
+              ? undefined
+              : targetAtColumns(relayed.target as TargetColumns, ut - startUt),
+        }
+      : {}),
+    ...(relayed.targetNotKnown === undefined
+      ? {}
+      : { targetNotKnown: relayed.targetNotKnown }),
+    ...(relayed.target?.endReason
+      ? { targetEndReason: relayed.target.endReason }
+      : {}),
     spreadAt: (ut) => {
       const state = stateAt(ut);
       return state

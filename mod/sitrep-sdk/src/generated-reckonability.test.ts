@@ -20,9 +20,9 @@ const rows = readFileSync(
  * whether codegen ran.
  */
 describe("generated reckonability.ts", () => {
-  it("declares the dead-reckoned relative position with the velocity that moves it", () => {
+  it("declares the target's relative position as the live run's, with the scene turn that puts it in the game's axes", () => {
     expect(rows).toMatch(
-      /\{ topic: "vessel\.target", field: "relativePosition", basis: "linear-dead-reckoning", inputs: \[ \{ topic: "", path: "relativeVelocity" \} \] \}/,
+      /\{ topic: "vessel\.target", field: "relativePosition", basis: "live-run", inputs: \[ \{ topic: "", path: "sceneTurn" \}, \{ topic: "", path: "sceneTurnsBelow" \} \] \}/,
     );
   });
 

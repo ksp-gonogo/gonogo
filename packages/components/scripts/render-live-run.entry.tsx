@@ -7,6 +7,7 @@
  * are produced by the same functions the widgets call.
  */
 
+import { reasonSamples } from "@ksp-gonogo/core";
 import {
   TimelineStore,
   type TopicReading,
@@ -322,6 +323,133 @@ function NotKnown() {
   );
 }
 
+/** A `vessel.target` reading through the store, so the hover is what the live-run model says for the target. */
+function readTarget(): TopicReading<Record<string, unknown>> {
+  let wall = LIGHT_TIME;
+  const store = new TimelineStore(
+    new ViewClock({
+      nowWall: () => wall,
+      warpRate: () => 1,
+      delaySeconds: () => LIGHT_TIME,
+    }),
+  );
+  store.setTransportConnected(false);
+  store.ingest(
+    "vessel.target",
+    point(0, {
+      name: "Target",
+      kind: 0,
+      vesselId: "t1",
+      relativePosition: {
+        x: value("m", 1),
+        y: value("m", 2),
+        z: value("m", 3),
+      },
+      relativeVelocity: {
+        x: value("m/s", 0),
+        y: value("m/s", 0),
+        z: value("m/s", 0),
+      },
+    }),
+  );
+  wall = 12;
+  store.beginFrame();
+  return store.sampleReading<Record<string, unknown>>("vessel.target");
+}
+
+/** One row per target sentence: the relative position as it reads, and the sentence its hover gives. */
+function TargetReasons() {
+  clearReckoners();
+  registerCoreReckoners();
+  const rows: { label: string; set: () => void }[] = [
+    ...reasonSamples.targetNotPlaced.map((sentence) => ({
+      label: sentence,
+      set: () => setLiveRun(run({ targetNotKnown: sentence })),
+    })),
+    ...reasonSamples.targetEnds.map((sentence) => ({
+      label: sentence,
+      set: () => setLiveRun(run({ targetEndReason: sentence })),
+    })),
+  ];
+  return (
+    <Sheet
+      title="Target, not known"
+      blurb="Each reason the live run gives for having no placement of the target, and for its target figures ending before the run does, as the hover on the figure reads."
+    >
+      <div style={{ display: "grid", gap: 12 }}>
+        {rows.map((row) => {
+          row.set();
+          const { reckoning } = readTarget();
+          return (
+            <div key={row.label} style={{ display: "grid", gap: 2 }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                <span style={{ minWidth: 110, fontSize: 12 }}>
+                  Relative position
+                </span>
+                {reckoning.status === "declined" ? (
+                  <DeclinedEmptyState declined={reckoning.declined} />
+                ) : (
+                  <span>available</span>
+                )}
+              </div>
+              <div style={muted}>
+                On hover:{" "}
+                {reckoning.status === "declined"
+                  ? `"${reckoning.declined.note}"`
+                  : "nothing"}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}
+
+/** One row per sentence: the figure as it reads, and the sentence its hover gives, read through the store like any figure. */
+function Reasons({
+  title,
+  blurb,
+  sentences,
+  set,
+}: {
+  title: string;
+  blurb: string;
+  sentences: readonly string[];
+  set: (sentence: string) => void;
+}) {
+  clearReckoners();
+  registerCoreReckoners();
+  return (
+    <Sheet title={title} blurb={blurb}>
+      <div style={{ display: "grid", gap: 12 }}>
+        {sentences.map((sentence) => {
+          set(sentence);
+          const { reckoning } = read();
+          return (
+            <div key={sentence} style={{ display: "grid", gap: 2 }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                <span style={{ minWidth: 70, fontSize: 12 }}>Altitude</span>
+                {reckoning.status === "declined" ? (
+                  <DeclinedEmptyState declined={reckoning.declined} />
+                ) : (
+                  <span>available</span>
+                )}
+              </div>
+              <div style={muted}>
+                On hover:{" "}
+                {reckoning.status === "declined"
+                  ? `"${reckoning.declined.note}"`
+                  : "nothing"}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}
+
 const wanted = new URLSearchParams(location.search).get("sheet");
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("#root missing");
@@ -332,6 +460,36 @@ createRoot(rootEl).render(
     <Altitude tag="after" />
   ) : wanted === "not-known" ? (
     <NotKnown />
+  ) : wanted === "target" ? (
+    <TargetReasons />
+  ) : wanted === "could-not-be-flown" ? (
+    <Reasons
+      title="Altitude, could not be flown"
+      blurb="Each reason the live run gives for having no run at all from the readings, as the hover on the figure reads."
+      sentences={reasonSamples.couldNotBeFlown}
+      set={(sentence) =>
+        setLiveRun(
+          run({ notKnown: sentence, endUt: 6, stateAt: () => undefined }),
+        )
+      }
+    />
+  ) : wanted === "ends-here" ? (
+    <Reasons
+      title="Altitude, run ends here"
+      blurb="Each reason the live run gives for ending before the instant shown, as the hover on the figure reads."
+      sentences={reasonSamples.endsHere.map((e) => e.reason)}
+      set={(sentence) =>
+        setLiveRun(
+          run({
+            endUt: 8,
+            endReason: sentence,
+            endsForWantOfTime: reasonSamples.endsHere.find(
+              (e) => e.reason === sentence,
+            )?.forWantOfTime,
+          }),
+        )
+      }
+    />
   ) : (
     (() => {
       throw new Error(`no sheet "${wanted}"`);

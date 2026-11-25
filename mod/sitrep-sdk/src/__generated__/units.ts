@@ -160,6 +160,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     description: "text",
     gravParameter: "m³/s²",
     hasOcean: "flag",
+    highestTerrain: "m",
     hillSphere: "m",
     index: "id",
     initialRotation: "°",
@@ -820,15 +821,29 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "DockAlignment": {
     distance: "m",
     forwardDot: "1",
+    ownAngularSpeed: "rad/s",
+    "ownPortForward.x": "1",
+    "ownPortForward.y": "1",
+    "ownPortForward.z": "1",
+    "ownPortRight.x": "1",
+    "ownPortRight.y": "1",
+    "ownPortRight.z": "1",
     ownPortState: "enum",
+    "ownPortUp.x": "1",
+    "ownPortUp.y": "1",
+    "ownPortUp.z": "1",
     "relativePosition.x": "m",
     "relativePosition.y": "m",
     "relativePosition.z": "m",
     "relativeVelocity.x": "m/s",
     "relativeVelocity.y": "m/s",
     "relativeVelocity.z": "m/s",
+    targetAngularSpeed: "rad/s",
+    targetLoaded: "flag",
     targetPortPersistentId: "id",
     targetPortState: "enum",
+    targetSasMode: "enum",
+    targetSasOn: "flag",
     targetVesselPersistentId: "id",
   },
   "EditorActionGroup": {
@@ -2330,6 +2345,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     sasMode: "enum",
     sasModesAvailable: "enum",
     sasUnavailableReason: "text",
+    speedMode: "enum",
     throttle: "ratio",
     translationX: "1",
     translationY: "1",
@@ -2494,6 +2510,8 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "relativeVelocity.x": "m/s",
     "relativeVelocity.y": "m/s",
     "relativeVelocity.z": "m/s",
+    sceneTurn: "rad",
+    sceneTurnsBelow: "m",
     vesselId: "id",
   },
   "VesselThermal": {
@@ -3102,6 +3120,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     sasMode: "enum",
     sasModesAvailable: "enum",
     sasUnavailableReason: "text",
+    speedMode: "enum",
     throttle: "ratio",
     translationX: "1",
     translationY: "1",
@@ -3115,15 +3134,29 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   "vessel.dock": {
     distance: "m",
     forwardDot: "1",
+    ownAngularSpeed: "rad/s",
+    "ownPortForward.x": "1",
+    "ownPortForward.y": "1",
+    "ownPortForward.z": "1",
+    "ownPortRight.x": "1",
+    "ownPortRight.y": "1",
+    "ownPortRight.z": "1",
     ownPortState: "enum",
+    "ownPortUp.x": "1",
+    "ownPortUp.y": "1",
+    "ownPortUp.z": "1",
     "relativePosition.x": "m",
     "relativePosition.y": "m",
     "relativePosition.z": "m",
     "relativeVelocity.x": "m/s",
     "relativeVelocity.y": "m/s",
     "relativeVelocity.z": "m/s",
+    targetAngularSpeed: "rad/s",
+    targetLoaded: "flag",
     targetPortPersistentId: "id",
     targetPortState: "enum",
+    targetSasMode: "enum",
+    targetSasOn: "flag",
     targetVesselPersistentId: "id",
   },
   "vessel.flight": {
@@ -3252,6 +3285,8 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     "relativeVelocity.x": "m/s",
     "relativeVelocity.y": "m/s",
     "relativeVelocity.z": "m/s",
+    sceneTurn: "rad",
+    sceneTurnsBelow: "m",
     vesselId: "id",
   },
   "vessel.thermal": {
@@ -4224,6 +4259,7 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
   "DockAlignment": {
     ownPortState: "DockingPortState",
     targetPortState: "DockingPortState",
+    targetSasMode: "SasMode",
   },
   "EditorCraft": {
     facility: "KspEditorFacility",
@@ -4363,6 +4399,7 @@ export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
   },
   "VesselControl": {
     sasMode: "SasMode",
+    speedMode: "SpeedDisplayMode",
   },
   "VesselIdentity": {
     situation: "Situation",
@@ -4442,10 +4479,12 @@ export const GENERATED_TOPIC_ENUMS: Readonly<Record<string, EnumsByField>> = {
   },
   "vessel.control": {
     sasMode: "SasMode",
+    speedMode: "SpeedDisplayMode",
   },
   "vessel.dock": {
     ownPortState: "DockingPortState",
     targetPortState: "DockingPortState",
+    targetSasMode: "SasMode",
   },
   "vessel.identity": {
     situation: "Situation",
@@ -4471,7 +4510,7 @@ export const GENERATED_TOPIC_ENUMS: Readonly<Record<string, EnumsByField>> = {
  */
 export const GENERATED_TYPE_STATICS: Readonly<Record<string, readonly string[]>> = {
   "AtmosphereEntry": ["depth", "hasOxygen", "pressureAltitudes", "pressures", "seaLevelPressure"],
-  "BodyEntry": ["gravParameter", "hasOcean", "initialRotation", "mass", "radius", "rotationPeriod", "surfaceGravity", "tidallyLocked"],
+  "BodyEntry": ["gravParameter", "hasOcean", "highestTerrain", "initialRotation", "mass", "radius", "rotationPeriod", "surfaceGravity", "tidallyLocked"],
   "CrewRosterEntry": ["courage", "stupidity"],
   "VesselPart": ["maxTemp", "skinMaxTemp"],
 };
@@ -4811,6 +4850,11 @@ export const GENERATED_ENUM_MEMBERS: Readonly<Record<string, Readonly<Record<num
     7: "Docked",
     8: "Unknown",
   },
+  "SpeedDisplayMode": {
+    0: "Orbit",
+    1: "Surface",
+    2: "Target",
+  },
   "Staleness": {
     0: "Fresh",
     1: "Held",
@@ -5068,6 +5112,9 @@ export const GENERATED_CONTRACT_TAGS = {
     { topic: "vessel.orbit", field: "sma", basis: "powered-integration", inputs: [ { topic: "", path: "mu" }, { topic: "vessel.propulsion", path: "" }, { topic: "dv.stages", path: "" }, { topic: "vessel.structure", path: "" }, { topic: "trackingStation.bodies", path: "" } ] },
     { topic: "vessel.orbit.truth", field: "position", basis: "kepler-propagation", inputs: [ { topic: "", path: "velocity" }, { topic: "", path: "frameRotating" }, { topic: "vessel.orbit", path: "mu" }, { topic: "vessel.orbit", path: "horizon" } ] },
     { topic: "vessel.orbit.truth", field: "velocity", basis: "kepler-propagation", inputs: [ { topic: "", path: "position" }, { topic: "", path: "frameRotating" }, { topic: "vessel.orbit", path: "mu" }, { topic: "vessel.orbit", path: "horizon" } ] },
-    { topic: "vessel.target", field: "relativePosition", basis: "linear-dead-reckoning", inputs: [ { topic: "", path: "relativeVelocity" } ] },
+    { topic: "vessel.target", field: "orbitRelativePosition", basis: "live-run", inputs: [ { topic: "vessel.orbit", path: "" } ] },
+    { topic: "vessel.target", field: "orbitRelativeVelocity", basis: "live-run", inputs: [ { topic: "vessel.orbit", path: "" } ] },
+    { topic: "vessel.target", field: "relativePosition", basis: "live-run", inputs: [ { topic: "", path: "sceneTurn" }, { topic: "", path: "sceneTurnsBelow" } ] },
+    { topic: "vessel.target", field: "relativeVelocity", basis: "live-run", inputs: [ { topic: "", path: "sceneTurn" }, { topic: "", path: "sceneTurnsBelow" } ] },
   ],
 } as const;

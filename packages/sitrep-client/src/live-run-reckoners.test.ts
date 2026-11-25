@@ -190,3 +190,126 @@ describe("vessel.flight, modelled by the live run", () => {
     expect(after.reckoning.status).toBe("available");
   });
 });
+
+describe("vessel.target, modelled by the live run", () => {
+  const payload = {
+    name: "Target",
+    kind: 0,
+    vesselId: "t1",
+    relativePosition: { x: value("m", 1), y: value("m", 2), z: value("m", 3) },
+    relativeVelocity: {
+      x: value("m/s", 0),
+      y: value("m/s", 0),
+      z: value("m/s", 0),
+    },
+    sceneTurn: value("rad", 0),
+    sceneTurnsBelow: value("m", 1),
+  };
+
+  function readTarget() {
+    const s = store();
+    s.ingest("vessel.target", point(0, payload));
+    s.beginFrame();
+    wall = SHOWN;
+    s.beginFrame();
+    return s.sampleReading<Record<string, { x: { magnitude: number } }>>(
+      "vessel.target",
+    );
+  }
+
+  const placed = (over: Partial<LiveRun> = {}) =>
+    run({
+      targetAt: (ut) => ({
+        id: "t1",
+        orbitRelativePosition: [10 + ut, 20, 30],
+        orbitRelativeVelocity: [1, 2, 3],
+        relativePosition: [100, 200, 300],
+        relativeVelocity: [4, 5, 6],
+      }),
+      ...over,
+    });
+
+  it("serves the orbit-frame and scene-axes figures the run placed the target at", () => {
+    setLiveRun(placed());
+    const { reckoning } = readTarget();
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.basis).toBe("live-run");
+    expect(reckoning.modelled.map((m) => m.path).sort()).toEqual(
+      [
+        "",
+        "orbitRelativePosition",
+        "orbitRelativeVelocity",
+        "relativePosition",
+        "relativeVelocity",
+      ].sort(),
+    );
+    expect(reckoning.value.relativePosition.x.magnitude).toBe(100);
+    expect(reckoning.value.orbitRelativePosition.x.magnitude).toBe(10 + 50);
+  });
+
+  it("claims only the orbit-frame figures where the run cannot state the scene axes", () => {
+    setLiveRun(
+      placed({
+        targetAt: () => ({
+          id: "t1",
+          orbitRelativePosition: [1, 2, 3],
+          orbitRelativeVelocity: [0, 0, 0],
+        }),
+      }),
+    );
+    const { reckoning } = readTarget();
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.modelled.map((m) => m.path)).not.toContain(
+      "relativePosition",
+    );
+  });
+
+  it("is not known, with the run's words, when the run could not place the target", () => {
+    setLiveRun(
+      placed({
+        targetNotKnown: "the target's orbit is not read",
+        targetAt: undefined,
+      }),
+    );
+    expect(readTarget().reckoning).toMatchObject({
+      status: "declined",
+      declined: {
+        reason: "model-inapplicable",
+        note: "the live run could not place the target: the target's orbit is not read",
+      },
+    });
+  });
+
+  it("is not known when the run was flown against another target", () => {
+    setLiveRun(
+      placed({
+        targetAt: () => ({
+          id: "other",
+          orbitRelativePosition: [1, 2, 3],
+          orbitRelativeVelocity: [0, 0, 0],
+        }),
+      }),
+    );
+    expect(readTarget().reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "input-absent" },
+    });
+  });
+
+  it("ends with the run's reason where the target figures end before the run does", () => {
+    setLiveRun(
+      placed({
+        targetAt: () => undefined,
+        targetEndReason:
+          "the game's scene axes change meaning at 1 m above the body",
+      }),
+    );
+    expect(readTarget().reckoning).toMatchObject({
+      status: "declined",
+      declined: {
+        reason: "beyond-horizon",
+        note: "the live run's target figures end here: the game's scene axes change meaning at 1 m above the body",
+      },
+    });
+  });
+});

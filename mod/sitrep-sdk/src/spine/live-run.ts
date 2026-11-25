@@ -30,6 +30,26 @@ export interface LiveRunState {
 }
 
 /**
+ * Where the run's target is relative to the craft at one instant, in the
+ * craft's orbit frame: `x` radial (up from the body), `y` along-track, `z`
+ * normal to the orbit. Returned by {@link LiveRun.targetAt}.
+ *
+ * @category Reckoners
+ */
+export interface LiveRunTarget {
+  /** The target's id as `vessel.target` names it: a craft's guid, or the body's number as text. */
+  id: string;
+  /** Metres. */
+  orbitRelativePosition: readonly [number, number, number];
+  /** Metres a second. */
+  orbitRelativeVelocity: readonly [number, number, number];
+  /** Metres, in the game's scene axes as `vessel.target` lays them out. Absent where the run cannot state the scene axes. */
+  relativePosition?: readonly [number, number, number];
+  /** Metres a second, in the same axes. */
+  relativeVelocity?: readonly [number, number, number];
+}
+
+/**
  * The most each modelled figure of a live run has differed from the readings
  * that came in at a lead time of the run's age or less, in the figure's own
  * unit. A figure with no measurement at that lead is left out, never zero.
@@ -41,6 +61,10 @@ export interface LiveRunSpread {
   altitudeAsl?: number;
   orbitalSpeed?: number;
   meanAnomalyAtEpoch?: number;
+  /** Metres: how far the target's modelled position has been from where it was read. */
+  orbitRelativePosition?: number;
+  /** Metres a second. */
+  orbitRelativeVelocity?: number;
 }
 
 /**
@@ -76,6 +100,15 @@ export interface LiveRun {
   stateAt(ut: number): LiveRunState | undefined;
   /** What the run has measured of its own error at `ut`, or `undefined` before it has measured any. */
   spreadAt(ut: number): LiveRunSpread | undefined;
+  /**
+   * The run's target relative to the craft at `ut`, or `undefined` where the
+   * run has no target or none at that instant.
+   */
+  targetAt?(ut: number): LiveRunTarget | undefined;
+  /** Why the run states no target figures when a target is set, as one sentence. Absent when it states them or no target is set. */
+  readonly targetNotKnown?: string;
+  /** Why the run's target figures end before the run does, as one sentence, when they do. */
+  readonly targetEndReason?: string;
 }
 
 /** What a reckoning declined for want of a live run names as its input. */

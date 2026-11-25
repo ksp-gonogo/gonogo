@@ -168,17 +168,15 @@ public class VesselTarget
     /// <summary>The target's position relative to the active vessel, in metres. Null only when the transform data needed to compute it was not available this tick.</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.SubjectRelative)]
-    // Both the position and the velocity that advances it ride this one payload, so a consumer
-    // holding nothing but the stream carries it forward with one multiply-add.
-    [SitrepReckonable(ReckoningBases.LinearDeadReckoning, "relativeVelocity")]
+    // Modelled by the live run from both craft's paths, turned into the scene axes by sceneTurn.
+    [SitrepReckonable(ReckoningBases.LiveRun, "sceneTurn", "sceneTurnsBelow")]
     public Vec3? RelativePosition { get; set; }
 
     /// <summary>The target's velocity relative to the active vessel, in m/s. Null (never <c>(0,0,0)</c>) when the transform data needed to compute it was not available this tick.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
     [SitrepFrame(Frames.SubjectRelative)]
-    // Not reckonable: advancing a velocity needs an acceleration, and the wire publishes none for
-    // the relative pair. Both craft's conics would give one, but only when both orbits exist and
-    // share a reference body.
+    // The live run flies both craft, so it gives the velocity as well as the position.
+    [SitrepReckonable(ReckoningBases.LiveRun, "sceneTurn", "sceneTurnsBelow")]
     public Vec3? RelativeVelocity { get; set; }
 
     /// <summary>
@@ -198,6 +196,7 @@ public class VesselTarget
     /// </summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.OrbitRelative)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.orbit")]
     public Vec3? OrbitRelativePosition { get; set; }
 
     /// <summary>
@@ -214,7 +213,33 @@ public class VesselTarget
     /// </summary>
     [SitrepUnit(Units.MetresPerSecond)]
     [SitrepFrame(Frames.OrbitRelative)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.orbit")]
     public Vec3? OrbitRelativeVelocity { get; set; }
+
+    /// <summary>
+    /// The turn about the reference body's pole, in radians, that carries a
+    /// vector of the game's scene axes, with its components taken in the order
+    /// (x, z, y) as <see cref="Sitrep.Contract.Frames.SubjectRelative"/> values
+    /// are laid out, into the game's non-rotating axes the orbits are defined
+    /// against. It is what turns <see cref="RelativePosition"/> and
+    /// <see cref="RelativeVelocity"/> into the same axes as a vessel's orbit.
+    /// Null when the game's frame is not a turn about the pole this tick, never 0.
+    /// <internal>
+    /// Read off Planetarium.Zup, which KSP refreshes only while a body is in its
+    /// inverse-rotation regime, so the angle stands still above
+    /// <see cref="SceneTurnsBelow"/> and moves with the body below it.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Radians)]
+    public double? SceneTurn { get; set; }
+
+    /// <summary>
+    /// The height above the reference body's datum, in metres, below which the
+    /// scene axes turn with the body's spin and above which they stand still
+    /// (the body's inverse-rotation altitude). Null when the game states none.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    public double? SceneTurnsBelow { get; set; }
 
     /// <summary>The target's orbit. Null when the target has no orbit (it is landed, say, or its orbit could not be resolved this tick).</summary>
     public VesselOrbit? Orbit { get; set; }

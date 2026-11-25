@@ -1,12 +1,9 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { declareTestReckonable } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
+import { registerLegacyCoreReckoners } from "./legacy-reckoners";
 import type { TestTarget } from "./reckoner-test-topics";
-import {
-  clearReckoners,
-  registerCoreReckoners,
-  registerReckoner,
-} from "./reckoners";
+import { clearReckoners, registerReckoner } from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
 import { TimelineStore } from "./timeline-store";
@@ -216,7 +213,7 @@ describe("a field's reckoning", () => {
 describe("a model that integrates from the last observation", () => {
   function targetStore(delaySeconds: number, topic = "vessel.target") {
     clearReckoners();
-    registerCoreReckoners();
+    registerLegacyCoreReckoners();
     const clock = new ViewClock({
       nowWall: () => 0,
       warpRate: () => 1,

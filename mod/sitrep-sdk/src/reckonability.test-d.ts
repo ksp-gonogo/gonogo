@@ -40,7 +40,13 @@ type _ReckonableTopicsAreTopics = Expect<
 
 // The per-Topic field unions, spelled out rather than derived, so adding a mark is a deliberate edit here as well as in the contract.
 type _TargetFields = Expect<
-  Equal<ReckonableFields<"vessel.target">, "relativePosition">
+  Equal<
+    ReckonableFields<"vessel.target">,
+    | "relativePosition"
+    | "relativeVelocity"
+    | "orbitRelativePosition"
+    | "orbitRelativeVelocity"
+  >
 >;
 type _DockFields = Expect<
   Equal<ReckonableFields<"vessel.dock">, "distance" | "relativePosition">

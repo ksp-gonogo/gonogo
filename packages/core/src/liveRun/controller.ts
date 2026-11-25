@@ -3,6 +3,8 @@ import {
   type PathSource,
   type PredictionClient,
   type PredictionInput,
+  SolarSystem,
+  type Vec3,
 } from "@ksp-gonogo/prediction";
 import {
   type PendingEntry,
@@ -17,6 +19,7 @@ import {
   type VesselOrbit,
   type VesselParts,
   type VesselStructure,
+  type VesselTarget,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -34,8 +37,10 @@ import {
   regimeFor,
 } from "./envelope";
 import { liveHoldOf } from "./hold";
+import { reasons } from "./reasons";
 import { type LiveRunFlown, liveRunOf, noRun } from "./runOf";
 import { spanOf } from "./span";
+import { targetAsked, targetColumnsOf } from "./target";
 
 /** What the live run needs of the page: the stream, a worker to fly in and the propagation provider. */
 export interface LiveRunContext {
@@ -72,7 +77,16 @@ interface Heard {
   bodies?: SystemBodies;
   pending?: { pending?: readonly PendingEntry[] };
   stages?: readonly StageDeltaVEntry[];
+  target?: VesselTarget;
+  /** The game time the target was read at. */
+  targetAt?: number;
 }
+
+/** The Topic whose controls the run holds, named once so the reading of its speed mode is plain. */
+const CONTROL_TOPIC = "vessel.control";
+
+/** The Topic of the craft the run flies against, named once so the reading of its scene axes is plain. */
+const TARGET_TOPIC = "vessel.target";
 
 const TOPICS = [
   ["vessel.orbit", "orbit"],
@@ -81,11 +95,12 @@ const TOPICS = [
   ["vessel.flightModel", "model"],
   ["vessel.structure", "structure"],
   ["vessel.identity", "identity"],
-  ["vessel.control", "control"],
+  [CONTROL_TOPIC, "control"],
   ["vessel.attitude", "attitude"],
   ["trackingStation.bodies", "bodies"],
   ["system.uplink.pending", "pending"],
   ["dv.stages", "stages"],
+  [TARGET_TOPIC, "target"],
 ] as const satisfies readonly (readonly [string, keyof Heard])[];
 
 const AT_REST = new Set<number>([
@@ -159,6 +174,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       control.sas,
       num(control.sasMode),
       control.flyByWire,
+      num(control.speedMode),
       axis(control.pitch),
       axis(control.yaw),
       axis(control.roll),
@@ -171,6 +187,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
         num(p.dispatchedAt),
         num(p.oneWaySeconds),
       ]),
+      heard.target?.kind,
+      heard.target?.vesselId,
+      heard.target?.bodyIndex,
       flight === undefined,
     ]);
   };
@@ -228,18 +247,11 @@ export function startLiveRun(context: LiveRunContext): () => void {
       return publish(
         none(
           base,
-          made === "no-body"
-            ? "the body the craft is about is not among those the game listed"
-            : "the craft's parts are not listed",
+          made === "no-body" ? reasons.bodyUnlisted : reasons.partsUnlisted,
         ),
       );
     if (made.input.craft.aerodynamics !== "stock")
-      return publish(
-        none(
-          base,
-          "no aero model is set up here for this craft's aerodynamics",
-        ),
-      );
+      return publish(none(base, reasons.aeroUnset));
 
     const about = bodies.bodies.find(
       (b) => b.index === orbit.referenceBodyIndex,
@@ -256,21 +268,22 @@ export function startLiveRun(context: LiveRunContext): () => void {
     if ("notKnown" in span) return publish(none(base, span.notKnown));
 
     const paths = context.paths();
-    if (!paths)
-      return publish(
-        none(base, "the game has not given a propagation provider"),
-      );
+    if (!paths) return publish(none(base, reasons.noProvider));
 
     const asl = num(flight?.altitudeAsl);
     const terrain = num(flight?.altitudeTerrain);
-    const ground =
+    /* The height of the ground under the craft now, which the game states and the run never carries ahead. */
+    const below =
       asl !== undefined && terrain !== undefined
         ? Math.max(0, asl - terrain)
         : undefined;
-    const otherGaps = [
-      "the craft starts pointing along its path, as its own pointing is not carried into the run",
-      ...hold.gaps,
-    ];
+    const highest = num(about?.highestTerrain);
+    if (resting && below === undefined)
+      return publish(none(base, reasons.groundUnread));
+    if (!resting && highest === undefined)
+      return publish(
+        none(base, reasons.terrainUnstated(about?.name ?? "the body")),
+      );
 
     let input: PredictionInput = {
       ...made.input,
@@ -279,24 +292,54 @@ export function startLiveRun(context: LiveRunContext): () => void {
         // biome-ignore lint/style/noNonNullAssertion: a prediction input from a flying craft always has a start
         ...made.input.start!,
         hold: hold.hold,
+        attitude: {
+          heading: num(attitude?.heading) ?? 0,
+          pitch: num(attitude?.pitch) ?? 0,
+          roll: num(attitude?.roll) ?? 0,
+        },
         ...(resting ? { resting: true } : {}),
       },
-      ...(ground === undefined ? {} : { ground: [ground] }),
+    };
+    /* The target is asked of the provider with the bodies, and a target the provider refuses costs the run its target figures and nothing else. */
+    const asked = targetAsked(heard.target, bodies);
+    let targetNote: string | undefined =
+      "notKnown" in asked ? asked.notKnown : undefined;
+    const withTarget = "vessel" in asked && asked.vessel ? [asked.vessel] : [];
+    const placed = async (vessels: PredictionInput["vessels"]) => {
+      const asking = { ...input, ...(vessels ? { vessels } : {}) };
+      const ephemeris = await loadEphemeris(asking, paths, span.seconds);
+      return asking.system
+        ? { ...asking, system: { ...asking.system, ephemeris } }
+        : asking;
     };
     try {
-      const ephemeris = await loadEphemeris(input, paths, span.seconds);
-      if (input.system)
-        input = { ...input, system: { ...input.system, ephemeris } };
+      input = await placed(withTarget.length > 0 ? withTarget : undefined);
     } catch (e) {
-      return seq === flights
-        ? publish(none(base, e instanceof Error ? e.message : String(e)))
-        : undefined;
+      if (withTarget.length === 0) {
+        return seq === flights
+          ? publish(none(base, e instanceof Error ? e.message : String(e)))
+          : undefined;
+      }
+      targetNote = e instanceof Error ? e.message : String(e);
+      try {
+        input = await placed(undefined);
+      } catch (again) {
+        return seq === flights
+          ? publish(
+              none(
+                base,
+                again instanceof Error ? again.message : String(again),
+              ),
+            )
+          : undefined;
+      }
     }
     if (seq !== flights || stopped) return;
 
     const indexOf = (name: string) =>
       bodies.bodies.find((b) => b.name === name)?.index;
     const throttleHeld = hold.throttle;
+    const aboutName = about?.name ?? input.body.name;
     /** The main run of the craft flown over `ground`, or why none could be. */
     const flown = async (ground: number | undefined) => {
       const answer = await context.client.predict({
@@ -310,17 +353,53 @@ export function startLiveRun(context: LiveRunContext): () => void {
       });
       return answer?.runs[answer.centre];
     };
-    const give = (
-      run: NonNullable<Awaited<ReturnType<typeof flown>>>,
-      gaps: readonly string[],
-    ) =>
+    type Flown = NonNullable<Awaited<ReturnType<typeof flown>>>;
+    /** The target's place at each sample of a run, or why none is stated. */
+    const targetOf = (r: Flown) => {
+      if (targetNote !== undefined) return { target: { notKnown: targetNote } };
+      if (!("id" in asked) || !input.system) return {};
+      try {
+        const system = SolarSystem.of(input);
+        if (!system) return {};
+        const turn = num(heard.target?.sceneTurn);
+        const turnsBelow = num(heard.target?.sceneTurnsBelow);
+        const period = num(about?.rotationPeriod);
+        const radius = num(about?.radius);
+        const scene =
+          turn !== undefined &&
+          turnsBelow !== undefined &&
+          heard.targetAt !== undefined &&
+          period !== undefined &&
+          period !== 0 &&
+          radius !== undefined
+            ? {
+                toGame: (v: { pos: Vec3; vel: Vec3 }) => system.toGame(v),
+                turn,
+                at: heard.targetAt,
+                turnsBelow,
+                bodyRate: (2 * Math.PI) / period,
+                radius,
+                base,
+              }
+            : undefined;
+        const columns = targetColumnsOf(asked, system, r.samples, scene);
+        return columns.t.length > 0
+          ? { target: columns }
+          : { target: { notKnown: reasons.targetNotPlaced } };
+      } catch (e) {
+        return {
+          target: { notKnown: e instanceof Error ? e.message : String(e) },
+        };
+      }
+    };
+    const give = (run: Flown, cut?: { t: number; reason: string }) =>
       publish(
         liveRunOf({
           run,
           baseUt: base,
           spanReason: span.reason,
           spanBound: run.outcome.kind === "flying",
-          gaps,
+          gaps: [],
           indexOfBody: indexOf,
           envelope,
           regime: {
@@ -329,50 +408,109 @@ export function startLiveRun(context: LiveRunContext): () => void {
             resting,
           },
           generation: ++generation,
+          ...(cut ? { cut } : {}),
+          ...targetOf(run),
         }),
       );
+    const fail = (e: unknown) =>
+      seq === flights
+        ? publish(none(base, e instanceof Error ? e.message : String(e)))
+        : undefined;
 
     let run: Awaited<ReturnType<typeof flown>>;
     try {
-      run = await flown(ground);
+      run = await flown(below);
     } catch (e) {
-      return seq === flights
-        ? publish(none(base, e instanceof Error ? e.message : String(e)))
-        : undefined;
+      return fail(e);
     }
     if (seq !== flights || stopped) return;
     if (!run || run.samples.length === 0)
-      return publish(none(base, "the simulation gave no run"));
+      return publish(none(base, reasons.noRun));
+    if (resting || highest === undefined) return give(run);
 
-    /* Where the ground matters is where the craft comes down, so a run that does not come down says nothing of terrain. */
-    const comesDown = run.outcome.kind === "impact";
-    const heightUnknown =
-      ground === undefined
-        ? "the ground height is not read, so the ground is taken as sea level"
-        : "terrain ahead of the craft is not known; the ground is taken as the height below it now";
-    give(run, comesDown ? [heightUnknown, ...otherGaps] : otherGaps);
-    if (!comesDown || run.outcome.kind !== "impact") return;
+    /* Above the highest terrain of the body the craft cannot be at the ground, so the ground says nothing of the run. */
+    const low = (r: Flown) =>
+      r.samples.find(
+        (s) => s.body === aboutName && s.flight.altitudeAsl <= highest,
+      );
+    if (!low(run)) return give(run);
 
-    /* The game's own height at the place it comes down, and the run flown again down to that ground. */
+    /* Below it the ground matters, and only the game's own heights can say where it is. */
+    const unknownBelow = (r: Flown) => {
+      const at = low(r);
+      give(
+        r,
+        at
+          ? {
+              t: at.t,
+              reason: reasons.groundBelow(highest, aboutName),
+            }
+          : undefined,
+      );
+    };
     const source = context.terrain?.();
-    if (!source) return;
-    const landing = run.outcome;
-    const places = [
-      { latitude: landing.latitude, longitude: landing.longitude },
-    ];
-    const heights = await source
-      .heights(landing.body ?? input.body.name, places)
-      .catch(() => undefined);
-    const height = heights?.[0];
-    if (seq !== flights || stopped || height === undefined) return;
-    const real = Math.max(0, height);
-    if (real === ground) return give(run, otherGaps);
-    try {
-      const again = await flown(real);
+    if (!source) return unknownBelow(run);
+
+    /** Where the run meets the ground by the game's heights: the height there, or `null` where it does not, or `undefined` where the game gave none. */
+    const meeting = async (r: Flown, ground: number | undefined) => {
+      const near = r.track.filter(
+        (p) =>
+          (p.body ?? input.body.name) === aboutName && p.altitude <= highest,
+      );
+      const places = near.map((p) => ({
+        latitude: p.latitude,
+        longitude: p.longitude,
+      }));
+      const landing = r.outcome.kind === "impact" ? r.outcome : undefined;
+      if (landing && (landing.body ?? input.body.name) === aboutName)
+        places.push({
+          latitude: landing.latitude,
+          longitude: landing.longitude,
+        });
+      if (places.length === 0) return null;
+      const heights = await source
+        .heights(aboutName, places)
+        .catch(() => undefined);
+      if (!heights || heights.length !== places.length) return undefined;
+      for (const [i, p] of near.entries()) {
+        const height = Math.max(0, heights[i] ?? Number.NaN);
+        if (p.altitude <= height) return height;
+      }
+      if (!landing) return null;
+      const there = Math.max(0, heights[near.length] ?? Number.NaN);
+      return Number.isFinite(there) ? there : undefined;
+    };
+
+    /* Flown again down to the ground it meets, until the ground it was flown over is the ground it meets there. */
+    let current = run;
+    let ground = below;
+    let last = Number.POSITIVE_INFINITY;
+    for (;;) {
+      let met: number | null | undefined;
+      try {
+        met = await meeting(current, ground);
+      } catch {
+        met = undefined;
+      }
       if (seq !== flights || stopped) return;
-      if (again && again.samples.length > 0) give(again, otherGaps);
-    } catch {
-      /* The first run stands, with its gap. */
+      if (met === undefined) return unknownBelow(current);
+      if (met === null) return give(current);
+      const step =
+        ground === undefined
+          ? Number.POSITIVE_INFINITY
+          : Math.abs(met - ground);
+      /* The ground it meets stands as the ground flown over once a further flight no longer brings the two nearer. */
+      if (step === 0 || step >= last) return give(current);
+      last = step;
+      ground = met;
+      try {
+        const again = await flown(met);
+        if (seq !== flights || stopped) return;
+        if (!again || again.samples.length === 0) return unknownBelow(current);
+        current = again;
+      } catch {
+        return unknownBelow(current);
+      }
     }
   };
 
@@ -440,6 +578,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
       if (field === "orbit") heard.orbitAt = validAt;
+      if (field === "target") heard.targetAt = validAt;
 
       if (field === "flight" && heard.flight) {
         const flight = heard.flight;
@@ -461,6 +600,57 @@ export function startLiveRun(context: LiveRunContext): () => void {
                 ? {}
                 : { orbitalSpeed: Math.abs(speed - s.orbitalSpeed) }),
             }),
+            regime,
+          )
+        )
+          want();
+      }
+      if (field === "target" && heard.target) {
+        const target = heard.target;
+        const vector = (
+          v: { x?: unknown; y?: unknown; z?: unknown } | null | undefined,
+        ) =>
+          v && [num(v.x), num(v.y), num(v.z)].every((n) => n !== undefined)
+            ? ([num(v.x), num(v.y), num(v.z)] as [number, number, number])
+            : undefined;
+        const position = vector(target.orbitRelativePosition);
+        const velocity = vector(target.orbitRelativeVelocity);
+        const id = target.vesselId ?? String(target.bodyIndex);
+        const regime = regimeOf(
+          num(heard.flight?.altitudeAsl) ?? 0,
+          num(heard.control?.throttle) ?? 0,
+          AT_REST.has(Number(heard.identity?.situation)),
+        );
+        const miss = (a: readonly number[], b: readonly number[]) =>
+          Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        if (
+          measure(
+            validAt,
+            () => {
+              const modelled =
+                validAt === undefined
+                  ? undefined
+                  : current?.targetAt?.(validAt);
+              if (!modelled || modelled.id !== id) return {};
+              return {
+                ...(position
+                  ? {
+                      orbitRelativePosition: miss(
+                        position,
+                        modelled.orbitRelativePosition,
+                      ),
+                    }
+                  : {}),
+                ...(velocity
+                  ? {
+                      orbitRelativeVelocity: miss(
+                        velocity,
+                        modelled.orbitRelativeVelocity,
+                      ),
+                    }
+                  : {}),
+              };
+            },
             regime,
           )
         )

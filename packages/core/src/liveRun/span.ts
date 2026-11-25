@@ -1,5 +1,6 @@
 import type { StageDeltaVEntry, VesselOrbit } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "../planning/editorAdapter";
+import { reasons } from "./reasons";
 
 export interface SpanReadings {
   orbit: VesselOrbit;
@@ -43,7 +44,7 @@ function restOf({
   | undefined {
   if (resting) {
     return rotationPeriod !== undefined && Number.isFinite(rotationPeriod)
-      ? { seconds: rotationPeriod, reason: "one turn of the body" }
+      ? { seconds: rotationPeriod, reason: reasons.oneTurn }
       : undefined;
   }
   const sma = num(orbit.sma);
@@ -56,22 +57,21 @@ function restOf({
     ecc < 1 &&
     sma > 0
   )
-    return { seconds: periodOf(sma, mu), reason: "one orbit ahead" };
+    return { seconds: periodOf(sma, mu), reason: reasons.oneOrbit };
   const next = orbit.patches?.[1];
   const exit = num(next?.startUt);
   const nextPeriod = num(next?.period);
   if (exit !== undefined && nextPeriod !== undefined)
     return {
       seconds: exit - baseUt + nextPeriod,
-      reason:
-        "the craft leaves this body's influence and goes one orbit of the next",
+      reason: reasons.nextBody,
     };
   const until = num(orbit.horizon?.untilUt);
   return until === undefined
     ? undefined
     : {
         seconds: until - baseUt,
-        reason: "the provider's stated end of the path",
+        reason: reasons.providerEnd,
       };
 }
 
@@ -95,7 +95,7 @@ export function spanOf({
   if (throttle > 0) {
     const times = stages.map((s) => num(s.burnTime));
     if (times.some((t) => t === undefined))
-      return { notKnown: "how long the stages burn is not read" };
+      return { notKnown: reasons.burnTimeUnread };
     burn = (times as number[]).reduce((sum, t) => sum + t, 0) / throttle;
   }
 
@@ -110,10 +110,7 @@ export function spanOf({
     };
 
   const seconds = burn + after.seconds;
-  const reason =
-    burn > 0
-      ? `the stages burn out and the craft goes ${after.reason}`
-      : after.reason;
+  const reason = burn > 0 ? reasons.burnThen(after.reason) : after.reason;
   if (capAt && capAt.t < seconds)
     return {
       seconds: Math.max(0, capAt.t),

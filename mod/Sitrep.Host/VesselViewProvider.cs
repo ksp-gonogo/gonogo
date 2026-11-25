@@ -886,6 +886,7 @@ namespace Sitrep.Host
                 SasUnavailableReason = GetString(control, "sasUnavailableReason"),
                 SasMode = ParseSasMode(GetString(control, "sasMode")),
                 SasModesAvailable = ParseSasModes(control, "sasModesAvailable"),
+                SpeedMode = ParseSpeedMode(GetString(control, "speedMode")),
                 Rcs = GetBool(control, "rcs"),
                 Gear = GetBool(control, "gear"),
                 Brakes = GetBool(control, "brakes"),
@@ -1169,6 +1170,8 @@ namespace Sitrep.Host
                 RelativeVelocity = relativeVelocity,
                 OrbitRelativePosition = GetVec3(target, "orbitRelativePosition"),
                 OrbitRelativeVelocity = GetVec3(target, "orbitRelativeVelocity"),
+                SceneTurn = GetDouble(target, "sceneTurn"),
+                SceneTurnsBelow = GetDouble(target, "sceneTurnsBelow"),
                 Orbit = orbit,
                 ClosestApproach = closestApproach,
                 Meta = BuildMeta(vesselId),
@@ -1210,6 +1213,14 @@ namespace Sitrep.Host
                 TargetPortState = DockingModel.ParsePortState(GetString(dock, "targetPortState")),
                 TargetVesselPersistentId = (uint?)GetDouble(dock, "targetVesselPersistentId"),
                 TargetPortPersistentId = (uint?)GetDouble(dock, "targetPortPersistentId"),
+                OwnPortRight = GetVec3(dock, "ownPortRight"),
+                OwnPortUp = GetVec3(dock, "ownPortUp"),
+                OwnPortForward = GetVec3(dock, "ownPortForward"),
+                TargetLoaded = GetBool(dock, "targetLoaded"),
+                TargetSasOn = GetBool(dock, "targetSasOn"),
+                TargetSasMode = ParseSasMode(GetString(dock, "targetSasMode")),
+                TargetAngularSpeed = GetDouble(dock, "targetAngularSpeed"),
+                OwnAngularSpeed = GetDouble(dock, "ownAngularSpeed"),
                 Meta = BuildMeta(vesselId),
             };
         }
@@ -2048,6 +2059,7 @@ namespace Sitrep.Host
             ["sasUnavailableReason"] = control.SasUnavailableReason,
             ["sasMode"] = control.SasMode.HasValue ? (int)control.SasMode.Value : null,
             ["sasModesAvailable"] = control.SasModesAvailable?.Select(m => (object?)(int)m).ToList(),
+            ["speedMode"] = control.SpeedMode.HasValue ? (int)control.SpeedMode.Value : null,
             ["rcs"] = control.Rcs,
             ["gear"] = control.Gear,
             ["brakes"] = control.Brakes,
@@ -2140,6 +2152,8 @@ namespace Sitrep.Host
             ["relativeVelocity"] = target.RelativeVelocity != null ? ToWire(target.RelativeVelocity) : null,
             ["orbitRelativePosition"] = target.OrbitRelativePosition != null ? ToWire(target.OrbitRelativePosition) : null,
             ["orbitRelativeVelocity"] = target.OrbitRelativeVelocity != null ? ToWire(target.OrbitRelativeVelocity) : null,
+            ["sceneTurn"] = target.SceneTurn,
+            ["sceneTurnsBelow"] = target.SceneTurnsBelow,
             ["orbit"] = target.Orbit != null ? ToWire(target.Orbit) : null,
             ["closestApproach"] = target.ClosestApproach != null ? ToWire(target.ClosestApproach) : null,
             ["meta"] = ToWire(target.Meta),
@@ -2171,6 +2185,14 @@ namespace Sitrep.Host
             ["targetPortState"] = dock.TargetPortState is { } targetState ? (int)targetState : (int?)null,
             ["targetVesselPersistentId"] = dock.TargetVesselPersistentId,
             ["targetPortPersistentId"] = dock.TargetPortPersistentId,
+            ["ownPortRight"] = dock.OwnPortRight != null ? ToWire(dock.OwnPortRight) : null,
+            ["ownPortUp"] = dock.OwnPortUp != null ? ToWire(dock.OwnPortUp) : null,
+            ["ownPortForward"] = dock.OwnPortForward != null ? ToWire(dock.OwnPortForward) : null,
+            ["targetLoaded"] = dock.TargetLoaded,
+            ["targetSasOn"] = dock.TargetSasOn,
+            ["targetSasMode"] = dock.TargetSasMode.HasValue ? (int)dock.TargetSasMode.Value : (int?)null,
+            ["targetAngularSpeed"] = dock.TargetAngularSpeed,
+            ["ownAngularSpeed"] = dock.OwnAngularSpeed,
             ["meta"] = ToWire(dock.Meta),
         };
 
@@ -2518,6 +2540,21 @@ namespace Sitrep.Host
                 "antitarget" => SasMode.AntiTarget,
                 "maneuver" => SasMode.Maneuver,
                 _ => SasMode.Unknown,
+            };
+        }
+
+        private static SpeedDisplayMode? ParseSpeedMode(string? raw)
+        {
+            if (raw == null)
+            {
+                return null;
+            }
+            return raw.ToLowerInvariant() switch
+            {
+                "orbit" => SpeedDisplayMode.Orbit,
+                "surface" => SpeedDisplayMode.Surface,
+                "target" => SpeedDisplayMode.Target,
+                _ => (SpeedDisplayMode?)null,
             };
         }
 

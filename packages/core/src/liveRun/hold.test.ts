@@ -1,4 +1,4 @@
-import { SasMode, value } from "@ksp-gonogo/sitrep-sdk";
+import { SasMode, SpeedDisplayMode, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { type HoldReadings, liveHoldOf } from "./hold";
 
@@ -8,6 +8,7 @@ const control = (over: Record<string, unknown> = {}) =>
   ({
     sas: true,
     sasMode: SasMode.Prograde,
+    speedMode: SpeedDisplayMode.Orbit,
     throttle: value("ratio", 0.5),
     flyByWire: false,
     pitch: value("1", 0),
@@ -16,7 +17,11 @@ const control = (over: Record<string, unknown> = {}) =>
     ...over,
   }) as HoldReadings["control"];
 
-const attitude = { heading: value("°", 90), pitch: value("°", 10) } as never;
+const attitude = {
+  heading: value("°", 90),
+  pitch: value("°", 10),
+  roll: value("°", 0),
+} as never;
 
 function entry(command: string, over: Record<string, unknown> = {}) {
   return {
@@ -71,10 +76,15 @@ describe("the controls a live run holds", () => {
     expect(answer.hold.attitude).toBeUndefined();
   });
 
-  it("states the speed mode it does not read when SAS follows the velocity", () => {
-    const answer = read();
-    if ("notKnown" in answer) throw new Error(answer.notKnown);
-    expect(answer.gaps.join(" ")).toContain("speed mode");
+  it("points prograde in the frame the navball's speed mode names", () => {
+    const surface = read({
+      control: control({ speedMode: SpeedDisplayMode.Surface }),
+    });
+    if ("notKnown" in surface) throw new Error(surface.notKnown);
+    expect(surface.hold.attitude).toEqual({
+      kind: "prograde",
+      frame: "surface",
+    });
   });
 
   it.each([
@@ -83,6 +93,15 @@ describe("the controls a live run holds", () => {
     ["steered by hand", { control: control({ pitch: value("1", 0.2) }) }],
     ["whether SAS is on", { control: control({ sas: null }) }],
     ["SAS target mode", { control: control({ sasMode: SasMode.Target }) }],
+    [
+      "the speed mode is not read",
+      { control: control({ speedMode: undefined }) },
+    ],
+    [
+      "the speed mode is the target's",
+      { control: control({ speedMode: SpeedDisplayMode.Target }) },
+    ],
+    ["the craft's pointing is not read", { attitude: undefined }],
   ] as const)("is not known when %s", (_name, over) => {
     expect(read(over as Partial<HoldReadings>)).toHaveProperty("notKnown");
   });

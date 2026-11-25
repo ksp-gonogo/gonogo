@@ -14,6 +14,7 @@ const sample = (
 ): PredictedSample => ({
   t,
   body: "Kerbin",
+  state: { position: [600_000 + altitudeAsl, 0, 0], velocity: [0, 0, 0] },
   flight: {
     latitude: 0,
     longitude: 0,

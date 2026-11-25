@@ -1412,6 +1412,29 @@ namespace Sitrep.Host.Tests
         }
 
 
+        [Theory]
+        [InlineData("Orbit", SpeedDisplayMode.Orbit)]
+        [InlineData("Surface", SpeedDisplayMode.Surface)]
+        [InlineData("Target", SpeedDisplayMode.Target)]
+        public void BuildControlReadsTheNavballSpeedMode(string raw, SpeedDisplayMode expected)
+        {
+            var control = new Dictionary<string, object?> { ["speedMode"] = raw };
+            var snapshot = SnapshotWith(identity: new Dictionary<string, object?> { ["id"] = VesselGuid }, control: control);
+
+            Assert.Equal(expected, VesselViewProvider.BuildControl(snapshot)!.SpeedMode);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("SomethingTheGameAddedLater")]
+        public void BuildControlLeavesTheSpeedModeAbsentWhenTheGameStatesNoneItKnows(string? raw)
+        {
+            var control = new Dictionary<string, object?> { ["speedMode"] = raw };
+            var snapshot = SnapshotWith(identity: new Dictionary<string, object?> { ["id"] = VesselGuid }, control: control);
+
+            Assert.Null(VesselViewProvider.BuildControl(snapshot)!.SpeedMode);
+        }
+
         [Fact]
         public void BuildControlMapsEveryFieldAndActionGroupArray()
         {
@@ -1419,6 +1442,7 @@ namespace Sitrep.Host.Tests
             {
                 ["sas"] = true,
                 ["sasMode"] = "Prograde",
+                ["speedMode"] = "Surface",
                 ["rcs"] = false,
                 ["gear"] = true,
                 ["brakes"] = false,
@@ -1448,6 +1472,7 @@ namespace Sitrep.Host.Tests
             Assert.NotNull(vesselControl);
             Assert.True(vesselControl!.Sas);
             Assert.Equal(SasMode.Prograde, vesselControl.SasMode);
+            Assert.Equal(SpeedDisplayMode.Surface, vesselControl.SpeedMode);
             Assert.False(vesselControl.Rcs);
             Assert.True(vesselControl.Abort);
             Assert.True(vesselControl.PrecisionControl);
@@ -2542,6 +2567,61 @@ namespace Sitrep.Host.Tests
             Assert.Equal(DockingPortState.Acquire, dock.TargetPortState);
             Assert.Equal(4000000001u, dock.TargetVesselPersistentId);
             Assert.Equal(1234u, dock.TargetPortPersistentId);
+        }
+
+        [Fact]
+        public void BuildDockCarriesThePortAxesAndBothCraftsTurnReads()
+        {
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                dock: new Dictionary<string, object?>
+                {
+                    ["relativePosition"] = new[] { 1.0, 2.0, 3.0 },
+                    ["relativeVelocity"] = new[] { 0.1, 0.2, 0.3 },
+                    ["distance"] = 3.74,
+                    ["ownPortRight"] = new[] { 1.0, 0.0, 0.0 },
+                    ["ownPortUp"] = new[] { 0.0, 1.0, 0.0 },
+                    ["ownPortForward"] = new[] { 0.0, 0.0, 1.0 },
+                    ["targetLoaded"] = true,
+                    ["targetSasOn"] = true,
+                    ["targetSasMode"] = "StabilityAssist",
+                    ["targetAngularSpeed"] = 0.0,
+                    ["ownAngularSpeed"] = 0.01,
+                });
+
+            var dock = VesselViewProvider.BuildDock(snapshot);
+
+            Assert.NotNull(dock);
+            Assert.Equal(1.0, dock!.OwnPortRight!.X);
+            Assert.Equal(1.0, dock.OwnPortUp!.Y);
+            Assert.Equal(1.0, dock.OwnPortForward!.Z);
+            Assert.True(dock.TargetLoaded);
+            Assert.True(dock.TargetSasOn);
+            Assert.Equal(SasMode.StabilityAssist, dock.TargetSasMode);
+            Assert.Equal(0.0, dock.TargetAngularSpeed);
+            Assert.Equal(0.01, dock.OwnAngularSpeed);
+        }
+
+        [Fact]
+        public void BuildDockLeavesTheTargetsTurnReadsNullWhenTheGameDidNotReportThem()
+        {
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                dock: new Dictionary<string, object?>
+                {
+                    ["relativePosition"] = new[] { 1.0, 2.0, 3.0 },
+                    ["relativeVelocity"] = new[] { 0.1, 0.2, 0.3 },
+                    ["distance"] = 3.74,
+                    ["targetLoaded"] = false,
+                });
+
+            var dock = VesselViewProvider.BuildDock(snapshot);
+
+            Assert.False(dock!.TargetLoaded);
+            Assert.Null(dock.TargetSasOn);
+            Assert.Null(dock.TargetSasMode);
+            Assert.Null(dock.TargetAngularSpeed);
+            Assert.Null(dock.OwnPortForward);
         }
 
         [Fact]

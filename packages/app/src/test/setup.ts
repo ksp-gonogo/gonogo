@@ -4,6 +4,7 @@ import { PerfBudget } from "@ksp-gonogo/core";
 import {
   registerLegacyFlightReckoner,
   registerLegacyOrbitReckoner,
+  registerLegacyTargetReckoner,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   installActGateStretch,
@@ -23,6 +24,7 @@ import { answerReleaseCheck } from "./releaseAnswer";
  */
 registerLegacyFlightReckoner();
 registerLegacyOrbitReckoner();
+registerLegacyTargetReckoner();
 
 installDomStubs();
 

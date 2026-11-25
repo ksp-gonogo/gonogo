@@ -276,6 +276,7 @@ namespace Sitrep.Host
                 ["initialRotation"] = GetDouble(raw, "initialRotation"),
                 ["tidallyLocked"] = GetBool(raw, "tidallyLocked"),
                 ["hasOcean"] = GetBool(raw, "hasOcean"),
+                ["highestTerrain"] = GetDouble(raw, "highestTerrain"),
                 ["description"] = GetString(raw, "description"),
                 ["isHome"] = GetBool(raw, "isHome"),
                 ["visited"] = GetBool(raw, "visited"),

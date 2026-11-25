@@ -3,5 +3,9 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["src", "scripts/**/*.test.ts"]
+  "include": [
+    "src",
+    "scripts/**/*.test.ts",
+    "scripts/render-live-run.entry.tsx"
+  ]
 }

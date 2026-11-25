@@ -5,8 +5,10 @@ import {
   type ResidualEnvelope,
   regimeFor,
 } from "./envelope";
+import { reasons } from "./reasons";
 import type { RelayedRun } from "./relay";
 import { columnsOf, stateAtColumns } from "./samples";
+import { type TargetColumns, targetAtColumns } from "./target";
 
 export interface RunMade {
   /** The prediction's main run, with its samples. */
@@ -27,6 +29,10 @@ export interface RunMade {
   regime: RegimeInputs;
   /** How many runs have been flown, this one included. */
   generation: number;
+  /** Where the run stops being known although the simulation went on, and why. */
+  cut?: { t: number; reason: string };
+  /** The target's place at each sample, or why the run states none for a target that is set. Absent with no target. */
+  target?: TargetColumns | { notKnown: string };
 }
 
 export interface LiveRunFlown extends LiveRun {
@@ -40,18 +46,26 @@ export interface LiveRunFlown extends LiveRun {
 export function liveRunOf(made: RunMade): LiveRunFlown {
   const { run, baseUt, envelope, regime } = made;
   const columns = columnsOf(run.samples, made.indexOfBody);
-  const span = run.outcome.t;
+  const span = made.cut ? Math.min(run.outcome.t, made.cut.t) : run.outcome.t;
   const terminal =
-    !made.spanBound || run.outcome.kind === "impact" || run.error !== undefined;
-  const endReason = run.error
-    ? run.error
-    : run.outcome.kind === "impact"
-      ? "the craft reaches the ground"
-      : made.spanReason;
+    made.cut !== undefined ||
+    !made.spanBound ||
+    run.outcome.kind === "impact" ||
+    run.error !== undefined;
+  const endReason = made.cut
+    ? made.cut.reason
+    : run.error
+      ? run.error
+      : run.outcome.kind === "impact"
+        ? reasons.reachesGround
+        : made.spanReason;
   const stateAt = (ut: number) =>
     ut - baseUt > span + 1e-9
       ? undefined
       : stateAtColumns(columns, ut - baseUt);
+  const aimed = made.target && "id" in made.target ? made.target : undefined;
+  const targetNotKnown =
+    made.target && "notKnown" in made.target ? made.target.notKnown : undefined;
   return {
     startUt: baseUt,
     endUt: baseUt + span,
@@ -60,6 +74,16 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     gaps: made.gaps,
     terminal,
     stateAt,
+    ...(aimed
+      ? {
+          targetAt: (ut: number) =>
+            ut - baseUt > span + 1e-9
+              ? undefined
+              : targetAtColumns(aimed, ut - baseUt),
+        }
+      : {}),
+    ...(targetNotKnown === undefined ? {} : { targetNotKnown }),
+    ...(aimed?.endReason ? { targetEndReason: aimed.endReason } : {}),
     spreadAt: (ut) => {
       const state = stateAt(ut);
       return state
@@ -67,6 +91,8 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
         : undefined;
     },
     relayed: () => ({
+      ...(aimed ? { target: aimed } : {}),
+      ...(targetNotKnown === undefined ? {} : { targetNotKnown }),
       generation: made.generation,
       startUt: baseUt,
       endUt: baseUt + span,

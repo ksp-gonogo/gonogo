@@ -217,6 +217,79 @@ function registerLiveOrbit(
   });
 }
 
+const vector = (v: readonly [number, number, number]) => ({
+  x: value("m", v[0]),
+  y: value("m", v[1]),
+  z: value("m", v[2]),
+});
+const velocity = (v: readonly [number, number, number]) => ({
+  x: value("m/s", v[0]),
+  y: value("m/s", v[1]),
+  z: value("m/s", v[2]),
+});
+
+/**
+ * `vessel.target`'s position and velocity relative to the craft, read off the
+ * live run's placement of the target in the craft's orbit frame and, where the
+ * run can state the game's scene axes, in those.
+ */
+function registerLiveTarget(): void {
+  registerReckoner("vessel.target", CORE_RECKONER_OWNER, {
+    deps: [],
+    reckon(point, _deps, frame) {
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const payload = point.payload;
+      if (payload == null)
+        return {
+          declined: { reason: "input-absent", input: "@vessel.target" },
+        };
+      const id = payload.vesselId ?? String(payload.bodyIndex);
+      if (run.targetNotKnown !== undefined)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: LIVE_RUN_INPUT,
+            note: `the live run could not place the target: ${run.targetNotKnown}`,
+          },
+        };
+      const placed = run.targetAt?.(frame.reckonUt);
+      if (!placed || placed.id !== id)
+        return {
+          declined: {
+            reason: run.targetEndReason ? "beyond-horizon" : "input-absent",
+            input: LIVE_RUN_INPUT,
+            note: run.targetEndReason
+              ? `the live run's target figures end here: ${run.targetEndReason}`
+              : "the live run was not flown against this target",
+          },
+        };
+      const scene = placed.relativePosition !== undefined;
+      return {
+        modelled: fields(
+          "orbitRelativePosition",
+          "orbitRelativeVelocity",
+          ...(scene ? ["relativePosition", "relativeVelocity"] : []),
+        ),
+        reckon: (ut) => {
+          const at = run.targetAt?.(ut) ?? placed;
+          return {
+            orbitRelativePosition: vector(at.orbitRelativePosition),
+            orbitRelativeVelocity: velocity(at.orbitRelativeVelocity),
+            ...(at.relativePosition && at.relativeVelocity
+              ? {
+                  relativePosition: vector(at.relativePosition),
+                  relativeVelocity: velocity(at.relativeVelocity),
+                }
+              : {}),
+          };
+        },
+      };
+    },
+  });
+}
+
 /**
  * Registers the live run as the model of `vessel.flight` and `vessel.orbit`,
  * which are the Topics whose modelled values come from it. `catalog` is the
@@ -227,4 +300,5 @@ export function registerLiveRunReckoners(
 ): void {
   registerLiveFlight();
   registerLiveOrbit(catalog);
+  registerLiveTarget();
 }

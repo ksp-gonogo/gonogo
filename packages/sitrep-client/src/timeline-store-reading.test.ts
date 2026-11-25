@@ -148,6 +148,7 @@ describe("TimelineStore.sampleReading", () => {
  */
 describe("TimelineStore.sampleReading, on a declared-reckonable topic", () => {
   it("names the declared input that never arrived", () => {
+    registerLegacyCoreReckoners();
     // vessel.target.relativePosition is declared linear-dead-reckoning from `relativeVelocity`, which this payload does not carry.
     const s = store();
     s.ingest(
@@ -191,7 +192,7 @@ describe("TimelineStore.sampleReading, on a declared-reckonable topic", () => {
     clearReckoners();
     const s = store();
     s.ingest(
-      "vessel.target",
+      "vessel.dock",
       point<Record<string, unknown>>(10, {
         relativePosition: { x: 1 },
         relativeVelocity: { x: 1 },
@@ -199,7 +200,7 @@ describe("TimelineStore.sampleReading, on a declared-reckonable topic", () => {
     );
     s.beginFrame();
 
-    expect(s.sampleReading("vessel.target").reckoning).toMatchObject({
+    expect(s.sampleReading("vessel.dock").reckoning).toMatchObject({
       status: "declined",
       declined: { reason: "model-inapplicable" },
     });

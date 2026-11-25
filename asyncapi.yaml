@@ -12625,6 +12625,16 @@ components:
           description: |-
             Whether the body has a liquid ocean (`CelestialBody.ocean`); null when
             absent.
+        highestTerrain:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The highest the body's terrain reaches above its datum, metres, as the
+            game's own terrain map states it. Above it nothing of the body's ground can
+            be met, so a craft that stays higher cannot be at the ground. Null for a
+            body with no terrain map, never 0.
         description:
           type:
             - string
@@ -18329,6 +18339,102 @@ components:
             The targeted port's KSP `Part.persistentId`, the id a camera marker names
             the part by. Not `Part.flightID`, the id `vessel.target` carries. Null only
             when the game did not report it this tick.
+        ownPortRight:
+          type:
+            - object
+            - "null"
+          description: |-
+            The own port's local right axis (the port frame's `x`) as a unit vector in
+            the game's scene axes, the same axes `VesselTarget.relativePosition` is
+            given in. With `DockAlignment.ownPortUp` and `DockAlignment.ownPortForward`
+            it turns a vector of those axes into the own port's axes. Null only when the
+            port's transform was unavailable this tick.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a3
+              type: number
+              x-sitrep-unit: "1"
+            y: *a3
+            z: *a3
+        ownPortUp:
+          type:
+            - object
+            - "null"
+          description: |-
+            The own port's local up axis (the port frame's `y`) in the game's scene
+            axes, as `DockAlignment.ownPortRight`.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a4
+              type: number
+              x-sitrep-unit: "1"
+            y: *a4
+            z: *a4
+        ownPortForward:
+          type:
+            - object
+            - "null"
+          description: |-
+            The own port's docking axis (the port frame's `z`) in the game's scene axes,
+            as `DockAlignment.ownPortRight`.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a5
+              type: number
+              x-sitrep-unit: "1"
+            y: *a5
+            z: *a5
+        targetLoaded:
+          type:
+            - boolean
+            - "null"
+          x-sitrep-unit: flag
+          description: |-
+            Whether the targeted port's vessel is loaded into the game's physics, so its
+            attitude and turn are simulated. A vessel that is not loaded has neither
+            this tick. Null only when the game did not report it.
+        targetSasOn:
+          type:
+            - boolean
+            - "null"
+          x-sitrep-unit: flag
+          description: |-
+            Whether SAS is on in the targeted port's vessel. Null when that vessel is
+            not loaded or the game did not report it.
+        targetSasMode:
+          description: |-
+            The SAS hold mode of the targeted port's vessel. Null when that vessel is
+            not loaded or the game did not report it.
+          anyOf:
+            - $ref: "#/components/schemas/SasMode"
+              x-sitrep-unit: enum
+            - type: "null"
+        targetAngularSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: rad/s
+          description: |-
+            How fast the targeted port's vessel is turning, in radians a second (the
+            magnitude of its angular velocity). Null when that vessel is not loaded or
+            the game did not report it.
+        ownAngularSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: rad/s
+          description: |-
+            The own vessel's turn rate, in radians a second (the magnitude of its
+            angular velocity). Null when the game did not report it.
         meta:
           description: The payload's provenance (`"vessel:<guid>"`).
           allOf:
@@ -18507,11 +18613,11 @@ components:
             - y
             - z
           properties:
-            x: &a3
+            x: &a6
               type: number
               x-sitrep-unit: m
-            y: *a3
-            z: *a3
+            y: *a6
+            z: *a6
         dvReady:
           type: boolean
           x-sitrep-unit: flag
@@ -18687,11 +18793,11 @@ components:
             - y
             - z
           properties:
-            x: &a4
+            x: &a7
               type: number
               x-sitrep-unit: m
-            y: *a4
-            z: *a4
+            y: *a7
+            z: *a7
         thrustDirection:
           type: object
           description: The way the thrust pushes the craft, as a unit vector in the part's frame.
@@ -18700,11 +18806,11 @@ components:
             - y
             - z
           properties:
-            x: &a5
+            x: &a8
               type: number
               x-sitrep-unit: "1"
-            y: *a5
-            z: *a5
+            y: *a8
+            z: *a8
         atmCurve:
           type: array
           items:
@@ -18829,11 +18935,11 @@ components:
             - y
             - z
           properties:
-            x: &a6
+            x: &a9
               type: number
               x-sitrep-unit: "1"
-            y: *a6
-            z: *a6
+            y: *a9
+            z: *a9
         useInternalDragModel:
           type: boolean
           x-sitrep-unit: flag
@@ -18961,11 +19067,11 @@ components:
             - y
             - z
           properties:
-            x: &a7
+            x: &a10
               type: number
               x-sitrep-unit: m
-            y: *a7
-            z: *a7
+            y: *a10
+            z: *a10
         centreOfPressureOffset:
           type: object
           description: |-
@@ -18976,11 +19082,11 @@ components:
             - y
             - z
           properties:
-            x: &a8
+            x: &a11
               type: number
               x-sitrep-unit: m
-            y: *a8
-            z: *a8
+            y: *a11
+            z: *a11
         centreOfLiftOffset:
           type: object
           description: |-
@@ -18991,11 +19097,11 @@ components:
             - y
             - z
           properties:
-            x: &a9
+            x: &a12
               type: number
               x-sitrep-unit: m
-            y: *a9
-            z: *a9
+            y: *a12
+            z: *a12
         dragCube:
           description: |-
             The part's drag cube as the game weights it for the part as it stands.
@@ -19364,11 +19470,11 @@ components:
             - y
             - z
           properties:
-            x: &a10
+            x: &a13
               type: number
               x-sitrep-unit: "1"
-            y: *a10
-            z: *a10
+            y: *a13
+            z: *a13
         sunCurve:
           type: array
           items:
@@ -19396,11 +19502,11 @@ components:
             - y
             - z
           properties:
-            x: &a11
+            x: &a14
               type: number
               x-sitrep-unit: "1"
-            y: *a11
-            z: *a11
+            y: *a14
+            z: *a14
     EditorWheel:
       type: object
       description: "A part's wheel: where it meets the ground and what it can brake with."
@@ -19421,11 +19527,11 @@ components:
             - y
             - z
           properties:
-            x: &a12
+            x: &a15
               type: number
               x-sitrep-unit: m
-            y: *a12
-            z: *a12
+            y: *a15
+            z: *a15
         brakeTorque:
           type:
             - number
@@ -19937,11 +20043,11 @@ components:
             - y
             - z
           properties:
-            x: &a13
+            x: &a16
               type: number
               x-sitrep-unit: m
-            y: *a13
-            z: *a13
+            y: *a16
+            z: *a16
         axis:
           type: object
           description: |-
@@ -19952,11 +20058,11 @@ components:
             - y
             - z
           properties:
-            x: &a14
+            x: &a17
               type: number
               x-sitrep-unit: "1"
-            y: *a14
-            z: *a14
+            y: *a17
+            z: *a17
         rings:
           type: array
           items:
@@ -24028,11 +24134,11 @@ components:
             - y
             - z
           properties:
-            x: &a15
+            x: &a18
               type: number
               x-sitrep-unit: m
-            y: *a15
-            z: *a15
+            y: *a18
+            z: *a18
         center:
           type:
             - object
@@ -24046,11 +24152,11 @@ components:
             - y
             - z
           properties:
-            x: &a16
+            x: &a19
               type: number
               x-sitrep-unit: m
-            y: *a16
-            z: *a16
+            y: *a19
+            z: *a19
     PartModuleState:
       type: object
       description: |-
@@ -27864,6 +27970,24 @@ components:
             The launch site currently selected in the editor
             (`EditorLogic.launchSiteName`). Null outside the editor scene, never a
             fabricated default.
+    SpeedDisplayMode:
+      type: integer
+      description: |-
+        What the navball's speed readout is measured against: the orbit about the
+        body, the surface of the body or the current target. The directional SAS
+        modes follow it, so it says which velocity prograde and retrograde point
+        along. Read from the game's speed display mode.
+      x-sitrep-enum-kind: ordinal
+      oneOf:
+        - const: 0
+          title: Orbit
+          description: "Speed relative to the body's centre: the orbital velocity."
+        - const: 1
+          title: Surface
+          description: "Speed relative to the body's surface: the velocity through its air."
+        - const: 2
+          title: Target
+          description: Speed relative to the current target.
     StageDeltaVEntry:
       type: object
       description: |-
@@ -29651,6 +29775,15 @@ components:
             - $ref: "#/components/schemas/SasMode"
               x-sitrep-unit: enum
             - type: "null"
+        speedMode:
+          description: |-
+            What the navball's speed readout is measured against, which decides the
+            velocity the prograde and retrograde SAS modes point along. Null when the
+            game does not state it, never a default.
+          anyOf:
+            - $ref: "#/components/schemas/SpeedDisplayMode"
+              x-sitrep-unit: enum
+            - type: "null"
         sasModesAvailable:
           type:
             - array
@@ -30700,11 +30833,11 @@ components:
             - y
             - z
           properties:
-            x: &a17
+            x: &a20
               type: number
               x-sitrep-unit: m
-            y: *a17
-            z: *a17
+            y: *a20
+            z: *a20
         velocity:
           type: object
           description: |-
@@ -30715,11 +30848,11 @@ components:
             - y
             - z
           properties:
-            x: &a18
+            x: &a21
               type: number
               x-sitrep-unit: m/s
-            y: *a18
-            z: *a18
+            y: *a21
+            z: *a21
         frameRotating:
           type: boolean
           x-sitrep-unit: flag
@@ -30793,11 +30926,11 @@ components:
             - y
             - z
           properties:
-            x: &a19
+            x: &a22
               type: number
               x-sitrep-unit: m
-            y: *a19
-            z: *a19
+            y: *a22
+            z: *a22
         up:
           type:
             - object
@@ -30810,11 +30943,11 @@ components:
             - y
             - z
           properties:
-            x: &a20
+            x: &a23
               type: number
               x-sitrep-unit: "1"
-            y: *a20
-            z: *a20
+            y: *a23
+            z: *a23
         forward:
           type:
             - object
@@ -30829,11 +30962,11 @@ components:
             - y
             - z
           properties:
-            x: &a21
+            x: &a24
               type: number
               x-sitrep-unit: "1"
-            y: *a21
-            z: *a21
+            y: *a24
+            z: *a24
         bounds:
           description: The part's bounding box, in the part's own frame. Always present.
           allOf:
@@ -31359,11 +31492,11 @@ components:
             - y
             - z
           properties:
-            x: &a22
+            x: &a25
               type: number
               x-sitrep-unit: m
-            y: *a22
-            z: *a22
+            y: *a25
+            z: *a25
         relativeVelocity:
           type:
             - object
@@ -31377,11 +31510,11 @@ components:
             - y
             - z
           properties:
-            x: &a23
+            x: &a26
               type: number
               x-sitrep-unit: m/s
-            y: *a23
-            z: *a23
+            y: *a26
+            z: *a26
         orbitRelativePosition:
           type:
             - object
@@ -31398,11 +31531,11 @@ components:
             - y
             - z
           properties:
-            x: &a24
+            x: &a27
               type: number
               x-sitrep-unit: m
-            y: *a24
-            z: *a24
+            y: *a27
+            z: *a27
         orbitRelativeVelocity:
           type:
             - object
@@ -31418,11 +31551,33 @@ components:
             - y
             - z
           properties:
-            x: &a25
+            x: &a28
               type: number
               x-sitrep-unit: m/s
-            y: *a25
-            z: *a25
+            y: *a28
+            z: *a28
+        sceneTurn:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: rad
+          description: |-
+            The turn about the reference body's pole, in radians, that carries a vector
+            of the game's scene axes, with its components taken in the order (x, z, y)
+            as Frames.SubjectRelative values are laid out, into the game's non-rotating
+            axes the orbits are defined against. It is what turns
+            `VesselTarget.relativePosition` and `VesselTarget.relativeVelocity` into the
+            same axes as a vessel's orbit. Null when the game's frame is not a turn
+            about the pole this tick, never 0.
+        sceneTurnsBelow:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The height above the reference body's datum, in metres, below which the
+            scene axes turn with the body's spin and above which they stand still (the
+            body's inverse-rotation altitude). Null when the game states none.
         orbit:
           description: |-
             The target's orbit. Null when the target has no orbit (it is landed, say, or

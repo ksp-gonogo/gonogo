@@ -3,6 +3,8 @@ export const FIGURES = [
   "altitudeAsl",
   "orbitalSpeed",
   "meanAnomalyAtEpoch",
+  "orbitRelativePosition",
+  "orbitRelativeVelocity",
 ] as const;
 export type Figure = (typeof FIGURES)[number];
 

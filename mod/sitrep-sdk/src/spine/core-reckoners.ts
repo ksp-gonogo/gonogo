@@ -181,7 +181,7 @@ function movedFields(
  * consumer holding nothing but the stream carries it forward with one
  * multiply-add.
  */
-function registerTargetReckoner(): void {
+export function registerLegacyTargetReckoner(): void {
   registerReckoner("vessel.target", CORE_RECKONER_OWNER, {
     deps: [],
     reckon(point, _resolved, frame) {
@@ -1191,7 +1191,6 @@ function boundAround(centre: Value, half: Value): UncertaintyBand {
 }
 
 export function registerCoreReckoners(): void {
-  registerTargetReckoner();
   registerDockReckoner();
   registerLegacyOrbitReckoner();
   registerLiveRunReckoners(getReckoner("vessel.orbit")?.definition);
