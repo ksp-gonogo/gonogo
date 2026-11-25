@@ -9,6 +9,7 @@ import {
   stepBadge,
   stepName,
   stepTarget,
+  unknownReason,
 } from "./format";
 import { MANEUVER } from "./plan";
 import { asFlown } from "./section";
@@ -195,5 +196,19 @@ describe("the card of a step that settles the propellant", () => {
 
   it("draws nothing for a step with no source or no time", () => {
     expect(stepTarget(step({ source: "RCS" }))).toBeUndefined();
+  });
+});
+
+describe("the line a step gives for having no verdict", () => {
+  it("names each resource the prediction does not know once, however many stores hold it", () => {
+    expect(
+      unknownReason([
+        { resource: "ElectricCharge", name: "Electric Charge" },
+        { resource: "subject.Kerbin.Surface", name: "Temperature Scan data" },
+        { resource: "subject.Mun.Surface", name: "Temperature Scan data" },
+        { resource: "subject.Minmus.Surface", name: "Temperature Scan data" },
+        { resource: "Ore" },
+      ]),
+    ).toBe("Electric Charge, Temperature Scan data, Ore not known");
   });
 });

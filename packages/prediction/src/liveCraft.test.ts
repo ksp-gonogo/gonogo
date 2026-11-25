@@ -8,6 +8,34 @@ describe("the craft through a run", () => {
     expect(mass.dryMass).toBeCloseTo(2.3696, 3);
   });
 
+  it("gives the mass working it out afresh gives, through every change to what it carries", () => {
+    const live = new LiveCraft(recordedCraft().craft);
+    const afresh = () => new LiveCraft(live).massProperties();
+    const kept = live.massProperties();
+    expect(kept).toEqual(afresh());
+
+    live.adjust("ElectricCharge", -5);
+    expect(live.massProperties()).toBe(kept);
+    expect(live.massProperties()).toEqual(afresh());
+
+    live.adjust("LiquidFuel", -10);
+    expect(live.massProperties().mass).toBeLessThan(kept.mass);
+    expect(live.massProperties()).toEqual(afresh());
+
+    const tank = recordedCraft().craft.parts.find((p) =>
+      p.resources.some((r) => r.name === "Oxidizer"),
+    );
+    live.drain(tank?.id ?? "", "Oxidizer", 3);
+    expect(live.massProperties()).toEqual(afresh());
+
+    live.fireStage();
+    live.consume(live.burns(1, 0), 2);
+    expect(live.massProperties()).toEqual(afresh());
+
+    while (live.stage > 0) live.fireStage();
+    expect(live.massProperties()).toEqual(afresh());
+  });
+
   it("finds the stage Δv and burn time the game's own readout gave", () => {
     const live = new LiveCraft(recordedCraft().craft);
     const [stage] = live.remainingDv(1);

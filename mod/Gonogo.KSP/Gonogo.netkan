@@ -11,7 +11,7 @@
     "replace": "${version}"
   },
   "name": "Gonogo",
-  "abstract": "Mission-control telemetry and command stream for Kerbal Space Program, read by the Gonogo dashboard over one WebSocket.",
+  "abstract": "Get rich telemetry from the API, or use the mission control app that supports multiplayer-focused station screens. Supports real light delay. Expansive mod support provided through the Uplink framework.",
   "author": "jpeps",
   "license": "MIT",
   "release_status": "stable",

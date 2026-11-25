@@ -79,6 +79,12 @@ namespace Gonogo.KSP
         public const string EditorLinksTopic = "comms.editorLinks";
 
         /// <summary>
+        /// The game's own link model for its network, from the live range model
+        /// (<see cref="Sitrep.Contract.CommsStockModel"/>).
+        /// </summary>
+        public const string StockModelTopic = "comms.stockModel";
+
+        /// <summary>
         /// The elected backend's declared grading of the active vessel's link:
         /// one 0..1 rating with the rule that produced it named alongside (see
         /// <see cref="Sitrep.Contract.CommsDegrade"/>). Sourced the same way as
@@ -466,6 +472,7 @@ namespace Gonogo.KSP
         private IChannelPublisher? _occlusion;
         private IChannelPublisher? _groundStations;
         private IChannelPublisher? _editorLinks;
+        private IChannelPublisher? _stockModel;
 
         private Kernel? _kernel;
 
@@ -487,6 +494,11 @@ namespace Gonogo.KSP
 
         // Held so an unchanged reach republishes the instance the emitter's change-gate already sent.
         private CommsEditorLinks? _lastEditorLinks;
+
+        // Held so an unchanged network republishes the instance the emitter's change-gate already sent.
+        private CommsStockModel? _lastStockModel;
+
+        private long _stockModelReadAt = long.MinValue;
 
         private static ChannelDeclaration TrueNow(string topic) => new ChannelDeclaration
         {
@@ -549,6 +561,19 @@ namespace Gonogo.KSP
                     Kind = SampleKind.Discrete,
                     Requires = Requirement.None,
                     Topic = EditorLinksTopic,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                },
+                // comms.stockModel is the network's own record of ranges, curves and the
+                // bodies in the way, held at home like comms.editorLinks, so each
+                // command centre reads it after its own delay home.
+                new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Topic = StockModelTopic,
                     Delivery = Delivery.LossyLatest,
                     Delay = DelayRole.Delayed,
                     HeldAtHome = true,
@@ -629,6 +654,7 @@ namespace Gonogo.KSP
             _occlusion = host.Publisher(OcclusionTopic);
             _groundStations = host.Publisher(GroundStationsTopic);
             _editorLinks = host.Publisher(EditorLinksTopic);
+            _stockModel = host.Publisher(StockModelTopic);
 
             host.AddSampledSource(
                 CaptureOnMain,
@@ -638,7 +664,8 @@ namespace Gonogo.KSP
                 LinkTopic,
                 OcclusionTopic,
                 GroundStationsTopic,
-                EditorLinksTopic);
+                EditorLinksTopic,
+                StockModelTopic);
             _linkLanes.RegisterInto(host, _link);
 
             // Advertise comms.delay to the engine's server-side reveal gate as
@@ -1009,6 +1036,7 @@ namespace Gonogo.KSP
                         Occlusion = OcclusionFor(backend, snapshot),
                         GroundStations = GroundStationsFor(backend),
                         EditorLinks = EditorLinksFor(backend),
+                        StockModel = StockModelFor(backend),
                     };
                 }
 
@@ -1059,6 +1087,7 @@ namespace Gonogo.KSP
                     // walk FlightGlobals itself.
                     Occlusion = OcclusionFor(backend, snapshot),
                     GroundStations = GroundStationsFor(backend),
+                    StockModel = StockModelFor(backend),
                     // The backend declares the RULE and its own rating under it.
                     Degrade = DegradeFor(backend),
                 };
@@ -1171,10 +1200,13 @@ namespace Gonogo.KSP
 
                 var antennas = new List<EditorAntenna>();
                 var relayEnabler = false;
-                foreach (var part in ship.Parts)
+                /* The game walks the last part first and each part's modules last first, and the antenna that wins a tie is the first it meets. */
+                for (var p = ship.Parts.Count - 1; p >= 0; p--)
                 {
-                    foreach (var module in part.Modules)
+                    var modules = ship.Parts[p].Modules;
+                    for (var m = modules.Count - 1; m >= 0; m--)
                     {
+                        var module = modules[m];
                         if (module is ICommAntenna antenna)
                         {
                             antennas.Add(new EditorAntenna
@@ -1183,6 +1215,7 @@ namespace Gonogo.KSP
                                 Relay = antenna.CommType == AntennaType.RELAY,
                                 Combinable = antenna.CommCombinable,
                                 CombinableExponent = antenna.CommCombinableExponent,
+                                RangeCurve = CommNetBackend.Keys(antenna.CommRangeCurve),
                             });
                             continue;
                         }
@@ -1217,6 +1250,50 @@ namespace Gonogo.KSP
             }
         }
 
+        /// <summary>
+        /// MAIN-THREAD: the game's own link model for its network, read at most once a
+        /// second, or null for a backend that does not say or a network not yet stood up.
+        /// An unchanged network keeps the previous instance. A read that throws keeps the
+        /// last model, which is never presented as a fresh one: the emitter's change gate
+        /// sees the same instance.
+        /// </summary>
+        internal CommsStockModel? StockModelFor(ICommsBackend backend)
+        {
+            if (backend is not ICommsStockModel source)
+            {
+                return null;
+            }
+
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_stockModelReadAt != long.MinValue && now - _stockModelReadAt < System.Diagnostics.Stopwatch.Frequency)
+            {
+                return _lastStockModel;
+            }
+
+            _stockModelReadAt = now;
+            try
+            {
+                var built = source.StockModel();
+                if (built == null)
+                {
+                    return _lastStockModel;
+                }
+
+                if (_lastStockModel != null && CommNetStockModel.Same(_lastStockModel, built))
+                {
+                    return _lastStockModel;
+                }
+
+                _lastStockModel = built;
+                return built;
+            }
+            catch (Exception ex)
+            {
+                FleetCommsReader.ReportIfSkew(backend, ex);
+                return _lastStockModel;
+            }
+        }
+
         private CommsOcclusion OcclusionFor(ICommsBackend backend, KspSnapshot? snapshot)
         {
             var built = CommsOcclusionBuilder.Build(backend.OcclusionModel(), snapshot);
@@ -1242,6 +1319,10 @@ namespace Gonogo.KSP
             if (capture.EditorLinks != null)
             {
                 _editorLinks?.Publish(capture.EditorLinks, capture.Ut);
+            }
+            if (capture.StockModel != null)
+            {
+                _stockModel?.Publish(capture.StockModel, capture.Ut);
             }
             if (!capture.HasCraft || capture.Settling)
             {
@@ -1317,6 +1398,7 @@ namespace Gonogo.KSP
             public CommsOcclusion Occlusion = new();
             public CommsGroundStations GroundStations = new();
             public CommsEditorLinks? EditorLinks;
+            public CommsStockModel? StockModel;
             public CommsDegrade Degrade = new();
         }
     }

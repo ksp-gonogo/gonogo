@@ -32,6 +32,7 @@ import {
   stepName,
   stepTarget,
   stepTargetHint,
+  unknownReason,
   wholeFigure,
 } from "./format";
 import { quantityOf } from "./inputs";
@@ -360,11 +361,4 @@ function ObjectiveValue({ objective }: { objective: CheckedObjective }) {
     );
   }
   return null;
-}
-
-/** The one line a step with no verdict gives for having none: the resources its result rests on that the prediction does not know. */
-function unknownReason(
-  unknown: readonly { resource: string; name?: string }[],
-): string {
-  return `${unknown.map((u) => u.name ?? u.resource).join(", ")} not known`;
 }

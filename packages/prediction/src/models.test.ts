@@ -105,6 +105,27 @@ const step = (over: Partial<ModelStep> = {}): ModelStep => ({
   ...over,
 });
 
+/** Carries the models on from `from`, hop to hop to each change in what they run at, as a coast past the end of a flight does. */
+const carryOn = (
+  run: ModelRun,
+  live: LiveCraft,
+  from: number,
+  at: (t: number) => Partial<ModelStep> = () => ({}),
+  every = Number.POSITIVE_INFINITY,
+): number => {
+  let t = from;
+  for (let n = 0; n < 1_000; n++) {
+    const hop = Math.min(
+      Math.max(run.untilNextCondition(live, step({ t, ...at(t) })), 1e-3),
+      every,
+    );
+    if (!Number.isFinite(hop)) break;
+    run.advance(live, step({ t: t + hop, ...at(t + hop) }), hop, true);
+    t += hop;
+  }
+  return t;
+};
+
 /** The star straight up the run's +Z, at the launch body's distance. */
 const SUN_UP = {
   direction: [0, 0, 1] as [number, number, number],
@@ -136,15 +157,15 @@ describe("a model's resource rates and conditions", () => {
     expect(run.resources?.at(-1)?.amounts.ElectricCharge.current).toBe(0);
   }, 30_000);
 
-  it("marks where the charge would run out past the coast's horizon, at the rate it fell", async () => {
+  it("carries the models on past the end of the flight to where the charge runs out, flown and not projected", async () => {
     const run = await fly(input(outOfPower(-0.005, [])));
-    const projected = marks(run, "condition").find(
-      (e) => e.text === "Out of power, projected",
-    );
-    expect(projected).toBeDefined();
+    const out = marks(run, "condition").find((e) => e.text === "Out of power");
+    expect(out).toBeDefined();
+    expect(out?.projected).toBeUndefined();
     expect(
-      Math.abs((projected?.t ?? 0) - 200 * CHARGE) / (200 * CHARGE),
-    ).toBeLessThan(0.01);
+      Math.abs((out?.t ?? 0) - 200 * CHARGE) / (200 * CHARGE),
+    ).toBeLessThan(1e-6);
+    expect(run.coast?.end).toBe("steady");
   }, 30_000);
 
   it("stops the next stage firing while a condition takes staging away", async () => {
@@ -903,13 +924,14 @@ describe("a model's processes and consequences", () => {
     expect(marks[0].t).toBe((began?.t ?? 0) + 30);
   });
 
-  it("projects a consequence past the end of the flight along with the condition", () => {
+  it("carries the models on past the end of the flight to the condition and its consequence, flown and not projected", () => {
     const { run, live } = flown();
     run.advance(live, step({ t: 10 }), 10);
     run.advance(live, step({ t: 20 }), 10);
-    run.project(20, 20);
+    carryOn(run, live, 20);
     const texts = run.events.map((e) => e.text);
-    expect(texts).toEqual(["Charge out, projected", "Later, projected"]);
+    expect(texts).toEqual(["Charge out", "Later"]);
+    expect(run.events.some((e) => e.projected)).toBe(false);
   });
 
   it("says which condition an event is about, whether it is a consequence and whether it is projected, apart from its words", () => {
@@ -933,10 +955,10 @@ describe("a model's processes and consequences", () => {
     const again = flown();
     again.run.advance(again.live, step({ t: 10 }), 10);
     again.run.advance(again.live, step({ t: 20 }), 10);
-    again.run.project(20, 20);
+    carryOn(again.run, again.live, 20);
     expect(again.run.events.map((e) => [e.consequence, e.projected])).toEqual([
-      [undefined, true],
-      [true, true],
+      [undefined, undefined],
+      [true, undefined],
     ]);
   });
 
@@ -1432,8 +1454,7 @@ describe("a device whose state is not known", () => {
     expect(unknown.unknown()).toEqual([
       { resource: "ElectricCharge", from: 0 },
     ]);
-    /* Nor is a moment it runs out projected past the end of the flight, or looked for ahead. */
-    unknown.project(5_000, 1_000);
+    /* Nor is a moment it runs out carried on to past the end of the flight, or looked for ahead. */
     expect(unknown.events.map((e) => e.text)).toEqual([
       "ElectricCharge not known",
     ]);
@@ -1784,6 +1805,7 @@ describe("a consequence that builds", () => {
       ],
     };
   };
+  const flownWith = new WeakMap<ModelRun, LiveCraft>();
   const flyOrbits = (
     model: PredictionModel,
     until: number,
@@ -1791,6 +1813,7 @@ describe("a consequence that builds", () => {
   ) => {
     const run = new ModelRun([model], munCraft().craft.parts, undefined);
     const live = new LiveCraft(munCraft().craft);
+    flownWith.set(run, live);
     for (let t = 0; t <= until; t++)
       run.advance(
         live,
@@ -1918,12 +1941,16 @@ describe("a consequence that builds", () => {
         },
         3_100,
       );
-      ended.project(3_100, 100);
-      const projected = ended.events.find(
-        (e) => e.text === `${LOST}, projected`,
+      carryOn(
+        ended,
+        flownWith.get(ended) as LiveCraft,
+        3_100,
+        (t) => ({ star: { ...SUN_UP, shadowed: t % ORBIT >= ORBIT / 2 } }),
+        1,
       );
+      const projected = ended.events.find((e) => e.text === LOST);
       expect(run.events.length).toBeGreaterThan(0);
-      expect(projected?.projected).toBe(true);
+      expect(projected?.projected).toBeUndefined();
       expect(projected?.latestT).toBeDefined();
       /* The charge runs out at 3500 s, so the bounds are the ones of the run that flew on. */
       expect(projected?.t).toBeGreaterThan(arrivalFor(2_000) - 15);
@@ -2027,7 +2054,6 @@ describe("a consequence that builds", () => {
     );
     expect(lostAt(run)).toBeUndefined();
     expect(run.unknownConsequences()).toEqual(["flat"]);
-    run.project(6_000, ORBIT);
     expect(run.events.some((e) => e.text.startsWith(LOST))).toBe(false);
   });
 

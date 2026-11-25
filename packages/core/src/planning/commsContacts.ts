@@ -1,6 +1,9 @@
 import type { SolarSystem, TrackPoint } from "@ksp-gonogo/prediction";
 import type {
+  CommsConfiguration,
   CommsEditorLinks,
+  CommsEnd,
+  CommsFrames,
   CommsGroundStations,
   CommsOcclusion,
   EditorParts,
@@ -11,6 +14,8 @@ import { num } from "./editorAdapter";
 
 /** A ground station on the body the craft launches from, by the place it stands. */
 export interface ContactStation {
+  /** The station's id as `comms.groundStations` gives it, which names it to a comms model as `ground:<id>`. */
+  id?: string;
   name: string;
   latitude: number;
   longitude: number;
@@ -33,6 +38,8 @@ export interface ContactWorld {
   /** Every body the comms model lists, with the radius the craft's height is measured from and the radius that blocks a path. */
   occluders: readonly {
     name: string;
+    /** The index the comms model names the body by. */
+    index?: number;
     radius: number;
     occludingRadius: number;
   }[];
@@ -41,13 +48,29 @@ export interface ContactWorld {
   hasAntenna: boolean;
   /** The speed signals travel at under the game's delay setting, in metres per second. Absent with signal delay off. */
   signalSpeed?: number;
+  /**
+   * The comms model in force, asked for each station's link to the craft. Where it is
+   * given and the world has a system, it decides contact, in place of each station's
+   * stated reach and the bodies' blocking radii, and a station it cannot answer for
+   * is not known and never in reach. Absent, the sweep goes by reach and line of sight.
+   */
+  link?: CommsConfiguration;
 }
+
+/**
+ * Why a stretch is out of contact, where the comms model said: `"range"` when no station is
+ * within range, `"blocked"` when a body is in the way of every station, `"both"` when some
+ * stations are out of range and the rest blocked, `"unstated"` where the model gave none.
+ */
+export type ContactCause = "range" | "blocked" | "both" | "unstated";
 
 /** One stretch of a predicted flight in which the craft can or cannot be reached. */
 export interface ContactSpan {
   startUt: number;
   endUt: number;
   inContact: boolean;
+  /** For a stretch out of contact under a comms model: the cause it gave. Absent where no model decides or it gave none. */
+  cause?: ContactCause;
 }
 
 /**
@@ -114,6 +137,8 @@ export function contactWorld(input: {
   /** How far the craft would reach each station, when the comms model has said. */
   links?: CommsEditorLinks | undefined;
   antenna: boolean;
+  /** The comms model in force, when one has an input for the craft. */
+  link?: CommsConfiguration | undefined;
 }): ContactWorld | "no-model" | "no-stations" {
   const body = input.occlusion?.bodies.find((b) => b.name === input.bodyName);
   const radius = num(body?.radiusMeters);
@@ -133,6 +158,7 @@ export function contactWorld(input: {
     );
     return [
       {
+        id: s.id,
         name: s.name,
         latitude,
         longitude,
@@ -150,12 +176,21 @@ export function contactWorld(input: {
     occluders: (input.occlusion?.bodies ?? []).flatMap((b) => {
       const r = num(b.radiusMeters);
       const o = num(b.occludingRadiusMeters);
+      const index = num(b.index);
       return b.name && r && o !== undefined
-        ? [{ name: b.name, radius: r, occludingRadius: o }]
+        ? [
+            {
+              name: b.name,
+              ...(index === undefined ? {} : { index }),
+              radius: r,
+              occludingRadius: o,
+            },
+          ]
         : [];
     }),
     hasAntenna: input.antenna,
     ...(signalSpeed === undefined ? {} : { signalSpeed }),
+    ...(input.link === undefined ? {} : { link: input.link }),
   };
 }
 
@@ -206,11 +241,19 @@ function clearOf(a: Vec3, b: Vec3, centre: Vec3, radius: number): boolean {
 
 /** Where a station, the craft and every body that blocks a path are at one moment, on one set of axes. */
 interface Scene {
+  /** The run time the scene is at, in seconds from the run's start. */
+  t: number;
   /** False where the provider does not turn the launch body, so the stations' places are not known and nothing reaches the craft. */
   known: boolean;
   craft: Vec3;
   stations: readonly Vec3[];
   blockers: readonly { centre: Vec3; radius: number }[];
+  /**
+   * What the comms model says of each station's link to the craft, in the stations' order:
+   * the distance where it carries, `undefined` where it does not, and `null` where the model
+   * cannot say. Absent where no model decides.
+   */
+  answers?: readonly StationAnswer[];
 }
 
 /** The craft's track as the axes it is swept on see it: a place for each sample, and the scene at a moment. */
@@ -239,7 +282,7 @@ function bodyFrame(world: ContactWorld): Frame {
       p.body === undefined
         ? place(p.latitude, p.longitude, world.radius + p.altitude)
         : undefined,
-    scene: (_t, craft) => ({ known: true, craft, stations, blockers }),
+    scene: (t, craft) => ({ t, known: true, craft, stations, blockers }),
   };
 }
 
@@ -311,6 +354,67 @@ function stationsAt(
 }
 
 /**
+ * A comms model's answer for one station: the distance where the link carries, the reason
+ * where it does not (`"none"` where the model gave none), and `null` where it cannot say.
+ */
+type StationAnswer = number | "range" | "blocked" | "none" | null;
+
+/** The id the craft is given to a comms model, for the craft in the vehicle editor. */
+const CRAFT_ID = "craft";
+
+/**
+ * What the comms model says of each station's link to the craft at run time `t`: the
+ * distance where it carries, `undefined` where it does not, `null` where the model cannot
+ * say, which includes a station the world gave no id for. The bodies are placed by the
+ * prediction's own system, on the run's axes, the same axes the craft and the stations are on.
+ */
+function modelAnswers(
+  world: ContactWorld,
+  link: CommsConfiguration,
+  system: SolarSystem,
+  baseUt: number,
+  t: number,
+  craft: Vec3,
+  stations: readonly Vec3[],
+): StationAnswer[] {
+  const byIndex = new Map<number, ContactWorld["occluders"][number]>();
+  for (const o of world.occluders)
+    if (o.index !== undefined) byIndex.set(o.index, o);
+  const frames: CommsFrames = {
+    bodyPosition: (index) => {
+      const body = byIndex.get(index);
+      return body ? system.relativeToLaunch(body.name, t).pos : [0, 0, 0];
+    },
+    bodyOrientation: (index) => {
+      const body = byIndex.get(index);
+      return body ? system.orientationAt(body.name, t) : undefined;
+    },
+    bodyRadius: (index) => byIndex.get(index)?.radius,
+  };
+  const launchIndex = world.occluders.find((o) => o.name === world.body)?.index;
+  const own: CommsEnd = {
+    id: CRAFT_ID,
+    position: craft,
+    isGroundStation: false,
+    ...(launchIndex === undefined ? {} : { bodyIndex: launchIndex }),
+  };
+  return world.stations.map((s, i) => {
+    if (s.id === undefined) return null;
+    const there: CommsEnd = {
+      id: `ground:${s.id}`,
+      position: stations[i],
+      isGroundStation: true,
+      ...(launchIndex === undefined ? {} : { bodyIndex: launchIndex }),
+    };
+    const answer = link.linkAt(own, there, baseUt + t, frames);
+    if (!answer.known) return null;
+    if (!answer.connected) return answer.reason ?? "none";
+    const [dx, dy, dz] = sub(craft, stations[i]);
+    return Math.hypot(dx, dy, dz);
+  });
+}
+
+/**
  * The launch body's centre as the origin and its pole along +Z, as the
  * prediction's own solar system places every body: the stations turn with the
  * launch body, a craft about another body is that body's place plus its own,
@@ -318,7 +422,11 @@ function stationsAt(
  * model gives it. The system is the prediction's own, so every body is where
  * the flight itself finds it.
  */
-function systemFrame(world: ContactWorld, system: SolarSystem): Frame {
+function systemFrame(
+  world: ContactWorld,
+  system: SolarSystem,
+  baseUt: number,
+): Frame {
   const radii = new Map(world.occluders.map((o) => [o.name, o]));
   const blocking = world.occluders.filter(
     (o) => withinLaunchBody(system, o.name) && o.occludingRadius > 0,
@@ -338,8 +446,22 @@ function systemFrame(world: ContactWorld, system: SolarSystem): Frame {
     scene: (t, craft) => {
       const stations = stationsAt(world, system, t);
       return {
+        t,
         known: stations !== undefined,
         craft,
+        ...(stations && world.link
+          ? {
+              answers: modelAnswers(
+                world,
+                world.link,
+                system,
+                baseUt,
+                t,
+                craft,
+                stations,
+              ),
+            }
+          : {}),
         stations: stations ?? world.stations.map(() => [0, 0, 0] as const),
         blockers: blocking.map((o) => ({
           centre: system.relativeToLaunch(o.name, t).pos,
@@ -357,6 +479,10 @@ function reachedAt(
   reach: number | undefined,
 ): number | undefined {
   if (!scene.known) return undefined;
+  if (scene.answers) {
+    const answer = scene.answers[index];
+    return typeof answer === "number" ? answer : undefined;
+  }
   const station = scene.stations[index];
   for (const b of scene.blockers) {
     if (!clearOf(station, scene.craft, b.centre, b.radius)) return undefined;
@@ -514,6 +640,46 @@ function spansOf(
   return spans;
 }
 
+/**
+ * Whether nothing can be said of contact at a scene: the stations' places are not known,
+ * or the comms model reaches no station and cannot say for at least one.
+ */
+function notKnownAt(scene: Scene): boolean {
+  if (!scene.known) return true;
+  const answers = scene.answers;
+  if (!answers) return false;
+  return (
+    !answers.some((a) => typeof a === "number") &&
+    answers.some((a) => a === null)
+  );
+}
+
+/** The cause of a stretch out of contact at one scene, from what the model said of each station. */
+function causeAt(scene: Scene): ContactCause | undefined {
+  const answers = scene.answers;
+  if (!answers) return undefined;
+  const range = answers.some((a) => a === "range");
+  const blocked = answers.some((a) => a === "blocked");
+  if (range && blocked) return "both";
+  if (range) return "range";
+  return blocked ? "blocked" : "unstated";
+}
+
+/** The craft's place at run time `t`, between the two samples that hold it. */
+function craftAtTime(home: readonly Placed[], t: number): Vec3 {
+  for (let i = 1; i < home.length; i++) {
+    if (t <= home[i].t) {
+      const span = home[i].t - home[i - 1].t;
+      return lerpVec(
+        home[i - 1].craft,
+        home[i].craft,
+        span === 0 ? 0 : (t - home[i - 1].t) / span,
+      );
+    }
+  }
+  return home[home.length - 1].craft;
+}
+
 /** The `notKnown` field of a sweep: the stretches the stations' places are not known, or nothing when every stretch is. */
 function notKnownOf(
   frame: Frame,
@@ -521,7 +687,7 @@ function notKnownOf(
   baseUt: number,
 ): { notKnown?: { from: number; to: number }[] } {
   const spans = spansOf(
-    (t, craft) => !frame.scene(t, craft).known,
+    (t, craft) => notKnownAt(frame.scene(t, craft)),
     home,
     baseUt,
   )
@@ -552,7 +718,7 @@ export function sweepContacts(
   baseUt: number,
 ): PlanningContacts {
   const frame = world.system
-    ? systemFrame(world, world.system)
+    ? systemFrame(world, world.system, baseUt)
     : bodyFrame(world);
   const home: Placed[] = [];
   let lastKept = Number.NEGATIVE_INFINITY;
@@ -587,7 +753,12 @@ export function sweepContacts(
   });
   if (!world.hasAntenna) return none("no-antenna");
   if (home.length < 2) return none("ready");
-  const spans = spansOf(test(), home, baseUt);
+  const spans = spansOf(test(), home, baseUt).map((span) => {
+    if (span.inContact || !world.link) return span;
+    const t = (span.startUt + span.endUt) / 2 - baseUt;
+    const cause = causeAt(frame.scene(t, craftAtTime(home, t)));
+    return cause === undefined ? span : { ...span, cause };
+  });
   const last = home[home.length - 1].t;
   const unknown = notKnownOf(frame, home, baseUt);
   /* A stretch not known is neither a gap nor time in contact, so the figures count only what the sweep can say. */
@@ -657,7 +828,7 @@ export function runSpans(
 ): ContactSpan[] {
   if (!world.hasAntenna) return [];
   const frame = world.system
-    ? systemFrame(world, world.system)
+    ? systemFrame(world, world.system, baseUt)
     : bodyFrame(world);
   const placed: Placed[] = [];
   let lastKept = Number.NEGATIVE_INFINITY;
@@ -695,7 +866,7 @@ export function runDelay(
   const speed = world.signalSpeed;
   if (!world.hasAntenna || speed === undefined || speed <= 0) return [];
   const frame = world.system
-    ? systemFrame(world, world.system)
+    ? systemFrame(world, world.system, baseUt)
     : bodyFrame(world);
   const out: { ut: number; seconds: number | null }[] = [];
   let lastKept = Number.NEGATIVE_INFINITY;
@@ -845,15 +1016,28 @@ export function contactBands(contacts: PlanningContacts): ModeBand[] {
   ];
 }
 
+/** How readily a loss of signal's label prints on the Timeline, above a plan step's (1). */
+const LOSS_PRIORITY = 2;
+
+/** What a loss of signal is put down to: the cause a comms model gave, a plain statement where it gave none, and behind the body only for the sweep's own line of sight. */
+function lossReason(cause: ContactCause | undefined, body: string): string {
+  if (cause === "range") return "out of range";
+  if (cause === "both") return `out of range or behind ${body}`;
+  if (cause === "unstated") return "not in contact with any station";
+  return `behind ${body}`;
+}
+
 /** The Timeline's marks for a sweep: where contact is lost and where it returns. The start of the flight is not an edge. */
 export function contactMarks(
   contacts: PlanningContacts,
-): { ut: number; label: string }[] {
+): { ut: number; label: string; priority?: number }[] {
   return contacts.spans.slice(1).map((s) => ({
     ut: s.startUt,
     label: s.inContact
       ? "Acquisition of signal"
-      : `Loss of signal: behind ${contacts.body}`,
+      : `Loss of signal: ${lossReason(s.cause, contacts.body)}`,
+    /* A loss keeps its label over a plan step's where the two collide: the steps' own marks are priority 1. */
+    ...(s.inContact ? {} : { priority: LOSS_PRIORITY }),
   }));
 }
 

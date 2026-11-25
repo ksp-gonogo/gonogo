@@ -148,10 +148,17 @@ const BURN_WINDOW = 2;
 const TRACK_INTERVAL = 1;
 /** Seconds between two steps of the models' coast past the end of a flight. */
 const RESOURCE_COAST_STEP = 10;
-/** Seconds after which the models' coast past the end of a flight stops. */
+/** Seconds after which a coast through rates that follow the craft's place stops. */
 const COAST_HORIZON = 6 * 3_600;
-/** Orbits after which the models' coast past the end of a flight stops. */
+/** Orbits after which a coast through rates that follow the craft's place stops. */
 const COAST_ORBITS = 4;
+/** The shortest hop a coast takes to the next thing that changes what the models run at, in seconds. */
+const MIN_COAST_HOP = 1e-3;
+/** The most moments a coast past the end of a flight goes through before it says no more. */
+const MAX_COAST_EVENTS = 10_000;
+
+/** How a coast past the end of a flight ended: at a failure, with nothing left to change, at the end of the path it could be given, or at the most moments it goes through. */
+type CoastEnd = "none" | "failed" | "steady" | "horizon" | "events";
 /** The most seconds a coast is carried forward in one go, short enough that no sphere of influence is crossed whole. */
 const LONGEST_COAST = 60;
 /** The most seconds of a coast asked of the provider at once. */
@@ -205,6 +212,23 @@ function firstTrue(
     else lo = mid;
   }
   return hi;
+}
+
+/**
+ * The first representable moment in `lo` to `hi` at which `holds` does, for a
+ * `holds` that is false at `lo`, true at `hi` and changes once between them.
+ */
+function firstMoment(
+  holds: (at: number) => boolean,
+  lo: number,
+  hi: number,
+): number {
+  for (;;) {
+    const mid = (lo + hi) / 2;
+    if (mid <= lo || mid >= hi) return hi;
+    if (holds(mid)) hi = mid;
+    else lo = mid;
+  }
 }
 
 /** The shortest rotation that turns the unit vector `from` onto `to`. */
@@ -369,6 +393,8 @@ async function simulateOnce(
   let lastTurn: Vec3 = ZERO;
   let modelledTo = 0;
   let untilCondition = Number.POSITIVE_INFINITY;
+  /** The models' view of the craft at the last pass of the flight, which a coast past the end of the flight starts from. */
+  let lastModelStep: ModelStep | undefined;
   /* A run whose pilot flies a transfer may coast for as long as the target takes to go once round. */
   const transferTime = plan.steps
     .filter((step) => step.kind === "transfer" && run.covers.has(step.id))
@@ -1189,6 +1215,7 @@ async function simulateOnce(
         argumentOfPeriapsis: orbit.argPe,
       },
     };
+    lastModelStep = modelStep;
     if (models.any) {
       models.advance(live, modelStep, t - modelledTo);
       modelledTo = t;
@@ -1579,20 +1606,30 @@ async function simulateOnce(
     lastTurn = coasting ? ZERO : rate;
 
     /* A coast handed over by the pilot is sampled less often, the more so the higher the craft. */
-    const longCoast =
-      !!system &&
+    /* A craft held on the pad through a wait the pilot handed over asks nothing of the physics: it is carried from one thing that wants a look to the next. */
+    const groundWait =
+      onPad &&
       coasting &&
-      !onPad &&
-      nextAsk > t &&
+      nextAsk - t > sampleEvery &&
       !run.finished &&
       !run.error;
-    const coastEvery = longCoast
-      ? clamp(
-          here.altitude / Math.max(1, length(vel)) / 4,
-          sampleEvery,
-          COAST_SAMPLE_LIMIT,
-        )
-      : 0;
+    const longCoast =
+      groundWait ||
+      (!!system &&
+        coasting &&
+        !onPad &&
+        nextAsk > t &&
+        !run.finished &&
+        !run.error);
+    const coastEvery = groundWait
+      ? COAST_SAMPLE_LIMIT
+      : longCoast
+        ? clamp(
+            here.altitude / Math.max(1, length(vel)) / 4,
+            sampleEvery,
+            COAST_SAMPLE_LIMIT,
+          )
+        : 0;
     if (t >= nextTrack) {
       nextTrack = longCoast
         ? Math.min(t + Math.max(TRACK_INTERVAL, coastEvery), nextAsk)
@@ -1754,9 +1791,30 @@ async function simulateOnce(
       if (!live.clamped && lift > pull) {
         onPad = false;
       } else {
-        live.consume(burns, dtFlight);
-        t += dtFlight;
-        const turn = spinRate * dtFlight;
+        /*
+         * Held on the pad through a wait, the craft goes on to the next
+         * moment that wants a look: the pilot, a sample, a point of the track,
+         * a change in what the models run at, or, where a rate follows the sun
+         * as the body turns, the next coast step.
+         */
+        const hop = groundWait
+          ? Math.max(
+              Math.min(
+                nextAsk,
+                full ? nextSample : Number.POSITIVE_INFINITY,
+                nextTrack,
+                t + Math.max(untilCondition, MIN_COAST_HOP),
+                maxTime,
+                models.any && models.varyingOnTheGround
+                  ? t + RESOURCE_COAST_STEP
+                  : Number.POSITIVE_INFINITY,
+              ) - t,
+              dtFlight,
+            )
+          : dtFlight;
+        live.consume(burns, hop);
+        t += hop;
+        const turn = spinRate * hop;
         pos = [
           pos[0] * Math.cos(turn) - pos[1] * Math.sin(turn),
           pos[0] * Math.sin(turn) + pos[1] * Math.cos(turn),
@@ -1924,14 +1982,39 @@ async function simulateOnce(
           : sphereAt(system, body.name, ride(at), t + at) !== body.name;
       const lands = (at: number) =>
         length(ride(at).pos) <= body.radius + floor();
-      const crossing = leaves(step)
-        ? { at: leaves, within: 0.05 }
-        : lands(step)
-          ? { at: lands, within: 0.01 }
-          : undefined;
-      const dt = crossing
-        ? firstTrue(crossing.at, step, crossing.within)
-        : step;
+      /* In air by the test every pass makes of where it starts. */
+      const inAirAt = (at: number) => {
+        const there = ride(at);
+        return (
+          airAt(body, geo(there.pos, t + at).altitude).density > 0 &&
+          length(sub(there.vel, cross(spin, there.pos))) > 0.01
+        );
+      };
+      /*
+       * Where the craft first meets the air in this step, if it does. It comes
+       * lowest at the step's end, or at a periapsis within it where it stops
+       * falling, and falls all the way to that point, so if it is in air there
+       * it entered at the one moment before it where `inAirAt` turns true.
+       */
+      const intoAir = (): number | undefined => {
+        if (depth <= 0 || inAirAt(0)) return undefined;
+        const rising = (at: number) => {
+          const there = ride(at);
+          return dot(there.pos, there.vel) > 0;
+        };
+        const lowest =
+          !rising(0) && rising(step) ? firstMoment(rising, 0, step) : step;
+        return inAirAt(lowest) ? firstMoment(inAirAt, 0, lowest) : undefined;
+      };
+      const leaving = leaves(step);
+      const entersAir = leaving ? undefined : intoAir();
+      const dt = leaving
+        ? firstTrue(leaves, step, 0.05)
+        : entersAir !== undefined
+          ? entersAir
+          : lands(step)
+            ? firstTrue(lands, step, 0.01)
+            : step;
       const crossedInto = intoCoast && inside(dt) ? intoAt(dt) : undefined;
       const next = crossedInto ?? ride(dt);
       const entered = crossedInto
@@ -1941,6 +2024,11 @@ async function simulateOnce(
       vel = next.vel;
       t += dt;
       coast.seed.until = t;
+      /* The moment the craft meets the air is sampled, and the samples in air run on from it. */
+      if (entersAir !== undefined) {
+        nextSample = t;
+        nextTrack = t;
+      }
       if (entered !== body.name) coast.seed.entered = entered;
       if (periapsisDue !== undefined && t >= periapsisDue - 1e-6)
         periapsisDue = undefined;
@@ -2129,6 +2217,8 @@ async function simulateOnce(
   const end = geo(pos, t);
   if (track.at(-1)?.t !== t) track.push(point(t, end));
   let attitudeHeldFrom: number | undefined;
+  let coastEnd: CoastEnd = "none";
+  let coastedTo = t;
   if (models.any) {
     const last = orbitOf(pos, vel, body.mu, body.radius, t);
     const closed = last.ecc < 1 && last.sma > 0;
@@ -2137,71 +2227,198 @@ async function simulateOnce(
       : 3_600;
     let until = t;
     /*
-     * The models run on past a flight that ends in orbit, along that orbit with
-     * the attitude it had, as nothing steers the craft there, until a marked
-     * condition begins or the coast's horizon passes.
+     * The models run on past the end of the flight as an event-driven coast: a
+     * craft in orbit along that orbit with the attitude it had, a craft held on
+     * the ground where it is. Between the moments something changes what they
+     * run at (a store empties or fills, a condition begins, a consequence's
+     * delay runs out) every rate is constant, so the coast goes from one to
+     * the next in a single step. It ends where a failure arrives, where
+     * nothing is left to change, or where it cannot say any more, and what lies
+     * past that is not stated.
      */
-    if (full && outcome?.kind === "orbit" && closed) {
+    /* A flight that was refused or ended in error is not carried on: nothing past its end is a flight the plan means. */
+    const stopped =
+      run.error !== undefined || error !== undefined || refusal !== undefined;
+    const onGround =
+      full &&
+      onPad &&
+      !stopped &&
+      (outcome?.kind === "flying" || outcome?.kind === "resting");
+    const inOrbitNow = full && !stopped && outcome?.kind === "orbit" && closed;
+    /* Where the sun is is asked of the system only where a rate follows it; a provider that does not say stops the coast there. */
+    let skyRefused = false;
+    const starAt = (state: State, at: number, ground: boolean) => {
+      if (ground && !models.varyingOnTheGround) return lastModelStep?.star;
+      try {
+        return system?.star(body.name, state.pos, at);
+      } catch (e) {
+        if (!(e instanceof PathRefused)) throw e;
+        skyRefused = true;
+        return undefined;
+      }
+    };
+    const coastStep = (
+      at: number,
+      state: State,
+      ground: boolean,
+    ): ModelStep => ({
+      ...(ground && lastModelStep ? lastModelStep : {}),
+      t: at,
+      body: body.name,
+      altitude: length(state.pos) - body.radius,
+      ...placeFacts(geo(state.pos, at)),
+      star: starAt(state, at, ground),
+      attitude,
+      steering: 0,
+      onPad: ground,
+      clamped: false,
+      landed: ground,
+      zeroG: !ground && !(depth > length(state.pos) - body.radius),
+      breathable: false,
+      felt: 0,
+      onRails: !ground,
+      up: normalize(state.pos),
+      bodyRadius: body.radius,
+      burnAcceleration: 0,
+      pushed: ZERO,
+      lag: ground ? ZERO : freeFallPerturbation(state.pos, state.vel, body.mu),
+      rate: ZERO,
+      mass: massNow,
+      atmosphereDepth: depth,
+      airSpeed: length(sub(state.vel, cross(spin, state.pos))),
+      verticalSpeed: dot(state.vel, normalize(state.pos)),
+      dynamicPressure: 0,
+      staticPressure: 0,
+      density: 0,
+      orbit: (() => {
+        const o = orbitOf(state.pos, state.vel, body.mu, body.radius, at);
+        return {
+          inclination: o.inc,
+          eccentricity: o.ecc,
+          argumentOfPeriapsis: o.argPe,
+        };
+      })(),
+    });
+    if (inOrbitNow) {
       attitudeHeldFrom = t;
-      const horizon = t + Math.min(COAST_HORIZON, COAST_ORBITS * period);
-      const coastStep = (at: number, state: State): ModelStep => ({
-        t: at,
-        body: body.name,
-        altitude: length(state.pos) - body.radius,
-        ...placeFacts(geo(state.pos, at)),
-        star: system?.star(body.name, state.pos, at),
-        attitude,
-        steering: 0,
-        onPad: false,
-        clamped: false,
-        landed: false,
-        zeroG: !(depth > length(state.pos) - body.radius),
-        breathable: false,
-        felt: 0,
-        onRails: true,
-        up: normalize(state.pos),
-        bodyRadius: body.radius,
-        burnAcceleration: 0,
-        pushed: ZERO,
-        lag: freeFallPerturbation(state.pos, state.vel, body.mu),
-        rate: ZERO,
-        mass: massNow,
-        atmosphereDepth: depth,
-        airSpeed: length(sub(state.vel, cross(spin, state.pos))),
-        verticalSpeed: dot(state.vel, normalize(state.pos)),
-        dynamicPressure: 0,
-        staticPressure: 0,
-        density: 0,
-        orbit: (() => {
-          const o = orbitOf(state.pos, state.vel, body.mu, body.radius, at);
-          return {
-            inclination: o.inc,
-            eccentricity: o.ecc,
-            argumentOfPeriapsis: o.argPe,
-          };
-        })(),
-      });
-      const state: State = { pos, vel };
-      models.advance(live, coastStep(t, state), t - modelledTo, true);
-      const ahead = await flightPaths?.coast(
-        { t, body: body.name, pos, vel },
-        horizon,
+      models.advance(
+        live,
+        coastStep(t, { pos, vel }, false),
+        t - modelledTo,
+        true,
       );
-      if (ahead?.kind === "refused") {
-        refusal ??= ahead.refusal;
-        error ??= ahead.refusal;
+      if (!models.dependsOnPlace) {
+        /* Nothing the models run at depends on where the craft is on its orbit: event to event, in one step each, with no path to ask for. */
+        let events = 0;
+        while (!models.failed && events++ < MAX_COAST_EVENTS) {
+          const hop = Math.max(
+            models.untilNextCondition(
+              live,
+              coastStep(until, { pos, vel }, false),
+            ),
+            MIN_COAST_HOP,
+          );
+          if (!Number.isFinite(hop)) {
+            coastEnd = "steady";
+            break;
+          }
+          models.advance(
+            live,
+            coastStep(until + hop, { pos, vel }, false),
+            hop,
+            true,
+          );
+          until += hop;
+        }
+        if (models.failed) coastEnd = "failed";
+        else if (coastEnd !== "steady") coastEnd = "events";
+      } else {
+        /* A rate follows the craft's light or place: it goes along the path the provider answers, as far as that path is stated, a step at a time. */
+        const horizon = t + Math.min(COAST_HORIZON, COAST_ORBITS * period);
+        const ahead = await flightPaths?.coast(
+          { t, body: body.name, pos, vel },
+          horizon,
+        );
+        if (ahead?.kind === "refused") {
+          refusal ??= ahead.refusal;
+          error ??= ahead.refusal;
+        }
+        const path = ahead?.kind === "path" ? ahead.path : undefined;
+        coastEnd = "horizon";
+        for (until = t; path && until < horizon && !models.failed; ) {
+          if (models.quiet) {
+            coastEnd = "steady";
+            break;
+          }
+          const next = Math.min(until + RESOURCE_COAST_STEP, horizon);
+          const there = stateOnCoast(path, next);
+          if (!there) break;
+          models.advance(
+            live,
+            coastStep(next, there, false),
+            next - until,
+            true,
+          );
+          until = next;
+        }
+        if (models.failed) coastEnd = "failed";
       }
-      const path = ahead?.kind === "path" ? ahead.path : undefined;
-      for (until = t; path && until < horizon && !models.marked; ) {
-        const next = Math.min(until + RESOURCE_COAST_STEP, horizon);
-        const there = stateOnCoast(path, next);
-        if (!there) break;
-        models.advance(live, coastStep(next, there), next - until, true);
-        until = next;
+    } else if (onGround) {
+      models.advance(
+        live,
+        coastStep(t, { pos, vel }, true),
+        t - modelledTo,
+        true,
+      );
+      const sunMoves = models.varyingOnTheGround;
+      let place = pos;
+      let events = 0;
+      coastEnd = "events";
+      while (!models.failed && events++ < MAX_COAST_EVENTS) {
+        const turned = (by: number): Vec3 => [
+          place[0] * Math.cos(spinRate * by) -
+            place[1] * Math.sin(spinRate * by),
+          place[0] * Math.sin(spinRate * by) +
+            place[1] * Math.cos(spinRate * by),
+          place[2],
+        ];
+        const here = coastStep(
+          until,
+          { pos: place, vel: cross(spin, place) },
+          true,
+        );
+        if (skyRefused) {
+          coastEnd = "horizon";
+          break;
+        }
+        const hop = Math.min(
+          Math.max(models.untilNextCondition(live, here), MIN_COAST_HOP),
+          sunMoves ? RESOURCE_COAST_STEP : Number.POSITIVE_INFINITY,
+        );
+        if (!Number.isFinite(hop)) {
+          coastEnd = "steady";
+          break;
+        }
+        if (sunMoves && until - t >= COAST_HORIZON) {
+          coastEnd = "horizon";
+          break;
+        }
+        place = turned(hop);
+        const next = coastStep(
+          until + hop,
+          { pos: place, vel: cross(spin, place) },
+          true,
+        );
+        if (skyRefused) {
+          coastEnd = "horizon";
+          break;
+        }
+        models.advance(live, next, hop, true);
+        until += hop;
       }
+      if (models.failed) coastEnd = "failed";
     }
-    /* A closed orbit's period takes a whole orbit's sunlight and shadow into the rate a resource falls at past the end. */
-    models.project(until, period);
+    coastedTo = until;
     models.closeBands(until);
   }
 
@@ -2261,6 +2478,7 @@ async function simulateOnce(
     ...(models.devices.any ? { devices: models.deviceRuns(t) } : {}),
     ...(models.unknown().length > 0 ? { unknown: models.unknown() } : {}),
     ...(attitudeHeldFrom !== undefined ? { attitudeHeldFrom } : {}),
+    ...(models.any ? { coast: { to: coastedTo, end: coastEnd } } : {}),
     ...(refusal !== undefined ? { refused: refusal } : {}),
     ...(coastSeeds.length > 0 ? { coasts: coastSeeds } : {}),
     ...(burnSeeds.length > 0 ? { burns: burnSeeds } : {}),

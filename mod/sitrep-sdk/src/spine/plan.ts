@@ -43,7 +43,7 @@ function flightRun(run: OverlayRun): PlanFlightRun {
   return {
     weight: run.weight,
     ...(run.devices && run.devices.length > 0 ? { devices: run.devices } : {}),
-    ...(run.steps && run.steps.length > 0 ? { steps: run.steps } : {}),
+    ...(run.steps ? { steps: run.steps } : {}),
     samples,
   };
 }

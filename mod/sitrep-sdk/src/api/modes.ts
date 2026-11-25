@@ -856,7 +856,13 @@ export interface ModeRun {
   /** Each switchable device of the craft as the run has it, by game time. A screen that hands the plan to an Uplink's planning component passes these on as the run's `devices`. */
   devices?: readonly PlanDevice[];
   /** The stretch each step of the plan covers in this run, as `ModeSourceOutput.steps` states it for the run the screen reads. A screen that hands the plan to an Uplink's planning component passes these on as the run's `steps`. Absent is not known, and is not the same as a run that meets no step. */
-  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
+  steps?: readonly {
+    id: string;
+    kind: string;
+    fromUt: number;
+    toUt: number;
+    unknown?: boolean;
+  }[];
   /** The run's samples, in any order, of any Topic about the craft. A run need not have every Topic or every field: one that gives only the craft's place is drawn as a path. */
   samples: readonly Pick<ModeSample, "topic" | "validAt" | "payload">[];
 }
@@ -940,7 +946,13 @@ export interface ModeSourceOutput {
    * run was still in. A step the run never reached is left out. Absent where
    * the source does not work them out.
    */
-  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
+  steps?: readonly {
+    id: string;
+    kind: string;
+    fromUt: number;
+    toUt: number;
+    unknown?: boolean;
+  }[];
   /** The moment that counts as T+0, so times read as mission time. */
   launchUt?: number;
   /** Why there is nothing to show, such as "No recording chosen". */

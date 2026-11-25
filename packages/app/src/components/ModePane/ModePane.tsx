@@ -887,7 +887,13 @@ const ModePane__Led = styled.div`
   min-height: 0;
 `;
 
-/* The lead takes the room its content needs, scrolling past its share; the group sits straight under it and keeps at most 40% of the pane. */
+/*
+ * The lead takes the room its content needs, scrolling past its share; the
+ * group sits straight under it and keeps at most 40% of the pane. Only the
+ * lead gives way: flex shrinking is shared out by content height, so a group
+ * that could shrink beside a lead many times its height is left a few pixels,
+ * and its tabs are drawn past the pane's foot.
+ */
 const ModePane__Lead = styled(ScrollArea)`
   --bleed-inline: 0px;
   flex: 0 1 auto;
@@ -895,7 +901,7 @@ const ModePane__Lead = styled(ScrollArea)`
 
 const ModePane__Group = styled(ScrollArea)`
   --bleed-inline: 0px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-height: 40%;
   border-top: 1px solid var(--color-border-subtle);
 `;

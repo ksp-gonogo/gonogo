@@ -3038,6 +3038,22 @@ export interface CommsEditorLinkNode
 	* from line of sight alone.
 	*/
 	reachMeters?: Value<"m"> | null;
+	/**
+	* The longest range of the craft's relay antenna against the station's relay
+	* antenna, from the game's range model, in metres. Null where either has no
+	* power.
+	*/
+	relayRelayRange?: Value<"m"> | null;
+	/**
+	* The longest range of the craft's relay antenna against the station's
+	* transmit antenna, in metres. Null where either has no power.
+	*/
+	craftRelayStationTransmitRange?: Value<"m"> | null;
+	/**
+	* The longest range of the station's relay antenna against the craft's
+	* transmit antenna, in metres. Null where either has no power.
+	*/
+	stationRelayCraftTransmitRange?: Value<"m"> | null;
 }
 /**
 * The `comms.editorLinks` payload: how far the craft open in the vehicle
@@ -3068,6 +3084,16 @@ export interface CommsEditorLinks
 	* model reads none, never null.
 	*/
 	nodes: CommsEditorLinkNode[];
+	/**
+	* The range curve of the antenna that sets the craft's relay range. Null where
+	* there is none.
+	*/
+	relayCurve?: CommsStockCurveKey[] | null;
+	/**
+	* The range curve of the antenna that sets the craft's transmit range. Null
+	* where there is none.
+	*/
+	transmitCurve?: CommsStockCurveKey[] | null;
 }
 /**
 * One ground station of the comms network: where it stands on its body, under
@@ -3562,6 +3588,130 @@ export interface CommsRouteHold
 	arriveUt: Value<"ut">;
 	/** When it is predicted to leave on its next hop. */
 	departUt: Value<"ut">;
+}
+/**
+* One key of an antenna's range curve, as the game's own curve holds it with
+* its tangents worked out. The curve gives a link's strength from its
+* normalized range: `time` is the normalized range, 0 at the edge of range and
+* 1 at no separation, and `value` the strength there, 0 to 1.
+*
+* @category Comms
+*/
+export interface CommsStockCurveKey
+{
+	/** The normalized range this key sits at. */
+	time: Value<"1">;
+	/** The strength at this key. */
+	value: Value<"ratio">;
+	/**
+	* The slope the curve arrives at this key with, in strength per unit of
+	* normalized range.
+	*/
+	inTangent: Value<"1">;
+	/**
+	* The slope the curve leaves this key with, in strength per unit of normalized
+	* range.
+	*/
+	outTangent: Value<"1">;
+}
+/**
+* What the game's range model says of one pair of nodes: the longest range of
+* each way the pair's antennas can be matched, and the scale on the pair's
+* signal.
+*
+* @category Comms
+*/
+export interface CommsStockPair
+{
+	/** The pair's first node, the lesser of the two ids in ordinal order. */
+	first: string;
+	/** The pair's second node. */
+	second: string;
+	/**
+	* The longest range of the first node's relay antenna against the second's, in
+	* metres. Null where either has no relay power, so that matching cannot carry.
+	*/
+	relayRelayRange?: Value<"m"> | null;
+	/**
+	* The longest range of the first node's relay antenna against the second's
+	* transmit antenna, in metres. Null where either has no power in that
+	* matching.
+	*/
+	firstRelaySecondTransmitRange?: Value<"m"> | null;
+	/**
+	* The longest range of the second node's relay antenna against the first's
+	* transmit antenna, in metres. Null where either has no power in that
+	* matching.
+	*/
+	secondRelayFirstTransmitRange?: Value<"m"> | null;
+	/** The scale the game puts on the pair's signal, 1 where nothing modifies it. */
+	signalMultiplier: Value<"ratio">;
+}
+/**
+* One node of the network with the figures of its antennas that a link's
+* strength reads.
+*
+* @category Comms
+*/
+export interface CommsStockNode
+{
+	/** The node's id, as the network's pairs name it. */
+	id: string;
+	/**
+	* The distance the game adds to the node's separation from any other, in
+	* metres.
+	*/
+	distanceOffset: Value<"m">;
+	/**
+	* The range curve of the node's relay antenna. Null where the node has no
+	* relay antenna.
+	*/
+	relayCurve?: CommsStockCurveKey[] | null;
+	/**
+	* The range curve of the node's transmit antenna. Null where the node has no
+	* transmit antenna.
+	*/
+	transmitCurve?: CommsStockCurveKey[] | null;
+}
+/**
+* A body as the game's network blocks a radio path with it: an ellipsoid about
+* the body's centre.
+*
+* @category Comms
+*/
+export interface CommsStockOccluder
+{
+	/** The body, by the index the propagation provider names it by. */
+	bodyIndex: Value<"count">;
+	/** The ellipsoid's semi-axis along the body's x axis, in metres. */
+	radiusX: Value<"m">;
+	/** The ellipsoid's semi-axis along the body's y axis, in metres. */
+	radiusY: Value<"m">;
+	/** The ellipsoid's semi-axis along the body's z axis, in metres. */
+	radiusZ: Value<"m">;
+}
+/**
+* The `comms.stockModel` payload: everything a prediction needs to work out
+* the game's own link between any two nodes of its network at an instant it
+* has placed them for: each pair's longest ranges from the game's range model,
+* each node's range curves and distance offset, and the bodies that block a
+* path. Useful for predicting contact and signal strength of a flight, and so
+* which route home the game picks. Published only when the network or its
+* settings change, never as the craft move.
+*
+* @category Comms
+*/
+export interface CommsStockModel
+{
+	/**
+	* Each pair of nodes the network considers, in a stable order. Empty, never
+	* null.
+	*/
+	pairs: CommsStockPair[];
+	/** Each node's curves and offset, in a stable order. Empty, never null. */
+	nodes: CommsStockNode[];
+	/** Each body that blocks a radio path. Empty, never null. */
+	occluders: CommsStockOccluder[];
 }
 /**
 * The frame the game's own navigation view is expressed in, which is what the

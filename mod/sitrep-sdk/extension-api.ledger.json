@@ -41501,6 +41501,10 @@
         "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate, which is null where the model has none; field rateBitsPerSecond"
       },
       {
+        "key": "sitrep-sdk . CommsLinkState#reason?",
+        "note": "Why a link answer is not connected, range or a body in the way, so a prediction names a loss of signal by its cause"
+      },
+      {
         "key": "sitrep-sdk . CommsLinkState#receiverTechLevel?",
         "note": "Optional tech level of the receiving antenna, which RealAntennas gates a relay hop on; null where the model has no such rule"
       },
@@ -42983,6 +42987,10 @@
       {
         "key": "sitrep-sdk . PlanStepSpan#toUt",
         "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepSpan#unknown?",
+        "note": "A plan step's stretch can say the flight could not state it"
       },
       {
         "key": "sitrep-sdk . PlanStepValue",
@@ -49249,6 +49257,10 @@
         "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepSpan#unknown?",
+        "note": "A plan step's stretch can say the flight could not state it"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepValue",
         "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
       },
@@ -49935,6 +49947,10 @@
       {
         "key": "sitrep-sdk ./testing ~PlanStepSpan#toUt",
         "note": "New: the stretch of a plan one step covers, handed to an augment's planning component"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepSpan#unknown?",
+        "note": "A plan step's stretch can say the flight could not state it"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepValue",
@@ -50967,6 +50983,18 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
+      },
+      {
+        "key": "sitrep-sdk . PlanFlightRun#steps?",
+        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanFlightRun#steps?",
+        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFlightRun#steps?",
+        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
       }
     ],
     "recorded": [

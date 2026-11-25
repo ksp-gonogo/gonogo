@@ -536,9 +536,12 @@
       "source": "enum"
     },
     "CommsEditorLinkNode": {
+      "craftRelayStationTransmitRange": "m",
       "id": "id",
       "name": "text",
-      "reachMeters": "m"
+      "reachMeters": "m",
+      "relayRelayRange": "m",
+      "stationRelayCraftTransmitRange": "m"
     },
     "CommsEditorLinks": {
       "signalSpeed": "m/s"
@@ -638,6 +641,30 @@
       "otherPath": "flag",
       "quantity": "enum",
       "strength": "ratio"
+    },
+    "CommsStockCurveKey": {
+      "inTangent": "1",
+      "outTangent": "1",
+      "time": "1",
+      "value": "ratio"
+    },
+    "CommsStockNode": {
+      "distanceOffset": "m",
+      "id": "id"
+    },
+    "CommsStockOccluder": {
+      "bodyIndex": "count",
+      "radiusX": "m",
+      "radiusY": "m",
+      "radiusZ": "m"
+    },
+    "CommsStockPair": {
+      "first": "id",
+      "firstRelaySecondTransmitRange": "m",
+      "relayRelayRange": "m",
+      "second": "id",
+      "secondRelayFirstTransmitRange": "m",
+      "signalMultiplier": "ratio"
     },
     "ContractActionArgs": {
       "contractId": "id"
@@ -3404,7 +3431,9 @@
       "meta": "PayloadMeta"
     },
     "CommsEditorLinks": {
-      "nodes": "CommsEditorLinkNode[]"
+      "nodes": "CommsEditorLinkNode[]",
+      "relayCurve": "CommsStockCurveKey[]",
+      "transmitCurve": "CommsStockCurveKey[]"
     },
     "CommsGroundStations": {
       "stations": "CommsGroundStation[]"
@@ -3452,6 +3481,15 @@
     "CommsSignal": {
       "measuredPath": "CommsMeasuredPath"
     },
+    "CommsStockModel": {
+      "nodes": "CommsStockNode[]",
+      "occluders": "CommsStockOccluder[]",
+      "pairs": "CommsStockPair[]"
+    },
+    "CommsStockNode": {
+      "relayCurve": "CommsStockCurveKey[]",
+      "transmitCurve": "CommsStockCurveKey[]"
+    },
     "ContactHopGeometry": {
       "from": "Vector3d",
       "to": "Vector3d"
@@ -3497,6 +3535,9 @@
     },
     "EditorActionGroup": {
       "actions": "EditorGroupAction[]"
+    },
+    "EditorAntenna": {
+      "rangeCurve": "CommsStockCurveKey[]"
     },
     "EditorCraft": {
       "actionGroups": "EditorActionGroup[]",
@@ -3898,7 +3939,9 @@
       "meta": "PayloadMeta"
     },
     "comms.editorLinks": {
-      "nodes": "CommsEditorLinkNode[]"
+      "nodes": "CommsEditorLinkNode[]",
+      "relayCurve": "CommsStockCurveKey[]",
+      "transmitCurve": "CommsStockCurveKey[]"
     },
     "comms.groundStations": {
       "stations": "CommsGroundStation[]"
@@ -3925,6 +3968,11 @@
     },
     "comms.signal": {
       "measuredPath": "CommsMeasuredPath"
+    },
+    "comms.stockModel": {
+      "nodes": "CommsStockNode[]",
+      "occluders": "CommsStockOccluder[]",
+      "pairs": "CommsStockPair[]"
     },
     "crash.lastCrash": {
       "flightStats": "CrashFlightStats",
@@ -4870,6 +4918,7 @@
     "comms.nextLoss": "Next signal loss",
     "comms.occlusion": "Signal occlusion",
     "comms.signal": "Signal",
+    "comms.stockModel": "Stock network model",
     "crash.hasRecent": "Recent crash",
     "crash.lastCrash": "Last crash",
     "dv.stages": "Delta-v by stage",

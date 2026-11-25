@@ -8,7 +8,7 @@ export interface MarkSpec {
   /** The width of the whole label, in px. */
   w: number;
   tone?: MarkTone;
-  /** A mark with a higher value is placed before one with a lower, among marks of the same tone. */
+  /** A mark with a higher value is placed before one with a lower, among marks of the same tone, and keeps its label when a tag has to take one in. */
   priority?: number;
 }
 
@@ -80,6 +80,8 @@ export function placeMarks(
   const taken: Record<Row, [number, number][]> = { above: [], below: [] };
   const spec = (i: number) => marks[i] as MarkSpec;
   const sev = (i: number) => severity(spec(i));
+  /* Severity first, then the mark's own priority, so a mark of a higher priority is placed first and is the last to give its label up. */
+  const rank = (i: number) => sev(i) * 1000 + (spec(i).priority ?? 0);
   const free = (row: [number, number][], left: number, w: number) =>
     left >= 0 &&
     left + w <= total &&
@@ -110,7 +112,7 @@ export function placeMarks(
 
   const order = marks
     .map((_, i) => i)
-    .sort((p, q) => sev(q) - sev(p) || spec(p).x - spec(q).x);
+    .sort((p, q) => rank(q) - rank(p) || spec(p).x - spec(q).x);
   const left: number[] = [];
   for (const i of order) {
     const { x, w } = spec(i);
@@ -207,7 +209,7 @@ export function placeMarks(
         )
         .sort(
           (p, q) =>
-            sev(p) - sev(q) ||
+            rank(p) - rank(q) ||
             Math.abs(spec(p).x - stuck.x) - Math.abs(spec(q).x - stuck.x),
         )[0];
     const giveUp = nearest(

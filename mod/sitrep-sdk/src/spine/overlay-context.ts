@@ -84,7 +84,13 @@ export interface OverlayRun {
   /** Each switchable device as the run has it, by game time. */
   devices?: readonly PlanDevice[];
   /** The stretch each step of the plan covers in the run. Absent where the run's steps are not known. */
-  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
+  steps?: readonly {
+    id: string;
+    kind: string;
+    fromUt: number;
+    toUt: number;
+    unknown?: boolean;
+  }[];
   /** True where the run ends with the craft down on a body, at its last sample. */
   landed: boolean;
   samples: readonly { validAt: number; payload: unknown }[];

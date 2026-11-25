@@ -75,6 +75,9 @@ export class LiveCraft {
   /** Engines kept from burning, by part id, whatever the throttle: ones that did not light. */
   held: ReadonlySet<string> = new Set();
 
+  /* The mass properties as last worked out, until a part leaves or the amount of a resource with mass changes. */
+  private massKept: MassProperties | undefined;
+
   /* Stores the models declare that no part carries, by resource. */
   private readonly stores = new Map<
     string,
@@ -284,6 +287,21 @@ export class LiveCraft {
   }
 
   massProperties(): MassProperties {
+    this.massKept ??= this.workOutMass();
+    return this.massKept;
+  }
+
+  /* An amount times a density of zero adds nothing to the mass, unless the amount is not finite. */
+  private amountMoved(l: LivePart, i: number, before: number): void {
+    if (
+      l.part.resources[i].density !== 0 ||
+      !Number.isFinite(before) ||
+      !Number.isFinite(l.amounts[i])
+    )
+      this.massKept = undefined;
+  }
+
+  private workOutMass(): MassProperties {
     let mass = 0;
     let dryMass = 0;
     let moment: Vec3 = ZERO;
@@ -343,13 +361,13 @@ export class LiveCraft {
           for (let c = 0; c < 3; c++)
             inertia[r * 3 + c] += own[k] * axes[k][r] * axes[k][c];
     });
-    return {
+    return Object.freeze({
       mass,
       dryMass,
-      centreOfMass,
-      inertia,
-      partMass: masses,
-    };
+      centreOfMass: Object.freeze(centreOfMass) as Vec3,
+      inertia: Object.freeze(inertia) as typeof inertia,
+      partMass: Object.freeze(masses) as number[],
+    });
   }
 
   private reach(l: LivePart, name: string): number {
@@ -450,7 +468,9 @@ export class LiveCraft {
     const l = this.parts.find((x) => x.part.id === partId);
     const i = l?.part.resources.findIndex((r) => r.name === resource) ?? -1;
     if (!l || i < 0) return;
-    l.amounts[i] = Math.max(0, l.amounts[i] - units);
+    const before = l.amounts[i];
+    l.amounts[i] = Math.max(0, before - units);
+    this.amountMoved(l, i, before);
   }
 
   /** Units of the resource on the craft. */
@@ -487,8 +507,11 @@ export class LiveCraft {
     const total = holders.reduce((sum, h) => sum + share(h), storeShare);
     if (total <= 0) return;
     const fraction = Math.min(1, Math.abs(units) / total);
-    for (const h of holders)
+    for (const h of holders) {
+      const before = h.l.amounts[h.i];
       h.l.amounts[h.i] += Math.sign(units) * share(h) * fraction;
+      this.amountMoved(h.l, h.i, before);
+    }
     if (store) store.amount += Math.sign(units) * storeShare * fraction;
   }
 
@@ -641,7 +664,11 @@ export class LiveCraft {
           const group = holders.filter((h) => h.tank.part.stage === stage);
           const have = group.reduce((s, h) => s + h.tank.amounts[h.i], 0);
           const share = Math.min(1, need / have);
-          for (const h of group) h.tank.amounts[h.i] *= 1 - share;
+          for (const h of group) {
+            const before = h.tank.amounts[h.i];
+            h.tank.amounts[h.i] *= 1 - share;
+            this.amountMoved(h.tank, h.i, before);
+          }
           need -= have * share;
         }
       }
@@ -672,6 +699,7 @@ export class LiveCraft {
       }
     }
     if (dropped.length > 0) {
+      this.massKept = undefined;
       this.poolParts();
       this.shapeVersion += 1;
     }

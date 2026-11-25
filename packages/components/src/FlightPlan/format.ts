@@ -320,3 +320,16 @@ export function planVerdict(
 /** True when some step of the plan needs Δv, so its Need, Left, Margin and Reserve say something. */
 export const needsAnyDv = (steps: readonly { step: PlanStep }[]): boolean =>
   steps.some((s) => s.step.needsDv?.isPositive() === true);
+
+/**
+ * The one line a step with no verdict gives for having none: the resources its
+ * result rests on that the prediction does not know, each named once. A model
+ * can hold one resource in many stores under one name, such as an experiment's
+ * data for each body it can record over.
+ */
+export function unknownReason(
+  unknown: readonly { resource: string; name?: string }[],
+): string {
+  const names = [...new Set(unknown.map((u) => u.name ?? u.resource))];
+  return `${names.join(", ")} not known`;
+}

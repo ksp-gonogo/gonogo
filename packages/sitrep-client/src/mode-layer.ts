@@ -39,7 +39,13 @@ export interface ModeLayer {
   /** Where the star is overhead along the timeline. See `ModeSourceOutput.subsolar`. */
   subsolar?: readonly { ut: number; latitude: number; longitude: number }[];
   /** The stretch each step of the plan covers. See `ModeSourceOutput.steps`. */
-  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
+  steps?: readonly {
+    id: string;
+    kind: string;
+    fromUt: number;
+    toUt: number;
+    unknown?: boolean;
+  }[];
 }
 
 /** One alternative run on a layer: its weight and its samples, as plain values a station is sent. */
@@ -47,7 +53,13 @@ export interface LayerRun {
   weight: number;
   landed?: boolean;
   devices?: readonly PlanDevice[];
-  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
+  steps?: readonly {
+    id: string;
+    kind: string;
+    fromUt: number;
+    toUt: number;
+    unknown?: boolean;
+  }[];
   samples: readonly { topic: string; validAt: number; payload: unknown }[];
 }
 
@@ -86,12 +98,16 @@ export interface LayerReuse {
   runs: number;
 }
 
+/* Devices and steps are rebuilt by the source on every publish, so they are equal by what they say, not by identity. */
+const sameList = (a: readonly unknown[] | undefined, b: typeof a) =>
+  a === b || (a && b ? JSON.stringify(a) === JSON.stringify(b) : false);
+
 const sameRun = (a: LayerRun, b: LayerRun) =>
   a.samples === b.samples &&
   a.weight === b.weight &&
   a.landed === b.landed &&
-  a.devices === b.devices &&
-  a.steps === b.steps;
+  sameList(a.devices, b.devices) &&
+  sameList(a.steps, b.steps);
 
 /**
  * `next` as it is sent to a station that holds `sent`: without the frames

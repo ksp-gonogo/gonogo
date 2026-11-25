@@ -1,6 +1,8 @@
 import {
   type CommsConfiguration,
   type CommsModel,
+  type CommsModelInput,
+  isTopicId,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -21,17 +23,43 @@ function isCommsModel(value: unknown): value is CommsModel {
   );
 }
 
+/**
+ * A comms model the app carries itself, used when no registered model applies:
+ * the model object, the Topics its `data` reads, and `data` itself, as a
+ * registered model's definition gives them.
+ */
+export interface BuiltinCommsModel {
+  id: string;
+  model: CommsModel;
+  deps: readonly string[];
+  data: (topics: {
+    readonly [topic: string]: unknown;
+  }) => CommsModelInput | null;
+}
+
+/** A Topic's payload as a widget reads it, with its quantities in their units; a flag or anything else that is not an object stays as sent. */
+function heard(topic: string, payload: unknown): unknown {
+  if (typeof payload !== "object" || payload === null || !isTopicId(topic))
+    return payload ?? undefined;
+  return wrapTopicPayload<unknown>(topic, payload);
+}
+
 const importModule: ModuleLoader = (url) =>
   import(/* @vite-ignore */ url) as Promise<Record<string, unknown>>;
 
 /**
- * Follows the comms model an Uplink registered, set up for the craft now: the
- * first registered model whose `data` gives an input from the Topics it reads
- * is loaded and configured with that input. Gives the model's configuration to
- * `linkAt` readers, and calls `onChange` when it changes.
+ * Follows the comms model in force, set up for the craft now: the first
+ * registered model whose Domain is present and whose `data` gives an input from
+ * the Topics it reads is loaded and configured with that input, and where none
+ * is, the first of `builtins` that has an input is configured with it. Gives
+ * the model's configuration to `linkAt` readers, and calls `onChange` when it
+ * changes.
  *
- * The configuration is `undefined` while no model is registered, while none
- * has an input yet, and while its module is loading.
+ * A registered model that names a Domain it requires is considered only while
+ * that Domain's `available` Topic says it is present.
+ *
+ * The configuration is `undefined` while no model has an input yet and while a
+ * registered model's module is loading.
  */
 export function followCommsModel(
   watch: (
@@ -44,6 +72,7 @@ export function followCommsModel(
   ) => () => void,
   onChange: () => void,
   load: ModuleLoader = importModule,
+  builtins: readonly BuiltinCommsModel[] = [],
 ): { current: () => CommsConfiguration | undefined; stop: () => void } {
   let configuration: CommsConfiguration | undefined;
   let stopped = false;
@@ -64,17 +93,16 @@ export function followCommsModel(
     return loaded;
   };
 
+  const topicsOf = (deps: readonly string[]) =>
+    Object.fromEntries(deps.map((t) => [t, payloads.get(t)]));
+
+  const present = (requires: string | undefined) =>
+    requires === undefined || payloads.get(`${requires}.available`) === true;
+
   const settle = () => {
     for (const model of getCommsModels()) {
-      const topics = Object.fromEntries(
-        model.deps.map((t) => [
-          t,
-          payloads.has(t)
-            ? wrapTopicPayload(t as never, payloads.get(t) as never)
-            : undefined,
-        ]),
-      );
-      const input = model.data(topics as never);
+      if (!present(model.requires)) continue;
+      const input = model.data(topicsOf(model.deps) as never);
       if (input === null) continue;
       const next = JSON.stringify([
         model.id,
@@ -91,6 +119,16 @@ export function followCommsModel(
       });
       return;
     }
+    for (const builtin of builtins) {
+      const input = builtin.data(topicsOf(builtin.deps));
+      if (input === null) continue;
+      const next = JSON.stringify([builtin.id, input.value]);
+      if (next === key) return;
+      key = next;
+      configuration = builtin.model.configure(input.value);
+      onChange();
+      return;
+    }
     if (key !== undefined) {
       key = undefined;
       configuration = undefined;
@@ -98,19 +136,25 @@ export function followCommsModel(
     }
   };
 
+  const watchTopic = (topic: string) => {
+    if (watching.has(topic)) return;
+    watching.set(
+      topic,
+      watch(topic, (payload, _at, current) => {
+        if (stopped || !current) return;
+        payloads.set(topic, heard(topic, payload));
+        settle();
+      }),
+    );
+  };
+
   const follow = () => {
-    for (const model of getCommsModels())
-      for (const topic of model.deps) {
-        if (watching.has(topic)) continue;
-        watching.set(
-          topic,
-          watch(topic, (payload, _at, current) => {
-            if (stopped || !current) return;
-            payloads.set(topic, payload ?? undefined);
-            settle();
-          }),
-        );
-      }
+    for (const model of getCommsModels()) {
+      if (model.requires) watchTopic(`${model.requires}.available`);
+      for (const topic of model.deps) watchTopic(topic);
+    }
+    for (const builtin of builtins)
+      for (const topic of builtin.deps) watchTopic(topic);
     settle();
   };
 

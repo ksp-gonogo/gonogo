@@ -483,3 +483,225 @@ describe("contactBands with stretches not known", () => {
     ).toEqual([{ startUt: 0, endUt: 50, label: "No contact", tone: "no-go" }]);
   });
 });
+
+describe("sweepContacts decided by a comms model", () => {
+  const PERIOD = 21_549.425;
+  const bodies = [
+    { name: "Sun", index: 0, radius: 2.616e8, mu: 1.17e18 },
+    {
+      name: "Kerbin",
+      index: 1,
+      parent: "Sun",
+      radius: KERBIN,
+      mu: 3.5316e12,
+      soi: 8.4e7,
+      rotationPeriod: PERIOD,
+      initialRotation: 0,
+      orbit: {
+        sma: 1.36e10,
+        ecc: 0,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 0,
+        epoch: 0,
+      },
+    },
+  ];
+  const turn = (ut: number) => {
+    const half = (Math.PI * ut) / PERIOD;
+    return [0, 0, Math.sin(half), Math.cos(half)] as const;
+  };
+  const system = new SolarSystem("Kerbin", bodies, 0, {
+    bodies: {},
+    analyticBodies: {},
+    vessels: {},
+    orientations: {
+      Kerbin: Array.from({ length: 121 }, (_, i) => ({
+        ut: i * 60,
+        q: turn(i * 60),
+      })),
+    },
+  });
+  const overStation: TrackPoint[] = Array.from({ length: 61 }, (_, i) => ({
+    t: i * 60,
+    latitude: 0,
+    longitude: 0,
+    altitude: 100_000,
+  }));
+  const model = (
+    answer: (
+      to: string,
+      ut: number,
+    ) => "known" | "out" | "range" | "blocked" | "unknown",
+  ) => ({
+    linkAt: (_from: unknown, to: { id: string }, ut: number) => {
+      const a = answer(to.id, ut);
+      return {
+        known: a !== "unknown",
+        connected: a === "known",
+        ...(a === "range" || a === "blocked" ? { reason: a } : {}),
+        rateBitsPerSecond: null,
+        strength: a === "known" ? 1 : null,
+      };
+    },
+  });
+  const worldWith = (link: ReturnType<typeof model> | undefined, ids = true) =>
+    world({
+      system,
+      occluders: [
+        {
+          name: "Kerbin",
+          index: 1,
+          radius: KERBIN,
+          occludingRadius: KERBIN * 0.75,
+        },
+      ],
+      stations: [
+        {
+          ...(ids ? { id: "KSC" } : {}),
+          name: "KSC",
+          latitude: 0,
+          longitude: 0,
+        },
+      ],
+      ...(link ? { link } : {}),
+    });
+
+  it("is in contact where the model says the link carries, whatever the station's stated reach", () => {
+    const c = sweepContacts(
+      {
+        ...worldWith(model(() => "known")),
+        stations: [
+          { id: "KSC", name: "KSC", latitude: 0, longitude: 0, reach: 1 },
+        ],
+      },
+      overStation,
+      0,
+    );
+    expect(c.spans.map((s) => s.inContact)).toEqual([true]);
+    expect(c.notKnown).toBeUndefined();
+  });
+
+  it("is out of contact where the model says the link does not carry", () => {
+    const c = sweepContacts(worldWith(model(() => "out")), overStation, 0);
+    expect(c.spans.map((s) => s.inContact)).toEqual([false]);
+    expect(c.notKnown).toBeUndefined();
+    expect(c.longestGapSeconds).toBe(3600);
+  });
+
+  it("is not known where the model cannot say, never in reach", () => {
+    const c = sweepContacts(worldWith(model(() => "unknown")), overStation, 0);
+    expect(c.spans.map((s) => s.inContact)).toEqual([false]);
+    expect(c.notKnown).toEqual([{ from: 0, to: 3600 }]);
+    expect(c.coveredSeconds).toBe(0);
+    expect(c.contactSeconds).toBe(0);
+  });
+
+  it("is not known for a station the world gives no id, which the model cannot be asked about", () => {
+    const c = sweepContacts(
+      worldWith(
+        model(() => "known"),
+        false,
+      ),
+      overStation,
+      0,
+    );
+    expect(c.notKnown).toEqual([{ from: 0, to: 3600 }]);
+  });
+
+  it("shows only the stretch the model cannot say as not known, and asks it at the run's own time", () => {
+    const asked: number[] = [];
+    const c = sweepContacts(
+      worldWith(
+        model((_to, ut) => {
+          asked.push(ut);
+          return ut < 1800 ? "known" : "unknown";
+        }),
+      ),
+      overStation,
+      1000,
+    );
+    expect(asked.every((u) => u >= 1000 && u <= 4600)).toBe(true);
+    const [gap] = c.notKnown ?? [];
+    expect(gap.from).toBeGreaterThan(1700);
+    expect(gap.from).toBeLessThan(1900);
+    expect(gap.to).toBe(1000 + 3600);
+  });
+
+  it("is what it was with no model", () => {
+    const withModel = sweepContacts(worldWith(undefined), overStation, 0);
+    expect(withModel.spans.map((s) => s.inContact)).toEqual([true]);
+  });
+
+  it("names each loss by the cause the model gave, out of range against behind the body", () => {
+    const loss = (answer: "out" | "range" | "blocked") =>
+      contactMarks(
+        sweepContacts(
+          worldWith(model((_to, ut) => (ut < 1800 ? "known" : answer))),
+          overStation,
+          0,
+        ),
+      ).map((m) => m.label);
+    expect(loss("range")).toEqual(["Loss of signal: out of range"]);
+    expect(loss("blocked")).toEqual(["Loss of signal: behind Kerbin"]);
+    expect(loss("out")).toEqual([
+      "Loss of signal: not in contact with any station",
+    ]);
+  });
+
+  it("gives a loss of signal a priority above a plan step's and an acquisition none", () => {
+    const marks = contactMarks(
+      sweepContacts(
+        worldWith(model((_to, ut) => (ut < 1800 ? "known" : "range"))),
+        overStation,
+        0,
+      ),
+    );
+    expect(marks.map((m) => m.priority)).toEqual([2]);
+    const back = contactMarks(
+      sweepContacts(
+        worldWith(
+          model((_to, ut) => (ut > 600 && ut < 1800 ? "range" : "known")),
+        ),
+        overStation,
+        0,
+      ),
+    );
+    expect(back.map((m) => [m.label.split(":")[0], m.priority])).toEqual([
+      ["Loss of signal", 2],
+      ["Acquisition of signal", undefined],
+    ]);
+  });
+
+  it("says both where some stations are out of range and the rest blocked", () => {
+    const w = world({
+      system,
+      occluders: [
+        {
+          name: "Kerbin",
+          index: 1,
+          radius: KERBIN,
+          occludingRadius: KERBIN * 0.75,
+        },
+      ],
+      stations: [
+        { id: "A", name: "A", latitude: 0, longitude: 0 },
+        { id: "B", name: "B", latitude: 0, longitude: 10 },
+      ],
+      link: model((to, ut) =>
+        ut < 1800 ? "known" : to === "ground:A" ? "range" : "blocked",
+      ),
+    });
+    expect(
+      contactMarks(sweepContacts(w, overStation, 0)).map((m) => m.label),
+    ).toEqual(["Loss of signal: out of range or behind Kerbin"]);
+  });
+
+  it("keeps behind the body for the sweep's own line of sight", () => {
+    const labels = contactMarks(sweepContacts(world(), orbit(361), 1000)).map(
+      (m) => m.label,
+    );
+    expect(labels).toContain("Loss of signal: behind Kerbin");
+  });
+});

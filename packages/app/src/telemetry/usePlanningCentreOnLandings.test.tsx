@@ -26,7 +26,7 @@ const run = (
     track: [{ latitude: lat, longitude: lon }],
     steps: [],
     refused: undefined,
-  }) as unknown as PredictionRun;
+  }) as never;
 
 describe("usePlanningCentreOnLandings", () => {
   beforeEach(() => centre.mockClear());

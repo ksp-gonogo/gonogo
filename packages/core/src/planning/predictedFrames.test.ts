@@ -541,3 +541,54 @@ describe("a resource the run does not know", () => {
     ).toBe(true);
   }, 60_000);
 });
+
+describe("a resource the two ends of a model fly part on", () => {
+  it("carries no one figure for it once they part, in vessel.resources, though the band is in the run", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const made = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof made === "string") throw new Error(made);
+    const probe = parts.parts.find((p) => p.name.startsWith("probeCoreOcto"));
+    if (!probe) throw new Error("no probe core");
+    const draws = (perSecond: number) => ({
+      id: "test.ends",
+      resources: [
+        { partId: probe.id, resource: "ElectricCharge", perSecond: -perSecond },
+      ],
+    });
+    const input = {
+      ...toTheMun(made),
+      system: placedSystem(),
+      models: [
+        { ...draws(0.05), bounds: { least: draws(0.04), most: draws(0.06) } },
+      ],
+    };
+    const prediction = await predict(input, {
+      batches: 0,
+      paths: keplerSource,
+    });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const parted = run.resources?.find(
+      (s) => s.amounts.ElectricCharge?.low !== s.amounts.ElectricCharge?.high,
+    );
+    expect(parted).toBeDefined();
+    const frames: Frame[] = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run,
+      steps,
+    }).frames.map((f) => JSON.parse(f));
+    const after = frames.filter(
+      (f) =>
+        f.topic === "vessel.resources" &&
+        f.meta.validAt > 1_000 + (parted?.t ?? 0),
+    );
+    expect(after.length).toBeGreaterThan(0);
+    expect(
+      after.every((f) => f.payload.resources?.ElectricCharge === undefined),
+    ).toBe(true);
+  }, 60_000);
+});

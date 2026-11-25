@@ -282,6 +282,7 @@ describe("the planning mode's source", () => {
       "comms.editorLinks",
       "comms.groundStations",
       "comms.occlusion",
+      "comms.stockModel",
       "editor.craft",
       "editor.launch",
       "editor.parts",
@@ -482,6 +483,7 @@ describe("the planning mode's source", () => {
             bodyName: wire.launch.bodyName,
             latitude: -0.1,
             longitude: -74.5,
+            altitude: 0,
           },
         ],
       });
@@ -489,6 +491,92 @@ describe("the planning mode's source", () => {
     /* A hop from the pad stays in sight of the station beside it. */
     expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
     expect(client.asked).toBe(1);
+    await act(async () => {});
+  });
+
+  it("keeps the contacts of the run it reads while it asks how the launch body turns for the drawn runs", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    /* The stand-in provider, answering how a body turns for the first track asked about and holding every later answer until released. */
+    let flying = false;
+    let turnsAsked = 0;
+    const held: (() => void)[] = [];
+    setPathSource({
+      paths: (asks) => {
+        flying = true;
+        return keplerSource.paths(asks);
+      },
+      bodies: (ask, listed) => {
+        if (!flying) return keplerSource.bodies(ask, listed);
+        turnsAsked += 1;
+        if (turnsAsked === 1) return keplerSource.bodies(ask, listed);
+        return new Promise((answer) => {
+          held.push(() => answer(keplerSource.bodies(ask, listed)));
+        });
+      },
+    });
+    setPlanningSteps(plan);
+    const said: NonNullable<ReturnType<typeof usePlanningContacts>>[] = [];
+    function Sweeps() {
+      const contacts = usePlanningContacts();
+      if (contacts && said.at(-1) !== contacts) said.push(contacts);
+      return null;
+    }
+    render(
+      <>
+        <Screen />
+        <Sweeps />
+      </>,
+    );
+    const wire = editorWire();
+    wire.parts.parts[0].modules = [
+      ...wire.parts.parts[0].modules,
+      "ModuleDataTransmitter",
+    ];
+    const radius = Number(kerbin().bodies[0].radius);
+    await flown(client, () => {
+      host?.say("comms.occlusion", {
+        modelId: "commnet",
+        modelName: "CommNet",
+        bodies: [
+          {
+            index: 1,
+            name: "Kerbin",
+            radiusMeters: radius,
+            hasAtmosphere: true,
+            occludingRadiusMeters: radius * 0.75,
+          },
+        ],
+      });
+      host?.say("comms.groundStations", {
+        stations: [
+          {
+            id: "ksc",
+            name: "KSC",
+            bodyName: wire.launch.bodyName,
+            latitude: -0.1,
+            longitude: -74.5,
+            altitude: 0,
+          },
+        ],
+      });
+      host?.say("trackingStation.bodies", kerbinAboutTheSun());
+      host?.say("editor.craft", wire.craft);
+      host?.say("editor.parts", wire.parts);
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", wire.physics);
+    });
+    /* The drawn runs have flown and the answer for their tracks is still out. */
+    expect(held.length).toBeGreaterThan(0);
+    expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
+    const swept = said.at(-1)?.spans;
+    await act(async () => {
+      for (const release of held.splice(0)) release();
+    });
+    expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
+    /* The answer for the drawn runs' tracks is no reason to sweep the run the tiles read again. */
+    expect(said.at(-1)?.spans).toBe(swept);
     await act(async () => {});
   });
 
@@ -1010,6 +1098,17 @@ describe("an Uplink's prediction model", () => {
       deps: ["editor.parts"],
       build: () => null,
     });
+    registerPredictionModel({
+      id: "test.core-own",
+      deps: ["vessel.parts"],
+      build: () => null,
+    });
+    registerPredictionModel({
+      id: "test.unowned",
+      requires: "test",
+      deps: ["science.lab"],
+      build: () => null,
+    });
     setPredictionClient(client);
     setPlanningSteps(plan);
     const host = started();
@@ -1026,6 +1125,16 @@ describe("an Uplink's prediction model", () => {
             id: "nothing-to-read.test.elsewhere",
             label:
               "Test Uplink has nothing to read here, so its prediction is left out",
+          },
+        ],
+      },
+      {
+        id: "test.unowned",
+        gaps: [
+          {
+            id: "nothing-to-read.test.unowned",
+            label:
+              "test has nothing to read here, so its prediction is left out",
           },
         ],
       },

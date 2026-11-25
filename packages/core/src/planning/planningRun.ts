@@ -26,6 +26,7 @@ import {
   type WaitEndRef,
 } from "@ksp-gonogo/prediction";
 import {
+  type CommsConfiguration,
   type CommsEditorLinks,
   type CommsGroundStations,
   type CommsOcclusion,
@@ -74,6 +75,7 @@ import {
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
 import { STOCK_CUSTOM_GROUP_COUNT } from "../actionGroups";
+import { followCommsModel } from "../liveRun/commsModel";
 import {
   bodiesOfPlan,
   knownKey,
@@ -122,6 +124,7 @@ import {
   rememberPrediction,
   thin,
 } from "./predictionSnapshot";
+import { stockEditorBuiltin } from "./stockComms";
 import { stockPowerModel } from "./stockPower";
 
 /**
@@ -1178,16 +1181,26 @@ function withSystem(world: ContactWorld, system: SolarSystem): ContactWorld {
   return made;
 }
 
-/* A drawn run's contact spans, swept once for a world and kept. */
+/*
+ * A drawn run's contact spans, swept once for the comms world as it was heard
+ * and kept. A run is swept only once the provider has turned the launch body
+ * for its own track, so what the provider says later for another run's track
+ * changes nothing in it.
+ */
 const runSweeps = new WeakMap<
   PredictionRun,
-  { world: ContactWorld; baseUt: number; spans: ReturnType<typeof runSpans> }
+  { heard: ContactWorld; baseUt: number; spans: ReturnType<typeof runSpans> }
 >();
-function spansOfRun(world: ContactWorld, run: PredictionRun, baseUt: number) {
+function spansOfRun(
+  heard: ContactWorld,
+  world: ContactWorld,
+  run: PredictionRun,
+  baseUt: number,
+) {
   const had = runSweeps.get(run);
-  if (had && had.world === world && had.baseUt === baseUt) return had.spans;
+  if (had && had.heard === heard && had.baseUt === baseUt) return had.spans;
   const spans = runSpans(world, run.track, baseUt);
-  runSweeps.set(run, { world, baseUt, spans });
+  runSweeps.set(run, { heard, baseUt, spans });
   return spans;
 }
 
@@ -1203,6 +1216,7 @@ function commsMemo(
     occlusion: CommsOcclusion | undefined;
     stations: CommsGroundStations | undefined;
     links: CommsEditorLinks | undefined;
+    link?: CommsConfiguration | undefined;
   },
 ): NonNullable<RoundOf["commsOf"]> {
   let last:
@@ -1219,7 +1233,8 @@ function commsMemo(
       last.args.parts === args.parts &&
       last.args.occlusion === args.occlusion &&
       last.args.stations === args.stations &&
-      last.args.links === args.links
+      last.args.links === args.links &&
+      last.args.link === args.link
     )
       return last.out;
     const out = {
@@ -1229,6 +1244,7 @@ function commsMemo(
         occlusion: args.occlusion,
         stations: args.stations,
         links: args.links,
+        link: args.link,
         antenna: hasAntenna(args.parts),
       }),
     };
@@ -1283,16 +1299,46 @@ export function deviceSpans(
   }));
 }
 
+/** The stretch of the plan each of its steps covers in a run that ends when its own outcome or last resource sample does. */
+export function runStepSpans(
+  steps: readonly { id: string; kind: string }[],
+  run: Pick<PredictionRun, "steps" | "outcome" | "resources">,
+  baseUt: number,
+):
+  | {
+      id: string;
+      kind: string;
+      fromUt: number;
+      toUt: number;
+      unknown?: boolean;
+    }[]
+  | undefined {
+  if (steps.length > 0 && run.steps.length === 0) return undefined;
+  const ends = Math.max(run.outcome.t, run.resources?.at(-1)?.t ?? 0);
+  return stepSpans(steps, run, baseUt, baseUt + ends);
+}
+
 /** The stretch of the plan each of its steps covers in a run, as `ModeSourceOutput.steps` states them. */
 export function stepSpans(
   steps: readonly { id: string; kind: string }[],
   run: Pick<PredictionRun, "steps">,
   baseUt: number,
   endUt: number,
-): { id: string; kind: string; fromUt: number; toUt: number }[] {
+): {
+  id: string;
+  kind: string;
+  fromUt: number;
+  toUt: number;
+  unknown?: boolean;
+}[] {
   const reached = new Map(run.steps.map((r) => [r.stepId, r] as const));
-  const spans: { id: string; kind: string; fromUt: number; toUt: number }[] =
-    [];
+  const spans: {
+    id: string;
+    kind: string;
+    fromUt: number;
+    toUt: number;
+    unknown?: boolean;
+  }[] = [];
   let from = baseUt;
   for (const step of steps) {
     const flown = reached.get(step.id);
@@ -1300,11 +1346,23 @@ export function stepSpans(
     if (flown?.reachedAt === undefined) {
       /* The run ended inside the first step it did not meet, and never reached those after it. */
       if (flown && endUt > from)
-        spans.push({ id: step.id, kind: step.kind, fromUt: from, toUt: endUt });
+        spans.push({
+          id: step.id,
+          kind: step.kind,
+          fromUt: from,
+          toUt: endUt,
+          ...(flown.unknown ? { unknown: true } : {}),
+        });
       break;
     }
     const to = baseUt + flown.reachedAt;
-    spans.push({ id: step.id, kind: step.kind, fromUt: from, toUt: to });
+    spans.push({
+      id: step.id,
+      kind: step.kind,
+      fromUt: from,
+      toUt: to,
+      ...(flown.unknown ? { unknown: true } : {}),
+    });
     from = to;
   }
   return spans;
@@ -1334,23 +1392,24 @@ function newRound(of: RoundOf) {
     tracks.set(run, samples);
     return samples;
   };
-  /* A reading's sweep, made once for a world and kept, so the same contacts are handed back while nothing they came from changed. */
+  /* A reading's sweep, made once for the comms world as it was heard and kept, so the same contacts are handed back while nothing they came from changed. */
   const sweeps = new WeakMap<
     PredictionRun,
     {
-      world: ContactWorld | "no-model" | "no-stations";
+      heard: ContactWorld | "no-model" | "no-stations";
       contacts: PlanningContacts;
     }
   >();
   const sweepOnce = (
+    heard: ContactWorld | "no-model" | "no-stations",
     world: ContactWorld | "no-model" | "no-stations",
     body: string,
     reading: PredictionRun,
   ) => {
     const had = sweeps.get(reading);
-    if (had && had.world === world) return had.contacts;
+    if (had && had.heard === heard) return had.contacts;
     const contacts = contactsFor(world, body, reading.track, of.baseUt);
-    sweeps.set(reading, { world, contacts });
+    sweeps.set(reading, { heard, contacts });
     return contacts;
   };
   /* The predicted delay of a sweep as the samples of the Topic, one array a sweep. */
@@ -1425,14 +1484,16 @@ function newRound(of: RoundOf) {
       }
     | undefined;
   /**
-   * Whether the provider's orientation is held for every instant the contact
-   * sweep of `tracks` reads. The instants not held are asked for once, in one
-   * batch for each body, and the contacts are said again when they arrive.
+   * The game times, by body, the contact sweep of `tracks` reads and the
+   * provider has neither given an orientation for nor been asked about, or
+   * `undefined` when there are none.
    */
-  const orientationHeld = (tracks: readonly (readonly TrackPoint[])[]) => {
+  const orientationsLacking = (
+    tracks: readonly (readonly TrackPoint[])[],
+  ): Record<string, number[]> | undefined => {
     const asking = orientationAsk;
     const from = system;
-    if (!asking || !from || !launchBody) return true;
+    if (!asking || !from || !launchBody) return undefined;
     const wanted = contactInstants(
       launchBody,
       tracks,
@@ -1440,15 +1501,28 @@ function newRound(of: RoundOf) {
       DRAWN_DELAY_SECONDS,
     );
     const missing: Record<string, number[]> = {};
-    let held = true;
     for (const [body, uts] of Object.entries(wanted)) {
-      const lacking = uts.filter((ut) => !from.hasOrientationAt(body, ut));
-      if (lacking.length === 0) continue;
-      const fresh = lacking.filter((ut) => !asking.asked.has(`${body}@${ut}`));
-      if (fresh.length > 0) held = false;
+      const fresh = uts.filter(
+        (ut) =>
+          !from.hasOrientationAt(body, ut) &&
+          !asking.asked.has(`${body}@${ut}`),
+      );
       if (fresh.length > 0) missing[body] = fresh;
     }
-    if (held || asking.pending) return held;
+    return Object.keys(missing).length > 0 ? missing : undefined;
+  };
+  /**
+   * Whether the provider's orientation is held for every instant the contact
+   * sweep of `tracks` reads. The instants not held are asked for once, in one
+   * batch for each body, and the contacts are said again when they arrive.
+   * One ask is out at a time, so instants found lacking meanwhile are asked
+   * for when its answer has come.
+   */
+  const orientationHeld = (tracks: readonly (readonly TrackPoint[])[]) => {
+    const asking = orientationAsk;
+    const missing = orientationsLacking(tracks);
+    if (!asking || !missing) return true;
+    if (asking.pending) return false;
     asking.pending = true;
     for (const [body, uts] of Object.entries(missing))
       for (const ut of uts) asking.asked.add(`${body}@${ut}`);
@@ -1495,24 +1569,38 @@ function newRound(of: RoundOf) {
       comms && typeof comms.world !== "string" && system
         ? withSystem(comms.world, system)
         : comms?.world;
-    const heard =
-      !reading ||
-      !comms ||
-      typeof comms.world === "string" ||
-      orientationHeld([reading.track, ...drawn.map((r) => r.track)]);
+    /*
+     * The run the tiles read is swept once the provider has turned the launch
+     * body for its own track. A drawn run joins the uncertain stretches once
+     * it has for that run's track, so runs still being asked about take
+     * nothing away from what is already said.
+     */
+    const placed = comms !== undefined && typeof comms.world !== "string";
+    const heard = !reading || !placed || orientationHeld([reading.track]);
     const swept =
       heard && reading && comms && world
-        ? sweepOnce(world, comms.body, reading)
+        ? sweepOnce(comms.world, world, comms.body, reading)
         : undefined;
+    const others = drawn.filter((r) => r !== reading);
+    const agreeing =
+      heard && placed
+        ? others.filter((r) => orientationsLacking([r.track]) === undefined)
+        : [];
+    if (heard && placed && agreeing.length < others.length)
+      orientationHeld(others.map((r) => r.track));
+    const asHeard = comms?.world;
     const contacts =
-      swept && world && typeof world !== "string" && swept.state === "ready"
+      swept &&
+      world &&
+      typeof world !== "string" &&
+      asHeard &&
+      typeof asHeard !== "string" &&
+      swept.state === "ready"
         ? {
             ...swept,
             uncertain: uncertainSpans([
               swept.spans,
-              ...drawn
-                .filter((r) => r !== reading)
-                .map((r) => spansOfRun(world, r, of.baseUt)),
+              ...agreeing.map((r) => spansOfRun(asHeard, world, r, of.baseUt)),
             ]),
           }
         : swept;
@@ -1591,6 +1679,10 @@ function newRound(of: RoundOf) {
         };
       }
     } else sun = undefined;
+    const stepsOf = (r: PredictionRun) => {
+      const steps = runStepSpans(planSteps, r, of.baseUt);
+      return steps ? { steps } : {};
+    };
     of.publish({
       startUt: of.baseUt,
       endUt,
@@ -1607,6 +1699,7 @@ function newRound(of: RoundOf) {
               ...(r.devices && r.devices.length > 0
                 ? { devices: deviceSpans(r.devices, of.baseUt) }
                 : {}),
+              ...stepsOf(r),
               landed:
                 r.outcome.kind === "impact" && r.outcome.body === undefined,
               samples: world ? runSamples(r, world) : trackOf(r),
@@ -1889,8 +1982,9 @@ export function watchModels(
           ) as never,
         );
         if (model) return [model];
-        /* A model whose Domain is here but none of whose Topics are published in this scene would be left out silently; it is named instead. */
-        return def.deps.length > 0 &&
+        /* A model whose Domain is here but none of whose Topics are published in this scene would be left out silently; it is named instead. Only an Uplink's model has a Domain to be here, and core's own models are left out without a word. */
+        return def.requires !== undefined &&
+          def.deps.length > 0 &&
           def.deps.every((topic) => topics.get(topic) === undefined)
           ? [
               {
@@ -1898,7 +1992,7 @@ export function watchModels(
                 gaps: [
                   {
                     id: `nothing-to-read.${def.id}`,
-                    label: `${def.owner?.name ?? "An Uplink"} has nothing to read here, so its prediction is left out`,
+                    label: `${def.owner?.name ?? def.requires} has nothing to read here, so its prediction is left out`,
                   },
                 ],
               },
@@ -2101,6 +2195,10 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
   const models = watchModels(watch, OWN_TOPICS, () => look());
   const biomes = watchBiomes(watch, () => look());
   const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
+  /* The comms model in force, the stock one unless a mod's is registered, which says where the craft is in contact. */
+  const comms = followCommsModel(watch, () => resay?.(), undefined, [
+    stockEditorBuiltin,
+  ]);
   /* Ends whatever the craft and plan as they were had in flight. */
   let endRound: (() => void) | undefined;
 
@@ -2211,6 +2309,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
               occlusion: heard.occlusion,
               stations: heard.stations,
               links: heard.links,
+              link: comms.current(),
             })),
           }
         : {}),
@@ -2394,6 +2493,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     models.stop();
     biomes.stop();
     biomeKnowledge.stop();
+    comms.stop();
     if (refresh === look) refresh = undefined;
     choose = undefined;
     endRound?.();

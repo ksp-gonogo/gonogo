@@ -70,6 +70,7 @@ describe("deriveSystemUplinkHealth: mod-side Uplink health self-report", () => {
     };
     expect(deriveSystemUplinkHealth(raw)).toEqual({
       coreContract: null,
+      orbitsBy: null,
       uplinks: [
         {
           id: "kos",
@@ -107,6 +108,7 @@ describe("deriveSystemUplinkHealth: mod-side Uplink health self-report", () => {
     };
     expect(deriveSystemUplinkHealth(raw)).toEqual({
       coreContract: null,
+      orbitsBy: null,
       uplinks: [
         {
           id: "broken",
@@ -144,6 +146,7 @@ describe("deriveSystemUplinkHealth: mod-side Uplink health self-report", () => {
     };
     expect(deriveSystemUplinkHealth(raw)).toEqual({
       coreContract: null,
+      orbitsBy: null,
       uplinks: [
         {
           id: "system",
@@ -182,6 +185,7 @@ describe("deriveSystemUplinkHealth: mod-side Uplink health self-report", () => {
     };
     expect(deriveSystemUplinkHealth(raw)).toEqual({
       coreContract: null,
+      orbitsBy: null,
       uplinks: [
         {
           id: "kos",
@@ -362,6 +366,7 @@ describe("deriveSystemUplinkHealth: mod-side Uplink health self-report", () => {
     expect(deriveSystemUplinkHealth({ uplinks: [] })).toEqual({
       uplinks: [],
       coreContract: null,
+      orbitsBy: null,
     });
   });
 });

@@ -197,6 +197,12 @@ public static class RtConfig
                 typeof(CommsGroundStations),
                 typeof(CommsEditorLinkNode),
                 typeof(CommsEditorLinks),
+                // comms.stockModel: the game's own link model, from the live network (see CommsStockModel.cs)
+                typeof(CommsStockCurveKey),
+                typeof(CommsStockPair),
+                typeof(CommsStockNode),
+                typeof(CommsStockOccluder),
+                typeof(CommsStockModel),
                 typeof(CommsGroundStation),
                 // comms.degrade: the elected backend's declared 0..1 grading of
                 // the link, with the rule that produced it named (see

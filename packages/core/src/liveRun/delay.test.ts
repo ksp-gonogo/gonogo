@@ -299,6 +299,34 @@ describe("the delay along the route home", () => {
       expect(out.gaps).toEqual([]);
     });
 
+    it("takes the relay when its hops multiply to 0.9996 against 0.9968 direct, though the direct link is far shorter, and states no route-rule gap", () => {
+      const w = world({
+        ...relays(),
+        linkAt: model((a, b) =>
+          a === OWN && b === KSC ? 0.9968 : a === OWN ? 0.9996 : 1,
+        ),
+      });
+      const out = run(w, samples, s(), { vessels: [relayVessel(relay)] });
+      if (!("t" in out)) throw new Error(out.notKnown);
+      expect(delayAtColumns(out, 0)).toMatchObject({
+        route: [OWN, relay, KSC],
+        gaps: [],
+      });
+      expect(out.gaps).toEqual([]);
+    });
+
+    it("keeps the direct link where its strength is the greater product", () => {
+      const w = world({
+        ...relays(),
+        linkAt: model((a, b) =>
+          a === OWN && b === KSC ? 0.9999 : a === OWN ? 0.9996 : 1,
+        ),
+      });
+      const out = run(w, samples, s(), { vessels: [relayVessel(relay)] });
+      if (!("t" in out)) throw new Error(out.notKnown);
+      expect(delayAtColumns(out, 0)).toMatchObject({ route: [OWN, KSC] });
+    });
+
     it("asks the model with the ends placed in the run's axes, in metres, and the game time", () => {
       const asked: {
         from: readonly number[];
@@ -539,6 +567,76 @@ describe("the delay along the route home", () => {
     expect(delayAtColumns(out, 120)).toEqual({ notKnown: reasons.delayBurn });
   });
 
+  describe("through and after a burn, where the comms model can be asked", () => {
+    const reachOf =
+      (limit: number): DelayWorld["linkAt"] =>
+      (from, to) => ({
+        known: true,
+        connected: Math.hypot(...sub(from.position, to.position)) <= limit,
+        rateBitsPerSecond: null,
+      });
+    const sub = (a: readonly number[], b: readonly number[]) =>
+      a.map((v, i) => v - (b[i] ?? 0)) as [number, number, number];
+    /** Coasting to 60 s, burning from 120 s to 180 s, coasting again from 240 s, each 100 km higher than the last. */
+    const flown = [
+      above(0, 100_000),
+      above(60, 100_000),
+      sample(120, [KERBIN + 200_000, 0, 0], 50),
+      sample(180, [KERBIN + 300_000, 0, 0], 50),
+      sample(240, [KERBIN + 400_000, 0, 0]),
+      sample(300, [KERBIN + 600_000, 0, 0]),
+    ];
+
+    it("states the delay before, during and after the burn from the flown places, and no route where the craft flies out of reach", () => {
+      const out = run(world({ linkAt: reachOf(500_000) }), flown, system({}));
+      if (!("t" in out)) throw new Error(out.notKnown);
+      for (const [t, height] of [
+        [60, 100_000],
+        [120, 200_000],
+        [180, 300_000],
+        [240, 400_000],
+      ] as const) {
+        expect(delayAtColumns(out, t)).toMatchObject({
+          oneWaySeconds: expect.closeTo(height / SPEED, 12),
+          route: [OWN, KSC],
+        });
+      }
+      expect(delayAtColumns(out, 300)).toEqual({ noRoute: true });
+    });
+
+    it("ignores the plan's windows from the burn on, so a link the plan held shut is open where the craft reaches it", () => {
+      const out = run(
+        world({
+          linkAt: reachOf(500_000),
+          contacts: contacts([pair(OWN, KSC, [{ closeUt: 30 }])]),
+        }),
+        flown,
+        system({}),
+      );
+      if (!("t" in out)) throw new Error(out.notKnown);
+      expect(delayAtColumns(out, 60)).toEqual({ noRoute: true });
+      expect(delayAtColumns(out, 180)).toMatchObject({ route: [OWN, KSC] });
+    });
+
+    it("is not known after the burn where the model cannot say whether a link carries", () => {
+      const out = run(
+        world({
+          linkAt: () => ({
+            known: false,
+            connected: false,
+            rateBitsPerSecond: null,
+          }),
+        }),
+        flown,
+        system({}),
+      );
+      if (!("t" in out)) throw new Error(out.notKnown);
+      expect(delayAtColumns(out, 240)).toEqual({
+        notKnown: delayWords(reasons.delayLinkUnknown),
+      });
+    });
+  });
+
   it("is not known where the provider gives no turning for the body the station stands on", () => {
     const unturned = new SolarSystem("Kerbin", bodies, 0, {
       bodies: {},
@@ -580,6 +678,82 @@ describe("the delay along the route home", () => {
     if (!("t" in out)) throw new Error(out.notKnown);
     expect(delayAtColumns(out, 0)).toBeUndefined();
     expect(delayAtColumns(out, 71)).toBeUndefined();
+  });
+
+  it("is the craft-to-station length where the craft is about a moon of the body the station stands on", () => {
+    const MUN_FROM_KERBIN = 12_000_000;
+    const slow = 2_997_924.58;
+    const moonBodies = [
+      ...bodies,
+      {
+        name: "Mun",
+        index: 2,
+        parent: "Kerbin",
+        radius: 200_000,
+        mu: 6.5138398e10,
+        soi: 2_429_559,
+        rotationPeriod: 138_984.38,
+        initialRotation: 0,
+        orbit: {
+          sma: MUN_FROM_KERBIN,
+          ecc: 0,
+          inc: 0,
+          lan: 0,
+          argPe: 0,
+          meanAnomalyAtEpoch: 0,
+          epoch: 0,
+        },
+      },
+    ];
+    const standing = (pos: readonly [number, number, number]) =>
+      [0, 600, 1200, 1800].map((ut) => ({
+        ut,
+        pos,
+        vel: [0, 0, 0] as const,
+      }));
+    /* The launch body is the Mun, as it is for a craft that was never launched from Kerbin. */
+    const aboutMun = new SolarSystem("Mun", moonBodies, 0, {
+      bodies: {
+        Kerbin: standing([1.36e10, 0, 0]),
+        Mun: standing([MUN_FROM_KERBIN, 0, 0]),
+      },
+      analyticBodies: {},
+      vessels: {},
+      orientations: Object.fromEntries(
+        ["Kerbin", "Mun"].map((name) => [
+          name,
+          [0, 600, 1200, 1800].map((ut) => ({
+            ut,
+            q: [0, 0, 0, 1] as const,
+          })),
+        ]),
+      ),
+    });
+    const moonSample: DelaySample = {
+      t: 0,
+      body: "Mun",
+      state: { position: [-300_000, 0, 0], velocity: [0, 0, 0] },
+      propulsion: { currentThrust: 0 },
+    };
+    const out = run(
+      world({
+        signalSpeed: slow,
+        bodies: {
+          bodies: [
+            { index: 1, name: "Kerbin", radius: value("m", KERBIN) },
+            { index: 2, name: "Mun", radius: value("m", 200_000) },
+          ],
+        },
+      }),
+      [moonSample, { ...moonSample, t: 60 }],
+      aboutMun,
+    );
+    if (!("t" in out)) throw new Error(out.notKnown);
+    /* 12 000 km less the station's 600 km and the craft's 300 km, over a hundredth of light speed. */
+    expect(delayAtColumns(out, 0)).toMatchObject({
+      oneWaySeconds: expect.closeTo(11_100_000 / slow, 6),
+      route: [OWN, KSC],
+    });
   });
 });
 

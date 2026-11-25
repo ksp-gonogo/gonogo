@@ -48,6 +48,7 @@ import type {
   CommsPath,
   CommsRoutes,
   CommsSignal,
+  CommsStockModel,
   ControlFrame,
   CrashRecent,
   CrashReport,
@@ -190,6 +191,8 @@ export interface GeneratedTopicPayloadMap {
   "comms.route": CommsRoutes;
   /** The `comms.signal` payload: the active vessel's own reading of its link, from the comms backend in use (stock CommNet, or a replacement an Uplink provides). */
   "comms.signal": CommsSignal;
+  /** The `comms.stockModel` payload: everything a prediction needs to work out the game's own link between any two nodes of its network at an instant it has placed them for: each pair's longest ranges from the game's range model, each node's range curves and distance offset, and the bodies that block a path. */
+  "comms.stockModel": CommsStockModel;
   /** The payload for the `crash.hasRecent` channel: one flag saying a notable crash is on record for the current save, published beside `CrashReport` on `crash.lastCrash` and reaching each command centre with it. */
   "crash.hasRecent": CrashRecent;
   /** The last notable crash of the current save. */
@@ -377,6 +380,7 @@ export const GENERATED_TOPIC_IDS = [
   "comms.path",
   "comms.route",
   "comms.signal",
+  "comms.stockModel",
   "crash.hasRecent",
   "crash.lastCrash",
   "dv.stages",

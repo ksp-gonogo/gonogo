@@ -320,3 +320,59 @@ describe("placeMarks", () => {
     });
   });
 });
+
+describe("placeMarks with a higher priority", () => {
+  it("prints the label of the higher-priority mark where the labels collide and the lower one goes into a tag", () => {
+    // Three marks stacked on one place fill both rows with the two highest priorities.
+    const crowd = [
+      mark(300, 120, { priority: 1 }),
+      mark(302, 120, { priority: 2 }),
+      mark(304, 120, { priority: 1 }),
+      mark(306, 120, { priority: 2 }),
+    ];
+    const placed = placeMarks(crowd, 800);
+    expect(placed.labels[1]).toBeDefined();
+    expect(placed.labels[3]).toBeDefined();
+    expect(placed.labels[0]).toBeUndefined();
+    expect(placed.labels[2]).toBeUndefined();
+  });
+
+  it("keeps the higher-priority label when a tag takes a nearby label in", () => {
+    const placed = placeMarks(
+      [
+        mark(200, 110, { priority: 1 }),
+        mark(210, 110, { priority: 2 }),
+        mark(220, 110, { priority: 1 }),
+      ],
+      800,
+    );
+    expect(placed.labels[1]).toBeDefined();
+  });
+});
+
+describe("placeMarks on the mixed comms scene's Timeline", () => {
+  /* The marks of the Planning scene with a loss for two causes, at their drawn places on an 800 px track: the loss falls on the correction burn's mark. */
+  const scene = [
+    mark(436, 182, { priority: 1 }), // Plane correction burn to Mun
+    mark(460, 146, { priority: 1 }), // Correction burn to Mun
+    mark(460, 285, { priority: 2 }), // Loss of signal: out of range or behind Kerbin
+    mark(637, 46, { priority: 1 }), // Step 3
+    mark(637, 100, { priority: 1 }), // Enter Mun SOI
+    mark(792, 120, { priority: 1 }), // Mun periapsis
+  ];
+
+  it("draws the loss of signal's label and not the correction burn's it falls on", () => {
+    const placed = placeMarks(scene, 800);
+    expect(placed.labels[2]).toBeDefined();
+    expect(placed.labels[1]).toBeUndefined();
+  });
+
+  it("hid the loss's label under the correction burn's when the loss had no priority above the step's", () => {
+    const placed = placeMarks(
+      scene.map((m, i) => (i === 2 ? { ...m, priority: 1 } : m)),
+      800,
+    );
+    expect(placed.labels[1]).toBeDefined();
+    expect(placed.labels[2]).toBeUndefined();
+  });
+});

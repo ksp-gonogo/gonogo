@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using CommNet;
 using Gonogo.KSP.CommandCentres;
 using Sitrep.Contract;
@@ -23,7 +24,7 @@ namespace Gonogo.KSP
     /// (<see cref="CommsCoreUplink"/>). It is a stateless view over
     /// <see cref="ActiveVesselScope.Current"/>, not a cached snapshot.</para>
     /// </summary>
-    public sealed class CommNetBackend : CommsBackendBase, ICommsPathStrength, ICommsGroundStations, ICommsEditorLinks
+    public sealed class CommNetBackend : CommsBackendBase, ICommsPathStrength, ICommsGroundStations, ICommsEditorLinks, ICommsStockModel
     {
         public const string Id = "commnet";
 
@@ -49,7 +50,7 @@ namespace Gonogo.KSP
                     : null;
                 stations.Add(new CommsGroundStation
                 {
-                    Id = node != null ? NodeId(node) : centre.DisplayName,
+                    Id = BareGroundId(centre.Id),
                     Name = centre.DisplayName,
                     BodyName = bodyName,
                     Latitude = bodyName != null ? centre.Latitude : null,
@@ -92,15 +93,26 @@ namespace Gonogo.KSP
                         node.antennaTransmit?.power ?? 0.0,
                         node.distanceOffset,
                         rangeModel.GetMaximumRange);
+                var stationRelay = node?.antennaRelay?.power ?? 0.0;
+                var stationTransmit = node?.antennaTransmit?.power ?? 0.0;
+                double? Range(double a, double b) => node != null && a > 0.0 && b > 0.0 ? rangeModel.GetMaximumRange(a, b) : (double?)null;
                 nodes.Add(new CommsEditorLinkNode
                 {
-                    Id = node != null ? NodeId(node) : centre.DisplayName,
+                    Id = BareGroundId(centre.Id),
                     Name = centre.DisplayName,
                     ReachMeters = reach.MaxRangeMeters,
+                    RelayRelayRange = Range(sum.Relay, stationRelay),
+                    CraftRelayStationTransmitRange = Range(sum.Relay, stationTransmit),
+                    StationRelayCraftTransmitRange = Range(stationRelay, sum.Transmit),
                 });
             }
 
-            return new CommsEditorLinks { Nodes = nodes };
+            return new CommsEditorLinks
+            {
+                Nodes = nodes,
+                RelayCurve = sum.RelayCurve,
+                TransmitCurve = sum.TransmitCurve,
+            };
         }
 
         public override string ProviderId => Id;
@@ -431,6 +443,153 @@ namespace Gonogo.KSP
                 GonogoLog.WarnLimited("CommNetBackend.OcclusionModel read failed (using stock defaults)", ex);
                 return CommNetOcclusion.StockDefaults();
             }
+        }
+
+        /// <summary>
+        /// The game's own link model for its network now: each node's antenna
+        /// powers, range curves and distance offset read off its <see cref="CommNode"/>,
+        /// each pair's longest ranges from <c>CommNetScenario.RangeModel</c> (the live
+        /// one, never re-derived), the signal multiplier the game puts on a pair
+        /// (<c>GetSignalStrengthMultiplier</c>, which is the plasma blackout's), and
+        /// each body's own occluder. Null before the range model has stood up, or
+        /// where any body's occluder cannot be read, because a body left out would
+        /// read as clear.
+        /// </summary>
+        public CommsStockModel? StockModel()
+        {
+            var rangeModel = CommNetScenario.RangeModel;
+            if (rangeModel == null || CommNetNetwork.Instance?.CommNet == null)
+            {
+                return null;
+            }
+
+            var occluders = StockOccluders();
+            if (occluders == null)
+            {
+                return null;
+            }
+
+            var nodes = new List<StockNodeFacts>();
+            foreach (var centre in _homes.Enumerate())
+            {
+                if ((centre as KspCommandCentre)?.Node is CommNode home)
+                {
+                    nodes.Add(StockNode(centre.Id, true, home));
+                }
+            }
+
+            var vessels = FlightGlobals.Vessels;
+            if (vessels != null)
+            {
+                foreach (var vessel in vessels)
+                {
+                    if (vessel?.connection?.Comm is CommNode node)
+                    {
+                        nodes.Add(StockNode("vessel:" + vessel.id, false, node));
+                    }
+                }
+            }
+
+            return CommNetStockModel.Build(
+                nodes,
+                rangeModel.GetMaximumRange,
+                (a, b) => ((CommNode)a.Source!).GetSignalStrengthMultiplier((CommNode)b.Source!) * ((CommNode)b.Source!).GetSignalStrengthMultiplier((CommNode)a.Source!),
+                occluders);
+        }
+
+        private static StockNodeFacts StockNode(string id, bool home, CommNode node) => new StockNodeFacts
+        {
+            Id = id,
+            IsHome = home,
+            RelayPower = node.antennaRelay?.power ?? 0.0,
+            TransmitPower = node.antennaTransmit?.power ?? 0.0,
+            DistanceOffset = node.distanceOffset,
+            RelayCurve = Keys(node.antennaRelay?.rangeCurve),
+            TransmitCurve = Keys(node.antennaTransmit?.rangeCurve),
+            Source = node,
+        };
+
+        internal static IReadOnlyList<CommsStockCurveKey>? Keys(DoubleCurve? curve)
+        {
+            if (curve?.keys == null)
+            {
+                return null;
+            }
+
+            var keys = new List<CommsStockCurveKey>(curve.keys.Count);
+            foreach (var key in curve.keys)
+            {
+                keys.Add(new CommsStockCurveKey { Time = key.time, Value = key.value, InTangent = key.inTangent, OutTangent = key.outTangent });
+            }
+
+            return keys;
+        }
+
+        private static readonly FieldInfo? BodyOccluderField = typeof(CommNetBody).GetField("occluder", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo? RadiusXRecipField = typeof(CommNet.Occluders.OccluderHorizonCulling).GetField("radiusXRecip", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo? RadiusYRecipField = typeof(CommNet.Occluders.OccluderHorizonCulling).GetField("radiusYRecip", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo? RadiusZRecipField = typeof(CommNet.Occluders.OccluderHorizonCulling).GetField("radiusZRecip", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        /// <summary>
+        /// Each body's occluder as the game built it: the semi-axes are the
+        /// reciprocals it keeps (0 for one it keeps none of, which the game skips).
+        /// Null where a body has an occluder of another kind or the fields are gone,
+        /// which a different game build could do.
+        /// </summary>
+        private static List<CommsStockOccluder>? StockOccluders()
+        {
+            var occluders = new List<CommsStockOccluder>();
+            var bodies = FlightGlobals.Bodies;
+            if (bodies == null || BodyOccluderField == null || RadiusXRecipField == null || RadiusYRecipField == null || RadiusZRecipField == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                for (var i = 0; i < bodies.Count; i++)
+                {
+                    var commBody = bodies[i] == null ? null : bodies[i].GetComponent<CommNetBody>();
+                    if (commBody == null)
+                    {
+                        continue;
+                    }
+
+                    if (!(BodyOccluderField.GetValue(commBody) is CommNet.Occluders.OccluderHorizonCulling occluder))
+                    {
+                        return null;
+                    }
+
+                    occluders.Add(new CommsStockOccluder
+                    {
+                        BodyIndex = i,
+                        RadiusX = SemiAxis(RadiusXRecipField.GetValue(occluder)),
+                        RadiusY = SemiAxis(RadiusYRecipField.GetValue(occluder)),
+                        RadiusZ = SemiAxis(RadiusZRecipField.GetValue(occluder)),
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("CommNetBackend.StockModel could not read the body occluders (publishing no stock model)", ex);
+                return null;
+            }
+
+            return occluders;
+        }
+
+        private static double SemiAxis(object? reciprocal) =>
+            reciprocal is double recip && recip != 0.0 ? 1.0 / recip : 0.0;
+
+        /// <summary>A command centre's id without its <c>ground:</c> prefix: the one name a station has in the station list, the editor links, the stock model and the contact plan.</summary>
+        private static string BareGroundId(string centreId)
+        {
+            return centreId.StartsWith(HomeCentreIds.GroundPrefix, StringComparison.Ordinal)
+                ? centreId.Substring(HomeCentreIds.GroundPrefix.Length)
+                : centreId;
         }
 
         /// <summary>

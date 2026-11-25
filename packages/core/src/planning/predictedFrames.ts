@@ -190,6 +190,16 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
   const unknownFrom = new Map(
     (run?.unknown ?? []).map((u) => [u.resource, u.from] as const),
   );
+  /* A resource the models fly at two ends that part has no one figure from the moment they do: the flight draws one end, and one end is not what the craft holds. */
+  for (const sample of run?.resources ?? [])
+    for (const [name, held] of Object.entries(sample.amounts))
+      if (
+        held.low !== undefined &&
+        held.high !== undefined &&
+        held.low !== held.high &&
+        !unknownFrom.has(name)
+      )
+        unknownFrom.set(name, sample.t);
   const emit = <Topic extends TopicId, Payload>(
     topic: Topic,
     t: number,

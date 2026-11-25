@@ -41,9 +41,9 @@ describe("a plan that opens with a wait for a time", () => {
       { id: "wait", kind: "wait-time", inputs: { duration: value("s", 60) } },
       ...toOrbit,
     ]);
-    /* Before the wait ends the craft has not moved. */
+    /* Before the wait ends the craft has not moved. The wait is carried in hops, sampled at most every COAST_SAMPLE_LIMIT seconds. */
     const before = run.samples.filter((s) => s.t < 59);
-    expect(before.length).toBeGreaterThan(1);
+    expect(before.length).toBeGreaterThanOrEqual(1);
     expect(Math.max(...before.map((s) => s.flight.altitudeAsl))).toBeCloseTo(
       before[0].flight.altitudeAsl,
       3,

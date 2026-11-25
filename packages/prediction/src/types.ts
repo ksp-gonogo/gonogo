@@ -793,6 +793,19 @@ export interface PredictionRun {
   refused?: string;
   /** The time from which the craft coasts past the end of the flight with its attitude held, as nothing steers it there. */
   attitudeHeldFrom?: number;
+  /**
+   * How the models were carried on past the end of the flight: `to`, the run
+   * second they were carried to, and `end`, why they stopped there. `"failed"`
+   * is a failure the models mark arriving. `"steady"` is nothing left that
+   * could change, so what lasts to `to` lasts. `"horizon"` and `"events"` are
+   * a coast that could not go on, and `"none"` a flight that ended where the
+   * craft's place afterwards is not known. Past `to` nothing is stated, except
+   * after `"steady"`.
+   */
+  coast?: {
+    to: number;
+    end: "none" | "failed" | "steady" | "horizon" | "events";
+  };
   /** Where each coast in vacuum began, in the order flown. Absent for a run with none. */
   coasts?: readonly CoastSeed[];
   /** Where each burn in vacuum began, with its windows, in the order flown. Absent for a run with none. */

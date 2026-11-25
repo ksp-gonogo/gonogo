@@ -37,6 +37,7 @@ import {
   clearPredictionModels,
   type PredictionEngineRule,
   registerAeroModel,
+  registerCommsModel,
   registerMode,
   registerPilot,
   registerPredictionModel,
@@ -198,6 +199,9 @@ interface Scene {
     | "rig-s-settled-odd"
     | "to-orbit-and-a-module-step"
     | "to-orbit-and-a-maneuver"
+    | "a-long-wait"
+    | "a-wait-with-no-duration"
+    | "a-wait-with-no-time"
     | "ag-scet"
     | "ag-received"
     | "script-after-orbit"
@@ -239,6 +243,8 @@ interface Scene {
     perSecond: number;
     device: string;
     stepKind: string;
+    /** True where the scanner's state at the start is not known, so the flight cannot state when the scan step ends. */
+    unknownState?: boolean;
   };
   heading?: number;
   /** RCS on the upper stack as the stock parts are configured: four RV-105 thruster blocks, or a Vernor Engine. */
@@ -259,6 +265,8 @@ interface Scene {
    * again from its parts and the game's own Δv rows for it are left out.
    */
   propellant?: Record<string, number>;
+  /** What the command part holds, by resource: its amount and what it holds when full. Applied to the craft in the editor and the craft flying. */
+  partResources?: Record<string, readonly [number, number]>;
   /** Multiplies the thrust of each named engine, by the part's internal name, as `propellant` does its propellant. */
   thrust?: Record<string, number>;
   /**
@@ -282,13 +290,7 @@ interface Scene {
   /** A Breaking Ground craft's editor payloads, in place of the two-stage craft. */
   craft?: "heli-electric" | "heli-engine" | "arm-rover";
   /** Gaps-only models, registered as an Uplink for an n-body mod or a failure mod registers its own. */
-  gapModels?: (
-    | "nbody"
-    | "nbody-integrated"
-    | "failures"
-    | "burns-one-body"
-    | "burns-unsettled"
-  )[];
+  gapModels?: ("nbody" | "nbody-integrated" | "failures")[];
   /** Domains whose `<id>.available` Topic reads true, so a model an extra module registers for that domain is built. */
   available?: readonly string[];
   /** Wraps the tiles in a whole-craft overlay of this mode, as a recording's layer is, so controls read it. */
@@ -309,6 +311,17 @@ interface Scene {
   refuseBodies?: string;
   /** The provider places the bodies and says nothing of how any of them turns, so the stations' places are not known. */
   noOrientation?: boolean;
+  /**
+   * The stock comms model's data as the game's network would give it: `ranges` has every
+   * station within a long range of the craft, `short` within 2 500 km, and `unlisted` has
+   * the network describe no station, so the model cannot answer for any.
+   */
+  stockModel?: "ranges" | "short" | "unlisted" | "mixed";
+  /**
+   * A comms model registered by the scene whose link answer says no link and gives no reason,
+   * beyond 2 500 km: the loss it shows is the one named without a cause.
+   */
+  silentModel?: boolean;
   /** The provider turns the bodies for this many seconds from the scene's clock and says nothing of it after. */
   orientationEndsAfter?: number;
   /** The single-stage craft with a parachute, in place of the two-stage craft. */
@@ -829,6 +842,28 @@ const ALL_PLANS = {
       },
     ],
   },
+  "a-wait-with-no-duration": {
+    id: "a-wait-with-no-duration",
+    name: "A wait with no duration",
+    reserve: 0.1,
+    steps: [
+      { id: "w1", kind: "wait-time", inputs: { duration: 40_000 as never } },
+    ],
+  },
+  "a-wait-with-no-time": {
+    id: "a-wait-with-no-time",
+    name: "A wait with no game time",
+    reserve: 0.1,
+    steps: [{ id: "w1", kind: "wait-ut", inputs: { ut: 40_000 as never } }],
+  },
+  "a-long-wait": {
+    id: "a-long-wait",
+    name: "Eleven hours",
+    reserve: 0.1,
+    steps: [
+      { id: "w1", kind: "wait-time", inputs: { duration: value("s", 40_000) } },
+    ],
+  },
   "script-after-orbit": {
     id: "script-after-orbit",
     name: "Orbit, then a script",
@@ -1098,6 +1133,33 @@ function unstageMotors(wire: typeof editor): typeof editor {
   for (const part of wire.parts.parts)
     if (part.title === "Sepratron I")
       (part as { inverseStage: number }).inverseStage = -1;
+  return wire;
+}
+
+/** The craft with the command part holding what a scene says, each resource shaped like the charge it already holds, and no other part holding charge. */
+function withCommandResources<Wire extends { parts: { parts: unknown[] } }>(
+  wire: Wire,
+  held: Record<string, readonly [number, number]> | undefined,
+): Wire {
+  if (!held) return wire;
+  const parts = wire.parts.parts as {
+    modules: string[];
+    resources: Record<string, Record<string, unknown>>;
+  }[];
+  const command =
+    parts.find((p) => p.modules.includes("ModuleCommand")) ?? parts[0];
+  const template = command.resources.ElectricCharge ?? {};
+  /* The charge the command part is given is all the craft holds. */
+  if (held.ElectricCharge)
+    for (const p of parts)
+      if (p !== command && p.resources.ElectricCharge)
+        p.resources.ElectricCharge = {
+          ...p.resources.ElectricCharge,
+          amount: 0,
+          maxAmount: 0,
+        };
+  for (const [name, [amount, max]] of Object.entries(held))
+    command.resources[name] = { ...template, amount, maxAmount: max };
   return wire;
 }
 
@@ -1668,7 +1730,8 @@ async function render(scene: Scene): Promise<void> {
   }
   for (const model of FROM_MODULES) registerPredictionModel(model);
   if (scene.scannerStops) {
-    const { partId, perSecond, device, stepKind } = scene.scannerStops;
+    const { partId, perSecond, device, stepKind, unknownState } =
+      scene.scannerStops;
     registerPredictionModel({
       id: "probe.scanner-stops",
       deps: [],
@@ -1679,7 +1742,7 @@ async function render(scene: Scene): Promise<void> {
             id: device,
             partId,
             label: "Scanner",
-            initially: true,
+            ...(unknownState ? {} : { initially: true }),
             stopsWhenShort: {
               resource: "ElectricCharge",
               stopsAtOrBelow: 0,
@@ -1826,7 +1889,10 @@ async function render(scene: Scene): Promise<void> {
         >)
       : integrated(
           flightWire(
-            structuredClone(baseEditor) as never,
+            withCommandResources(
+              structuredClone(baseEditor),
+              scene.partResources,
+            ) as never,
             structuredClone(baseWorld["trackingStation.bodies"]) as never,
             now,
             {
@@ -2120,9 +2186,10 @@ async function render(scene: Scene): Promise<void> {
                     ? (chuteEditor as unknown as typeof editor)
                     : baseEditor,
               );
+  const stocked = withCommandResources(staged, scene.partResources);
   const powered = scene.power
-    ? withPower(staged, scene.power, scene.commandDrawMoved, scene.device)
-    : staged;
+    ? withPower(stocked, scene.power, scene.commandDrawMoved, scene.device)
+    : stocked;
   const withRcsParts =
     scene.rcs === "blocks"
       ? withBlocks(powered)
@@ -2192,7 +2259,79 @@ async function render(scene: Scene): Promise<void> {
               ],
       } as never,
     );
-    if (scene.comms === "two-stations") {
+    if (scene.stockModel) {
+      const smooth = [
+        { time: 0, value: 0, inTangent: 0, outTangent: 0 },
+        { time: 1, value: 1, inTangent: 0, outTangent: 0 },
+      ];
+      /* "mixed": the first station is a long way in range, the second only within 2 500 km, so a stretch behind the planet is a loss for both reasons. */
+      const rangeOf = (id: string) =>
+        scene.stockModel === "short" ||
+        (scene.stockModel === "mixed" && id === "woomerang")
+          ? 2.5e6
+          : 5e10;
+      const kerbin = (
+        baseWorld["trackingStation.bodies"] as {
+          bodies: { name: string; index: number; radius: number }[];
+        }
+      ).bodies.find((b) => b.name === "Kerbin");
+      live.subscribe("comms.stockModel" as never);
+      live.emit(
+        "comms.stockModel" as never,
+        {
+          pairs: [],
+          nodes:
+            scene.stockModel === "unlisted"
+              ? []
+              : ["ksc", "woomerang"].map((id) => ({
+                  id: `ground:${id}`,
+                  distanceOffset: 0,
+                  relayCurve: smooth,
+                  transmitCurve: null,
+                })),
+          occluders: kerbin
+            ? [
+                {
+                  bodyIndex: kerbin.index,
+                  radiusX: kerbin.radius * 0.75,
+                  radiusY: kerbin.radius * 0.75,
+                  radiusZ: kerbin.radius * 0.75,
+                },
+              ]
+            : [],
+        } as never,
+      );
+      live.emit(
+        "comms.editorLinks" as never,
+        {
+          signalSpeed: scene.signalSpeed ?? 3e5,
+          relayCurve: smooth,
+          transmitCurve: null,
+          nodes: ["ksc", "woomerang"].map((id) => ({
+            id,
+            name: id,
+            reachMeters: null,
+            relayRelayRange: rangeOf(id),
+            craftRelayStationTransmitRange: null,
+            stationRelayCraftTransmitRange: null,
+          })),
+        } as never,
+      );
+    }
+    if (scene.silentModel) {
+      registerCommsModel({
+        id: "silent",
+        module: {
+          url: `data:text/javascript,${encodeURIComponent(
+            "export const silent = { id: 'silent', configure: () => ({ linkAt: (from, to) => { const d = Math.hypot(from.position[0]-to.position[0], from.position[1]-to.position[1], from.position[2]-to.position[2]); return { known: true, connected: d < 2.5e6, rateBitsPerSecond: null, strength: null }; } }) };",
+          )}`,
+          export: "silent",
+        },
+        deps: [],
+        data: () => ({ value: {} }),
+      });
+    }
+    if (!scene.stockModel && scene.comms === "two-stations") {
       /* Signals at a tenth of a percent of the speed of light, so the delay to the Mun's side of Kerbin passes a second. */
       live.emit(
         "comms.editorLinks" as never,

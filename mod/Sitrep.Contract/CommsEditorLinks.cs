@@ -32,6 +32,18 @@ public class CommsEditorLinkNode
     /// </summary>
     [SitrepUnit(Units.Metres)]
     public double? ReachMeters { get; set; }
+
+    /// <summary>The longest range of the craft's relay antenna against the station's relay antenna, from the game's range model, in metres. Null where either has no power.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? RelayRelayRange { get; set; }
+
+    /// <summary>The longest range of the craft's relay antenna against the station's transmit antenna, in metres. Null where either has no power.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? CraftRelayStationTransmitRange { get; set; }
+
+    /// <summary>The longest range of the station's relay antenna against the craft's transmit antenna, in metres. Null where either has no power.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? StationRelayCraftTransmitRange { get; set; }
 }
 
 /// <summary>
@@ -70,6 +82,12 @@ public class CommsEditorLinks
 
     /// <summary>The craft's reach to every ground station, in a stable order. Empty when the model reads none, never null.</summary>
     public IReadOnlyList<CommsEditorLinkNode> Nodes { get; set; } = new List<CommsEditorLinkNode>();
+
+    /// <summary>The range curve of the antenna that sets the craft's relay range. Null where there is none.</summary>
+    public IReadOnlyList<CommsStockCurveKey>? RelayCurve { get; set; }
+
+    /// <summary>The range curve of the antenna that sets the craft's transmit range. Null where there is none.</summary>
+    public IReadOnlyList<CommsStockCurveKey>? TransmitCurve { get; set; }
 }
 
 /// <summary>
@@ -89,6 +107,9 @@ public sealed class EditorAntenna
 
     /// <summary>The exponent the antenna's power is weighted by when combined.</summary>
     public double CombinableExponent { get; set; }
+
+    /// <summary>The antenna's range curve, or null where it could not be read.</summary>
+    public IReadOnlyList<CommsStockCurveKey>? RangeCurve { get; set; }
 }
 
 /// <summary>

@@ -169,6 +169,8 @@ const HISTORY_SECONDS = 600;
 /** The passes a step makes over the processes, and the share below which one is taken as not running. */
 const PROCESS_PASSES = 5;
 const SHARE_EPSILON = 1e-9;
+/** A net rate this small a second does not empty or fill a store in any time that matters. */
+const STORE_EDGE = 1e-12;
 
 /** Seconds between two entries of the resource series while the craft flies. */
 const SERIES_EVERY = 1;
@@ -1566,40 +1568,58 @@ export class ModelRun {
     );
   }
 
-  /** Seconds until a condition would begin at the resources' present rates, for a coast not to step over it. */
+  /**
+   * Seconds until something would change the rates the models run at, at the
+   * resources' present rates, for a coast not to step over it: a condition
+   * beginning, a store that a net rate empties or fills (a process whose input
+   * empties or whose output fills stops there, so every rate after it
+   * changes), a device that stops itself, or the delay of a consequence
+   * running out. Infinity when nothing would change.
+   */
   untilNextCondition(live: LiveCraft, stepIn: ModelStep): number {
     const step = this.withTemperature(stepIn);
     let soonest = Number.POSITIVE_INFINITY;
+    const made = new Map<string, number>();
+    const drawn = new Map<string, number>();
+    for (const r of this.rates) {
+      if (!live.has(r.partId)) continue;
+      const units = this.units(r, step, live);
+      const into = units > 0 ? made : drawn;
+      into.set(r.resource, (into.get(r.resource) ?? 0) + Math.abs(units));
+    }
+    this.executeProcesses(live, step, 1, made, drawn);
+    const net = (resource: string) =>
+      (made.get(resource) ?? 0) - (drawn.get(resource) ?? 0);
     for (const c of this.conditions) {
-      if (this.active.has(c.id) || this.unknownSince.has(c.resource)) continue;
-      const made = new Map<string, number>();
-      const drawn = new Map<string, number>();
-      for (const r of this.rates) {
-        if (!live.has(r.partId)) continue;
-        const units = this.units(r, step, live);
-        const into = units > 0 ? made : drawn;
-        into.set(r.resource, (into.get(r.resource) ?? 0) + Math.abs(units));
+      const began = this.since.get(c.id);
+      if (
+        !builds(c) &&
+        c.followedBy &&
+        began !== undefined &&
+        !this.consequent.has(c.id)
+      ) {
+        const left = began + c.followedBy.afterSeconds - step.t;
+        if (left > 0) soonest = Math.min(soonest, left);
       }
-      this.executeProcesses(live, step, 1, made, drawn);
-      const rate = (made.get(c.resource) ?? 0) - (drawn.get(c.resource) ?? 0);
-      const toGo = untilLevel(c, live.amountOf(c.resource), rate);
+      if (this.active.has(c.id) || this.unknownSince.has(c.resource)) continue;
+      const toGo = untilLevel(c, live.amountOf(c.resource), net(c.resource));
       if (toGo !== undefined) soonest = Math.min(soonest, toGo);
+    }
+    for (const resource of this.tracked) {
+      if (this.unknownSince.has(resource)) continue;
+      const rate = net(resource);
+      const amount = live.amountOf(resource);
+      if (rate < -STORE_EDGE && amount > 0)
+        soonest = Math.min(soonest, amount / -rate);
+      const room = live.capacityOf(resource) - amount;
+      if (rate > STORE_EDGE && Number.isFinite(room) && room > 0)
+        soonest = Math.min(soonest, room / rate);
     }
     for (const { id, rule } of this.devices.selfStopping()) {
       const on = this.devices.state(id);
       if (on === undefined || (!on && !this.devices.stoppedItself(id)))
         continue;
-      const made = new Map<string, number>();
-      const drawn = new Map<string, number>();
-      for (const r of this.rates) {
-        if (!live.has(r.partId)) continue;
-        const units = this.units(r, step, live);
-        const into = units > 0 ? made : drawn;
-        into.set(r.resource, (into.get(r.resource) ?? 0) + Math.abs(units));
-      }
-      this.executeProcesses(live, step, 1, made, drawn);
-      const rate =
-        (made.get(rule.resource) ?? 0) - (drawn.get(rule.resource) ?? 0);
+      const rate = net(rule.resource);
       const amount = live.amountOf(rule.resource);
       const toGo = on
         ? rate < 0
@@ -1615,128 +1635,62 @@ export class ModelRun {
   }
 
   /**
-   * Marks where each condition that has not begun would, past the end of the
-   * flight, at the rate its resource fell over the last `window` seconds
-   * flown: an orbit's period, which takes the sunlight and shadow of a whole
-   * orbit into the rate.
+   * True once a consequence the models mark as a failure has arrived, which
+   * ends a coast: nothing after it is a flight the plan means. A consequence
+   * with no tone is a failure, as the planning marks read it.
    */
-  project(end: number, window: number): void {
-    const last = this.history[this.history.length - 1];
-    if (!last) return;
-    const from = end - window;
-    const first = this.history.find((h) => h.t >= from) ?? this.history[0];
-    const span = last.t - first.t;
-    if (span <= 0) return;
-    for (const c of this.conditions) {
-      /* A resource that is not known is not projected: no moment it runs out is known. */
-      if (this.unknownSince.has(c.resource)) continue;
-      const began = this.since.get(c.id);
-      if (c.followedBy && began !== undefined && !this.consequent.has(c.id)) {
-        const at = builds(c)
-          ? this.buildsBy(c, end, end, "early")
-          : began + c.followedBy.afterSeconds;
-        if (at !== undefined)
-          this.events.push(
-            this.projectedArrival(c, c.followedBy, at, end, end),
-          );
-      }
-      /* The earliest bound arrived in the flight and the latest has not: it is projected on its own rate. */
-      const waiting = this.arrival.get(c.id);
-      if (waiting && c.followedBy) {
-        const late = this.buildsBy(c, end, end, "late");
-        if (late !== undefined) waiting.latestT = late;
-        this.arrival.delete(c.id);
-      }
-      if (this.active.has(c.id) || !c.mark) continue;
-      const now = last.amounts.get(c.resource) ?? 0;
-      const rate = (now - (first.amounts.get(c.resource) ?? now)) / span;
-      const toGo = untilLevel(c, now, rate);
-      if (toGo === undefined) continue;
-      const out = end + toGo;
-      this.events.push({
-        t: out,
-        kind: "condition",
-        text: `${c.mark}, projected`,
-        condition: c.id,
-        projected: true,
-      });
-      if (c.followedBy && !this.consequent.has(c.id)) {
-        const at = builds(c)
-          ? this.buildsBy(c, end, out, "early")
-          : out + c.followedBy.afterSeconds;
-        if (at !== undefined)
-          this.events.push(
-            this.projectedArrival(c, c.followedBy, at, end, out),
-          );
-      }
-    }
-  }
-
-  /** The projected mark of a consequence arriving at `at`, with the latest bound of its range where the step of the game's clock is not known. */
-  private projectedArrival(
-    c: PredictionCondition,
-    after: PredictionConsequence,
-    at: number,
-    end: number,
-    from: number,
-  ): PilotEvent {
-    const latest =
-      after.recoversPerStep !== undefined && this.lastGameStep === undefined
-        ? this.buildsBy(c, end, from, "late")
-        : undefined;
-    return {
-      t: at,
-      kind: "condition",
-      text: `${after.mark}, projected`,
-      condition: c.id,
-      consequence: true,
-      projected: true,
-      ...(after.tone ? { tone: after.tone } : {}),
-      ...(latest !== undefined ? { latestT: latest } : {}),
-    };
+  get failed(): boolean {
+    return (
+      this.arrival.size === 0 &&
+      this.events.some((e) => e.consequence && (e.tone ?? "no-go") === "no-go")
+    );
   }
 
   /**
-   * When a building consequence would arrive if its condition holds from `from`
-   * at the last step's rate, having recovered from `end` until then, for the
-   * earliest or the latest bound of its range. Absent where it is not known.
-   * Where the game's step is not named, the earliest bound relaxes by the
-   * largest step of time warp, 100000 times the physics step, and the latest
-   * by the physics step.
+   * True when every condition that has a mark is holding and none that holds
+   * is waiting for its consequence: nothing more the models mark can begin.
    */
-  private buildsBy(
-    c: PredictionCondition,
-    end: number,
-    from: number,
-    bound: "early" | "late",
-  ): number | undefined {
-    const rate = this.buildRate.get(c.id);
-    if (this.buildUnknown.has(c.id) || !rate || rate <= 0) return undefined;
-    const after = c.followedBy;
-    const ranged =
-      after?.recoversPerStep !== undefined && this.lastGameStep === undefined;
-    const had =
-      (bound === "late" && ranged
-        ? this.builtLate.get(c.id)
-        : this.built.get(c.id)) ?? 0;
-    const step = ranged
-      ? bound === "late"
-        ? PHYSICS_STEP_SECONDS
-        : WARP_STEP_MAX_SECONDS
-      : this.lastGameStep;
-    const s = Math.max(
-      step ?? PHYSICS_STEP_SECONDS,
-      after?.recoveryStepAtLeast ?? 0,
+  get quiet(): boolean {
+    return (
+      this.conditions.some((c) => c.mark) &&
+      this.conditions.every(
+        (c) =>
+          (!c.mark || this.active.has(c.id)) &&
+          (!c.followedBy ||
+            !this.active.has(c.id) ||
+            this.consequent.has(c.id)),
+      )
     );
-    const left =
-      from > end
-        ? after?.recoversPerStep !== undefined
-          ? had * (1 + after.recoversPerStep * s) ** (-(from - end) / s)
-          : after?.recoversPerSecond === undefined
-            ? 0
-            : had * Math.exp(-after.recoversPerSecond * (from - end))
-        : had;
-    return from + (1 - left) / rate;
+  }
+
+  /**
+   * True when a rate depends on where the craft is in the sun, so it changes
+   * as the body turns even for a craft that does not move.
+   */
+  get varyingOnTheGround(): boolean {
+    return this.rates.some((r) => r.when?.kind === "sunlit");
+  }
+
+  /**
+   * True when a rate, gate or process depends on the craft's place beyond what
+   * a craft held on the ground has: its light, its altitude, its temperature
+   * or a gate on its situation. A coast through these needs the craft's place
+   * at each step.
+   */
+  get dependsOnPlace(): boolean {
+    return (
+      this.rates.some(
+        (r) =>
+          r.gate !== undefined ||
+          r.when?.kind === "sunlit" ||
+          r.when?.kind === "below-altitude",
+      ) ||
+      this.processes.some(
+        (p) =>
+          p.gate !== undefined ||
+          (p.factors ?? []).some((f) => f.kind === "temperature-difference"),
+      )
+    );
   }
 }
 

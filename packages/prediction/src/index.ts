@@ -121,6 +121,8 @@ export {
 export * from "./stateTable";
 export {
   type StockCommsModelData,
+  type StockCurveKey,
+  type StockPairFacts,
   stockCommsModel,
   stockPairKey,
 } from "./stockCommsModel";

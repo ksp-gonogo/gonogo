@@ -116,6 +116,22 @@ describe("the plan an overlay holds", () => {
     expect(plan.runs[1]?.steps).toBeUndefined();
   });
 
+  it("keeps an empty list of steps, which says the run meets none and is not the same as not stated", () => {
+    const plan = planOf(
+      overlay({
+        runs: () => [
+          {
+            weight: 1,
+            landed: false,
+            steps: [],
+            samples: [place(10, 0, 1, 20_000), place(20, 1, 2, 30_000)],
+          },
+        ],
+      }),
+    );
+    expect(plan.runs[0]?.steps).toEqual([]);
+  });
+
   it("leaves out a sample with no place or no height, and a run left with fewer than two samples or no weight", () => {
     const plan = planOf(
       overlay({

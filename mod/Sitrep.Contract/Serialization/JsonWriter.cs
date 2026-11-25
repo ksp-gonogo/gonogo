@@ -381,6 +381,21 @@ namespace Sitrep.Contract.Serialization
                 case Sitrep.Contract.CommsEditorLinks editorLinks:
                     AppendCommsEditorLinks(sb, editorLinks);
                     break;
+                case Sitrep.Contract.CommsStockModel stockModel:
+                    AppendCommsStockModel(sb, stockModel);
+                    break;
+                case Sitrep.Contract.CommsStockPair stockPair:
+                    AppendCommsStockPair(sb, stockPair);
+                    break;
+                case Sitrep.Contract.CommsStockNode stockNode:
+                    AppendCommsStockNode(sb, stockNode);
+                    break;
+                case Sitrep.Contract.CommsStockOccluder stockOccluder:
+                    AppendCommsStockOccluder(sb, stockOccluder);
+                    break;
+                case Sitrep.Contract.CommsStockCurveKey stockKey:
+                    AppendCommsStockCurveKey(sb, stockKey);
+                    break;
                 case Sitrep.Contract.CommsEditorLinkNode editorLinkNode:
                     AppendCommsEditorLinkNode(sb, editorLinkNode);
                     break;
@@ -3509,6 +3524,170 @@ namespace Sitrep.Contract.Serialization
         }
 
         /* reachMeters is an explicit JSON null when the model states no range limit: absent and 0 are opposite instructions. */
+        private static void AppendOptionalNumber(StringBuilder sb, string name, double? value)
+        {
+            AppendString(sb, name);
+            sb.Append(':');
+            if (value.HasValue)
+            {
+                AppendNumber(sb, value.Value);
+            }
+            else
+            {
+                sb.Append("null");
+            }
+        }
+
+        private static void AppendCommsStockCurve(StringBuilder sb, string name, IReadOnlyList<Sitrep.Contract.CommsStockCurveKey>? keys)
+        {
+            AppendString(sb, name);
+            sb.Append(':');
+            if (keys == null)
+            {
+                sb.Append("null");
+                return;
+            }
+
+            sb.Append('[');
+            for (var i = 0; i < keys.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+
+                AppendCommsStockCurveKey(sb, keys[i]);
+            }
+
+            sb.Append(']');
+        }
+
+        private static void AppendCommsStockCurveKey(StringBuilder sb, Sitrep.Contract.CommsStockCurveKey k)
+        {
+            sb.Append('{');
+            AppendString(sb, "time");
+            sb.Append(':');
+            AppendNumber(sb, k.Time);
+            sb.Append(',');
+            AppendString(sb, "value");
+            sb.Append(':');
+            AppendNumber(sb, k.Value);
+            sb.Append(',');
+            AppendString(sb, "inTangent");
+            sb.Append(':');
+            AppendNumber(sb, k.InTangent);
+            sb.Append(',');
+            AppendString(sb, "outTangent");
+            sb.Append(':');
+            AppendNumber(sb, k.OutTangent);
+            sb.Append('}');
+        }
+
+        private static void AppendCommsStockPair(StringBuilder sb, Sitrep.Contract.CommsStockPair p)
+        {
+            sb.Append('{');
+            AppendString(sb, "first");
+            sb.Append(':');
+            AppendString(sb, p.First ?? "");
+            sb.Append(',');
+            AppendString(sb, "second");
+            sb.Append(':');
+            AppendString(sb, p.Second ?? "");
+            sb.Append(',');
+            AppendOptionalNumber(sb, "relayRelayRange", p.RelayRelayRange);
+            sb.Append(',');
+            AppendOptionalNumber(sb, "firstRelaySecondTransmitRange", p.FirstRelaySecondTransmitRange);
+            sb.Append(',');
+            AppendOptionalNumber(sb, "secondRelayFirstTransmitRange", p.SecondRelayFirstTransmitRange);
+            sb.Append(',');
+            AppendString(sb, "signalMultiplier");
+            sb.Append(':');
+            AppendNumber(sb, p.SignalMultiplier);
+            sb.Append('}');
+        }
+
+        private static void AppendCommsStockNode(StringBuilder sb, Sitrep.Contract.CommsStockNode n)
+        {
+            sb.Append('{');
+            AppendString(sb, "id");
+            sb.Append(':');
+            AppendString(sb, n.Id ?? "");
+            sb.Append(',');
+            AppendString(sb, "distanceOffset");
+            sb.Append(':');
+            AppendNumber(sb, n.DistanceOffset);
+            sb.Append(',');
+            AppendCommsStockCurve(sb, "relayCurve", n.RelayCurve);
+            sb.Append(',');
+            AppendCommsStockCurve(sb, "transmitCurve", n.TransmitCurve);
+            sb.Append('}');
+        }
+
+        private static void AppendCommsStockOccluder(StringBuilder sb, Sitrep.Contract.CommsStockOccluder o)
+        {
+            sb.Append('{');
+            AppendString(sb, "bodyIndex");
+            sb.Append(':');
+            AppendNumber(sb, o.BodyIndex);
+            sb.Append(',');
+            AppendString(sb, "radiusX");
+            sb.Append(':');
+            AppendNumber(sb, o.RadiusX);
+            sb.Append(',');
+            AppendString(sb, "radiusY");
+            sb.Append(':');
+            AppendNumber(sb, o.RadiusY);
+            sb.Append(',');
+            AppendString(sb, "radiusZ");
+            sb.Append(':');
+            AppendNumber(sb, o.RadiusZ);
+            sb.Append('}');
+        }
+
+        private static void AppendCommsStockModel(StringBuilder sb, Sitrep.Contract.CommsStockModel m)
+        {
+            sb.Append('{');
+            AppendString(sb, "pairs");
+            sb.Append(":[");
+            for (var i = 0; m.Pairs != null && i < m.Pairs.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+
+                AppendCommsStockPair(sb, m.Pairs[i]);
+            }
+
+            sb.Append("],");
+            AppendString(sb, "nodes");
+            sb.Append(":[");
+            for (var i = 0; m.Nodes != null && i < m.Nodes.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+
+                AppendCommsStockNode(sb, m.Nodes[i]);
+            }
+
+            sb.Append("],");
+            AppendString(sb, "occluders");
+            sb.Append(":[");
+            for (var i = 0; m.Occluders != null && i < m.Occluders.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+
+                AppendCommsStockOccluder(sb, m.Occluders[i]);
+            }
+
+            sb.Append("]}");
+        }
+
         private static void AppendCommsEditorLinkNode(StringBuilder sb, Sitrep.Contract.CommsEditorLinkNode n)
         {
             sb.Append('{');
@@ -3530,6 +3709,12 @@ namespace Sitrep.Contract.Serialization
             {
                 sb.Append("null");
             }
+            sb.Append(',');
+            AppendOptionalNumber(sb, "relayRelayRange", n.RelayRelayRange);
+            sb.Append(',');
+            AppendOptionalNumber(sb, "craftRelayStationTransmitRange", n.CraftRelayStationTransmitRange);
+            sb.Append(',');
+            AppendOptionalNumber(sb, "stationRelayCraftTransmitRange", n.StationRelayCraftTransmitRange);
             sb.Append('}');
         }
 
@@ -3564,6 +3749,10 @@ namespace Sitrep.Contract.Serialization
                 }
             }
             sb.Append(']');
+            sb.Append(',');
+            AppendCommsStockCurve(sb, "relayCurve", l.RelayCurve);
+            sb.Append(',');
+            AppendCommsStockCurve(sb, "transmitCurve", l.TransmitCurve);
             sb.Append('}');
         }
 

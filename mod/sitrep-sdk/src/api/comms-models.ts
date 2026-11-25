@@ -70,6 +70,12 @@ export interface CommsLinkState {
   known: boolean;
   /** True where the two ends can exchange data. */
   connected: boolean;
+  /**
+   * Why the ends do not exchange data, where the model knows: `"range"` when the
+   * ends are too far apart or the signal too weak to carry, `"blocked"` when a body
+   * is in the way. Null or absent where the link is connected or the model does not say.
+   */
+  reason?: "range" | "blocked" | null;
   /** The data rate the link carries, in bits per second; 0 where it does not connect. Null where the model has no data rate to give, as stock CommNet has none, which is not 0. */
   rateBitsPerSecond: number | null;
   /**
@@ -82,8 +88,8 @@ export interface CommsLinkState {
   strength?: number | null;
   /**
    * What a router that adds up the cost of a route pays to cross this link from
-   * `from` to `to`; the route of least total cost is the game's. RealAntennas routes
-   * this way: each direction costs `(100000 / rate)²`, rate being that direction's
+   * `from` to `to`; the route of least total cost is the game's. A mod that replaces the network
+   * can route this way: each direction costs `(100000 / rate)²`, rate being that direction's
    * data rate in bits per second, and `strength` is only what it shows, not what it
    * routes by. Null, or absent, where the model routes by strength (stock) or cannot
    * work the cost out, which is not 0 and not infinite.
@@ -91,8 +97,8 @@ export interface CommsLinkState {
   routeCost?: number | null;
   /**
    * The tech level of the antenna that receives on this link, from `from` to `to`.
-   * RealAntennas' router crosses a link toward a node only when that antenna is at or
-   * above the game's minimum relay level, or the node is where the route ends. Null,
+   * A cost-adding router can cross a link toward a node only when that antenna is at or
+   * above a minimum relay level, or the node is where the route ends. Null,
    * or absent, where the model has no such rule or cannot read the level.
    */
   receiverTechLevel?: number | null;

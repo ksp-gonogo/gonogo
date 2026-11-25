@@ -331,6 +331,8 @@ export function delayColumnsOf(
     position,
     isGroundStation: isGround(id),
   });
+  const stateOf = (a: string, b: string, from: Vec3, to: Vec3, ut: number) =>
+    world.linkAt?.(endOf(a, from), endOf(b, to), ut, frames(baseUt));
   const answerOf = (
     a: string,
     b: string,
@@ -338,12 +340,7 @@ export function delayColumnsOf(
     to: Vec3,
     ut: number,
   ): Direction | undefined => {
-    const state = world.linkAt?.(
-      endOf(a, from),
-      endOf(b, to),
-      ut,
-      frames(baseUt),
-    );
+    const state = stateOf(a, b, from, to, ut);
     if (!state?.known) return undefined;
     const figure = (v: number | null | undefined) =>
       v !== undefined && v !== null && Number.isFinite(v) ? v : undefined;
@@ -415,7 +412,14 @@ export function delayColumnsOf(
     const sample = byTime.get(t);
     if (!sample) continue;
     const ut = baseUt + t;
-    if (burnsFrom !== undefined && t >= burnsFrom) {
+    /*
+     * From the first burning sample the plan's windows were worked out on the
+     * orbit the craft was heard in, so the links are worked out again from the
+     * flown places with the comms model's own reach. A model that cannot be
+     * asked leaves the figure not known.
+     */
+    const reach = burnsFrom !== undefined && t >= burnsFrom;
+    if (reach && world.linkAt === undefined) {
       push(t, UNKNOWN, 0, [], reasons.delayBurn);
       continue;
     }
@@ -437,16 +441,28 @@ export function delayColumnsOf(
       if (isGround(pair.a) && isGround(pair.b)) continue;
       const until = num(pair.horizonUt);
       if (until !== undefined && ut > until) continue;
-      const open = pair.windows.some((w) => {
-        const o = num(w.openUt);
-        const c = num(w.closeUt);
-        return (o === undefined || o <= ut) && (c === undefined || ut < c);
-      });
-      const maybe = (pair.notKnown ?? []).some((s) => span(s, ut));
-      if (!open && !maybe) continue;
       const from = at(pair.a);
       const to = at(pair.b);
       const why = "why" in from ? from.why : "why" in to ? to.why : undefined;
+      const reached =
+        reach && "at" in from && "at" in to
+          ? [
+              stateOf(pair.a, pair.b, from.at, to.at, ut),
+              stateOf(pair.b, pair.a, to.at, from.at, ut),
+            ]
+          : undefined;
+      const open = reached
+        ? reached.every((s) => s?.known === true && s.connected)
+        : !reach &&
+          pair.windows.some((w) => {
+            const o = num(w.openUt);
+            const c = num(w.closeUt);
+            return (o === undefined || o <= ut) && (c === undefined || ut < c);
+          });
+      const maybe = reach
+        ? !reached || reached.some((s) => s?.known !== true)
+        : (pair.notKnown ?? []).some((s) => span(s, ut));
+      if (!open && !maybe) continue;
       const fwd =
         "at" in from && "at" in to
           ? answerOf(pair.a, pair.b, from.at, to.at, ut)

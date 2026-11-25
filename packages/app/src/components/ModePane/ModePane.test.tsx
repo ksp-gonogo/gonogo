@@ -227,6 +227,29 @@ describe("a pane led by one section", () => {
     ).toBeTruthy();
     await act(async () => {});
   });
+
+  it("lets only the lead give way, so a lead taller than the pane leaves the tab group its height", async () => {
+    mockWidth(false);
+    const { container } = render(
+      <ModalProvider>
+        <ModePane
+          mode={DESIGN}
+          title="Mun Hopper rev 15"
+          lead="test-plan.planning"
+        />
+      </ModalProvider>,
+    );
+    const tabs = screen.getByRole("tablist", { name: "More sections" });
+    const lead = screen.getByRole("region", { name: "Test Plan" });
+    const led = container.querySelector('[data-grouped="true"]');
+    const boxes = [...(led?.children ?? [])];
+    const group = boxes.find((box) => box.contains(tabs));
+    const leading = boxes.find((box) => box.contains(lead));
+    if (!group || !leading) throw new Error("the pane has no lead and group");
+    expect(getComputedStyle(group).flexShrink).toBe("0");
+    expect(getComputedStyle(leading).flexShrink).toBe("1");
+    await act(async () => {});
+  });
 });
 
 describe("whole-plan figures in a planning pane", () => {

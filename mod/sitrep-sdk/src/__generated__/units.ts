@@ -576,9 +576,12 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     source: "enum",
   },
   "CommsEditorLinkNode": {
+    craftRelayStationTransmitRange: "m",
     id: "id",
     name: "text",
     reachMeters: "m",
+    relayRelayRange: "m",
+    stationRelayCraftTransmitRange: "m",
   },
   "CommsEditorLinks": {
     signalSpeed: "m/s",
@@ -678,6 +681,30 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     otherPath: "flag",
     quantity: "enum",
     strength: "ratio",
+  },
+  "CommsStockCurveKey": {
+    inTangent: "1",
+    outTangent: "1",
+    time: "1",
+    value: "ratio",
+  },
+  "CommsStockNode": {
+    distanceOffset: "m",
+    id: "id",
+  },
+  "CommsStockOccluder": {
+    bodyIndex: "count",
+    radiusX: "m",
+    radiusY: "m",
+    radiusZ: "m",
+  },
+  "CommsStockPair": {
+    first: "id",
+    firstRelaySecondTransmitRange: "m",
+    relayRelayRange: "m",
+    second: "id",
+    secondRelayFirstTransmitRange: "m",
+    signalMultiplier: "ratio",
   },
   "ContractActionArgs": {
     contractId: "id",
@@ -3479,6 +3506,8 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "CommsEditorLinks": {
     nodes: "CommsEditorLinkNode[]",
+    relayCurve: "CommsStockCurveKey[]",
+    transmitCurve: "CommsStockCurveKey[]",
   },
   "CommsGroundStations": {
     stations: "CommsGroundStation[]",
@@ -3526,6 +3555,15 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "CommsSignal": {
     measuredPath: "CommsMeasuredPath",
   },
+  "CommsStockModel": {
+    nodes: "CommsStockNode[]",
+    occluders: "CommsStockOccluder[]",
+    pairs: "CommsStockPair[]",
+  },
+  "CommsStockNode": {
+    relayCurve: "CommsStockCurveKey[]",
+    transmitCurve: "CommsStockCurveKey[]",
+  },
   "ContactHopGeometry": {
     from: "Vector3d",
     to: "Vector3d",
@@ -3571,6 +3609,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "EditorActionGroup": {
     actions: "EditorGroupAction[]",
+  },
+  "EditorAntenna": {
+    rangeCurve: "CommsStockCurveKey[]",
   },
   "EditorCraft": {
     actionGroups: "EditorActionGroup[]",
@@ -3975,6 +4016,8 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "comms.editorLinks": {
     nodes: "CommsEditorLinkNode[]",
+    relayCurve: "CommsStockCurveKey[]",
+    transmitCurve: "CommsStockCurveKey[]",
   },
   "comms.groundStations": {
     stations: "CommsGroundStation[]",
@@ -4001,6 +4044,11 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "comms.signal": {
     measuredPath: "CommsMeasuredPath",
+  },
+  "comms.stockModel": {
+    nodes: "CommsStockNode[]",
+    occluders: "CommsStockOccluder[]",
+    pairs: "CommsStockPair[]",
   },
   "crash.lastCrash": {
     flightStats: "CrashFlightStats",
@@ -5020,6 +5068,7 @@ export const GENERATED_CONTRACT_TAGS = {
     "comms.nextLoss": "Next signal loss",
     "comms.occlusion": "Signal occlusion",
     "comms.signal": "Signal",
+    "comms.stockModel": "Stock network model",
     "crash.hasRecent": "Recent crash",
     "crash.lastCrash": "Last crash",
     "dv.stages": "Delta-v by stage",

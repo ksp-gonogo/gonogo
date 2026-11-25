@@ -729,8 +729,16 @@ describe("PanelDelayRail", () => {
       store.register(droppedHandle("dropped", 1));
       store.register(refusedHandle("refused", 1));
       inPanel(<PanelDelayRail />, store);
-      expect(screen.getByText("1 command failed")).toBeTruthy();
-      expect(screen.getByText("1 command unconfirmed")).toBeTruthy();
+      expect(screen.getByText("1 unconfirmed, 1 failed command")).toBeTruthy();
+      expect(screen.queryByText("1 command failed")).toBeNull();
+    });
+
+    it("reads a loss and several refusals as one line in a tiny panel too", () => {
+      const store = createDelayRailStore();
+      store.register(droppedHandle("dropped", 1));
+      store.register(refusedHandle("refused", 2));
+      inPanel(<PanelDelayRail tiny />, store);
+      expect(screen.getByText("1 no reply, 2 failed")).toBeTruthy();
     });
 
     it("never counts a loss as failed, and draws its count in the warning colour", () => {
@@ -818,8 +826,7 @@ describe("PanelDelayRail", () => {
       expect(container.querySelector("[data-panel-rail]")).not.toBeNull();
     });
 
-    it("counts a found APART from the failures, in its own words", () => {
-      // A found answers an unconfirmed command, so it never joins that count.
+    it("counts a found as its own state in the one line, never in the unconfirmed or failed count", () => {
       const store = createDelayRailStore();
       store.register(foundHandle("found", "ran"));
       store.register({
@@ -837,8 +844,9 @@ describe("PanelDelayRail", () => {
         ],
       });
       inPanel(<PanelDelayRail />, store);
-      expect(screen.getByText("1 command unconfirmed")).toBeTruthy();
-      expect(screen.getByText("1 unconfirmed command answered")).toBeTruthy();
+      expect(
+        screen.getByText("1 unconfirmed, 1 answered command"),
+      ).toBeTruthy();
     });
 
     it("announces a found politely, never assertively", () => {

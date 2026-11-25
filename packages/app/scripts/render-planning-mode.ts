@@ -723,8 +723,6 @@ const SCENES: Record<string, Record<string, unknown>> = {
         ["nbody-and-failures", ["nbody", "failures"]],
         ["nbody-integrated", ["nbody-integrated"]],
         ["nbody-integrated-and-failures", ["nbody-integrated", "failures"]],
-        ["burns-one-body", ["burns-one-body"]],
-        ["burns-unsettled", ["burns-unsettled"]],
       ] as const
     ).map(([name, gapModels]) => [
       `gaps-${name}`,
@@ -1213,6 +1211,76 @@ const SCENES: Record<string, Record<string, unknown>> = {
       { id: "flight-plan", w: 380, h: 400 },
     ],
   },
+  "comms-model-ranges": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    comms: "two-stations",
+    stockModel: "ranges",
+    screen: { w: 1560, h: 1800 },
+    tiles: [
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
+  "comms-model-short": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    comms: "two-stations",
+    stockModel: "short",
+    screen: { w: 1560, h: 1800 },
+    tiles: [
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
+  "comms-model-unlisted": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    comms: "two-stations",
+    stockModel: "unlisted",
+    screen: { w: 1560, h: 1800 },
+    tiles: [
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
+  "comms-model-mixed": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    comms: "two-stations",
+    stockModel: "mixed",
+    screen: { w: 1560, h: 1800 },
+    tiles: [
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
+  "comms-model-silent": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    comms: "two-stations",
+    silentModel: true,
+    screen: { w: 1560, h: 1800 },
+    tiles: [
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
   "comms-partly-known": {
     ...base,
     plan: "to-mun",
@@ -1420,7 +1488,11 @@ try {
       deviceScaleFactor: Number(process.env.RENDER_SCALE ?? 2),
     });
     const errors: string[] = [];
-    tab.on("pageerror", (e) => errors.push(String(e)));
+    tab.on("pageerror", (e) =>
+      errors.push(
+        process.env.RENDER_STACKS ? (e.stack ?? String(e)) : String(e),
+      ),
+    );
     tab.on("console", (m) => {
       if (process.env.RENDER_CONSOLE && m.type() !== "debug")
         console.log("PAGE", m.type(), m.text().slice(0, 400));
@@ -1589,6 +1661,19 @@ try {
             cause: e,
           });
         });
+    }
+    /* RENDER_RESOURCES_JSON: the planning resources the screen drew from, exactly, beside the picture. */
+    if (process.env.RENDER_RESOURCES_JSON) {
+      const held = await tab.evaluate(() =>
+        JSON.stringify(
+          (
+            globalThis as typeof globalThis & {
+              __GONOGO_PLANNING_RESOURCES__?: { value?: unknown };
+            }
+          ).__GONOGO_PLANNING_RESOURCES__?.value ?? null,
+        ),
+      );
+      await writeFile(join(OUT, `${name}--resources.json`), held);
     }
     const button = tab.locator("[data-plan-button]");
     if ((await button.count()) > 0)

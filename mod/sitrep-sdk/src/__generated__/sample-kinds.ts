@@ -40,6 +40,7 @@ export const GENERATED_CHANNEL_KINDS = {
   "comms.path": "discrete",
   "comms.route": "discrete",
   "comms.signal": "continuous",
+  "comms.stockModel": "discrete",
   "crash.hasRecent": "discrete",
   "crash.lastCrash": "event",
   "dv.stages": "continuous",

@@ -832,16 +832,30 @@ class PlanRun implements PilotRun {
   private padWait(s: PilotState): PilotCommand | undefined {
     const wait = this.padWaits[this.padWaitAt];
     if (!wait) return undefined;
-    wait.until ??=
-      wait.step.kind === "wait-ut"
-        ? (amount(wait.step, "ut", "ut") ?? 0) - (this.system?.ut ?? 0)
-        : s.t + (amount(wait.step, "duration", "s") ?? 0);
+    if (wait.until === undefined) {
+      const given =
+        wait.step.kind === "wait-ut"
+          ? amount(wait.step, "ut", "ut")
+          : amount(wait.step, "duration", "s");
+      if (given === undefined) {
+        /* A wait with nothing to wait for is not a wait of no time: the run says it cannot go on. */
+        this.cannotFollow =
+          wait.step.kind === "wait-ut"
+            ? "A wait step has no game time to wait until."
+            : "A wait step has no duration to wait for.";
+        return { throttle: 0 };
+      }
+      wait.until =
+        wait.step.kind === "wait-ut"
+          ? given - (this.system?.ut ?? 0)
+          : s.t + given;
+    }
     if (s.t >= wait.until) {
       this.reached.set(wait.step.id, s.t);
       this.padWaitAt += 1;
       return this.padWait(s);
     }
-    return { throttle: 0 };
+    return { throttle: 0, holdFor: wait.until - s.t };
   }
 
   private note(

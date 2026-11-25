@@ -58,5 +58,23 @@ namespace Sitrep.Host.Tests.Comms
             Assert.False(EditorLinkLists.Same(Links(), Links(1e9)));
             Assert.False(EditorLinkLists.Same(Links(), Links(null)));
         }
+
+        [Fact]
+        public void TheCraftsPowersAndCurvesAreOnTheWireAndAChangeInOneIsAChange()
+        {
+            var key = new CommsStockCurveKey { Time = 1, Value = 1, InTangent = 0, OutTangent = 0 };
+            var a = Links();
+            a.RelayCurve = new[] { key };
+            var el = WirePayload.Of(a, "comms.editorLinks");
+
+            Assert.Equal(1.0, el.GetProperty("relayCurve")[0].GetProperty("value").GetDouble());
+            Assert.Equal(JsonValueKind.Null, el.GetProperty("transmitCurve").ValueKind);
+
+            var b = Links();
+            b.RelayCurve = new[] { new CommsStockCurveKey { Time = 1, Value = 0.5 } };
+            Assert.False(EditorLinkLists.Same(a, b));
+            b.RelayCurve = new[] { key };
+            Assert.True(EditorLinkLists.Same(a, b));
+        }
     }
 }

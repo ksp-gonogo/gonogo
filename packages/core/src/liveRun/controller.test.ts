@@ -769,6 +769,7 @@ describe("the live run's controller", () => {
             bodyName: "Kerbin",
             latitude: 0,
             longitude: 0,
+            altitude: 0,
           },
         ],
       });
@@ -871,6 +872,7 @@ describe("the live run's controller", () => {
               bodyName: "Kerbin",
               latitude: 0,
               longitude: 0,
+              altitude: 0,
             },
             {
               id: "Woomera",
@@ -878,6 +880,7 @@ describe("the live run's controller", () => {
               bodyName: "Kerbin",
               latitude: 0,
               longitude: 180,
+              altitude: 0,
             },
           ],
         });

@@ -38,6 +38,46 @@ namespace Sitrep.Contract.Tests
                 CommsEditorLinksConformance.AssertEditorLinksContract(new Links(-1.0), antennas, false));
         }
 
+        private sealed class StockNetwork : ICommsStockModel
+        {
+            private readonly double? _range;
+            private readonly bool _groundToGround;
+
+            public StockNetwork(double? range, bool groundToGround = false)
+            {
+                _range = range;
+                _groundToGround = groundToGround;
+            }
+
+            public CommsStockModel? StockModel() =>
+                new CommsStockModel
+                {
+                    Nodes = new List<CommsStockNode>
+                    {
+                        new CommsStockNode { Id = "ground:KSC", RelayCurve = new[] { new CommsStockCurveKey { Time = 0, Value = 0 }, new CommsStockCurveKey { Time = 1, Value = 1 } } },
+                        new CommsStockNode { Id = "ground:Station", RelayCurve = null },
+                        new CommsStockNode { Id = "vessel:a", RelayCurve = null },
+                    },
+                    Pairs = new List<CommsStockPair>
+                    {
+                        _groundToGround
+                            ? new CommsStockPair { First = "ground:KSC", Second = "ground:Station", RelayRelayRange = 5e6 }
+                            : new CommsStockPair { First = "ground:KSC", Second = "vessel:a", RelayRelayRange = _range },
+                    },
+                    Occluders = new List<CommsStockOccluder> { new CommsStockOccluder { BodyIndex = 1, RadiusX = 6e5, RadiusY = 6e5, RadiusZ = 6e5 } },
+                };
+        }
+
+        [Fact]
+        public void StockModelPassesForAHonestNetworkAndFailsForAnInventedRangeOrAGroundPair()
+        {
+            CommsStockModelConformance.AssertStockModelContract(new StockNetwork(5e6));
+            CommsStockModelConformance.AssertStockModelContract(new StockNetwork(null));
+            Assert.ThrowsAny<Exception>(() => CommsStockModelConformance.AssertStockModelContract(new StockNetwork(0.0)));
+            Assert.ThrowsAny<Exception>(() => CommsStockModelConformance.AssertStockModelContract(new StockNetwork(double.NaN)));
+            Assert.ThrowsAny<Exception>(() => CommsStockModelConformance.AssertStockModelContract(new StockNetwork(5e6, groundToGround: true)));
+        }
+
         private sealed class Positions : IContactPositions
         {
             public Vector3d? NodeAt(string nodeId, double ut) => new Vector3d(700_000.0, 0.0, 0.0);
@@ -62,6 +102,27 @@ namespace Sitrep.Contract.Tests
             ContactLinkKnowledgeConformance.AssertContactLinkKnowledgeContract(new Knowledge(false), new Positions(), 0.0, 3600.0);
             Assert.ThrowsAny<Exception>(() =>
                 ContactLinkKnowledgeConformance.AssertContactLinkKnowledgeContract(new Knowledge(true), new Positions(), 0.0, 3600.0));
+        }
+
+        private sealed class RetargetKnows : IRetargetKnowledge
+        {
+            private readonly bool _flips;
+            private int _calls;
+
+            public RetargetKnows(bool flips) => _flips = flips;
+
+            public bool MarginIfAimedAtKnown(string dishId, string peerId, double ut, Vector3d dish, Vector3d peer, IContactPositions positions) =>
+                _flips ? ++_calls % 2 == 0 : ut < 1000.0 || ut > 2000.0;
+
+            public bool PeerReceiveKnown(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions) => true;
+        }
+
+        [Fact]
+        public void RetargetKnowledgePassesForAPureAnswerAndFailsForOneThatChangesWithCallOrder()
+        {
+            RetargetKnowledgeConformance.AssertRetargetKnowledgeContract(new RetargetKnows(false), new Positions(), "dish", "peer", "node", 0.0, 3600.0);
+            Assert.ThrowsAny<Exception>(() =>
+                RetargetKnowledgeConformance.AssertRetargetKnowledgeContract(new RetargetKnows(true), new Positions(), "dish", "peer", "node", 0.0, 3600.0));
         }
 
         private sealed class Author : IManeuverPlanAuthor
@@ -92,27 +153,6 @@ namespace Sitrep.Contract.Tests
             ManeuverPlanAuthorConformance.AssertManeuverPlanAuthorContract(new Author(false), 5000.0);
             Assert.ThrowsAny<Exception>(() =>
                 ManeuverPlanAuthorConformance.AssertManeuverPlanAuthorContract(new Author(true), 5000.0));
-        }
-
-        private sealed class Retarget : IRetargetKnowledge
-        {
-            private readonly bool _flips;
-            private int _calls;
-
-            public Retarget(bool flips) => _flips = flips;
-
-            public bool MarginIfAimedAtKnown(string dishId, string peerId, double ut, Vector3d dish, Vector3d peer, IContactPositions positions) =>
-                _flips ? ++_calls % 2 == 0 : ut < 1000.0 || ut > 2000.0;
-
-            public bool PeerReceiveKnown(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions) => true;
-        }
-
-        [Fact]
-        public void RetargetKnowledgePassesForAPureAnswerAndFailsForOneThatChangesWithCallOrder()
-        {
-            RetargetKnowledgeConformance.AssertRetargetKnowledgeContract(new Retarget(false), "dish", "peer", "node", new Positions(), 0.0, 3600.0);
-            Assert.ThrowsAny<Exception>(() =>
-                RetargetKnowledgeConformance.AssertRetargetKnowledgeContract(new Retarget(true), "dish", "peer", "node", new Positions(), 0.0, 3600.0));
         }
 
         private sealed class Orientation : IBodyOrientationProvider

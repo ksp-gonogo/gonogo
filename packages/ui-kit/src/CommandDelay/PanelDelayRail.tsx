@@ -21,6 +21,7 @@ import {
   commandRefusalSentence,
   type RailRefusal,
 } from "./commandRefusalSentence";
+import { commandSummary } from "./commandSummary";
 import {
   commandUndeliveredSentence,
   type RailUndelivered,
@@ -539,22 +540,14 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
                 warnings.length > 0) && (
                 // One run for every count, since they share the band's single grid cell.
                 <PanelDelayRail__Summaries>
-                  {failedCount > 0 && (
+                  {(failedCount > 0 || losses.length > 0) && (
                     <PanelDelayRail__WarnSummary>
-                      {tiny
-                        ? `${failedCount} failed`
-                        : failedCount === 1
-                          ? "1 command failed"
-                          : `${failedCount} commands failed`}
-                    </PanelDelayRail__WarnSummary>
-                  )}
-                  {losses.length > 0 && (
-                    <PanelDelayRail__WarnSummary>
-                      {tiny
-                        ? `${losses.length} no reply`
-                        : losses.length === 1
-                          ? "1 command unconfirmed"
-                          : `${losses.length} commands unconfirmed`}
+                      {commandSummary({
+                        unconfirmed: losses.length,
+                        failed: failedCount,
+                        answered: founds.length,
+                        tiny: tiny === true,
+                      })}
                     </PanelDelayRail__WarnSummary>
                   )}
                   {warnings.length > 0 && (
@@ -564,15 +557,18 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
                         : `${warnings.length} warnings`}
                     </PanelDelayRail__WarnSummary>
                   )}
-                  {founds.length > 0 && (
-                    <PanelDelayRail__FoundSummary>
-                      {tiny
-                        ? `${founds.length} answered`
-                        : founds.length === 1
-                          ? "1 unconfirmed command answered"
-                          : `${founds.length} unconfirmed commands answered`}
-                    </PanelDelayRail__FoundSummary>
-                  )}
+                  {founds.length > 0 &&
+                    failedCount === 0 &&
+                    losses.length === 0 && (
+                      <PanelDelayRail__FoundSummary>
+                        {commandSummary({
+                          unconfirmed: 0,
+                          failed: 0,
+                          answered: founds.length,
+                          tiny: tiny === true,
+                        })}
+                      </PanelDelayRail__FoundSummary>
+                    )}
                 </PanelDelayRail__Summaries>
               )}
           </PanelDelayRail__Detail>

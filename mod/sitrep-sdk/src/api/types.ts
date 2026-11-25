@@ -1291,6 +1291,8 @@ export interface PlanFlightRun {
   weight: number;
   /** Each switchable device of the craft as this run has it. Absent where no model declares a device. */
   devices?: readonly PlanDevice[];
+  /** The stretch of the plan each of its steps covers in this run, in step order. A run that never reaches a step has no stretch for it, and one that ends inside a step has a stretch to its end. An empty list is a run that meets none. Absent where the run's steps are not known, which is not the same. */
+  steps?: readonly PlanStepSpan[];
   /** Where the craft is along the run, in time order: the moment in UT seconds, latitude and longitude in degrees, and height above the body's datum in metres. */
   samples: readonly {
     ut: number;
@@ -1361,6 +1363,8 @@ export interface PlanStepSpan {
   fromUt: number;
   /** The game time the step ends, in seconds. */
   toUt: number;
+  /** True where the flight could not state when the step was met, so its stretch is a best reading and not a fact. Absent where it is stated. */
+  unknown?: boolean;
 }
 
 /**

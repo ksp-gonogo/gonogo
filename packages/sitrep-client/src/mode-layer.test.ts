@@ -190,6 +190,45 @@ describe("a layer as it is sent to a station that holds the one before", () => {
   /** A layer as it reaches the other end of a data channel. */
   const overTheWire = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
+  it("keeps a run it already sent when its steps and devices come again as new arrays with the same content", () => {
+    const steps = () => [{ id: "up", kind: "launch", fromUt: 0, toUt: 90 }];
+    const devices = () =>
+      [{ id: "engine", fromUt: 0, toUt: 90, on: true }] as never;
+    const runs = (n: number) =>
+      modeRuns(
+        source
+          .slice(0, n)
+          .map((r) => ({ ...r, steps: steps(), devices: devices() })),
+      );
+    const withRuns = (n: number): ModeLayer => ({
+      ...layer(0),
+      runs: runs(n),
+    });
+    const delta = layerDelta(withRuns(8), withRuns(16));
+    expect(delta.reuse).toEqual({ frames: true, runs: 8 });
+    expect(delta.layer.runs).toHaveLength(8);
+    const { layer: part, reuse } = overTheWire(delta);
+    expect(applyLayerDelta(overTheWire(withRuns(8)), part, reuse!)).toEqual(
+      overTheWire(withRuns(16)),
+    );
+    const all = withRuns(16);
+    const changed: ModeLayer = {
+      ...all,
+      runs: all.runs?.map((run, i) =>
+        i === 0
+          ? {
+              ...run,
+              steps: [{ id: "up", kind: "launch", fromUt: 0, toUt: 91 }],
+            }
+          : run,
+      ),
+    };
+    expect(layerDelta(withRuns(8), changed).reuse).toEqual({
+      frames: true,
+      runs: 0,
+    });
+  });
+
   it("sends the first layer whole, and each batch after it as its runs alone", () => {
     expect(layerDelta(null, layer(0))).toEqual({ layer: layer(0) });
     const first = layerDelta(layer(0), layer(8));

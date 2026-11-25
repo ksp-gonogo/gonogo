@@ -350,19 +350,44 @@ export class SolarSystem {
     return turned(s, -this.frameAngle);
   }
 
-  /** The body's position and velocity relative to the launch body at run time `t`, through the chain of parents between them. */
+  /**
+   * The body's position and velocity relative to the launch body at run time
+   * `t`, through the chain of parents between them. A body that is not below
+   * the launch body, such as the planet a launch moon orbits, is reached by
+   * climbing from the launch body to their nearest common parent and back
+   * down, so the result is never taken about the star.
+   */
   relativeToLaunch(name: string, t: number): State {
-    let pos = ZERO;
-    let vel = ZERO;
-    for (let at = name; at !== this.launchBody; ) {
-      const s = this.stateAbout(at, t);
-      const parent = this.byName.get(at)?.parent;
-      if (!s || !parent) break;
-      pos = add(pos, s.pos);
-      vel = add(vel, s.vel);
-      at = parent;
-    }
-    return { pos, vel };
+    const above = new Set<string>();
+    for (
+      let at: string | undefined = this.launchBody;
+      at;
+      at = this.byName.get(at)?.parent
+    )
+      above.add(at);
+    const climb = (
+      from: string,
+      stop: (at: string) => boolean,
+    ): State & { at: string } => {
+      let pos = ZERO;
+      let vel = ZERO;
+      let at = from;
+      while (!stop(at)) {
+        const s = this.stateAbout(at, t);
+        const parent = this.byName.get(at)?.parent;
+        if (!s || !parent) break;
+        pos = add(pos, s.pos);
+        vel = add(vel, s.vel);
+        at = parent;
+      }
+      return { pos, vel, at };
+    };
+    const down = climb(name, (at) => above.has(at));
+    const up = climb(this.launchBody, (at) => at === down.at);
+    return {
+      pos: sub(down.pos, up.pos),
+      vel: sub(down.vel, up.vel),
+    };
   }
 
   /** The body's position relative to the root of the system, the star, at run time `t`. */
