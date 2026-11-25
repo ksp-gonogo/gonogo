@@ -157,10 +157,14 @@ export function usePlannerTelemetry() {
   const targetSma = target?.orbit?.sma?.magnitude;
   const targetArgPe = target?.orbit?.argPe?.magnitude;
   // The target's altitude needs the target's own reference body, not the craft's.
-  /* The target's place on its orbit at the instant on screen, which only the provider can say. */
+  /* The target's place on its orbit at the instant its own reading is for, which only the provider can say; nothing until it answers. */
   const targetAnswer = useOrbitSolveAt(
     target?.orbit ?? undefined,
-    currentUT,
+    targetReading.state === "observed"
+      ? targetReading.atUt
+      : targetReading.state === "held"
+        ? targetReading.asOfUt
+        : undefined,
     bodyRadiusOf(bodies, target?.orbit?.referenceBodyIndex),
   );
   const targetSolved =

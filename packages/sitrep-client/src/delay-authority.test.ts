@@ -1,8 +1,6 @@
 import { CommsDelaySource, Quality, value } from "@ksp-gonogo/sitrep-sdk";
-import {
-  solveOrbit,
-  type VesselOrbitPayload,
-} from "@ksp-gonogo/sitrep-sdk/spine";
+import type { VesselOrbitPayload } from "@ksp-gonogo/sitrep-sdk/spine";
+import { solveOrbit } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { TelemetryClient } from "./client";
 import { COMMS_DELAY_TOPIC, DelayAuthority } from "./delay-authority";

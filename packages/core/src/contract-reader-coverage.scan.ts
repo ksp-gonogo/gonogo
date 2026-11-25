@@ -745,7 +745,7 @@ const ORBIT_SOLVE_READERS: readonly {
 }[] = [
   {
     file: "mod/sitrep-sdk/src/spine/orbital-solve.ts",
-    fn: "solveOrbitAt",
+    fn: "solveOrbitAtEpoch",
     param: "orbit",
   },
   {
@@ -817,7 +817,7 @@ export function creditWholeObjectReads(
     for (const member of membersReadOff(source, fn, param)) read.add(member);
   }
   for (const [rel, text] of texts) {
-    if (!text.includes("solveOrbit(")) continue;
+    if (!/solveOrbit(AtEpoch|StatedAt)\(/.test(text)) continue;
     for (const { getter, topic } of ORBIT_SOURCES) {
       if (!text.includes(getter)) continue;
       for (const member of read) {

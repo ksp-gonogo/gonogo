@@ -15,7 +15,8 @@ import {
   TrajectoryKind,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
+import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { orbitLiveRun, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ManeuverTriggerHostService,
@@ -256,11 +257,26 @@ describe("ManeuverTriggerHostService", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     setPathSource(keplerSource);
+    /* The live run states the craft's orbit at the pinned instant, which the service plans against. */
+    setLiveRun(
+      orbitLiveRun({
+        referenceBodyIndex: 1,
+        sma: 700_000,
+        ecc: 0.01,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 0,
+        epoch: 1_000_000,
+        mu: 3.5316e12,
+      }),
+    );
     storage = memoryStorage();
     built = [];
   });
   afterEach(() => {
     setPathSource(undefined);
+    setLiveRun(undefined);
     for (const svc of built) svc.dispose();
     vi.useRealTimers();
     setActiveViewClockForTests(undefined);

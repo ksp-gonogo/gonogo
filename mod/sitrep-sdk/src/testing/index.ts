@@ -157,6 +157,7 @@ export type { RelayedRun } from "../spine/live-run-relay";
 export { installBodyEphemerisStandIn } from "./body-ephemeris-stand-in";
 export type { FakeCommand, FakeCommandOptions } from "./fake-command";
 export { createFakeCommand } from "./fake-command";
+export { solveOrbit } from "./legacy-orbit-solve";
 export * from "./legacy-reckoners";
 export { pathSourceStandIn } from "./path-source-stand-in";
 export { installRecordedLiveRun } from "./recorded-live-run";

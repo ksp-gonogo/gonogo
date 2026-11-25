@@ -41183,6 +41183,18 @@
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
       {
+        "key": "sitrep-sdk ./testing ~Quantityish",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Quantityish#magnitude",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Quantityish#unit",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
         "key": "sitrep-sdk ./testing ~Reckoning",
         "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
       },
@@ -42482,7 +42494,7 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#burnVector",
-        "note": "New: the Δv still to burn, on the run's axes"
+        "note": "New: the \u0394v still to burn, on the run's axes"
       },
       {
         "key": "sitrep-sdk . PilotNode#id",
@@ -42490,15 +42502,15 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#normal",
-        "note": "New: the Δv still to burn along the orbit normal"
+        "note": "New: the \u0394v still to burn along the orbit normal"
       },
       {
         "key": "sitrep-sdk . PilotNode#prograde",
-        "note": "New: the Δv still to burn along prograde"
+        "note": "New: the \u0394v still to burn along prograde"
       },
       {
         "key": "sitrep-sdk . PilotNode#radial",
-        "note": "New: the Δv still to burn radially out"
+        "note": "New: the \u0394v still to burn radially out"
       },
       {
         "key": "sitrep-sdk . PilotPlanStep",
@@ -44002,7 +44014,7 @@
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s² below which the propellant drifts"
+        "note": "m/s\u00b2 below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionRateX",
@@ -47310,7 +47322,7 @@
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s² below which the propellant drifts"
+        "note": "m/s\u00b2 below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionRateX",
@@ -48609,6 +48621,18 @@
         "note": "A body's air pressure by altitude, moved here from the app so the flight model reads pressure through the same code"
       },
       {
+        "key": "sitrep-sdk ./spine ProviderOrbitSolver",
+        "note": "one orbit solved at one instant at a time by the propagation provider, for a service that cannot use a hook"
+      },
+      {
+        "key": "sitrep-sdk ./spine ProviderOrbitSolver#constructor",
+        "note": "one orbit solved at one instant at a time by the propagation provider, for a service that cannot use a hook"
+      },
+      {
+        "key": "sitrep-sdk ./spine ProviderOrbitSolver#solve",
+        "note": "one orbit solved at one instant at a time by the propagation provider, for a service that cannot use a hook"
+      },
+      {
         "key": "sitrep-sdk ./spine ReckonerFrame#fromCatalog?",
         "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       },
@@ -48949,12 +48973,20 @@
         "note": "Takes this screen out of the mode it entered by itself"
       },
       {
+        "key": "sitrep-sdk ./spine figuresOf",
+        "note": "internal helper shared with the test-only conic solve, not for authors"
+      },
+      {
         "key": "sitrep-sdk ./spine getPathSource",
         "note": "Reads the page's path source"
       },
       {
         "key": "sitrep-sdk ./spine getScreenMode",
         "note": "The mode this screen is in by itself, read outside React"
+      },
+      {
+        "key": "sitrep-sdk ./spine getVesselTargetAt",
+        "note": "the instant a target reading is for, read without a hook"
       },
       {
         "key": "sitrep-sdk ./spine heldFrames",
@@ -49149,6 +49181,10 @@
         "note": "The dashboard mode's timeline with this screen's own position and controls"
       },
       {
+        "key": "sitrep-sdk ./spine useOrbitSolveAt",
+        "note": "an orbit solved at an instant by the propagation provider, shown as not known until it answers"
+      },
+      {
         "key": "sitrep-sdk ./spine useOrbitStates",
         "note": "Places craft on orbits from the provider's paths, asked together in one call, for the phase angle and the system diagram's other craft"
       },
@@ -49175,6 +49211,10 @@
       {
         "key": "sitrep-sdk ./spine useTelemetrySourceFor",
         "note": "The client and store a read of a Topic goes to, the overlay's or the live stream's"
+      },
+      {
+        "key": "sitrep-sdk ./spine utSeconds",
+        "note": "the instant a target reading is for, read without a hook"
       },
       {
         "key": "sitrep-sdk ./spine vecAdd",
@@ -49901,6 +49941,10 @@
         "note": "Reads a recorded live run, so a widget test sees the modelled figures the app does"
       },
       {
+        "key": "sitrep-sdk ./testing orbitLiveRun",
+        "note": "a live run that states an orbit at any instant, for a test"
+      },
+      {
         "key": "sitrep-sdk ./testing pathSourceStandIn",
         "note": "A stand-in path source answering on conics, for a widget test with no game to ask"
       },
@@ -49931,6 +49975,10 @@
       {
         "key": "sitrep-sdk ./testing registerTargetRosterReckoner",
         "note": "the roster range model, registered only by a test of it"
+      },
+      {
+        "key": "sitrep-sdk ./testing solveOrbit",
+        "note": "the conic solve at a view time, registered only by tests"
       },
       {
         "key": "sitrep-sdk ./testing ~AugmentDefinition#planning?",
@@ -50149,6 +50197,170 @@
         "note": "Now reached from the testing subpath through the provider path additions"
       },
       {
+        "key": "sitrep-sdk ./testing ~LiveRun",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#delayAt?",
+        "note": "A live run built from a recording can state the delay along the route home, as the app's run does"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#endReason",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#endUt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#endsForWantOfTime?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#gaps",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#notKnown?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#spreadAt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#startUt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#stateAt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#storeAt?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#targetAt?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#targetEndReason?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#targetNotKnown?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunDelay",
+        "note": "The delay a recorded live run states along the route home, or why it states none"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#altitudeAsl?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#meanAnomalyAtEpoch?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitRelativePosition?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitRelativeVelocity?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitalSpeed?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#altitudeAsl",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#argPe",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#ecc",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#inc",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#lan",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#meanAnomalyAtEpoch",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#mu",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#orbitalSpeed",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#position?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#referenceBodyIndex",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#sma",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#velocity?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#id",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#orbitRelativePosition",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#orbitRelativeVelocity",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#relativePosition?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#relativeVelocity?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#sceneStill?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
         "key": "sitrep-sdk ./testing ~ModeSectionProps",
         "note": "The props a mode's section is given, to report its state"
       },
@@ -50187,6 +50399,54 @@
       {
         "key": "sitrep-sdk ./testing ~ObjectiveMapping#step?",
         "note": "New: part of the objective mapper API of the Flight Plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#apoapsisAlt",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#apoapsisRadius",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#nextApsisType",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#orbitalRadius",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#periapsisAlt",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#periapsisRadius",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#period",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#timeToAp",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#timeToNextApsis",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#timeToPe",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~OrbitalSolve#trueAnomaly",
+        "note": "the conic solve at a view time, registered only by tests"
       },
       {
         "key": "sitrep-sdk ./testing ~PathSource",
@@ -50557,6 +50817,18 @@
         "note": "The props of an augment's planning component: the slot's own props and the plan"
       },
       {
+        "key": "sitrep-sdk ./testing ~Quantityish@mod/sitrep-sdk/src/reading",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Quantityish@mod/sitrep-sdk/src/reading#magnitude",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Quantityish@mod/sitrep-sdk/src/reading#unit",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
         "key": "sitrep-sdk ./testing ~ReckonerFrame#fromCatalog?",
         "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       },
@@ -50815,6 +51087,42 @@
       {
         "key": "sitrep-sdk ./testing ~VesselSchematicOverlayContext#project?",
         "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#argPe?",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#ecc",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#epoch",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#inc",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#lan?",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#meanAnomalyAtEpoch",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#mu",
+        "note": "the conic solve at a view time, registered only by tests"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WireOrbitElements#sma",
+        "note": "the conic solve at a view time, registered only by tests"
       },
       {
         "key": "sitrep-sdk ./uplink-load GonogoUplinkManifest#widgets?",
@@ -51703,170 +52011,6 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
-      },
-      {
-        "key": "sitrep-sdk ./spine useOrbitSolveAt",
-        "note": "an orbit solved at an instant by the propagation provider, shown as not known until it answers"
-      },
-      {
-        "key": "sitrep-sdk ./testing orbitLiveRun",
-        "note": "a live run that states an orbit at any instant, for a test"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#endReason",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#endUt",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#endsForWantOfTime?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#gaps",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#notKnown?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#spreadAt",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#startUt",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#stateAt",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#storeAt?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#targetAt?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#targetEndReason?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRun#targetNotKnown?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunSpread",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunSpread#altitudeAsl?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunSpread#meanAnomalyAtEpoch?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitRelativePosition?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitRelativeVelocity?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitalSpeed?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#altitudeAsl",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#argPe",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#ecc",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#inc",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#lan",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#meanAnomalyAtEpoch",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#mu",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#orbitalSpeed",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#position?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#referenceBodyIndex",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#sma",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunState#velocity?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunTarget",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunTarget#id",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunTarget#orbitRelativePosition",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunTarget#orbitRelativeVelocity",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunTarget#relativePosition?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunTarget#relativeVelocity?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunTarget#sceneStill?",
-        "note": "reachable from the testing entry through the type orbitLiveRun returns"
       }
     ],
     "recorded": [
@@ -51985,6 +52129,10 @@
       {
         "key": "sitrep-sdk ./spine resetReplaySessionControllerForTests",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./spine solveOrbit",
+        "note": "removed from the root entry: the conic solve at a view time is retired, the orbit is solved at an epoch or by the provider"
       },
       {
         "key": "sitrep-sdk ./spine ~FlightChapterRecord",

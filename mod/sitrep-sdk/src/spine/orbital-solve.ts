@@ -8,8 +8,6 @@ import {
   buildElements,
   isHyperbolic,
   magnitude,
-  trySolve,
-  trySolveAnomalies,
   type WireOrbitElements,
 } from "./kepler-reckoning";
 import { LIVE_RUN_INPUT, liveRunNow } from "./live-run";
@@ -216,44 +214,11 @@ export function conicApsides(
 }
 
 /**
- * Solves `orbit` for `viewUt`, giving an {@link OrbitalSolve}. Useful for showing
- * the operator the vessel's or a target's position on its orbit at the instant on
- * screen. Used by the orbit hook, the maneuver planner and the maneuver trigger
- * services.
+ * The figures of an orbit from where the craft is on it: its anomalies and its distance from the body. Not part of the published surface.
  *
- * `referenceBodyRadius` is the mean radius of the body the orbit is about,
- * already resolved by the caller: `undefined` where it cannot be resolved yet,
- * `null` where its channel is a confirmed tombstone. Only the two altitude fields
- * read it, and they answer with whichever of those they were given.
+ * @internal
  */
-export function solveOrbit(
-  orbit: WireOrbitElements,
-  viewUt: Value<"ut">,
-  referenceBodyRadius: number | null | undefined,
-): OrbitalSolve {
-  return solveOrbitAt(orbit, mag(viewUt), referenceBodyRadius);
-}
-
-/** {@link solveOrbit} at an instant already in the plain seconds the reckoning's elements and trigonometry work in. */
-function solveOrbitAt(
-  orbit: WireOrbitElements,
-  ut: number,
-  referenceBodyRadius: number | null | undefined,
-): OrbitalSolve {
-  const elements: OrbitElements = buildElements(orbit);
-  const solved = trySolve(elements, ut);
-  const anomalies = trySolveAnomalies(elements, ut);
-  return figuresOf(
-    orbit,
-    isHyperbolic(elements.ecc),
-    anomalies,
-    solved?.position == null ? null : finiteOrNull(magnitude(solved.position)),
-    referenceBodyRadius,
-  );
-}
-
-/** The figures of an orbit from where the craft is on it: its anomalies and its distance from the body. */
-function figuresOf(
+export function figuresOf(
   orbit: Pick<WireOrbitElements, "sma" | "ecc">,
   open: boolean,
   anomalies: {
@@ -445,6 +410,11 @@ export function solveOrbitAtEpoch(
     finiteOrNull(Math.hypot(seed.pos[0], seed.pos[1], seed.pos[2])),
     referenceBodyRadius,
   );
+}
+
+/** The seconds of an instant, for a caller that keys on it. */
+export function utSeconds(at: Value<"ut">): number {
+  return mag(at);
 }
 
 /**

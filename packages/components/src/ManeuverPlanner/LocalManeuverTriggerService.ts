@@ -7,9 +7,10 @@ import {
   getVesselIdentity,
   getVesselOrbit,
   getVesselTarget,
+  getVesselTargetAt,
   getViewUt,
   onActiveTimelineFrame,
-  solveOrbit,
+  ProviderOrbitSolver,
 } from "@ksp-gonogo/sitrep-client";
 import { buildCurrentOrbit } from "./planning";
 import { fireTriggerPlan } from "./triggerDispatch";
@@ -151,20 +152,20 @@ export class LocalManeuverTriggerService implements ManeuverTriggerService {
     this.emit();
   }
 
+  private readonly orbits = new ProviderOrbitSolver(() => this.evaluate());
+
   private readLiveOrbit() {
     const orbit = getVesselOrbit();
     const target = getVesselTarget();
     const targetOrbit = target?.orbit;
     // The target's altitude needs the target's own reference body, not the craft's.
     const currentUT = getViewUt();
-    const targetSolved =
-      targetOrbit == null || currentUT === undefined
-        ? undefined
-        : solveOrbit(
-            targetOrbit,
-            currentUT,
-            bodyRadiusOf(getSystemBodies(), targetOrbit.referenceBodyIndex),
-          );
+    /* Where the target is on its orbit at the instant its own reading is for, which only the provider can say; nothing until it answers. */
+    const targetSolved = this.orbits.solve(
+      targetOrbit ?? undefined,
+      getVesselTargetAt(),
+      bodyRadiusOf(getSystemBodies(), targetOrbit?.referenceBodyIndex),
+    );
     // The model's refusal says whether these figures exist at all, which a payload read cannot.
     const solve = getOrbitSolve();
     return {

@@ -1053,6 +1053,21 @@ export function getVesselTarget(): VesselTarget | undefined {
 }
 
 /**
+ * The game time `vessel.target` was observed at, or the time a held reading is
+ * as of, as a single read for a caller that cannot use hooks. Useful for asking
+ * where the target was on its orbit at the instant its own figures are for.
+ * Used by the maneuver-trigger services. Undefined with no reading.
+ */
+export function getVesselTargetAt(): Value<"ut"> | undefined {
+  if (!activeTimelineStore) return undefined;
+  const reading =
+    activeTimelineStore.sampleReading<VesselTarget>("vessel.target");
+  if (reading.state === "observed") return reading.atUt;
+  if (reading.state === "held") return reading.asOfUt;
+  return undefined;
+}
+
+/**
  * The vessel's name, type, situation and parent body index from
  * `vessel.identity`, as a single read for a caller that cannot use hooks.
  * Useful for a service that names the vessel to the operator. Used by the SCET

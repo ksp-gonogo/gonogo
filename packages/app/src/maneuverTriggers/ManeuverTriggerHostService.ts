@@ -22,12 +22,13 @@ import {
   getVesselIdentity,
   getVesselOrbit,
   getVesselTarget,
+  getVesselTargetAt,
   getViewUt,
   holdActiveTopicRead,
   onActiveTimelineFrame,
+  ProviderOrbitSolver,
   resolveValueTopic,
   sampleActiveReading,
-  solveOrbit,
 } from "@ksp-gonogo/sitrep-client";
 import { magnitudeOf, type Quantityish } from "@ksp-gonogo/ui-kit";
 import type { PeerHostService } from "../peer/PeerHostService";
@@ -446,6 +447,8 @@ export class ManeuverTriggerHostService implements ManeuverTriggerService {
     this.emit();
   }
 
+  private readonly orbits = new ProviderOrbitSolver(() => this.evaluate());
+
   private readLiveOrbit() {
     const orbit = getVesselOrbit();
     const bodies = getSystemBodies();
@@ -458,14 +461,12 @@ export class ManeuverTriggerHostService implements ManeuverTriggerService {
      * why the radius is resolved from its own `referenceBodyIndex`.
      */
     const currentUT = getViewUt();
-    const targetSolved =
-      targetOrbit == null || currentUT === undefined
-        ? undefined
-        : solveOrbit(
-            targetOrbit,
-            currentUT,
-            bodyRadiusOf(getSystemBodies(), targetOrbit.referenceBodyIndex),
-          );
+    /* Where the target is on its orbit at the instant its own reading is for, which only the provider can say; nothing until it answers. */
+    const targetSolved = this.orbits.solve(
+      targetOrbit ?? undefined,
+      getVesselTargetAt(),
+      bodyRadiusOf(getSystemBodies(), targetOrbit?.referenceBodyIndex),
+    );
     /*
      * The craft's own orbit through the same `solveOrbit` the target's goes
      * through, reached here by the non-hook `getOrbitSolve` because the model's

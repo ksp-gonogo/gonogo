@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { solveOrbit } from "../testing/legacy-orbit-solve";
 import { value } from "../unit-system/value";
 import { solve } from "./kepler";
 import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
 import { LIVE_RUN_INPUT } from "./live-run";
 import {
   bodyRadiusOf,
-  solveOrbit,
   solveOrbitViaProvider,
   solveSelfOrbit,
 } from "./orbital-solve";

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { solveOrbit } from "../testing/legacy-orbit-solve";
 import { value } from "../unit-system/value";
 import {
   type OrbitElements,
@@ -18,7 +19,7 @@ import {
   type WireOrbitElements,
 } from "./kepler-reckoning";
 import { openOrbitArc, orbitRing, orbitTrajectory } from "./orbit-trajectory";
-import { conicApsides, solveOrbit } from "./orbital-solve";
+import { conicApsides } from "./orbital-solve";
 import { orbitalPeriod } from "./propagation";
 
 /*

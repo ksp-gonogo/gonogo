@@ -601,17 +601,16 @@ describe("the debt allowance can be seen to work", () => {
 
 describe("the whole-orbit credit stays inside what the solve reads", () => {
   const SOLVE = [
-    "function solveOrbitAt(orbit: Orbit) {",
+    "function solveOrbitAtEpoch(orbit: Orbit) {",
     "  return orbit.sma + orbit.epoch;",
     "}",
     "function other(orbit: Orbit) { return orbit.encounter; }",
   ].join("\n");
 
   it("takes only the members the named function reads off its parameter", () => {
-    expect([...membersReadOff(SOLVE, "solveOrbitAt", "orbit")].sort()).toEqual([
-      "epoch",
-      "sma",
-    ]);
+    expect(
+      [...membersReadOff(SOLVE, "solveOrbitAtEpoch", "orbit")].sort(),
+    ).toEqual(["epoch", "sma"]);
   });
 
   it("credits a file that fetches and solves, and only for those members", () => {
@@ -624,9 +623,12 @@ describe("the whole-orbit credit stays inside what the solve reads", () => {
       );
       const credited: string[] = [];
       const texts = new Map([
-        ["packages/app/Hands.ts", "solveOrbit(getVesselTarget()?.orbit)"],
+        [
+          "packages/app/Hands.ts",
+          "solveOrbitAtEpoch(getVesselTarget()?.orbit)",
+        ],
         ["packages/app/Fetches.ts", "getVesselTarget()"],
-        ["packages/app/Solves.ts", "solveOrbit(x)"],
+        ["packages/app/Solves.ts", "solveOrbitAtEpoch(x)"],
       ]);
       creditWholeObjectReads(root, texts, (key, hit) =>
         credited.push(`${key} <- ${hit.file}`),

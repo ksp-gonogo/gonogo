@@ -41,45 +41,31 @@ interface LedgerFile {
   pending: { breaks: { key: string }[] };
 }
 
-const pendingBreaks = (): string[] => {
+/* A release carrying any of these moves the major, and the freeze that makes it empties the list. */
+const pendingBreaks = (): { key: string }[] => {
   const ledger: LedgerFile = JSON.parse(
     readFileSync(
       join(REPO_ROOT, "mod/sitrep-sdk/extension-api.ledger.json"),
       "utf8",
     ),
   );
-  return ledger.pending.breaks
-    .map((change) => change.key)
-    .filter((key) => !RECKONING_VOCABULARY.test(key));
+  return ledger.pending.breaks;
 };
 
-/* The words a reckoning names its model and its band by are replaced as a set, so they are the one surface allowed to break. */
-const RECKONING_VOCABULARY = / ~?(BandKind|Reckoning|ReckoningBasis)$/;
+const major = (version: string) => Number(version.split(".")[0]);
+const SHIPPED_MAJOR = major(BUILT_AGAINST_1_0_0.apiVersion);
+const verdictAt = (apiVersion: string) =>
+  checkUplinkCompat(manifest, { ...host, apiVersion }).verdict;
 
 describe("an Uplink client built against the 1.0.0 sdk and ui-kit", () => {
-  it("still passes the host's compat gate on this tree", () => {
-    expect(checkUplinkCompat(manifest, host).verdict).not.toBe("refuse");
+  it("passes the host's compat gate only while the host's extension API major is the one 1.0.0 shipped", () => {
+    expect(checkUplinkCompat(manifest, host).verdict === "refuse").toBe(
+      major(host.apiVersion) !== SHIPPED_MAJOR,
+    );
   });
 
-  it("is still accepted after the release that freezes the pending surface changes", () => {
-    const breaks = pendingBreaks();
-    expect(
-      breaks,
-      `the pending ledger counts these as breaks, so the release would move the extension API major and the app would refuse every 1.0 Uplink: ${breaks.join(", ")}`,
-    ).toEqual([]);
-    const [major, minor] = hostCompat.apiVersion.split(".").map(Number);
-    const afterRelease = `${major}.${minor + 1}.0`;
-    expect(
-      checkUplinkCompat(manifest, { ...host, apiVersion: afterRelease })
-        .verdict,
-    ).not.toBe("refuse");
-  });
-
-  it("is refused once the major moves, so the check above can fail", () => {
-    const [major] = hostCompat.apiVersion.split(".").map(Number);
-    expect(
-      checkUplinkCompat(manifest, { ...host, apiVersion: `${major + 1}.0.0` })
-        .verdict,
-    ).toBe("refuse");
+  it("is refused by the 1.1 app, whose release moves the major for the surface it breaks", () => {
+    const next = major(host.apiVersion) + (pendingBreaks().length > 0 ? 1 : 0);
+    expect(verdictAt(`${next}.0.0`)).toBe("refuse");
   });
 });

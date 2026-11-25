@@ -45,10 +45,6 @@ export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
     "The orbit curve places its samples by solving Kepler's equation itself",
   "mod/sitrep-sdk/src/spine/orbit-trajectory.ts#instantsEvenInEccentricAnomaly":
     "The orbit curve holds its own iterative solver for Kepler's equation",
-  "packages/app/src/maneuverTriggers/ManeuverTriggerHostService.ts#solveOrbit":
-    "Maneuver triggers solve the target's orbit figures at the reckoned time from its own elements",
-  "packages/components/src/ManeuverPlanner/LocalManeuverTriggerService.ts#solveOrbit":
-    "Maneuver triggers solve the craft's orbit figures at the reckoned time from its own elements",
 };
 
 /**
@@ -72,10 +68,6 @@ export const PROPAGATION_DEBT_DELAY_RECKONING: Readonly<
     "The one-way delay reckoner places the craft at the instant shown",
   "mod/sitrep-sdk/src/spine/comms-path-geometry.ts#trySolve":
     "The comms path places an orbiting peer at the instant shown",
-  "mod/sitrep-sdk/src/spine/orbital-solve.ts#trySolve":
-    "The orbit figures (apsides, period, altitude) are evaluated at the instant shown",
-  "mod/sitrep-sdk/src/spine/orbital-solve.ts#trySolveAnomalies":
-    "The orbit figures' true anomaly is evaluated at the instant shown",
   "mod/sitrep-sdk/src/spine/past-track.ts#solve":
     "The past track moves each stored sample's elements to the sample's own time",
 };

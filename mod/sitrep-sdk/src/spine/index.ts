@@ -109,6 +109,7 @@ export * from "./pressure-profile";
 export * from "./processorEvaluator";
 export * from "./processors";
 export * from "./propagation";
+export * from "./provider-orbit-solver";
 export * from "./rail-registry";
 export * from "./reckoners";
 export * from "./reference-frame";
