@@ -57,6 +57,7 @@
     <Compile Include="..\Gonogo.KSP\TargetOrbitFreshness.cs" />
     <Compile Include="..\Gonogo.KSP\TerminatedVessels.cs" />
     <Compile Include="..\Gonogo.KSP\RecentCrashWindow.cs" />
+    <Compile Include="..\Gonogo.KSP\TidalLock.cs" />
     <Compile Include="..\Gonogo.KSP\BoardedVessels.cs" />
     <Compile Include="..\Gonogo.KSP\BoundsPathLogGate.cs" />
     <Compile Include="..\Gonogo.KSP\BreakingGroundReads.cs" />
@@ -525,6 +526,7 @@
          directly rather than only through the mapper. -->
     <Compile Include="..\Gonogo.KSP\CommandCentres\SurfaceCoordinates.cs" />
     <Compile Include="..\Gonogo.KSP\CommandCentres\CommandCentreDelayUplink.cs" />
+    <Compile Include="..\Gonogo.KSP\PlanFrame.cs" />
     <!-- KscLightTime.cs is how the uplink above measures a crewed centre's path home
          for the home-command ledger row, the same definition a currency award from
          that vessel is timed by. It walks FlightGlobals.Vessels, so it sits under

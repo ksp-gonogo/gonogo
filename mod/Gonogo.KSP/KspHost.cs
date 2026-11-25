@@ -7092,6 +7092,51 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// The tidal lock flag on the body in the solar system the game spawned its bodies
+        /// from, or null when that system does not hold the body or cannot be read. The
+        /// spawned bodies are copies, so nothing that changes a live body reaches it.
+        /// </summary>
+        private static bool? DefinedTidalLock(CelestialBody body)
+        {
+            try
+            {
+                var root = PSystemManager.Instance?.systemPrefab?.rootBody;
+                if (root == null)
+                {
+                    return null;
+                }
+
+                var pending = new Stack<PSystemBody>();
+                pending.Push(root);
+                while (pending.Count > 0)
+                {
+                    var defined = pending.Pop();
+                    if (defined == null)
+                    {
+                        continue;
+                    }
+                    if (defined.flightGlobalsIndex == body.flightGlobalsIndex && defined.celestialBody != null)
+                    {
+                        return defined.celestialBody.tidallyLocked;
+                    }
+                    if (defined.children != null)
+                    {
+                        foreach (var child in defined.children)
+                        {
+                            pending.Push(child);
+                        }
+                    }
+                }
+
+                return null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Whether the save's progress record has the body's sphere of influence reached, or null
         /// where there is no progress record (sandbox) or it cannot be read.
         /// </summary>
@@ -7232,7 +7277,7 @@ namespace Gonogo.KSP
                 ["initialRotation"] = body.initialRotation,
                 ["rotationAngle"] = body.rotationAngle,
                 // Almanac enrichment consumed by SystemViewProvider.BuildBody.
-                ["tidallyLocked"] = body.tidallyLocked,
+                ["tidallyLocked"] = TidalLock.Of(DefinedTidalLock(body), body.tidallyLocked),
                 ["hasOcean"] = body.ocean,
                 ["description"] = body.bodyDescription,
                 ["isHome"] = body.isHomeWorld,
