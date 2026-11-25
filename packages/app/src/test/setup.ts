@@ -2,6 +2,10 @@ import "@testing-library/jest-dom";
 import "@testing-library/react"; // ensures IS_REACT_ACT_ENVIRONMENT is set before any test runs
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
+  registerLegacyFlightReckoner,
+  registerLegacyOrbitReckoner,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
   installActGateStretch,
   installDomStubs,
 } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -11,6 +15,14 @@ import { setDefaultShareCodeForTests } from "../peer/hostDefaults";
 import { setChosenSitrepVantage } from "../telemetry/sitrepRuntime";
 import { installGonogoHost } from "../uplinks/host";
 import { answerReleaseCheck } from "./releaseAnswer";
+
+/*
+ * The suites here read the per-branch conic and descent models of vessel.flight
+ * and vessel.orbit through the store, as they were written to, not the live
+ * run, which needs a worker and a provider the suites do not mount.
+ */
+registerLegacyFlightReckoner();
+registerLegacyOrbitReckoner();
 
 installDomStubs();
 

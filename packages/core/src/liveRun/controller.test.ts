@@ -8,6 +8,14 @@ import { flightWire } from "../planning/flightFixture";
 import { type LiveRunContext, startLiveRun } from "./controller";
 
 const UT = 50_000;
+
+/** The craft's height and speed in its circular orbit, as vessel.flight carries them. */
+const FLIGHT = {
+  latitude: 0,
+  longitude: 0,
+  altitudeAsl: 100_000,
+  orbitalSpeed: 2_246,
+};
 const KERBIN_RADIUS = 600_000;
 
 const bodies = () => ({
@@ -125,12 +133,11 @@ function hear(over: Record<string, unknown> = {}, at = UT) {
   h.say("vessel.attitude", { heading: 90, pitch: 0, roll: 0 }, at);
   h.say("system.uplink.pending", { pending: over.pending ?? [] }, at);
   h.say("dv.stages", [{ stage: 0, burnTime: 60 }], at);
-  const flight = wire["vessel.flight"] as Record<string, unknown>;
   h.say(
     "vessel.flight",
     over.terrain === false
-      ? flight
-      : { ...flight, altitudeTerrain: flight.altitudeAsl },
+      ? FLIGHT
+      : { ...FLIGHT, altitudeTerrain: FLIGHT.altitudeAsl },
     at,
   );
   h.say("vessel.orbit", wire["vessel.orbit"], at);
@@ -213,10 +220,10 @@ describe("the live run's controller", () => {
     mount();
     const wire = craft();
     hear();
-    h.say("vessel.flightModel", {
-      ...(wire["vessel.flightModel"] as object),
-      aerodynamics: "far",
-    });
+    h.say(
+      "vessel.flightModel",
+      Object.assign({}, wire["vessel.flightModel"], { aerodynamics: "far" }),
+    );
     await vi.waitFor(() =>
       expect(liveRunNow()?.notKnown).toContain("no aero model"),
     );
@@ -227,23 +234,22 @@ describe("the live run's controller", () => {
     hear();
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
     const wire = craft();
-    const flight = wire["vessel.flight"] as Record<string, unknown>;
     /* The first miss at a lead is the first thing measured, so it cannot be outside anything. */
     h.say(
       "vessel.flight",
-      { ...flight, altitudeAsl: Number(flight.altitudeAsl) + 2 },
+      { ...FLIGHT, altitudeAsl: FLIGHT.altitudeAsl + 2 },
       UT + 20,
     );
     const flown = predictions;
     /* A later reading that misses by more is outside what was measured before. */
     h.say(
       "vessel.flight",
-      { ...flight, altitudeAsl: Number(flight.altitudeAsl) + 900 },
+      { ...FLIGHT, altitudeAsl: FLIGHT.altitudeAsl + 900 },
       UT + 40,
     );
     await new Promise((r) => setTimeout(r, 30));
     expect(predictions).toBe(flown);
-    const orbit = wire["vessel.orbit"] as Record<string, unknown>;
+    const orbit = wire["vessel.orbit"];
     h.say("vessel.orbit", { ...orbit, epoch: UT + 60 }, UT + 60);
     await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 60));

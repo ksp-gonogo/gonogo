@@ -76,6 +76,9 @@ export interface LiveRun {
   spreadAt(ut: number): LiveRunSpread | undefined;
 }
 
+/** What a reckoning declined for want of a live run names as its input. */
+export const LIVE_RUN_INPUT = "@liveRun";
+
 let current: LiveRun | undefined;
 let generation = 0;
 

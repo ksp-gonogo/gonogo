@@ -2,7 +2,12 @@ import type { TopicPayload } from "../index";
 import type { ModelledField, ReckonedBands, UncertaintyBand } from "../reading";
 import type { Value } from "../unit-system";
 import { value } from "../unit-system/value";
-import { type LiveRun, liveRunNow, noteLiveRunAskedPast } from "./live-run";
+import {
+  LIVE_RUN_INPUT,
+  type LiveRun,
+  liveRunNow,
+  noteLiveRunAskedPast,
+} from "./live-run";
 import {
   CORE_RECKONER_OWNER,
   type ElectedReckoner,
@@ -15,17 +20,31 @@ const fields = (...paths: string[]): readonly ModelledField[] => [
 ];
 
 /** A band about `centre` of the largest difference seen at this lead or shorter, or none before one has been measured. */
-function measured<U extends "m" | "m/s" | "rad">(
-  unit: U,
+function measured(
+  unit: "m",
   centre: number,
   half: number | undefined,
-): UncertaintyBand<U> | undefined {
+): UncertaintyBand<"m"> | undefined;
+function measured(
+  unit: "m/s",
+  centre: number,
+  half: number | undefined,
+): UncertaintyBand<"m/s"> | undefined;
+function measured(
+  unit: "rad",
+  centre: number,
+  half: number | undefined,
+): UncertaintyBand<"rad"> | undefined;
+function measured(
+  unit: "m" | "m/s" | "rad",
+  centre: number,
+  half: number | undefined,
+): UncertaintyBand | undefined {
   if (half === undefined) return undefined;
-  const at = (n: number) => value(unit as "m", n) as unknown as Value<U>;
   return {
-    value: at(centre),
-    lo: at(centre - half),
-    hi: at(centre + half),
+    value: value(unit, centre),
+    lo: value(unit, centre - half),
+    hi: value(unit, centre + half),
     kind: "measured",
   };
 }
@@ -47,7 +66,7 @@ function runFor(at: number): Answer {
     return {
       declined: {
         reason: "input-absent",
-        input: "@liveRun",
+        input: LIVE_RUN_INPUT,
         note: "no live run has been flown from the latest readings yet",
       },
     };
@@ -55,6 +74,7 @@ function runFor(at: number): Answer {
     return {
       declined: {
         reason: "model-inapplicable",
+        input: LIVE_RUN_INPUT,
         note: `the live run could not be flown: ${run.notKnown}`,
       },
     };
@@ -63,6 +83,7 @@ function runFor(at: number): Answer {
     return {
       declined: {
         reason: "beyond-horizon",
+        input: LIVE_RUN_INPUT,
         note: `the live run ends here: ${run.endReason}`,
       },
     };
@@ -85,7 +106,7 @@ function registerLiveFlight(): void {
         return {
           declined: {
             reason: "input-absent",
-            input: "@liveRun",
+            input: LIVE_RUN_INPUT,
             note: "the live run does not cover this instant",
           },
         };
@@ -144,7 +165,7 @@ function registerLiveOrbit(
         return {
           declined: {
             reason: "input-absent",
-            input: "@liveRun",
+            input: LIVE_RUN_INPUT,
             note: "the live run does not cover this instant",
           },
         };

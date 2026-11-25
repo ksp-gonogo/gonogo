@@ -15,8 +15,6 @@ export interface RunMade {
   gaps: readonly string[];
   /** The game's number for a body, by name. */
   indexOfBody(name: string): number | undefined;
-  /** The radius of the body with this game number, in metres. */
-  radiusOfBody(index: number): number | undefined;
   /** What has been measured of the run's error at a lead, for the state the run holds there. */
   spreadAt(lead: number, state: LiveRunState): Spread | undefined;
 }
@@ -26,28 +24,7 @@ export interface LiveRunFlown extends LiveRun {
   readonly terminal: boolean;
 }
 
-/** Seconds between two samples above which the craft is coasting, where its elements carry it exactly. */
-const COASTING_GAP = 1;
-
 const TAU = 2 * Math.PI;
-
-/** The eccentric anomaly for a mean anomaly on a closed orbit, by Newton's method. */
-function eccentricAnomaly(mean: number, ecc: number): number {
-  let e = ecc < 0.8 ? mean : Math.PI;
-  for (let i = 0; i < 50; i++) {
-    const step = (e - ecc * Math.sin(e) - mean) / (1 - ecc * Math.cos(e));
-    e -= step;
-    if (Math.abs(step) < 1e-13) break;
-  }
-  return e;
-}
-
-/** The distance from the body's centre and the speed on a closed orbit at a mean anomaly. */
-function onEllipse(sma: number, ecc: number, mu: number, mean: number) {
-  const e = eccentricAnomaly(mean, ecc);
-  const r = sma * (1 - ecc * Math.cos(e));
-  return { r, speed: Math.sqrt(mu * (2 / r - 1 / sma)) };
-}
 
 /** Index of the last sample at or before `t`. */
 function lastAtOrBefore(
@@ -87,30 +64,22 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     if (index === undefined) return undefined;
     const { orbit } = from;
     const closed = orbit.ecc < 1 && orbit.sma > 0;
-    const rate = Math.sqrt(orbit.mu / Math.abs(orbit.sma) ** 3);
-    const raw = orbit.meanAnomalyAtEpoch + rate * (t - from.t);
+    const next = to !== undefined && to.t > from.t && to.body === from.body;
+    const along = next ? (t - from.t) / (to.t - from.t) : 0;
+    const between = (a: number, b: number) => a + along * (b - a);
+    /* The mean anomaly only ever grows, so a step that wraps is carried on past a full turn. */
+    const turned = next
+      ? to.orbit.meanAnomalyAtEpoch - orbit.meanAnomalyAtEpoch
+      : 0;
+    const advance = closed && turned < 0 ? turned + TAU : turned;
+    const raw = orbit.meanAnomalyAtEpoch + along * advance;
     const mean = closed ? ((raw % TAU) + TAU) % TAU : raw;
-
-    let altitudeAsl: number;
-    let orbitalSpeed: number;
-    const coasting = to !== undefined && to.t - from.t > COASTING_GAP;
-    const radius = made.radiusOfBody(index);
-    if (coasting && closed && radius !== undefined) {
-      const there = onEllipse(orbit.sma, orbit.ecc, orbit.mu, mean);
-      altitudeAsl = there.r - radius;
-      orbitalSpeed = there.speed;
-    } else if (to !== undefined && to.t > from.t && to.body === from.body) {
-      const along = (t - from.t) / (to.t - from.t);
-      altitudeAsl =
-        from.flight.altitudeAsl +
-        along * (to.flight.altitudeAsl - from.flight.altitudeAsl);
-      orbitalSpeed =
-        from.flight.orbitalSpeed +
-        along * (to.flight.orbitalSpeed - from.flight.orbitalSpeed);
-    } else {
-      altitudeAsl = from.flight.altitudeAsl;
-      orbitalSpeed = from.flight.orbitalSpeed;
-    }
+    const altitudeAsl = next
+      ? between(from.flight.altitudeAsl, to.flight.altitudeAsl)
+      : from.flight.altitudeAsl;
+    const orbitalSpeed = next
+      ? between(from.flight.orbitalSpeed, to.flight.orbitalSpeed)
+      : from.flight.orbitalSpeed;
     return {
       altitudeAsl,
       orbitalSpeed,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { value } from "../unit-system/value";
 import { solve } from "./kepler";
 import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
+import { LIVE_RUN_INPUT } from "./live-run";
 import { bodyRadiusOf, solveOrbit, solveSelfOrbit } from "./orbital-solve";
 
 const ut = (seconds: number) => value("ut", seconds);
@@ -267,6 +268,21 @@ describe("solveSelfOrbit under a declining reckoning", () => {
     // At the elements' own epoch (UT 0, periapsis), not advanced to UT 500.
     expect(s?.trueAnomaly).toBeCloseTo(0, 6);
     expect(s?.orbitalRadius).toBeCloseTo(SMA * 0.8, 6);
+  });
+
+  it("answers a CURRENT reading the same way where no live run could be read for the figure", () => {
+    const NO_RUN = {
+      status: "declined" as const,
+      declined: {
+        reason: "input-absent" as const,
+        input: LIVE_RUN_INPUT,
+      },
+    };
+    const s = solveSelfOrbit(ELEMENTS, NO_RUN, BODIES, ut(500), ut(0));
+
+    expect(s?.apoapsisRadius).toBeCloseTo(SMA * 1.2, 6);
+    expect(s?.trueAnomaly).toBeCloseTo(0, 6);
+    expect(solveSelfOrbit(ELEMENTS, NO_RUN, BODIES, ut(500))).toBeNull();
   });
 
   it("answers the countdowns from the game's own, at the sample instant", () => {

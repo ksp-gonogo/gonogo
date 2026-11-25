@@ -18,6 +18,7 @@ import {
 import { pageCounter } from "../analytics/pageCounts";
 import { recordBinaryLaneBytes } from "./binaryLaneBudgets";
 import { KspCalendarObserver } from "./KspCalendarObserver";
+import { LiveRunFeeder } from "./LiveRunFeeder";
 import { PlanningPredictionFeeder } from "./PlanningPredictionFeeder";
 import { StreamSummaryLog } from "./StreamSummaryLog";
 import {
@@ -341,6 +342,7 @@ export function SitrepTelemetryProvider({
           it. Renders nothing. */}
       <KspCalendarObserver />
       <PlanningPredictionFeeder />
+      <LiveRunFeeder />
       <StreamSummaryLog />
       <VantageRestore refused={vantageRefused} onRetry={clearVantageRefused} />
       <VantageRefusedContext.Provider value={vantageRefused}>

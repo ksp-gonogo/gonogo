@@ -1,6 +1,7 @@
 import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { airAt, KPA_PER_ATM, warmed } from "./body";
+import { hasBounds, mergeBounds, modelsAt } from "./bounded";
 import {
   periapsisRadius,
   SolarSystem,
@@ -281,7 +282,28 @@ function closedOrbit(
   };
 }
 
+/**
+ * One run of the prediction. Where a model names the two ends of a figure it
+ * cannot read, the plan is flown three times, with the models as they are and
+ * with each end, and merged by {@link mergeBounds}, so each time is a range
+ * and each amount a band. A run flown for its track alone has no events or
+ * amounts to merge and is flown once.
+ */
 export async function simulate(
+  input: PredictionInput,
+  options: SimulateOptions,
+): Promise<PredictionRun> {
+  if (options.record === "track" || !hasBounds(input.models))
+    return simulateOnce(input, options);
+  const at = (end: "nominal" | "least" | "most") =>
+    simulateOnce({ ...input, models: modelsAt(input.models, end) }, options);
+  const nominal = await at("nominal");
+  const least = await at("least");
+  const most = await at("most");
+  return mergeBounds(nominal, least, most);
+}
+
+async function simulateOnce(
   input: PredictionInput,
   options: SimulateOptions,
 ): Promise<PredictionRun> {

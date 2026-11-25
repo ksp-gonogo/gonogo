@@ -32,6 +32,49 @@ export type Span =
 const periodOf = (sma: number, mu: number) =>
   2 * Math.PI * Math.sqrt(sma ** 3 / mu);
 
+/** The seconds the run goes on past the burn, and what ends them, or `undefined` where nothing states an end. */
+function restOf({
+  orbit,
+  baseUt,
+  resting,
+  rotationPeriod,
+}: Pick<SpanReadings, "orbit" | "baseUt" | "resting" | "rotationPeriod">):
+  | { seconds: number; reason: string }
+  | undefined {
+  if (resting) {
+    return rotationPeriod !== undefined && Number.isFinite(rotationPeriod)
+      ? { seconds: rotationPeriod, reason: "one turn of the body" }
+      : undefined;
+  }
+  const sma = num(orbit.sma);
+  const ecc = num(orbit.ecc);
+  const mu = num(orbit.mu);
+  if (
+    sma !== undefined &&
+    ecc !== undefined &&
+    mu !== undefined &&
+    ecc < 1 &&
+    sma > 0
+  )
+    return { seconds: periodOf(sma, mu), reason: "one orbit ahead" };
+  const next = orbit.patches?.[1];
+  const exit = num(next?.startUt);
+  const nextPeriod = num(next?.period);
+  if (exit !== undefined && nextPeriod !== undefined)
+    return {
+      seconds: exit - baseUt + nextPeriod,
+      reason:
+        "the craft leaves this body's influence and goes one orbit of the next",
+    };
+  const until = num(orbit.horizon?.untilUt);
+  return until === undefined
+    ? undefined
+    : {
+        seconds: until - baseUt,
+        reason: "the provider's stated end of the path",
+      };
+}
+
 /**
  * How far ahead the live run flies, worked out from the readings and from
  * nothing chosen: the burn the throttle held would give the stages that
@@ -59,37 +102,7 @@ export function spanOf({
   const sma = num(orbit.sma);
   const ecc = num(orbit.ecc);
   const mu = num(orbit.mu);
-  let after: { seconds: number; reason: string } | undefined;
-  if (resting) {
-    if (rotationPeriod !== undefined && Number.isFinite(rotationPeriod))
-      after = { seconds: rotationPeriod, reason: "one turn of the body" };
-  } else if (
-    sma !== undefined &&
-    ecc !== undefined &&
-    mu !== undefined &&
-    ecc < 1 &&
-    sma > 0
-  ) {
-    after = { seconds: periodOf(sma, mu), reason: "one orbit ahead" };
-  } else {
-    const next = orbit.patches?.[1];
-    const exit = num(next?.startUt);
-    const nextPeriod = num(next?.period);
-    if (exit !== undefined && nextPeriod !== undefined)
-      after = {
-        seconds: exit - baseUt + nextPeriod,
-        reason:
-          "the craft leaves this body's influence and goes one orbit of the next",
-      };
-    else {
-      const until = num(orbit.horizon?.untilUt);
-      if (until !== undefined)
-        after = {
-          seconds: until - baseUt,
-          reason: "the provider's stated end of the path",
-        };
-    }
-  }
+  const after = restOf({ orbit, baseUt, resting, rotationPeriod });
   if (!after)
     return {
       notKnown:

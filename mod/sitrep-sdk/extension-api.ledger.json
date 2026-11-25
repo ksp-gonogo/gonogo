@@ -41021,6 +41021,14 @@
       {
         "key": "sitrep-sdk ./testing ~ReckoningBasis",
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      },
+      {
+        "key": "sitrep-sdk . Reckoning",
+        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Reckoning",
+        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
       }
     ],
     "additions": [
@@ -50519,6 +50527,54 @@
       {
         "key": "sitrep-sdk ./testing ~ReckonerFrame#fromCatalog?",
         "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
+      },
+      {
+        "key": "sitrep-sdk . TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk . TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./spine LIVE_RUN_INPUT",
+        "note": "The input a reckoning declined for want of a live run names"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#notKnown?",
+        "note": "Why no live run could be flown from the readings, when none could"
+      },
+      {
+        "key": "sitrep-sdk ./spine TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./spine TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./spine noteLiveRunAskedPast",
+        "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
+      },
+      {
+        "key": "sitrep-sdk ./spine onLiveRunAskedPast",
+        "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
       }
     ],
     "recorded": [
@@ -50721,6 +50777,14 @@
       {
         "key": "sitrep-sdk ./spine ReckoningBasis",
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~Reckoning",
+        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
+      },
+      {
+        "key": "sitrep-sdk ./spine Reckoning",
+        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
       }
     ]
   }

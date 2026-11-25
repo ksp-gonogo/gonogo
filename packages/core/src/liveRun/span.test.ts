@@ -101,12 +101,14 @@ describe("how far ahead the live run flies", () => {
       ...base,
       capAt: {
         t: 30,
-        reason: "kos.run reaches the craft and what it does is not modelled",
+        reason:
+          "autopilot.run reaches the craft and what it does is not modelled",
       },
     });
     expect(span).toMatchObject({
       seconds: 30,
-      reason: "kos.run reaches the craft and what it does is not modelled",
+      reason:
+        "autopilot.run reaches the craft and what it does is not modelled",
     });
   });
 });

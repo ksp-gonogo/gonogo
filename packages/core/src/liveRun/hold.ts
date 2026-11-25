@@ -4,6 +4,7 @@ import type {
   PilotAttitude,
 } from "@ksp-gonogo/prediction";
 import {
+  isCommandId,
   type PendingEntry,
   SasMode,
   type VesselAttitude,
@@ -147,12 +148,10 @@ export function liveHoldOf({
       command === "vessel.control.setSas" ||
       command === "vessel.control.setSasMode" ||
       command === "vessel.control.stage";
-    const unmodelled =
-      NOT_MODELLED.has(command) ||
-      command.startsWith("kos.") ||
-      command.startsWith("mechjeb.");
-    if (!handled && !unmodelled) continue;
+    /* A command no Uplink-free build knows is an Uplink's, and the run cannot say what it does to the flight. */
+    const unmodelled = NOT_MODELLED.has(command) || !isCommandId(command);
     if (NO_EFFECT.has(command)) continue;
+    if (!handled && !unmodelled) continue;
     if (at === undefined) {
       stop(0, `${command} is on its way and when it arrives is not known`);
       continue;

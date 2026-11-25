@@ -10,8 +10,13 @@ import { useSyncExternalStore } from "react";
 export interface PlanningResourceSample {
   /** The moment, as game time in seconds. */
   ut: number;
-  /** Units on the craft and units it can hold, by resource name. */
-  amounts: Readonly<Record<string, { current: number; max: number }>>;
+  /** Units on the craft and units it can hold, by resource name, with `low` and `high` the least and most the amount takes across the flights at the two ends of a figure that could not be read, when there are such flights. */
+  amounts: Readonly<
+    Record<
+      string,
+      { current: number; max: number; low?: number; high?: number }
+    >
+  >;
 }
 
 /**
@@ -35,6 +40,8 @@ export interface PlanningResourceMark {
   projected?: boolean;
   /** The latest game time in seconds the mark can arrive, where `ut` is the earliest because a step of the game's clock is not known. Absent when the moment is one figure, or when the flight ends before the latest bound arrives. */
   latestUt?: number;
+  /** True when only one of the two flights at the ends of an unread figure reaches the mark, so it may never happen. Absent when every flight reaches it. */
+  possible?: boolean;
   /** When the Timeline cannot print every label, a mark with a higher `priority` is labelled first. Absent counts as 0. */
   priority?: number;
   /** `"caution"` for a condition the plan runs into, `"no-go"` for a failure such as a step that could not be carried out; absent for an ordinary mark. The Timeline colours the mark by it. */

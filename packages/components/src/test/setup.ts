@@ -1,12 +1,24 @@
 import "@testing-library/jest-dom";
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
+  registerLegacyFlightReckoner,
+  registerLegacyOrbitReckoner,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
   installActGateStretch,
   installBodyEphemerisStandIn,
   installDomStubs,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { muteFixtureEmits } from "./setupStreamFixture";
+
+/*
+ * The suites here read the per-branch conic and descent models of vessel.flight
+ * and vessel.orbit through the store, as they were written to, not the live
+ * run, which needs a worker and a provider the suites do not mount.
+ */
+registerLegacyFlightReckoner();
+registerLegacyOrbitReckoner();
 
 installDomStubs();
 

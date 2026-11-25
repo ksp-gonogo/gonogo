@@ -93,6 +93,8 @@ export interface PilotEvent {
   projected?: boolean;
   /** For a `"condition"` consequence whose arrival depends on a step of the game's clock the flight does not know: the latest time in seconds since the run began it can arrive, `t` being the earliest. Absent when the time is one figure, or when the flight ends before the latest bound arrives. */
   latestT?: number;
+  /** For a `"condition"` event of a prediction flown at the two ends of a figure it could not read: true when only one of the two flights reaches it, so it may never happen. */
+  possible?: boolean;
   /** A height the mark is about, in metres above the datum, for the label to write after the text in the reader's units. */
   height?: number;
   /** A reading the mark is about, such as a coverage in `"%"`, for the label to write after the text in the reader's units. */

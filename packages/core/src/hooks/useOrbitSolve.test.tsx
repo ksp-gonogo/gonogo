@@ -13,11 +13,21 @@ import {
   TrajectoryKind,
 } from "@ksp-gonogo/sitrep-sdk";
 import type { VesselOrbitPayload } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  registerLegacyFlightReckoner,
+  registerLegacyOrbitReckoner,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { StubTransport, type WireOf } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { useOrbitSolve, useOrbitSolveReading } from "./useOrbitSolve";
+
+/* These cases read the per-branch conic model through the store. */
+beforeEach(() => {
+  registerLegacyFlightReckoner();
+  registerLegacyOrbitReckoner();
+});
 
 /**
  * `useOrbitSolve` reads `vessel.orbit` and solves its elements for the view

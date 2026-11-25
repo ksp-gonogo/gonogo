@@ -11,6 +11,7 @@ import {
   trySolveAnomalies,
   type WireOrbitElements,
 } from "./kepler-reckoning";
+import { LIVE_RUN_INPUT } from "./live-run";
 
 /**
  * An orbit solved at one instant: its period, the vessel's anomaly, and the
@@ -355,7 +356,7 @@ export function solveSelfOrbit(
   if (reckoning.status === "available") {
     return solveOrbit(elements, viewUt, radius);
   }
-  if (observedAtUt != null && declinedUnderPhysics(reckoning)) {
+  if (observedAtUt != null && declinedToAdvance(reckoning)) {
     const solve = solveOrbitAt(elements, mag(elements.epoch), radius);
     const elapsed = mag(viewUt.minus(observedAtUt));
     const hyperbolic = isHyperbolic(mag(elements.ecc));
@@ -446,7 +447,8 @@ function countdownAt(
   return wrapped < 0 ? wrapped + period : wrapped;
 }
 
-function declinedUnderPhysics(
+/** Whether the reckoning refuses to advance the orbit: under physics, or with no live run to read it off. */
+function declinedToAdvance(
   reckoning:
     | { readonly status: "declined"; readonly declined: ReckoningDecline }
     | { readonly status: string },
@@ -454,7 +456,8 @@ function declinedUnderPhysics(
   return (
     reckoning.status === "declined" &&
     "declined" in reckoning &&
-    reckoning.declined.reason === "under-physics"
+    (reckoning.declined.reason === "under-physics" ||
+      reckoning.declined.input === LIVE_RUN_INPUT)
   );
 }
 

@@ -1042,6 +1042,7 @@ export function marksOf(
         ...(e.consequence ? { consequence: true } : {}),
         ...(e.projected ? { projected: true } : {}),
         ...(e.latestT !== undefined ? { latestUt: baseUt + e.latestT } : {}),
+        ...(e.possible ? { possible: true } : {}),
         /* The reason a plan step could not be carried out is a failure, and it is never left unlabelled for a crowd. */
         ...(isStepReason(e) ? { priority: 2, tone: "no-go" as const } : {}),
         /* A condition the plan runs into is a caution; what follows from one, such as crew lost, is a failure. */

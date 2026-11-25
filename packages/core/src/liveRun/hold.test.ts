@@ -141,7 +141,7 @@ describe("the controls a live run holds", () => {
         entry("vessel.control.setActionGroup", {
           predictedArrivalUt: value("ut", BASE + 40),
         }),
-        entry("kos.run", { predictedArrivalUt: value("ut", BASE + 25) }),
+        entry("autopilot.run", { predictedArrivalUt: value("ut", BASE + 25) }),
         entry("vessel.control.setLights", {
           predictedArrivalUt: value("ut", BASE + 1),
         }),
@@ -150,7 +150,8 @@ describe("the controls a live run holds", () => {
     if ("notKnown" in answer) throw new Error(answer.notKnown);
     expect(answer.cap).toEqual({
       t: 25,
-      reason: "kos.run reaches the craft and what it does is not modelled",
+      reason:
+        "autopilot.run reaches the craft and what it does is not modelled",
     });
   });
 

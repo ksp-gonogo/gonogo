@@ -52,6 +52,7 @@ import {
   type PublishedProcessorDefinition,
   publishedDefinitionOf,
 } from "./processors";
+import { getReckonedTopics } from "./reckoners";
 import { StreamRecorder, type StreamRecorderOptions } from "./replay-recorder";
 import { SPACE_CENTER_STATE } from "./space-center-state";
 import { type ReadTopicResolver, subscribeTopicRead } from "./subscribe-read";
@@ -172,11 +173,12 @@ export function TelemetryProvider({
     publishProcessorsOn(built);
     /*
      * Core's own forward models, through the same registry an Uplink's go
-     * through. Idempotent, and re-asserted here rather than left to the module
-     * side effect alone so a suite that cleared the registry between tests gets
-     * the vanilla back with its store.
+     * through. Re-asserted here rather than left to the module side effect
+     * alone so a suite that cleared the registry between tests gets the
+     * vanilla back with its store, and only into an empty registry so a model
+     * a suite put there on purpose is the one that answers.
      */
-    registerCoreReckoners();
+    if (getReckonedTopics().length === 0) registerCoreReckoners();
     return { store: built, delayAuthority: authority, warp: warpSlope };
   }, [providedStore, client]);
 

@@ -313,8 +313,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
         spanBound: run.outcome.kind === "flying",
         gaps,
         indexOfBody: indexOf,
-        radiusOfBody: (index) =>
-          num(bodies.bodies.find((b) => b.index === index)?.radius),
         spreadAt: (lead: number, state: LiveRunState) =>
           envelope.spreadAt(
             regimeOf(state.altitudeAsl, throttleHeld, resting),

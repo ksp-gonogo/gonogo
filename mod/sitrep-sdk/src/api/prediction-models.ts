@@ -732,6 +732,22 @@ export interface PredictionGap {
 }
 
 /**
+ * The two ends of a figure a {@link PredictionModel} cannot read: the whole
+ * model once with the figure at its least and once at its most. Useful for
+ * predicting a flight whose result depends on a figure known only within
+ * limits, such as how much of a supply each crew member draws. Used by
+ * {@link PredictionModel}.
+ *
+ * @category Prediction
+ */
+export interface PredictionModelBounds {
+  /** The model with the figure at its least, with the same ids as the model it bounds and no bounds of its own. */
+  least: PredictionModel;
+  /** The model with the figure at its most, with the same ids as the model it bounds and no bounds of its own. */
+  most: PredictionModel;
+}
+
+/**
  * What one model adds to the prediction of a flight from the vehicle editor,
  * as plain data the prediction runs at every step: resource rates, limits on
  * engines, conditions that take something away from the craft, rules for
@@ -755,6 +771,15 @@ export interface PredictionModel {
   engines?: readonly PredictionEngineRule[];
   /** States that take something away from the craft. */
   conditions?: readonly PredictionCondition[];
+  /**
+   * The model as it would be at each end of a figure it cannot read, where the
+   * figure is known to lie between two limits, such as a crew member's draw of
+   * a supply when only its spread is known. The prediction flies the flight
+   * once with `least`, once with `most` and once with the model itself, and
+   * shows each time as the range the runs give and each amount with the band
+   * between them. Absent flies the model alone.
+   */
+  bounds?: PredictionModelBounds;
   /** Rules that the craft is controlled only while the units on it cover its mass. */
   controlRules?: readonly PredictionControlRule[];
   /** The devices of the craft that are on or off, which the rates and processes name by `switch`. */

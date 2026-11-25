@@ -715,7 +715,12 @@ export interface ResourceSample {
   /** Seconds since the run began on the pad. */
   t: number;
   /** Units on the craft and units it can hold, by resource name. */
-  amounts: Readonly<Record<string, { current: number; max: number }>>;
+  amounts: Readonly<
+    Record<
+      string,
+      { current: number; max: number; low?: number; high?: number }
+    >
+  >;
   /** Units a second each part makes (positive) or draws (negative), by part id and resource name, for the parts that do either. */
   parts: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** False in the shadow of the body the craft is about. Absent when the star's place is not known. */

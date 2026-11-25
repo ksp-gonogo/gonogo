@@ -52,6 +52,7 @@ export * from "./hooks/useTimeContexts";
 export * from "./hooks/useUplinkHealthFor";
 export { useWidgetBadges } from "./hooks/useWidgetBadges";
 export * from "./hooks/useWidgetStreamStatus";
+export * from "./liveRun";
 // ErrorBoundary stays in core (React-specific). The rest of the
 // logger surface: `logger`, `AxiomTransport`, `tagRegistry`, types,
 // debugPeer, handleError: moved to `@ksp-gonogo/logger` so Node services
