@@ -49,10 +49,6 @@ export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
     "Maneuver triggers solve the target's orbit figures at the reckoned time from its own elements",
   "packages/components/src/ManeuverPlanner/LocalManeuverTriggerService.ts#solveOrbit":
     "Maneuver triggers solve the craft's orbit figures at the reckoned time from its own elements",
-  "packages/components/src/ManeuverPlanner/usePlannerTelemetry.ts#solveOrbit":
-    "Maneuver Planner solves the craft's orbit figures at the reckoned time from its own elements",
-  "packages/components/src/TrackingStation/targetOrbit.ts#solveOrbit":
-    "Tracking Station solves the target's orbit figures from its own elements",
 };
 
 /**

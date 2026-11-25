@@ -1,6 +1,6 @@
 import {
+  type OrbitalSolve,
   PropagationHorizonKindLike,
-  solveOrbit,
 } from "@ksp-gonogo/sitrep-client";
 import {
   unlessLocked,
@@ -49,6 +49,8 @@ export function targetParentOf(
 export function targetEncounterOf(
   orbit: VesselOrbit | null | undefined,
   nameByIndex: ReadonlyMap<number, string>,
+  /** The target's true anomaly at the instant of the transition, in degrees, from the propagation provider; null while it is not known. */
+  trueAnomalyAtTransition: number | null,
 ): TargetEncounter | null {
   const encounter = unlessLocked(orbit?.encounter ?? null);
   if (encounter == null) return null;
@@ -60,10 +62,7 @@ export function targetEncounterOf(
       encounter.bodyIndex != null
         ? (nameByIndex.get(encounter.bodyIndex) ?? null)
         : null,
-    trueAnomaly:
-      orbit == null || !encounter.transitionUt.isFinite()
-        ? null
-        : solveOrbit(orbit, encounter.transitionUt, undefined).trueAnomaly,
+    trueAnomaly: orbit == null ? null : trueAnomalyAtTransition,
   };
 }
 
@@ -73,14 +72,14 @@ export function targetEncounterOf(
  * The true anomaly is null where the elements cannot say, and an open orbit has no period, so it never outlasts one.
  */
 export function targetAtReport(
-  orbit: VesselOrbit | null | undefined,
-  reportEpoch: Value<"ut"> | undefined,
+  /** The target's orbit solved at the instant of the craft's report, by the propagation provider, or undefined while it is not known. */
+  solved: Pick<OrbitalSolve, "trueAnomaly" | "period"> | undefined,
   reportAge: Value<"s"> | undefined,
 ): { trueAnomaly: number | null; reportOutlastsOrbit: boolean } {
-  if (orbit == null || reportEpoch === undefined) {
+  if (solved === undefined) {
     return { trueAnomaly: null, reportOutlastsOrbit: false };
   }
-  const { trueAnomaly, period } = solveOrbit(orbit, reportEpoch, undefined);
+  const { trueAnomaly, period } = solved;
   return {
     trueAnomaly,
     reportOutlastsOrbit:

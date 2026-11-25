@@ -1,5 +1,7 @@
 import { setPathSource } from "@ksp-gonogo/core";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { orbitLiveRun } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
   act,
   fireEvent,
@@ -118,8 +120,26 @@ function addedNodes(fixture: ReturnType<typeof mountPlanner>["fixture"]) {
   );
 }
 
-beforeEach(() => setPathSource(keplerSource));
-afterEach(() => setPathSource(undefined));
+beforeEach(() => {
+  setPathSource(keplerSource);
+  setLiveRun(
+    orbitLiveRun({
+      referenceBodyIndex: 1,
+      sma: 700_000,
+      ecc: 0.01,
+      inc: 0,
+      lan: 0,
+      argPe: 0,
+      meanAnomalyAtEpoch: 0,
+      epoch: UT_NOW - OWLT,
+      mu: 3.5316e12,
+    }),
+  );
+});
+afterEach(() => {
+  setPathSource(undefined);
+  setLiveRun(undefined);
+});
 
 describe("sending a maneuver plan under signal delay", () => {
   it("states the one-way light time the node crosses", async () => {

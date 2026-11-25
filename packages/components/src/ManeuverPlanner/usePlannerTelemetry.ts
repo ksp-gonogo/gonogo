@@ -8,7 +8,7 @@ import {
   type OrbitElements,
   type OrbitTrajectory,
   type ReckonableReading,
-  solveOrbit,
+  useOrbitSolveAt,
   useProcessor,
   useStream,
   useTelemetryStoreOptional,
@@ -157,14 +157,14 @@ export function usePlannerTelemetry() {
   const targetSma = target?.orbit?.sma?.magnitude;
   const targetArgPe = target?.orbit?.argPe?.magnitude;
   // The target's altitude needs the target's own reference body, not the craft's.
+  /* The target's place on its orbit at the instant on screen, which only the provider can say. */
+  const targetAnswer = useOrbitSolveAt(
+    target?.orbit ?? undefined,
+    currentUT,
+    bodyRadiusOf(bodies, target?.orbit?.referenceBodyIndex),
+  );
   const targetSolved =
-    target?.orbit == null || currentUT === undefined
-      ? undefined
-      : solveOrbit(
-          target.orbit,
-          currentUT,
-          bodyRadiusOf(bodies, target.orbit.referenceBodyIndex),
-        );
+    targetAnswer && "solve" in targetAnswer ? targetAnswer.solve : undefined;
   const targetPeA = targetSolved?.periapsisAlt ?? undefined;
   const targetTrueAnomaly = targetSolved?.trueAnomaly ?? undefined;
   const targetPeriod = targetSolved?.period ?? undefined;

@@ -357,6 +357,20 @@ export type OrbitSolveAnswer = { solve: OrbitalSolve } | { notKnown: string };
 export async function solveOrbitViaProvider(
   source: PathSource | undefined,
   orbit: WireOrbitElements & { referenceBodyIndex?: number | null },
+  at: Value<"ut"> | number,
+  referenceBodyRadius: number | null | undefined,
+): Promise<OrbitSolveAnswer> {
+  return solveOrbitViaProviderAt(
+    source,
+    orbit,
+    typeof at === "number" ? at : mag(at),
+    referenceBodyRadius,
+  );
+}
+
+async function solveOrbitViaProviderAt(
+  source: PathSource | undefined,
+  orbit: WireOrbitElements & { referenceBodyIndex?: number | null },
   viewUt: number,
   referenceBodyRadius: number | null | undefined,
 ): Promise<OrbitSolveAnswer> {

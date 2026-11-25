@@ -9,7 +9,8 @@ import {
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
 import { CommandErrorCode, value } from "@ksp-gonogo/sitrep-sdk";
-import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
+import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { orbitLiveRun, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { LocalManeuverTriggerService } from "./LocalManeuverTriggerService";
@@ -149,7 +150,10 @@ const FROZEN: FrozenPlanInputs = {
 };
 
 describe("LocalManeuverTriggerService", () => {
-  beforeEach(() => setPathSource(keplerSource));
+  beforeEach(() => {
+    setPathSource(keplerSource);
+    setLiveRun(orbitLiveRun(ORBIT));
+  });
   afterEach(() => {
     setPathSource(undefined);
     setActiveViewClockForTests(undefined);

@@ -25,6 +25,7 @@ import {
   trueAnomalyOfStateDeg,
   useBodyEphemerisRevision,
   useLivePhaseAngles,
+  useOrbitSolveAt,
   useOrbitStates,
   useOrbitTrajectory,
   usePatchChain,
@@ -360,7 +361,20 @@ function TrackingStationComponent({
   const targetTrajectory = useOrbitTrajectory(
     targetConic === null ? undefined : (targetOrbit ?? undefined),
   );
-  const targetEncounter = targetEncounterOf(targetOrbit, nameByIndex);
+  /* The target's place on its orbit at the encounter, which only the provider can say. */
+  const transition = unlessLocked(targetOrbit?.encounter ?? null)?.transitionUt;
+  const encounterAnswer = useOrbitSolveAt(
+    targetOrbit ?? undefined,
+    transition?.isFinite() ? transition : undefined,
+    undefined,
+  );
+  const targetEncounter = targetEncounterOf(
+    targetOrbit,
+    nameByIndex,
+    encounterAnswer && "solve" in encounterAnswer
+      ? encounterAnswer.solve.trueAnomaly
+      : null,
+  );
   const targetHorizon = targetHorizonOf(targetOrbit);
   const drawnTarget =
     targetConic === null
@@ -461,9 +475,13 @@ function TrackingStationComponent({
       : catalog?.entries?.find((e) => e.vesselId === vesselGuid);
   const heldLineReserved =
     flownEntry !== undefined && !restsOnBody(flownEntry.situation);
-  const targetThen = targetAtReport(
+  const reportAnswer = useOrbitSolveAt(
     targetOrbit ?? undefined,
     orbitObserved?.epoch ?? undefined,
+    undefined,
+  );
+  const targetThen = targetAtReport(
+    reportAnswer && "solve" in reportAnswer ? reportAnswer.solve : undefined,
     reportAge,
   );
   const diagramTarget =

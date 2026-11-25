@@ -42482,7 +42482,7 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#burnVector",
-        "note": "New: the \u0394v still to burn, on the run's axes"
+        "note": "New: the Δv still to burn, on the run's axes"
       },
       {
         "key": "sitrep-sdk . PilotNode#id",
@@ -42490,15 +42490,15 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#normal",
-        "note": "New: the \u0394v still to burn along the orbit normal"
+        "note": "New: the Δv still to burn along the orbit normal"
       },
       {
         "key": "sitrep-sdk . PilotNode#prograde",
-        "note": "New: the \u0394v still to burn along prograde"
+        "note": "New: the Δv still to burn along prograde"
       },
       {
         "key": "sitrep-sdk . PilotNode#radial",
-        "note": "New: the \u0394v still to burn radially out"
+        "note": "New: the Δv still to burn radially out"
       },
       {
         "key": "sitrep-sdk . PilotPlanStep",
@@ -44002,7 +44002,7 @@
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s\u00b2 below which the propellant drifts"
+        "note": "m/s² below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionRateX",
@@ -47310,7 +47310,7 @@
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s\u00b2 below which the propellant drifts"
+        "note": "m/s² below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionRateX",
@@ -51703,6 +51703,170 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
+      },
+      {
+        "key": "sitrep-sdk ./spine useOrbitSolveAt",
+        "note": "an orbit solved at an instant by the propagation provider, shown as not known until it answers"
+      },
+      {
+        "key": "sitrep-sdk ./testing orbitLiveRun",
+        "note": "a live run that states an orbit at any instant, for a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#endReason",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#endUt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#endsForWantOfTime?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#gaps",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#notKnown?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#spreadAt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#startUt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#stateAt",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#storeAt?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#targetAt?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#targetEndReason?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#targetNotKnown?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#altitudeAsl?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#meanAnomalyAtEpoch?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitRelativePosition?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitRelativeVelocity?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#orbitalSpeed?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#altitudeAsl",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#argPe",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#ecc",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#inc",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#lan",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#meanAnomalyAtEpoch",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#mu",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#orbitalSpeed",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#position?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#referenceBodyIndex",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#sma",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunState#velocity?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#id",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#orbitRelativePosition",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#orbitRelativeVelocity",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#relativePosition?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#relativeVelocity?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunTarget#sceneStill?",
+        "note": "reachable from the testing entry through the type orbitLiveRun returns"
       }
     ],
     "recorded": [

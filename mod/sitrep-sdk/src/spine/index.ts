@@ -143,6 +143,7 @@ export * from "./use-last-known-path";
 export * from "./use-late-telemetry-subscribe";
 export * from "./use-observed-vantage";
 export * from "./use-orbit-curve";
+export * from "./use-orbit-solve-at";
 export * from "./use-orbit-trajectory";
 export * from "./use-patch-chain";
 export * from "./use-phase-angle";

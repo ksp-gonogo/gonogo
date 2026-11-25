@@ -98,6 +98,7 @@ export {
   MockDataSource,
   type MockDataSourceOptions,
 } from "./mock-data-source";
+export { orbitLiveRun } from "./orbit-live-run-stand-in";
 // What `useAlarmRequest` was asked for under the real test host. The app owns
 // the alarm list, so a test below the app asserts on the REQUEST rather than on
 // an alarm that has nowhere to exist.

@@ -1,5 +1,7 @@
 import { setPathSource } from "@ksp-gonogo/core";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { orbitLiveRun } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
@@ -28,8 +30,26 @@ const BURN_IN_60: PlannerInputs = {
   transferBody: "",
 };
 
-beforeEach(() => setPathSource(keplerSource));
-afterEach(() => setPathSource(undefined));
+beforeEach(() => {
+  setPathSource(keplerSource);
+  setLiveRun(
+    orbitLiveRun({
+      referenceBodyIndex: 1,
+      sma: 700_000,
+      ecc: 0.01,
+      inc: 0,
+      lan: 0,
+      argPe: 0,
+      meanAnomalyAtEpoch: 0,
+      epoch: UT_NOW - OWLT,
+      mu: 3.5316e12,
+    }),
+  );
+});
+afterEach(() => {
+  setPathSource(undefined);
+  setLiveRun(undefined);
+});
 
 describe("ManeuverPlanner under signal delay", () => {
   it("counts a relative burn from the received edge, never from when the command lands", async () => {
