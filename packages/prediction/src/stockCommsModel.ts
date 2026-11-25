@@ -29,14 +29,14 @@ function separation(from: CommsEnd, to: CommsEnd): number {
 }
 
 /*
- * Stock CommNet has no data rate and no route cost: a link carries or it does not,
+ * Stock CommNet has no data rate (null, never 0) and no route cost: a link carries or it does not,
  * and a route is chosen by the product of its links' strengths. A pair whose range
  * was not captured is not known, never estimated.
  */
 const UNKNOWN: CommsLinkState = {
   known: false,
   connected: false,
-  rateBitsPerSecond: 0,
+  rateBitsPerSecond: null,
   strength: null,
   routeCost: null,
   receiverTechLevel: null,
@@ -61,7 +61,7 @@ export const stockCommsModel: CommsModel = {
         return {
           known: true,
           connected: strength > 0,
-          rateBitsPerSecond: 0,
+          rateBitsPerSecond: null,
           strength,
           routeCost: null,
           receiverTechLevel: null,

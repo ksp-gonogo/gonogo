@@ -594,6 +594,7 @@ export {
   type CommsVector,
   clearCommsModels,
   registerCommsModel,
+  stockLinkStrength,
 } from "./comms-models";
 export {
   clearPilots,

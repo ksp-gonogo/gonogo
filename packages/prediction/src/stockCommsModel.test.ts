@@ -45,6 +45,7 @@ describe("the stock comms model", () => {
     expect(a.connected).toBe(true);
     expect(a.strength).toBeGreaterThan(0);
     expect(a.strength).toBeLessThan(1);
+    expect(a.rateBitsPerSecond).toBeNull();
     expect(a.routeCost).toBeNull();
     expect(a.receiverTechLevel).toBeNull();
   });

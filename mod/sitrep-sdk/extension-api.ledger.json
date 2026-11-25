@@ -41498,7 +41498,19 @@
       },
       {
         "key": "sitrep-sdk . CommsLinkState#rateBitsPerSecond",
-        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field rateBitsPerSecond"
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate, which is null where the model has none; field rateBitsPerSecond"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#receiverTechLevel?",
+        "note": "Optional tech level of the receiving antenna, which RealAntennas gates a relay hop on; null where the model has no such rule"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#routeCost?",
+        "note": "Optional per-link route cost for a model whose router adds costs, as RealAntennas does; null where it routes by strength or cannot say"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#strength?",
+        "note": "Optional per-link strength as the game routes by, 0 to 1, null where the model cannot say; lets a route be chosen as the game chooses it"
       },
       {
         "key": "sitrep-sdk . CommsModel",
@@ -44803,6 +44815,10 @@
       {
         "key": "sitrep-sdk . stateAtEpoch",
         "note": "A craft's state at its orbit's own epoch, the seed a path is asked of the provider from"
+      },
+      {
+        "key": "sitrep-sdk . stockLinkStrength",
+        "note": "Stock CommNet link strength from separation and longest range, for a stock comms model; null where either is not a usable number"
       },
       {
         "key": "sitrep-sdk . subscribePathSource",

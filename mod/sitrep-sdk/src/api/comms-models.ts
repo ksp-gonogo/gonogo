@@ -70,8 +70,32 @@ export interface CommsLinkState {
   known: boolean;
   /** True where the two ends can exchange data. */
   connected: boolean;
-  /** The data rate the link carries, in bits per second; 0 where it does not connect. */
-  rateBitsPerSecond: number;
+  /** The data rate the link carries, in bits per second; 0 where it does not connect. Null where the model has no data rate to give, as stock CommNet has none, which is not 0. */
+  rateBitsPerSecond: number | null;
+  /**
+   * The link's strength as the game works it out and routes by, from 0 (nothing)
+   * to 1 (full): the number a route's choice is made from. Stock CommNet picks the
+   * route whose links' strengths multiply to the most, so a stock link gives
+   * {@link stockLinkStrength}. Null, or absent, where the model does not state one or
+   * cannot work it out, which is not 0: 0 is a link that does not carry.
+   */
+  strength?: number | null;
+  /**
+   * What a router that adds up the cost of a route pays to cross this link from
+   * `from` to `to`; the route of least total cost is the game's. RealAntennas routes
+   * this way: each direction costs `(100000 / rate)²`, rate being that direction's
+   * data rate in bits per second, and `strength` is only what it shows, not what it
+   * routes by. Null, or absent, where the model routes by strength (stock) or cannot
+   * work the cost out, which is not 0 and not infinite.
+   */
+  routeCost?: number | null;
+  /**
+   * The tech level of the antenna that receives on this link, from `from` to `to`.
+   * RealAntennas' router crosses a link toward a node only when that antenna is at or
+   * above the game's minimum relay level, or the node is where the route ends. Null,
+   * or absent, where the model has no such rule or cannot read the level.
+   */
+  receiverTechLevel?: number | null;
 }
 
 /**
@@ -138,6 +162,30 @@ export interface CommsModelDefinition<
   deps: Deps;
   /** The model's input for the craft now, or `null` while the Topics give it none. */
   data: (topics: PilotSettingsTopics<Deps>) => CommsModelInput | null;
+}
+
+/**
+ * A stock CommNet link's strength: one less the separation over the pair's longest
+ * range, put through the smooth step the stock antennas' range curve is, so full
+ * at no distance and nothing at the edge of range. A route's strength is the
+ * product of its links'. Null where the range or the separation is not a usable
+ * number, which is not 0. Useful for a stock comms model's {@link CommsLinkState}.
+ *
+ * @category Prediction
+ */
+export function stockLinkStrength(
+  separationMeters: number,
+  maxRangeMeters: number,
+): number | null {
+  if (
+    !Number.isFinite(separationMeters) ||
+    !Number.isFinite(maxRangeMeters) ||
+    !(maxRangeMeters > 0) ||
+    separationMeters < 0
+  )
+    return null;
+  const inside = 1 - separationMeters / maxRangeMeters;
+  return inside > 0 ? inside * inside * (3 - 2 * inside) : 0;
 }
 
 const COMMS_MODELS_KEY = "__GONOGO_COMMS_MODELS__" as const;
