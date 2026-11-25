@@ -4,15 +4,14 @@ import {
   type TopicPayload,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
+import { getPredictionModels } from "@ksp-gonogo/sitrep-sdk/registry";
+import { labDataStore, labScienceStore } from "@ksp-gonogo/sitrep-sdk/spine";
 import { num } from "../planning/editorAdapter";
 
 type Labs = TopicPayload<"science.lab"> | undefined;
 
-/** The store a lab holds its data in, by the lab's part. */
-export const labData = (partId: string) => `science.lab.data.${partId}`;
-
-/** The store a lab holds the science it has made in, by the lab's part. */
-export const labScience = (partId: string) => `science.lab.science.${partId}`;
+export const labData = labDataStore;
+export const labScience = labScienceStore;
 
 /**
  * The model of every science lab of the craft that is processing data: its data
@@ -34,21 +33,23 @@ export function labModel(labs: Labs): PredictionModel | null {
     const science = num(lab.storedScience?.in("science"));
     const cap = num(lab.scienceCap?.in("science"));
     /* Science a second: the rate is per game day, and a second of it is the amount of science made in one. */
-    const rate = num(lab.scienceRate?.times(value("s", 1)).in("science"));
+    const ratePerMit = num(
+      lab.scienceRatePerMit?.times(value("s", 1)).in("science"),
+    );
     const yielded = num(lab.scienceYield);
     if (
       data === undefined ||
       room === undefined ||
       science === undefined ||
       cap === undefined ||
-      rate === undefined ||
+      ratePerMit === undefined ||
       yielded === undefined ||
       data <= 0 ||
       yielded <= 0
     )
       continue;
-    /* The share of the data held that is processed each second. */
-    const share = rate / (yielded * data);
+    /* The share of the data held that is processed each second: the rate at one Mit, which the game computes without the data in it, over the yield. */
+    const share = ratePerMit / yielded;
     const name = lab.partName ?? "Science lab";
     stores.push(
       {
@@ -76,8 +77,16 @@ export function labModel(labs: Labs): PredictionModel | null {
     : { id: "science.lab", stores, processes };
 }
 
-registerPredictionModel({
+const LAB_MODEL = {
   id: "science.lab",
   deps: ["science.lab"],
-  build: (topics) => labModel(topics["science.lab"]),
-});
+  build: (topics: { "science.lab": Labs }) => labModel(topics["science.lab"]),
+} as const;
+
+/** Registers the lab model with the prediction, once. */
+export function registerLabModel(): void {
+  if (getPredictionModels().some((m) => m.id === LAB_MODEL.id)) return;
+  registerPredictionModel(LAB_MODEL);
+}
+
+registerLabModel();

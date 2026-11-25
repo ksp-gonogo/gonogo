@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom";
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
+  registerLegacyCommsDelayReckoner,
+  registerLegacyDockReckoner,
   registerLegacyFlightReckoner,
+  registerLegacyLabReckoner,
   registerLegacyOrbitReckoner,
   registerLegacyTargetReckoner,
 } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -21,6 +24,9 @@ import { muteFixtureEmits } from "./setupStreamFixture";
 registerLegacyFlightReckoner();
 registerLegacyOrbitReckoner();
 registerLegacyTargetReckoner();
+registerLegacyDockReckoner();
+registerLegacyLabReckoner();
+registerLegacyCommsDelayReckoner();
 
 installDomStubs();
 

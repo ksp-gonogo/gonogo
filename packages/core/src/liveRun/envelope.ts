@@ -5,6 +5,7 @@ export const FIGURES = [
   "meanAnomalyAtEpoch",
   "orbitRelativePosition",
   "orbitRelativeVelocity",
+  "labData",
 ] as const;
 export type Figure = (typeof FIGURES)[number];
 

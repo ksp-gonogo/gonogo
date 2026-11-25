@@ -64,7 +64,7 @@ export interface GeneratedReckonableValue {
 export const GENERATED_RECKONABLE_FIELDS = {
   "comms.delay": ["oneWaySeconds"],
   "target.available": ["entries"],
-  "vessel.dock": ["distance", "relativePosition"],
+  "vessel.dock": ["distance", "relativePosition", "relativeVelocity"],
   "vessel.flight": ["altitudeAsl", "orbitalSpeed"],
   "vessel.orbit": ["argPe", "ecc", "epoch", "inc", "lan", "meanAnomalyAtEpoch", "mu", "referenceBodyIndex", "sma"],
   "vessel.orbit.truth": ["position", "velocity"],

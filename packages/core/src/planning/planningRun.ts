@@ -1840,7 +1840,7 @@ type AeroChoice =
  * until `start`, since a Topic can answer as soon as it is watched and
  * `onChange` then runs at once.
  */
-function watchModels(
+export function watchModels(
   watch: ModeSourceContext["watch"],
   own: readonly string[],
   onChange: () => void,

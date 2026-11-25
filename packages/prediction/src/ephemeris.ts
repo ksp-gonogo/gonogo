@@ -115,8 +115,33 @@ export async function loadEphemeris(
     places("accurate"),
     places("analytic"),
   ]);
-  const vessels = await Promise.all(
-    (input.vessels ?? []).map(async (vessel) => {
+  const vessels = await loadVesselPaths(
+    system,
+    source,
+    input.vessels ?? [],
+    span,
+  );
+  return {
+    bodies: Object.fromEntries(placed),
+    analyticBodies: Object.fromEntries(analyticPlaced),
+    vessels,
+  };
+}
+
+/**
+ * Asks the provider where each of `vessels` will be over `span` seconds from
+ * the system's start, by the name each is listed under. A craft whose body the
+ * system does not list has no entry. Throws {@link PathRefused} with the
+ * provider's words when it refuses one.
+ */
+export async function loadVesselPaths(
+  system: NonNullable<PredictionInput["system"]>,
+  source: PathSource,
+  vessels: NonNullable<PredictionInput["vessels"]>,
+  span: number,
+): Promise<NonNullable<PredictionEphemeris["vessels"]>> {
+  const placed = await Promise.all(
+    vessels.map(async (vessel) => {
       const about = system.bodies.find((b) => b.name === vessel.about);
       if (about?.index === undefined) return undefined;
       const at = stateOn(
@@ -139,11 +164,7 @@ export async function loadEphemeris(
       return [vessel.name, answer.states] as const;
     }),
   );
-  return {
-    bodies: Object.fromEntries(placed),
-    analyticBodies: Object.fromEntries(analyticPlaced),
-    vessels: Object.fromEntries(vessels.flatMap((v) => (v ? [v] : []))),
-  };
+  return Object.fromEntries(placed.flatMap((v) => (v ? [v] : [])));
 }
 
 /**

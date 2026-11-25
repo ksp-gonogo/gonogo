@@ -29,6 +29,9 @@ namespace Sitrep.Host
         /// <c>PreAttached</c>, <c>Docked (docker)</c>, <c>Docked (dockee)</c> and <c>Docked (same vessel)</c>,
         /// <c>Disengage</c> and <c>Disabled</c>. Null for any other string, never a guessed state.
         /// </summary>
+        /// <summary>Whether any of the three applied translation axes is not zero.</summary>
+        public static bool AnyTranslation(double x, double y, double z) => x != 0 || y != 0 || z != 0;
+
         public static DockingPortState? ParsePortState(string? state)
         {
             if (state == null)

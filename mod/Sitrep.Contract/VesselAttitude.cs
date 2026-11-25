@@ -40,7 +40,7 @@ public class VesselAttitude
     [SitrepUnit(Units.Degrees)]
     public double Heading { get; set; }
 
-    /// <summary>Roll, measured at the centre of mass. Degrees, -180 to 180.</summary>
+    /// <summary>Roll, measured at the centre of mass. Degrees, -180 to 180, positive when the vessel banks to the left (counter-clockwise seen from behind), as the game measures it, so a vessel banked to the right reads negative.</summary>
     [SitrepUnit(Units.Degrees)]
     public double Roll { get; set; }
 

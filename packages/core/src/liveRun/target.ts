@@ -78,6 +78,8 @@ export interface TargetColumns {
   scenePosition?: [number, number, number][];
   sceneVelocity?: [number, number, number][];
   /* The scene arrays are a prefix of the samples: they stop at the first sample on the far side of the height the scene axes change meaning across. */
+  /** True when the scene axes stand still over the run, because the craft is above the height they turn with the body below. */
+  sceneStill?: true;
   /** Why the scene figures stop before the run does, when they do. */
   endReason?: string;
 }
@@ -140,6 +142,7 @@ export function targetColumnsOf(
     ? (samples[0] ? length(samples[0].state.position) - scene.radius : 0) <
       scene.turnsBelow
     : false;
+  if (scene && !startsBelow) out.sceneStill = true;
   for (const sample of samples) {
     if (scene && !sceneEnded) {
       const below =
@@ -261,6 +264,7 @@ export function targetAtColumns(
       ? {
           relativePosition: between(c.scenePosition[lo], c.scenePosition[j]),
           relativeVelocity: between(c.sceneVelocity[lo], c.sceneVelocity[j]),
+          ...(c.sceneStill ? { sceneStill: true as const } : {}),
         }
       : {}),
   };

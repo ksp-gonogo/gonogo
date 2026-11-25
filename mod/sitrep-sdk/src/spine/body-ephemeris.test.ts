@@ -480,7 +480,7 @@ describe("the page's path source as the ephemeris's source", () => {
   it("has no state for such a body while the provider is still working, and asks for no analytic answer in its place", async () => {
     const asks = recording(() => ({
       kind: "refused",
-      refusal: "Principia is still working out where the bodies are.",
+      refusal: "The provider is still working out where the bodies are.",
       stillWorking: true,
     }));
     const { body, parent } = named("Mun");

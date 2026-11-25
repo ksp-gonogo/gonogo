@@ -318,3 +318,276 @@ describe("vessel.target, modelled by the live run", () => {
     );
   });
 });
+
+describe("vessel.dock, modelled by the live run", () => {
+  const vec = (x: number, y: number, z: number) => ({
+    x: value("m", x),
+    y: value("m", y),
+    z: value("m", z),
+  });
+  const axis = (x: number, y: number, z: number) => ({
+    x: value("1", x),
+    y: value("1", y),
+    z: value("1", z),
+  });
+  const holding = {
+    sas: true,
+    sasMode: 0,
+    translationX: value("1", 0),
+    translationY: value("1", 0),
+    translationZ: value("1", 0),
+  };
+  const dock = {
+    relativePosition: vec(1, 2, 30),
+    relativeVelocity: {
+      x: value("m/s", 0),
+      y: value("m/s", 0),
+      z: value("m/s", -1),
+    },
+    distance: value("m", Math.hypot(1, 2, 30)),
+    /* The own port faces the scene's third axis, with its right the first and its up the second. */
+    ownPortRight: axis(1, 0, 0),
+    ownPortUp: axis(0, 1, 0),
+    ownPortForward: axis(0, 0, 1),
+    targetLoaded: true,
+    targetSasOn: true,
+    targetSasMode: 0,
+    targetTranslating: false,
+  };
+
+  function readDock(
+    over: Record<string, unknown> = {},
+    control: Record<string, unknown> = holding,
+  ) {
+    const s = store();
+    s.ingest("vessel.control", point(0, control));
+    s.ingest("vessel.dock", point(0, { ...dock, ...over }));
+    s.beginFrame();
+    wall = SHOWN;
+    s.beginFrame();
+    return s.sampleReading<{
+      relativePosition: { z: { magnitude: number } };
+      relativeVelocity: { z: { magnitude: number } };
+      distance: { magnitude: number };
+    }>("vessel.dock");
+  }
+
+  /** The target closes along the scene's third axis at one metre a second and drifts one a second along the first. */
+  const closing = (over: Partial<LiveRun> = {}) =>
+    run({
+      targetAt: (ut) => ({
+        id: "t1",
+        orbitRelativePosition: [0, 0, 0],
+        orbitRelativeVelocity: [0, 0, 0],
+        relativePosition: [ut, 0, 30 - ut],
+        relativeVelocity: [1, 0, -1],
+        sceneStill: true,
+      }),
+      ...over,
+    });
+
+  it("moves the reading by how the run moves the target, in the own port's axes", () => {
+    setLiveRun(closing());
+    const { reckoning } = readDock();
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.basis).toBe("live-run");
+    /* The reading is at 0 and the instant shown is 50, so the target has moved 50 closer along the docking axis. */
+    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
+    expect(reckoning.value.distance.magnitude).toBeCloseTo(
+      Math.hypot(1 + 50, 2, 30 - 50),
+    );
+  });
+
+  it("turns the movement into the port's axes when the port does not face the scene's axes", () => {
+    setLiveRun(closing());
+    /* The port faces the first scene axis, so the drift along it is now along the docking axis. */
+    const { reckoning } = readDock({
+      ownPortRight: axis(0, 0, -1),
+      ownPortUp: axis(0, 1, 0),
+      ownPortForward: axis(1, 0, 0),
+    });
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 + 50);
+  });
+
+  it.each([
+    ["the target is not loaded", { targetLoaded: false }],
+    ["the target is not holding with SAS", { targetSasOn: false }],
+    ["the target is in another SAS mode", { targetSasMode: 1 }],
+    ["the target is being translated", { targetTranslating: true }],
+    ["the game did not say if the target is loaded", { targetLoaded: null }],
+    ["the own port's axes were not given", { ownPortForward: null }],
+  ])("is not known when %s", (_name, over) => {
+    setLiveRun(closing());
+    expect(readDock(over).reckoning).toMatchObject({ status: "declined" });
+  });
+
+  it("is not known when the craft is not holding its attitude", () => {
+    setLiveRun(closing());
+    expect(readDock({}, { ...holding, sasMode: 1 }).reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "model-inapplicable" },
+    });
+  });
+
+  it("is not known when the craft is being translated", () => {
+    setLiveRun(closing());
+    expect(
+      readDock({}, { ...holding, translationZ: value("1", 1) }).reckoning,
+    ).toMatchObject({ status: "declined" });
+  });
+
+  it("is not known where the scene axes turn with the body", () => {
+    setLiveRun(
+      closing({
+        targetAt: (ut) => ({
+          id: "t1",
+          orbitRelativePosition: [0, 0, 0],
+          orbitRelativeVelocity: [0, 0, 0],
+          relativePosition: [ut, 0, 30 - ut],
+          relativeVelocity: [1, 0, -1],
+        }),
+      }),
+    );
+    expect(readDock().reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "model-inapplicable" },
+    });
+  });
+
+  it("is not known when there is no live run", () => {
+    expect(readDock().reckoning).toMatchObject({ status: "declined" });
+  });
+});
+
+describe("science.lab, modelled by the live run", () => {
+  const lab = (partId: string) => ({
+    partId,
+    storedScience: value("science", 3),
+    scienceCap: value("science", 500),
+    scienceRate: value("science/day", 21_600),
+  });
+
+  function readLabs(labs: unknown[]) {
+    const s = store();
+    s.ingest("science.lab", point(0, labs));
+    s.beginFrame();
+    wall = SHOWN;
+    s.beginFrame();
+    return s.sampleReading<{ storedScience: { magnitude: number } }[]>(
+      "science.lab",
+    );
+  }
+
+  const holding = (over: Partial<LiveRun> = {}) =>
+    run({
+      storeAt: (ut, resource) =>
+        resource === "science.lab.science.7" ? 3 + ut : undefined,
+      ...over,
+    });
+
+  it("serves the science the run holds for each lab it drains, and leaves the others as observed", () => {
+    setLiveRun(holding());
+    const { reckoning } = readLabs([lab("7"), lab("8")]);
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.basis).toBe("live-run");
+    expect(reckoning.modelled.map((m) => m.path).sort()).toEqual([
+      "",
+      "0.storedScience",
+    ]);
+    expect(reckoning.value[0].storedScience.magnitude).toBe(3 + 50);
+    expect(reckoning.value[1].storedScience.magnitude).toBe(3);
+  });
+
+  it("is not known, with the reason, when the run drains no lab", () => {
+    setLiveRun(holding({ storeAt: () => undefined }));
+    expect(readLabs([lab("7")]).reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "model-inapplicable" },
+    });
+  });
+
+  it("is not known when there is no live run", () => {
+    expect(readLabs([lab("7")]).reckoning).toMatchObject({
+      status: "declined",
+    });
+  });
+});
+
+describe("comms.delay, modelled by the live run", () => {
+  const observed = {
+    oneWaySeconds: value("s", 0.5),
+    source: 1,
+    meta: { source: "vessel:probe" },
+  };
+
+  function readDelay() {
+    const s = store();
+    s.ingest("comms.delay", point(0, observed));
+    s.beginFrame();
+    wall = SHOWN;
+    s.beginFrame();
+    return s.sampleReading<{ oneWaySeconds: { magnitude: number } }>(
+      "comms.delay",
+    );
+  }
+
+  const gaps = ["the route home is the shortest open"];
+
+  it("serves the delay the run states at the instant shown, as a live-run model", () => {
+    setLiveRun(
+      run({
+        delayAt: (ut) => ({
+          oneWaySeconds: ut / 100,
+          route: ["vessel:probe", "ground:KSC"],
+          gaps,
+        }),
+      }),
+    );
+    const { reckoning } = readDelay();
+    expect(reckoning.status).toBe("available");
+    if (reckoning.status !== "available") return;
+    expect(reckoning.basis).toBe("live-run");
+    expect(reckoning.modelled.map((m) => m.path)).toEqual([
+      "",
+      "oneWaySeconds",
+      "source",
+    ]);
+    expect(reckoning.gaps).toEqual(gaps);
+    expect(reckoning.value.oneWaySeconds.magnitude).toBeCloseTo(0.5, 6);
+  });
+
+  it("is not known, with the run's reason, where the run cannot place the route", () => {
+    setLiveRun(
+      run({ delayAt: () => ({ notKnown: "a relay's orbit is not read" }) }),
+    );
+    expect(readDelay().reckoning).toMatchObject({
+      status: "declined",
+      declined: {
+        reason: "model-inapplicable",
+        note: "a relay's orbit is not read",
+      },
+    });
+  });
+
+  it("states no path, as a null delay, where no link home is open, and not a figure that is not known", () => {
+    setLiveRun(run({ delayAt: () => ({ noRoute: true }) }));
+    const { reckoning } = readDelay();
+    expect(reckoning.status).toBe("available");
+    if (reckoning.status !== "available") return;
+    expect(reckoning.value.oneWaySeconds).toBeNull();
+    expect(reckoning.modelled.map((m) => m.path)).toEqual([
+      "",
+      "oneWaySeconds",
+      "source",
+    ]);
+  });
+
+  it("is not known when the run states no delay", () => {
+    setLiveRun(run());
+    expect(readDelay().reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "input-absent", input: "@liveRun" },
+    });
+  });
+});

@@ -208,10 +208,11 @@ public class BodyEntry
     public bool? HasOcean { get; set; }
 
     /// <summary>
-    /// The highest the body's terrain reaches above its datum, metres, as the
-    /// game's own terrain map states it. Above it nothing of the body's ground
-    /// can be met, so a craft that stays higher cannot be at the ground. Null
-    /// for a body with no terrain map, never 0.
+    /// The most the body's terrain can stand above its datum, metres, as the
+    /// game's own bound on it: the sum of what each of its terrain modifiers
+    /// can add. Above it nothing of the body's ground can be met, so a craft
+    /// that stays higher cannot be at the ground. Null where the game has not
+    /// set the bound up for the body, never 0.
     /// </summary>
     [SitrepUnit(Units.Metres)]
     [SitrepStatic]

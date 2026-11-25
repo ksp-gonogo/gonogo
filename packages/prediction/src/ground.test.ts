@@ -63,5 +63,6 @@ describe("a prediction given the ground under each run", () => {
     expect(ends?.[2]).toBeLessThan(1);
     const again = await flyRun(grounded, 1, { batches: 1 });
     expect(again?.outcome.t).toBe(withGround?.runs[1].outcome.t);
-  });
+    /* Two whole batches and a single run: about 20 s on an idle machine, so the 30 s default is lost the moment other files compete for the processor. */
+  }, 120_000);
 });

@@ -33,6 +33,7 @@ export {
   flightState,
   loadEphemeris,
   loadOrientations,
+  loadVesselPaths,
   stateAtEpoch,
 } from "./ephemeris";
 export {

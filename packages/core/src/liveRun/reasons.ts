@@ -45,6 +45,25 @@ export const reasons = {
   commandValueUnknown: (command: string) =>
     `${command} reaches the craft and the value it sets is not known`,
 
+  delaySpeedUnread: "how fast signals travel is not read",
+  delayNoPlan: "the contact plan is not read",
+  delayStationsUnread: "the ground stations are not read",
+  delayCraftNotInPlan: "the contact plan holds no link for this craft",
+  delayBurn:
+    "the craft burns, and the contact plan holds it on the orbit it was last heard in",
+  delayPlanEnds: "the contact plan ends here",
+  delayLinkUnknown: "the contact plan cannot say whether a link home is open",
+  delayMinRelayUnread:
+    "the lowest receiver tech level a relay is crossed at is not read",
+  delayRelayUnplaced:
+    "a relay's orbit is not read, so where it is cannot be placed",
+  delayStationUnplaced: (station: string) =>
+    `where ${station} stands is not read`,
+  delayBodyNotTurned: (body: string) =>
+    `the game gave no turning for ${body}, where a ground station stands`,
+  delayRouteRule:
+    "the route home is taken as the shortest the contact plan has open, and the game picks the route by the comms model's own rule",
+
   oneOrbit: "one orbit ahead",
   oneTurn: "one turn of the body",
   burnThen: (after: string) =>
@@ -68,6 +87,22 @@ export const reasonSamples = {
   ],
   /** Why the run's scene-axes target figures end before the run does. Nothing prints it yet. */
   sceneEnds: [reasons.sceneAxesChange(120_000)],
+  /** Why the run states no delay along the route home at an instant, each after "the delay is not known: ". */
+  delayNotKnown: [
+    reasons.delaySpeedUnread,
+    reasons.delayNoPlan,
+    reasons.delayStationsUnread,
+    reasons.delayCraftNotInPlan,
+    reasons.delayBurn,
+    reasons.delayPlanEnds,
+    reasons.delayLinkUnknown,
+    reasons.delayRelayUnplaced,
+    reasons.delayMinRelayUnread,
+    reasons.delayStationUnplaced("Kennedy"),
+    reasons.delayBodyNotTurned("Kerbin"),
+  ],
+  /** What the delay along the route home takes for granted, listed with the run's other gaps. */
+  delayGaps: [reasons.delayRouteRule],
   couldNotBeFlown: [
     reasons.throttleUnread,
     reasons.flyByWire,

@@ -196,6 +196,8 @@ namespace Sitrep.Host.Tests
                                 ["statusText"] = "Analyzing data...",
                                 ["scientistCount"] = 2,
                                 ["scienceRate"] = 0.02,
+                                ["scienceYield"] = 5.0,
+                                ["scienceRatePerMit"] = 0.0002,
                                 ["isOperational"] = true,
                             },
                         },
@@ -211,6 +213,8 @@ namespace Sitrep.Host.Tests
             Assert.Equal(2, lab.ScientistCount);
             Assert.Equal(true, lab.ProcessingData);
             Assert.Equal(0.02, lab.ScienceRate);
+            Assert.Equal(5.0, lab.ScienceYield);
+            Assert.Equal(0.0002, lab.ScienceRatePerMit);
         }
 
         [Fact]

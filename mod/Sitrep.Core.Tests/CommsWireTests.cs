@@ -20,6 +20,16 @@ namespace Sitrep.Core.Tests
     /// </summary>
     public class CommsWireTests
     {
+        [Fact]
+        public void Occlusion_CarriesTheSignalSpeedAndNullWhenSignalsAreNotDelayed()
+        {
+            var delayed = Write(new CommsOcclusion { ModelId = "m", SignalSpeedMetersPerSecond = 299792458.0 });
+            Assert.Equal(299792458.0, delayed.GetProperty("signalSpeedMetersPerSecond").GetDouble());
+
+            var notDelayed = Write(new CommsOcclusion { ModelId = "m", SignalSpeedMetersPerSecond = null });
+            Assert.Equal(JsonValueKind.Null, notDelayed.GetProperty("signalSpeedMetersPerSecond").ValueKind);
+        }
+
         private static JsonElement Write(object? value)
         {
             var msg = new StreamData<object?>

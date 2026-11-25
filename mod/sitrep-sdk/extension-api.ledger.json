@@ -41011,28 +41011,28 @@
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
       {
+        "key": "sitrep-sdk . Reckoning",
+        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
+      },
+      {
         "key": "sitrep-sdk . ReckoningBasis",
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      },
+      {
+        "key": "sitrep-sdk . UNIT_DEFINITIONS",
+        "note": "Gains the Hz key for frequency; counted as a break because the type of the table changes, but nothing reads the table exhaustively"
       },
       {
         "key": "sitrep-sdk ./testing ~BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
       {
-        "key": "sitrep-sdk ./testing ~ReckoningBasis",
-        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
-      },
-      {
-        "key": "sitrep-sdk . Reckoning",
-        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
-      },
-      {
         "key": "sitrep-sdk ./testing ~Reckoning",
         "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
       },
       {
-        "key": "sitrep-sdk . UNIT_DEFINITIONS",
-        "note": "Gains the Hz key for frequency; counted as a break because the type of the table changes, but nothing reads the table exhaustively"
+        "key": "sitrep-sdk ./testing ~ReckoningBasis",
+        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
       },
       {
         "key": "ui-kit . KnownQuantityKind",
@@ -41435,6 +41435,126 @@
       {
         "key": "sitrep-sdk . CoastBurnWindow#ut",
         "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
+      },
+      {
+        "key": "sitrep-sdk . CommsConfiguration",
+        "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant"
+      },
+      {
+        "key": "sitrep-sdk . CommsConfiguration#linkAt",
+        "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant; field linkAt"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#bodyIndex?",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field bodyIndex is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#id",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field id"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#isGroundStation",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field isGroundStation"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#position",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field position"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#velocity?",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field velocity is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames#bodyOrientation",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyOrientation"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames#bodyPosition",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyPosition"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames#bodyRadius",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyRadius"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#connected",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field connected"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#known",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field known"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#rateBitsPerSecond",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field rateBitsPerSecond"
+      },
+      {
+        "key": "sitrep-sdk . CommsModel",
+        "note": "A comms model the prediction worker loads, made by a registered definition's module"
+      },
+      {
+        "key": "sitrep-sdk . CommsModel#configure",
+        "note": "A comms model the prediction worker loads, made by a registered definition's module; field configure"
+      },
+      {
+        "key": "sitrep-sdk . CommsModel#id",
+        "note": "A comms model the prediction worker loads, made by a registered definition's module; field id"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#data",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field data"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#deps",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field deps"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#id",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field id"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#module",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field module"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#requires?",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field requires is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelInput",
+        "note": "The plain data a comms model is configured with, for one craft revision"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelInput#forRevision?",
+        "note": "The plain data a comms model is configured with, for one craft revision; field forRevision is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelInput#value",
+        "note": "The plain data a comms model is configured with, for one craft revision; field value"
+      },
+      {
+        "key": "sitrep-sdk . CommsRotation",
+        "note": "A body's turn as a unit quaternion, used by the comms model types"
+      },
+      {
+        "key": "sitrep-sdk . CommsVector",
+        "note": "A place or direction in the run's axes, used by the comms model types"
       },
       {
         "key": "sitrep-sdk . ComponentDefinition#expandable?",
@@ -41941,6 +42061,10 @@
         "note": "Member of PathState: one state on a provider path"
       },
       {
+        "key": "sitrep-sdk . PendingEntry#craft?",
+        "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
+      },
+      {
         "key": "sitrep-sdk . Pilot",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -42081,6 +42205,10 @@
         "note": "The latest time of a consequence whose game step is not known, beside the earliest"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#possible?",
+        "note": "An event only one of the two end flights reaches"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#projected?",
         "note": "A condition mark of a pilot's run says which condition it is about, whether it is a consequence and whether it is projected"
       },
@@ -42107,6 +42235,10 @@
       {
         "key": "sitrep-sdk . PilotEvent#text",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#tone?",
+        "note": "The tone of a condition mark, set by its consequence"
       },
       {
         "key": "sitrep-sdk . PilotEvent#unknown?",
@@ -42877,6 +43009,10 @@
         "note": "The latest game time of a mark whose game step is not known, beside the earliest"
       },
       {
+        "key": "sitrep-sdk . PlanningResourceMark#possible?",
+        "note": "A mark only one of the two end flights reaches"
+      },
+      {
         "key": "sitrep-sdk . PlanningResourceMark#priority?",
         "note": "An optional rank of a Timeline mark: when labels cannot all print, a higher one is labelled first"
       },
@@ -43031,6 +43167,10 @@
       {
         "key": "sitrep-sdk . PredictionConsequence#startsAt?",
         "note": "The share of a consequence already built when the flight begins"
+      },
+      {
+        "key": "sitrep-sdk . PredictionConsequence#tone?",
+        "note": "The tone of the arrival mark, a failure unless it says caution"
       },
       {
         "key": "sitrep-sdk . PredictionControlRange",
@@ -43213,6 +43353,14 @@
         "note": "Temperature in kelvin a crew survives at, from which the temperature-difference factor measures"
       },
       {
+        "key": "sitrep-sdk . PredictionFactor#valueElsewhere?",
+        "note": "The multiplier where a place factor does not hold, in place of 0"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#valueWhere?",
+        "note": "The multiplier where a place factor holds, in place of 1"
+      },
+      {
         "key": "sitrep-sdk . PredictionGap",
         "note": "New: something a model leaves out, with the words shown"
       },
@@ -43387,6 +43535,10 @@
       {
         "key": "sitrep-sdk . PredictionModel",
         "note": "New: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
+      },
+      {
+        "key": "sitrep-sdk . PredictionModel#bounds?",
+        "note": "A model flown at the two ends of a figure it cannot read"
       },
       {
         "key": "sitrep-sdk . PredictionModel#conditions?",
@@ -43731,6 +43883,10 @@
       {
         "key": "sitrep-sdk . ReadingSeriesRange#spread?",
         "note": "New: a read series range can carry the spread across predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       },
       {
         "key": "sitrep-sdk . SectionStatus",
@@ -44353,6 +44509,14 @@
         "note": "ThemeTypography.weight: a new optional theme member; a theme that leaves it out keeps the default"
       },
       {
+        "key": "sitrep-sdk . TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk . TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
         "key": "sitrep-sdk . UiKitTheme#borderWidth?",
         "note": "UiKitTheme.borderWidth: a new optional theme member; a theme that leaves it out keeps the default"
       },
@@ -44533,6 +44697,10 @@
         "note": "A test clears every registered definition"
       },
       {
+        "key": "sitrep-sdk . clearCommsModels",
+        "note": "Removes every registered comms model so a test starts with none"
+      },
+      {
         "key": "sitrep-sdk . clearPilots",
         "note": "New: clears the registered pilots"
       },
@@ -44599,6 +44767,10 @@
       {
         "key": "sitrep-sdk . registerBiomeKnowledge",
         "note": "An Uplink registers where the operator knows the biomes of a body"
+      },
+      {
+        "key": "sitrep-sdk . registerCommsModel",
+        "note": "Adds a comms model so a predicted flight knows where the craft is in contact and at what rate"
       },
       {
         "key": "sitrep-sdk . registerFlightTagSource",
@@ -44675,6 +44847,22 @@
       {
         "key": "sitrep-sdk . ~PredictionConsequenceMark#mark",
         "note": "The Timeline mark text at that level"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionConsequenceMark#tone?",
+        "note": "The tone of a mark on the way, a caution unless it says otherwise"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionModelBounds",
+        "note": "The two ends of a figure a model cannot read"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionModelBounds#least",
+        "note": "The model with the figure at its least"
+      },
+      {
+        "key": "sitrep-sdk . ~PredictionModelBounds#most",
+        "note": "The model with the figure at its most"
       },
       {
         "key": "sitrep-sdk ./frames bodyOrbitCurveFrom",
@@ -45529,6 +45717,10 @@
         "note": "The planning source reads the registered definitions"
       },
       {
+        "key": "sitrep-sdk ./registry getCommsModels",
+        "note": "Lists the registered comms models, for the prediction worker"
+      },
+      {
         "key": "sitrep-sdk ./registry getPilots",
         "note": "New: lists the registered pilots"
       },
@@ -45547,6 +45739,10 @@
       {
         "key": "sitrep-sdk ./registry onBiomeKnowledgeChange",
         "note": "The planning source hears when a definition is registered"
+      },
+      {
+        "key": "sitrep-sdk ./registry onCommsModelsChange",
+        "note": "Calls back when a comms model is registered or they are cleared, for the prediction worker"
       },
       {
         "key": "sitrep-sdk ./registry onPilotsChange",
@@ -45639,6 +45835,42 @@
       {
         "key": "sitrep-sdk ./registry ~BiomeKnowledgeDefinition#topicsFor",
         "note": "The Topics a body is read from"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#data",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field data"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#deps",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field deps"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#id",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field id"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#module",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field module"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#requires?",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field requires is optional"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelInput",
+        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelInput#forRevision?",
+        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision; field forRevision is optional"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelInput#value",
+        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision; field value"
       },
       {
         "key": "sitrep-sdk ./registry ~ComponentDefinition#expandable?",
@@ -46053,6 +46285,10 @@
         "note": "The latest game time of a mark whose game step is not known, beside the earliest"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanningResourceMark#possible?",
+        "note": "A mark only one of the two end flights reaches"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanningResourceMark#priority?",
         "note": "An optional rank of a Timeline mark: when labels cannot all print, a higher one is labelled first"
       },
@@ -46205,6 +46441,10 @@
         "note": "The share of a consequence already built when the flight begins"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#tone?",
+        "note": "The tone of the arrival mark, a failure unless it says caution"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionConsequenceMark",
         "note": "A level on the way to a consequence"
       },
@@ -46215,6 +46455,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionConsequenceMark#mark",
         "note": "The Timeline mark text at that level"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequenceMark#tone?",
+        "note": "The tone of a mark on the way, a caution unless it says otherwise"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionControlRange",
@@ -46397,6 +46641,14 @@
         "note": "Temperature in kelvin a crew survives at, from which the temperature-difference factor measures"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#valueElsewhere?",
+        "note": "The multiplier where a place factor does not hold, in place of 0"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#valueWhere?",
+        "note": "The multiplier where a place factor holds, in place of 1"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionGap",
         "note": "Reached from getPredictionModels on /registry: new: something a model leaves out, with the words shown"
       },
@@ -46573,6 +46825,10 @@
         "note": "Reached from getPredictionModels on /registry: new: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionModel#bounds?",
+        "note": "A model flown at the two ends of a figure it cannot read"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel#conditions?",
         "note": "Reached from getPredictionModels on /registry: states that take something away from the craft, with Timeline marks"
       },
@@ -46627,6 +46883,18 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionModel#switches?",
         "note": "New: the devices of the craft a model declares as on or off"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelBounds",
+        "note": "The two ends of a figure a model cannot read"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelBounds#least",
+        "note": "The model with the figure at its least"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionModelBounds#most",
+        "note": "The model with the figure at its most"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionModelDefinition",
@@ -46897,8 +47165,16 @@
         "note": "Reached from getPredictionModels on /registry: new: always, sunlit, engine-lit, below-altitude or steering, the terms a rate runs on"
       },
       {
+        "key": "sitrep-sdk ./registry ~ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
+      },
+      {
         "key": "sitrep-sdk ./registry ~RegisteredAeroModel",
         "note": "New: the registered aero model as /registry returns it"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~RegisteredCommsModel",
+        "note": "The same type reached through the registry subpath: a registered comms model as the prediction worker reads it, with its module url filled in"
       },
       {
         "key": "sitrep-sdk ./registry ~SectionStatus",
@@ -47513,6 +47789,14 @@
         "note": "New: names a Topic and optionally one field, for a chart entry to read"
       },
       {
+        "key": "sitrep-sdk ./registry ~TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
         "key": "sitrep-sdk ./registry ~UiKitTheme#borderWidth?",
         "note": "UiKitTheme.borderWidth: a new optional theme member; a theme that leaves it out keeps the default"
       },
@@ -47789,6 +48073,10 @@
         "note": "Member of EphemerisState: a body's position and velocity relative to its parent, as the provider answered it"
       },
       {
+        "key": "sitrep-sdk ./spine LIVE_RUN_INPUT",
+        "note": "The input a reckoning declined for want of a live run names"
+      },
+      {
         "key": "sitrep-sdk ./spine ListedBody",
         "note": "A body as the game lists it, for a path source with no list of its own"
       },
@@ -47803,6 +48091,162 @@
       {
         "key": "sitrep-sdk ./spine ListedBody#turning?",
         "note": "Member of ListedBody: a body as the game lists it, for a path source with no list of its own"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#delayAt?",
+        "note": "The signal delay along the route home at an instant, as the live run states it; absent on a run flown with no delay pass"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#endReason",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#endUt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#endsForWantOfTime?",
+        "note": "True when a live run ended for want of the time asked of it, so a run flown from newer readings goes further"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#gaps",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#notKnown?",
+        "note": "Why no live run could be flown from the readings, when none could"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#spreadAt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#startUt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#stateAt",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#storeAt?",
+        "note": "the amount a store the prediction models keep holds at an instant of the run"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#targetAt?",
+        "note": "The live run's target relative to the craft at an instant"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#targetEndReason?",
+        "note": "Why the live run's scene-axes target figures end before the run does"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#targetNotKnown?",
+        "note": "Why the live run states no target figures for a target that is set"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunDelay",
+        "note": "What the live run states of the signal delay at an instant: a delay with its route, no link open, or not known with a reason"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#altitudeAsl?",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#meanAnomalyAtEpoch?",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#orbitRelativePosition?",
+        "note": "How far the target's modelled place has been from where it was read"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#orbitRelativeVelocity?",
+        "note": "How far the target's modelled place has been from where it was read"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#orbitalSpeed?",
+        "note": "The measured difference between a live run's figures and the readings, per figure"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#altitudeAsl",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#argPe",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#ecc",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#inc",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#lan",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#meanAnomalyAtEpoch",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#mu",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#orbitalSpeed",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#referenceBodyIndex",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#sma",
+        "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#id",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#orbitRelativePosition",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#orbitRelativeVelocity",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#relativePosition?",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#relativeVelocity?",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#sceneStill?",
+        "note": "marks a placed target whose scene axes stand still over the run"
       },
       {
         "key": "sitrep-sdk ./spine ORBIT_STATES_ASKS",
@@ -47905,6 +48349,10 @@
         "note": "A body's air pressure by altitude, moved here from the app so the flight model reads pressure through the same code"
       },
       {
+        "key": "sitrep-sdk ./spine ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
+      },
+      {
         "key": "sitrep-sdk ./spine ScreenModeEntry",
         "note": "A mode one screen enters by itself, such as planning in flight"
       },
@@ -48001,6 +48449,14 @@
         "note": "Marks a store as holding a mode's values, so its readings carry from and follow the mode's reckoning switch"
       },
       {
+        "key": "sitrep-sdk ./spine TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./spine TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
         "key": "sitrep-sdk ./spine arcSpan",
         "note": "The span a curve's arc runs over, worked out without stepping the orbit"
       },
@@ -48061,12 +48517,36 @@
         "note": "New: whether a Topic is about the world and not a craft, by the roles the mod has stated to a store"
       },
       {
+        "key": "sitrep-sdk ./spine labDataStore",
+        "note": "names the store holding the data a science lab has to process"
+      },
+      {
+        "key": "sitrep-sdk ./spine labScienceStore",
+        "note": "names the store holding the science a lab has made"
+      },
+      {
         "key": "sitrep-sdk ./spine listedBodyOf",
         "note": "Builds a body's listing from the catalogue, for a path source with no list of its own"
       },
       {
+        "key": "sitrep-sdk ./spine liveRunGeneration",
+        "note": "Reads the live run that stands, or how many have been given"
+      },
+      {
+        "key": "sitrep-sdk ./spine liveRunNow",
+        "note": "Reads the live run that stands, or how many have been given"
+      },
+      {
         "key": "sitrep-sdk ./spine modeCursorUt",
         "note": "The moment this screen shows on the mode's timeline"
+      },
+      {
+        "key": "sitrep-sdk ./spine noteLiveRunAskedPast",
+        "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
+      },
+      {
+        "key": "sitrep-sdk ./spine onLiveRunAskedPast",
+        "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
       },
       {
         "key": "sitrep-sdk ./spine orbitSpeedAt",
@@ -48089,6 +48569,30 @@
         "note": "Air pressure at an altitude from a body's profile, moved here from the app"
       },
       {
+        "key": "sitrep-sdk ./spine registerLegacyCommsDelayReckoner",
+        "note": "The first-hop re-measuring delay model, kept for tests the live run does not serve"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyDockReckoner",
+        "note": "the straight-line dock model, kept for tests the live run does not serve"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyFlightReckoner",
+        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyLabReckoner",
+        "note": "the linear lab model, kept for tests the live run does not serve"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyOrbitReckoner",
+        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyTargetReckoner",
+        "note": "New: part of the live run"
+      },
+      {
         "key": "sitrep-sdk ./spine resetModeViewForTests",
         "note": "Test-only: forgets this screen's place on the mode's timeline"
       },
@@ -48103,6 +48607,10 @@
       {
         "key": "sitrep-sdk ./spine sendModeCommand",
         "note": "Sends a mode command, which is never signal-delayed"
+      },
+      {
+        "key": "sitrep-sdk ./spine setLiveRun",
+        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
       },
       {
         "key": "sitrep-sdk ./spine setPathSource",
@@ -48407,6 +48915,10 @@
       {
         "key": "sitrep-sdk ./spine ~OverlayStepSpan#toUt",
         "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PendingEntry#craft?",
+        "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
       },
       {
         "key": "sitrep-sdk ./spine ~PinnedPlanStep",
@@ -49429,6 +49941,10 @@
         "note": "The props of an augment's planning component: the slot's own props and the plan"
       },
       {
+        "key": "sitrep-sdk ./testing ~ReckonerFrame#fromCatalog?",
+        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
+      },
+      {
         "key": "sitrep-sdk ./testing ~SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -49531,6 +50047,14 @@
       {
         "key": "sitrep-sdk ./testing ~TopicFieldHandle#topic",
         "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TopicModel#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TopicReckoningAvailable#gaps?",
+        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
       },
       {
         "key": "sitrep-sdk ./testing ~Vec3Tuple",
@@ -50427,494 +50951,6 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
-      },
-      {
-        "key": "sitrep-sdk . ReckonerFrame#fromCatalog?",
-        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~ReckonerFrame#fromCatalog?",
-        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#endReason",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#endUt",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#gaps",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#spreadAt",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#startUt",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#stateAt",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunSpread",
-        "note": "The measured difference between a live run's figures and the readings, per figure"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunSpread#altitudeAsl?",
-        "note": "The measured difference between a live run's figures and the readings, per figure"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunSpread#meanAnomalyAtEpoch?",
-        "note": "The measured difference between a live run's figures and the readings, per figure"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunSpread#orbitalSpeed?",
-        "note": "The measured difference between a live run's figures and the readings, per figure"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#altitudeAsl",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#argPe",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#ecc",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#inc",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#lan",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#meanAnomalyAtEpoch",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#mu",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#orbitalSpeed",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#referenceBodyIndex",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunState#sma",
-        "note": "A live run's state at one instant: height, speed and the orbit's elements"
-      },
-      {
-        "key": "sitrep-sdk ./spine ReckonerFrame#fromCatalog?",
-        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
-      },
-      {
-        "key": "sitrep-sdk ./spine liveRunGeneration",
-        "note": "Reads the live run that stands, or how many have been given"
-      },
-      {
-        "key": "sitrep-sdk ./spine liveRunNow",
-        "note": "Reads the live run that stands, or how many have been given"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyFlightReckoner",
-        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyOrbitReckoner",
-        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
-      },
-      {
-        "key": "sitrep-sdk ./spine setLiveRun",
-        "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~ReckonerFrame#fromCatalog?",
-        "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
-      },
-      {
-        "key": "sitrep-sdk . TopicModel#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk . TopicReckoningAvailable#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~TopicModel#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~TopicReckoningAvailable#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk ./spine LIVE_RUN_INPUT",
-        "note": "The input a reckoning declined for want of a live run names"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#notKnown?",
-        "note": "Why no live run could be flown from the readings, when none could"
-      },
-      {
-        "key": "sitrep-sdk ./spine TopicModel#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk ./spine TopicReckoningAvailable#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk ./spine noteLiveRunAskedPast",
-        "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
-      },
-      {
-        "key": "sitrep-sdk ./spine onLiveRunAskedPast",
-        "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~TopicModel#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~TopicReckoningAvailable#gaps?",
-        "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
-      },
-      {
-        "key": "sitrep-sdk . PendingEntry#craft?",
-        "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#endsForWantOfTime?",
-        "note": "True when a live run ended for want of the time asked of it, so a run flown from newer readings goes further"
-      },
-      {
-        "key": "sitrep-sdk ./spine ~PendingEntry#craft?",
-        "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
-      },
-      {
-        "key": "sitrep-sdk . CommsConfiguration",
-        "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant"
-      },
-      {
-        "key": "sitrep-sdk . CommsConfiguration#linkAt",
-        "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant; field linkAt"
-      },
-      {
-        "key": "sitrep-sdk . CommsEnd",
-        "note": "One end of a link at an instant: a craft or a ground station, with where it is"
-      },
-      {
-        "key": "sitrep-sdk . CommsEnd#bodyIndex?",
-        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field bodyIndex is optional"
-      },
-      {
-        "key": "sitrep-sdk . CommsEnd#id",
-        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field id"
-      },
-      {
-        "key": "sitrep-sdk . CommsEnd#isGroundStation",
-        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field isGroundStation"
-      },
-      {
-        "key": "sitrep-sdk . CommsEnd#position",
-        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field position"
-      },
-      {
-        "key": "sitrep-sdk . CommsEnd#velocity?",
-        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field velocity is optional"
-      },
-      {
-        "key": "sitrep-sdk . CommsFrames",
-        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for"
-      },
-      {
-        "key": "sitrep-sdk . CommsFrames#bodyOrientation",
-        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyOrientation"
-      },
-      {
-        "key": "sitrep-sdk . CommsFrames#bodyPosition",
-        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyPosition"
-      },
-      {
-        "key": "sitrep-sdk . CommsFrames#bodyRadius",
-        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyRadius"
-      },
-      {
-        "key": "sitrep-sdk . CommsLinkState",
-        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate"
-      },
-      {
-        "key": "sitrep-sdk . CommsLinkState#connected",
-        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field connected"
-      },
-      {
-        "key": "sitrep-sdk . CommsLinkState#known",
-        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field known"
-      },
-      {
-        "key": "sitrep-sdk . CommsLinkState#rateBitsPerSecond",
-        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field rateBitsPerSecond"
-      },
-      {
-        "key": "sitrep-sdk . CommsModel",
-        "note": "A comms model the prediction worker loads, made by a registered definition's module"
-      },
-      {
-        "key": "sitrep-sdk . CommsModel#configure",
-        "note": "A comms model the prediction worker loads, made by a registered definition's module; field configure"
-      },
-      {
-        "key": "sitrep-sdk . CommsModel#id",
-        "note": "A comms model the prediction worker loads, made by a registered definition's module; field id"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelDefinition",
-        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelDefinition#data",
-        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field data"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelDefinition#deps",
-        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field deps"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelDefinition#id",
-        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field id"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelDefinition#module",
-        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field module"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelDefinition#requires?",
-        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field requires is optional"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelInput",
-        "note": "The plain data a comms model is configured with, for one craft revision"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelInput#forRevision?",
-        "note": "The plain data a comms model is configured with, for one craft revision; field forRevision is optional"
-      },
-      {
-        "key": "sitrep-sdk . CommsModelInput#value",
-        "note": "The plain data a comms model is configured with, for one craft revision; field value"
-      },
-      {
-        "key": "sitrep-sdk . CommsRotation",
-        "note": "A body's turn as a unit quaternion, used by the comms model types"
-      },
-      {
-        "key": "sitrep-sdk . CommsVector",
-        "note": "A place or direction in the run's axes, used by the comms model types"
-      },
-      {
-        "key": "sitrep-sdk . clearCommsModels",
-        "note": "Removes every registered comms model so a test starts with none"
-      },
-      {
-        "key": "sitrep-sdk . registerCommsModel",
-        "note": "Adds a comms model so a predicted flight knows where the craft is in contact and at what rate"
-      },
-      {
-        "key": "sitrep-sdk ./registry getCommsModels",
-        "note": "Lists the registered comms models, for the prediction worker"
-      },
-      {
-        "key": "sitrep-sdk ./registry onCommsModelsChange",
-        "note": "Calls back when a comms model is registered or they are cleared, for the prediction worker"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelDefinition",
-        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelDefinition#data",
-        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field data"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelDefinition#deps",
-        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field deps"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelDefinition#id",
-        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field id"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelDefinition#module",
-        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field module"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelDefinition#requires?",
-        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field requires is optional"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelInput",
-        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelInput#forRevision?",
-        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision; field forRevision is optional"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~CommsModelInput#value",
-        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision; field value"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~RegisteredCommsModel",
-        "note": "The same type reached through the registry subpath: a registered comms model as the prediction worker reads it, with its module url filled in"
-      },
-      {
-        "key": "sitrep-sdk . PilotEvent#possible?",
-        "note": "An event only one of the two end flights reaches"
-      },
-      {
-        "key": "sitrep-sdk . PilotEvent#tone?",
-        "note": "The tone of a condition mark, set by its consequence"
-      },
-      {
-        "key": "sitrep-sdk . PlanningResourceMark#possible?",
-        "note": "A mark only one of the two end flights reaches"
-      },
-      {
-        "key": "sitrep-sdk . PredictionConsequence#tone?",
-        "note": "The tone of the arrival mark, a failure unless it says caution"
-      },
-      {
-        "key": "sitrep-sdk . PredictionFactor#valueElsewhere?",
-        "note": "The multiplier where a place factor does not hold, in place of 0"
-      },
-      {
-        "key": "sitrep-sdk . PredictionFactor#valueWhere?",
-        "note": "The multiplier where a place factor holds, in place of 1"
-      },
-      {
-        "key": "sitrep-sdk . PredictionModel#bounds?",
-        "note": "A model flown at the two ends of a figure it cannot read"
-      },
-      {
-        "key": "sitrep-sdk . ~PredictionConsequenceMark#tone?",
-        "note": "The tone of a mark on the way, a caution unless it says otherwise"
-      },
-      {
-        "key": "sitrep-sdk . ~PredictionModelBounds",
-        "note": "The two ends of a figure a model cannot read"
-      },
-      {
-        "key": "sitrep-sdk . ~PredictionModelBounds#least",
-        "note": "The model with the figure at its least"
-      },
-      {
-        "key": "sitrep-sdk . ~PredictionModelBounds#most",
-        "note": "The model with the figure at its most"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PlanningResourceMark#possible?",
-        "note": "A mark only one of the two end flights reaches"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionConsequence#tone?",
-        "note": "The tone of the arrival mark, a failure unless it says caution"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionConsequenceMark#tone?",
-        "note": "The tone of a mark on the way, a caution unless it says otherwise"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionFactor#valueElsewhere?",
-        "note": "The multiplier where a place factor does not hold, in place of 0"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionFactor#valueWhere?",
-        "note": "The multiplier where a place factor holds, in place of 1"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionModel#bounds?",
-        "note": "A model flown at the two ends of a figure it cannot read"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionModelBounds",
-        "note": "The two ends of a figure a model cannot read"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionModelBounds#least",
-        "note": "The model with the figure at its least"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionModelBounds#most",
-        "note": "The model with the figure at its most"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#targetAt?",
-        "note": "The live run's target relative to the craft at an instant"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#targetEndReason?",
-        "note": "Why the live run's scene-axes target figures end before the run does"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRun#targetNotKnown?",
-        "note": "Why the live run states no target figures for a target that is set"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunSpread#orbitRelativePosition?",
-        "note": "How far the target's modelled place has been from where it was read"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunSpread#orbitRelativeVelocity?",
-        "note": "How far the target's modelled place has been from where it was read"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunTarget",
-        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunTarget#id",
-        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunTarget#orbitRelativePosition",
-        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunTarget#orbitRelativeVelocity",
-        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunTarget#relativePosition?",
-        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
-      },
-      {
-        "key": "sitrep-sdk ./spine LiveRunTarget#relativeVelocity?",
-        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyTargetReckoner",
-        "note": "New: part of the live run"
       }
     ],
     "recorded": [
@@ -50925,6 +50961,30 @@
       {
         "key": "sitrep-sdk . TOPIC_IDS",
         "note": "Adds the Topic ids mode.state and system.modes, the mode the dashboard is in and the modes declared"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~BandKind",
+        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~Reckoning",
+        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~ReckoningBasis",
+        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      },
+      {
+        "key": "sitrep-sdk ./spine BandKind",
+        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./spine Reckoning",
+        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
+      },
+      {
+        "key": "sitrep-sdk ./spine ReckoningBasis",
+        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
       },
       {
         "key": "sitrep-sdk ./spine ReplaySessionController",
@@ -51101,30 +51161,6 @@
       {
         "key": "sitrep-sdk ./spine ~MissionMeta#vesselName",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~BandKind",
-        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~ReckoningBasis",
-        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
-      },
-      {
-        "key": "sitrep-sdk ./spine BandKind",
-        "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
-      },
-      {
-        "key": "sitrep-sdk ./spine ReckoningBasis",
-        "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~Reckoning",
-        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
-      },
-      {
-        "key": "sitrep-sdk ./spine Reckoning",
-        "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
       }
     ]
   }

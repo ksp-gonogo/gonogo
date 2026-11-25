@@ -67,22 +67,22 @@ public class DockAlignment
     /// <c>atan(x / z)</c> and <c>atan(y / z)</c>.</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PortRelative)]
-    // Same one-payload dead reckoning as vessel.target: the closing velocity is right here.
-    [SitrepReckonable(ReckoningBases.LinearDeadReckoning, "relativeVelocity")]
+    // Modelled by the live run from both craft's paths where both hold their attitude, and the scene axes stand still.
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
     public Vec3 RelativePosition { get; set; } = new();
 
     /// <summary>The target port's velocity relative to the own port, m/s, in the own port's axes like
     /// <see cref="RelativePosition"/>.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
     [SitrepFrame(Frames.PortRelative)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
     public Vec3 RelativeVelocity { get; set; } = new();
 
     /// <summary>Metres: <see cref="RelativePosition"/>'s magnitude, provided
     /// directly so a widget does not have to derive it every frame.</summary>
     [SitrepUnit(Units.Metres)]
-    // The magnitude of a dead-reckoned separation: it needs the vector it is the magnitude of,
-    // as well as the velocity, so both are declared rather than leaning on the implicit anchor.
-    [SitrepReckonable(ReckoningBases.LinearDeadReckoning, "relativePosition", "relativeVelocity")]
+    // The magnitude of the modelled separation, so it needs the same inputs as the vector.
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
     public double Distance { get; set; }
 
     /// <summary>Dot product of the own port's and target port's forward
@@ -142,14 +142,10 @@ public class DockAlignment
     [SitrepUnit(Units.Enumeration)]
     public SasMode? TargetSasMode { get; set; }
 
-    /// <summary>How fast the targeted port's vessel is turning, in radians a second (the magnitude of its angular velocity).
+    /// <summary>Whether the targeted port's vessel has any translation input applied (RCS right, up or forward and their opposites).
     /// Null when that vessel is not loaded or the game did not report it.</summary>
-    [SitrepUnit(Units.RadPerSecond)]
-    public double? TargetAngularSpeed { get; set; }
-
-    /// <summary>The own vessel's turn rate, in radians a second (the magnitude of its angular velocity). Null when the game did not report it.</summary>
-    [SitrepUnit(Units.RadPerSecond)]
-    public double? OwnAngularSpeed { get; set; }
+    [SitrepUnit(Units.Flag)]
+    public bool? TargetTranslating { get; set; }
 
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>
     public PayloadMeta Meta { get; set; } = new();

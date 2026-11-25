@@ -6,7 +6,11 @@ import type {
 import { CommsDelaySource, CommsHopKind, value } from "@ksp-gonogo/sitrep-sdk";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicReading } from "./reading";
-import { clearReckoners, registerCoreReckoners } from "./reckoners";
+import {
+  clearReckoners,
+  registerCoreReckoners,
+  registerLegacyCommsDelayReckoner,
+} from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
 import { TimelineStore } from "./timeline-store";
@@ -235,6 +239,7 @@ function reckonedSeconds(
 beforeEach(() => {
   clearReckoners();
   registerCoreReckoners();
+  registerLegacyCommsDelayReckoner();
 });
 
 describe("a direct link to a ground station", () => {

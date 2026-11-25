@@ -1,10 +1,11 @@
-import type { TopicPayload } from "../index";
+import { CommsDelaySource, SasMode, type TopicPayload } from "../index";
 import type { ModelledField, ReckonedBands, UncertaintyBand } from "../reading";
 import type { Value } from "../unit-system";
 import { value } from "../unit-system/value";
 import {
   LIVE_RUN_INPUT,
   type LiveRun,
+  labScienceStore,
   liveRunNow,
   noteLiveRunAskedPast,
 } from "./live-run";
@@ -13,6 +14,7 @@ import {
   type ElectedReckoner,
   registerReckoner,
 } from "./reckoners";
+import { components, finite } from "./vector-parts";
 
 const fields = (...paths: string[]): readonly ModelledField[] => [
   { path: "", basis: "live-run" },
@@ -289,6 +291,330 @@ function registerLiveTarget(): void {
 }
 
 /**
+ * `comms.delay.oneWaySeconds`, the one-way delay along the route home at the
+ * instant shown, read off the live run's pass over the route: the length of
+ * the route the contact plan has open at each sample, over the speed signals
+ * travel at. A relay handover inside the run is a change in the figure at the
+ * sample where the run finds the new route. Where no route is open, or the
+ * route cannot be placed, the figure is not known and the reason is the run's.
+ * Where no link home is open the delay is stated as null with no source, the
+ * way the wire states no path.
+ */
+function registerLiveDelay(): void {
+  registerReckoner("comms.delay", CORE_RECKONER_OWNER, {
+    deps: [],
+    reckon(_point, _deps, frame) {
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const here = run.delayAt?.(frame.reckonUt);
+      if (!here)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: LIVE_RUN_INPUT,
+            note: "the live run states no delay at this instant",
+          },
+        };
+      if ("notKnown" in here)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: LIVE_RUN_INPUT,
+            note: here.notKnown,
+          },
+        };
+      return {
+        gaps: "gaps" in here ? here.gaps : [],
+        modelled: fields("oneWaySeconds", "source"),
+        reckon: (ut) => {
+          const at = run.delayAt?.(ut);
+          /* No link home open is stated as the wire states it: no measurable path, a null delay. */
+          if (at && "noRoute" in at)
+            return { oneWaySeconds: null, source: CommsDelaySource.None };
+          return {
+            oneWaySeconds: value(
+              "s",
+              at && "oneWaySeconds" in at ? at.oneWaySeconds : Number.NaN,
+            ),
+            source: CommsDelaySource.SignalDelay,
+          };
+        },
+      };
+    },
+  });
+}
+
+type Triple = readonly [number, number, number];
+
+const along = (axis: Triple, v: Triple) =>
+  axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2];
+
+const triple = (v: Parameters<typeof components>[0]): Triple | undefined => {
+  const out = components(v);
+  return finite(out) ? out : undefined;
+};
+
+/**
+ * `vessel.dock`'s position, velocity and distance between the two ports, in the
+ * own port's axes, where both craft hold their attitude so neither port turns.
+ *
+ * Both craft hold with SAS in stability assist and apply no translation, the
+ * target is loaded, and the scene axes stand still over the span, so the
+ * ports keep their direction in them and only the line between the craft moves:
+ * the reading's own figure, moved by how the live run moves the target between
+ * the reading and the instant shown, turned into the port's axes. Any other
+ * state of either craft is not known, with the one reason that applies.
+ */
+function registerLiveDock(): void {
+  registerReckoner("vessel.dock", CORE_RECKONER_OWNER, {
+    deps: [{ reading: "vessel.control" }],
+    reckon(point, [control], frame) {
+      const payload = point.payload;
+      if (payload == null)
+        return { declined: { reason: "input-absent", input: "@vessel.dock" } };
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const own =
+        control.state === "observed" || control.state === "held"
+          ? control.value
+          : undefined;
+      if (own == null || own.sas == null || own.sasMode == null)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "@vessel.control",
+            note: "the craft's SAS state is not known, so how it holds its attitude is not",
+          },
+        };
+      if (
+        own.translationX == null ||
+        own.translationY == null ||
+        own.translationZ == null
+      )
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "@vessel.control",
+            note: "the craft's translation input is not known",
+          },
+        };
+      if (
+        !own.translationX.isZero() ||
+        !own.translationY.isZero() ||
+        !own.translationZ.isZero()
+      )
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "@vessel.control",
+            note: "the craft is being translated with RCS, which the model does not follow",
+          },
+        };
+      if (!own.sas || own.sasMode !== SasMode.StabilityAssist)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "@vessel.control",
+            note: "the craft is not holding its attitude with SAS in stability assist, so the way its port faces over time is not modelled",
+          },
+        };
+      if (payload.targetLoaded == null)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "targetLoaded",
+            note: "the game did not say whether the target is loaded",
+          },
+        };
+      if (!payload.targetLoaded)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "targetLoaded",
+            note: "the target is not loaded, so its attitude is not simulated",
+          },
+        };
+      if (
+        payload.targetSasOn == null ||
+        payload.targetSasMode == null ||
+        payload.targetTranslating == null
+      )
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "targetSasOn",
+            note: "the game did not report how the target holds its attitude",
+          },
+        };
+      if (payload.targetTranslating)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "targetTranslating",
+            note: "the target is being translated with RCS, which the model does not follow",
+          },
+        };
+      if (
+        !payload.targetSasOn ||
+        payload.targetSasMode !== SasMode.StabilityAssist
+      )
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "targetSasMode",
+            note: "the target is not holding its attitude with SAS in stability assist, so the way its port faces over time is not modelled",
+          },
+        };
+      const right = triple(payload.ownPortRight);
+      const up = triple(payload.ownPortUp);
+      const forward = triple(payload.ownPortForward);
+      if (!right || !up || !forward)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "ownPortForward",
+            note: "the game did not give the way the own port faces",
+          },
+        };
+      const read = run.targetAt?.(point.validAt);
+      const here = run.targetAt?.(frame.reckonUt);
+      if (!read || !here)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: LIVE_RUN_INPUT,
+            note: "the live run does not place the target at both the reading and this instant",
+          },
+        };
+      if (
+        !read.relativePosition ||
+        !read.relativeVelocity ||
+        !here.relativePosition ||
+        !here.relativeVelocity
+      )
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: LIVE_RUN_INPUT,
+            note:
+              run.targetEndReason ??
+              "the live run does not state the target in the scene axes",
+          },
+        };
+      if (!read.sceneStill || !here.sceneStill)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: LIVE_RUN_INPUT,
+            note: "the scene axes turn with the body at this height, so a port holding its direction does not hold it in them",
+          },
+        };
+      const p0 = triple(payload.relativePosition);
+      const v0 = triple(payload.relativeVelocity);
+      if (!p0 || !v0)
+        return {
+          declined: { reason: "input-absent", input: "relativePosition" },
+        };
+      const turned = (d: Triple): Triple => [
+        along(right, d),
+        along(up, d),
+        along(forward, d),
+      ];
+      const moved = (ut: number) => {
+        const at = run.targetAt?.(ut);
+        if (!at?.relativePosition || !at.relativeVelocity) return undefined;
+        const dp = turned([
+          at.relativePosition[0] - read.relativePosition![0],
+          at.relativePosition[1] - read.relativePosition![1],
+          at.relativePosition[2] - read.relativePosition![2],
+        ]);
+        const dv = turned([
+          at.relativeVelocity[0] - read.relativeVelocity![0],
+          at.relativeVelocity[1] - read.relativeVelocity![1],
+          at.relativeVelocity[2] - read.relativeVelocity![2],
+        ]);
+        return {
+          position: [p0[0] + dp[0], p0[1] + dp[1], p0[2] + dp[2]] as const,
+          velocity: [v0[0] + dv[0], v0[1] + dv[1], v0[2] + dv[2]] as const,
+        };
+      };
+      return {
+        modelled: fields("relativePosition", "relativeVelocity", "distance"),
+        reckon: (ut) => {
+          const at = moved(ut);
+          if (!at) return payload;
+          return {
+            ...payload,
+            relativePosition: vector(at.position),
+            relativeVelocity: velocity(at.velocity),
+            distance: value(
+              "m",
+              Math.hypot(at.position[0], at.position[1], at.position[2]),
+            ),
+          };
+        },
+      };
+    },
+  });
+}
+
+/**
+ * `science.lab`'s stored science, read off the live run for each lab the run
+ * drains. A lab the run holds no store for is exact as observed, and where no
+ * lab is drained there is nothing to model.
+ */
+function registerLiveLab(): void {
+  registerReckoner("science.lab", CORE_RECKONER_OWNER, {
+    deps: [],
+    reckon(point, _deps, frame) {
+      const labs = point.payload;
+      if (labs == null || labs.length === 0)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            note: "there is no lab to carry forward",
+          },
+        };
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const modelled = new Set<number>();
+      labs.forEach((lab, index) => {
+        if (
+          lab.partId != null &&
+          run.storeAt?.(frame.reckonUt, labScienceStore(lab.partId)) !==
+            undefined
+        )
+          modelled.add(index);
+      });
+      if (modelled.size === 0)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: LIVE_RUN_INPUT,
+            note: "the live run drains no lab, so every stored figure is exact as observed",
+          },
+        };
+      return {
+        modelled: fields(...[...modelled].map((i) => `${i}.storedScience`)),
+        reckon: (ut) =>
+          labs.map((lab, index) => {
+            const at =
+              modelled.has(index) && lab.partId != null
+                ? run.storeAt?.(ut, labScienceStore(lab.partId))
+                : undefined;
+            return at === undefined
+              ? lab
+              : { ...lab, storedScience: value("science", at) };
+          }),
+      };
+    },
+  });
+}
+
+/**
  * Registers the live run as the model of `vessel.flight` and `vessel.orbit`,
  * which are the Topics whose modelled values come from it. `catalog` is the
  * model of an orbit only the catalog holds.
@@ -299,4 +625,7 @@ export function registerLiveRunReckoners(
   registerLiveFlight();
   registerLiveOrbit(catalog);
   registerLiveTarget();
+  registerLiveDock();
+  registerLiveLab();
+  registerLiveDelay();
 }

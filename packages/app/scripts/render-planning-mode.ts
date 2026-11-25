@@ -1616,13 +1616,14 @@ try {
         }),
       );
     }
-    /* RENDER_CANVAS: a selector for canvases whose drawn pixels are counted once they have had up to six seconds to fill, with the figure the canvas carries as `data-predicted-coverage` for a heat layer. */
+    /* RENDER_CANVAS: a selector for canvases whose drawn pixels are counted once they have had up to six seconds to fill, with the figure the canvas carries as `data-predicted-coverage` for a heat layer. `lit` is the drawn pixels that are not black, which is what a layer filled with an opaque black ground shows of its own marks. */
     if (process.env.RENDER_CANVAS) {
       const count = () =>
         tab.evaluate((selector) => {
           const out: {
             coverage: string | null;
             drawn: number;
+            lit: number;
             w: number;
             h: number;
           }[] = [];
@@ -1630,6 +1631,7 @@ try {
             const canvas = el as HTMLCanvasElement;
             const g = canvas.getContext("2d");
             let drawn = 0;
+            let lit = 0;
             if (g && canvas.width > 0 && canvas.height > 0) {
               const data = g.getImageData(
                 0,
@@ -1637,12 +1639,16 @@ try {
                 canvas.width,
                 canvas.height,
               ).data;
-              for (let i = 3; i < data.length; i += 4)
-                if (data[i] !== 0) drawn++;
+              for (let i = 3; i < data.length; i += 4) {
+                if (data[i] === 0) continue;
+                drawn++;
+                if (data[i - 3] || data[i - 2] || data[i - 1]) lit++;
+              }
             }
             out.push({
               coverage: canvas.getAttribute("data-predicted-coverage"),
               drawn,
+              lit,
               w: canvas.width,
               h: canvas.height,
             });
@@ -1650,7 +1656,7 @@ try {
           return out;
         }, process.env.RENDER_CANVAS as string);
       let found = await count();
-      for (let i = 0; i < 30 && !found.some((c) => c.drawn > 0); i++) {
+      for (let i = 0; i < 30 && !found.some((c) => c.lit > 0); i++) {
         await tab.waitForTimeout(200);
         found = await count();
       }

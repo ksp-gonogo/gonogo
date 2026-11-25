@@ -95,6 +95,10 @@ namespace Sitrep.Host.Tests
             nameof(LabEntry.StatusText),
             nameof(LabEntry.ScientistCount),
             nameof(LabEntry.ScienceRate),
+            // The converter's science per Mit of data, which with the rate gives how fast processing drains the data held.
+            nameof(LabEntry.ScienceYield),
+            // What the rate would be at one Mit held: the constant the rate is in proportion to the data by.
+            nameof(LabEntry.ScienceRatePerMit),
             // Stock's own lab rule (ModuleScienceConverter.scienceCap): every lab stops generating at its cap.
             nameof(LabEntry.ScienceCap),
             nameof(LabEntry.IsOperational),

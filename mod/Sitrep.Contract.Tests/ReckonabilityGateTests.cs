@@ -116,9 +116,10 @@ namespace Sitrep.Contract.Tests
             // coverage.
             var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
-                ["VesselTarget.RelativePosition"] = new[] { ReckoningBases.LinearDeadReckoning },
-                ["DockAlignment.RelativePosition"] = new[] { ReckoningBases.LinearDeadReckoning },
-                ["DockAlignment.Distance"] = new[] { ReckoningBases.LinearDeadReckoning },
+                ["VesselTarget.RelativePosition"] = new[] { ReckoningBases.LiveRun },
+                ["DockAlignment.RelativePosition"] = new[] { ReckoningBases.LiveRun },
+                ["DockAlignment.RelativeVelocity"] = new[] { ReckoningBases.LiveRun },
+                ["DockAlignment.Distance"] = new[] { ReckoningBases.LiveRun },
                 // The one value served by two models, one per regime: the conic above
                 // the atmosphere interface and a rate integration below it. Named here
                 // as a PAIR so dropping either mark is red.
@@ -138,12 +139,14 @@ namespace Sitrep.Contract.Tests
                 {
                     ReckoningBases.KeplerPropagation,
                     ReckoningBases.PoweredIntegration,
+                    ReckoningBases.LiveRun,
                 },
                 // A coast across a change of sphere of influence moves the body and the elements with it, so the elements carry both.
                 ["VesselOrbit.Sma"] = new[]
                 {
                     ReckoningBases.KeplerPropagation,
                     ReckoningBases.PoweredIntegration,
+                    ReckoningBases.LiveRun,
                 },
                 ["VesselOrbitTruth.Position"] = new[] { ReckoningBases.KeplerPropagation },
                 ["VesselOrbitTruth.Velocity"] = new[] { ReckoningBases.KeplerPropagation },

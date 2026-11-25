@@ -48,6 +48,7 @@ import {
   registerReckoner,
 } from "./reckoners";
 import { knownCraftOrbits, knownCraftRangeAt } from "./target-range-reckoning";
+import { components, finite } from "./vector-parts";
 
 /**
  * Core's vanilla forward models, registered through the same seam an Uplink
@@ -136,27 +137,6 @@ function elapsedOrDecline(
   return dt;
 }
 
-/**
- * A wire vector as three bare numbers, `NaN` for anything absent.
- *
- * Tolerant of a missing vector and of a missing component, because the wire is:
- * a `Vec3` field can arrive `null` outright, and `finite` below is what turns
- * either into a decline rather than into arithmetic on nothing.
- */
-function components<Unit extends string>(
-  v: Vector3<Unit> | null | undefined,
-): [number, number, number] {
-  return [
-    magnitudeOr(v?.x, Number.NaN),
-    magnitudeOr(v?.y, Number.NaN),
-    magnitudeOr(v?.z, Number.NaN),
-  ];
-}
-
-function finite(v: readonly [number, number, number]): boolean {
-  return v.every((n) => Number.isFinite(n));
-}
-
 function metres(v: readonly [number, number, number]): Vec3Of<"m"> {
   return { x: value("m", v[0]), y: value("m", v[1]), z: value("m", v[2]) };
 }
@@ -232,7 +212,7 @@ export function registerLegacyTargetReckoner(): void {
  * separation carried by a closing rate is only a straight-line approximation of
  * a distance, and the vector is right there.
  */
-function registerDockReckoner(): void {
+export function registerLegacyDockReckoner(): void {
   registerReckoner("vessel.dock", CORE_RECKONER_OWNER, {
     deps: [],
     reckon(point, _resolved, frame) {
@@ -560,7 +540,9 @@ export function registerLegacyFlightReckoner(): void {
 
 /**
  * `comms.delay.oneWaySeconds`, by re-measuring the first hop of the observed
- * route and carrying the rest of it forward unchanged.
+ * route and carrying the rest of it forward unchanged. The model a test of
+ * that arithmetic registers; the live run's pass over the route is the
+ * model the store runs.
  *
  * The arithmetic and the reasoning behind it are in `comms-delay-reckoning.ts`;
  * what this adds is the join from published channels to the two positions that
@@ -594,7 +576,7 @@ export function registerLegacyFlightReckoner(): void {
  * `trackingStation.catalog`: the orbit the command centre last heard for that
  * craft, about the body whose gravitational parameter `trackingStation.bodies` carries.
  */
-function registerCommsDelayReckoner(): void {
+export function registerLegacyCommsDelayReckoner(): void {
   registerReckoner("comms.delay", CORE_RECKONER_OWNER, {
     deps: [
       "comms.path",
@@ -818,7 +800,7 @@ function registerTargetRosterReckoner(): void {
  * long gap. The model is first order and declines when no lab qualifies. A lab
  * stops generating at its `scienceCap`, so the carried figure stops there too.
  */
-function registerScienceLabReckoner(): void {
+export function registerLegacyLabReckoner(): void {
   registerReckoner("science.lab", CORE_RECKONER_OWNER, {
     deps: [],
     reckon(point) {
@@ -1191,13 +1173,10 @@ function boundAround(centre: Value, half: Value): UncertaintyBand {
 }
 
 export function registerCoreReckoners(): void {
-  registerDockReckoner();
   registerLegacyOrbitReckoner();
   registerLiveRunReckoners(getReckoner("vessel.orbit")?.definition);
   registerOrbitTruthReckoner();
-  registerCommsDelayReckoner();
   registerTargetRosterReckoner();
-  registerScienceLabReckoner();
 }
 
 registerCoreReckoners();

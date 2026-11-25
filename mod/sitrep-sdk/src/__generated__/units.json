@@ -604,7 +604,8 @@
     },
     "CommsOcclusion": {
       "modelId": "id",
-      "modelName": "text"
+      "modelName": "text",
+      "signalSpeedMetersPerSecond": "m/s"
     },
     "CommsOcclusionBody": {
       "hasAtmosphere": "flag",
@@ -781,7 +782,6 @@
     "DockAlignment": {
       "distance": "m",
       "forwardDot": "1",
-      "ownAngularSpeed": "rad/s",
       "ownPortForward.x": "1",
       "ownPortForward.y": "1",
       "ownPortForward.z": "1",
@@ -798,12 +798,12 @@
       "relativeVelocity.x": "m/s",
       "relativeVelocity.y": "m/s",
       "relativeVelocity.z": "m/s",
-      "targetAngularSpeed": "rad/s",
       "targetLoaded": "flag",
       "targetPortPersistentId": "id",
       "targetPortState": "enum",
       "targetSasMode": "enum",
       "targetSasOn": "flag",
+      "targetTranslating": "flag",
       "targetVesselPersistentId": "id"
     },
     "EditorActionGroup": {
@@ -1275,6 +1275,8 @@
       "running": "flag",
       "scienceCap": "science",
       "scienceRate": "science/day",
+      "scienceRatePerMit": "science/day",
+      "scienceYield": "1",
       "scientistCount": "count",
       "statusText": "text",
       "storedScience": "science",
@@ -2617,7 +2619,8 @@
     },
     "comms.occlusion": {
       "modelId": "id",
-      "modelName": "text"
+      "modelName": "text",
+      "signalSpeedMetersPerSecond": "m/s"
     },
     "comms.signal": {
       "modelled": "flag",
@@ -2911,6 +2914,8 @@
       "running": "flag",
       "scienceCap": "science",
       "scienceRate": "science/day",
+      "scienceRatePerMit": "science/day",
+      "scienceYield": "1",
       "scientistCount": "count",
       "statusText": "text",
       "storedScience": "science",
@@ -3089,7 +3094,6 @@
     "vessel.dock": {
       "distance": "m",
       "forwardDot": "1",
-      "ownAngularSpeed": "rad/s",
       "ownPortForward.x": "1",
       "ownPortForward.y": "1",
       "ownPortForward.z": "1",
@@ -3106,12 +3110,12 @@
       "relativeVelocity.x": "m/s",
       "relativeVelocity.y": "m/s",
       "relativeVelocity.z": "m/s",
-      "targetAngularSpeed": "rad/s",
       "targetLoaded": "flag",
       "targetPortPersistentId": "id",
       "targetPortState": "enum",
       "targetSasMode": "enum",
       "targetSasOn": "flag",
+      "targetTranslating": "flag",
       "targetVesselPersistentId": "id"
     },
     "vessel.flight": {

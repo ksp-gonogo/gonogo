@@ -483,6 +483,30 @@ public class LabEntry
     [SitrepUnit(Units.SciencePerDay)]
     public double? ScienceRate { get; set; }
 
+    /// <summary>
+    /// What <see cref="ScienceRate"/> would be were the lab holding one
+    /// <see cref="Units.Mits"/> of data (KSP's
+    /// <c>ModuleScienceConverter.CalculateScienceRate</c> asked for one Mit).
+    /// The rate is in proportion to the data held, so this is the constant of
+    /// that proportion: the data held at any moment makes this much science a
+    /// day for each Mit. <c>null</c> when the lab has no converter or it could
+    /// not be read.
+    /// </summary>
+    [SitrepUnit(Units.SciencePerDay)]
+    public double? ScienceRatePerMit { get; set; }
+
+    /// <summary>
+    /// The science the lab makes from each <see cref="Units.Mits"/> of data it
+    /// processes (KSP's <c>ModuleScienceConverter.scienceMultiplier</c>). With
+    /// <see cref="ScienceRate"/> and <see cref="DataStored"/> it gives how fast
+    /// processing drains the data held: the rate a day divided by this is the
+    /// data processed a day, and that is in proportion to the data left. A
+    /// plain number, since it relates a currency to a volume of data.
+    /// <c>null</c> when the lab has no converter or it could not be read.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? ScienceYield { get; set; }
+
     /// <summary>Whether the lab can operate right now (KSP's
     /// <c>ModuleScienceLab.IsOperational()</c>).</summary>
     [SitrepUnit(Units.Flag)]

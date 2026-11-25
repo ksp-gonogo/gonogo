@@ -68,21 +68,18 @@ describe("the input-rule ledger", () => {
      * - `vessel.orbit.truth`: bound. Position and velocity are solved from the
      *   same elements at the same instant, so it reaches exactly as far as they
      *   do and not one frame further
-     * - `comms.delay`: bound. It re-measures the first hop from the craft's own
-     *   orbit, so a delay quoted past the elements' reach is a light-time to
-     *   somewhere nobody says the craft is
      * - `target.available`: bound. The range to a craft only known of is
      *   measured from where the active craft's own elements put it, so it
      *   reaches no further than they do
      *
-     * `vessel.flight` and `vessel.orbit` read the live run and declare no
-     * inputs, so nothing constrains them here: the run states its own end.
+     * `vessel.flight`, `vessel.orbit` and `comms.delay` read the live run and
+     * declare no inputs, so nothing constrains them here: the run states its
+     * own end.
      *
      * `reckoner-input-rules.test.ts` proves the mechanism against synthetic
      * models; this says what it currently reaches in the tree.
      */
     expect(pairsTheRulesCanBiteOn()).toEqual([
-      "comms.delay <- vessel.orbit",
       "target.available <- vessel.orbit",
       "vessel.orbit.truth <- vessel.orbit",
     ]);

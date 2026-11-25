@@ -4,20 +4,23 @@ import { labData, labModel, labScience } from "./labModel";
 
 type Labs = TopicPayload<"science.lab">;
 
-const lab = (over: Record<string, unknown> = {}) =>
-  ({
-    partId: "7",
-    partName: "Mobile Processing Lab",
-    dataStored: value("Mit", 100),
-    dataStorage: value("Mit", 750),
-    storedScience: value("science", 3),
-    scienceCap: value("science", 500),
-    /* A game day is 21600 seconds, so this is one science a second. */
-    scienceRate: value("science/day", 21_600),
-    scienceYield: value("1", 5),
-    producing: true,
-    ...over,
-  }) as unknown as Labs[number];
+const lab = (over: Partial<Labs[number]> = {}): Labs[number] =>
+  Object.assign(
+    {} as Labs[number],
+    {
+      partId: "7",
+      partName: "Mobile Processing Lab",
+      dataStored: value("Mit", 100),
+      dataStorage: value("Mit", 750),
+      storedScience: value("science", 3),
+      scienceCap: value("science", 500),
+      /* A game day is 21600 seconds, so this is a hundredth of a science a second for each Mit held. */
+      scienceRatePerMit: value("science/day", 216),
+      scienceYield: value("1", 5),
+      producing: true,
+    },
+    over,
+  );
 
 describe("the science lab model", () => {
   it("drains the data held by the share the converter processes and makes the yield of science from each Mit", () => {
@@ -47,7 +50,7 @@ describe("the science lab model", () => {
     ["producing is not known", { producing: null }],
     ["holds no data", { dataStored: value("Mit", 0) }],
     ["has no yield read", { scienceYield: null }],
-    ["has no rate read", { scienceRate: null }],
+    ["has no rate read", { scienceRatePerMit: null }],
     ["has no cap read", { scienceCap: null }],
     ["has no part", { partId: null }],
   ])("leaves out a lab that %s", (_name, over) => {

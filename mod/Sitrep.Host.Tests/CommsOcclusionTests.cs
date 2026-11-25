@@ -378,5 +378,26 @@ namespace Sitrep.Host.Tests
                 CommsOcclusionBuilder.Build(Stock(), SnapshotWithBodies()),
                 CommsOcclusionBuilder.Build(Stock(), new KspSnapshot())));
         }
+
+        [Fact]
+        public void SameDeclaration_DifferentSignalSpeed_IsAChange()
+        {
+            var fast = CommsOcclusionBuilder.Build(Stock(), SnapshotWithBodies());
+            var slow = CommsOcclusionBuilder.Build(Stock(), SnapshotWithBodies());
+            fast.SignalSpeedMetersPerSecond = 299792458.0;
+            slow.SignalSpeedMetersPerSecond = 29979245.8;
+
+            Assert.False(CommsOcclusionBuilder.SameDeclaration(fast, slow));
+        }
+
+        [Fact]
+        public void SameDeclaration_SwitchedOffAgainstASpeed_IsAChange()
+        {
+            var off = CommsOcclusionBuilder.Build(Stock(), SnapshotWithBodies());
+            var on = CommsOcclusionBuilder.Build(Stock(), SnapshotWithBodies());
+            on.SignalSpeedMetersPerSecond = 299792458.0;
+
+            Assert.False(CommsOcclusionBuilder.SameDeclaration(off, on));
+        }
     }
 }

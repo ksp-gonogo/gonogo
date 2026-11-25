@@ -1,11 +1,24 @@
-import { predict } from "@ksp-gonogo/prediction";
+import { type PredictionInput, predict } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
-import { SasMode, SpeedDisplayMode, value } from "@ksp-gonogo/sitrep-sdk";
-import { liveRunNow, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type CommsEnd,
+  clearCommsModels,
+  registerCommsModel,
+  SasMode,
+  SpeedDisplayMode,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
+import {
+  labDataStore,
+  labScienceStore,
+  liveRunNow,
+  setLiveRun,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
 import { type LiveRunContext, startLiveRun } from "./controller";
+import { registerLabModel } from "./labModel";
 import { runFromRelay } from "./relay";
 import type { LiveRunFlown } from "./runOf";
 
@@ -137,7 +150,13 @@ let stop: () => void;
 
 let given: (LiveRunFlown | undefined)[];
 
-function mount(terrain?: LiveRunContext["terrain"]) {
+/** What the controller last asked the worker to fly. */
+let lastInput: PredictionInput | undefined;
+
+function mount(
+  terrain?: LiveRunContext["terrain"],
+  loadModule?: LiveRunContext["loadModule"],
+) {
   predictions = 0;
   given = [];
   stop = startLiveRun({
@@ -145,9 +164,11 @@ function mount(terrain?: LiveRunContext["terrain"]) {
     watch: h.watch,
     paths: () => keplerSource,
     terrain,
+    ...(loadModule ? { loadModule } : {}),
     client: {
       predict: async (request) => {
         predictions += 1;
+        lastInput = request.input;
         return predict(request.input, {
           paths: request.paths,
           batches: request.batches,
@@ -165,7 +186,8 @@ const craft = () =>
 
 function hear(over: Record<string, unknown> = {}, at = UT) {
   const wire = craft();
-  h.say("trackingStation.bodies", over.bodies ?? bodies(), at);
+  if (!over.bodiesLast)
+    h.say("trackingStation.bodies", over.bodies ?? bodies(), at);
   h.say("vessel.parts", wire["vessel.parts"], at);
   h.say("vessel.flightModel", wire["vessel.flightModel"], at);
   h.say("vessel.structure", wire["vessel.structure"], at);
@@ -183,6 +205,8 @@ function hear(over: Record<string, unknown> = {}, at = UT) {
     at,
   );
   h.say("vessel.orbit", over.orbit ?? wire["vessel.orbit"], at);
+  if (over.bodiesLast)
+    h.say("trackingStation.bodies", over.bodies ?? bodies(), at);
 }
 
 /** An orbit that comes down: its low point is under the surface, and the craft is at its high point. */
@@ -214,6 +238,13 @@ describe("the live run's controller", () => {
     expect(state?.referenceBodyIndex).toBe(1);
     expect(run?.gaps).toEqual([]);
     expect(run?.endReason).toBe("one orbit ahead");
+  });
+
+  it("flies once the bodies are heard, when every other reading came first", async () => {
+    mount();
+    hear({ bodiesLast: true });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    expect(liveRunNow()?.notKnown).toBeUndefined();
   });
 
   it("is known all the way for a run that stays above the highest terrain, and asks no terrain", async () => {
@@ -272,8 +303,11 @@ describe("the live run's controller", () => {
       },
     }));
     hear({ orbit: FALLING() });
-    await vi.waitFor(() =>
-      expect(liveRunNow()?.endReason).toBe("the craft reaches the ground"),
+    /* The run is flown twice for real: over a second on an idle machine, so the one second `waitFor` allows by default is lost under load. */
+    await vi.waitFor(
+      () =>
+        expect(liveRunNow()?.endReason).toBe("the craft reaches the ground"),
+      { timeout: 30_000 },
     );
     expect(predictions).toBeGreaterThanOrEqual(2);
     expect(liveRunNow()?.gaps).toEqual([]);
@@ -387,6 +421,15 @@ describe("the live run's controller", () => {
     h.say("vessel.orbit", { ...orbit, epoch: UT + 60 }, UT + 60);
     await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 60));
+  });
+
+  it("hands the run the craft's roll with a bank to the right positive, which is the wire's roll turned about", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    h.say("vessel.attitude", { heading: 90, pitch: 0, roll: 30 });
+    h.say("vessel.control", control({ throttle: 0.5 }));
+    await vi.waitFor(() => expect(lastInput?.start?.attitude?.roll).toBe(-30));
   });
 
   it("tells the screen that sends the run on of each run, with a rising generation", async () => {
@@ -589,6 +632,287 @@ describe("the live run's controller", () => {
     hear({ target: targetOn(720_000) });
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
     expect(liveRunNow()?.notKnown).toBeUndefined();
+  });
+
+  describe("with a science lab aboard", () => {
+    /** The first part of the craft, by the id the parts Topic gives it. */
+    const firstPart = (): string => {
+      const parts = craft()["vessel.parts"];
+      if (typeof parts === "object" && parts !== null && "parts" in parts) {
+        const first = Array.isArray(parts.parts) ? parts.parts[0] : undefined;
+        if (typeof first === "object" && first !== null && "id" in first)
+          if (typeof first.id === "string") return first.id;
+      }
+      throw new Error("the craft has no part");
+    };
+    const lab = (over: Record<string, unknown> = {}) => ({
+      partId: firstPart(),
+      partName: "Mobile Processing Lab",
+      dataStored: value("Mit", 100),
+      dataStorage: value("Mit", 750),
+      storedScience: value("science", 3),
+      scienceCap: value("science", 500),
+      /* A hundredth of a science a second for each Mit held, at five science a Mit. */
+      scienceRatePerMit: value("science/day", 216),
+      scienceYield: value("1", 5),
+      producing: true,
+      ...over,
+    });
+
+    beforeEach(() => registerLabModel());
+
+    it("holds the lab's data and science in the run, draining the data in proportion to what is left", async () => {
+      mount();
+      h.say("science.lab", [lab()]);
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const id = lab().partId;
+      expect(liveRunNow()?.storeAt?.(UT, labDataStore(id))).toBeCloseTo(100, 6);
+      /* A fifth of a Mit a second from 100 is a share of 0.002 a second, so a thousand seconds on a lab holds about e^-2 of its data, to within the coast's ten-second steps. */
+      const data = liveRunNow()?.storeAt?.(UT + 1_000, labDataStore(id)) ?? 0;
+      expect(data / (100 * Math.exp(-2))).toBeCloseTo(1, 1);
+      const science =
+        liveRunNow()?.storeAt?.(UT + 1_000, labScienceStore(id)) ?? 0;
+      /* Each Mit drained makes five science, whatever the steps. */
+      expect(science).toBeCloseTo(3 + 5 * (100 - data), 6);
+    });
+
+    it("is read the same on a screen the run is relayed to", async () => {
+      mount();
+      h.say("science.lab", [lab()]);
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = given.at(-1);
+      if (!flown) throw new Error("no run was given");
+      const held = runFromRelay(JSON.parse(JSON.stringify(flown.relayed())));
+      const id = labScienceStore(lab().partId);
+      for (const lead of [0, 15, 400, 1_000]) {
+        expect(held.storeAt?.(UT + lead, id)).toBe(
+          flown.storeAt?.(UT + lead, id),
+        );
+      }
+    });
+
+    it("holds no store for a lab that is not producing", async () => {
+      mount();
+      h.say("science.lab", [lab({ producing: false })]);
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      expect(
+        liveRunNow()?.storeAt?.(UT, labDataStore(lab().partId)),
+      ).toBeUndefined();
+    });
+
+    it("does not fly again for a reading of the lab that is what the run says", async () => {
+      mount();
+      h.say("science.lab", [lab()]);
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = predictions;
+      const id = lab().partId;
+      const modelled = liveRunNow()?.storeAt?.(UT + 100, labDataStore(id)) ?? 0;
+      h.say(
+        "science.lab",
+        [lab({ dataStored: value("Mit", modelled) })],
+        UT + 100,
+      );
+      await new Promise((r) => setTimeout(r, 50));
+      expect(predictions).toBe(flown);
+    });
+
+    it("flies again when more data arrives in the lab than the run held", async () => {
+      mount();
+      h.say("science.lab", [lab()]);
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = predictions;
+      const id = lab().partId;
+      const modelled = liveRunNow()?.storeAt?.(UT + 100, labDataStore(id)) ?? 0;
+      /* The first reading of the lab at a lead time only records the miss, as for any figure, so it is read twice. */
+      const reading = (held: number, at: number) =>
+        h.say("science.lab", [lab({ dataStored: value("Mit", held) })], at);
+      reading(modelled, UT + 50);
+      reading(modelled + 200, UT + 100);
+      hear({}, UT + 100);
+      await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
+    });
+  });
+
+  describe("the delay along the route home", () => {
+    const SPEED = 299_792_458;
+    /** The craft the fixture flies, as the contact plan names it. */
+    const own = () => "vessel:fixture";
+    const plan = (windows: { openUt?: number; closeUt?: number }[]) => ({
+      horizonUt: value("ut", UT + 100_000),
+      pairs: [
+        {
+          a: own(),
+          b: "ground:KSC",
+          horizonUt: value("ut", UT + 100_000),
+          windows: windows.map((w) => ({
+            openUt: w.openUt === undefined ? null : value("ut", w.openUt),
+            closeUt: w.closeUt === undefined ? null : value("ut", w.closeUt),
+          })),
+          retargetWindows: [],
+          lowConfidence: false,
+        },
+      ],
+    });
+    const hearComms = (
+      over: { speed?: number | null; windows?: { openUt?: number }[] } = {},
+    ) => {
+      h.say("comms.groundStations", {
+        stations: [
+          {
+            id: "KSC",
+            name: "KSC",
+            bodyName: "Kerbin",
+            latitude: 0,
+            longitude: 0,
+          },
+        ],
+      });
+      h.say("comms.occlusion", {
+        modelId: "m",
+        modelName: "m",
+        bodies: [],
+        ...("speed" in over ? { signalSpeedMetersPerSecond: over.speed } : {}),
+      });
+      h.say("comms.contacts", plan(over.windows ?? [{}]));
+    };
+
+    it("is the route's length over the speed signals travel at, from the plan and the provider's places", async () => {
+      mount();
+      hearComms({ speed: SPEED });
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
+      const at = liveRunNow()?.delayAt?.(UT + 600);
+      expect(at).toMatchObject({ route: [own(), "ground:KSC"] });
+      if (!at || !("oneWaySeconds" in at)) throw new Error("not a delay");
+      /* The craft is 100 km up and the station is on the surface: nearest 100 km, farthest across the body. */
+      expect(at.oneWaySeconds).toBeGreaterThan(100_000 / SPEED);
+      expect(at.oneWaySeconds).toBeLessThan(1_400_000 / SPEED);
+    });
+
+    it("is not known, with the reason, when the speed signals travel at is not read", async () => {
+      mount();
+      hearComms();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
+      expect(liveRunNow()?.delayAt?.(UT + 600)).toEqual({
+        notKnown: "how fast signals travel is not read",
+      });
+    });
+
+    it("is zero seconds, stated, when signals are not delayed", async () => {
+      mount();
+      hearComms({ speed: null });
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
+      expect(liveRunNow()?.delayAt?.(UT + 600)).toMatchObject({
+        oneWaySeconds: 0,
+      });
+    });
+
+    it("works the delay again when the plan changes, without flying the craft again", async () => {
+      mount();
+      hearComms({ speed: SPEED });
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
+      const flights = predictions;
+      const before = liveRunNow();
+      h.say("comms.contacts", plan([{ openUt: UT + 100_000 }]));
+      await vi.waitFor(() => expect(liveRunNow()).not.toBe(before));
+      expect(liveRunNow()?.delayAt?.(UT + 600)).toEqual({ noRoute: true });
+      expect(predictions).toBe(flights);
+      /* The craft's own figures are the same run's. */
+      expect(liveRunNow()?.stateAt(UT + 600)).toEqual(
+        before?.stateAt(UT + 600),
+      );
+    });
+
+    describe("with a comms model that states link strengths", () => {
+      afterEach(() => clearCommsModels());
+
+      const twoStations = (pairs: ReturnType<typeof plan>["pairs"]) => ({
+        horizonUt: value("ut", UT + 100_000),
+        pairs,
+      });
+
+      it("routes by the greatest product of strengths, to the farther station the model rates higher", async () => {
+        registerCommsModel({
+          id: "stub",
+          module: { url: "stub:model", export: "model" },
+          deps: ["comms.occlusion"],
+          data: () => ({ value: {} }),
+        });
+        const strengths: Record<string, number> = {
+          "ground:KSC": 0.1,
+          "ground:Woomera": 0.9,
+        };
+        mount(undefined, async () => ({
+          model: {
+            id: "stub",
+            configure: () => ({
+              linkAt: (_from: CommsEnd, to: CommsEnd) => ({
+                known: true,
+                connected: true,
+                rateBitsPerSecond: 1,
+                strength: strengths[to.id] ?? null,
+              }),
+            }),
+          },
+        }));
+        h.say("comms.groundStations", {
+          stations: [
+            {
+              id: "KSC",
+              name: "KSC",
+              bodyName: "Kerbin",
+              latitude: 0,
+              longitude: 0,
+            },
+            {
+              id: "Woomera",
+              name: "Woomera",
+              bodyName: "Kerbin",
+              latitude: 0,
+              longitude: 180,
+            },
+          ],
+        });
+        h.say("comms.occlusion", {
+          modelId: "m",
+          modelName: "m",
+          bodies: [],
+          signalSpeedMetersPerSecond: SPEED,
+        });
+        const open = plan([{}]).pairs[0];
+        h.say(
+          "comms.contacts",
+          twoStations([open, { ...open, b: "ground:Woomera" }]),
+        );
+        hear();
+        await vi.waitFor(() => {
+          const at = liveRunNow()?.delayAt?.(UT + 600);
+          expect(at).toMatchObject({
+            route: [own(), "ground:Woomera"],
+            gaps: [],
+          });
+        });
+      });
+    });
+
+    it("is relayed with the run and read the same on the screen it is sent to", async () => {
+      mount();
+      hearComms({ speed: SPEED });
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
+      const run = given.at(-1);
+      if (!run) throw new Error("no run");
+      const over = runFromRelay(JSON.parse(JSON.stringify(run.relayed())));
+      expect(over.delayAt?.(UT + 600)).toEqual(run.delayAt?.(UT + 600));
+    });
   });
 
   it("gives the store nothing when it is stopped", async () => {

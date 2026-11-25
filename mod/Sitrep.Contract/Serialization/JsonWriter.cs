@@ -1134,6 +1134,14 @@ namespace Sitrep.Contract.Serialization
             sb.Append(':');
             AppendNullableNumber(sb, e.ScienceRate);
             sb.Append(',');
+            AppendString(sb, "scienceRatePerMit");
+            sb.Append(':');
+            AppendNullableNumber(sb, e.ScienceRatePerMit);
+            sb.Append(',');
+            AppendString(sb, "scienceYield");
+            sb.Append(':');
+            AppendNullableNumber(sb, e.ScienceYield);
+            sb.Append(',');
             AppendString(sb, "scienceCap");
             sb.Append(':');
             AppendNullableNumber(sb, e.ScienceCap);
@@ -3448,6 +3456,10 @@ namespace Sitrep.Contract.Serialization
             AppendString(sb, "modelName");
             sb.Append(':');
             AppendString(sb, o.ModelName ?? "");
+            sb.Append(',');
+            AppendString(sb, "signalSpeedMetersPerSecond");
+            sb.Append(':');
+            AppendNullableNumber(sb, o.SignalSpeedMetersPerSecond);
             sb.Append(',');
             AppendString(sb, "bodies");
             sb.Append(':');

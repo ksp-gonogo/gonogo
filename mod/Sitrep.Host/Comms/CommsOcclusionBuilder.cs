@@ -84,7 +84,7 @@ namespace Sitrep.Host.Comms
             {
                 return false;
             }
-            if (a.ModelId != b.ModelId || a.ModelName != b.ModelName)
+            if (a.ModelId != b.ModelId || a.ModelName != b.ModelName || a.SignalSpeedMetersPerSecond != b.SignalSpeedMetersPerSecond)
             {
                 return false;
             }

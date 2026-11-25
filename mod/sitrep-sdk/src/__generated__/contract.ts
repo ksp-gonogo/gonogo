@@ -2740,18 +2740,18 @@ export interface CommsDelay
 	* nothing is measurable, 0 for a measured or applied zero; this type's summary
 	* says which case is which.
 	*
-	* **Reckoning.** Between samples the value is carried forward by re-measuring
-	* only the route's first hop, the one with the craft on one end: `(route -
-	* firstHop + |craft - peer|) / c`. The other hops join ground stations and
-	* relays that barely move against each other in that time, so their lengths
-	* are kept as measured. The craft is propagated on `@vessel.orbit`, and its
-	* peer is placed from `@commandCentre.roster`, whose body-fixed latitude and
-	* longitude need the rotation phase on `@trackingStation.bodies`.
-	*
-	* A first hop that ends at a relay places the relay from its entry on
-	* `@trackingStation.catalog`: the orbit the command centre last heard for it,
-	* about the body whose gravitational parameter `@trackingStation.bodies`
-	* carries.
+	* **Reckoning.** Between samples the value is modelled by the live run's pass
+	* over the route home: at each instant the run is flown, the route is the one
+	* the comms model picks among the links the contact plan has open
+	* (`@comms.contacts`), or the shortest where the model states no figure to
+	* pick by, between the craft and a ground station (`@comms.groundStations`),
+	* each end placed where the run, the provider's body turning and the relays'
+	* catalogued orbits (`@trackingStation.catalog`) put it, and the delay is that
+	* route's length over `CommsOcclusion.signalSpeedMetersPerSecond`
+	* (`@comms.occlusion`). A relay handover inside the run is a change in the
+	* value at the sample where the run finds the new route. The value is not
+	* known where no link is open, where the craft burns off the orbit the plan
+	* holds it on, and where any end of a link cannot be placed.
 	*
 	* `CommsDelay.source` is an input because two of its members are a zero that
 	* does not mean "no distance": delay switched off, or a save with no comms
@@ -3450,10 +3450,14 @@ export interface CommsOcclusionBody
 * Not delayed by signal delay: it is not an observation of the vessel but the
 * solar system's geometry and the rule the comms model in use applies to it.
 *
+* Also carries `CommsOcclusion.signalSpeedMetersPerSecond`, the game-wide
+* speed signals travel at, which a prediction needs to turn a route's length
+* into a delay.
+*
 * Effectively static within a session: the body set does not change and the
-* multipliers change only if the player edits the difficulty settings. An
-* unchanged declaration is not re-sent, so the channel costs a keyframe and
-* nothing else.
+* multipliers and the signal speed change only if the player edits the
+* difficulty settings. An unchanged declaration is not re-sent, so the channel
+* costs a keyframe and nothing else.
 *
 * @category Comms
 */
@@ -3469,6 +3473,14 @@ export interface CommsOcclusion
 	* play.
 	*/
 	modelName: string;
+	/**
+	* The speed signals travel at under the game's delay setting, in metres per
+	* second: the speed of light scaled by the setting. `null` when signal delay
+	* is switched off, which is a signal that is not delayed and not a speed that
+	* is unknown. One-way delay over a distance is that distance divided by this.
+	* Useful for predicting the delay along a route that has not been taken yet.
+	*/
+	signalSpeedMetersPerSecond?: Value<"m/s"> | null;
 	/**
 	* Every known celestial body, with the model applied. Empty before the game
 	* has populated a body list, never null.
@@ -10413,6 +10425,24 @@ export interface LabEntry
 	*/
 	scienceRate?: Value<"science/day"> | null;
 	/**
+	* What `LabEntry.scienceRate` would be were the lab holding one Units.Mits of
+	* data (KSP's `ModuleScienceConverter.CalculateScienceRate` asked for one
+	* Mit). The rate is in proportion to the data held, so this is the constant of
+	* that proportion: the data held at any moment makes this much science a day
+	* for each Mit. `null` when the lab has no converter or it could not be read.
+	*/
+	scienceRatePerMit?: Value<"science/day"> | null;
+	/**
+	* The science the lab makes from each Units.Mits of data it processes (KSP's
+	* `ModuleScienceConverter.scienceMultiplier`). With `LabEntry.scienceRate` and
+	* `LabEntry.dataStored` it gives how fast processing drains the data held: the
+	* rate a day divided by this is the data processed a day, and that is in
+	* proportion to the data left. A plain number, since it relates a currency to
+	* a volume of data. `null` when the lab has no converter or it could not be
+	* read.
+	*/
+	scienceYield?: Value<"1"> | null;
+	/**
 	* Whether the lab can operate right now (KSP's
 	* `ModuleScienceLab.IsOperational()`).
 	*/
@@ -11911,10 +11941,11 @@ export interface BodyEntry
 	*/
 	hasOcean?: boolean | null;
 	/**
-	* The highest the body's terrain reaches above its datum, metres, as the
-	* game's own terrain map states it. Above it nothing of the body's ground can
-	* be met, so a craft that stays higher cannot be at the ground. Null for a
-	* body with no terrain map, never 0.
+	* The most the body's terrain can stand above its datum, metres, as the game's
+	* own bound on it: the sum of what each of its terrain modifiers can add.
+	* Above it nothing of the body's ground can be met, so a craft that stays
+	* higher cannot be at the ground. Null where the game has not set the bound up
+	* for the body, never 0.
 	*/
 	highestTerrain?: Value<"m"> | null;
 	/**
@@ -13418,7 +13449,11 @@ export interface VesselAttitude
 	* clockwise from north.
 	*/
 	heading: Value<"°">;
-	/** Roll, measured at the centre of mass. Degrees, -180 to 180. */
+	/**
+	* Roll, measured at the centre of mass. Degrees, -180 to 180, positive when
+	* the vessel banks to the left (counter-clockwise seen from behind), as the
+	* game measures it, so a vessel banked to the right reads negative.
+	*/
 	roll: Value<"°">;
 	/** As `VesselAttitude.pitch`, measured at the root part. Degrees, -90 to 90. */
 	pitchRootFrame: Value<"°">;
@@ -14156,16 +14191,11 @@ export interface DockAlignment
 	*/
 	targetSasMode?: SasMode | null;
 	/**
-	* How fast the targeted port's vessel is turning, in radians a second (the
-	* magnitude of its angular velocity). Null when that vessel is not loaded or
-	* the game did not report it.
+	* Whether the targeted port's vessel has any translation input applied (RCS
+	* right, up or forward and their opposites). Null when that vessel is not
+	* loaded or the game did not report it.
 	*/
-	targetAngularSpeed?: Value<"rad/s"> | null;
-	/**
-	* The own vessel's turn rate, in radians a second (the magnitude of its
-	* angular velocity). Null when the game did not report it.
-	*/
-	ownAngularSpeed?: Value<"rad/s"> | null;
+	targetTranslating?: boolean | null;
 	/** The payload's provenance (`"vessel:<guid>"`). */
 	meta: PayloadMeta;
 }

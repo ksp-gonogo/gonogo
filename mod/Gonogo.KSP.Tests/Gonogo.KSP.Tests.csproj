@@ -76,6 +76,7 @@
     <Compile Include="..\Gonogo.KSP\TargetOrbitFrame.cs" />
     <!-- SceneFrame.cs reads the turn of the scene axes about the pole off two vectors and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\SceneFrame.cs" />
+    <Compile Include="..\Gonogo.KSP\OrbitEpochStamp.cs" />
     <Compile Include="..\Gonogo.KSP\SavedPartRules.cs" />
     <Compile Include="..\Gonogo.KSP\ExpansionHealth.cs" />
     <Compile Include="..\Gonogo.KSP\LogTail.cs" />

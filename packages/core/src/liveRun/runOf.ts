@@ -1,5 +1,6 @@
 import type { PredictionRun } from "@ksp-gonogo/prediction";
 import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { type DelayColumns, delayAtColumns } from "./delay";
 import {
   type RegimeInputs,
   type ResidualEnvelope,
@@ -8,6 +9,7 @@ import {
 import { reasons } from "./reasons";
 import type { RelayedRun } from "./relay";
 import { columnsOf, stateAtColumns } from "./samples";
+import { type StoreColumns, storeAtColumns } from "./stores";
 import { type TargetColumns, targetAtColumns } from "./target";
 
 export interface RunMade {
@@ -33,6 +35,10 @@ export interface RunMade {
   cut?: { t: number; reason: string };
   /** The target's place at each sample, or why the run states none for a target that is set. Absent with no target. */
   target?: TargetColumns | { notKnown: string };
+  /** The amounts of the stores the models keep at each resource sample. Absent where the run kept none. */
+  stores?: StoreColumns;
+  /** The delay along the route home at each evaluated sample, or why the run states none. Absent where the pass was not made. */
+  delay?: DelayColumns | { notKnown: string };
 }
 
 export interface LiveRunFlown extends LiveRun {
@@ -66,6 +72,9 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
   const aimed = made.target && "id" in made.target ? made.target : undefined;
   const targetNotKnown =
     made.target && "notKnown" in made.target ? made.target.notKnown : undefined;
+  const timed = made.delay && "t" in made.delay ? made.delay : undefined;
+  const delayNotKnown =
+    made.delay && "notKnown" in made.delay ? made.delay.notKnown : undefined;
   return {
     startUt: baseUt,
     endUt: baseUt + span,
@@ -74,6 +83,28 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     gaps: made.gaps,
     terminal,
     stateAt,
+    ...(made.stores
+      ? {
+          storeAt: (ut: number, resource: string) =>
+            ut - baseUt > span + 1e-9
+              ? undefined
+              : storeAtColumns(
+                  made.stores as StoreColumns,
+                  ut - baseUt,
+                  resource,
+                ),
+        }
+      : {}),
+    ...(made.delay
+      ? {
+          delayAt: (ut: number) =>
+            ut - baseUt > span + 1e-9
+              ? undefined
+              : timed
+                ? delayAtColumns(timed, ut - baseUt)
+                : { notKnown: delayNotKnown as string },
+        }
+      : {}),
     ...(aimed
       ? {
           targetAt: (ut: number) =>
@@ -93,6 +124,8 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     relayed: () => ({
       ...(aimed ? { target: aimed } : {}),
       ...(targetNotKnown === undefined ? {} : { targetNotKnown }),
+      ...(made.stores ? { stores: made.stores } : {}),
+      ...(made.delay ? { delay: made.delay } : {}),
       generation: made.generation,
       startUt: baseUt,
       endUt: baseUt + span,

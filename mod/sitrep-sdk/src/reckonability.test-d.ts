@@ -49,7 +49,10 @@ type _TargetFields = Expect<
   >
 >;
 type _DockFields = Expect<
-  Equal<ReckonableFields<"vessel.dock">, "distance" | "relativePosition">
+  Equal<
+    ReckonableFields<"vessel.dock">,
+    "distance" | "relativePosition" | "relativeVelocity"
+  >
 >;
 type _FlightFields = Expect<
   Equal<ReckonableFields<"vessel.flight">, "altitudeAsl" | "orbitalSpeed">

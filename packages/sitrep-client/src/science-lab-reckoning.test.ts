@@ -1,5 +1,6 @@
 import type { LabEntry } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
+import { registerLegacyLabReckoner } from "@ksp-gonogo/sitrep-sdk/spine";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicReading } from "./reading";
 import { clearReckoners, registerCoreReckoners } from "./reckoners";
@@ -85,6 +86,7 @@ function reckoned(readings: TopicReading<LabEntry[]>, index: number) {
 beforeEach(() => {
   clearReckoners();
   registerCoreReckoners();
+  registerLegacyLabReckoner();
 });
 
 describe("a science lab's stored science under delay", () => {

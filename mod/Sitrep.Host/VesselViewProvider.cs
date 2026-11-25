@@ -1219,8 +1219,7 @@ namespace Sitrep.Host
                 TargetLoaded = GetBool(dock, "targetLoaded"),
                 TargetSasOn = GetBool(dock, "targetSasOn"),
                 TargetSasMode = ParseSasMode(GetString(dock, "targetSasMode")),
-                TargetAngularSpeed = GetDouble(dock, "targetAngularSpeed"),
-                OwnAngularSpeed = GetDouble(dock, "ownAngularSpeed"),
+                TargetTranslating = GetBool(dock, "targetTranslating"),
                 Meta = BuildMeta(vesselId),
             };
         }
@@ -2191,8 +2190,7 @@ namespace Sitrep.Host
             ["targetLoaded"] = dock.TargetLoaded,
             ["targetSasOn"] = dock.TargetSasOn,
             ["targetSasMode"] = dock.TargetSasMode.HasValue ? (int)dock.TargetSasMode.Value : (int?)null,
-            ["targetAngularSpeed"] = dock.TargetAngularSpeed,
-            ["ownAngularSpeed"] = dock.OwnAngularSpeed,
+            ["targetTranslating"] = dock.TargetTranslating,
             ["meta"] = ToWire(dock.Meta),
         };
 

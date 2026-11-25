@@ -11,6 +11,15 @@ namespace Sitrep.Host.Tests
         private static readonly (double, double, double) Forward = (0, 0, 1);
 
         [Fact]
+        public void AnyTranslationIsTrueForAnyAxisNotAtRest()
+        {
+            Assert.False(DockingModel.AnyTranslation(0, 0, 0));
+            Assert.True(DockingModel.AnyTranslation(0, -1, 0));
+            Assert.True(DockingModel.AnyTranslation(0.5, 0, 0));
+            Assert.True(DockingModel.AnyTranslation(0, 0, 1));
+        }
+
+        [Fact]
         public void ATargetStraightAlongThePortsForwardAxisHasNoSidewaysOffsetHoweverThePortIsOrientedInTheWorld()
         {
             // The port points along world +X; a target 98 m dead ahead of it.

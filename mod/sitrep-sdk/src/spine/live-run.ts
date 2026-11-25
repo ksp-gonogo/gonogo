@@ -47,7 +47,35 @@ export interface LiveRunTarget {
   relativePosition?: readonly [number, number, number];
   /** Metres a second, in the same axes. */
   relativeVelocity?: readonly [number, number, number];
+  /** True when the scene axes stand still over the run, so a direction fixed in them stays fixed. Absent where they turn with the body. */
+  sceneStill?: true;
 }
+
+/**
+ * What the live run states of the signal delay at one instant: the one-way
+ * delay along the route home, that no route home is open, or that the route
+ * cannot be placed, with the reason as one sentence. Returned by
+ * {@link LiveRun.delayAt}.
+ *
+ * @category Reckoners
+ */
+export type LiveRunDelay =
+  | {
+      /** Seconds: the length of the route home, as the signal travels it, over the speed signals travel at. */
+      oneWaySeconds: number;
+      /** The ids of the nodes the route runs through, in order from the craft to the ground station, in the `commandCentre.roster` vocabulary. */
+      route: readonly string[];
+      /** What the figure takes for granted that the game may not bear out, one sentence each. */
+      gaps: readonly string[];
+    }
+  | {
+      /** True when no link home is open at this instant, which is a finding about the network and not a figure that is not known. */
+      noRoute: true;
+    }
+  | {
+      /** Why the delay is not known at this instant, as one sentence. */
+      notKnown: string;
+    };
 
 /**
  * The most each modelled figure of a live run has differed from the readings
@@ -98,6 +126,12 @@ export interface LiveRun {
   readonly gaps: readonly string[];
   /** The craft's state at `ut`, or `undefined` outside the span the run covers. */
   stateAt(ut: number): LiveRunState | undefined;
+  /**
+   * The amount a store the prediction models keep, such as the science a lab
+   * holds, has at `ut`, or `undefined` where the run holds no such store or
+   * does not cover that instant.
+   */
+  storeAt?(ut: number, resource: string): number | undefined;
   /** What the run has measured of its own error at `ut`, or `undefined` before it has measured any. */
   spreadAt(ut: number): LiveRunSpread | undefined;
   /**
@@ -109,7 +143,19 @@ export interface LiveRun {
   readonly targetNotKnown?: string;
   /** Why the run's scene-axes target figures end before the run does, as one sentence, when they do. The orbit-frame figures go on. */
   readonly targetEndReason?: string;
+  /**
+   * The signal delay along the route home at `ut`, or `undefined` where the
+   * run has no delay column or does not cover that instant.
+   */
+  delayAt?(ut: number): LiveRunDelay | undefined;
 }
+
+/** The name of the store holding the data a science lab has to process, by the lab's part. */
+export const labDataStore = (partId: string) => `science.lab.data.${partId}`;
+
+/** The name of the store holding the science a lab has made, by the lab's part. */
+export const labScienceStore = (partId: string) =>
+  `science.lab.science.${partId}`;
 
 /** What a reckoning declined for want of a live run names as its input. */
 export const LIVE_RUN_INPUT = "@liveRun";

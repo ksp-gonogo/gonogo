@@ -1,6 +1,8 @@
 import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { type DelayColumns, delayAtColumns } from "./delay";
 import { type RegimeInputs, regimeFor, type Steps, spreadOf } from "./envelope";
 import { type SampleColumns, stateAtColumns } from "./samples";
+import { type StoreColumns, storeAtColumns } from "./stores";
 import { type TargetColumns, targetAtColumns } from "./target";
 
 /**
@@ -22,6 +24,10 @@ export interface RelayedRun {
   target?: TargetColumns;
   /** Why the run states no target figures for a target that is set. */
   targetNotKnown?: string;
+  /** The amounts of the stores the models keep at each resource sample, when the run kept any. */
+  stores?: StoreColumns;
+  /** The delay along the route home at each evaluated sample, or why the run states none. */
+  delay?: DelayColumns | { notKnown: string };
   columns: SampleColumns;
   regime: RegimeInputs;
   steps: Steps;
@@ -42,6 +48,18 @@ export function runFromRelay(relayed: RelayedRun): LiveRun {
     ...(relayed.terminal ? {} : { endsForWantOfTime: true }),
     gaps: relayed.gaps,
     stateAt,
+    ...(relayed.stores
+      ? {
+          storeAt: (ut: number, resource: string) =>
+            ut > relayed.endUt + 1e-9
+              ? undefined
+              : storeAtColumns(
+                  relayed.stores as StoreColumns,
+                  ut - startUt,
+                  resource,
+                ),
+        }
+      : {}),
     ...(relayed.target
       ? {
           targetAt: (ut: number) =>
@@ -53,6 +71,17 @@ export function runFromRelay(relayed: RelayedRun): LiveRun {
     ...(relayed.targetNotKnown === undefined
       ? {}
       : { targetNotKnown: relayed.targetNotKnown }),
+    ...(relayed.delay
+      ? {
+          delayAt: (ut: number) => {
+            const delay = relayed.delay;
+            if (!delay || ut > relayed.endUt + 1e-9) return undefined;
+            return "t" in delay
+              ? delayAtColumns(delay, ut - startUt)
+              : { notKnown: delay.notKnown };
+          },
+        }
+      : {}),
     ...(relayed.target?.endReason
       ? { targetEndReason: relayed.target.endReason }
       : {}),

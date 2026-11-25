@@ -24,6 +24,8 @@ const SHEETS = [
   { id: "could-not-be-flown" },
   { id: "ends-here" },
   { id: "target" },
+  { id: "dock-and-lab" },
+  { id: "delay" },
 ];
 
 const HERE = dirname(fileURLToPath(import.meta.url));

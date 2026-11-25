@@ -215,6 +215,8 @@ namespace Sitrep.Host
             StatusText = SnapshotDict.GetString(raw, "statusText"),
             ScientistCount = SnapshotDict.GetInt(raw, "scientistCount"),
             ScienceRate = SnapshotDict.GetDouble(raw, "scienceRate"),
+            ScienceRatePerMit = SnapshotDict.GetDouble(raw, "scienceRatePerMit"),
+            ScienceYield = SnapshotDict.GetDouble(raw, "scienceYield"),
             ScienceCap = SnapshotDict.GetDouble(raw, "scienceCap"),
             IsOperational = SnapshotDict.GetBool(raw, "isOperational"),
             Running = SnapshotDict.GetBool(raw, "running"),

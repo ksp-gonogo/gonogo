@@ -668,41 +668,40 @@ public class CommsDelay
     /// nothing is measurable, 0 for a measured or applied zero; this type's
     /// summary says which case is which.
     ///
-    /// <para><b>Reckoning.</b> Between samples the value is carried forward
-    /// by re-measuring only the route's first hop, the one with the craft on
-    /// one end: <c>(route - firstHop + |craft - peer|) / c</c>. The other hops
-    /// join ground stations and relays that barely move against each other in
-    /// that time, so their lengths are kept as measured. The craft is
-    /// propagated on <c>@vessel.orbit</c>, and its peer is placed from
-    /// <c>@commandCentre.roster</c>, whose body-fixed latitude and longitude
-    /// need the rotation phase on <c>@trackingStation.bodies</c>.</para>
-    ///
-    /// <para>A first hop that ends at a relay places the relay from its entry
-    /// on <c>@trackingStation.catalog</c>: the orbit the command centre last
-    /// heard for it, about the body whose gravitational parameter
-    /// <c>@trackingStation.bodies</c> carries.</para>
+    /// <para><b>Reckoning.</b> Between samples the value is modelled by the live
+    /// run's pass over the route home: at each instant the run is flown, the
+    /// route is the one the comms model picks among the links the contact plan
+    /// has open (<c>@comms.contacts</c>), or the shortest where the model states
+    /// no figure to pick by, between the craft and a ground station
+    /// (<c>@comms.groundStations</c>), each end placed where the run, the
+    /// provider's body turning and the relays' catalogued orbits
+    /// (<c>@trackingStation.catalog</c>) put it, and the delay is that route's
+    /// length over <see cref="CommsOcclusion.SignalSpeedMetersPerSecond"/> (<c>@comms.occlusion</c>).
+    /// A relay handover inside the run is a change in the value at the sample
+    /// where the run finds the new route. The value is not known where no link
+    /// is open, where the craft burns off the orbit the plan holds it on, and
+    /// where any end of a link cannot be placed.</para>
     ///
     /// <para><see cref="Source"/> is an input because two of its members are a
     /// zero that does not mean "no distance": delay switched off, or a save
     /// with no comms network. Neither changes as the craft moves, so only
     /// <see cref="CommsDelaySource.SignalDelay"/> is carried forward.</para>
     /// <internal>
-    /// The client divides the observed delay by the observed route rather than
-    /// by a light-speed constant, which recovers whatever
-    /// <c>SignalDelay.EffectiveC</c> used, <c>LightSpeedScale</c> included,
-    /// without that setting reaching the wire. It also makes the model reproduce the observation exactly at
-    /// its own instant, so the reckoned value leaves the measured one
-    /// continuously.
+    /// The game's own route is the greatest product of per-link signal strength
+    /// under stock CommNet and the least total route cost under a mod that
+    /// replaces the network.
+    /// The run takes whichever figure the comms model's answer for a link
+    /// carries, and the shortest open route where it carries none, saying so
+    /// in its gaps.
     /// </internal>
     /// </summary>
     [SitrepUnit(Units.Seconds)]
     [SitrepReckonable(
-        ReckoningBases.KeplerPropagation,
+        ReckoningBases.LiveRun,
         "source",
-        "@comms.path",
-        "@vessel.orbit",
-        "@trackingStation.bodies",
-        "@commandCentre.roster",
+        "@comms.contacts",
+        "@comms.groundStations",
+        "@comms.occlusion",
         "@trackingStation.catalog")]
     public double? OneWaySeconds { get; set; }
 

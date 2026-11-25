@@ -1180,7 +1180,18 @@ namespace Gonogo.KSP
             var focusedOrbit = focused.orbitDriver != null ? focused.orbitDriver.orbit : null;
 
             TryBuildGroup(entry, "identity", () => BuildIdentity(vessel, orbit));
-            TryBuildGroup(entry, "orbit", () => BuildOrbit(focusedOrbit));
+            TryBuildGroup(entry, "orbit", () =>
+            {
+                var tracked = TrackedWithOffset(focused, focusedOrbit);
+                if (!tracked)
+                {
+                    return BuildOrbit(focusedOrbit);
+                }
+
+                /* The step the game took off is its own private field; with it unread the epoch is not known, and the orbit is left out rather than stamped by a guess. */
+                var described = OrbitEpochStamp.DescribedInstantOrNull(focusedOrbit!.epoch, DriverStep(focused.orbitDriver));
+                return described == null ? null : BuildOrbit(focusedOrbit, described);
+            });
             TryBuildGroup(entry, "flight", () => BuildFlight(focused));
             PartsGroup("attitude", () => BuildAttitude(focused, focusedOrbit), focused);
             PartsGroup("resources", () => BuildResources(vessel));
@@ -1332,7 +1343,43 @@ namespace Gonogo.KSP
         /// so a payload with a stale <c>nextPatch</c> still maps to a null
         /// encounter on replay.</para>
         /// </summary>
-        internal static Dictionary<string, object?>? BuildOrbit(Orbit? orbit)
+        /// <summary>
+        /// Whether <c>OrbitDriver.TrackRigidbody</c> stamped this vessel's orbit one step early: a loaded,
+        /// unpacked vessel the driver tracks in physics with a root rigid body that is not kinematic. On
+        /// rails the orbit is stamped at the instant it is read at; see <see cref="OrbitEpochStamp"/>.
+        /// </summary>
+        private static bool TrackedWithOffset(Vessel vessel, Orbit? orbit) =>
+            orbit != null && vessel.loaded && !vessel.packed
+                && vessel.orbitDriver != null
+                && vessel.orbitDriver.updateMode == OrbitDriver.UpdateMode.TRACK_Phys
+                && vessel.rootPart != null && vessel.rootPart.rb != null && !vessel.rootPart.rb.isKinematic;
+
+        private static System.Reflection.FieldInfo? driverStepField;
+        private static bool driverStepFieldLooked;
+
+        /// <summary>
+        /// The step the game's own driver took off the epoch, its private <c>fdtLast</c>, or null when the
+        /// field cannot be read in this build of the game.
+        /// </summary>
+        private static double? DriverStep(OrbitDriver driver)
+        {
+            if (!driverStepFieldLooked)
+            {
+                driverStepFieldLooked = true;
+                driverStepField = typeof(OrbitDriver).GetField(
+                    "fdtLast",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (driverStepField == null || driverStepField.FieldType != typeof(double))
+                {
+                    driverStepField = null;
+                    GonogoLog.WarnLimited("OrbitDriver.fdtLast is not readable, so the craft's orbit epoch is left out", null);
+                }
+            }
+
+            return driverStepField?.GetValue(driver) as double?;
+        }
+
+        internal static Dictionary<string, object?>? BuildOrbit(Orbit? orbit, double? describedEpoch = null)
         {
             if (orbit == null)
             {
@@ -1364,7 +1411,7 @@ namespace Gonogo.KSP
                 ["lan"] = orbit.LAN,
                 ["argPe"] = orbit.argumentOfPeriapsis,
                 ["meanAnomalyAtEpoch"] = orbit.meanAnomalyAtEpoch,
-                ["epoch"] = orbit.epoch,
+                ["epoch"] = describedEpoch ?? orbit.epoch,
                 ["mu"] = body != null ? (double?)body.gravParameter : null,
                 // ApA/PeA both dereference referenceBody.Radius internally -
                 // only safe to call once we know body != null.
@@ -3287,12 +3334,28 @@ namespace Gonogo.KSP
                 ["targetLoaded"] = targetPort.vessel != null ? (bool?)targetPort.vessel.loaded : null,
                 ["targetSasOn"] = targetLoaded ? (bool?)targetPort.vessel.ActionGroups[KSPActionGroup.SAS] : null,
                 ["targetSasMode"] = targetLoaded && targetPort.vessel.Autopilot != null ? targetPort.vessel.Autopilot.Mode.ToString() : null,
-                ["targetAngularSpeed"] = targetLoaded ? (double?)targetPort.vessel.angularVelocity.magnitude : null,
-                ["ownAngularSpeed"] = (double?)vessel.angularVelocity.magnitude,
+                ["targetTranslating"] = targetLoaded ? (bool?)DockingModel.AnyTranslation(targetPort.vessel.ctrlState.X, targetPort.vessel.ctrlState.Y, targetPort.vessel.ctrlState.Z) : null,
             };
         }
 
         private static double[] SceneAxis(Vector3 v) => new double[] { v.x, v.y, v.z };
+
+        /// <summary>
+        /// The most the body's ground can stand above its datum: the game's own bound on its terrain,
+        /// <c>PQS.radiusMax</c> less the sphere's radius, which is the sum of what each terrain modifier can add.
+        /// Not <c>PQS.mapMaxHeight</c>, which is the scale of the terrain map and is exceeded on some bodies.
+        /// Null where the game has not set the bound up, which it does when the body's terrain is first built.
+        /// </summary>
+        private static double? HighestTerrain(CelestialBody body)
+        {
+            var pqs = body.pqsController;
+            if (pqs == null || !(pqs.radiusMax > pqs.radius))
+            {
+                return null;
+            }
+
+            return pqs.radiusMax - pqs.radius;
+        }
 
         private static readonly ApproachTrack DockHistory = new ApproachTrack();
 
@@ -4088,8 +4151,8 @@ namespace Gonogo.KSP
             double horizon = orbit.period > 0 ? Math.Min(orbit.period, 1200.0) : 1200.0;
             double step = Math.Max(1.0, horizon / 240.0);
             // The ground is met where the trajectory drops to the terrain, which over highlands is kilometres above the sea-level crossing.
-            double ceiling = body.pqsController != null
-                ? body.pqsController.mapMaxHeight + 500.0
+            double ceiling = HighestTerrain(body) is double highest
+                ? highest + 500.0
                 : double.PositiveInfinity;
             var reads = 0;
             var impact = LandingPredictor.FindImpact(
@@ -4635,8 +4698,12 @@ namespace Gonogo.KSP
                 }
             }
 
-            var sceneX = Planetarium.Zup.WorldToLocal(new Vector3d(1, 0, 0));
-            var sceneZ = Planetarium.Zup.WorldToLocal(new Vector3d(0, 0, 1));
+            /*
+             * The game takes a scene vector to the non-rotating axes as Zup.LocalToWorld(v.xzy), so the
+             * scene's x axis lands on the frame's X and its z axis, written (x, z, y) as (0, 1, 0), on its Y.
+             */
+            var sceneX = Planetarium.Zup.LocalToWorld(new Vector3d(1, 0, 0));
+            var sceneZ = Planetarium.Zup.LocalToWorld(new Vector3d(0, 1, 0));
             result["sceneTurn"] = SceneFrame.TurnAboutPole(
                 new ContractVector(sceneX.x, sceneX.y, sceneX.z),
                 new ContractVector(sceneZ.x, sceneZ.y, sceneZ.z));
@@ -7299,8 +7366,8 @@ namespace Gonogo.KSP
                 // Almanac enrichment consumed by SystemViewProvider.BuildBody.
                 ["tidallyLocked"] = TidalLock.Of(DefinedTidalLock(body), body.tidallyLocked),
                 ["hasOcean"] = body.ocean,
-                // The highest the body's terrain reaches above its datum, as the game's own terrain map states it; null for a body with no terrain map.
-                ["highestTerrain"] = body.pqsController != null ? (double?)body.pqsController.mapMaxHeight : null,
+                // The highest the body's terrain can reach above its datum, as the sum of what each of its terrain modifiers can add; null where the game has not set it up.
+                ["highestTerrain"] = HighestTerrain(body),
                 ["description"] = body.bodyDescription,
                 ["isHome"] = body.isHomeWorld,
                 ["visited"] = body.isHomeWorld ? true : BodyVisited(body),
@@ -7960,6 +8027,8 @@ namespace Gonogo.KSP
 
                     double? rate = null;
                     double? scienceCap = null;
+                    double? scienceYield = null;
+                    double? ratePerMit = null;
                     try
                     {
                         var converter = lab.Converter;
@@ -7967,6 +8036,8 @@ namespace Gonogo.KSP
                         {
                             rate = converter.CalculateScienceRate(lab.dataStored);
                             scienceCap = converter.scienceCap;
+                            scienceYield = converter.scienceMultiplier;
+                            ratePerMit = converter.CalculateScienceRate(1f);
                         }
                     }
                     catch (Exception ex)
@@ -8026,6 +8097,8 @@ namespace Gonogo.KSP
                         ["statusText"] = lab.statusText,
                         ["scientistCount"] = scientistCount,
                         ["scienceRate"] = rate,
+                        ["scienceRatePerMit"] = ratePerMit,
+                        ["scienceYield"] = scienceYield,
                         ["scienceCap"] = scienceCap,
                         ["isOperational"] = isOperational,
                         ["running"] = running,

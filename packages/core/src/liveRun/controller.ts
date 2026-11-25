@@ -1,16 +1,24 @@
 import {
   loadEphemeris,
+  loadOrientations,
+  loadVesselPaths,
   type PathSource,
   type PredictionClient,
   type PredictionInput,
+  type PredictionRun,
   SolarSystem,
   type Vec3,
 } from "@ksp-gonogo/prediction";
 import {
+  type CommsContacts,
+  type CommsGroundStations,
+  type CommsOcclusion,
   type PendingEntry,
   Situation,
   type StageDeltaVEntry,
   type SystemBodies,
+  type TopicPayload,
+  type TrackingStationCatalog,
   type VesselAttitude,
   type VesselControl,
   type VesselFlight,
@@ -29,7 +37,18 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { num } from "../planning/editorAdapter";
 import { flightPredictionInput } from "../planning/flightAdapter";
-import type { TerrainSource } from "../planning/planningRun";
+import { type TerrainSource, watchModels } from "../planning/planningRun";
+import { stockCommsBuiltin } from "../planning/stockComms";
+import { followCommsModel, type ModuleLoader } from "./commsModel";
+import {
+  type DelayColumns,
+  type DelayWorld,
+  delayColumnsOf,
+  delayTimes,
+  minRelayTechLevelOf,
+  orientationAsk,
+  relayAsks,
+} from "./delay";
 import {
   type Figure,
   ResidualEnvelope,
@@ -37,9 +56,11 @@ import {
   regimeFor,
 } from "./envelope";
 import { liveHoldOf } from "./hold";
+import { labData } from "./labModel";
 import { reasons } from "./reasons";
-import { type LiveRunFlown, liveRunOf, noRun } from "./runOf";
+import { type LiveRunFlown, liveRunOf, noRun, type RunMade } from "./runOf";
 import { spanOf } from "./span";
+import { storesOf } from "./stores";
 import { targetAsked, targetColumnsOf } from "./target";
 
 /** What the live run needs of the page: the stream, a worker to fly in and the propagation provider. */
@@ -60,6 +81,8 @@ export interface LiveRunContext {
   onRun?: (run: LiveRunFlown | undefined) => void;
   /** The game's height of the ground at a place, or `undefined` where the mod gives none. */
   terrain?: () => TerrainSource | undefined;
+  /** Loads the module a registered comms model names. Absent, the page imports its URL. */
+  loadModule?: ModuleLoader;
 }
 
 /** What the controller has heard of the craft, as it arrived. */
@@ -78,8 +101,13 @@ interface Heard {
   pending?: { pending?: readonly PendingEntry[] };
   stages?: readonly StageDeltaVEntry[];
   target?: VesselTarget;
+  labs?: TopicPayload<"science.lab">;
   /** The game time the target was read at. */
   targetAt?: number;
+  contacts?: CommsContacts;
+  stations?: CommsGroundStations;
+  occlusion?: CommsOcclusion;
+  catalog?: TrackingStationCatalog;
 }
 
 /** The Topic whose controls the run holds, named once so the reading of its speed mode is plain. */
@@ -87,6 +115,14 @@ const CONTROL_TOPIC = "vessel.control";
 
 /** The Topic of the craft the run flies against, named once so the reading of its scene axes is plain. */
 const TARGET_TOPIC = "vessel.target";
+
+/** The Topic of the craft's science labs, whose data the run drains. */
+const LAB_TOPIC = "science.lab";
+/** The Topic of the home command centre's contact plan, named once so the reading of its links is plain. */
+const CONTACTS_TOPIC = "comms.contacts";
+
+/** The Topic of the signal speed and the occlusion model, named once so the reading of its speed is plain. */
+const OCCLUSION_TOPIC = "comms.occlusion";
 
 const TOPICS = [
   ["vessel.orbit", "orbit"],
@@ -101,7 +137,20 @@ const TOPICS = [
   ["system.uplink.pending", "pending"],
   ["dv.stages", "stages"],
   [TARGET_TOPIC, "target"],
+  [LAB_TOPIC, "labs"],
+  [CONTACTS_TOPIC, "contacts"],
+  ["comms.groundStations", "stations"],
+  [OCCLUSION_TOPIC, "occlusion"],
+  ["trackingStation.catalog", "catalog"],
 ] as const satisfies readonly (readonly [string, keyof Heard])[];
+
+/** The fields of `Heard` that only the delay reads, so a change to one works the delay again and does not fly the run again. */
+const COMMS_FIELDS = new Set<string>([
+  "contacts",
+  "stations",
+  "occlusion",
+  "catalog",
+]);
 
 const AT_REST = new Set<number>([
   Situation.Landed,
@@ -133,6 +182,11 @@ const angleBetween = (a: number, b: number) => {
 export function startLiveRun(context: LiveRunContext): () => void {
   const heard: Heard = {};
   const envelope = new ResidualEnvelope();
+  const models = watchModels(
+    context.watch,
+    TOPICS.map(([topic]) => topic),
+    () => look(),
+  );
   let key: string | undefined;
   let craft: string | undefined;
   let current: LiveRunFlown | undefined;
@@ -143,11 +197,37 @@ export function startLiveRun(context: LiveRunContext): () => void {
   let flights = 0;
   let stopped = false;
 
+  /** What the delay pass needs of the run that stands, so the delay can be worked again when the comms Topics change without flying again. */
+  let standing:
+    | {
+        made: RunMade;
+        input: PredictionInput;
+        paths: PathSource;
+        seconds: number;
+      }
+    | undefined;
+  let refreshing = false;
+  let refreshAgain = false;
+  /** The provider's answers for the last delay pass, kept while the same ones are asked again. */
+  let delayAsked:
+    | { key: string; relays: Awaited<ReturnType<typeof loadVesselPaths>> }
+    | undefined;
+  let orientationAsked:
+    | {
+        key: string;
+        answer: Awaited<ReturnType<typeof loadOrientations>>;
+      }
+    | undefined;
+
+  /** The comms model registered for the craft, whose answer for a link carries its strength. */
+  let comms: ReturnType<typeof followCommsModel> | undefined;
+
   let generation = 0;
   let relayedSteps = "";
   const none = (base: number, why: string) => noRun(base, why, ++generation);
 
-  const publish = (run: LiveRunFlown | undefined) => {
+  const publish = (run: LiveRunFlown | undefined, keep = false) => {
+    if (run === undefined || !keep) standing = undefined;
     current = run;
     relayedSteps = JSON.stringify(envelope.export());
     setLiveRun(run);
@@ -191,8 +271,18 @@ export function startLiveRun(context: LiveRunContext): () => void {
       heard.target?.vesselId,
       heard.target?.bodyIndex,
       flight === undefined,
+      modelsKey(),
     ]);
   };
+
+  /** The models the run flies with, less the amounts their stores start with, which change with every reading. */
+  const modelsKey = () =>
+    JSON.stringify(
+      models.build().map((m) => ({
+        ...m,
+        stores: m.stores?.map(({ amount: _amount, ...rest }) => rest),
+      })),
+    );
 
   const regimeOf = (altitude: number, throttle: number, rest: boolean) =>
     regimeFor(altitude, {
@@ -200,6 +290,144 @@ export function startLiveRun(context: LiveRunContext): () => void {
       throttle,
       resting: rest,
     });
+
+  /** The comms Topics as the delay pass reads them. */
+  const delayWorld = (bodies: SystemBodies, vesselId: string): DelayWorld => {
+    const speed = heard.occlusion?.signalSpeedMetersPerSecond;
+    const configuration = comms?.current();
+    const minRelay = minRelayTechLevelOf(configuration);
+    return {
+      ownId: `vessel:${vesselId}`,
+      contacts: heard.contacts,
+      stations: heard.stations,
+      catalog: heard.catalog,
+      bodies,
+      ...(configuration
+        ? { linkAt: configuration.linkAt.bind(configuration) }
+        : {}),
+      ...(minRelay === undefined ? {} : { minRelayTechLevel: minRelay }),
+      signalSpeed:
+        heard.occlusion === undefined || speed === undefined
+          ? undefined
+          : speed === null
+            ? null
+            : num(speed),
+    };
+  };
+
+  /**
+   * The delay along the route home at each sample of `r`, or why it is not
+   * stated. Asks the provider where the relays the contact plan names and the
+   * stations' body are over the run.
+   */
+  const delayOf = async (
+    r: Pick<PredictionRun, "samples">,
+    made: Pick<RunMade, "baseUt">,
+    input: PredictionInput,
+    paths: PathSource,
+    seconds: number,
+    bodies: SystemBodies,
+    vesselId: string,
+  ): Promise<DelayColumns | { notKnown: string } | undefined> => {
+    if (!input.system) return undefined;
+    const world = delayWorld(bodies, vesselId);
+    const times = delayTimes(r.samples, r.samples.at(-1)?.t ?? 0);
+    const asks = relayAsks(world);
+    const relayKey = JSON.stringify([asks.vessels, seconds, made.baseUt]);
+    let relays = delayAsked?.key === relayKey ? delayAsked.relays : undefined;
+    let placedAsks = asks;
+    if (!relays) {
+      try {
+        relays =
+          asks.vessels.length === 0
+            ? {}
+            : await loadVesselPaths(input.system, paths, asks.vessels, seconds);
+        delayAsked = { key: relayKey, relays };
+      } catch {
+        relays = undefined;
+        placedAsks = { vessels: [] };
+      }
+    }
+    const wanted = orientationAsk(world, made.baseUt, input.body.name, times);
+    const turnKey = JSON.stringify(wanted);
+    let turns =
+      orientationAsked?.key === turnKey ? orientationAsked.answer : undefined;
+    if (!turns) {
+      try {
+        turns = await loadOrientations(input.system, paths, wanted);
+        orientationAsked = { key: turnKey, answer: turns };
+      } catch {
+        turns = {};
+      }
+    }
+    const withTables: PredictionInput = {
+      ...input,
+      system: {
+        ...input.system,
+        ephemeris: {
+          bodies: {},
+          analyticBodies: {},
+          ...input.system.ephemeris,
+          vessels: {
+            ...input.system.ephemeris?.vessels,
+            ...(relays ?? {}),
+          },
+        },
+      },
+    };
+    const system = SolarSystem.of(withTables)?.withOrientations(turns);
+    if (!system) return undefined;
+    try {
+      return delayColumnsOf(
+        world,
+        r.samples,
+        times,
+        system,
+        made.baseUt,
+        placedAsks,
+      );
+    } catch (e) {
+      return { notKnown: e instanceof Error ? e.message : String(e) };
+    }
+  };
+
+  /** Works the delay of the run that stands again from the comms Topics as they now are, and gives the store the run with it. */
+  const refreshDelay = async () => {
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
+    const held = standing;
+    const id = heard.identity?.vesselId;
+    const bodies = heard.bodies;
+    if (!held || !current || id === undefined || !bodies) return;
+    refreshing = true;
+    try {
+      const delay = await delayOf(
+        held.made.run,
+        held.made,
+        held.input,
+        held.paths,
+        held.seconds,
+        bodies,
+        id,
+      );
+      if (stopped || standing !== held || current === undefined) return;
+      const made: RunMade = {
+        ...held.made,
+        generation: ++generation,
+        ...(delay ? { delay } : {}),
+      };
+      standing = { ...held, made };
+      publish(liveRunOf(made), true);
+    } finally {
+      refreshing = false;
+      if (refreshAgain) {
+        refreshAgain = false;
+        void refreshDelay();
+      }
+    }
+  };
 
   const fly = async () => {
     const { orbit, orbitAt, parts, model, structure, identity, bodies } = heard;
@@ -295,11 +523,14 @@ export function startLiveRun(context: LiveRunContext): () => void {
         attitude: {
           heading: num(attitude?.heading) ?? 0,
           pitch: num(attitude?.pitch) ?? 0,
-          roll: num(attitude?.roll) ?? 0,
+          /* The wire's roll is positive to the left and the run's to the right. */
+          roll: 0 - (num(attitude?.roll) ?? 0),
         },
         ...(resting ? { resting: true } : {}),
       },
     };
+    const flying = models.build();
+    if (flying.length > 0) input = { ...input, models: flying };
     /* The target is asked of the provider with the bodies, and a target the provider refuses costs the run its target figures and nothing else. */
     const asked = targetAsked(heard.target, bodies);
     let targetNote: string | undefined =
@@ -392,26 +623,50 @@ export function startLiveRun(context: LiveRunContext): () => void {
         };
       }
     };
-    const give = (run: Flown, cut?: { t: number; reason: string }) =>
-      publish(
-        liveRunOf({
-          run,
-          baseUt: base,
-          spanReason: span.reason,
-          spanBound: run.outcome.kind === "flying",
-          gaps: [],
-          indexOfBody: indexOf,
-          envelope,
-          regime: {
-            depth: num(heard.model?.atmosphere?.depth) ?? 0,
-            throttle: throttleHeld,
-            resting,
-          },
-          generation: ++generation,
-          ...(cut ? { cut } : {}),
-          ...targetOf(run),
-        }),
+    /** The amounts of the stores the models gave the run, at each of its resource samples. */
+    const storesFor = (r: Flown) => {
+      const kept = storesOf(
+        r.resources,
+        flying.flatMap((m) => m.stores?.map((x) => x.resource) ?? []),
       );
+      return kept ? { stores: kept } : {};
+    };
+    const give = async (run: Flown, cut?: { t: number; reason: string }) => {
+      const partial = {
+        run,
+        baseUt: base,
+        spanReason: span.reason,
+        spanBound: run.outcome.kind === "flying",
+        gaps: [],
+        indexOfBody: indexOf,
+        envelope,
+        regime: {
+          depth: num(heard.model?.atmosphere?.depth) ?? 0,
+          throttle: throttleHeld,
+          resting,
+        },
+        ...(cut ? { cut } : {}),
+        ...targetOf(run),
+        ...storesFor(run),
+      };
+      const delay = await delayOf(
+        run,
+        partial,
+        input,
+        paths,
+        span.seconds,
+        bodies,
+        identity.vesselId,
+      );
+      if (seq !== flights || stopped) return;
+      const made: RunMade = {
+        ...partial,
+        generation: ++generation,
+        ...(delay ? { delay } : {}),
+      };
+      publish(liveRunOf(made));
+      standing = { made, input, paths, seconds: span.seconds };
+    };
     const fail = (e: unknown) =>
       seq === flights
         ? publish(none(base, e instanceof Error ? e.message : String(e)))
@@ -438,7 +693,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     /* Below it the ground matters, and only the game's own heights can say where it is. */
     const unknownBelow = (r: Flown) => {
       const at = low(r);
-      give(
+      return give(
         r,
         at
           ? {
@@ -537,6 +792,21 @@ export function startLiveRun(context: LiveRunContext): () => void {
     return outside;
   };
 
+  /**
+   * The run a retry was started for. A run that ends at its own start, because
+   * the provider refused the first ask after a game loaded or an input was not
+   * yet whole, has no figures to compare a reading with, so nothing else would
+   * fly it again until its key changed. Flown again from the next orbit
+   * reading, one retry at a time.
+   */
+  let retriedFor: LiveRunFlown | undefined;
+  const retryEmpty = () => {
+    if (!current || current.startUt !== current.endUt) return;
+    if (retriedFor === current) return;
+    retriedFor = current;
+    void fly();
+  };
+
   const want = () => {
     if (
       lastBase !== undefined &&
@@ -551,7 +821,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   const look = () => {
     const next = keyOf();
-    if (next === undefined || next === key) return;
+    if (next === undefined) return;
+    /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
+    if (next === key) {
+      if (lastBase === undefined) void fly();
+      return;
+    }
     const previous = key === undefined ? undefined : JSON.parse(key);
     key = next;
     const now = JSON.parse(next);
@@ -577,8 +852,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
         payload == null
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
+      models.heard(topic, (heard as Record<string, unknown>)[field]);
       if (field === "orbit") heard.orbitAt = validAt;
       if (field === "target") heard.targetAt = validAt;
+      if (COMMS_FIELDS.has(field)) {
+        void refreshDelay();
+        return;
+      }
 
       if (field === "flight" && heard.flight) {
         const flight = heard.flight;
@@ -656,6 +936,36 @@ export function startLiveRun(context: LiveRunContext): () => void {
         )
           want();
       }
+      if (field === "labs" && heard.labs) {
+        const labs = heard.labs;
+        const regime = regimeOf(
+          num(heard.flight?.altitudeAsl) ?? 0,
+          num(heard.control?.throttle) ?? 0,
+          AT_REST.has(Number(heard.identity?.situation)),
+        );
+        if (
+          measure(
+            validAt,
+            () => {
+              /* Of the labs the run drains, the one the reading lies furthest from. */
+              let furthest: number | undefined;
+              for (const lab of labs) {
+                if (lab.partId == null || validAt === undefined) continue;
+                const held = num(lab.dataStored?.in("Mit"));
+                const modelled = current?.storeAt?.(
+                  validAt,
+                  labData(lab.partId),
+                );
+                if (held === undefined || modelled === undefined) continue;
+                furthest = Math.max(furthest ?? 0, Math.abs(held - modelled));
+              }
+              return furthest === undefined ? {} : { labData: furthest };
+            },
+            regime,
+          )
+        )
+          want();
+      }
       if (field === "orbit" && heard.orbit) {
         const orbit = heard.orbit;
         const m = num(orbit.meanAnomalyAtEpoch);
@@ -690,9 +1000,18 @@ export function startLiveRun(context: LiveRunContext): () => void {
         )
           want();
         if (waiting) void fly();
+        retryEmpty();
       }
       look();
     }),
+  );
+
+  models.start();
+  comms = followCommsModel(
+    context.watch,
+    () => void refreshDelay(),
+    context.loadModule,
+    [stockCommsBuiltin],
   );
 
   const unlistenPast = onLiveRunAskedPast(() => {
@@ -703,6 +1022,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
     stopped = true;
     flights++;
     for (const release of releases) release();
+    models.stop();
+    comms?.stop();
     unlistenPast();
     craft = undefined;
     setLiveRun(undefined);

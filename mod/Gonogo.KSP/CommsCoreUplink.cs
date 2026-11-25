@@ -1220,6 +1220,7 @@ namespace Gonogo.KSP
         private CommsOcclusion OcclusionFor(ICommsBackend backend, KspSnapshot? snapshot)
         {
             var built = CommsOcclusionBuilder.Build(backend.OcclusionModel(), snapshot);
+            built.SignalSpeedMetersPerSecond = SignalDelayConfig.Enabled ? SignalDelay.EffectiveC(SignalDelayConfig) : null;
             if (_lastOcclusion != null && CommsOcclusionBuilder.SameDeclaration(_lastOcclusion, built))
             {
                 return _lastOcclusion;

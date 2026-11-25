@@ -211,8 +211,11 @@ public class CommsOcclusionBody
 /// but the solar system's geometry and the rule the comms model in use applies
 /// to it.</para>
 ///
+/// <para>Also carries <see cref="CommsOcclusion.SignalSpeedMetersPerSecond"/>, the game-wide speed
+/// signals travel at, which a prediction needs to turn a route's length into a delay.</para>
+///
 /// <para>Effectively static within a session: the body set does not change and
-/// the multipliers change only if the player edits the difficulty settings. An
+/// the multipliers and the signal speed change only if the player edits the difficulty settings. An
 /// unchanged declaration is not re-sent, so the channel costs a keyframe and
 /// nothing else.</para>
 /// <internal>
@@ -237,6 +240,17 @@ public class CommsOcclusion
     /// <summary>The occlusion model's display name, so a UI can say which geometry is in play.</summary>
     [SitrepUnit(Units.Text)]
     public string ModelName { get; set; } = "";
+
+    /// <summary>
+    /// The speed signals travel at under the game's delay setting, in metres per
+    /// second: the speed of light scaled by the setting. <c>null</c> when signal
+    /// delay is switched off, which is a signal that is not delayed and not a
+    /// speed that is unknown. One-way delay over a distance is that distance
+    /// divided by this. Useful for predicting the delay along a route that has
+    /// not been taken yet.
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? SignalSpeedMetersPerSecond { get; set; }
 
     /// <summary>Every known celestial body, with the model applied. Empty before the game has populated a body list, never null.</summary>
     public IReadOnlyList<CommsOcclusionBody> Bodies { get; set; } = new List<CommsOcclusionBody>();

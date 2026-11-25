@@ -163,7 +163,7 @@ type Vec3 = readonly [number, number, number];
 
 const RAD = Math.PI / 180;
 
-const place = (
+export const place = (
   latitude: number,
   longitude: number,
   radius: number,
@@ -276,7 +276,7 @@ function turned(q: readonly [number, number, number, number], v: Vec3): Vec3 {
  * its start, so the turned point is turned back by the azimuth of that
  * meridian.
  */
-function onRunAxes(
+export function onRunAxes(
   system: SolarSystem,
   body: string,
   t: number,

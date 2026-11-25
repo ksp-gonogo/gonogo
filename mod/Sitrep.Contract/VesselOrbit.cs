@@ -63,6 +63,7 @@ public class VesselOrbit
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "patches", "horizon", "@trackingStation.bodies")]
     [SitrepReckonable(ReckoningBases.PoweredIntegration, "mu", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
     [SitrepDisplayName("Semi-major axis")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Sma { get; set; }
 
     /// <summary>Eccentricity. Below 1 for a closed orbit, 1 or above for an escape trajectory.</summary>
@@ -70,6 +71,7 @@ public class VesselOrbit
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "patches", "horizon", "@trackingStation.bodies")]
     [SitrepReckonable(ReckoningBases.PoweredIntegration, "mu", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
     [SitrepDisplayName("Eccentricity")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Ecc { get; set; }
 
     /// <summary>Inclination, in degrees (KSP's <c>Orbit.inclination</c>).</summary>
@@ -77,6 +79,7 @@ public class VesselOrbit
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "patches", "horizon", "@trackingStation.bodies")]
     [SitrepReckonable(ReckoningBases.PoweredIntegration, "mu", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
     [SitrepDisplayName("Inclination")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Inc { get; set; }
 
     /// <summary>Longitude of ascending node, degrees; <c>null</c> only when absent, never NaN and never 0 as a stand-in. An equatorial orbit still has one.</summary>
@@ -84,6 +87,7 @@ public class VesselOrbit
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "patches", "horizon", "@trackingStation.bodies")]
     [SitrepReckonable(ReckoningBases.PoweredIntegration, "mu", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
     [SitrepDisplayName("Longitude of ascending node")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double? Lan { get; set; }
 
     /// <summary>Argument of periapsis, degrees; <c>null</c> only when absent, never NaN and never 0 as a stand-in. A circular orbit still has one.</summary>
@@ -91,6 +95,7 @@ public class VesselOrbit
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "patches", "horizon", "@trackingStation.bodies")]
     [SitrepReckonable(ReckoningBases.PoweredIntegration, "mu", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
     [SitrepDisplayName("Argument of periapsis")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double? ArgPe { get; set; }
 
     /// <summary>
@@ -109,6 +114,7 @@ public class VesselOrbit
      */
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "sma", "mu", "patches", "horizon", "@trackingStation.bodies")]
     [SitrepReckonable(ReckoningBases.PoweredIntegration, "mu", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double MeanAnomalyAtEpoch { get; set; }
 
     /// <summary>
@@ -121,11 +127,13 @@ public class VesselOrbit
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "sma", "mu", "patches", "horizon", "@trackingStation.bodies")]
     [SitrepReckonable(ReckoningBases.PoweredIntegration, "mu", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
     [SitrepSampleKind(SampleKind.Continuous)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Epoch { get; set; }
 
     /// <summary>The reference body's standard gravitational parameter (GM), so the elements propagate without a separate body lookup.</summary>
     [SitrepUnit(Units.CubicMetresPerSecondSquared)]
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "patches", "horizon", "@trackingStation.bodies")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Mu { get; set; }
 
     /// <summary>

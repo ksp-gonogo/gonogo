@@ -2,7 +2,10 @@ import "@testing-library/jest-dom";
 import "@testing-library/react"; // ensures IS_REACT_ACT_ENVIRONMENT is set before any test runs
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
+  registerLegacyCommsDelayReckoner,
+  registerLegacyDockReckoner,
   registerLegacyFlightReckoner,
+  registerLegacyLabReckoner,
   registerLegacyOrbitReckoner,
   registerLegacyTargetReckoner,
 } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -25,6 +28,9 @@ import { answerReleaseCheck } from "./releaseAnswer";
 registerLegacyFlightReckoner();
 registerLegacyOrbitReckoner();
 registerLegacyTargetReckoner();
+registerLegacyDockReckoner();
+registerLegacyLabReckoner();
+registerLegacyCommsDelayReckoner();
 
 installDomStubs();
 

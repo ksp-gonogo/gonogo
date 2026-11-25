@@ -196,6 +196,13 @@ describe("TimelineStore.sampleReading, on a declared-reckonable topic", () => {
       point<Record<string, unknown>>(10, {
         relativePosition: { x: 1 },
         relativeVelocity: { x: 1 },
+        ownPortRight: { x: 1 },
+        ownPortUp: { x: 1 },
+        ownPortForward: { x: 1 },
+        targetLoaded: true,
+        targetSasOn: true,
+        targetSasMode: 0,
+        targetTranslating: false,
       }),
     );
     s.beginFrame();

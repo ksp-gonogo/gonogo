@@ -402,6 +402,111 @@ function TargetReasons() {
   );
 }
 
+function readDelay() {
+  let wall = LIGHT_TIME;
+  const store = new TimelineStore(
+    new ViewClock({
+      nowWall: () => wall,
+      warpRate: () => 1,
+      delaySeconds: () => LIGHT_TIME,
+    }),
+  );
+  store.setTransportConnected(false);
+  store.ingest(
+    "comms.delay",
+    point(0, {
+      oneWaySeconds: value("s", 4.2),
+      source: 1,
+      meta: { source: "vessel:descent" },
+    }),
+  );
+  wall = 12;
+  store.beginFrame();
+  return store.sampleReading<Record<string, unknown>>("comms.delay");
+}
+
+/** One row per delay sentence, and one row for a delay the run states with what it takes for granted. */
+function DelayReasons() {
+  clearReckoners();
+  registerCoreReckoners();
+  const rows: { label: string; set: () => void }[] = [
+    {
+      label: "A delay the run states",
+      set: () =>
+        setLiveRun(
+          run({
+            delayAt: () => ({
+              oneWaySeconds: 4.2,
+              route: ["vessel:descent", "vessel:relay", "ground:KSC"],
+              gaps: reasonSamples.delayGaps,
+            }),
+          }),
+        ),
+    },
+    {
+      label: "No link home open",
+      set: () => setLiveRun(run({ delayAt: () => ({ noRoute: true }) })),
+    },
+    ...reasonSamples.delayNotKnown.map((sentence) => ({
+      label: sentence,
+      set: () => setLiveRun(run({ delayAt: () => ({ notKnown: sentence }) })),
+    })),
+  ];
+  return (
+    <Sheet
+      title="Signal delay, along the route home"
+      blurb="The one-way delay the live run states, with what it takes for granted, and each reason it gives for not stating it, as the hover on the figure reads."
+    >
+      <div style={{ display: "grid", gap: 12 }}>
+        {rows.map((row) => {
+          row.set();
+          const { reckoning } = readDelay();
+          return (
+            <div key={row.label} style={{ display: "grid", gap: 2 }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                <span style={{ minWidth: 110, fontSize: 12 }}>
+                  One-way delay
+                </span>
+                {reckoning.status === "declined" ? (
+                  <DeclinedEmptyState declined={reckoning.declined} />
+                ) : reckoning.status !== "available" ? (
+                  <span>none</span>
+                ) : (
+                  <span>
+                    {(reckoning.value as { oneWaySeconds: Value<"s"> | null })
+                      .oneWaySeconds === null ? (
+                      <span style={{ color: "var(--color-caution-text)" }}>
+                        No path
+                      </span>
+                    ) : (
+                      String(
+                        writeQuantity(
+                          (reckoning.value as { oneWaySeconds: Value<"s"> })
+                            .oneWaySeconds,
+                          { decimals: 1 },
+                        ),
+                      )
+                    )}
+                  </span>
+                )}
+              </div>
+              <div style={muted}>
+                {reckoning.status === "declined"
+                  ? `On hover: "${reckoning.declined.note}"`
+                  : `Takes for granted: ${
+                      reckoning.status === "available" && reckoning.gaps?.length
+                        ? reckoning.gaps.join("; ")
+                        : "nothing"
+                    }`}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}
+
 /** One row per sentence: the figure as it reads, and the sentence its hover gives, read through the store like any figure. */
 function Reasons({
   title,
@@ -446,6 +551,214 @@ function Reasons({
   );
 }
 
+const axis = (x: number, y: number, z: number) => ({
+  x: value("1", x),
+  y: value("1", y),
+  z: value("1", z),
+});
+const metres = (x: number, y: number, z: number) => ({
+  x: value("m", x),
+  y: value("m", y),
+  z: value("m", z),
+});
+
+const HOLDING = {
+  sas: true,
+  sasMode: 0,
+  translationX: value("1", 0),
+  translationY: value("1", 0),
+  translationZ: value("1", 0),
+};
+
+const DOCK = {
+  relativePosition: metres(1, 2, 30),
+  relativeVelocity: {
+    x: value("m/s", 0),
+    y: value("m/s", 0),
+    z: value("m/s", -1),
+  },
+  distance: value("m", Math.hypot(1, 2, 30)),
+  ownPortRight: axis(1, 0, 0),
+  ownPortUp: axis(0, 1, 0),
+  ownPortForward: axis(0, 0, 1),
+  targetLoaded: true,
+  targetSasOn: true,
+  targetSasMode: 0,
+  targetTranslating: false,
+};
+
+const closing = (over: Partial<LiveRun> = {}): LiveRun =>
+  run({
+    startUt: 0,
+    endUt: 1_000,
+    targetAt: (ut) => ({
+      id: "t1",
+      orbitRelativePosition: [0, 0, 0],
+      orbitRelativeVelocity: [0, 0, 0],
+      relativePosition: [ut, 0, 30 - ut],
+      relativeVelocity: [1, 0, -1],
+      sceneStill: true,
+    }),
+    ...over,
+  });
+
+/** The reading of a Topic the store models at the instant shown, handed the control reading too. */
+function readTopic<Payload>(
+  topic: "vessel.dock" | "science.lab",
+  payload: Payload,
+  control?: Record<string, unknown>,
+) {
+  let wall = LIGHT_TIME;
+  const store = new TimelineStore(
+    new ViewClock({
+      nowWall: () => wall,
+      warpRate: () => 1,
+      delaySeconds: () => LIGHT_TIME,
+    }),
+  );
+  store.setTransportConnected(false);
+  if (control) store.ingest("vessel.control", point(0, control));
+  store.ingest(topic, point(0, payload));
+  store.beginFrame();
+  wall = 50;
+  store.beginFrame();
+  return store.sampleReading<unknown>(topic);
+}
+
+/** One row for each way the dock and the lab are not known, each through the store and the real empty state. */
+function DockAndLab() {
+  clearReckoners();
+  registerCoreReckoners();
+  const lab = (partId: string) => ({
+    partId,
+    storedScience: value("science", 3),
+    scienceCap: value("science", 500),
+    scienceRate: value("science/day", 21_600),
+  });
+  const rows: {
+    label: string;
+    when: string;
+    read: () => TopicReading<unknown>;
+  }[] = [
+    {
+      label: "Distance",
+      when: "no live run has been flown",
+      read: () => {
+        setLiveRun(undefined);
+        return readTopic("vessel.dock", DOCK, HOLDING);
+      },
+    },
+    {
+      label: "Distance",
+      when: "the craft is not in stability assist",
+      read: () => {
+        setLiveRun(closing());
+        return readTopic("vessel.dock", DOCK, { ...HOLDING, sasMode: 1 });
+      },
+    },
+    {
+      label: "Distance",
+      when: "the craft is translating with RCS",
+      read: () => {
+        setLiveRun(closing());
+        return readTopic("vessel.dock", DOCK, {
+          ...HOLDING,
+          translationZ: value("1", 1),
+        });
+      },
+    },
+    {
+      label: "Distance",
+      when: "the target is not loaded",
+      read: () => {
+        setLiveRun(closing());
+        return readTopic(
+          "vessel.dock",
+          { ...DOCK, targetLoaded: false },
+          HOLDING,
+        );
+      },
+    },
+    {
+      label: "Distance",
+      when: "the target is in another SAS mode",
+      read: () => {
+        setLiveRun(closing());
+        return readTopic("vessel.dock", { ...DOCK, targetSasMode: 1 }, HOLDING);
+      },
+    },
+    {
+      label: "Distance",
+      when: "the target is translating with RCS",
+      read: () => {
+        setLiveRun(closing());
+        return readTopic(
+          "vessel.dock",
+          { ...DOCK, targetTranslating: true },
+          HOLDING,
+        );
+      },
+    },
+    {
+      label: "Distance",
+      when: "the scene axes turn with the body at this height",
+      read: () => {
+        setLiveRun(
+          closing({
+            targetAt: (ut) => ({
+              id: "t1",
+              orbitRelativePosition: [0, 0, 0],
+              orbitRelativeVelocity: [0, 0, 0],
+              relativePosition: [ut, 0, 30 - ut],
+              relativeVelocity: [1, 0, -1],
+            }),
+          }),
+        );
+        return readTopic("vessel.dock", DOCK, HOLDING);
+      },
+    },
+    {
+      label: "Stored science",
+      when: "the run drains no lab",
+      read: () => {
+        setLiveRun(closing({ storeAt: () => undefined }));
+        return readTopic("science.lab", [lab("7")]);
+      },
+    },
+  ];
+  return (
+    <Sheet
+      title="Dock and lab, not known"
+      blurb="Each way the live run leaves the dock distance or a lab's stored science not known, as the hover on the figure reads."
+    >
+      <div style={{ display: "grid", gap: 12 }}>
+        {rows.map((row) => {
+          const { reckoning } = row.read();
+          return (
+            <div key={row.when} style={{ display: "grid", gap: 2 }}>
+              <div style={muted}>When {row.when}</div>
+              <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                <span style={{ minWidth: 90, fontSize: 12 }}>{row.label}</span>
+                {reckoning.status === "declined" ? (
+                  <DeclinedEmptyState declined={reckoning.declined} />
+                ) : (
+                  <span>available</span>
+                )}
+              </div>
+              <div style={muted}>
+                On hover:{" "}
+                {reckoning.status === "declined"
+                  ? `"${reckoning.declined.note}"`
+                  : "nothing"}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}
+
 const wanted = new URLSearchParams(location.search).get("sheet");
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("#root missing");
@@ -458,6 +771,10 @@ createRoot(rootEl).render(
     <NotKnown />
   ) : wanted === "target" ? (
     <TargetReasons />
+  ) : wanted === "dock-and-lab" ? (
+    <DockAndLab />
+  ) : wanted === "delay" ? (
+    <DelayReasons />
   ) : wanted === "could-not-be-flown" ? (
     <Reasons
       title="Altitude, could not be flown"

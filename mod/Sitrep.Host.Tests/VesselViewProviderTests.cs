@@ -2585,8 +2585,7 @@ namespace Sitrep.Host.Tests
                     ["targetLoaded"] = true,
                     ["targetSasOn"] = true,
                     ["targetSasMode"] = "StabilityAssist",
-                    ["targetAngularSpeed"] = 0.0,
-                    ["ownAngularSpeed"] = 0.01,
+                    ["targetTranslating"] = false,
                 });
 
             var dock = VesselViewProvider.BuildDock(snapshot);
@@ -2598,8 +2597,7 @@ namespace Sitrep.Host.Tests
             Assert.True(dock.TargetLoaded);
             Assert.True(dock.TargetSasOn);
             Assert.Equal(SasMode.StabilityAssist, dock.TargetSasMode);
-            Assert.Equal(0.0, dock.TargetAngularSpeed);
-            Assert.Equal(0.01, dock.OwnAngularSpeed);
+            Assert.False(dock.TargetTranslating);
         }
 
         [Fact]
@@ -2620,7 +2618,6 @@ namespace Sitrep.Host.Tests
             Assert.False(dock!.TargetLoaded);
             Assert.Null(dock.TargetSasOn);
             Assert.Null(dock.TargetSasMode);
-            Assert.Null(dock.TargetAngularSpeed);
             Assert.Null(dock.OwnPortForward);
         }
 
