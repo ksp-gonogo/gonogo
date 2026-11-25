@@ -79,8 +79,6 @@ describe("the input-rule ledger", () => {
      * `reckoner-input-rules.test.ts` proves the mechanism against synthetic
      * models; this says what it currently reaches in the tree.
      */
-    expect(pairsTheRulesCanBiteOn()).toEqual([
-      "vessel.orbit.truth <- vessel.orbit",
-    ]);
+    expect(pairsTheRulesCanBiteOn()).toEqual([]);
   });
 });

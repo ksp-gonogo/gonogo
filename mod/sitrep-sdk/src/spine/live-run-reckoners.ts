@@ -618,6 +618,56 @@ function registerLiveLab(): void {
 }
 
 /**
+ * `vessel.orbit.truth`'s position and velocity, the craft's place about its
+ * body on the game's non-rotating axes as the live run holds it at the instant
+ * shown. Vectors in a frame turning with the body are not what the run holds.
+ */
+function registerLiveTruth(): void {
+  registerReckoner("vessel.orbit.truth", CORE_RECKONER_OWNER, {
+    deps: [],
+    reckon(point, _deps, frame) {
+      const payload = point.payload;
+      if (payload == null)
+        return {
+          declined: { reason: "input-absent", input: "@vessel.orbit.truth" },
+        };
+      if (payload.frameRotating === true)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "frameRotating",
+            note: "these vectors are in a frame turning with the body, not the fixed axes the live run holds",
+          },
+        };
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const here = run.stateAt(frame.reckonUt);
+      if (!here?.position || !here.velocity)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: LIVE_RUN_INPUT,
+            note: "the live run states no place for the craft about its body at this instant",
+          },
+        };
+      return {
+        modelled: fields("position", "velocity"),
+        reckon: (ut) => {
+          const at = run.stateAt(ut);
+          if (!at?.position || !at.velocity) return payload;
+          return {
+            ...payload,
+            position: vector(at.position),
+            velocity: velocity(at.velocity),
+          };
+        },
+      };
+    },
+  });
+}
+
+/**
  * Registers the live run as the model of `vessel.flight` and `vessel.orbit`,
  * which are the Topics whose modelled values come from it.
  */
@@ -628,4 +678,5 @@ export function registerLiveRunReckoners(): void {
   registerLiveDock();
   registerLiveLab();
   registerLiveDelay();
+  registerLiveTruth();
 }

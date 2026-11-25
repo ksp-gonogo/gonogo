@@ -48457,12 +48457,20 @@
         "note": "A live run's state at one instant: height, speed and the orbit's elements"
       },
       {
+        "key": "sitrep-sdk ./spine LiveRunState#position?",
+        "note": "the live run states the craft's place and velocity about its body on the game's non-rotating axes"
+      },
+      {
         "key": "sitrep-sdk ./spine LiveRunState#referenceBodyIndex",
         "note": "A live run's state at one instant: height, speed and the orbit's elements"
       },
       {
         "key": "sitrep-sdk ./spine LiveRunState#sma",
         "note": "A live run's state at one instant: height, speed and the orbit's elements"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunState#velocity?",
+        "note": "the live run states the craft's place and velocity about its body on the game's non-rotating axes"
       },
       {
         "key": "sitrep-sdk ./spine LiveRunTarget",
@@ -48711,6 +48719,10 @@
       {
         "key": "sitrep-sdk ./spine SampleColumns#orbitalSpeed",
         "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#place?",
+        "note": "SampleColumns: part of the relayed form of a flown live run, which now also carries the craft's place for the orbit truth"
       },
       {
         "key": "sitrep-sdk ./spine SampleColumns#sma",
@@ -50579,6 +50591,10 @@
       {
         "key": "sitrep-sdk ./testing ~SampleColumns#orbitalSpeed",
         "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#place?",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, which now also carries the craft's place for the orbit truth"
       },
       {
         "key": "sitrep-sdk ./testing ~SampleColumns#sma",

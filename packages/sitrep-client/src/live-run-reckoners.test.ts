@@ -609,3 +609,76 @@ describe("comms.delay, modelled by the live run", () => {
     });
   });
 });
+
+describe("vessel.orbit.truth, modelled by the live run", () => {
+  const truth = (over: Record<string, unknown> = {}) => ({
+    position: {
+      x: value("m", 1),
+      y: value("m", 2),
+      z: value("m", 3),
+    },
+    velocity: {
+      x: value("m/s", 4),
+      y: value("m/s", 5),
+      z: value("m/s", 6),
+    },
+    frameRotating: false,
+    ...over,
+  });
+
+  function readTruth(payload: unknown) {
+    const s = store();
+    s.ingest("vessel.orbit.truth", point(0, payload));
+    s.beginFrame();
+    wall = SHOWN;
+    s.beginFrame();
+    return s.sampleReading<{
+      position: { x: { magnitude: number } };
+      velocity: { z: { magnitude: number } };
+    }>("vessel.orbit.truth");
+  }
+
+  const placed = (over: Partial<LiveRun> = {}) =>
+    run({
+      stateAt: (ut) => ({
+        ...run().stateAt(ut)!,
+        position: [100 + ut, 0, 0],
+        velocity: [0, 0, 7],
+      }),
+      ...over,
+    });
+
+  it("serves the place and velocity the run holds at the instant shown", () => {
+    setLiveRun(placed());
+    const { reckoning } = readTruth(truth());
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.basis).toBe("live-run");
+    expect(reckoning.modelled.map((m) => m.path).sort()).toEqual([
+      "",
+      "position",
+      "velocity",
+    ]);
+    expect(reckoning.value.position.x.magnitude).toBe(150);
+    expect(reckoning.value.velocity.z.magnitude).toBe(7);
+  });
+
+  it("is not known for vectors in a frame turning with the body", () => {
+    setLiveRun(placed());
+    expect(readTruth(truth({ frameRotating: true })).reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "model-inapplicable" },
+    });
+  });
+
+  it("is not known where the run states no place", () => {
+    setLiveRun(run());
+    expect(readTruth(truth()).reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "input-absent" },
+    });
+  });
+
+  it("is not known when there is no live run", () => {
+    expect(readTruth(truth()).reckoning).toMatchObject({ status: "declined" });
+  });
+});

@@ -148,8 +148,8 @@ namespace Sitrep.Contract.Tests
                     ReckoningBases.PoweredIntegration,
                     ReckoningBases.LiveRun,
                 },
-                ["VesselOrbitTruth.Position"] = new[] { ReckoningBases.KeplerPropagation },
-                ["VesselOrbitTruth.Velocity"] = new[] { ReckoningBases.KeplerPropagation },
+                ["VesselOrbitTruth.Position"] = new[] { ReckoningBases.LiveRun },
+                ["VesselOrbitTruth.Velocity"] = new[] { ReckoningBases.LiveRun },
             };
 
             foreach (var pair in expected)

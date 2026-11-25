@@ -5,8 +5,6 @@
 
 /** Calls that turn elements into a state at their own epoch, so nothing moves through time. */
 export const PROPAGATION_ALLOWED: Readonly<Record<string, string>> = {
-  "mod/sitrep-sdk/src/spine/core-reckoners.ts#propagateVesselOrbit":
-    "The orbit truth reckoner carries the elements to the instant shown",
   "mod/sitrep-sdk/src/spine/state-at-epoch.ts#solve":
     "A craft's elements turned into a state at their own epoch, as the seed the provider is asked from",
   "packages/prediction/src/ephemeris.ts#stateOn":

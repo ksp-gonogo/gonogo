@@ -27,6 +27,10 @@ export interface LiveRunState {
   meanAnomalyAtEpoch: number;
   /** The gravitational parameter of the body, in m³/s². */
   mu: number;
+  /** Metres, relative to the body's centre on the game's non-rotating axes. Absent where the run states no place for the body. */
+  position?: readonly [number, number, number];
+  /** Metres a second, on the same axes. */
+  velocity?: readonly [number, number, number];
 }
 
 /**

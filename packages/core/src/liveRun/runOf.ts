@@ -1,4 +1,4 @@
-import type { PredictionRun } from "@ksp-gonogo/prediction";
+import type { PredictionRun, Vec3 } from "@ksp-gonogo/prediction";
 import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { type DelayColumns, delayAtColumns } from "./delay";
 import {
@@ -35,6 +35,8 @@ export interface RunMade {
   cut?: { t: number; reason: string };
   /** The target's place at each sample, or why the run states none for a target that is set. Absent with no target. */
   target?: TargetColumns | { notKnown: string };
+  /** The system's turn of the run's axes into the game's non-rotating ones, where the run has one. */
+  toGame?: (s: { pos: Vec3; vel: Vec3 }) => { pos: Vec3; vel: Vec3 };
   /** The amounts of the stores the models keep at each resource sample. Absent where the run kept none. */
   stores?: StoreColumns;
   /** The delay along the route home at each evaluated sample, or why the run states none. Absent where the pass was not made. */
@@ -51,7 +53,7 @@ export interface LiveRunFlown extends LiveRun {
 /** The run the reckonings of flight and orbit read, from the prediction's main run. */
 export function liveRunOf(made: RunMade): LiveRunFlown {
   const { run, baseUt, envelope, regime } = made;
-  const columns = columnsOf(run.samples, made.indexOfBody);
+  const columns = columnsOf(run.samples, made.indexOfBody, made.toGame);
   const span = made.cut ? Math.min(run.outcome.t, made.cut.t) : run.outcome.t;
   const terminal =
     made.cut !== undefined ||

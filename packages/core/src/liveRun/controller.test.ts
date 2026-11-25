@@ -382,6 +382,25 @@ describe("the live run's controller", () => {
     await vi.waitFor(() => expect(lastInput?.start?.attitude?.roll).toBe(-30));
   });
 
+  it("holds the craft's place and velocity about its body, and the cubic between samples keeps a circular orbit round", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const radius = 700_000;
+    const speed = Math.sqrt(3.5316e12 / radius);
+    for (const lead of [0, 3, 255, 600]) {
+      const state = liveRunNow()?.stateAt(UT + lead);
+      const [x, y, z] = state?.position ?? [Number.NaN, Number.NaN, Number.NaN];
+      expect(Math.hypot(x, y, z)).toBeCloseTo(radius, -1);
+      const [vx, vy, vz] = state?.velocity ?? [
+        Number.NaN,
+        Number.NaN,
+        Number.NaN,
+      ];
+      expect(Math.hypot(vx, vy, vz)).toBeCloseTo(speed, 0);
+    }
+  });
+
   it("tells the screen that sends the run on of each run, with a rising generation", async () => {
     mount();
     hear();

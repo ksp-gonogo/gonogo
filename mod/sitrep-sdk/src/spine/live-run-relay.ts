@@ -24,6 +24,15 @@ export interface SampleColumns {
   argPe: number[];
   meanAnomalyAtEpoch: number[];
   mu: number[];
+  /* The craft's place and velocity about the body on the game's non-rotating axes, one array per component, when the run could turn its own axes into them. */
+  place?: {
+    px: number[];
+    py: number[];
+    pz: number[];
+    vx: number[];
+    vy: number[];
+    vz: number[];
+  };
 }
 
 const TAU = 2 * Math.PI;
@@ -38,6 +47,43 @@ function lastAtOrBefore(times: readonly number[], t: number): number {
     else hi = mid - 1;
   }
   return lo;
+}
+
+/** The craft's place and velocity `along` of the way from sample `i` to `j`, by the cubic through both places with both velocities, so a chord of an orbit is not cut. */
+function hermite(
+  p: {
+    px: number[];
+    py: number[];
+    pz: number[];
+    vx: number[];
+    vy: number[];
+    vz: number[];
+  },
+  i: number,
+  j: number,
+  along: number,
+  step: number,
+): { position: [number, number, number]; velocity: [number, number, number] } {
+  const u = along;
+  const h00 = 2 * u ** 3 - 3 * u ** 2 + 1;
+  const h10 = u ** 3 - 2 * u ** 2 + u;
+  const h01 = -2 * u ** 3 + 3 * u ** 2;
+  const h11 = u ** 3 - u ** 2;
+  const d00 = (6 * u ** 2 - 6 * u) / step;
+  const d10 = 3 * u ** 2 - 4 * u + 1;
+  const d01 = (-6 * u ** 2 + 6 * u) / step;
+  const d11 = 3 * u ** 2 - 2 * u;
+  const axis = (pos: number[], vel: number[]) => ({
+    x: h00 * pos[i] + h10 * step * vel[i] + h01 * pos[j] + h11 * step * vel[j],
+    v: d00 * pos[i] + d10 * vel[i] + d01 * pos[j] + d11 * vel[j],
+  });
+  const x = axis(p.px, p.vx);
+  const y = axis(p.py, p.vy);
+  const z = axis(p.pz, p.vz);
+  return {
+    position: [x.x, y.x, z.x],
+    velocity: [x.v, y.v, z.v],
+  };
 }
 
 /**
@@ -74,6 +120,25 @@ export function stateAtColumns(
     argPe: c.argPe[i],
     meanAnomalyAtEpoch: closed ? ((raw % TAU) + TAU) % TAU : raw,
     mu: c.mu[i],
+    ...(c.place
+      ? (() => {
+          const at = next
+            ? hermite(c.place, i, j, along, c.t[j] - c.t[i])
+            : {
+                position: [c.place.px[i], c.place.py[i], c.place.pz[i]] as [
+                  number,
+                  number,
+                  number,
+                ],
+                velocity: [c.place.vx[i], c.place.vy[i], c.place.vz[i]] as [
+                  number,
+                  number,
+                  number,
+                ],
+              };
+          return at;
+        })()
+      : {}),
   };
 }
 

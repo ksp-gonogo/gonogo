@@ -623,6 +623,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
         };
       }
     };
+    /** The turn of the run's axes into the game's, where the bodies are placed. */
+    const gameAxes = () => {
+      const system = input.system ? SolarSystem.of(input) : undefined;
+      return system
+        ? { toGame: (v: { pos: Vec3; vel: Vec3 }) => system.toGame(v) }
+        : {};
+    };
     /** The amounts of the stores the models gave the run, at each of its resource samples. */
     const storesFor = (r: Flown) => {
       const kept = storesOf(
@@ -648,6 +655,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ...(cut ? { cut } : {}),
         ...targetOf(run),
         ...storesFor(run),
+        ...gameAxes(),
       };
       const delay = await delayOf(
         run,

@@ -48,14 +48,14 @@ public class VesselOrbitTruth
      * the elements are a conic at all, and a consumer holding only the stream cannot infer that from mu.
      */
     [SitrepFrame(Frames.BodyCentredInertial, WhenSet = Frames.BodyCentredRotating, SelectedBy = "frameRotating")]
-    [SitrepReckonable(ReckoningBases.KeplerPropagation, "velocity", "frameRotating", "@vessel.orbit#mu", "@vessel.orbit#horizon")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "velocity", "frameRotating")]
     public Vec3 Position { get; set; } = new();
 
     /// <summary>Velocity in m/s relative to the body the vessel orbits, KSP's <c>Orbit.vel</c> taken into the fixed frame.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
     // The same conic seen from the other half of the state vector; see Position.
     [SitrepFrame(Frames.BodyCentredInertial, WhenSet = Frames.BodyCentredRotating, SelectedBy = "frameRotating")]
-    [SitrepReckonable(ReckoningBases.KeplerPropagation, "position", "frameRotating", "@vessel.orbit#mu", "@vessel.orbit#horizon")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "position", "frameRotating")]
     public Vec3 Velocity { get; set; } = new();
 
     /// <summary>Always false: <see cref="Position"/> and <see cref="Velocity"/> are in the fixed inertial frame, never one co-rotating with the body.</summary>
