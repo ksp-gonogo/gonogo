@@ -51,23 +51,25 @@ namespace Gonogo.KSP.SilenceTracking
         }
 
         internal static void Record(
-            string node, bool fitted, double yawRadians, Sitrep.Contract.Vector3d? given, Vector3d precise, bool fromCoordinates, Sitrep.Contract.Vector3d? placed, Vector3d? used = null)
+            string nodeId, bool fitted, double yawRadians, Sitrep.Contract.Vector3d? given, CommNet.CommNode node, bool fromCoordinates, Sitrep.Contract.Vector3d? placed, Vector3d? used = null, double? orbitGap = null)
         {
             if (!Enabled)
             {
                 return;
             }
 
+            var precise = node.precisePosition;
             var inv = CultureInfo.InvariantCulture;
             string Text(double x, double y, double z) =>
                 x.ToString("F1", inv) + "," + y.ToString("F1", inv) + "," + z.ToString("F1", inv);
             var line = Planetarium.GetUniversalTime().ToString("F2", inv)
-                + "\t" + node
+                + "\t" + nodeId
                 + "\tfit=" + (fitted ? "ok" : "failed")
                 + "\tyaw_deg=" + (yawRadians * 180.0 / Math.PI).ToString("F3", inv)
                 + "\tgiven=" + (given.HasValue ? Text(given.Value.X, given.Value.Y, given.Value.Z) : "-")
                 + "\tprecise=" + Text(precise.x, precise.y, precise.z)
                 + "\tused=" + (used.HasValue ? Text(used.Value.x, used.Value.y, used.Value.z) : "-")
+                + "\torbit_gap_m=" + (orbitGap.HasValue ? orbitGap.Value.ToString("F2", inv) : "-")
                 + "\thome_from_coordinates=" + (fromCoordinates ? "yes" : "no")
                 + "\tplaced=" + (placed.HasValue ? Text(placed.Value.X, placed.Value.Y, placed.Value.Z) : "-")
                 + "\n";

@@ -118,6 +118,7 @@
          the live reads of the nodes, the range model and the occluders stay in CommNetBackend.cs. -->
     <Compile Include="..\Gonogo.KSP\CommNetStockModel.cs" />
     <Compile Include="..\Gonogo.KSP\PlanFrame.cs" />
+    <Compile Include="..\Gonogo.KSP\PlacementPosition.cs" />
     <Compile Include="..\Gonogo.KSP\CommNetAntennaPower.cs" />
     <Compile Include="..\Gonogo.KSP\CommNetStrength.cs" />
     <Compile Include="..\Gonogo.KSP\VesselListStanding.cs" />

@@ -10,7 +10,7 @@ namespace Gonogo.KSP
     /// </summary>
     internal static class PlanFrame
     {
-        /// <summary>The node and the position the game gave for it in world axes, or null, to its position in the plan's axes, or null where the frame cannot be fitted. Null until the contact plan has started.</summary>
-        internal static Func<CommNode?, Sitrep.Contract.Vector3d?, Sitrep.Contract.Vector3d?>? Place;
+        /// <summary>The node, the position the game gave for it in world axes, or null, and the game time the position is wanted at, to its position in the plan's axes, or null where the frame cannot be fitted. Null until the contact plan has started.</summary>
+        internal static Func<CommNode?, Sitrep.Contract.Vector3d?, double, Sitrep.Contract.Vector3d?>? Place;
     }
 }

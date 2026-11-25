@@ -110,6 +110,13 @@ export interface CommsLinkState {
  * @category Prediction
  */
 export interface CommsConfiguration {
+  /**
+   * The lowest tech level of the receiving antenna at which a route crosses a
+   * relay, for a model that routes by cost and states `receiverTechLevel`. Null
+   * where the model's data states no minimum, which gates nothing; absent where
+   * the model has no such rule.
+   */
+  minRelayTechLevel?: number | null;
   /** The link between two ends at an instant. The same arguments must always give the same answer. */
   linkAt(
     from: CommsEnd,

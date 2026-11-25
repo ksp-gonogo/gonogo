@@ -420,7 +420,7 @@ namespace Gonogo.KSP.CommandCentres
             if (routesOut != null && nameOf != null && seconds != null)
             {
                 // Solved from the centre out to the craft, and shown as the samples travel it.
-                var placed = ActiveRoute.Placed(route, nameOf, PlaceInPlan, routedAt)?.Reversed();
+                var placed = ActiveRoute.Placed(route, nameOf, (handle, world) => PlaceInPlan(handle, world, routedAt), routedAt)?.Reversed();
                 if (placed != null)
                 {
                     routesOut[centre.Id] = placed.Hops;
@@ -481,7 +481,7 @@ namespace Gonogo.KSP.CommandCentres
                 return;
             }
 
-            var placed = ActiveRoute.Placed(FleetCommsReader.ReadVesselRoute(vessel, config), nameOf, PlaceInPlan, routedAt);
+            var placed = ActiveRoute.Placed(FleetCommsReader.ReadVesselRoute(vessel, config), nameOf, (handle, world) => PlaceInPlan(handle, world, routedAt), routedAt);
             if (placed != null)
             {
                 routes[homeId] = placed.Hops;
@@ -489,9 +489,9 @@ namespace Gonogo.KSP.CommandCentres
             }
         }
 
-        /// <summary>A route end's position in the contact plan's axes, or null where the plan's frame has not been fitted or the end has none.</summary>
-        private static Sitrep.Contract.Vector3d? PlaceInPlan(CommsNodeHandle? handle, Sitrep.Contract.Vector3d? world) =>
-            PlanFrame.Place?.Invoke(handle?.As<CommNode>(), world);
+        /// <summary>A route end's position at <paramref name="ut"/> in the contact plan's axes, or null where the plan's frame has not been fitted or the end has none.</summary>
+        private static Sitrep.Contract.Vector3d? PlaceInPlan(CommsNodeHandle? handle, Sitrep.Contract.Vector3d? world, double ut) =>
+            PlanFrame.Place?.Invoke(handle?.As<CommNode>(), world, ut);
 
         /// <summary>
         /// What a route's nodes are called, as <c>comms.path</c> names them: a

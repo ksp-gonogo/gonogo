@@ -526,7 +526,7 @@ namespace Gonogo.KSP.SilenceTracking
         /// fitted. The heading is one for the whole frame, so it is read from the home
         /// body. Main thread.
         /// </summary>
-        internal Sitrep.Contract.Vector3d? PlanPositionOf(CommNode? node, Sitrep.Contract.Vector3d? world)
+        internal Sitrep.Contract.Vector3d? PlanPositionOf(CommNode? node, Sitrep.Contract.Vector3d? world, double ut)
         {
             var bodies = FlightGlobals.Bodies;
             var sun = Planetarium.fetch != null ? Planetarium.fetch.Sun : null;
@@ -543,16 +543,17 @@ namespace Gonogo.KSP.SilenceTracking
             {
                 if (RouteHopFrameTrace.Enabled)
                 {
-                    RouteHopFrameTrace.Record(CommNetBackend.NodeId(node), false, fit.Yaw, world, node.precisePosition, fromCoordinates, null);
+                    RouteHopFrameTrace.Record(CommNetBackend.NodeId(node), false, fit.Yaw, world, node, fromCoordinates, null);
                 }
                 return null;
             }
             var vessel = fromCoordinates ? null : VesselOf(node);
+            double? orbitGap = null;
             var live = fromCoordinates
                 ? at.Body.GetWorldSurfacePosition(at.Latitude, at.Longitude, at.Altitude)
                 : vessel != null
-                    ? vessel.GetWorldPos3D()
-                    : world.HasValue ? new Vector3d(world.Value.X, world.Value.Y, world.Value.Z) : node.precisePosition;
+                    ? OnItsOrbit(vessel, ut, out orbitGap)
+                    : world.HasValue ? new Vector3d(world.Value.X, world.Value.Y, world.Value.Z) : LivePositionOf(node);
             if (double.IsNaN(live.x) || double.IsNaN(live.y) || double.IsNaN(live.z))
             {
                 return null;
@@ -561,9 +562,42 @@ namespace Gonogo.KSP.SilenceTracking
             var placed = FrameYaw.Rotate(new Sitrep.Contract.Vector3d(rel.x, rel.y, rel.z), fit.Yaw);
             if (RouteHopFrameTrace.Enabled)
             {
-                RouteHopFrameTrace.Record(CommNetBackend.NodeId(node), true, fit.Yaw, world, node.precisePosition, fromCoordinates, placed, live);
+                RouteHopFrameTrace.Record(CommNetBackend.NodeId(node), true, fit.Yaw, world, node, fromCoordinates, placed, live, orbitGap);
             }
             return placed;
+        }
+
+        /// <summary>
+        /// Where the craft is at <paramref name="ut"/>, the instant its route is stamped with.
+        /// The game's own position for it is from the last physics step (a loaded craft) or
+        /// the last CommNet rebuild (one on rails), so it trails the stamp by the distance the
+        /// craft covers in between; a craft on an orbit is placed where that orbit has it at
+        /// the stamp (<see cref="PlacementPosition"/>). A craft on the ground, with no orbit,
+        /// or asked for any time but now is left where the game has it. Main thread.
+        /// </summary>
+        private static Vector3d OnItsOrbit(Vessel vessel, double ut, out double? gap)
+        {
+            gap = null;
+            var reported = vessel.GetWorldPos3D();
+            var orbit = vessel.orbit;
+            var flying = vessel.situation != Vessel.Situations.LANDED
+                && vessel.situation != Vessel.Situations.SPLASHED
+                && vessel.situation != Vessel.Situations.PRELAUNCH;
+            if (orbit == null || !flying || Math.Abs(ut - Planetarium.GetUniversalTime()) > 0.5
+                || double.IsNaN(reported.x) || double.IsNaN(reported.y) || double.IsNaN(reported.z))
+            {
+                return reported;
+            }
+            Sitrep.Contract.Vector3d At(double u)
+            {
+                var p = orbit.getPositionAtUT(u);
+                return new Sitrep.Contract.Vector3d(p.x, p.y, p.z);
+            }
+            var given = new Sitrep.Contract.Vector3d(reported.x, reported.y, reported.z);
+            gap = PlacementPosition.GapTo(given, At, ut);
+            var clock = Planetarium.fetch;
+            var placed = PlacementPosition.At(given, At, ut, orbit.getOrbitalVelocityAtUT(ut).magnitude, clock.fixedDeltaTime * clock.timeScale);
+            return new Vector3d(placed.X, placed.Y, placed.Z);
         }
 
         /// <summary>
