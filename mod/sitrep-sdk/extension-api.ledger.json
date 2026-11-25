@@ -42482,7 +42482,7 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#burnVector",
-        "note": "New: the Δv still to burn, on the run's axes"
+        "note": "New: the \u0394v still to burn, on the run's axes"
       },
       {
         "key": "sitrep-sdk . PilotNode#id",
@@ -42490,15 +42490,15 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#normal",
-        "note": "New: the Δv still to burn along the orbit normal"
+        "note": "New: the \u0394v still to burn along the orbit normal"
       },
       {
         "key": "sitrep-sdk . PilotNode#prograde",
-        "note": "New: the Δv still to burn along prograde"
+        "note": "New: the \u0394v still to burn along prograde"
       },
       {
         "key": "sitrep-sdk . PilotNode#radial",
-        "note": "New: the Δv still to burn radially out"
+        "note": "New: the \u0394v still to burn radially out"
       },
       {
         "key": "sitrep-sdk . PilotPlanStep",
@@ -44002,7 +44002,7 @@
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s² below which the propellant drifts"
+        "note": "m/s\u00b2 below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionRateX",
@@ -47310,7 +47310,7 @@
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s² below which the propellant drifts"
+        "note": "m/s\u00b2 below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionRateX",
@@ -48509,6 +48509,10 @@
         "note": "The budget for useOrbitStates' asks of the provider"
       },
       {
+        "key": "sitrep-sdk ./spine OrbitSolveAnswer",
+        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
+      },
+      {
         "key": "sitrep-sdk ./spine OrbitStates",
         "note": "Where craft on orbits are, read from the provider's paths"
       },
@@ -48654,7 +48658,7 @@
       },
       {
         "key": "sitrep-sdk ./spine RelayedRun#notKnown?",
-        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+        "note": "RelayedRun: documented on the testing surface, where a recorded live run is read in a widget test"
       },
       {
         "key": "sitrep-sdk ./spine RelayedRun#regime",
@@ -49063,6 +49067,22 @@
       {
         "key": "sitrep-sdk ./spine setScreenModeRange",
         "note": "Sets the stretch of time the screen's own mode covers"
+      },
+      {
+        "key": "sitrep-sdk ./spine solveOrbitAtEpoch",
+        "note": "the craft's orbit solved at the instant a model states it, with no advance through time"
+      },
+      {
+        "key": "sitrep-sdk ./spine solveOrbitOfState",
+        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
+      },
+      {
+        "key": "sitrep-sdk ./spine solveOrbitStatedAt",
+        "note": "the craft's orbit solved at the instant a model states it, with no advance through time"
+      },
+      {
+        "key": "sitrep-sdk ./spine solveOrbitViaProvider",
+        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
       },
       {
         "key": "sitrep-sdk ./spine spreadOf",
@@ -49834,7 +49854,7 @@
       },
       {
         "key": "sitrep-sdk ./testing RelayedRun#notKnown?",
-        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+        "note": "RelayedRun: documented on the testing surface, where a recorded live run is read in a widget test"
       },
       {
         "key": "sitrep-sdk ./testing RelayedRun#regime",
@@ -51683,18 +51703,6 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
-      },
-      {
-        "key": "sitrep-sdk ./spine OrbitSolveAnswer",
-        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
-      },
-      {
-        "key": "sitrep-sdk ./spine solveOrbitOfState",
-        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
-      },
-      {
-        "key": "sitrep-sdk ./spine solveOrbitViaProvider",
-        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
       }
     ],
     "recorded": [

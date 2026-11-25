@@ -351,14 +351,23 @@ export function spreadOf(
  * what has been measured of how far it misses. `generation` counts the runs
  * the sending screen has flown, and rises with each, so a screen can tell a
  * run it holds from a newer one.
+ *
+ * @category Testing
  */
 export interface RelayedRun {
+  /** How many runs the sending screen has flown, rising with each. */
   generation: number;
+  /** Game time the run starts at, in seconds. */
   startUt: number;
+  /** Game time the run ends at, in seconds. */
   endUt: number;
+  /** Why the run ends where it does, in a sentence. */
   endReason: string;
+  /** What the run takes for granted that the game may not bear out, one sentence each. */
   gaps: readonly string[];
+  /** True when the run ends on something the craft does, false when it ends for want of time. */
   terminal: boolean;
+  /** Why the run states nothing at all, when it cannot be flown. */
   notKnown?: string;
   /** The target's place at each sample, when the run states one. */
   target?: TargetColumns;
@@ -368,8 +377,11 @@ export interface RelayedRun {
   stores?: StoreColumns;
   /** The delay along the route home at each evaluated sample, or why the run states none. */
   delay?: DelayColumns | { notKnown: string };
+  /** The few figures of each sample the run's reckoning reads. */
   columns: SampleColumns;
+  /** What tells the regime the craft is in at a height. */
   regime: RegimeInputs;
+  /** The measured differences between the run and the readings, by regime and figure. */
   steps: Steps;
 }
 

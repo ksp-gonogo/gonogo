@@ -23,15 +23,17 @@ const event = (over: Partial<PilotEvent>): PilotEvent => ({
 });
 
 /** A run with only what the merge reads. */
-const run = (events: PilotEvent[], amounts: number[] = []): PredictionRun =>
-  ({
-    events,
-    resources: amounts.map((current, t) => ({
-      t,
-      amounts: { [CHARGE]: { current, max: 100 } },
-      parts: {},
-    })),
-  }) as unknown as PredictionRun;
+const run = (
+  events: PilotEvent[],
+  amounts: number[] = [],
+): Pick<PredictionRun, "events" | "resources"> => ({
+  events,
+  resources: amounts.map((current, t) => ({
+    t,
+    amounts: { [CHARGE]: { current, max: 100 } },
+    parts: {},
+  })),
+});
 
 describe("models flown at the ends of a figure they cannot read", () => {
   const draws = (perSecond: number): PredictionModel => ({

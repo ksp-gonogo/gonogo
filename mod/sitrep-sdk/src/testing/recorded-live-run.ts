@@ -14,6 +14,7 @@ import { type RelayedRun, runFromRelay } from "../spine/live-run-relay";
  * {@link setupStreamFixture}, which supplies the readings the widget also
  * observes.
  *
+ * @intent a widget test in an Uplink installs a run recorded from the app's own live run, so the widget reads the modelled figures the app does
  * @category Testing
  */
 export function installRecordedLiveRun(recorded: RelayedRun): () => void {

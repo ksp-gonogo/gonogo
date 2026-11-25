@@ -12,7 +12,7 @@ import {
   trySolveAnomalies,
   type WireOrbitElements,
 } from "./kepler-reckoning";
-import { LIVE_RUN_INPUT } from "./live-run";
+import { LIVE_RUN_INPUT, liveRunNow } from "./live-run";
 import type { PathSource, PathState } from "./path-source";
 import { seedAtEpoch } from "./state-at-epoch";
 
@@ -400,6 +400,79 @@ export async function solveOrbitViaProvider(
 }
 
 /**
+ * Solves `orbit` at the instant its elements are given for, their own epoch,
+ * where the elements place the craft and nothing is carried through time.
+ * Useful for showing the operator the figures of an orbit the live run states
+ * at the instant on screen, whose elements are stamped with that instant. Used
+ * by the orbit hook. Null when the elements place the craft nowhere finite.
+ *
+ * @category Orbit and vector maths
+ */
+export function solveOrbitAtEpoch(
+  orbit: WireOrbitElements,
+  referenceBodyRadius: number | null | undefined,
+): OrbitalSolve | null {
+  const elements = buildElements(orbit);
+  const seed = seedAtEpoch(elements);
+  if (seed === null) return null;
+  const meanMotion = Math.sqrt(elements.mu / Math.abs(elements.sma) ** 3);
+  return figuresOf(
+    orbit,
+    isHyperbolic(elements.ecc),
+    {
+      meanAnomaly: elements.meanAnomalyAtEpoch,
+      meanMotion,
+      trueAnomaly: orbitFromState(
+        { position: seed.pos, velocity: seed.vel },
+        elements.mu,
+        seed.ut,
+      ).trueAnomaly,
+    },
+    finiteOrNull(Math.hypot(seed.pos[0], seed.pos[1], seed.pos[2])),
+    referenceBodyRadius,
+  );
+}
+
+/**
+ * Solves the orbit a model states at the instant `viewUt`, without carrying
+ * anything through time. Elements stamped with `viewUt` are solved at their own
+ * epoch. Elements stamped with another instant take the live run's own elements
+ * at `viewUt` where the run covers it, and are not known where it does not.
+ * Useful for showing the operator the figures of the craft's orbit at the
+ * instant on screen when the model that states it was asked at another. Used by
+ * the orbit hook.
+ *
+ * @category Orbit and vector maths
+ */
+export function solveOrbitStatedAt(
+  orbit: WireOrbitElements & { referenceBodyIndex?: number | null },
+  at: Value<"ut">,
+  bodies: BodyRadiusTable | null | undefined,
+): OrbitalSolve | null {
+  const viewUt = mag(at);
+  if (mag(orbit.epoch) === viewUt)
+    return solveOrbitAtEpoch(
+      orbit,
+      bodyRadiusOf(bodies, orbit.referenceBodyIndex),
+    );
+  const state = liveRunNow()?.stateAt(viewUt);
+  if (!state) return null;
+  return solveOrbitAtEpoch(
+    {
+      sma: state.sma,
+      ecc: state.ecc,
+      inc: state.inc,
+      lan: state.lan,
+      argPe: state.argPe,
+      meanAnomalyAtEpoch: state.meanAnomalyAtEpoch,
+      epoch: viewUt,
+      mu: state.mu,
+    },
+    bodyRadiusOf(bodies, state.referenceBodyIndex),
+  );
+}
+
+/**
  * The orbital elements {@link solveSelfOrbit} reads off a `VesselOrbit`, and
  * nothing else. Useful for passing a vessel's orbit sample to that function
  * without the rest of the payload.
@@ -478,10 +551,11 @@ export function solveSelfOrbit(
   if (elements === undefined || viewUt === undefined) return null;
   const radius = bodyRadiusOf(bodies, elements.referenceBodyIndex);
   if (reckoning.status === "available") {
-    return solveOrbit(elements, viewUt, radius);
+    return solveOrbitStatedAt(elements, viewUt, bodies);
   }
   if (observedAtUt != null && declinedToAdvance(reckoning)) {
-    const solve = solveOrbitAt(elements, mag(elements.epoch), radius);
+    const solve = solveOrbitAtEpoch(elements, radius);
+    if (solve === null) return null;
     const elapsed = mag(viewUt.minus(observedAtUt));
     const hyperbolic = isHyperbolic(mag(elements.ecc));
     const timeToAp = hyperbolic
@@ -494,59 +568,7 @@ export function solveSelfOrbit(
     );
     return { ...solve, timeToAp, timeToPe, ...nextApsis(timeToAp, timeToPe) };
   }
-  /*
-   * Past the end of the patch these elements describe, on a current reading. The
-   * predicted end of a patch can fall a fraction of a second before the wire
-   * moves the craft to the next one, and the model declines from that instant,
-   * which blanked the figures for the gap. Until the wire says otherwise the
-   * craft is still on this patch's orbit: its apsides, period and shape are the
-   * patch's own, solved at the instant the patch ends, with the countdowns run
-   * on from there by the time since.
-   */
-  const patchEnd = patchEndOf(elements);
-  if (
-    observedAtUt != null &&
-    patchEnd !== undefined &&
-    mag(viewUt) >= patchEnd &&
-    declinedAtPatchEnd(reckoning)
-  ) {
-    const solve = solveOrbitAt(elements, patchEnd, radius);
-    const past = mag(viewUt) - patchEnd;
-    const timeToAp = countdownAt(
-      solve.timeToAp ?? Number.NaN,
-      past,
-      solve.period,
-    );
-    const timeToPe = countdownAt(
-      solve.timeToPe ?? Number.NaN,
-      past,
-      solve.period,
-    );
-    return { ...solve, timeToAp, timeToPe, ...nextApsis(timeToAp, timeToPe) };
-  }
   return null;
-}
-
-/** The instant the elements' own patch ends, or `undefined` when no end is predicted. */
-function patchEndOf(elements: SelfOrbitElements): number | undefined {
-  // Read off the wire object rather than typed, so the published element type is the one it was.
-  const encounter: unknown = Reflect.get(elements, "encounter");
-  if (typeof encounter !== "object" || encounter === null) return undefined;
-  const at = mag(Reflect.get(encounter, "transitionUt"));
-  return Number.isFinite(at) ? at : undefined;
-}
-
-function declinedAtPatchEnd(
-  reckoning:
-    | { readonly status: "declined"; readonly declined: ReckoningDecline }
-    | { readonly status: string },
-): boolean {
-  return (
-    reckoning.status === "declined" &&
-    "declined" in reckoning &&
-    reckoning.declined.reason === "beyond-horizon" &&
-    reckoning.declined.input === "@vessel.orbit"
-  );
 }
 
 /**

@@ -1,4 +1,7 @@
-import { solveOrbit, type TopicReading } from "@ksp-gonogo/sitrep-client";
+import {
+  solveOrbitAtEpoch,
+  type TopicReading,
+} from "@ksp-gonogo/sitrep-client";
 import { type Value, type VesselOrbit, value } from "@ksp-gonogo/sitrep-sdk";
 
 /** The elements a place on the orbit is solved from. */
@@ -66,11 +69,10 @@ export function orbitSpread(
   const anomalies: number[] = [];
   for (let i = 0; i < SPREAD_SAMPLES; i++) {
     const offset = half.scaled((2 * i) / (SPREAD_SAMPLES - 1) - 1);
-    const nu = solveOrbit(
+    const nu = solveOrbitAtEpoch(
       { ...observed, epoch, meanAnomalyAtEpoch: centre.plus(offset) },
-      epoch,
       undefined,
-    ).trueAnomaly;
+    )?.trueAnomaly;
     if (nu == null) return undefined;
     anomalies.push(nu);
   }

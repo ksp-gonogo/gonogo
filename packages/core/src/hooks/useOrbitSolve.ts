@@ -3,7 +3,7 @@ import {
   type BodyRadiusTable,
   bodyRadiusOf,
   type OrbitalSolve,
-  solveOrbit,
+  solveOrbitStatedAt,
   solveSelfOrbit,
   useStream,
   useViewUt,
@@ -138,12 +138,7 @@ export function useOrbitSolveReading(): Reading<OrbitalSolve> {
       deriveReading(
         reading,
         () => observed ?? undefined,
-        (orbit, atUt) =>
-          solveOrbit(
-            orbit,
-            atUt,
-            bodyRadiusOf(bodies, orbit.referenceBodyIndex),
-          ),
+        (orbit, atUt) => solveOrbitStatedAt(orbit, atUt, bodies) ?? undefined,
       ),
     [reading, observed, bodies],
   );

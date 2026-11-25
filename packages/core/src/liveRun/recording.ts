@@ -149,7 +149,7 @@ export async function flyRecording(scene: RecordingScene): Promise<RelayedRun> {
       if (Date.now() > deadline) throw new Error("the live run was not flown");
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    return JSON.parse(JSON.stringify(flown[0])) as RelayedRun;
+    return structuredClone(flown[0]);
   } finally {
     stop();
   }

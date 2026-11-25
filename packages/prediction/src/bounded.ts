@@ -49,11 +49,9 @@ function nearest(
  * amount, the least and most that amount takes across the flights at the same
  * moment.
  */
-export function mergeBounds(
-  nominal: PredictionRun,
-  least: PredictionRun,
-  most: PredictionRun,
-): PredictionRun {
+export function mergeBounds<
+  R extends Pick<PredictionRun, "events" | "resources">,
+>(nominal: R, least: R, most: R): R {
   const others = [least, most];
   const merged: PilotEvent[] = nominal.events.map((e) => {
     if (e.kind !== "condition") return e;

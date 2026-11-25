@@ -53,12 +53,6 @@ export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
     "Maneuver Planner solves the craft's orbit figures at the reckoned time from its own elements",
   "packages/components/src/TrackingStation/targetOrbit.ts#solveOrbit":
     "Tracking Station solves the target's orbit figures from its own elements",
-  "packages/components/src/shared/craftOnOrbit.ts#solveOrbit":
-    "Orbit figures for a craft at a reckoned time, from its own elements",
-  "packages/components/src/shared/orbitSpread.ts#solveOrbit":
-    "The orbit spread band solves the craft's orbit at the reckoned time from its own elements",
-  "packages/core/src/hooks/useOrbitSolve.ts#solveOrbit":
-    "The orbit figures hook solves the craft's orbit at the reckoned time from its own elements",
 };
 
 /**

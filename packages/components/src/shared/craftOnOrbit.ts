@@ -1,4 +1,7 @@
-import { type OrbitalSolve, solveOrbit } from "@ksp-gonogo/sitrep-client";
+import {
+  type OrbitalSolve,
+  solveOrbitAtEpoch,
+} from "@ksp-gonogo/sitrep-client";
 import type { Reading, VesselOrbit } from "@ksp-gonogo/sitrep-sdk";
 import { derivedMarking } from "@ksp-gonogo/ui-kit";
 import type { CraftOnOrbit } from "./OrbitDiagram";
@@ -33,11 +36,8 @@ export function craftOnOrbit(
   solve: Pick<OrbitalSolve, "trueAnomaly"> | null,
 ): CraftOnOrbit | null {
   if (observed === undefined) return null;
-  const observedAt = solveOrbit(
-    observed,
-    observed.epoch,
-    undefined,
-  ).trueAnomaly;
+  const observedAt =
+    solveOrbitAtEpoch(observed, undefined)?.trueAnomaly ?? null;
   const marking = derivedMarking(reading);
   if (marking === null) {
     return { current: solve?.trueAnomaly ?? observedAt };

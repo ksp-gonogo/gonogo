@@ -834,6 +834,8 @@ function boundAround(centre: Value, half: Value): UncertaintyBand {
  * A route whose first hop ends at a relay places the relay from its entry on
  * `trackingStation.catalog`: the orbit the command centre last heard for that
  * craft, about the body whose gravitational parameter `trackingStation.bodies` carries.
+ *
+ * @category Testing
  */
 export function registerLegacyCommsDelayReckoner(): void {
   registerReckoner("comms.delay", CORE_RECKONER_OWNER, {

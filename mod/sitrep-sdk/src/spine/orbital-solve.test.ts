@@ -391,18 +391,24 @@ describe("solveSelfOrbit under a declining reckoning", () => {
     }
   });
 
-  it("advances to the view time when the model is available", () => {
-    // The control: the same elements, a live model, and the anomaly moves.
+  it("solves at the elements' own epoch when the model is available, which is the instant the live run stamps them with", () => {
+    // The control: the live run's elements are given for the instant shown, a quarter of the way round, so that is where the craft is.
+    const stamped = {
+      ...ELEMENTS,
+      ecc: { magnitude: 0 },
+      epoch: { magnitude: PERIOD / 4 },
+      meanAnomalyAtEpoch: { magnitude: Math.PI / 2 },
+    };
     const s = solveSelfOrbit(
-      ELEMENTS,
+      stamped,
       { status: "available" },
       BODIES,
       ut(PERIOD / 4),
       ut(0),
     );
 
-    expect(s?.trueAnomaly).toBeGreaterThan(0);
-    expect(s?.timeToAp).not.toBeNull();
+    expect(s?.trueAnomaly).toBeCloseTo(90, 6);
+    expect(s?.timeToAp).toBeCloseTo(PERIOD / 4, 3);
   });
 });
 
@@ -418,18 +424,10 @@ describe("solveSelfOrbit at the end of a patch", () => {
     declined: { reason: "beyond-horizon" as const, input: "@vessel.orbit" },
   };
 
-  it("keeps answering the old patch's orbit for a current reading past its predicted end", () => {
-    const s = solveSelfOrbit(
-      ELEMENTS,
-      PAST_PATCH_END,
-      BODIES,
-      ut(100.5),
-      ut(90),
-    );
-
-    expect(s?.period).toBeCloseTo(PERIOD, 6);
-    expect(s?.apoapsisRadius).toBeCloseTo(SMA * 1.2, 6);
-    expect(s?.periapsisRadius).toBeCloseTo(SMA * 0.8, 6);
+  it("answers nothing for a current reading past its predicted end, which would be an advance to the end of the patch", () => {
+    expect(
+      solveSelfOrbit(ELEMENTS, PAST_PATCH_END, BODIES, ut(100.5), ut(90)),
+    ).toBeNull();
   });
 
   it("answers nothing for a reading past its patch end", () => {

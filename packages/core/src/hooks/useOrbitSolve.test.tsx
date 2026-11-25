@@ -12,7 +12,11 @@ import {
   type SystemBodies,
   TrajectoryKind,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { VesselOrbitPayload } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type LiveRun,
+  setLiveRun,
+  type VesselOrbitPayload,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   registerLegacyFlightReckoner,
   registerLegacyOrbitReckoner,
@@ -21,7 +25,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useOrbitSolve, useOrbitSolveReading } from "./useOrbitSolve";
 
 /* These cases read the per-branch conic model through the store. */
@@ -376,7 +380,30 @@ describe("useOrbitSolve", () => {
   });
 });
 
+/** A live run of the circular orbit above: its elements at any instant, with the mean anomaly the craft has reached by then. */
+const CIRCULAR_RUN: LiveRun = {
+  startUt: 0,
+  endUt: 100_000,
+  endReason: "a test run",
+  gaps: [],
+  stateAt: (at) => ({
+    altitudeAsl: 100_000,
+    orbitalSpeed: 0,
+    referenceBodyIndex: 1,
+    sma: 700_000,
+    ecc: 0,
+    inc: 0,
+    lan: 0,
+    argPe: 0,
+    meanAnomalyAtEpoch: Math.sqrt(3.5316e12 / 700_000 ** 3) * at,
+    mu: 3.5316e12,
+  }),
+  spreadAt: () => undefined,
+};
+
 describe("useOrbitSolve under signal delay", () => {
+  beforeEach(() => setLiveRun(CIRCULAR_RUN));
+  afterEach(() => setLiveRun(undefined));
   const UT_NOW = 10_000;
 
   /** The solve a screen reaches when the elements left the craft `owlt` seconds before the craft's present of `UT_NOW`. */
