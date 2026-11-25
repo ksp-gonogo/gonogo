@@ -1,0 +1,224 @@
+import type { TopicId } from "../topics";
+import {
+  builtPilotUrl,
+  type PilotModule,
+  type PilotSettingsTopics,
+} from "./pilots";
+
+/**
+ * A place or direction in the run's axes, as `[x, y, z]` in metres. Used by
+ * {@link CommsEnd} and {@link CommsFrames}.
+ *
+ * @category Prediction
+ */
+export type CommsVector = readonly [x: number, y: number, z: number];
+
+/**
+ * A turn as the unit quaternion `[x, y, z, w]` that carries a direction fixed
+ * to a body into the run's axes. Returned by {@link CommsFrames.bodyOrientation}.
+ *
+ * @category Prediction
+ */
+export type CommsRotation = readonly [
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+];
+
+/**
+ * One end of a link at one instant: a craft or a ground station, with where it
+ * is and what it stands on or orbits. Passed to {@link CommsConfiguration.linkAt}.
+ *
+ * @category Prediction
+ */
+export interface CommsEnd {
+  /** The end's id: `"ground:<name>"` for a station, `"vessel:<guid>"` for a craft, or `"craft"` for the craft being predicted. */
+  id: string;
+  /** Where the end is, in metres, in the run's axes. */
+  position: CommsVector;
+  /** The craft's velocity relative to the body it orbits, in m/s, in the run's axes. Absent for a station and where it is not known. */
+  velocity?: CommsVector;
+  /** The body the end orbits or stands on, by the index the provider names it by. */
+  bodyIndex?: number;
+  /** True for a ground station, which is a destination and never relays. */
+  isGroundStation: boolean;
+}
+
+/**
+ * Where the bodies are and how they turn at the instants a link is asked for,
+ * as the propagation provider gives them. Passed to {@link CommsConfiguration.linkAt}.
+ *
+ * @category Prediction
+ */
+export interface CommsFrames {
+  /** A body's centre, in metres, in the run's axes. */
+  bodyPosition(bodyIndex: number, ut: number): CommsVector;
+  /** How the provider turns a body, or `undefined` where it does not model the turning, which makes any place fixed to the body not known. */
+  bodyOrientation(bodyIndex: number, ut: number): CommsRotation | undefined;
+  /** The radius of a body, in metres, or `undefined` for one the system does not list. */
+  bodyRadius(bodyIndex: number): number | undefined;
+}
+
+/**
+ * What a link is at one instant. Returned by {@link CommsConfiguration.linkAt}.
+ *
+ * @category Prediction
+ */
+export interface CommsLinkState {
+  /** False where the model cannot say, because an aim cannot be placed or a body is not turned. Then `connected` and `rateBitsPerSecond` mean nothing. */
+  known: boolean;
+  /** True where the two ends can exchange data. */
+  connected: boolean;
+  /** The data rate the link carries, in bits per second; 0 where it does not connect. */
+  rateBitsPerSecond: number;
+}
+
+/**
+ * A comms model set up for one set of antennas. Made by {@link CommsModel.configure}.
+ *
+ * @category Prediction
+ */
+export interface CommsConfiguration {
+  /** The link between two ends at an instant. The same arguments must always give the same answer. */
+  linkAt(
+    from: CommsEnd,
+    to: CommsEnd,
+    ut: number,
+    frames: CommsFrames,
+  ): CommsLinkState;
+}
+
+/**
+ * How a mod's radios link a craft to the ground and to other craft. Loaded by
+ * the prediction worker. Useful for predicting contact and data rate the way
+ * the mod's own link model works them out. Made by a
+ * {@link CommsModelDefinition}'s module.
+ *
+ * @category Prediction
+ */
+export interface CommsModel {
+  /** The id the Uplink registered the model under. */
+  id: string;
+  /** Called at the start of a run with the plain data the registration built. */
+  configure(data: unknown): CommsConfiguration;
+}
+
+/**
+ * The input a comms model links a craft by, with the craft revision it was
+ * made for. Returned by a {@link CommsModelDefinition}'s `data`.
+ *
+ * @category Prediction
+ */
+export interface CommsModelInput {
+  /** The revision of the editor craft the data was made for. Data for another revision is not used. */
+  forRevision?: number;
+  /** The plain data the model's `configure` receives. */
+  value: unknown;
+}
+
+/**
+ * A comms model an Uplink adds to the prediction of a flight, so the flight
+ * knows where the craft is in contact and at what rate. Exactly one model
+ * serves an install. Useful for predicting data returned and charge spent on
+ * transmitting. Registered with {@link registerCommsModel}.
+ *
+ * @category Prediction
+ */
+export interface CommsModelDefinition<
+  Deps extends readonly TopicId[] = readonly TopicId[],
+> {
+  /** Unique across every Uplink. */
+  id: string;
+  /** A Domain id: the model links only while that Domain is present. */
+  requires?: string;
+  /** Where the prediction worker finds the model. Built from the `gonogo.pilots` entry of the same id when it gives no url. */
+  module: PilotModule;
+  /** The Topics `data` reads. */
+  deps: Deps;
+  /** The model's input for the craft now, or `null` while the Topics give it none. */
+  data: (topics: PilotSettingsTopics<Deps>) => CommsModelInput | null;
+}
+
+const COMMS_MODELS_KEY = "__GONOGO_COMMS_MODELS__" as const;
+
+type RegisteredCommsModel = Omit<CommsModelDefinition, "module"> & {
+  module: Required<PilotModule>;
+};
+
+interface CommsModelRegistry {
+  entries: Map<string, { def: object; model: RegisteredCommsModel }>;
+  listeners: Set<() => void>;
+}
+
+/* One global slot, so two copies of this package still share one registry. */
+function state(): CommsModelRegistry {
+  const slot = globalThis as typeof globalThis & {
+    [COMMS_MODELS_KEY]?: CommsModelRegistry;
+  };
+  slot[COMMS_MODELS_KEY] ??= { entries: new Map(), listeners: new Set() };
+  return slot[COMMS_MODELS_KEY];
+}
+
+function changed(): void {
+  for (const cb of state().listeners) cb();
+}
+
+/**
+ * Adds a comms model to the prediction of a flight, so the predicted flight
+ * knows where the craft is in contact with the ground and at what data rate.
+ * Useful for predicting what a mod's radios do to the data a craft returns and
+ * the charge it spends transmitting. Used by Uplinks whose mod replaces the
+ * game's communications.
+ *
+ * An id already registered throws, unless the same definition is registering
+ * again, which is ignored.
+ *
+ * @category Prediction
+ */
+export function registerCommsModel<const Deps extends readonly TopicId[]>(
+  def: CommsModelDefinition<Deps>,
+): void {
+  const entries = state().entries;
+  const had = entries.get(def.id);
+  if (had?.def === def) return;
+  if (had) throw new Error(`Comms model "${def.id}" is already registered`);
+  entries.set(def.id, {
+    def,
+    model: {
+      ...(def.requires ? { requires: def.requires } : {}),
+      id: def.id,
+      module: {
+        url: def.module.url ?? builtPilotUrl(def.id),
+        export: def.module.export,
+      },
+      deps: def.deps,
+      data: (topics) => def.data(topics as PilotSettingsTopics<Deps>),
+    },
+  });
+  changed();
+}
+
+/**
+ * Removes every registered comms model, so a test starts with none.
+ *
+ * @category Prediction
+ */
+export function clearCommsModels(): void {
+  state().entries.clear();
+  changed();
+}
+
+/** Every registered comms model, in the order registered. */
+export function getCommsModels(): readonly RegisteredCommsModel[] {
+  return [...state().entries.values()].map((e) => e.model);
+}
+
+/** Calls `cb` whenever an comms model is registered or they are cleared, and returns the function that stops it. */
+export function onCommsModelsChange(cb: () => void): () => void {
+  const listeners = state().listeners;
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}

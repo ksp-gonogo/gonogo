@@ -118,7 +118,7 @@ namespace Sitrep.Host.Comms
                 var toHome = ground.ContainsKey(hop.To);
                 var from = WireId(hop.From, ground);
                 var to = WireId(hop.To, ground);
-                var facts = strengths?.FactsOf(hop.From, hop.To, ut, hop.DistanceMeters, plan.HopGeometry(hop.From, hop.To, hop.DepartUt));
+                var facts = strengths?.FactsOf(hop.From, hop.To, hop.DepartUt, hop.DistanceMeters, plan.HopGeometry(hop.From, hop.To, hop.DepartUt));
                 hops.Add(new CommsHop
                 {
                     From = from,
@@ -171,14 +171,20 @@ namespace Sitrep.Host.Comms
         /// <param name="nameOf">The name the centre last heard a craft go by, or null.</param>
         /// <param name="ut">Now.</param>
         /// <param name="strengths">What the centre can work out about hop strengths, or null to state none.</param>
+        /// <param name="placed">The route with where each hop's ends were when it was taken, when the route is known with positions. A hop's strength is then worked out where its dishes pointed then, at the time it was taken. Without it, or for a hop with an end not placed, only a model that works from a separation answers.</param>
+        /// <param name="positions">Where every body is and how the provider turns it, to place what a dish is aimed at, or null for none.</param>
         public static CentrePathView Taken(
             IReadOnlyList<CommsHop> route,
             string activeCraft,
             IReadOnlyList<ContactGameNode> stations,
             Func<string, string?> nameOf,
             double ut,
-            PathStrengths? strengths = null)
+            PathStrengths? strengths = null,
+            PlacedRoute? placed = null,
+            IContactPositions? positions = null)
         {
+            var ends = placed != null && ReferenceEquals(placed.Hops, route) && placed.Ends.Count == route.Count ? placed : null;
+            var hopIndex = -1;
             var ground = new Dictionary<string, ContactGameNode>(StringComparer.Ordinal);
             var stationOfWire = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var station in stations)
@@ -199,11 +205,25 @@ namespace Sitrep.Host.Comms
             var last = activeCraft;
             foreach (var hop in route)
             {
+                hopIndex++;
                 var from = PlanId(hop.From, hop.FromIsHome);
                 last = PlanId(hop.To, hop.ToIsHome);
                 var fromHome = ground.ContainsKey(from) || hop.FromIsHome;
                 var toHome = ground.ContainsKey(last) || hop.ToIsHome;
-                var facts = hop.DistanceMeters is double metres ? strengths?.FactsOf(from, last, ut, metres) : null;
+                ContactHopGeometry? geometry = null;
+                if (ends != null && positions != null && ends.Ends[hopIndex].From is { } fromAt && ends.Ends[hopIndex].To is { } toAt)
+                {
+                    geometry = new ContactHopGeometry(fromAt, toAt, positions);
+                }
+
+                if (ends != null)
+                {
+                    PlacedRouteTrace.Hop(hopIndex, from, last, ends.Ends[hopIndex], positions, ends.Ut);
+                }
+
+                var facts = hop.DistanceMeters is double metres
+                    ? strengths?.FactsOf(from, last, geometry != null ? ends!.Ut : ut, metres, geometry)
+                    : null;
                 hops.Add(new CommsHop
                 {
                     From = hop.From,
@@ -279,7 +299,7 @@ namespace Sitrep.Host.Comms
             var hops = new List<double?>(route.Hops.Count);
             foreach (var hop in route.Hops)
             {
-                hops.Add(strengths.FactsOf(hop.From, hop.To, ut, hop.DistanceMeters, plan.HopGeometry(hop.From, hop.To, hop.DepartUt))?.HopStrength);
+                hops.Add(strengths.FactsOf(hop.From, hop.To, hop.DepartUt, hop.DistanceMeters, plan.HopGeometry(hop.From, hop.To, hop.DepartUt))?.HopStrength);
             }
             return strengths.Of(hops);
         }

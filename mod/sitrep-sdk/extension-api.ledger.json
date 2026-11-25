@@ -50595,6 +50595,182 @@
       {
         "key": "sitrep-sdk ./spine ~PendingEntry#craft?",
         "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
+      },
+      {
+        "key": "sitrep-sdk . CommsConfiguration",
+        "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant"
+      },
+      {
+        "key": "sitrep-sdk . CommsConfiguration#linkAt",
+        "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant; field linkAt"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#bodyIndex?",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field bodyIndex is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#id",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field id"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#isGroundStation",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field isGroundStation"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#position",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field position"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#velocity?",
+        "note": "One end of a link at an instant: a craft or a ground station, with where it is; field velocity is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames#bodyOrientation",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyOrientation"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames#bodyPosition",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyPosition"
+      },
+      {
+        "key": "sitrep-sdk . CommsFrames#bodyRadius",
+        "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyRadius"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#connected",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field connected"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#known",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field known"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkState#rateBitsPerSecond",
+        "note": "What a link is at one instant: whether it is known, whether it connects, and its data rate; field rateBitsPerSecond"
+      },
+      {
+        "key": "sitrep-sdk . CommsModel",
+        "note": "A comms model the prediction worker loads, made by a registered definition's module"
+      },
+      {
+        "key": "sitrep-sdk . CommsModel#configure",
+        "note": "A comms model the prediction worker loads, made by a registered definition's module; field configure"
+      },
+      {
+        "key": "sitrep-sdk . CommsModel#id",
+        "note": "A comms model the prediction worker loads, made by a registered definition's module; field id"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#data",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field data"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#deps",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field deps"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#id",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field id"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#module",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field module"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelDefinition#requires?",
+        "note": "A comms model an Uplink registers so a predicted flight knows contact and data rate; field requires is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelInput",
+        "note": "The plain data a comms model is configured with, for one craft revision"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelInput#forRevision?",
+        "note": "The plain data a comms model is configured with, for one craft revision; field forRevision is optional"
+      },
+      {
+        "key": "sitrep-sdk . CommsModelInput#value",
+        "note": "The plain data a comms model is configured with, for one craft revision; field value"
+      },
+      {
+        "key": "sitrep-sdk . CommsRotation",
+        "note": "A body's turn as a unit quaternion, used by the comms model types"
+      },
+      {
+        "key": "sitrep-sdk . CommsVector",
+        "note": "A place or direction in the run's axes, used by the comms model types"
+      },
+      {
+        "key": "sitrep-sdk . clearCommsModels",
+        "note": "Removes every registered comms model so a test starts with none"
+      },
+      {
+        "key": "sitrep-sdk . registerCommsModel",
+        "note": "Adds a comms model so a predicted flight knows where the craft is in contact and at what rate"
+      },
+      {
+        "key": "sitrep-sdk ./registry getCommsModels",
+        "note": "Lists the registered comms models, for the prediction worker"
+      },
+      {
+        "key": "sitrep-sdk ./registry onCommsModelsChange",
+        "note": "Calls back when a comms model is registered or they are cleared, for the prediction worker"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#data",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field data"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#deps",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field deps"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#id",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field id"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#module",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field module"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelDefinition#requires?",
+        "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate; field requires is optional"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelInput",
+        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelInput#forRevision?",
+        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision; field forRevision is optional"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~CommsModelInput#value",
+        "note": "The same type reached through the registry subpath: the plain data a comms model is configured with, for one craft revision; field value"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~RegisteredCommsModel",
+        "note": "The same type reached through the registry subpath: a registered comms model as the prediction worker reads it, with its module url filled in"
       }
     ],
     "recorded": [

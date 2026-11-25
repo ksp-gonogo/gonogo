@@ -2323,9 +2323,10 @@ namespace Sitrep.Host.Comms
                 {
                     plan = null;
                 }
+                var placedNow = looked.ActiveCraft == null ? null : (_routes as CommandCentres.IPlacedRouteHost)?.ActivePlacedRoute(centre);
                 var gameRoute = looked.ActiveCraft == null
                     ? null
-                    : _receivedRoutes.Note(centre, looked.ActiveCraft, looked.Ut, _routes?.ActiveVesselRoute(centre), lightFactor);
+                    : _receivedRoutes.Note(centre, looked.ActiveCraft, looked.Ut, placedNow?.Hops ?? _routes?.ActiveVesselRoute(centre), lightFactor, placedNow);
                 var cut = gameRoute == null && (HeardCut(centre, radio) || LostRoute(centre, radio));
                 // The game's route is known to the centre only once the first sample over it lands; until then the plan's path would state a belief the centre does not have.
                 var awaitingRoute = looked.ActiveCraft != null && gameRoute == null && _receivedRoutes.AwaitingFirst(centre);
@@ -2365,7 +2366,15 @@ namespace Sitrep.Host.Comms
                 var heard = _hearing!.HeardAt(centre);
                 var strengths = PathStrengths.For(heard, looked.PathStrength);
                 var view = gameRoute != null
-                    ? CentrePath.Taken(gameRoute, looked.ActiveCraft!, _stations, id => NameOf(heard, id), looked.Ut, strengths)
+                    ? CentrePath.Taken(
+                        gameRoute,
+                        looked.ActiveCraft!,
+                        _stations,
+                        id => NameOf(heard, id),
+                        looked.Ut,
+                        strengths,
+                        _receivedRoutes.PlacedOf(centre, looked.ActiveCraft!),
+                        plan?.Positions)
                     : cut ? CentrePath.None(looked.ActiveCraft)
                     : CentrePath.For(
                         plan,

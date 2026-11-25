@@ -877,7 +877,31 @@ public readonly struct CommsRouteHop
     /// <param name="carries">The directions the hop is known to carry a signal in, relative to the way the route runs.</param>
     /// <param name="unread">The directions whose rate could not be read, which are left out of <paramref name="carries"/>.</param>
     public CommsRouteHop(double distanceMeters, bool touchesHome, CommsNodeHandle? fromHandle, CommsNodeHandle? toHandle, CommsDirection carries, CommsDirection unread)
+        : this(distanceMeters, touchesHome, fromHandle, toHandle, carries, unread, fromWorldPosition: null, toWorldPosition: null)
     {
+    }
+
+    /// <summary>A hop that also carries where each end is in the game's own world axes.</summary>
+    /// <param name="distanceMeters">Straight-line distance between the two endpoints, in metres.</param>
+    /// <param name="touchesHome">True when either endpoint is a ground station.</param>
+    /// <param name="fromHandle">The origin endpoint's node, or null.</param>
+    /// <param name="toHandle">The destination endpoint's node, or null.</param>
+    /// <param name="carries">The directions the hop is known to carry a signal in, relative to the way the route runs.</param>
+    /// <param name="unread">The directions whose rate could not be read, which are left out of <paramref name="carries"/>.</param>
+    /// <param name="fromWorldPosition">Where the origin endpoint is now, in metres in the game's world axes, or null where the game gives none.</param>
+    /// <param name="toWorldPosition">Where the destination endpoint is now, in the same axes, or null where the game gives none.</param>
+    public CommsRouteHop(
+        double distanceMeters,
+        bool touchesHome,
+        CommsNodeHandle? fromHandle,
+        CommsNodeHandle? toHandle,
+        CommsDirection carries,
+        CommsDirection unread,
+        Vector3d? fromWorldPosition,
+        Vector3d? toWorldPosition)
+    {
+        FromWorldPosition = fromWorldPosition;
+        ToWorldPosition = toWorldPosition;
         DistanceMeters = distanceMeters;
         TouchesHome = touchesHome;
         FromHandle = fromHandle;
@@ -888,6 +912,17 @@ public readonly struct CommsRouteHop
 
     /// <summary>Straight-line distance between the hop's two endpoints, in metres.</summary>
     public double DistanceMeters { get; }
+
+    /// <summary>
+    /// Where the origin endpoint is now, in metres, in the game's own world axes,
+    /// not the contact plan's; null where the backend has none to give. A host that
+    /// needs it in the plan's axes converts it where it can fit the two frames, and
+    /// treats the hop's geometry as not known where it cannot.
+    /// </summary>
+    public Vector3d? FromWorldPosition { get; }
+
+    /// <summary>Where the destination endpoint is now, in the same axes as <see cref="FromWorldPosition"/>; null where the backend has none to give.</summary>
+    public Vector3d? ToWorldPosition { get; }
 
     /// <summary>True when either endpoint is a ground station.</summary>
     public bool TouchesHome { get; }

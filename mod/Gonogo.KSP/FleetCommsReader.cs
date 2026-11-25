@@ -356,7 +356,10 @@ namespace Gonogo.KSP
                     link.b.isHome || link.a.isHome,
                     CommsNodeHandle.Of(link.a),
                     CommsNodeHandle.Of(link.b),
-                    CommsDirection.Both));
+                    CommsDirection.Both,
+                    CommsDirection.None,
+                    CommNetBackend.WorldPosition(link.a),
+                    CommNetBackend.WorldPosition(link.b)));
             }
             return hops;
         }

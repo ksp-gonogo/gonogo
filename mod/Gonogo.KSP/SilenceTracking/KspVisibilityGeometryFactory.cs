@@ -462,6 +462,29 @@ namespace Gonogo.KSP.SilenceTracking
         private readonly Dictionary<CommNode, (CelestialBody Body, double Latitude, double Longitude, double Altitude)> _homeSurfaces =
             new Dictionary<CommNode, (CelestialBody, double, double, double)>();
 
+        private float _homesNotedAt = float.NegativeInfinity;
+
+        /// <summary>
+        /// Notes every home's surface coordinates, at most once every
+        /// <see cref="HomeRefreshSeconds"/> of real time. The table is otherwise filled only
+        /// by the silence tracker's own search, which an instance that only places nodes never
+        /// runs, so every station was placed from <c>precisePosition</c> and the correction for
+        /// it was never used.
+        /// </summary>
+        private void RefreshHomeSurfaces()
+        {
+            var now = UnityEngine.Time.realtimeSinceStartup;
+            if (now - _homesNotedAt < HomeRefreshSeconds)
+            {
+                return;
+            }
+            _homesNotedAt = now;
+            NoteHomeSurfaces(new List<CommNetHome>(_homes()));
+        }
+
+        /// <summary>Seconds of real time between two looks for the scene's homes when nodes are only being placed.</summary>
+        private const float HomeRefreshSeconds = 2f;
+
         private void NoteHomeSurfaces(List<CommNetHome> homes)
         {
             _homeSurfaces.Clear();
@@ -491,6 +514,81 @@ namespace Gonogo.KSP.SilenceTracking
             _homeSurfaces.TryGetValue(node, out var at)
                 ? at.Body.GetWorldSurfacePosition(at.Latitude, at.Longitude, at.Altitude)
                 : node.precisePosition;
+
+        /// <summary>
+        /// Where <paramref name="node"/> is now in the contact plan's axes, which are
+        /// the propagation frame centred on the Sun: the position the game places it at,
+        /// rotated by the frame's fitted heading. A home node is placed from the
+        /// coordinates its <see cref="CommNetHome"/> holds, as <see cref="LivePositionOf"/>
+        /// places it; a craft's node from the vessel's own position now; any other node
+        /// from <paramref name="world"/>, the position the route gave for it in the game's
+        /// world axes, or its own <c>precisePosition</c> when none was given. Null where the frame cannot be
+        /// fitted. The heading is one for the whole frame, so it is read from the home
+        /// body. Main thread.
+        /// </summary>
+        internal Sitrep.Contract.Vector3d? PlanPositionOf(CommNode? node, Sitrep.Contract.Vector3d? world)
+        {
+            var bodies = FlightGlobals.Bodies;
+            var sun = Planetarium.fetch != null ? Planetarium.fetch.Sun : null;
+            var home = FlightGlobals.GetHomeBody();
+            if (node == null || bodies == null || sun == null || home == null)
+            {
+                return null;
+            }
+            FrameFit fit;
+            var fitted = TryFitFrame(home, bodies, out fit);
+            RefreshHomeSurfaces();
+            var fromCoordinates = _homeSurfaces.TryGetValue(node, out var at);
+            if (!fitted)
+            {
+                if (RouteHopFrameTrace.Enabled)
+                {
+                    RouteHopFrameTrace.Record(CommNetBackend.NodeId(node), false, fit.Yaw, world, node.precisePosition, fromCoordinates, null);
+                }
+                return null;
+            }
+            var vessel = fromCoordinates ? null : VesselOf(node);
+            var live = fromCoordinates
+                ? at.Body.GetWorldSurfacePosition(at.Latitude, at.Longitude, at.Altitude)
+                : vessel != null
+                    ? vessel.GetWorldPos3D()
+                    : world.HasValue ? new Vector3d(world.Value.X, world.Value.Y, world.Value.Z) : node.precisePosition;
+            if (double.IsNaN(live.x) || double.IsNaN(live.y) || double.IsNaN(live.z))
+            {
+                return null;
+            }
+            var rel = (live - sun.position).xzy;
+            var placed = FrameYaw.Rotate(new Sitrep.Contract.Vector3d(rel.x, rel.y, rel.z), fit.Yaw);
+            if (RouteHopFrameTrace.Enabled)
+            {
+                RouteHopFrameTrace.Record(CommNetBackend.NodeId(node), true, fit.Yaw, world, node.precisePosition, fromCoordinates, placed, live);
+            }
+            return placed;
+        }
+
+        /// <summary>
+        /// The vessel whose CommNet node this is, or null for a node no vessel owns. A
+        /// craft's <c>precisePosition</c> is refreshed only when CommNet rebuilds, so under
+        /// rails warp it trails the craft by the distance covered in between; the vessel's
+        /// own position is where it is now. Main thread.
+        /// </summary>
+        private static Vessel? VesselOf(CommNode node)
+        {
+            var vessels = FlightGlobals.Vessels;
+            if (vessels == null)
+            {
+                return null;
+            }
+            for (var i = 0; i < vessels.Count; i++)
+            {
+                var vessel = vessels[i];
+                if (vessel != null && ReferenceEquals(vessel.connection?.Comm, node))
+                {
+                    return vessel;
+                }
+            }
+            return null;
+        }
 
         private RotatingGroundStation? StationOn(CelestialBody body, CommNode comm, FrameFit fit) =>
             SurfacePointAt(body, LivePositionOf(comm), fit);

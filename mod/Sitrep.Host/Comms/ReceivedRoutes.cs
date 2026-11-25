@@ -25,15 +25,18 @@ namespace Sitrep.Host.Comms
     {
         private readonly struct Taken
         {
-            public Taken(double revealUt, IReadOnlyList<CommsHop>? route)
+            public Taken(double revealUt, IReadOnlyList<CommsHop>? route, PlacedRoute? placed)
             {
                 RevealUt = revealUt;
                 Route = route;
+                Placed = placed;
             }
 
             public double RevealUt { get; }
 
             public IReadOnlyList<CommsHop>? Route { get; }
+
+            public PlacedRoute? Placed { get; }
         }
 
         private sealed class Centre
@@ -41,6 +44,7 @@ namespace Sitrep.Host.Comms
             public string? Craft;
             public readonly List<Taken> Taken = new List<Taken>();
             public IReadOnlyList<CommsHop>? Latest;
+            public PlacedRoute? LatestPlaced;
             public double LatestSeconds;
             public bool Heard;
             public bool Routed;
@@ -55,7 +59,8 @@ namespace Sitrep.Host.Comms
         /// when none has.
         /// </summary>
         /// <param name="lightFactor">What a real signal delay is multiplied by, or zero or less where no delay is applied: see <see cref="DeliveryInputs.LightFactor"/>.</param>
-        public IReadOnlyList<CommsHop>? Note(string centre, string craft, double ut, IReadOnlyList<CommsHop>? route, double lightFactor)
+        /// <param name="placed">The route with where its hops' ends were, when the same route is known with positions. Its hops are the ones <paramref name="route"/> lists.</param>
+        public IReadOnlyList<CommsHop>? Note(string centre, string craft, double ut, IReadOnlyList<CommsHop>? route, double lightFactor, PlacedRoute? placed = null)
         {
             if (!_centres.TryGetValue(centre, out var held))
             {
@@ -68,6 +73,7 @@ namespace Sitrep.Host.Comms
                 held.Craft = craft;
                 held.Taken.Clear();
                 held.Latest = null;
+                held.LatestPlaced = null;
                 held.LatestSeconds = 0.0;
                 held.Heard = false;
                 held.Routed = false;
@@ -76,7 +82,7 @@ namespace Sitrep.Host.Comms
             // Every look, not every change: the hops lengthen and shorten as the craft moves, and the centre is owed the lengths its samples were sent over.
             var seconds = route == null ? held.LatestSeconds : SecondsOver(route, lightFactor, held.LatestSeconds);
             held.LatestSeconds = seconds;
-            held.Taken.Add(new Taken(ut + seconds, route));
+            held.Taken.Add(new Taken(ut + seconds, route, placed != null && ReferenceEquals(placed.Hops, route) ? placed : null));
 
             var reached = -1;
             for (var i = 0; i < held.Taken.Count; i++)
@@ -89,12 +95,20 @@ namespace Sitrep.Host.Comms
             if (reached >= 0)
             {
                 held.Latest = held.Taken[reached].Route;
+                held.LatestPlaced = held.Taken[reached].Placed;
                 held.Heard = true;
                 held.Routed |= held.Latest != null;
                 held.Taken.RemoveRange(0, reached);
             }
             return held.Latest;
         }
+
+        /// <summary>
+        /// The route that has reached <paramref name="centre"/> with where its hops' ends were
+        /// when it was taken, or null when none has or its positions were not given.
+        /// </summary>
+        public PlacedRoute? PlacedOf(string centre, string craft) =>
+            _centres.TryGetValue(centre, out var held) && held.Craft == craft ? held.LatestPlaced : null;
 
         /// <summary>
         /// The signal delay in seconds of the route the game has from

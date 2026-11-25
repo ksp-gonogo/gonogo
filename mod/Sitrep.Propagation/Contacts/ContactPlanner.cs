@@ -198,8 +198,10 @@ namespace Sitrep.Propagation.Contacts
             IReadOnlyList<RetargetWindow>? retargetWindows = null,
             IContactPositions? positions = null,
             string? noReachReason = null,
-            IReadOnlyList<ContactWindow>? notKnown = null)
+            IReadOnlyList<ContactWindow>? notKnown = null,
+            IReadOnlyList<RetargetWindow>? retargetNotKnown = null)
         {
+            RetargetNotKnown = retargetNotKnown ?? new RetargetWindow[0];
             _positions = positions;
             NotKnown = notKnown ?? new ContactWindow[0];
             NoReachReason = noReachReason;
@@ -238,8 +240,8 @@ namespace Sitrep.Propagation.Contacts
         }
 
         /// <summary>This plan with <paramref name="retargets"/> as its retarget windows.</summary>
-        internal PairPlan WithRetargetWindows(IReadOnlyList<RetargetWindow> retargets) =>
-            new PairPlan(A, B, HorizonUt, Windows, _fromUt, _stepSeconds, _separation, retargets, _positions, NoReachReason, NotKnown);
+        internal PairPlan WithRetargetWindows(IReadOnlyList<RetargetWindow> retargets, IReadOnlyList<RetargetWindow> retargetNotKnown) =>
+            new PairPlan(A, B, HorizonUt, Windows, _fromUt, _stepSeconds, _separation, retargets, _positions, NoReachReason, NotKnown, retargetNotKnown);
 
         /// <summary>
         /// Where the two ends of a hop between this pair are at <paramref name="ut"/>,
@@ -257,6 +259,9 @@ namespace Sitrep.Propagation.Contacts
             var toAt = _positions.NodeAt(to, ut);
             return fromAt == null || toAt == null ? (ContactHopGeometry?)null : new ContactHopGeometry(fromAt.Value, toAt.Value, _positions);
         }
+
+        /// <summary>Where every node and body is at any instant, as the plan was made, or null for a pair planned without positions.</summary>
+        public IContactPositions? Positions => _positions;
 
         public string A { get; }
 
@@ -283,6 +288,13 @@ namespace Sitrep.Propagation.Contacts
         /// carry a message, in time order. Empty without a retarget model.
         /// </summary>
         public IReadOnlyList<RetargetWindow> RetargetWindows { get; }
+
+        /// <summary>
+        /// The stretches in which the retarget model cannot say whether turning a dish
+        /// would carry a message, as the same windows <see cref="RetargetWindows"/> uses.
+        /// No retarget window covers any of them. Empty when every moment is known.
+        /// </summary>
+        public IReadOnlyList<RetargetWindow> RetargetNotKnown { get; }
     }
 
     /// <summary>The predicted contact windows for every pair asked about, and what it cost to work them out.</summary>
@@ -307,6 +319,26 @@ namespace Sitrep.Propagation.Contacts
         public double StepSeconds { get; }
 
         public IReadOnlyList<PairPlan> Pairs { get; }
+
+        /// <summary>
+        /// Where every body is at any instant, and how the provider turns it, as the plan
+        /// was made, or null for a plan with no pair or none planned with positions.
+        /// </summary>
+        public IContactPositions? Positions
+        {
+            get
+            {
+                foreach (var pair in Pairs)
+                {
+                    if (pair.Positions != null)
+                    {
+                        return pair.Positions;
+                    }
+                }
+
+                return null;
+            }
+        }
 
         /// <summary>
         /// Each link model that threw or answered with something that is not a
@@ -856,6 +888,7 @@ namespace Sitrep.Propagation.Contacts
                     continue;
                 }
                 var windows = new List<RetargetWindow>();
+                var unknown = new List<RetargetWindow>();
                 foreach (var (turning, peer) in new[] { (plan.A, plan.B), (plan.B, plan.A) })
                 {
                     if (!retarget.AutoRetargetAllowed(turning))
@@ -874,10 +907,19 @@ namespace Sitrep.Propagation.Contacts
                                 windows.Add(new RetargetWindow(turning, dish.DishId, peer, o, c));
                             }
                         }
+                        if (retarget is IRetargetKnowledge)
+                        {
+                            var guess = new RetargetUnknownGeometry(margin);
+                            foreach (var open in WindowsOf(VisibilitySweep.Run(guess, fromUt, plan.HorizonUt, stepSeconds, toleranceSeconds)))
+                            {
+                                unknown.Add(new RetargetWindow(turning, dish.DishId, peer, open.OpenUt ?? fromUt, open.CloseUt ?? plan.HorizonUt));
+                            }
+                        }
                     }
                 }
                 windows.Sort((x, y) => x.OpenUt.CompareTo(y.OpenUt));
-                result.Add(plan.WithRetargetWindows(windows));
+                unknown.Sort((x, y) => x.OpenUt.CompareTo(y.OpenUt));
+                result.Add(plan.WithRetargetWindows(windows, unknown));
             }
             return result;
         }
@@ -912,6 +954,18 @@ namespace Sitrep.Propagation.Contacts
             return pieces;
         }
 
+        /// <summary>A turned dish's not-known stretches as a sweep reads them: positive where the model cannot say.</summary>
+        private sealed class RetargetUnknownGeometry : IVisibilityGeometry
+        {
+            private readonly RetargetGeometry _inner;
+
+            public RetargetUnknownGeometry(RetargetGeometry inner) => _inner = inner;
+
+            public double MarginAt(double ut) => _inner.KnownAt(ut) ? -1.0 : 1.0;
+
+            public double SeparationAt(double ut) => _inner.SeparationAt(ut);
+        }
+
         /// <summary>The margin of a turned dish carrying a message: occlusion and range as the pair has them, the turned dish's beam, and the peer's own reception.</summary>
         private sealed class RetargetGeometry : IVisibilityGeometry
         {
@@ -932,8 +986,26 @@ namespace Sitrep.Propagation.Contacts
                 _peer = peer;
             }
 
+            /// <summary>Whether the model can say, at <paramref name="ut"/>, what turning the dish would do.</summary>
+            public bool KnownAt(double ut)
+            {
+                if (!(_model is IRetargetKnowledge knowledge))
+                {
+                    return true;
+                }
+                var node = _cache.NodeAt(_node, ut);
+                var peer = _cache.NodeAt(_peer, ut);
+                return knowledge.MarginIfAimedAtKnown(_dish, _peer, ut, node, peer, _cache)
+                    && knowledge.PeerReceiveKnown(_peer, _node, ut, peer, node, _cache);
+            }
+
             public double MarginAt(double ut)
             {
+                /* Where the model cannot say, no window opens; the stretch is reported as not known. */
+                if (!KnownAt(ut))
+                {
+                    return -1.0;
+                }
                 var node = _cache.NodeAt(_node, ut);
                 var peer = _cache.NodeAt(_peer, ut);
                 var turned = _model.MarginIfAimedAt(_dish, _peer, ut, node, peer, _cache);

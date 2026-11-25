@@ -49,6 +49,37 @@ namespace Sitrep.Host.Comms
             return hops;
         }
 
+        /// <summary>
+        /// The route as <see cref="Hops"/> gives it, with where each hop's ends were at
+        /// <paramref name="ut"/>, or null where the route cannot be shown.
+        /// </summary>
+        /// <param name="route">The backend's hops.</param>
+        /// <param name="nameOf">The id and home-ness of the node a handle wraps, or null for a node it cannot name.</param>
+        /// <param name="place">An end's position in the contact plan's axes, from its node and the position the backend gave in the game's world axes, or null where it cannot be placed. Null for no placing at all.</param>
+        /// <param name="ut">The game time the positions were read at.</param>
+        public static PlacedRoute? Placed(
+            IReadOnlyList<CommsRouteHop>? route,
+            Func<CommsNodeHandle?, (string Id, bool IsHome)?> nameOf,
+            Func<CommsNodeHandle?, Vector3d?, Vector3d?>? place,
+            double ut)
+        {
+            var hops = Hops(route, nameOf);
+            if (hops == null || route == null)
+            {
+                return null;
+            }
+
+            var ends = new List<HopEnds>(route.Count);
+            foreach (var hop in route)
+            {
+                ends.Add(place == null
+                    ? default
+                    : new HopEnds(place(hop.FromHandle, hop.FromWorldPosition), place(hop.ToHandle, hop.ToWorldPosition)));
+            }
+
+            return new PlacedRoute(hops, ends, ut);
+        }
+
         /// <summary>The same hops travelled the other way: last first, each with its ends swapped.</summary>
         public static IReadOnlyList<CommsHop> Reversed(IReadOnlyList<CommsHop> hops)
         {

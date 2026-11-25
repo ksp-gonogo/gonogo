@@ -301,6 +301,13 @@ namespace Gonogo.KSP
             return false;
         }
 
+        /// <summary>Where the node is, in the game's world axes, as the game last placed it, or null for a node that has no position.</summary>
+        internal static Sitrep.Contract.Vector3d? WorldPosition(CommNode node)
+        {
+            var p = node.precisePosition;
+            return double.IsNaN(p.x) || double.IsNaN(p.y) || double.IsNaN(p.z) ? (Sitrep.Contract.Vector3d?)null : new Sitrep.Contract.Vector3d(p.x, p.y, p.z);
+        }
+
         /// <summary>
         /// A solved path's links as measured hops. Links with a torn-down
         /// endpoint are skipped rather than contributing a zero-length hop,
@@ -320,7 +327,10 @@ namespace Gonogo.KSP
                     link.b.isHome || link.a.isHome,
                     CommsNodeHandle.Of(link.a),
                     CommsNodeHandle.Of(link.b),
-                    CommsDirection.Both));
+                    CommsDirection.Both,
+                    CommsDirection.None,
+                    WorldPosition(link.a),
+                    WorldPosition(link.b)));
             }
             return hops;
         }

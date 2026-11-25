@@ -91,6 +91,52 @@ namespace Sitrep.Propagation.Tests.Contacts
             public double PeerReceiveMargin(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions) => 1.0;
         }
 
+        /// <summary>A turnable model that cannot say what a turn would do before <c>KnownFrom</c>.</summary>
+        private sealed class Partly : IRetargetModel, IRetargetKnowledge
+        {
+            private readonly Turnable _inner = new Turnable();
+
+            public double KnownFrom { get; set; }
+
+            public bool AutoRetargetAllowed(string nodeId) => _inner.AutoRetargetAllowed(nodeId);
+
+            public IReadOnlyList<DishAim> DishesOf(string nodeId) => _inner.DishesOf(nodeId);
+
+            public double MarginIfAimedAt(string dishId, string peerId, double ut, Vector3d dish, Vector3d peer, IContactPositions positions) =>
+                _inner.MarginIfAimedAt(dishId, peerId, ut, dish, peer, positions);
+
+            public double PeerReceiveMargin(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions) =>
+                _inner.PeerReceiveMargin(peerId, nodeId, ut, peer, node, positions);
+
+            public bool MarginIfAimedAtKnown(string dishId, string peerId, double ut, Vector3d dish, Vector3d peer, IContactPositions positions) => ut >= KnownFrom;
+
+            public bool PeerReceiveKnown(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions) => true;
+        }
+
+        [Fact]
+        public void ATurnThatCannotBePlacedIsNotKnownAndIsNeverATurnThatWouldCarry()
+        {
+            var sight = Plan(null, null).Pairs[0].Windows[0];
+            var from = (sight.OpenUt ?? 0.0) + 100.0;
+            var plan = Plan(new AimedAway(), new Partly { KnownFrom = from });
+
+            var pair = plan.Pairs[0];
+
+            Assert.NotEmpty(pair.RetargetNotKnown);
+            Assert.All(pair.RetargetNotKnown, w => Assert.Equal(RelayDish, w.DishId));
+            Assert.All(pair.RetargetWindows, w => Assert.True(w.OpenUt >= from - 10.0));
+            Assert.DoesNotContain(pair.RetargetWindows, w => pair.RetargetNotKnown.Any(u => w.OpenUt < u.CloseUt && w.CloseUt > u.OpenUt));
+        }
+
+        [Fact]
+        public void AModelThatDoesNotSayWhetherItKnowsIsTakenToKnowEveryMoment()
+        {
+            var plan = Plan(new AimedAway(), new Turnable());
+
+            Assert.Empty(plan.Pairs[0].RetargetNotKnown);
+            Assert.NotEmpty(plan.Pairs[0].RetargetWindows);
+        }
+
         private static ContactPlan Plan(IContactLinkModel? link, IRetargetModel? retarget)
         {
             var pairs = new[] { new PlanPair(Relay, Ground, KerbinOnly(), null, link) };

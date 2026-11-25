@@ -165,4 +165,34 @@ namespace Sitrep.Contract
         /// </summary>
         double PeerReceiveMargin(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions);
     }
+
+    /// <summary>
+    /// Whether an <see cref="IRetargetModel"/> can say what turning a dish would do at an
+    /// instant. A model that cannot, because an aim cannot be placed, a figure was not
+    /// read or a body is not turned, answers false here, and the plan reports the
+    /// stretch as not known: it is never counted as a turn that would carry, and never
+    /// as one that would not. A model that does not implement this is taken to know
+    /// every instant.
+    /// </summary>
+    /// <category>Comms models</category>
+    public interface IRetargetKnowledge
+    {
+        /// <summary>Whether <see cref="IRetargetModel.MarginIfAimedAt"/> can be answered with the same arguments.</summary>
+        /// <param name="dishId">The dish that would be turned.</param>
+        /// <param name="peerId">The node it would be turned to.</param>
+        /// <param name="ut">The universal time to evaluate at.</param>
+        /// <param name="dish">Where the node that turns is, in metres.</param>
+        /// <param name="peer">Where the peer is, in the same frame.</param>
+        /// <param name="positions">Where every other node and body is at <paramref name="ut"/>.</param>
+        bool MarginIfAimedAtKnown(string dishId, string peerId, double ut, Vector3d dish, Vector3d peer, IContactPositions positions);
+
+        /// <summary>Whether <see cref="IRetargetModel.PeerReceiveMargin"/> can be answered with the same arguments.</summary>
+        /// <param name="peerId">The node that would receive.</param>
+        /// <param name="nodeId">The node that sends.</param>
+        /// <param name="ut">The universal time to evaluate at.</param>
+        /// <param name="peer">Where the receiver is, in metres.</param>
+        /// <param name="node">Where the sender is, in the same frame.</param>
+        /// <param name="positions">Where every other node and body is at <paramref name="ut"/>.</param>
+        bool PeerReceiveKnown(string peerId, string nodeId, double ut, Vector3d peer, Vector3d node, IContactPositions positions);
+    }
 }

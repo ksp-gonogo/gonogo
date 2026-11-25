@@ -36,7 +36,7 @@ namespace Sitrep.Host
     /// only ever touches primitives, registered mapper delegates, and the
     /// explicit job queue.
     /// </summary>
-    public sealed partial class ChannelEngine : IUplinkHost, ISessionDirectory, Comms.IDelayModifierSource, IVesselJourneyWriter, CommandCentres.ICommandReachWriter, Comms.ICraftForecastWriter, CommandCentres.ICentreRouteWriter, Comms.ICraftPowerWriter, CommandCentres.IActiveRouteHost, Commcast.IAddressedStreamHost, Commcast.ILaneHost, IFirstSubscriberHost, IDisposable
+    public sealed partial class ChannelEngine : IUplinkHost, ISessionDirectory, Comms.IDelayModifierSource, IVesselJourneyWriter, CommandCentres.ICommandReachWriter, Comms.ICraftForecastWriter, CommandCentres.ICentreRouteWriter, Comms.ICraftPowerWriter, CommandCentres.IActiveRouteHost, CommandCentres.IPlacedRouteHost, Commcast.IAddressedStreamHost, Commcast.ILaneHost, IFirstSubscriberHost, IDisposable
     {
         public const string NodeId = "system";
 
@@ -4267,6 +4267,17 @@ namespace Sitrep.Host
         {
             System.Threading.Volatile.Write(ref _activeVesselRoutes, routes);
         }
+
+        private IReadOnlyDictionary<string, Comms.PlacedRoute> _activePlacedRoutes =
+            new Dictionary<string, Comms.PlacedRoute>();
+
+        public void SetActivePlacedRoutes(IReadOnlyDictionary<string, Comms.PlacedRoute> routes)
+        {
+            System.Threading.Volatile.Write(ref _activePlacedRoutes, routes);
+        }
+
+        public Comms.PlacedRoute? ActivePlacedRoute(string centre) =>
+            System.Threading.Volatile.Read(ref _activePlacedRoutes).TryGetValue(centre, out var placed) ? placed : null;
 
         public IReadOnlyList<CommsHop>? ActiveVesselRoute(string centre) =>
             System.Threading.Volatile.Read(ref _activeVesselRoutes).TryGetValue(centre, out var hops) ? hops : null;

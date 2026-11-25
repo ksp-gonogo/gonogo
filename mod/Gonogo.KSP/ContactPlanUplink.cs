@@ -82,6 +82,7 @@ namespace Gonogo.KSP
         {
             _host = host;
             _surface = new KspVisibilityGeometryFactory(() => host.Kernel);
+            PlanFrame.Place = (node, world) => _surface.PlanPositionOf(node, world);
             _source.Register(host);
             CurrencyDelay.HomeCraftViews.Bind(_source.HomeViewOf);
             HookEnds();

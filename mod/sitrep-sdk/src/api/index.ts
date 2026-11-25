@@ -583,6 +583,19 @@ export {
   registerBiomeKnowledge,
 } from "./biome-knowledge";
 export {
+  type CommsConfiguration,
+  type CommsEnd,
+  type CommsFrames,
+  type CommsLinkState,
+  type CommsModel,
+  type CommsModelDefinition,
+  type CommsModelInput,
+  type CommsRotation,
+  type CommsVector,
+  clearCommsModels,
+  registerCommsModel,
+} from "./comms-models";
+export {
   clearPilots,
   type Pilot,
   type PilotAttitude,

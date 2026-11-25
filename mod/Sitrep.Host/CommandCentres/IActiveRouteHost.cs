@@ -22,4 +22,17 @@ namespace Sitrep.Host.CommandCentres
         /// <summary>The hops of the route the active craft's samples take to <paramref name="centre"/>, or null when none is known.</summary>
         IReadOnlyList<CommsHop>? ActiveVesselRoute(string centre);
     }
+
+    /// <summary>
+    /// The same routes with where each hop's ends were when the route was taken, so a
+    /// hop's strength can be worked out where its dishes pointed then.
+    /// </summary>
+    public interface IPlacedRouteHost
+    {
+        /// <summary>Replace the whole set, keyed as <see cref="IActiveRouteHost.SetActiveVesselRoutes"/> is.</summary>
+        void SetActivePlacedRoutes(IReadOnlyDictionary<string, Comms.PlacedRoute> routes);
+
+        /// <summary>The placed route the active craft's samples take to <paramref name="centre"/>, or null when none is known.</summary>
+        Comms.PlacedRoute? ActivePlacedRoute(string centre);
+    }
 }
