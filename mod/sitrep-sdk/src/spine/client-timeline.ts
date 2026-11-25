@@ -304,13 +304,13 @@ export class ClientTimeline<Payload = unknown> {
 
   /** Drop every point with `validAt < ut`. Used to enforce an externally-computed retention bound (e.g. the real delay window). */
   evictBelow(ut: number): void {
-    const next = this.points.filter((p) => p.validAt >= ut);
-    if (next.length === this.points.length) return;
-    this.superseded = Math.max(
-      0,
-      this.superseded - (this.points.length - next.length),
-    );
-    this.points = next;
+    /* The points are sorted by `validAt`, so those below `ut` are one run at the front. A `ut` that compares false with everything (NaN) drops them all. */
+    const cut = Number.isNaN(ut)
+      ? this.points.length
+      : this.firstIndexAfter(ut, false);
+    if (cut === 0) return;
+    this.points.splice(0, cut);
+    this.superseded = Math.max(0, this.superseded - cut);
     this.revision++;
   }
 

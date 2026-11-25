@@ -135,6 +135,34 @@ describe("EventTimeline", () => {
       expect(t.all().map((o) => o.kind)).toEqual(["new"]);
     });
 
+    it("evictBelow keeps exactly the occurrences at or after the bound, in order, for any bound", () => {
+      let seed = 11;
+      const random = () => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648;
+      };
+      for (let trial = 0; trial < 300; trial++) {
+        const t = new EventTimeline();
+        const count = Math.floor(random() * 40);
+        for (let i = 0; i < count; i++)
+          t.append(occ(Math.floor(random() * 20), `e${i}`));
+        const held = t.all();
+        const bounds = [
+          -Infinity,
+          Infinity,
+          Number.NaN,
+          Math.floor(random() * 22) - 1,
+          random() * 20,
+        ];
+        const bound = bounds[trial % bounds.length];
+        const revision = t.revision;
+        t.evictBelow(bound);
+        const kept = held.filter((o) => o.ut >= bound);
+        expect(t.all()).toEqual(kept);
+        expect(t.revision > revision).toBe(kept.length < held.length);
+      }
+    });
+
     it("evictBelow drops occurrences under an external bound", () => {
       const t = new EventTimeline();
       [10, 20, 30].forEach((ut) => {

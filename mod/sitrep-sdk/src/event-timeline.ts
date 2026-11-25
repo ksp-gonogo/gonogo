@@ -186,9 +186,18 @@ export class EventTimeline<Kind extends string = string, Payload = unknown> {
 
   /** Removes every occurrence before `ut`. */
   evictBelow(ut: number): void {
-    const next = this.occurrences.filter((o) => o.ut >= ut);
-    if (next.length === this.occurrences.length) return;
-    this.occurrences = next;
+    /* The occurrences are sorted by `ut`, so those below it are one run at the front. A `ut` that compares false with everything (NaN) drops them all. */
+    let cut = this.occurrences.length;
+    if (!Number.isNaN(ut)) {
+      let low = 0;
+      while (low < cut) {
+        const mid = (low + cut) >>> 1;
+        if (this.occurrences[mid].ut < ut) low = mid + 1;
+        else cut = mid;
+      }
+    }
+    if (cut === 0) return;
+    this.occurrences.splice(0, cut);
     this.revision++;
   }
 

@@ -105,6 +105,41 @@ describe("ClientTimeline", () => {
     expect(timeline.at(1000)).toBeUndefined();
   });
 
+  it("evictBelow keeps exactly the points at or after the bound, in order, for any bound", () => {
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let trial = 0; trial < 300; trial++) {
+      const timeline = new ClientTimeline<number | null>();
+      const count = Math.floor(random() * 40);
+      for (let i = 0; i < count; i++)
+        timeline.append(
+          point(Math.floor(random() * 20), i, {
+            seq: Math.floor(random() * 3),
+          }),
+        );
+      const held = timeline.range(-Infinity, Infinity);
+      const bounds = [
+        -Infinity,
+        Infinity,
+        Number.NaN,
+        Math.floor(random() * 22) - 1,
+        random() * 20,
+      ];
+      const bound = bounds[trial % bounds.length];
+      const revision = timeline.revision;
+      const dropped = timeline.droppedThroughUt;
+      timeline.evictBelow(bound);
+      const kept = held.filter((p) => p.validAt >= bound);
+      expect(timeline.range(-Infinity, Infinity)).toEqual(kept);
+      expect(timeline.size).toBe(kept.length);
+      expect(timeline.revision > revision).toBe(kept.length < held.length);
+      expect(timeline.droppedThroughUt).toBe(dropped);
+    }
+  });
+
   it("is bounded to a retention window behind the latest ingested sample, old points are evicted", () => {
     const timeline = new ClientTimeline<number | null>({
       retentionSeconds: 100,
