@@ -5,6 +5,7 @@ import {
   TargetKnowledge,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
+import { registerTargetRosterReckoner } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicReading } from "./reading";
 import { clearReckoners, registerCoreReckoners } from "./reckoners";
@@ -188,6 +189,7 @@ function reckonedRange(
 beforeEach(() => {
   clearReckoners();
   registerCoreReckoners();
+  registerTargetRosterReckoner();
 });
 
 describe("the range to a craft the active one only knows of", () => {

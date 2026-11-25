@@ -1,6 +1,5 @@
 import { CommsDelaySource, SasMode, type TopicPayload } from "../index";
 import type { ModelledField, ReckonedBands, UncertaintyBand } from "../reading";
-import type { Value } from "../unit-system";
 import { value } from "../unit-system/value";
 import {
   LIVE_RUN_INPUT,
@@ -9,11 +8,7 @@ import {
   liveRunNow,
   noteLiveRunAskedPast,
 } from "./live-run";
-import {
-  CORE_RECKONER_OWNER,
-  type ElectedReckoner,
-  registerReckoner,
-} from "./reckoners";
+import { CORE_RECKONER_OWNER, registerReckoner } from "./reckoners";
 import { components, finite } from "./vector-parts";
 
 const fields = (...paths: string[]): readonly ModelledField[] => [
@@ -144,21 +139,20 @@ function registerLiveFlight(): void {
  * `vessel.orbit`, the elements the live run holds at the instant shown, so a
  * change of the body the craft is about comes with the run's own elements. A
  * catalog entry carried forward has no readings of the craft beside it to fly
- * a run from, so it goes to `catalog`, the conic of the entry's own orbit.
+ * a run from, so its modelled values are not known.
  */
-function registerLiveOrbit(
-  catalog: ElectedReckoner["definition"] | undefined,
-): void {
+function registerLiveOrbit(): void {
   registerReckoner("vessel.orbit", CORE_RECKONER_OWNER, {
-    deps: catalog?.deps ?? [],
-    window: catalog?.window,
-    reckon(point, deps, frame) {
-      if (frame.fromCatalog && catalog)
-        return catalog.reckon(
-          point as never,
-          deps as never,
-          frame as never,
-        ) as never;
+    deps: [],
+    reckon(point, _deps, frame) {
+      if (frame.fromCatalog)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "@trackingStation.catalog",
+            note: "this orbit comes from the catalog, with no readings of the craft beside it for a live run to fly",
+          },
+        };
       const answer = runFor(frame.reckonUt);
       if ("declined" in answer) return answer;
       if (point.payload == null)
@@ -522,18 +516,20 @@ function registerLiveDock(): void {
         along(up, d),
         along(forward, d),
       ];
+      const readPosition = read.relativePosition;
+      const readVelocity = read.relativeVelocity;
       const moved = (ut: number) => {
         const at = run.targetAt?.(ut);
         if (!at?.relativePosition || !at.relativeVelocity) return undefined;
         const dp = turned([
-          at.relativePosition[0] - read.relativePosition![0],
-          at.relativePosition[1] - read.relativePosition![1],
-          at.relativePosition[2] - read.relativePosition![2],
+          at.relativePosition[0] - readPosition[0],
+          at.relativePosition[1] - readPosition[1],
+          at.relativePosition[2] - readPosition[2],
         ]);
         const dv = turned([
-          at.relativeVelocity[0] - read.relativeVelocity![0],
-          at.relativeVelocity[1] - read.relativeVelocity![1],
-          at.relativeVelocity[2] - read.relativeVelocity![2],
+          at.relativeVelocity[0] - readVelocity[0],
+          at.relativeVelocity[1] - readVelocity[1],
+          at.relativeVelocity[2] - readVelocity[2],
         ]);
         return {
           position: [p0[0] + dp[0], p0[1] + dp[1], p0[2] + dp[2]] as const,
@@ -616,14 +612,11 @@ function registerLiveLab(): void {
 
 /**
  * Registers the live run as the model of `vessel.flight` and `vessel.orbit`,
- * which are the Topics whose modelled values come from it. `catalog` is the
- * model of an orbit only the catalog holds.
+ * which are the Topics whose modelled values come from it.
  */
-export function registerLiveRunReckoners(
-  catalog?: ElectedReckoner["definition"],
-): void {
+export function registerLiveRunReckoners(): void {
   registerLiveFlight();
-  registerLiveOrbit(catalog);
+  registerLiveOrbit();
   registerLiveTarget();
   registerLiveDock();
   registerLiveLab();

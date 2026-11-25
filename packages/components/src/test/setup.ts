@@ -1,17 +1,16 @@
 import "@testing-library/jest-dom";
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
+  installActGateStretch,
+  installBodyEphemerisStandIn,
+  installDomStubs,
   registerLegacyCommsDelayReckoner,
   registerLegacyDockReckoner,
   registerLegacyFlightReckoner,
   registerLegacyLabReckoner,
   registerLegacyOrbitReckoner,
   registerLegacyTargetReckoner,
-} from "@ksp-gonogo/sitrep-sdk/spine";
-import {
-  installActGateStretch,
-  installBodyEphemerisStandIn,
-  installDomStubs,
+  registerTargetRosterReckoner,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { muteFixtureEmits } from "./setupStreamFixture";
@@ -27,6 +26,7 @@ registerLegacyTargetReckoner();
 registerLegacyDockReckoner();
 registerLegacyLabReckoner();
 registerLegacyCommsDelayReckoner();
+registerTargetRosterReckoner();
 
 installDomStubs();
 

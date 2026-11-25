@@ -90,7 +90,7 @@ describe("the plan an overlay holds", () => {
     const steps = [
       {
         id: "scan",
-        kind: "scansat.scan.altimetry-low",
+        kind: "survey.scan.altimetry-low",
         fromUt: 100,
         toUt: 464,
       },

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type OrbitPatch, Quality } from "../__generated__/contract";
 import { type WireOf, wrapTypePayload } from "../wrap-units";
 import captured from "./__fixtures__/late-first-state-descent.json";
+import { elementsFromState } from "./elements-from-state";
 import {
   findImpactPoint,
   type ImpactPointInput,
@@ -14,7 +15,6 @@ import {
   TrajectoryKindLike as Shape,
 } from "./kepler";
 import type { CoastAnswer, PathState } from "./path-source";
-import { elementsFromState } from "./powered-reckoning";
 import type {
   SystemBodiesPayload,
   VesselFlightPayload,

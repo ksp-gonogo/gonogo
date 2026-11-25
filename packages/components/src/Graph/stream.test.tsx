@@ -1,10 +1,10 @@
 import { registerReckoner } from "@ksp-gonogo/sitrep-client";
 import { Quality, Staleness, value } from "@ksp-gonogo/sitrep-sdk";
 import {
+  declareTestReckonable,
   registerLegacyFlightReckoner,
   registerLegacyOrbitReckoner,
-} from "@ksp-gonogo/sitrep-sdk/spine";
-import { declareTestReckonable } from "@ksp-gonogo/sitrep-sdk/testing";
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

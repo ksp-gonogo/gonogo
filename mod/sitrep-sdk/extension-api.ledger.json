@@ -41011,6 +41011,122 @@
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
       {
+        "key": "sitrep-sdk . PoweredFlight",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlight#bandsAt",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlight#elementsAt",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlight#flightAt",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlight#flightBandsAt",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlight#modelled",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlight#spreadAt",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlight#stateAt",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightEvidence",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightEvidence#pending",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightEvidence#stageFuel",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightEvidence#thrust",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightEvidence#thrustAtUt",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightFields",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightFields#altitudeAsl",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredFlightFields#orbitalSpeed",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#argPe",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#ecc",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#epoch",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#inc",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#lan",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#meanAnomalyAtEpoch",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#mu?",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#referenceBodyIndex?",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredOrbitProjection#sma",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredThrustInput",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredThrustInput#massFlow?",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . PoweredThrustInput#totalMass",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
         "key": "sitrep-sdk . Reckoning",
         "note": "A field's Reckoning gains gaps, what its model takes for granted that the game may not bear out"
       },
@@ -41021,6 +41137,46 @@
       {
         "key": "sitrep-sdk . UNIT_DEFINITIONS",
         "note": "Gains the Hz key for frequency; counted as a break because the type of the table changes, but nothing reads the table exhaustively"
+      },
+      {
+        "key": "sitrep-sdk . advanceByVelocity",
+        "note": "removed: the straight-line advance only the retired target and dock models used"
+      },
+      {
+        "key": "sitrep-sdk . atmosphericAltitudeAt",
+        "note": "removed: the descent model of the flight is retired, the live run flies the descent"
+      },
+      {
+        "key": "sitrep-sdk . isUnderThrust",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . poweredFlight",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . poweredFlightEvidence",
+        "note": "removed: the powered-flight model is retired, the live run flies the burn"
+      },
+      {
+        "key": "sitrep-sdk . ~ReadingLike",
+        "note": "no longer reachable from the surface: only the removed functions named it"
+      },
+      {
+        "key": "sitrep-sdk . ~ReadingLike#asOfUt?",
+        "note": "no longer reachable from the surface: only the removed functions named it"
+      },
+      {
+        "key": "sitrep-sdk . ~ReadingLike#atUt?",
+        "note": "no longer reachable from the surface: only the removed functions named it"
+      },
+      {
+        "key": "sitrep-sdk . ~ReadingLike#state",
+        "note": "no longer reachable from the surface: only the removed functions named it"
+      },
+      {
+        "key": "sitrep-sdk . ~ReadingLike#value?",
+        "note": "no longer reachable from the surface: only the removed functions named it"
       },
       {
         "key": "sitrep-sdk ./testing ~BandKind",
@@ -42815,6 +42971,10 @@
       {
         "key": "sitrep-sdk . PlanFlightRun#samples",
         "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk . PlanFlightRun#steps?",
+        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
       },
       {
         "key": "sitrep-sdk . PlanFlightRun#weight",
@@ -48593,30 +48753,6 @@
         "note": "Air pressure at an altitude from a body's profile, moved here from the app"
       },
       {
-        "key": "sitrep-sdk ./spine registerLegacyCommsDelayReckoner",
-        "note": "The first-hop re-measuring delay model, kept for tests the live run does not serve"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyDockReckoner",
-        "note": "the straight-line dock model, kept for tests the live run does not serve"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyFlightReckoner",
-        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyLabReckoner",
-        "note": "the linear lab model, kept for tests the live run does not serve"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyOrbitReckoner",
-        "note": "The per-branch flight and orbit models, registered only by a test of one of them"
-      },
-      {
-        "key": "sitrep-sdk ./spine registerLegacyTargetReckoner",
-        "note": "New: part of the live run"
-      },
-      {
         "key": "sitrep-sdk ./spine resetModeViewForTests",
         "note": "Test-only: forgets this screen's place on the mode's timeline"
       },
@@ -49085,6 +49221,10 @@
         "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanFlightRun#steps?",
+        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanFlightRun#weight",
         "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
       },
@@ -49379,6 +49519,34 @@
       {
         "key": "sitrep-sdk ./testing pathSourceStandIn",
         "note": "A stand-in path source answering on conics, for a widget test with no game to ask"
+      },
+      {
+        "key": "sitrep-sdk ./testing registerLegacyCommsDelayReckoner",
+        "note": "The per-branch comms delay model the live run replaced, registered by a test of that branch"
+      },
+      {
+        "key": "sitrep-sdk ./testing registerLegacyDockReckoner",
+        "note": "the straight-line dock model, registered only by a test of it"
+      },
+      {
+        "key": "sitrep-sdk ./testing registerLegacyFlightReckoner",
+        "note": "the descent and powered models of the flight, registered only by a test of them"
+      },
+      {
+        "key": "sitrep-sdk ./testing registerLegacyLabReckoner",
+        "note": "the linear lab model, registered only by a test of it"
+      },
+      {
+        "key": "sitrep-sdk ./testing registerLegacyOrbitReckoner",
+        "note": "the conic and powered models of the orbit, registered only by a test of them"
+      },
+      {
+        "key": "sitrep-sdk ./testing registerLegacyTargetReckoner",
+        "note": "the straight-line target model, registered only by a test of it"
+      },
+      {
+        "key": "sitrep-sdk ./testing registerTargetRosterReckoner",
+        "note": "the roster range model, registered only by a test of it"
       },
       {
         "key": "sitrep-sdk ./testing ~AugmentDefinition#planning?",
@@ -49775,6 +49943,10 @@
       {
         "key": "sitrep-sdk ./testing ~PlanFlightRun#samples",
         "note": "One alternative flight of the craft in a plan, with its weight and track, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanFlightRun#steps?",
+        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanFlightRun#weight",
@@ -50983,18 +51155,6 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
-      },
-      {
-        "key": "sitrep-sdk . PlanFlightRun#steps?",
-        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
-      },
-      {
-        "key": "sitrep-sdk ./spine ~PlanFlightRun#steps?",
-        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~PlanFlightRun#steps?",
-        "note": "A plan run carries the stretch each step covers in that run, so a widget reads a run's own steps"
       }
     ],
     "recorded": [

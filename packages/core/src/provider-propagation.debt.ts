@@ -5,6 +5,8 @@
 
 /** Calls that turn elements into a state at their own epoch, so nothing moves through time. */
 export const PROPAGATION_ALLOWED: Readonly<Record<string, string>> = {
+  "mod/sitrep-sdk/src/spine/core-reckoners.ts#propagateVesselOrbit":
+    "The orbit truth reckoner carries the elements to the instant shown",
   "mod/sitrep-sdk/src/spine/state-at-epoch.ts#solve":
     "A craft's elements turned into a state at their own epoch, as the seed the provider is asked from",
   "packages/prediction/src/ephemeris.ts#stateOn":
@@ -70,10 +72,6 @@ export const PROPAGATION_DEBT: Readonly<Record<string, string>> = {
 export const PROPAGATION_DEBT_DELAY_RECKONING: Readonly<
   Record<string, string>
 > = {
-  "mod/sitrep-sdk/src/spine/core-reckoners.ts#propagateVesselOrbit":
-    "The flight, apsis and speed reckoners carry the elements to the instant shown",
-  "mod/sitrep-sdk/src/spine/core-reckoners.ts#trySolveAnomalies":
-    "The orbit reckoner carries the mean anomaly to the instant shown",
   "mod/sitrep-sdk/src/spine/kepler-reckoning.ts#solve":
     "The wrapper the reckoners call to step elements, with no logic of its own",
   "mod/sitrep-sdk/src/spine/kepler-reckoning.ts#solveAnomalies":
@@ -86,14 +84,10 @@ export const PROPAGATION_DEBT_DELAY_RECKONING: Readonly<
     "The one-way delay reckoner places the craft at the instant shown",
   "mod/sitrep-sdk/src/spine/comms-path-geometry.ts#trySolve":
     "The comms path places an orbiting peer at the instant shown",
-  "mod/sitrep-sdk/src/spine/target-range-reckoning.ts#trySolve":
-    "The target range reckoner places the target at the instant shown",
   "mod/sitrep-sdk/src/spine/orbital-solve.ts#trySolve":
     "The orbit figures (apsides, period, altitude) are evaluated at the instant shown",
   "mod/sitrep-sdk/src/spine/orbital-solve.ts#trySolveAnomalies":
     "The orbit figures' true anomaly is evaluated at the instant shown",
-  "mod/sitrep-sdk/src/spine/powered-reckoning.ts#solve":
-    "The burn reckoner seeds its integration and measures thrust between two readings",
   "mod/sitrep-sdk/src/spine/past-track.ts#solve":
     "The past track moves each stored sample's elements to the sample's own time",
 };

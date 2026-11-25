@@ -2,16 +2,15 @@ import "@testing-library/jest-dom";
 import "@testing-library/react"; // ensures IS_REACT_ACT_ENVIRONMENT is set before any test runs
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
+  installActGateStretch,
+  installDomStubs,
   registerLegacyCommsDelayReckoner,
   registerLegacyDockReckoner,
   registerLegacyFlightReckoner,
   registerLegacyLabReckoner,
   registerLegacyOrbitReckoner,
   registerLegacyTargetReckoner,
-} from "@ksp-gonogo/sitrep-sdk/spine";
-import {
-  installActGateStretch,
-  installDomStubs,
+  registerTargetRosterReckoner,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
 import { afterEach } from "vitest";
@@ -31,6 +30,7 @@ registerLegacyTargetReckoner();
 registerLegacyDockReckoner();
 registerLegacyLabReckoner();
 registerLegacyCommsDelayReckoner();
+registerTargetRosterReckoner();
 
 installDomStubs();
 

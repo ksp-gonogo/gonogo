@@ -16,8 +16,9 @@ import type { VesselOrbitPayload } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   registerLegacyFlightReckoner,
   registerLegacyOrbitReckoner,
-} from "@ksp-gonogo/sitrep-sdk/spine";
-import { StubTransport, type WireOf } from "@ksp-gonogo/sitrep-sdk/testing";
+  StubTransport,
+  type WireOf,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";

@@ -4,13 +4,10 @@ import type {
   CommsHop,
 } from "@ksp-gonogo/sitrep-sdk";
 import { CommsDelaySource, CommsHopKind, value } from "@ksp-gonogo/sitrep-sdk";
+import { registerLegacyCommsDelayReckoner } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TopicReading } from "./reading";
-import {
-  clearReckoners,
-  registerCoreReckoners,
-  registerLegacyCommsDelayReckoner,
-} from "./reckoners";
+import { clearReckoners, registerCoreReckoners } from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
 import { TimelineStore } from "./timeline-store";

@@ -80,7 +80,6 @@ describe("the input-rule ledger", () => {
      * models; this says what it currently reaches in the tree.
      */
     expect(pairsTheRulesCanBiteOn()).toEqual([
-      "target.available <- vessel.orbit",
       "vessel.orbit.truth <- vessel.orbit",
     ]);
   });

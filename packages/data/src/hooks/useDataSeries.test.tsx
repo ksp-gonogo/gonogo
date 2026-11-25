@@ -8,6 +8,7 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import {
   createFakeWallClock,
+  registerLegacyDockReckoner,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
@@ -86,6 +87,9 @@ function buildStreamFixture(opts: { pinnedUt?: number }) {
 
   return { transport, client, store, wall, Provider };
 }
+
+/* The bridges below read the straight-line dock model, which the live run replaced for the app. */
+registerLegacyDockReckoner();
 
 describe("useDataSeries: a field path streams from the ClientTimeline", () => {
   it("builds the series from the real TimelineStore", async () => {

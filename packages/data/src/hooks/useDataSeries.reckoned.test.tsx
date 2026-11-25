@@ -6,11 +6,9 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import { Quality } from "@ksp-gonogo/sitrep-sdk";
 import {
+  createFakeWallClock,
   registerLegacyFlightReckoner,
   registerLegacyOrbitReckoner,
-} from "@ksp-gonogo/sitrep-sdk/spine";
-import {
-  createFakeWallClock,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";

@@ -1,11 +1,11 @@
 import type { TargetListEntry } from "../__generated__/contract";
 import { Situation, TargetKnowledge } from "../__generated__/contract";
+import type { CelestialFacts } from "../spine/celestial-facts";
+import type { CommsPeerOrbit } from "../spine/comms-path-geometry";
+import type { OrbitElements, Vec3Tuple } from "../spine/kepler";
+import { buildElements, magnitude, trySolve } from "../spine/kepler-reckoning";
+import { systemInstantAt } from "../spine/reference-frame";
 import { value } from "../unit-system/value";
-import type { CelestialFacts } from "./celestial-facts";
-import type { CommsPeerOrbit } from "./comms-path-geometry";
-import type { OrbitElements, Vec3Tuple } from "./kepler";
-import { buildElements, magnitude, trySolve } from "./kepler-reckoning";
-import { systemInstantAt } from "./reference-frame";
 
 /**
  * The range from the active vessel to a vessel it only knows of, at an instant

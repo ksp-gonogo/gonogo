@@ -389,7 +389,6 @@ export {
   type AtmosphericDescentFit,
   type AtmosphericFlightInput,
   atmosphericAdmissibility,
-  atmosphericAltitudeAt,
   atmosphericAltitudeBandAt,
   DESCENT_WINDOW,
   horizonSecondsFor,
@@ -461,6 +460,8 @@ export {
   deriveDeltaVBudget,
   normaliseStage,
 } from "./spine/delta-v-budget";
+// The state-to-elements conversion that is the conic's inverse.
+export { elementsFromState } from "./spine/elements-from-state";
 export type { UplinkActionOutcome } from "./spine/held-command-actions";
 export {
   type Anomalies,
@@ -495,7 +496,6 @@ export {
 // the conic ends.
 // ---------------------------------------------------------------------------
 export {
-  advanceByVelocity,
   atmosphereDepthOf,
   buildElements,
   type ConicBodiesInput,
@@ -505,7 +505,6 @@ export {
   type ConicThrustInput,
   entryInterfaceRadius,
   isHyperbolic,
-  isUnderThrust,
   keplerAdmissibility,
   keplerAdmissibilityAcrossPatches,
   type LoadedCoastEvidence,
@@ -538,21 +537,6 @@ export {
   usePathSource,
 } from "./spine/path-source";
 export { phaseAngleBetween } from "./spine/phase-angle";
-/*
- * The powered-flight model and the pieces of it an Uplink would need to write
- * one of its own: the burn, its evidence, and the state-to-elements conversion
- * that is the conic's inverse.
- */
-export {
-  elementsFromState,
-  type PoweredFlight,
-  type PoweredFlightEvidence,
-  type PoweredFlightFields,
-  type PoweredOrbitProjection,
-  type PoweredThrustInput,
-  poweredFlight,
-  poweredFlightEvidence,
-} from "./spine/powered-reckoning";
 // The CONTRACT half of the Processor primitive, and the only route by which a
 // Processor one Uplink implements can be consumed, typed, by another. Published
 // alongside the handle type it returns; `defineProcessor` itself stays

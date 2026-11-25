@@ -7,6 +7,7 @@
  */
 
 export { localGravity } from "../spine/atmospheric-reckoning";
+export { elementsFromState } from "../spine/elements-from-state";
 export {
   meanAnomalyAt,
   type OrbitElements,
@@ -16,7 +17,6 @@ export {
 } from "../spine/kepler";
 export { circularSpeed, orbitSpeedAt } from "../spine/orbit-speed";
 export { conicApsides } from "../spine/orbital-solve";
-export { elementsFromState } from "../spine/powered-reckoning";
 export {
   type PressureProfile,
   pressureFromProfile,

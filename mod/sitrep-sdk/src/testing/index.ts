@@ -155,4 +155,5 @@ export function commandArgs<Command extends CommandId>(
 export { installBodyEphemerisStandIn } from "./body-ephemeris-stand-in";
 export type { FakeCommand, FakeCommandOptions } from "./fake-command";
 export { createFakeCommand } from "./fake-command";
+export * from "./legacy-reckoners";
 export { pathSourceStandIn } from "./path-source-stand-in";

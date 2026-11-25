@@ -18,11 +18,13 @@ import {
   clearReckoners,
   type LiveRun,
   registerCoreReckoners,
-  registerLegacyFlightReckoner,
-  registerLegacyOrbitReckoner,
   setLiveRun,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  makeMeta,
+  registerLegacyFlightReckoner,
+  registerLegacyOrbitReckoner,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import {
   DeclinedEmptyState,
   Meter,

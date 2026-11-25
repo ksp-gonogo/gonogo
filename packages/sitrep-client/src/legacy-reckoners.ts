@@ -1,12 +1,13 @@
 import {
-  registerCoreReckoners,
   registerLegacyCommsDelayReckoner,
   registerLegacyDockReckoner,
   registerLegacyFlightReckoner,
   registerLegacyLabReckoner,
   registerLegacyOrbitReckoner,
   registerLegacyTargetReckoner,
-} from "./reckoners";
+  registerTargetRosterReckoner,
+} from "@ksp-gonogo/sitrep-sdk/testing";
+import { registerCoreReckoners } from "./reckoners";
 
 /**
  * Core's reckoners with the per-branch `vessel.flight`, `vessel.orbit`, `vessel.target`, `vessel.dock` and `science.lab`
@@ -20,4 +21,5 @@ export function registerLegacyCoreReckoners(): void {
   registerLegacyDockReckoner();
   registerLegacyLabReckoner();
   registerLegacyCommsDelayReckoner();
+  registerTargetRosterReckoner();
 }

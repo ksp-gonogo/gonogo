@@ -83,7 +83,7 @@ describe("the active craft before its own telemetry arrives", () => {
     );
   };
 
-  it("reads the craft's catalog orbit as modelled, and names it from the catalog", () => {
+  it("reads the craft's catalog orbit as held and not modelled, and names it from the catalog", () => {
     const { transport, client, store } = catalogSetup();
     transport.emit("ksp.activeVessel", {
       vesselId: "probe",
@@ -92,7 +92,11 @@ describe("the active craft before its own telemetry arrives", () => {
 
     const orbit = readOrbit(store);
     expect(orbit.state).toBe("held");
-    expect(orbit.reckoning.status).toBe("available");
+    /* A catalog orbit has no readings of the craft beside it for a live run to fly, so nothing is modelled. */
+    expect(orbit.reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "model-inapplicable" },
+    });
     store.beginFrame();
     const identity = store.sample("vessel.identity", store.currentFrame());
     expect(identity?.payload).toMatchObject({
@@ -106,7 +110,7 @@ describe("the active craft before its own telemetry arrives", () => {
     client.dispose();
   });
 
-  it("models the catalog orbit while the signal delay to the craft is not known yet", () => {
+  it("holds the catalog orbit while the signal delay to the craft is not known yet", () => {
     const unknown = catalogSetup(() => Number.POSITIVE_INFINITY);
     unknown.transport.emit("ksp.activeVessel", {
       vesselId: "probe",
@@ -114,7 +118,7 @@ describe("the active craft before its own telemetry arrives", () => {
     });
     const orbit = readOrbit(unknown.store);
     expect(orbit.state).toBe("held");
-    expect(orbit.reckoning.status).toBe("available");
+    expect(orbit.reckoning.status).toBe("declined");
     unknown.client.dispose();
   });
 

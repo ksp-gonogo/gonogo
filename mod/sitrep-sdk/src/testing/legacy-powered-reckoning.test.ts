@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Quality } from "../__generated__/contract";
-import { makeMeta } from "../testing/stub-transport";
-import type { TimelinePoint } from "../timeline";
-import { value } from "../unit-system/value";
+import { elementsFromState } from "../spine/elements-from-state";
 import {
   type OrbitElements,
   PropagationHorizonKindLike as Reach,
@@ -10,14 +8,19 @@ import {
   type StateVector,
   solve,
   type Vec3Tuple,
-} from "./kepler";
-import type { ConicBodiesInput, ConicOrbitInput } from "./kepler-reckoning";
+} from "../spine/kepler";
+import type {
+  ConicBodiesInput,
+  ConicOrbitInput,
+} from "../spine/kepler-reckoning";
+import { makeMeta } from "../testing/stub-transport";
+import type { TimelinePoint } from "../timeline";
+import { value } from "../unit-system/value";
 import {
-  elementsFromState,
   type PoweredFlightEvidence,
   type PoweredThrustInput,
   poweredFlight,
-} from "./powered-reckoning";
+} from "./legacy-powered-reckoning";
 
 /**
  * The burn model against a burn integrated here, independently of it: a
