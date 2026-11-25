@@ -178,6 +178,39 @@ describe("a model's resource rates and conditions", () => {
     expect(after.every((s) => s.control.pitch === 0)).toBe(true);
   }, 30_000);
 
+  it("scales a process by the value a place factor gives where it holds and where it does not", () => {
+    const drawn = (landed: boolean, factor: object) => {
+      const run = new ModelRun(
+        [
+          {
+            id: "test.place",
+            processes: [
+              {
+                partId: PROBE,
+                inputs: { ElectricCharge: 1 },
+                outputs: {},
+                factors: [{ kind: "landed", ...factor }],
+              },
+            ],
+          },
+        ],
+        munCraft().craft.parts,
+        undefined,
+      );
+      const live = new LiveCraft(munCraft().craft);
+      const before = live.amountOf("ElectricCharge");
+      run.advance(live, step({ landed }), 0);
+      run.advance(live, step({ t: 10, landed }), 10);
+      return before - live.amountOf("ElectricCharge");
+    };
+    const comfort = { valueWhere: 2, valueElsewhere: 0.5 };
+    expect(drawn(true, comfort)).toBeCloseTo(20, 9);
+    expect(drawn(false, comfort)).toBeCloseTo(5, 9);
+    /* With neither given the factor is the 1 or 0 it always was. */
+    expect(drawn(true, {})).toBeCloseTo(10, 9);
+    expect(drawn(false, {})).toBe(0);
+  });
+
   it("draws and makes the resource only while its rate's terms hold, and lifts a condition the resource climbs out of", () => {
     const run = new ModelRun(
       [
@@ -1923,6 +1956,38 @@ describe("a consequence that builds", () => {
     });
   });
 
+  it("colours the marks on the way as cautions and the arrival as the consequence says, a failure where it says nothing", () => {
+    const events = (tone?: "caution" | "no-go") =>
+      flyOrbits(
+        eclipsing({
+          afterSeconds: 520,
+          mark: LOST,
+          recoversPerSecond: 0.01,
+          marks: [
+            { at: 0.33, mark: "Rising" },
+            { at: 0.66, mark: "Danger", tone: "no-go" },
+          ],
+          ...(tone ? { tone } : {}),
+        }),
+        2_100,
+      ).events;
+    const toneOf = (all: ReturnType<typeof events>, text: string) =>
+      all.find((e) => e.text === text)?.tone;
+    expect(toneOf(events(), "Rising")).toBe("caution");
+    expect(toneOf(events(), "Danger")).toBe("no-go");
+    /* The first spell stops at 500 of 520 s, so a longer flight with the arrival is the second one. */
+    const long = flyOrbits(
+      eclipsing({ afterSeconds: 300, mark: LOST, tone: "caution" }),
+      2_100,
+    ).events;
+    expect(toneOf(long, LOST)).toBe("caution");
+    const plain = flyOrbits(
+      eclipsing({ afterSeconds: 300, mark: LOST, startsAt: 0 }),
+      2_100,
+    ).events;
+    expect(plain.find((e) => e.text === LOST)?.tone).toBeUndefined();
+  });
+
   it("never arrives on the same craft when the time resets at each sunrise", () => {
     const run = flyOrbits(eclipsing({ afterSeconds: 520, mark: LOST }), 6_000);
     expect(lostAt(run)).toBeUndefined();
@@ -2583,6 +2648,52 @@ describe("a store no part carries", () => {
 
   it("stops nothing while it has room", () => {
     expect(fly(filling(1_000)).used).toBeCloseTo(10, 6);
+  });
+});
+
+describe("a process scaled by what the craft holds", () => {
+  const lab = (amount: number, scaledBy?: string): PredictionModel => ({
+    id: "lab",
+    stores: [
+      { resource: "lab.data", capacity: 1_000, amount },
+      { resource: "lab.science", capacity: 500, amount: 0 },
+    ],
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { "lab.data": 0.001 },
+        outputs: { "lab.science": 0.005 },
+        ...(scaledBy ? { scaledBy } : {}),
+      },
+    ],
+  });
+  const fly = (m: PredictionModel, seconds: number) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= seconds; t++)
+      run.advance(live, step({ t }), t === 0 ? 0 : 1);
+    return {
+      data: live.amountOf("lab.data"),
+      science: live.amountOf("lab.science"),
+    };
+  };
+
+  it("drains the store in proportion to what is left, so it decays and does not run out", () => {
+    const { data, science } = fly(lab(100, "lab.data"), 1_000);
+    /* A share of 0.001 a second of 100 held, for 1000 seconds, leaves e^-1 of it. */
+    expect(data).toBeCloseTo(100 * Math.exp(-1), 0);
+    /* Each unit of data makes five of science, so what was drained is made five times over. */
+    expect(science).toBeCloseTo(5 * (100 - data), 6);
+  });
+
+  it("runs at the rate given whatever is held when it is scaled by nothing", () => {
+    const { data } = fly(lab(100), 1_000);
+    /* A thousandth of a unit a second for a thousand seconds, whatever the store holds. */
+    expect(data).toBeCloseTo(99, 6);
+  });
+
+  it("makes nothing from an empty store", () => {
+    expect(fly(lab(0, "lab.data"), 100)).toEqual({ data: 0, science: 0 });
   });
 });
 

@@ -366,15 +366,11 @@ function TargetReasons() {
       label: sentence,
       set: () => setLiveRun(run({ targetNotKnown: sentence })),
     })),
-    ...reasonSamples.targetEnds.map((sentence) => ({
-      label: sentence,
-      set: () => setLiveRun(run({ targetEndReason: sentence })),
-    })),
   ];
   return (
     <Sheet
       title="Target, not known"
-      blurb="Each reason the live run gives for having no placement of the target, and for its target figures ending before the run does, as the hover on the figure reads."
+      blurb="Each reason the live run gives for having no placement of the target, as the hover on the figure reads."
     >
       <div style={{ display: "grid", gap: 12 }}>
         {rows.map((row) => {

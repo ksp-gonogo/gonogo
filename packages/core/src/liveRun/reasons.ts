@@ -66,8 +66,8 @@ export const reasonSamples = {
     reasons.targetBodyUnlisted,
     reasons.targetNotPlaced,
   ],
-  /** Why the run's target figures end before the run does, after "the live run's target figures end here: ". */
-  targetEnds: [reasons.sceneAxesChange(120_000)],
+  /** Why the run's scene-axes target figures end before the run does. Nothing prints it yet. */
+  sceneEnds: [reasons.sceneAxesChange(120_000)],
   couldNotBeFlown: [
     reasons.throttleUnread,
     reasons.flyByWire,

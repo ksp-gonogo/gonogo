@@ -56,6 +56,8 @@ namespace Gonogo.KSP.Tests
             "PartShapeChannels",
             // Each body's surface map: ships inside Gonogo.dll, constructed by the addon, which also drives its reads every frame.
             "BodyTextureChannels",
+            // Each body's biome map: ships inside Gonogo.dll, constructed by the addon, and read once when its Topic is first subscribed.
+            "BodyBiomeChannels",
         };
 
         private static readonly Regex UplinkClass = new Regex(

@@ -8,6 +8,7 @@ import {
   dot,
   length,
   normalize,
+  type Quat,
   rotate,
   scale,
   sub,
@@ -116,27 +117,66 @@ function occlude(states: readonly AeroPartState[]): Configured[] {
   });
 }
 
+/** The game's drag curves read at one Mach number. */
+interface MachDrag {
+  side: number;
+  tail: number;
+  tip: number;
+  mach: number;
+}
+
+const machDrag = (mach: number): MachDrag => ({
+  side: evaluate(DRAG_SURFACE, mach),
+  tail: evaluate(DRAG_TAIL, mach),
+  tip: evaluate(DRAG_TIP, mach),
+  mach: evaluate(DRAG_MACH, mach),
+});
+
 /** The game's mix of its tip, side and tail curves for a face, by how squarely it meets the air. */
-function faceCurve(along: number, mach: number): number {
+function faceCurve(along: number, curves: MachDrag): number {
   const normalized = (along + 1) / 2;
-  const side = evaluate(DRAG_SURFACE, mach);
+  const { side, tail, tip } = curves;
   const mix =
     normalized <= 0.5
-      ? evaluate(DRAG_TAIL, mach) +
-        (side - evaluate(DRAG_TAIL, mach)) * clamp01(normalized * 2)
-      : side +
-        (evaluate(DRAG_TIP, mach) - side) * clamp01((normalized - 0.5) * 2);
-  return mix * evaluate(DRAG_MACH, mach);
+      ? tail + (side - tail) * clamp01(normalized * 2)
+      : side + (tip - side) * clamp01((normalized - 0.5) * 2);
+  return mix * curves.mach;
+}
+
+/** A configured part with what does not change while its configuration holds: its frame, the points its loads act at, and its faces' drag coefficients. */
+interface Prepared extends Configured {
+  toPart: Quat;
+  liftPoint: Vec3;
+  pressurePoint: Vec3;
+  normal: Vec3 | undefined;
+  /** For each face whose coefficient is below 1, the game's drag curve read at it. */
+  dragCd: (number | undefined)[] | undefined;
+}
+
+function prepare(configured: Configured): Prepared {
+  const { part, drag } = configured;
+  const at = (offset: Vec3 | undefined) =>
+    offset ? add(part.position, rotate(part.rotation, offset)) : part.position;
+  return {
+    ...configured,
+    toPart: conjugate(part.rotation),
+    liftPoint: at(part.centreOfLiftOffset),
+    pressurePoint: at(part.centreOfPressureOffset),
+    normal: part.liftingSurface
+      ? rotate(part.rotation, part.liftingSurface.normal)
+      : undefined,
+    dragCd: drag?.map((d) => (d < 1 ? evaluate(DRAG_CD, d) : undefined)),
+  };
 }
 
 class StockConfiguration implements AeroConfiguration {
-  private readonly parts: Configured[];
+  private readonly parts: Prepared[];
   private readonly states: readonly AeroPartState[];
   readonly pitchControl: boolean;
 
   constructor(states: readonly AeroPartState[]) {
     this.states = states;
-    this.parts = occlude(states);
+    this.parts = occlude(states).map(prepare);
     this.pitchControl = states.some(
       ({ part: p }) =>
         (p.liftingSurface?.controlArea ?? 0) > 0 &&
@@ -181,24 +221,24 @@ class StockConfiguration implements AeroConfiguration {
       density * length(flow.velocity),
     );
     const cdPower = evaluate(DRAG_CD_POWER, mach);
+    const curves = machDrag(mach);
+    const wingLiftMach = evaluate(WING_LIFT_MACH, mach);
+    const wingDragMach = evaluate(WING_DRAG_MACH, mach);
+    const bodyLiftMach = evaluate(BODY_LIFT_MACH, mach);
     const apply = (f: Vec3, at: Vec3) => {
       force = add(force, f);
       torque = add(torque, cross(sub(at, flow.centreOfMass), f));
     };
 
-    this.parts.forEach(({ part, area, drag }, index) => {
+    this.parts.forEach((prepared, index) => {
+      const { part, area, drag, toPart, liftPoint, pressurePoint } = prepared;
       const arm = sub(part.position, flow.centreOfMass);
       const velocity = add(flow.velocity, cross(flow.angularVelocity, arm));
       const speed = length(velocity);
       if (speed <= 0) return;
       const along = scale(velocity, 1 / speed);
       const q = 0.0005 * density * speed * speed;
-      const toPart = conjugate(part.rotation);
       const local = rotate(toPart, along);
-      const at = (offset: Vec3 | undefined) =>
-        offset
-          ? add(part.position, rotate(part.rotation, offset))
-          : part.position;
 
       /*
        * The game damps each part's own spin by its angular drag times the
@@ -222,14 +262,14 @@ class StockConfiguration implements AeroConfiguration {
 
       const wing = part.liftingSurface;
       if (wing) {
-        const normal = rotate(part.rotation, wing.normal);
+        const normal = prepared.normal as Vec3;
         const liftDot = dot(along, normal);
         const sine = Math.abs(liftDot);
         const pascals = q * 1000;
         const liftAt = (dotted: number) =>
           Math.sign(dotted) *
           evaluate(WING_LIFT, Math.abs(dotted)) *
-          evaluate(WING_LIFT_MACH, mach) *
+          wingLiftMach *
           wing.liftCoefficient *
           pascals *
           LIFT_MULTIPLIER;
@@ -249,10 +289,7 @@ class StockConfiguration implements AeroConfiguration {
         let lift = liftAt(liftDot);
         if (pitching) {
           const lever = dot(
-            cross(
-              sub(at(part.centreOfLiftOffset), flow.centreOfMass),
-              scale(normal, -1),
-            ),
+            cross(sub(liftPoint, flow.centreOfMass), scale(normal, -1)),
             flow.pitchAxis as Vec3,
           );
           const angle =
@@ -268,15 +305,15 @@ class StockConfiguration implements AeroConfiguration {
           );
           lift = (1 - turned) * lift + turned * liftAt(deflected);
         }
-        apply(scale(normal, -lift), at(part.centreOfLiftOffset));
+        apply(scale(normal, -lift), liftPoint);
         if (wing.internalDrag) {
           const wingDrag =
             evaluate(WING_DRAG, sine) *
-            evaluate(WING_DRAG_MACH, mach) *
+            wingDragMach *
             wing.liftCoefficient *
             pascals *
             LIFT_DRAG_MULTIPLIER;
-          apply(scale(along, -wingDrag), at(part.centreOfPressureOffset));
+          apply(scale(along, -wingDrag), pressurePoint);
         }
       }
 
@@ -285,9 +322,9 @@ class StockConfiguration implements AeroConfiguration {
       let lift: Vec3 = ZERO;
       for (let i = 0; i < 6; i++) {
         const facing = dot(local, FACES[i]);
-        const coefficient =
-          drag[i] < 1 ? evaluate(DRAG_CD, drag[i]) ** cdPower : drag[i];
-        areaDrag += area[i] * faceCurve(facing, mach) * coefficient;
+        const cd = prepared.dragCd?.[i];
+        const coefficient = cd !== undefined ? cd ** cdPower : drag[i];
+        areaDrag += area[i] * faceCurve(facing, curves) * coefficient;
         if (facing > 0) {
           lift = sub(
             lift,
@@ -303,7 +340,7 @@ class StockConfiguration implements AeroConfiguration {
           along,
           -q * areaDrag * DRAG_CUBE_MULTIPLIER * reynolds * DRAG_MULTIPLIER,
         ),
-        at(part.centreOfPressureOffset),
+        pressurePoint,
       );
 
       if (wing) return;
@@ -311,14 +348,11 @@ class StockConfiguration implements AeroConfiguration {
         q *
         (part.bodyLiftMultiplier ?? 1) *
         BODY_LIFT_MULTIPLIER *
-        evaluate(BODY_LIFT_MACH, mach);
+        bodyLiftMach;
       if (liftScale === 0) return;
       const pushed = rotate(part.rotation, scale(lift, liftScale));
       /* Body lift acts across the craft's motion only. */
-      apply(
-        sub(pushed, scale(along, dot(pushed, along))),
-        at(part.centreOfLiftOffset),
-      );
+      apply(sub(pushed, scale(along, dot(pushed, along))), liftPoint);
     });
     return { force, torque };
   }

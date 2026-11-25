@@ -7,12 +7,18 @@ import { setPlanningCentre, usePlanningRun } from "@ksp-gonogo/core";
 import { flownDrawnRuns, type PredictionRun } from "@ksp-gonogo/prediction";
 import { useEffect, useRef } from "react";
 
+/** Whether a run ends on the ground of the body it started from. A run that comes down on another body comes down off this map. */
+function comesDown(run: PredictionRun): boolean {
+  return run.outcome.kind === "impact" && run.outcome.body === undefined;
+}
+
 /**
  * Keeps planning mode's tiles on the run that comes down where most of the
  * prediction's runs do, looked at again as each batch of runs arrives. A run
  * already chosen is kept until another comes down on clearly stronger ground,
- * so the tiles do not change run with every batch. A prediction none of whose
- * runs comes down is left on its main run.
+ * so the tiles do not change run with every batch. A prediction whose main
+ * run does not come down on this body (it stays in orbit, or leaves) is left
+ * on its main run, as is one none of whose runs comes down.
  */
 export function usePlanningCentreOnLandings(): void {
   const planning = usePlanningRun();
@@ -21,13 +27,18 @@ export function usePlanningCentreOnLandings(): void {
   const kept = useRef<PredictionRun | undefined>(undefined);
   useEffect(() => {
     if (!prediction) return;
+    const main = prediction.runs[prediction.centre];
+    if (!main || !comesDown(main)) {
+      kept.current = undefined;
+      setPlanningCentre(main?.run ?? 0);
+      return;
+    }
     const drawn = flownDrawnRuns(prediction.runs);
     const runs = drawn.map((run) => {
       const last = run.track[run.track.length - 1];
       return {
         weight: run.weight,
-        // A run that comes down on another body comes down off this map.
-        landed: run.outcome.kind === "impact" && run.outcome.body === undefined,
+        landed: comesDown(run),
         // The choice is by where each run ends, so its last place is all of its path that is needed.
         path: last ? [{ ut: 0, lat: last.latitude, lon: last.longitude }] : [],
       };

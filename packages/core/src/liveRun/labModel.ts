@@ -1,0 +1,83 @@
+import {
+  type PredictionModel,
+  registerPredictionModel,
+  type TopicPayload,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
+import { num } from "../planning/editorAdapter";
+
+type Labs = TopicPayload<"science.lab"> | undefined;
+
+/** The store a lab holds its data in, by the lab's part. */
+export const labData = (partId: string) => `science.lab.data.${partId}`;
+
+/** The store a lab holds the science it has made in, by the lab's part. */
+export const labScience = (partId: string) => `science.lab.science.${partId}`;
+
+/**
+ * The model of every science lab of the craft that is processing data: its data
+ * drains in proportion to what is left, and each Mit drained makes the lab's
+ * yield of science, until the lab holds its cap of science.
+ *
+ * A lab that is not producing right now is left out, so its figures stay as
+ * observed. The electric charge the converter draws is taken as there to draw,
+ * since the converter's own share of the time it runs is not read.
+ */
+export function labModel(labs: Labs): PredictionModel | null {
+  if (!labs || labs.length === 0) return null;
+  const stores: NonNullable<PredictionModel["stores"]>[number][] = [];
+  const processes: NonNullable<PredictionModel["processes"]>[number][] = [];
+  for (const lab of labs) {
+    if (lab.partId == null || lab.producing !== true) continue;
+    const data = num(lab.dataStored?.in("Mit"));
+    const room = num(lab.dataStorage?.in("Mit"));
+    const science = num(lab.storedScience?.in("science"));
+    const cap = num(lab.scienceCap?.in("science"));
+    /* Science a second: the rate is per game day, and a second of it is the amount of science made in one. */
+    const rate = num(lab.scienceRate?.times(value("s", 1)).in("science"));
+    const yielded = num(lab.scienceYield);
+    if (
+      data === undefined ||
+      room === undefined ||
+      science === undefined ||
+      cap === undefined ||
+      rate === undefined ||
+      yielded === undefined ||
+      data <= 0 ||
+      yielded <= 0
+    )
+      continue;
+    /* The share of the data held that is processed each second. */
+    const share = rate / (yielded * data);
+    const name = lab.partName ?? "Science lab";
+    stores.push(
+      {
+        resource: labData(lab.partId),
+        capacity: room,
+        amount: data,
+        label: `${name} data`,
+      },
+      {
+        resource: labScience(lab.partId),
+        capacity: cap,
+        amount: science,
+        label: `${name} science`,
+      },
+    );
+    processes.push({
+      partId: lab.partId,
+      inputs: { [labData(lab.partId)]: share },
+      outputs: { [labScience(lab.partId)]: yielded * share },
+      scaledBy: labData(lab.partId),
+    });
+  }
+  return processes.length === 0
+    ? null
+    : { id: "science.lab", stores, processes };
+}
+
+registerPredictionModel({
+  id: "science.lab",
+  deps: ["science.lab"],
+  build: (topics) => labModel(topics["science.lab"]),
+});

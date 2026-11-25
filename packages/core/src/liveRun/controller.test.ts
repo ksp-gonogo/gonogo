@@ -506,7 +506,7 @@ describe("the live run's controller", () => {
     ).toBeDefined();
   });
 
-  it("ends the target figures where the craft crosses the height the scene axes turn with the body below", async () => {
+  it("ends only the scene-axes figures where the craft crosses the height the scene axes turn with the body below, and goes on with the rest", async () => {
     mount(() => ({
       label: "terrain",
       heights: async (_b, p) => p.map(() => 0),
@@ -524,8 +524,14 @@ describe("the live run's controller", () => {
     expect(run?.targetEndReason).toMatch(
       /scene axes change meaning at .*km above the body/,
     );
-    expect(run?.targetAt?.((run?.endUt ?? 0) - 1)).toBeUndefined();
-    expect(run?.targetAt?.(UT + 1)).toBeDefined();
+    const late = run?.targetAt?.((run?.endUt ?? 0) - 1);
+    /* The orbit-frame placement and the craft's own figures are in the run's own axes and do not change meaning there. */
+    expect(late?.orbitRelativePosition).toBeDefined();
+    expect(late?.relativePosition).toBeUndefined();
+    expect(run?.stateAt((run?.endUt ?? 0) - 1)).toBeDefined();
+    const early = run?.targetAt?.(UT + 1);
+    expect(early?.relativePosition).toBeDefined();
+    expect(early?.orbitRelativePosition).toBeDefined();
   });
 
   it("says why when the target's orbit is not read, and still flies the craft", async () => {

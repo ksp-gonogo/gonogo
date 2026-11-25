@@ -1,5 +1,4 @@
 import {
-  PATH_REFUSED,
   registerAugment,
   setPlanningSteps,
   useGameContext,
@@ -268,10 +267,9 @@ function FlightPlanSectionBody({
     stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
     KspEditorFacility.SPH;
   const predicting = usePlanningActive();
-  /* A provider's refusal ended the flight, so Planning says it in flight as well as in the editor. */
-  const modelGaps = usePlanningModelGaps().filter(
-    (gap) => planning || (predicting && gap.id.startsWith(PATH_REFUSED)),
-  );
+  /* Planning says every gap of its models, in flight as in the editor: a gap left out would read as a figure that is known. */
+  const gapsOfModels = usePlanningModelGaps();
+  const modelGaps = planning || predicting ? gapsOfModels : [];
   const burns = usePlanningSettleBurns();
   const loss = usePlanningControlLoss();
   const noPrediction = useNoPredictionLabel();

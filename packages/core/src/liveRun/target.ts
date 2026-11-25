@@ -77,7 +77,8 @@ export interface TargetColumns {
   /** The same, in the scene axes as `vessel.target` lays them out. Absent where the run cannot state them. */
   scenePosition?: [number, number, number][];
   sceneVelocity?: [number, number, number][];
-  /** Why the columns stop before the run does, when they do. */
+  /* The scene arrays are a prefix of the samples: they stop at the first sample on the far side of the height the scene axes change meaning across. */
+  /** Why the scene figures stop before the run does, when they do. */
   endReason?: string;
 }
 
@@ -133,18 +134,19 @@ export function targetColumnsOf(
     velocity: [],
     ...(scene ? { scenePosition: [], sceneVelocity: [] } : {}),
   };
-  /* The scene axes change meaning across the height they turn with the body below, and nothing states how, so the figures end at the first sample on the other side of it from the reading. */
+  /* The scene axes change meaning across the height they turn with the body below, and nothing states how, so the scene figures end at the first sample on the other side of it from the reading; the orbit-frame figures are in the run's own axes and go on. */
+  let sceneEnded = false;
   const startsBelow = scene
     ? (samples[0] ? length(samples[0].state.position) - scene.radius : 0) <
       scene.turnsBelow
     : false;
   for (const sample of samples) {
-    if (scene) {
+    if (scene && !sceneEnded) {
       const below =
         length(sample.state.position) - scene.radius < scene.turnsBelow;
       if (below !== startsBelow) {
+        sceneEnded = true;
         out.endReason = reasons.sceneAxesChange(scene.turnsBelow);
-        break;
       }
     }
     const own = { pos: sample.state.position, vel: sample.state.velocity };
@@ -194,7 +196,7 @@ export function targetColumnsOf(
     ]);
     const [px, py] = out.position[out.position.length - 1];
     out.velocity.push([vx + turn * py, vy - turn * px, vz]);
-    if (scene && out.scenePosition && out.sceneVelocity) {
+    if (scene && !sceneEnded && out.scenePosition && out.sceneVelocity) {
       const relative = scene.toGame({
         pos: [
           there.pos[0] - own.pos[0],
@@ -255,7 +257,7 @@ export function targetAtColumns(
     id: c.id,
     orbitRelativePosition: between(c.position[lo], c.position[j]),
     orbitRelativeVelocity: between(c.velocity[lo], c.velocity[j]),
-    ...(c.scenePosition && c.sceneVelocity
+    ...(c.scenePosition && c.sceneVelocity && j < c.scenePosition.length
       ? {
           relativePosition: between(c.scenePosition[lo], c.scenePosition[j]),
           relativeVelocity: between(c.sceneVelocity[lo], c.sceneVelocity[j]),

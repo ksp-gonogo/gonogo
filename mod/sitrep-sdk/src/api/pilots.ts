@@ -95,6 +95,8 @@ export interface PilotEvent {
   latestT?: number;
   /** For a `"condition"` event of a prediction flown at the two ends of a figure it could not read: true when only one of the two flights reaches it, so it may never happen. */
   possible?: boolean;
+  /** For a `"condition"` event: how the Timeline colours its mark, `"no-go"` for what ends the crew or the craft and `"caution"` for what does not. Absent is `"no-go"` for a consequence and `"caution"` for the condition itself. */
+  tone?: "caution" | "no-go";
   /** A height the mark is about, in metres above the datum, for the label to write after the text in the reader's units. */
   height?: number;
   /** A reading the mark is about, such as a coverage in `"%"`, for the label to write after the text in the reader's units. */

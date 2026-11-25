@@ -258,11 +258,9 @@ function registerLiveTarget(): void {
       if (!placed || placed.id !== id)
         return {
           declined: {
-            reason: run.targetEndReason ? "beyond-horizon" : "input-absent",
+            reason: "input-absent",
             input: LIVE_RUN_INPUT,
-            note: run.targetEndReason
-              ? `the live run's target figures end here: ${run.targetEndReason}`
-              : "the live run was not flown against this target",
+            note: "the live run was not flown against this target",
           },
         };
       const scene = placed.relativePosition !== undefined;

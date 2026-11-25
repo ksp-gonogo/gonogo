@@ -107,7 +107,7 @@ export interface LiveRun {
   targetAt?(ut: number): LiveRunTarget | undefined;
   /** Why the run states no target figures when a target is set, as one sentence. Absent when it states them or no target is set. */
   readonly targetNotKnown?: string;
-  /** Why the run's target figures end before the run does, as one sentence, when they do. */
+  /** Why the run's scene-axes target figures end before the run does, as one sentence, when they do. The orbit-frame figures go on. */
   readonly targetEndReason?: string;
 }
 

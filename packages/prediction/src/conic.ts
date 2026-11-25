@@ -242,11 +242,15 @@ export class SolarSystem {
     const span = b.ut - a.ut;
     const f = span > 0 ? (ut - a.ut) / span : 0;
     /* The shorter way round: q and -q are the same turn. */
-    const sign =
-      qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3] < 0
-        ? -1
-        : 1;
-    const q = [0, 1, 2, 3].map((i) => qa[i] + (sign * qb[i] - qa[i]) * f);
+    const dot = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+    const sign = dot < 0 ? -1 : 1;
+    const cos = Math.min(1, Math.abs(dot));
+    const theta = Math.acos(cos);
+    /* Spherical interpolation, which turns at a constant rate between the two. Close samples blend straight. */
+    const sinTheta = Math.sin(theta);
+    const wa = sinTheta < 1e-9 ? 1 - f : Math.sin((1 - f) * theta) / sinTheta;
+    const wb = sinTheta < 1e-9 ? f : Math.sin(f * theta) / sinTheta;
+    const q = [0, 1, 2, 3].map((i) => wa * qa[i] + wb * sign * qb[i]);
     const length = Math.hypot(q[0], q[1], q[2], q[3]);
     return [q[0] / length, q[1] / length, q[2] / length, q[3] / length];
   }

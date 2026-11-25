@@ -296,20 +296,25 @@ describe("vessel.target, modelled by the live run", () => {
     });
   });
 
-  it("ends with the run's reason where the target figures end before the run does", () => {
+  it("keeps the orbit-frame figures where only the scene-axes figures end before the run does", () => {
     setLiveRun(
       placed({
-        targetAt: () => undefined,
+        targetAt: () => ({
+          id: "t1",
+          orbitRelativePosition: [1, 2, 3],
+          orbitRelativeVelocity: [0, 0, 0],
+        }),
         targetEndReason:
-          "the game's scene axes change meaning at 1 m above the body",
+          "the game's scene axes change meaning at 1 m above the body, and how is not stated",
       }),
     );
-    expect(readTarget().reckoning).toMatchObject({
-      status: "declined",
-      declined: {
-        reason: "beyond-horizon",
-        note: "the live run's target figures end here: the game's scene axes change meaning at 1 m above the body",
-      },
-    });
+    const { reckoning } = readTarget();
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.modelled.map((m) => m.path)).toContain(
+      "orbitRelativePosition",
+    );
+    expect(reckoning.modelled.map((m) => m.path)).not.toContain(
+      "relativePosition",
+    );
   });
 });

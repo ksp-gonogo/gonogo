@@ -4802,6 +4802,7 @@ namespace Sitrep.Host.IntegrationTests
             public UplinkManifest Manifest { get; } = new UplinkManifest
             {
                 Id = UplinkId,
+                Name = "Plain no-health test uplink",
                 Version = "1.0.0",
             };
 

@@ -882,6 +882,7 @@ export class ModelRun {
           text: c.followedBy.mark,
           condition: c.id,
           consequence: true,
+          ...(c.followedBy.tone ? { tone: c.followedBy.tone } : {}),
         });
       }
       if (holds === this.active.has(c.id)) continue;
@@ -1048,6 +1049,7 @@ export class ModelRun {
         text: after.mark,
         condition: c.id,
         consequence: true,
+        ...(after.tone ? { tone: after.tone } : {}),
       };
       this.events.push(event);
       if (!ranged) return;
@@ -1125,6 +1127,7 @@ export class ModelRun {
         text: m.mark,
         condition: c.id,
         consequence: true,
+        tone: m.tone ?? "caution",
       });
     }
   }
@@ -1250,7 +1253,8 @@ export class ModelRun {
         ? 0
         : (p.factors ?? []).reduce(
             (share, f) => share * this.factorShare(f, step),
-            this.switchesGate(p),
+            this.switchesGate(p) *
+              (p.scaledBy === undefined ? 1 : live.amountOf(p.scaledBy)),
           ),
     );
     for (let pass = 0; pass < PROCESS_PASSES; pass++) {
@@ -1436,7 +1440,9 @@ export class ModelRun {
   /** The multiple of a recipe's rate one factor allows: 0 or 1 for a condition, the kelvin outside the band for a temperature difference. */
   private factorShare(factor: PredictionFactor, step: ModelStep): number {
     if (factor.kind !== "temperature-difference")
-      return this.holds(factor, step) ? 1 : 0;
+      return this.holds(factor, step)
+        ? (factor.valueWhere ?? 1)
+        : (factor.valueElsewhere ?? 0);
     if (step.temperature === undefined) return 0;
     return Math.max(
       Math.abs(step.temperature - (factor.survival ?? 295)) -
@@ -1685,6 +1691,7 @@ export class ModelRun {
       condition: c.id,
       consequence: true,
       projected: true,
+      ...(after.tone ? { tone: after.tone } : {}),
       ...(latest !== undefined ? { latestT: latest } : {}),
     };
   }

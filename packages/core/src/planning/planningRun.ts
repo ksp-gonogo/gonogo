@@ -738,8 +738,34 @@ export function usePlanningModelGaps(): readonly PredictionGap[] {
     if (run.status === "refused") return coastGaps;
     if (run.status !== "ready") return NO_MODEL_GAPS;
     const models = run.prediction.modelGaps ?? NO_MODEL_GAPS;
-    return coastGaps.length === 0 ? models : [...models, ...coastGaps];
+    const ends = coastEndGap(run.prediction.runs[run.prediction.centre]?.coast);
+    const all = ends ? [...models, ends] : models;
+    return coastGaps.length === 0 ? all : [...all, ...coastGaps];
   }, [run, coastGaps]);
+}
+
+/** The id of the notice that says where the models stop being stated. */
+export const COAST_ENDS = "coast-ends";
+
+/**
+ * The one notice for where the models stop being stated past the end of the
+ * flight, as seconds after the flight starts: where the coast could not go on
+ * (`"horizon"`, `"events"`) or where the flight ended with no place to carry
+ * the craft on from (`"none"`). A coast that ended at a failure or with
+ * nothing left to change says nothing, since everything it holds is stated.
+ */
+export function coastEndGap(
+  coast: PredictionRun["coast"],
+): PredictionGap | undefined {
+  if (!coast) return undefined;
+  if (coast.end === "none")
+    return { id: COAST_ENDS, label: "Not known past the end of the plan" };
+  if (coast.end === "horizon" || coast.end === "events")
+    return {
+      id: COAST_ENDS,
+      label: `Not known past ${writeQuantity(value("s", coast.to), { decimals: 0 })}`,
+    };
+  return undefined;
 }
 
 const NO_MODEL_GAPS: readonly PredictionGap[] = [];
@@ -1047,7 +1073,11 @@ export function marksOf(
         ...(isStepReason(e) ? { priority: 2, tone: "no-go" as const } : {}),
         /* A condition the plan runs into is a caution; what follows from one, such as crew lost, is a failure. */
         ...(e.kind === "condition"
-          ? { tone: e.consequence ? ("no-go" as const) : ("caution" as const) }
+          ? {
+              tone:
+                e.tone ??
+                (e.consequence ? ("no-go" as const) : ("caution" as const)),
+            }
           : {}),
         /* How far a scan has got is marked ahead of the marks that name nothing in particular. */
         ...(e.kind === "action" && e.quantity !== undefined

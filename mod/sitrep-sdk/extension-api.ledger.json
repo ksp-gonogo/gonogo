@@ -43529,6 +43529,10 @@
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
+        "key": "sitrep-sdk . PredictionProcess#scaledBy?",
+        "note": "a recipe can run in proportion to the amount of one resource held"
+      },
+      {
         "key": "sitrep-sdk . PredictionProcess#switch?",
         "note": "New: the switch that gates a rate or process, so it runs only while the device is on"
       },
@@ -46707,6 +46711,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess#partId",
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#scaledBy?",
+        "note": "a recipe can run in proportion to the amount of one resource held"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess#switch?",
@@ -50859,6 +50867,54 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionModelBounds#most",
         "note": "The model with the figure at its most"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#targetAt?",
+        "note": "The live run's target relative to the craft at an instant"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#targetEndReason?",
+        "note": "Why the live run's scene-axes target figures end before the run does"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#targetNotKnown?",
+        "note": "Why the live run states no target figures for a target that is set"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#orbitRelativePosition?",
+        "note": "How far the target's modelled place has been from where it was read"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunSpread#orbitRelativeVelocity?",
+        "note": "How far the target's modelled place has been from where it was read"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#id",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#orbitRelativePosition",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#orbitRelativeVelocity",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#relativePosition?",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunTarget#relativeVelocity?",
+        "note": "Where the live run's target is relative to the craft at one instant, in the craft's orbit frame and, where the run can state them, the game's scene axes"
+      },
+      {
+        "key": "sitrep-sdk ./spine registerLegacyTargetReckoner",
+        "note": "New: part of the live run"
       }
     ],
     "recorded": [

@@ -494,6 +494,8 @@ export interface PredictionConsequenceMark {
   at: number;
   /** The Timeline's mark, such as "Crew in danger, no Oxygen". */
   mark: string;
+  /** How the Timeline colours the mark. Absent is `"caution"`. */
+  tone?: "caution" | "no-go";
 }
 
 /**
@@ -524,6 +526,8 @@ export interface PredictionConsequence {
   recoversPerStep?: number;
   /** Seconds. The least step the recovery of `recoversPerStep` is taken at, such as the interval of a rule that fires once per interval: a step of the game's clock shorter than this recovers as one of this length. Absent has no least step. */
   recoveryStepAtLeast?: number;
+  /** How the Timeline colours the mark of the arrival: `"no-go"` for what ends the crew or the craft, `"caution"` for what does not, such as a breakdown. Absent is `"no-go"`. */
+  tone?: "caution" | "no-go";
   /** The Timeline's mark where it arrives, such as "Crew lost, no Oxygen". */
   mark: string;
 }
@@ -550,6 +554,10 @@ export interface PredictionFactor {
   kind: "landed" | "zero-g" | "breathable" | "temperature-difference";
   /** True runs the recipe while the condition does not hold. */
   invert?: boolean;
+  /** For `"landed"`, `"zero-g"` and `"breathable"`: the multiplier where the condition holds, in place of 1, such as the share of a crew's comfort that a firm floor adds. Absent is 1. */
+  valueWhere?: number;
+  /** For `"landed"`, `"zero-g"` and `"breathable"`: the multiplier where the condition does not hold, in place of 0. Absent is 0. */
+  valueElsewhere?: number;
   /** For `"temperature-difference"`: the temperature in kelvin a crew survives at, from which the difference is measured. */
   survival?: number;
   /** For `"temperature-difference"`: the kelvin either side of `survival` that count as no difference. */
@@ -598,6 +606,14 @@ export interface PredictionProcess {
   switch?: string;
   /** The id of a {@link PredictionGate} of the model: it runs only while the gate holds, and what it draws and makes is not known while the gate is not known. Absent runs it wherever the craft is. */
   gate?: string;
+  /**
+   * A resource whose amount the recipe's rates are for each unit of: with it,
+   * `inputs` and `outputs` are the units a second drawn and made for each unit
+   * of this resource the craft holds, so the recipe runs faster the more is
+   * held and slows as it is used, such as a lab that processes a share of the
+   * data it holds. Absent runs the rates as given whatever is held.
+   */
+  scaledBy?: string;
   /** The ids of further switches that must all be on as well as `switch`, such as a drill that must be both deployed and running. While any of them is not known, neither is what it draws and makes. Absent needs no more. */
   alsoSwitches?: readonly string[];
   /**

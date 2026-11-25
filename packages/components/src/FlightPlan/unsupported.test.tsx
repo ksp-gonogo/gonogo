@@ -567,6 +567,43 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await act(async () => resetScreenModeForTests());
   });
 
+  it("says every gap of a model in flight, as in the editor, and not only a provider's refusal", async () => {
+    const said =
+      "Data sent home is not known, as the antennas' idle draw was not read";
+    await openInFlight(twoSteps, async ({ input, paths }) => {
+      const flown = await predict(input, { batches: 0, paths });
+      return flown
+        ? {
+            ...flown,
+            modelGaps: [{ id: "uplink.transmission", label: said }],
+          }
+        : undefined;
+    });
+    await waitFor(() => expect(screen.getByText(said)).toBeInTheDocument());
+    await act(async () => resetScreenModeForTests());
+  });
+
+  it("says once, in the pane, where the models stop being stated when the flight ends with nowhere to carry the craft on from", async () => {
+    await openInFlight(twoSteps, async ({ input, paths }) => {
+      const flown = await predict(input, { batches: 0, paths });
+      if (!flown) return undefined;
+      return {
+        ...flown,
+        runs: flown.runs.map((r, i) =>
+          i === flown.centre
+            ? { ...r, coast: { to: 120, end: "none" as const } }
+            : r,
+        ),
+      };
+    });
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("Not known past the end of the plan"),
+      ).toHaveLength(1),
+    );
+    await act(async () => resetScreenModeForTests());
+  });
+
   it("draws nothing for a craft the prediction can fly", async () => {
     await open(takeOff, "Editor", (say) => sayEditor(say, hangar()));
     expect(screen.queryByText(/^No prediction/)).toBeNull();
