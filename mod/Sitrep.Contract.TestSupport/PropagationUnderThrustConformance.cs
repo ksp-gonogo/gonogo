@@ -14,7 +14,8 @@ namespace Sitrep.Contract.TestSupport
         /// Asserts the contract for one burn: the path ascends from the seed, stays
         /// finite and within the point count, ends no later than asked, says what kind
         /// it is, is relative to the body asked for, and is the same on a second ask. A
-        /// span that ends at or before the seed is refused with a reason.
+        /// span that ends at or before the seed is refused with a reason, and so is a
+        /// burn with no windows, null or empty.
         /// </summary>
         /// <param name="provider">The implementation under test.</param>
         /// <param name="seed">A state the provider is expected to answer for.</param>
@@ -43,6 +44,18 @@ namespace Sitrep.Contract.TestSupport
                 refused.Solved,
                 name + " answered a span that ends at the seed. That ask is refused.");
             PropagationFromStateConformance.AssertWellFormed(name, refused, seed, centreBodyIndex, seed.Ut, points);
+
+            var noWindows = provider.PropagateUnderThrust(seed, centreBodyIndex, new List<ThrustWindow>(), toUt, points);
+            Assert.False(
+                noWindows.Solved,
+                name + " answered a burn with no windows. A burn with nothing to fly is refused, never flown as a coast.");
+            PropagationFromStateConformance.AssertWellFormed(name, noWindows, seed, centreBodyIndex, toUt, points);
+
+            var nullBurn = provider.PropagateUnderThrust(seed, centreBodyIndex, null!, toUt, points);
+            Assert.False(
+                nullBurn.Solved,
+                name + " answered a null burn. A burn with nothing to fly is refused, never flown as a coast.");
+            PropagationFromStateConformance.AssertWellFormed(name, nullBurn, seed, centreBodyIndex, toUt, points);
         }
     }
 }

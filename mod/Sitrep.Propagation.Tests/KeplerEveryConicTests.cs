@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Sitrep.Contract;
+using Sitrep.Contract.TestSupport;
 using Xunit;
 
 namespace Sitrep.Propagation.Tests
@@ -118,6 +119,19 @@ namespace Sitrep.Propagation.Tests
                 work += 10.0 * (b.Y - a.Y);
             }
             Assert.Equal(Energy(path.States[0]) + work, Energy(path.States.Last()), 3);
+        }
+
+        [Fact]
+        public void TheStockProviderKeepsTheUnderThrustContract()
+        {
+            var seed = Seed(new Vector3d(Radius, 0, 0), new Vector3d(0, 2_246.0, 0));
+            var burn = new List<ThrustWindow>
+            {
+                new ThrustWindow { Ut = 100.0, ForceY = 60.0, Mass = 4.0, MassFlow = 17.0 },
+                new ThrustWindow { Ut = 102.0, ForceY = 60.0, Mass = 3.966, MassFlow = 17.0 },
+            };
+
+            PropagationUnderThrustConformance.AssertPropagationUnderThrustContract(Provider, seed, 1, burn, 160.0);
         }
 
         [Fact]

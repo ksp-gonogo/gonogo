@@ -957,8 +957,16 @@ export interface FormatQuantityOptions {
    * value renders in its true unit.
    */
   as?: string;
-  /** Override the kind's decimal places. For a duration, `2` writes a third unit (`1d 1h 28min`) and `3` a fourth, down to seconds; `0` and `1` write the two it is written to by default. */
+  /** Override the kind's decimal places. */
   decimals?: number;
+  /**
+   * How many units a duration is written in, the largest and then each smaller
+   * one down to seconds: `3` writes `1d 1h 28min`, `4` writes `1d 1h 28min 5s`,
+   * and a unit that is zero at the end is left off. Two when omitted. Useful
+   * where two durations that are written alike, such as the two ends of a
+   * range, need telling apart. Used by {@link Band} through its shared format.
+   */
+  durationUnits?: number;
   /**
    * The unit the last render settled on, read from the formatted quantity's
    * `rung`. A rung is one unit on the ladder a kind of quantity climbs as it
@@ -1187,7 +1195,7 @@ export function formatQuantity(
     if (kind === "time") {
       return {
         value: formatDuration(value * (ratioOf(unit) ?? 1), {
-          units: 2 + Math.max(0, Math.floor(opts.decimals ?? 0) - 1),
+          units: opts.durationUnits,
         }),
         symbol: "",
         rung: "s",
@@ -1449,6 +1457,11 @@ function baseMeasure(reading: number, unit: string): number {
   return toBase(reading, ladderForUnit(unit), unit);
 }
 
+/** The units a duration is written in when a group has widened its digit count to `decimals`: two at zero or one, a third at two, and so on. */
+export function durationUnitsFor(decimals: number): number {
+  return 2 + Math.max(0, Math.floor(decimals) - 1);
+}
+
 /**
  * The digit count at which the readings of a group stop printing the same
  * thing as each other, or undefined to leave the kind's own default alone.
@@ -1480,7 +1493,9 @@ export function separatingDecimals(
     formatQuantity(
       member.reading,
       member.unit,
-      decimals === undefined ? opts : { ...opts, decimals },
+      decimals === undefined
+        ? opts
+        : { ...opts, decimals, durationUnits: durationUnitsFor(decimals) },
     );
   const separatesAt = (decimals?: number): boolean =>
     ordered.every((member, index) => {
@@ -1538,7 +1553,12 @@ export function separatingDecimals(
  */
 export function readsAsOneFigure(
   members: readonly (FormatMember | { magnitude: number; unit: string })[],
-  opts: { format?: string; as?: string; decimals?: number } = {},
+  opts: {
+    format?: string;
+    as?: string;
+    decimals?: number;
+    durationUnits?: number;
+  } = {},
 ): boolean {
   if (members.length < 2) {
     return false;

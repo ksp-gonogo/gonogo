@@ -80,7 +80,7 @@ namespace Sitrep.Host.Tests
         {
             public virtual PropagatedPath PropagateUnderThrust(
                 PropagationSeed seed, int centreBodyIndex, IReadOnlyList<ThrustWindow> burn, double toUt, int maxPoints) =>
-                burn.Count == 0
+                burn == null || burn.Count == 0
                     ? PropagatedPath.Refused("There is no burn to fly.")
                     : Line(seed, centreBodyIndex, toUt, maxPoints);
         }
@@ -88,5 +88,18 @@ namespace Sitrep.Host.Tests
         [Fact]
         public void AThrustProviderThatKeepsItsPromisesPasses() =>
             PropagationUnderThrustConformance.AssertPropagationUnderThrustContract(new Thrust(), Seed(), 1, Burn, 104.0);
+
+        private sealed class ThrustThatCoastsAnEmptyBurn : Thrust
+        {
+            public override PropagatedPath PropagateUnderThrust(
+                PropagationSeed seed, int centreBodyIndex, IReadOnlyList<ThrustWindow> burn, double toUt, int maxPoints) =>
+                Line(seed, centreBodyIndex, toUt, maxPoints);
+        }
+
+        [Fact]
+        public void AThrustProviderThatAnswersAnEmptyBurnAsACoastFails() =>
+            Assert.ThrowsAny<Exception>(() =>
+                PropagationUnderThrustConformance.AssertPropagationUnderThrustContract(
+                    new ThrustThatCoastsAnEmptyBurn(), Seed(), 1, Burn, 104.0));
     }
 }

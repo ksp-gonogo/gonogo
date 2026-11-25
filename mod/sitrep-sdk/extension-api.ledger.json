@@ -51361,6 +51361,10 @@
         "note": "New: an item of a grouped filter list can carry fixed-property tags drawn after its label"
       },
       {
+        "key": "ui-kit . FormatQuantityOptions#durationUnits?",
+        "note": "How many units a duration is written in; Band's shared format sets it, so decimals again means nothing to a duration"
+      },
+      {
         "key": "ui-kit . GridProps#justify?",
         "note": "Grid can keep each cell at its own width at its column's start, so controls line up on their left edges"
       },
@@ -51575,6 +51579,10 @@
       {
         "key": "ui-kit . SaveIcon",
         "note": "New: a floppy disk icon, for a control that saves what the operator wrote"
+      },
+      {
+        "key": "ui-kit . SharedFormat#durationUnits?",
+        "note": "The units a group widened its duration members to, carried beside decimals for the Band"
       },
       {
         "key": "ui-kit . SlotRegistry#\"ground-track.legend\"",
@@ -52219,6 +52227,10 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
+      },
+      {
+        "key": "ui-kit ./testing ~FormatQuantityOptions#durationUnits?",
+        "note": "The same option seen through the testing barrel"
       }
     ],
     "recorded": [

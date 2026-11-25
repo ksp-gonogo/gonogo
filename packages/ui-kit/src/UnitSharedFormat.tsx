@@ -11,6 +11,7 @@ import {
 } from "react";
 import { magnitudeOf } from "./magnitude";
 import {
+  durationUnitsFor,
   type FormatQuantityOptions,
   type FormatsFor,
   type FormatsForKind,
@@ -42,6 +43,8 @@ export interface SharedFormat {
   readonly as?: string;
   /** The digit count every member is written at. */
   readonly decimals?: number;
+  /** The units every duration member is written in, when the group widened them to tell its members apart. */
+  readonly durationUnits?: number;
 }
 
 /** What one member hands over, and the whole of it. */
@@ -183,7 +186,12 @@ function sameFormat(
   b: SharedFormat | undefined,
 ): boolean {
   if (a === undefined || b === undefined) return a === b;
-  return a.format === b.format && a.as === b.as && a.decimals === b.decimals;
+  return (
+    a.format === b.format &&
+    a.as === b.as &&
+    a.decimals === b.decimals &&
+    a.durationUnits === b.durationUnits
+  );
 }
 
 function sameReport(a: Report | undefined, b: Report): boolean {
@@ -278,22 +286,36 @@ function createScope(parent: Scope | undefined): Scope {
       const pins = policy.byKey.get(key) ?? policy.unaddressed ?? NO_PINS;
       const format = pins.format ?? inherited?.format ?? ownRung(members);
       const as = pins.as ?? inherited?.as;
+      const separated = policy.separate
+        ? separatingDecimals(members, { format, as })
+        : undefined;
       const decimals =
-        pins.decimals ??
-        (policy.separate
-          ? separatingDecimals(members, { format, as })
-          : inherited?.decimals);
+        pins.decimals ?? (policy.separate ? separated : inherited?.decimals);
+      /* A pinned digit count says nothing of a duration's units; only a group's own widening does. */
+      const durationUnits =
+        pins.decimals !== undefined
+          ? undefined
+          : policy.separate
+            ? separated === undefined
+              ? undefined
+              : durationUnitsFor(separated)
+            : inherited?.durationUnits;
       const next =
-        format === undefined && as === undefined && decimals === undefined
+        format === undefined &&
+        as === undefined &&
+        decimals === undefined &&
+        durationUnits === undefined
           ? undefined
           : {
               ...(format !== undefined && { format }),
               ...(as !== undefined && { as }),
               ...(decimals !== undefined && { decimals }),
+              ...(durationUnits !== undefined && { durationUnits }),
             };
       // Asked after the ladder, about the figures that will actually be drawn, and only by a scope asked to `separate`.
       const oneFigureNow =
-        policy.separate && readsAsOneFigure(members, { format, as, decimals });
+        policy.separate &&
+        readsAsOneFigure(members, { format, as, decimals, durationUnits });
       const oneFigureMoved = oneFigureNow !== oneFigure.has(key);
       if (oneFigureNow) oneFigure.add(key);
       else oneFigure.delete(key);

@@ -190,6 +190,11 @@ namespace Sitrep.Contract.Tests
                     return PropagatedPath.Refused("the span ends at the seed");
                 }
 
+                if (burn == null || burn.Count == 0)
+                {
+                    return PropagatedPath.Refused("there is no burn to fly");
+                }
+
                 var path = new PropagatedPath { Solved = true, Kind = TrajectoryKind.Integrated, CentreBodyIndex = centreBodyIndex };
                 var step = (toUt - seed.Ut) / 2.0 * (_backwards ? -1.0 : 1.0);
                 for (var i = 0; i < 3; i++)
