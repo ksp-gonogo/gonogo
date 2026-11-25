@@ -9,7 +9,19 @@ import type {
   CommsEnd,
   CommsFrames,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { LiveRunDelay } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  DELAY_KNOWN,
+  DELAY_NO_ROUTE,
+  DELAY_UNKNOWN,
+  type DelayColumns,
+  type LiveRunDelay,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+
+export {
+  type DelayColumns,
+  delayAtColumns,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+
 import { onRunAxes, place } from "../planning/commsContacts";
 import { num } from "../planning/editorAdapter";
 import { reasons } from "./reasons";
@@ -153,25 +165,9 @@ export function relayAsks(world: DelayWorld): RelayAsks {
   return { vessels };
 }
 
-/** What the run states of the delay at each evaluated sample, one array per figure. */
-export interface DelayColumns {
-  /** Seconds from the run's start. */
-  t: number[];
-  /** The state at each sample: 0 a delay, 1 no link home open, 2 not known. */
-  kind: (0 | 1 | 2)[];
-  /** Seconds, at a sample whose state is a delay; 0 elsewhere. */
-  seconds: number[];
-  /** The node ids the route runs through, at a sample whose state is a delay. */
-  route: string[][];
-  /** Why the delay is not known, at a sample whose state is that. */
-  reason: string[];
-  /** What the delay takes for granted, one sentence each. */
-  gaps: string[];
-}
-
-const KNOWN = 0;
-const NO_ROUTE = 1;
-const UNKNOWN = 2;
+const KNOWN = DELAY_KNOWN;
+const NO_ROUTE = DELAY_NO_ROUTE;
+const UNKNOWN = DELAY_UNKNOWN;
 
 /** The stretch between two evaluated samples is at least this long, in seconds, however long the run. */
 const STEP = 60;
@@ -610,41 +606,4 @@ function shortest(
       }
     }
   }
-}
-
-/**
- * What the run states of the delay `t` seconds into it: the figure of the last
- * evaluated sample at or before `t`, drawn straight toward the next when both
- * are a delay along the same route. Where the route changes between two
- * samples the figure changes at the later one, the sample the run finds the new
- * route at. `undefined` outside the span the samples cover.
- */
-export function delayAtColumns(
-  c: DelayColumns,
-  t: number,
-): LiveRunDelay | undefined {
-  if (c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
-    return undefined;
-  let lo = 0;
-  let hi = c.t.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (c.t[mid] <= t) lo = mid;
-    else hi = mid - 1;
-  }
-  if (c.kind[lo] === NO_ROUTE) return { noRoute: true };
-  if (c.kind[lo] === UNKNOWN) return { notKnown: c.reason[lo] };
-  const j = lo + 1;
-  const sameRoute =
-    j < c.t.length &&
-    c.kind[j] === KNOWN &&
-    c.route[j].join(">") === c.route[lo].join(">");
-  const along = sameRoute ? (t - c.t[lo]) / (c.t[j] - c.t[lo]) : 0;
-  return {
-    oneWaySeconds: sameRoute
-      ? c.seconds[lo] + along * (c.seconds[j] - c.seconds[lo])
-      : c.seconds[lo],
-    route: c.route[lo],
-    gaps: c.gaps,
-  };
 }

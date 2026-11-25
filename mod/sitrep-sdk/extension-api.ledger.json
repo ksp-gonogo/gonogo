@@ -41485,6 +41485,10 @@
         "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
       },
       {
+        "key": "sitrep-sdk . BodyEphemerisDemand#knownFromUt?",
+        "note": "A demand names the earliest instant the provider holds for the body, so the grid asked starts there"
+      },
+      {
         "key": "sitrep-sdk . BodyEphemerisDemand#parent",
         "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
       },
@@ -45097,6 +45101,10 @@
         "note": "Now reached from the frames subpath through the provider path additions"
       },
       {
+        "key": "sitrep-sdk ./frames ~BodyEphemerisDemand#knownFromUt?",
+        "note": "A demand names the earliest instant the provider holds for the body, so the grid asked starts there"
+      },
+      {
         "key": "sitrep-sdk ./frames ~BodyEphemerisDemand#parent",
         "note": "Now reached from the frames subpath through the provider path additions"
       },
@@ -48129,6 +48137,10 @@
         "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
       },
       {
+        "key": "sitrep-sdk ./spine BodyEphemerisDemand#knownFromUt?",
+        "note": "A demand names the earliest instant the provider holds for the body, so the grid asked starts there"
+      },
+      {
         "key": "sitrep-sdk ./spine BodyEphemerisDemand#parent",
         "note": "Member of BodyEphemerisDemand: one body and instant the body table needs the provider to answer"
       },
@@ -48241,6 +48253,46 @@
         "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
       },
       {
+        "key": "sitrep-sdk ./spine DELAY_KNOWN",
+        "note": "DELAY_KNOWN: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DELAY_NO_ROUTE",
+        "note": "DELAY_NO_ROUTE: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DELAY_UNKNOWN",
+        "note": "DELAY_UNKNOWN: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayColumns",
+        "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayColumns#gaps",
+        "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayColumns#kind",
+        "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayColumns#reason",
+        "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayColumns#route",
+        "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayColumns#seconds",
+        "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayColumns#t",
+        "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
         "key": "sitrep-sdk ./spine EPHEMERIS_SAMPLES_PER_ORBIT",
         "note": "The body table's grid spacing, chosen from the measured error between answers"
       },
@@ -48255,6 +48307,14 @@
       {
         "key": "sitrep-sdk ./spine EphemerisState#velocity",
         "note": "Member of EphemerisState: a body's position and velocity relative to its parent, as the provider answered it"
+      },
+      {
+        "key": "sitrep-sdk ./spine FIGURES",
+        "note": "FIGURES: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine Figure",
+        "note": "Figure: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./spine LIVE_RUN_INPUT",
@@ -48537,6 +48597,130 @@
         "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       },
       {
+        "key": "sitrep-sdk ./spine RegimeInputs",
+        "note": "RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine RegimeInputs#depth",
+        "note": "RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine RegimeInputs#resting",
+        "note": "RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine RegimeInputs#throttle",
+        "note": "RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#columns",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#delay?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#endReason",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#endUt",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#gaps",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#generation",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#notKnown?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#regime",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#startUt",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#steps",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#stores?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#target?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#targetNotKnown?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#terminal",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#altitudeAsl",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#argPe",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#body",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#ecc",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#inc",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#lan",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#meanAnomalyAtEpoch",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#mu",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#orbitalSpeed",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#sma",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#t",
+        "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
         "key": "sitrep-sdk ./spine ScreenModeEntry",
         "note": "A mode one screen enters by itself, such as planning in flight"
       },
@@ -48561,6 +48745,42 @@
         "note": "New: the app's provider for the screen's name"
       },
       {
+        "key": "sitrep-sdk ./spine Spread",
+        "note": "Spread: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine Step",
+        "note": "Step: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine Step#lead",
+        "note": "Step: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine Step#residual",
+        "note": "Step: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine Steps",
+        "note": "Steps: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine StoreColumns",
+        "note": "StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine StoreColumns#amounts",
+        "note": "StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine StoreColumns#names",
+        "note": "StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine StoreColumns#t",
+        "note": "StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
         "key": "sitrep-sdk ./spine StreamEvent",
         "note": "A moment worth marking in the craft's history, with a few words on what happened"
       },
@@ -48575,6 +48795,42 @@
       {
         "key": "sitrep-sdk ./spine SystemInstantLookup",
         "note": "The bodies' places supplied to trajectoryWith, from the provider's answers"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#endReason?",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#id",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#position",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#scenePosition?",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#sceneStill?",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#sceneVelocity?",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#t",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine TargetColumns#velocity",
+        "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./spine TelemetryOverlay",
@@ -48655,6 +48911,10 @@
       {
         "key": "sitrep-sdk ./spine createBodyEphemeris",
         "note": "A fresh body table, for a test that wants one of its own"
+      },
+      {
+        "key": "sitrep-sdk ./spine delayAtColumns",
+        "note": "delayAtColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./spine enterScreenMode",
@@ -48753,12 +49013,20 @@
         "note": "Air pressure at an altitude from a body's profile, moved here from the app"
       },
       {
+        "key": "sitrep-sdk ./spine regimeFor",
+        "note": "regimeFor: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
         "key": "sitrep-sdk ./spine resetModeViewForTests",
         "note": "Test-only: forgets this screen's place on the mode's timeline"
       },
       {
         "key": "sitrep-sdk ./spine resetScreenModeForTests",
         "note": "Test-only reset of the screen's own mode"
+      },
+      {
+        "key": "sitrep-sdk ./spine runFromRelay",
+        "note": "runFromRelay: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./spine seekScreenMode",
@@ -48781,8 +49049,20 @@
         "note": "Sets the stretch of time the screen's own mode covers"
       },
       {
+        "key": "sitrep-sdk ./spine spreadOf",
+        "note": "spreadOf: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine stateAtColumns",
+        "note": "stateAtColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
         "key": "sitrep-sdk ./spine stateAtEpoch",
         "note": "A craft's state at its orbit's own epoch, the seed a path is asked of the provider from"
+      },
+      {
+        "key": "sitrep-sdk ./spine storeAtColumns",
+        "note": "storeAtColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./spine subscribePathSource",
@@ -48795,6 +49075,10 @@
       {
         "key": "sitrep-sdk ./spine systemPosesFrom",
         "note": "Every body's pose from the provider-answered table, replacing the browser-side systemPosesAt"
+      },
+      {
+        "key": "sitrep-sdk ./spine targetAtColumns",
+        "note": "targetAtColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./spine trajectoryWith",
@@ -49505,6 +49789,66 @@
         "note": "New: names a Topic and optionally one field, for a chart entry to read"
       },
       {
+        "key": "sitrep-sdk ./testing RelayedRun",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#columns",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#delay?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#endReason",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#endUt",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#gaps",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#generation",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#notKnown?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#regime",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#startUt",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#steps",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#stores?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#target?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#targetNotKnown?",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#terminal",
+        "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
         "key": "sitrep-sdk ./testing StreamFixtureOptions#paths?",
         "note": "The path source a stream fixture installs, the stand-in unless given, none with null"
       },
@@ -49515,6 +49859,10 @@
       {
         "key": "sitrep-sdk ./testing installBodyEphemerisStandIn",
         "note": "Answers the body table from catalogue conics in a test with no game to ask"
+      },
+      {
+        "key": "sitrep-sdk ./testing installRecordedLiveRun",
+        "note": "Reads a recorded live run, so a widget test sees the modelled figures the app does"
       },
       {
         "key": "sitrep-sdk ./testing pathSourceStandIn",
@@ -49691,6 +50039,34 @@
       {
         "key": "sitrep-sdk ./testing ~DeclaredDelayRoles#keptAtHomePrefixes?",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~DelayColumns",
+        "note": "~DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~DelayColumns#gaps",
+        "note": "~DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~DelayColumns#kind",
+        "note": "~DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~DelayColumns#reason",
+        "note": "~DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~DelayColumns#route",
+        "note": "~DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~DelayColumns#seconds",
+        "note": "~DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~DelayColumns#t",
+        "note": "~DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./testing ~FigureEntry",
@@ -50149,6 +50525,70 @@
         "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       },
       {
+        "key": "sitrep-sdk ./testing ~RegimeInputs",
+        "note": "~RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~RegimeInputs#depth",
+        "note": "~RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~RegimeInputs#resting",
+        "note": "~RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~RegimeInputs#throttle",
+        "note": "~RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#altitudeAsl",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#argPe",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#body",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#ecc",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#inc",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#lan",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#meanAnomalyAtEpoch",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#mu",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#orbitalSpeed",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#sma",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#t",
+        "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
         "key": "sitrep-sdk ./testing ~SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -50193,6 +50633,18 @@
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
       },
       {
+        "key": "sitrep-sdk ./testing ~Step",
+        "note": "~Step: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Step#lead",
+        "note": "~Step: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Step#residual",
+        "note": "~Step: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
         "key": "sitrep-sdk ./testing ~StepFigureEntry",
         "note": "New: a chart an Uplink adds to a Flight Plan step's detail"
       },
@@ -50235,6 +50687,62 @@
       {
         "key": "sitrep-sdk ./testing ~StepMeterEntry#valueForStep?",
         "note": "New: a step meter can read the step it is shown on as well as its stretch"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Steps",
+        "note": "~Steps: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StoreColumns",
+        "note": "~StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StoreColumns#amounts",
+        "note": "~StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StoreColumns#names",
+        "note": "~StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~StoreColumns#t",
+        "note": "~StoreColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#endReason?",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#id",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#position",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#scenePosition?",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#sceneStill?",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#sceneVelocity?",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#t",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TargetColumns#velocity",
+        "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
         "key": "sitrep-sdk ./testing ~TimelineStoreOptions#mode?",
@@ -51155,6 +51663,18 @@
       {
         "key": "ui-kit ./null-display NULL_DISPLAY",
         "note": "The empty-value mark is also published as a module with no imports, for a Node process that cannot load the root barrel"
+      },
+      {
+        "key": "sitrep-sdk ./spine OrbitSolveAnswer",
+        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
+      },
+      {
+        "key": "sitrep-sdk ./spine solveOrbitOfState",
+        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
+      },
+      {
+        "key": "sitrep-sdk ./spine solveOrbitViaProvider",
+        "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
       }
     ],
     "recorded": [

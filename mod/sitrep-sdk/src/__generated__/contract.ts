@@ -154,6 +154,13 @@ export interface BodyStatesReply
 	*/
 	stillWorking: boolean;
 	/**
+	* On a refusal given because an instant asked is before the earliest one the
+	* provider holds for this body, that earliest instant: a request whose
+	* instants all fall at or after it is answered. Null on every other refusal
+	* and on a solved reply.
+	*/
+	knownFromUt?: Value<"ut"> | null;
+	/**
 	* A refusal carrying `why`, with `BodyStatesReply.states` empty: there is no
 	* partial reply.
 	*/
@@ -8690,6 +8697,12 @@ export interface PropagatedPath
 	*/
 	stillWorking: boolean;
 	/**
+	* On a refusal given because the path was asked from before the earliest
+	* instant the provider holds, that instant: asking from it on is answered.
+	* Null on every other refusal and on a path.
+	*/
+	knownFromUt?: Value<"ut"> | null;
+	/**
 	* A path carrying no points.
 	*
 	* @param why Why there is none, as a sentence.
@@ -8701,6 +8714,14 @@ export interface PropagatedPath
 	* @param why What it is waiting on, as a sentence.
 	*/
 	Working(why: string) : PropagatedPath;
+	/**
+	* A path carrying no points, asked from before the earliest instant the
+	* provider holds.
+	*
+	* @param why Why there is none, as a sentence.
+	* @param knownFromUt The earliest instant the provider holds, in UT seconds.
+	*/
+	RefusedBefore(why: string, knownFromUt: number) : PropagatedPath;
 }
 /**
 * Args for `vessel.trajectory.fromLastKnown`: where the active craft goes from

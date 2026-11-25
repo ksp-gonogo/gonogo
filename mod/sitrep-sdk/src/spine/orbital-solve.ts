@@ -2,6 +2,7 @@ import type { VesselOrbit } from "../__generated__/contract";
 import { magnitudeOf, magnitudeOr, type Quantityish } from "../magnitude";
 import type { ReckoningDecline } from "../reading";
 import type { Value } from "../value";
+import { orbitFromState } from "./elements-from-state";
 import type { OrbitElements } from "./kepler";
 import {
   buildElements,
@@ -12,6 +13,8 @@ import {
   type WireOrbitElements,
 } from "./kepler-reckoning";
 import { LIVE_RUN_INPUT } from "./live-run";
+import type { PathSource, PathState } from "./path-source";
+import { seedAtEpoch } from "./state-at-epoch";
 
 /**
  * An orbit solved at one instant: its period, the vessel's anomaly, and the
@@ -240,8 +243,27 @@ function solveOrbitAt(
   const elements: OrbitElements = buildElements(orbit);
   const solved = trySolve(elements, ut);
   const anomalies = trySolveAnomalies(elements, ut);
+  return figuresOf(
+    orbit,
+    isHyperbolic(elements.ecc),
+    anomalies,
+    solved?.position == null ? null : finiteOrNull(magnitude(solved.position)),
+    referenceBodyRadius,
+  );
+}
 
-  const open = isHyperbolic(elements.ecc);
+/** The figures of an orbit from where the craft is on it: its anomalies and its distance from the body. */
+function figuresOf(
+  orbit: Pick<WireOrbitElements, "sma" | "ecc">,
+  open: boolean,
+  anomalies: {
+    meanAnomaly: number;
+    meanMotion: number;
+    trueAnomaly: number;
+  } | null,
+  orbitalRadius: number | null,
+  referenceBodyRadius: number | null | undefined,
+): OrbitalSolve {
   const period =
     anomalies == null || open
       ? null
@@ -260,10 +282,6 @@ function solveOrbitAt(
       : open
         ? timeToOpenPeriapsis(anomalies.meanAnomaly, anomalies.meanMotion)
         : timeToMeanAnomaly(anomalies.meanAnomaly, 0, anomalies.meanMotion);
-
-  const orbitalRadius =
-    solved?.position == null ? null : finiteOrNull(magnitude(solved.position));
-
   return {
     period,
     trueAnomaly,
@@ -273,6 +291,112 @@ function solveOrbitAt(
     orbitalRadius,
     ...nextApsis(timeToAp, timeToPe),
   };
+}
+
+/**
+ * The figures of the orbit a craft is on at the instant of `state`: where it
+ * is on the orbit, the countdowns to its apsides, its period and its shape,
+ * read off the place and velocity and not carried through time. Useful for
+ * showing the operator an orbit at an instant the propagation provider has
+ * placed the craft at. Used by {@link solveOrbitViaProvider}. `mu` is the
+ * body's gravitational parameter in m³/s², `referenceBodyRadius` follows
+ * {@link solveOrbit}'s rule.
+ *
+ * @category Orbit and vector maths
+ */
+export function solveOrbitOfState(
+  state: PathState,
+  mu: number,
+  referenceBodyRadius: number | null | undefined,
+): OrbitalSolve {
+  const { elements, trueAnomaly } = orbitFromState(
+    { position: state.pos, velocity: state.vel },
+    mu,
+    state.ut,
+  );
+  const open = isHyperbolic(elements.ecc);
+  const meanMotion = Math.sqrt(mu / Math.abs(elements.sma) ** 3);
+  return figuresOf(
+    elements,
+    open,
+    {
+      meanAnomaly: elements.meanAnomalyAtEpoch,
+      meanMotion,
+      trueAnomaly,
+    },
+    finiteOrNull(Math.hypot(state.pos[0], state.pos[1], state.pos[2])),
+    referenceBodyRadius,
+  );
+}
+
+/**
+ * What {@link solveOrbitViaProvider} answers: the figures, or in the
+ * provider's own words (or ours, where it was never asked) why there are none.
+ *
+ * @category Orbit and vector maths
+ */
+export type OrbitSolveAnswer = { solve: OrbitalSolve } | { notKnown: string };
+
+/**
+ * Solves `orbit` at the game time `viewUt` by the elected propagation
+ * provider, and never by a conic of our own. At the orbit's own epoch no ask is
+ * made, since the elements place the craft there. At any other instant the
+ * provider is asked to carry the craft there from its state at the epoch, and
+ * the figures are read off the place and velocity it gives. A refusal, an
+ * absent provider, an instant before the epoch, a path that ends sooner or one
+ * that has left the body are each `notKnown` with the reason. Useful for
+ * showing the operator the figures of another craft's orbit, or of the craft's
+ * own at an instant its elements do not sit at. Used by the maneuver planner and
+ * the trigger services.
+ *
+ * `orbit.referenceBodyIndex` names the body the elements are about, and the
+ * provider's answer is accepted only about that body.
+ *
+ * @category Orbit and vector maths
+ */
+export async function solveOrbitViaProvider(
+  source: PathSource | undefined,
+  orbit: WireOrbitElements & { referenceBodyIndex?: number | null },
+  viewUt: number,
+  referenceBodyRadius: number | null | undefined,
+): Promise<OrbitSolveAnswer> {
+  const elements = buildElements(orbit);
+  const seed = seedAtEpoch(elements);
+  if (seed === null || !Number.isFinite(viewUt))
+    return { notKnown: "the orbit's elements place the craft nowhere finite" };
+  if (viewUt === elements.epoch)
+    return { solve: solveOrbitOfState(seed, elements.mu, referenceBodyRadius) };
+  if (viewUt < elements.epoch)
+    return { notKnown: "that instant is before the orbit's own epoch" };
+  const body = orbit.referenceBodyIndex;
+  if (body == null)
+    return { notKnown: "the body the orbit is about is not named" };
+  if (!source) return { notKnown: "no propagation provider is elected" };
+  let answer: Awaited<ReturnType<PathSource["paths"]>>;
+  try {
+    answer = await source.paths([
+      {
+        bodyIndex: body,
+        mu: elements.mu,
+        ut: elements.epoch,
+        toUt: viewUt,
+        pos: seed.pos,
+        vel: seed.vel,
+        maxPoints: 2,
+      },
+    ]);
+  } catch (e) {
+    return { notKnown: e instanceof Error ? e.message : String(e) };
+  }
+  const path = answer?.[0];
+  if (!path) return { notKnown: "the propagation provider gave no path" };
+  if (path.kind === "refused") return { notKnown: path.refusal };
+  if (path.centreBodyIndex !== body)
+    return { notKnown: "the craft has left the body the orbit is about" };
+  const last = path.states.at(-1);
+  if (!last || last.ut < viewUt)
+    return { notKnown: "the provider's path ends before that instant" };
+  return { solve: solveOrbitOfState(last, elements.mu, referenceBodyRadius) };
 }
 
 /**

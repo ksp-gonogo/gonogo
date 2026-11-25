@@ -45,7 +45,10 @@ const input = (): PredictionInput => ({
 });
 
 /* Counts every ask made after the first one it refused. */
-const refusing = (refuses: (ask: CoastAsk) => boolean) => {
+const refusing = (
+  refuses: (ask: CoastAsk) => boolean,
+  knownFromUt?: number,
+) => {
   const seen = { refused: 0, after: 0 };
   const source: CoastSource = {
     paths: async (asks) => {
@@ -55,7 +58,12 @@ const refusing = (refuses: (ask: CoastAsk) => boolean) => {
       return asks.map((ask) => {
         if (!refuses(ask)) return answers?.[next++];
         seen.refused++;
-        return { kind: "refused", refusal: WORDS, stillWorking: false };
+        return {
+          kind: "refused",
+          refusal: WORDS,
+          stillWorking: false,
+          ...(knownFromUt === undefined ? {} : { knownFromUt }),
+        };
       });
     },
   };
@@ -84,6 +92,17 @@ describe("a flight the provider refuses", () => {
     const { seen, source } = refusing((a) => a.analytic === true);
     const run = await fly(source);
     expect(seen.refused).toBeGreaterThan(0);
+    expect(run.refused).toBe(WORDS);
+    expect(seen.after).toBe(0);
+  }, 60_000);
+
+  it("asks nothing more after a refusal that says where the provider holds from", async () => {
+    const { seen, source } = refusing(
+      (a) => !!a.burn && a.mu < KERBIN_MU / 10,
+      UT + 1_000_000,
+    );
+    const run = await fly(source);
+    expect(seen.refused).toBe(1);
     expect(run.refused).toBe(WORDS);
     expect(seen.after).toBe(0);
   }, 60_000);

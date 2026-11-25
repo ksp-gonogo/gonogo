@@ -499,6 +499,24 @@ describe("science.lab, modelled by the live run", () => {
     expect(reckoning.value[1].storedScience.magnitude).toBe(3);
   });
 
+  it("says a lab gives no stock converter to read, rather than that its figures are exact, when it carries no converter figures", () => {
+    setLiveRun(holding({ storeAt: () => undefined }));
+    const noConverter = {
+      partId: "7",
+      storedScience: value("science", 3),
+      scienceRate: null,
+      scienceRatePerMit: null,
+      scienceYield: null,
+    };
+    expect(readLabs([noConverter]).reckoning).toMatchObject({
+      status: "declined",
+      declined: {
+        reason: "model-inapplicable",
+        note: "a lab here gives no stock converter to read, so what it makes is not modelled",
+      },
+    });
+  });
+
   it("is not known, with the reason, when the run drains no lab", () => {
     setLiveRun(holding({ storeAt: () => undefined }));
     expect(readLabs([lab("7")]).reckoning).toMatchObject({

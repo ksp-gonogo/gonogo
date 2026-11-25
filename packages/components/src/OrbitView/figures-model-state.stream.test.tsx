@@ -76,13 +76,13 @@ describe("Orbit View figures names why the figures are dashes", () => {
     expect(screen.getByText("CANNOT MODEL")).toBeInTheDocument();
   });
 
-  it("keeps the old patch's orbit, with no state word, past the predicted SOI transition until the wire moves on", () => {
-    // The predicted end of a patch can fall just before the wire moves the craft to the next one: the old body's orbit stays on screen for that gap and never blanks.
+  it("shows the figures as not known past the predicted SOI transition until the wire moves on", () => {
+    // Carrying the old patch's orbit to the instant its end falls would be an advance the provider has not given, so for the gap before the wire moves the craft to the next patch the figures read as not known.
     scene({ encounter: { transitionUt: 5 }, ecc: 0.5, inc: 12 });
 
-    expect(screen.queryByText("CANNOT MODEL")).toBeNull();
-    expect(screen.queryByText("No orbital data")).toBeNull();
-    expect(screen.getByText("0.5000")).toBeInTheDocument();
+    expect(screen.getByText("CANNOT MODEL")).toBeInTheDocument();
+    expect(screen.getByText("No orbital data")).toBeInTheDocument();
+    expect(screen.queryByText("0.5000")).toBeNull();
   });
 
   it("leaves a refused trajectory to its own note rather than saying it twice", () => {

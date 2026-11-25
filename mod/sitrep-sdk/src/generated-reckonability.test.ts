@@ -27,9 +27,9 @@ describe("generated reckonability.ts", () => {
   });
 
   it("splits a cross-topic input into its topic and its path", () => {
-    // @vessel.orbit is a whole payload, @vessel.orbit#mu is one field of it, and the two halves are what a consumer resolves without parsing.
+    // @vessel.orbit is a whole payload, and a field of the mark's own topic has an empty topic and the field's path; the two halves are what a consumer resolves without parsing.
     expect(rows).toMatch(/\{ topic: "vessel\.orbit", path: "" \}/);
-    expect(rows).toMatch(/\{ topic: "vessel\.orbit", path: "mu" \}/);
+    expect(rows).toMatch(/\{ topic: "", path: "sceneTurn" \}/);
   });
 
   it("exports both views and the basis vocabulary", () => {

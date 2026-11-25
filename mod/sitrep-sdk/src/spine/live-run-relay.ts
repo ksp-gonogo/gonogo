@@ -1,0 +1,370 @@
+import type {
+  LiveRun,
+  LiveRunDelay,
+  LiveRunState,
+  LiveRunTarget,
+} from "./live-run";
+
+/**
+ * The few figures of a run's samples that its reckoning reads, one array per
+ * figure, with each sample's body as the game's number for it (-1 where the
+ * game lists none). Plain numbers throughout, so a screen with no simulation
+ * of its own can be sent it whole.
+ */
+export interface SampleColumns {
+  /** Seconds from the run's start. */
+  t: number[];
+  body: number[];
+  altitudeAsl: number[];
+  orbitalSpeed: number[];
+  sma: number[];
+  ecc: number[];
+  inc: number[];
+  lan: number[];
+  argPe: number[];
+  meanAnomalyAtEpoch: number[];
+  mu: number[];
+}
+
+const TAU = 2 * Math.PI;
+
+/** Index of the last sample at or before `t`. */
+function lastAtOrBefore(times: readonly number[], t: number): number {
+  let lo = 0;
+  let hi = times.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (times[mid] <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/**
+ * The craft's state `t` seconds into the run: the figures between the two
+ * samples either side of it, drawn straight between them. `undefined` where
+ * the run has no sample, or the body there is not one the game lists.
+ */
+export function stateAtColumns(
+  c: SampleColumns,
+  t: number,
+): LiveRunState | undefined {
+  if (c.t.length === 0 || t < 0) return undefined;
+  const i = lastAtOrBefore(c.t, t);
+  const index = c.body[i];
+  if (index < 0) return undefined;
+  const j = i + 1;
+  const next = j < c.t.length && c.t[j] > c.t[i] && c.body[j] === index;
+  const along = next ? (t - c.t[i]) / (c.t[j] - c.t[i]) : 0;
+  const between = (column: readonly number[]) =>
+    next ? column[i] + along * (column[j] - column[i]) : column[i];
+  const closed = c.ecc[i] < 1 && c.sma[i] > 0;
+  /* The mean anomaly only ever grows, so a step that wraps is carried on past a full turn. */
+  const turned = next ? c.meanAnomalyAtEpoch[j] - c.meanAnomalyAtEpoch[i] : 0;
+  const advance = closed && turned < 0 ? turned + TAU : turned;
+  const raw = c.meanAnomalyAtEpoch[i] + along * advance;
+  return {
+    altitudeAsl: between(c.altitudeAsl),
+    orbitalSpeed: between(c.orbitalSpeed),
+    referenceBodyIndex: index,
+    sma: c.sma[i],
+    ecc: c.ecc[i],
+    inc: c.inc[i],
+    lan: c.lan[i],
+    argPe: c.argPe[i],
+    meanAnomalyAtEpoch: closed ? ((raw % TAU) + TAU) % TAU : raw,
+    mu: c.mu[i],
+  };
+}
+
+/** The amounts of the stores the models keep, at each sample of a run: one column of amounts for each store, by name. */
+export interface StoreColumns {
+  /** Seconds since the run began. */
+  t: number[];
+  names: string[];
+  /** One list per name, in the order of `names`, each as long as `t`. */
+  amounts: number[][];
+}
+
+/** The amount of a store `t` seconds into the run, drawn straight between the samples either side, or `undefined` outside them or for a store not kept. */
+export function storeAtColumns(
+  c: StoreColumns,
+  t: number,
+  name: string,
+): number | undefined {
+  const index = c.names.indexOf(name);
+  if (index < 0 || c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
+    return undefined;
+  let lo = 0;
+  let hi = c.t.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (c.t[mid] <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  const j = Math.min(lo + 1, c.t.length - 1);
+  const along = j > lo ? (t - c.t[lo]) / (c.t[j] - c.t[lo]) : 0;
+  const a = c.amounts[index][lo];
+  return a + along * (c.amounts[index][j] - a);
+}
+
+/** What the run states of the delay at each evaluated sample, one array per figure. */
+export interface DelayColumns {
+  /** Seconds from the run's start. */
+  t: number[];
+  /** The state at each sample: 0 a delay, 1 no link home open, 2 not known. */
+  kind: (0 | 1 | 2)[];
+  /** Seconds, at a sample whose state is a delay; 0 elsewhere. */
+  seconds: number[];
+  /** The node ids the route runs through, at a sample whose state is a delay. */
+  route: string[][];
+  /** Why the delay is not known, at a sample whose state is that. */
+  reason: string[];
+  /** What the delay takes for granted, one sentence each. */
+  gaps: string[];
+}
+
+/** The state of a delay sample that is a delay. */
+export const DELAY_KNOWN = 0;
+/** The state of a delay sample at which no link home is open. */
+export const DELAY_NO_ROUTE = 1;
+/** The state of a delay sample whose delay is not known. */
+export const DELAY_UNKNOWN = 2;
+
+/**
+ * What the run states of the delay `t` seconds into it: the figure of the last
+ * evaluated sample at or before `t`, drawn straight toward the next when both
+ * are a delay along the same route. Where the route changes between two
+ * samples the figure changes at the later one, the sample the run finds the new
+ * route at. `undefined` outside the span the samples cover.
+ */
+export function delayAtColumns(
+  c: DelayColumns,
+  t: number,
+): LiveRunDelay | undefined {
+  if (c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
+    return undefined;
+  let lo = 0;
+  let hi = c.t.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (c.t[mid] <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  if (c.kind[lo] === DELAY_NO_ROUTE) return { noRoute: true };
+  if (c.kind[lo] === DELAY_UNKNOWN) return { notKnown: c.reason[lo] };
+  const j = lo + 1;
+  const sameRoute =
+    j < c.t.length &&
+    c.kind[j] === DELAY_KNOWN &&
+    c.route[j].join(">") === c.route[lo].join(">");
+  const along = sameRoute ? (t - c.t[lo]) / (c.t[j] - c.t[lo]) : 0;
+  return {
+    oneWaySeconds: sameRoute
+      ? c.seconds[lo] + along * (c.seconds[j] - c.seconds[lo])
+      : c.seconds[lo],
+    route: c.route[lo],
+    gaps: c.gaps,
+  };
+}
+
+/** The target's place relative to the craft at each sample, in the craft's orbit frame and, where stated, the game's scene axes, one array per figure. */
+export interface TargetColumns {
+  id: string;
+  t: number[];
+  position: [number, number, number][];
+  velocity: [number, number, number][];
+  /** The same, in the scene axes as `vessel.target` lays them out. Absent where the run cannot state them. */
+  scenePosition?: [number, number, number][];
+  sceneVelocity?: [number, number, number][];
+  /* The scene arrays are a prefix of the samples: they stop at the first sample on the far side of the height the scene axes change meaning across. */
+  /** True when the scene axes stand still over the run, because the craft is above the height they turn with the body below. */
+  sceneStill?: true;
+  /** Why the scene figures stop before the run does, when they do. */
+  endReason?: string;
+}
+
+/** The target's place `t` seconds into the run, drawn straight between the samples either side of it. */
+export function targetAtColumns(
+  c: TargetColumns,
+  t: number,
+): LiveRunTarget | undefined {
+  if (c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
+    return undefined;
+  let lo = 0;
+  let hi = c.t.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (c.t[mid] <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  const j = Math.min(lo + 1, c.t.length - 1);
+  const along = j > lo ? (t - c.t[lo]) / (c.t[j] - c.t[lo]) : 0;
+  const between = (a: [number, number, number], b: [number, number, number]) =>
+    [
+      a[0] + along * (b[0] - a[0]),
+      a[1] + along * (b[1] - a[1]),
+      a[2] + along * (b[2] - a[2]),
+    ] as const;
+  return {
+    id: c.id,
+    orbitRelativePosition: between(c.position[lo], c.position[j]),
+    orbitRelativeVelocity: between(c.velocity[lo], c.velocity[j]),
+    ...(c.scenePosition && c.sceneVelocity && j < c.scenePosition.length
+      ? {
+          relativePosition: between(c.scenePosition[lo], c.scenePosition[j]),
+          relativeVelocity: between(c.sceneVelocity[lo], c.sceneVelocity[j]),
+          ...(c.sceneStill ? { sceneStill: true as const } : {}),
+        }
+      : {}),
+  };
+}
+
+/** One figure of the live run: the three the reckoning of flight and orbit models. */
+export const FIGURES = [
+  "altitudeAsl",
+  "orbitalSpeed",
+  "meanAnomalyAtEpoch",
+  "orbitRelativePosition",
+  "orbitRelativeVelocity",
+  "labData",
+] as const;
+
+export type Figure = (typeof FIGURES)[number];
+
+/** The most each figure has differed so far at a lead time or nearer. A figure with no measurement is absent. */
+export type Spread = Readonly<Partial<Record<Figure, number>>>;
+
+/** What tells the regime a craft is in: how deep the air is, whether a throttle is held, whether it rests. */
+export interface RegimeInputs {
+  /** Metres above the datum below which the craft is in the body's air. */
+  depth: number;
+  /** The throttle held now. */
+  throttle: number;
+  resting: boolean;
+}
+
+/** The regime of a craft at `altitude`: a craft at rest, in the air, under thrust, or coasting. */
+export function regimeFor(
+  altitude: number,
+  { depth, throttle, resting }: RegimeInputs,
+): string {
+  if (resting) return "rest";
+  if (altitude < depth) return "air";
+  return throttle > 0 ? "thrust" : "coast";
+}
+
+/** One measured difference: how far ahead of the run's start the reading was, and how far off. */
+export interface Step {
+  lead: number;
+  residual: number;
+}
+
+/** The measured differences by regime and figure, each as the steps that raise the running maximum. */
+export type Steps = Readonly<Record<string, readonly Step[]>>;
+
+/** The spread at `lead` in `regime` from measured `steps`, or `undefined` where none lies at that lead or nearer. */
+export function spreadOf(
+  steps: Steps,
+  regime: string,
+  lead: number,
+): Spread | undefined {
+  const out: Partial<Record<Figure, number>> = {};
+  for (const figure of FIGURES) {
+    const kept = steps[`${regime}\0${figure}`];
+    if (!kept) continue;
+    const nearer = kept.filter((s) => s.lead <= lead);
+    if (nearer.length === 0) continue;
+    out[figure] = nearer.reduce((m, s) => Math.max(m, s.residual), 0);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * The live run as a screen with no simulation of its own is sent it: the
+ * figures of each sample, what the run takes for granted, how it ends, and
+ * what has been measured of how far it misses. `generation` counts the runs
+ * the sending screen has flown, and rises with each, so a screen can tell a
+ * run it holds from a newer one.
+ */
+export interface RelayedRun {
+  generation: number;
+  startUt: number;
+  endUt: number;
+  endReason: string;
+  gaps: readonly string[];
+  terminal: boolean;
+  notKnown?: string;
+  /** The target's place at each sample, when the run states one. */
+  target?: TargetColumns;
+  /** Why the run states no target figures for a target that is set. */
+  targetNotKnown?: string;
+  /** The amounts of the stores the models keep at each resource sample, when the run kept any. */
+  stores?: StoreColumns;
+  /** The delay along the route home at each evaluated sample, or why the run states none. */
+  delay?: DelayColumns | { notKnown: string };
+  columns: SampleColumns;
+  regime: RegimeInputs;
+  steps: Steps;
+}
+
+/** A run built from what was relayed, read the way the run it came from is. */
+export function runFromRelay(relayed: RelayedRun): LiveRun {
+  const { columns, regime, steps, startUt } = relayed;
+  const stateAt = (ut: number) =>
+    ut > relayed.endUt + 1e-9
+      ? undefined
+      : stateAtColumns(columns, ut - startUt);
+  return {
+    ...(relayed.notKnown === undefined ? {} : { notKnown: relayed.notKnown }),
+    startUt,
+    endUt: relayed.endUt,
+    endReason: relayed.endReason,
+    ...(relayed.terminal ? {} : { endsForWantOfTime: true }),
+    gaps: relayed.gaps,
+    stateAt,
+    ...(relayed.stores
+      ? {
+          storeAt: (ut: number, resource: string) =>
+            ut > relayed.endUt + 1e-9
+              ? undefined
+              : storeAtColumns(
+                  relayed.stores as StoreColumns,
+                  ut - startUt,
+                  resource,
+                ),
+        }
+      : {}),
+    ...(relayed.target
+      ? {
+          targetAt: (ut: number) =>
+            ut > relayed.endUt + 1e-9
+              ? undefined
+              : targetAtColumns(relayed.target as TargetColumns, ut - startUt),
+        }
+      : {}),
+    ...(relayed.targetNotKnown === undefined
+      ? {}
+      : { targetNotKnown: relayed.targetNotKnown }),
+    ...(relayed.delay
+      ? {
+          delayAt: (ut: number) => {
+            const delay = relayed.delay;
+            if (!delay || ut > relayed.endUt + 1e-9) return undefined;
+            return "t" in delay
+              ? delayAtColumns(delay, ut - startUt)
+              : { notKnown: delay.notKnown };
+          },
+        }
+      : {}),
+    ...(relayed.target?.endReason
+      ? { targetEndReason: relayed.target.endReason }
+      : {}),
+    spreadAt: (ut) => {
+      const state = stateAt(ut);
+      return state
+        ? spreadOf(steps, regimeFor(state.altitudeAsl, regime), ut - startUt)
+        : undefined;
+    },
+  };
+}

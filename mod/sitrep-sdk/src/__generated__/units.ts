@@ -186,6 +186,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     z: "m",
   },
   "BodyStatesReply": {
+    knownFromUt: "ut",
     providerId: "id",
     refusal: "text",
     solved: "flag",
@@ -1726,6 +1727,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "PropagatedPath": {
     centreBodyIndex: "id",
     kind: "enum",
+    knownFromUt: "ut",
     reachedUt: "ut",
     refusal: "text",
     solved: "flag",

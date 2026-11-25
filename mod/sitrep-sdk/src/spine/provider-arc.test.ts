@@ -117,4 +117,16 @@ describe("arcFromAnswer", () => {
     expect(refused.declined.note).toBe("Not this far.");
     expect(refused.declined.resolvesByWaiting).toBe(true);
   });
+
+  it("holds a refusal that says where the provider holds from as a refusal waiting will not resolve", () => {
+    const refused = answeredArc("k", {
+      kind: "refused",
+      refusal: "Nothing is held that early.",
+      stillWorking: false,
+      knownFromUt: 500,
+    });
+    if (refused.kind !== "declined") throw new Error("not declined");
+    expect(refused.declined.note).toBe("Nothing is held that early.");
+    expect(refused.declined.resolvesByWaiting).toBeUndefined();
+  });
 });

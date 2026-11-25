@@ -585,14 +585,21 @@ function registerLiveLab(): void {
         )
           modelled.add(index);
       });
-      if (modelled.size === 0)
+      if (modelled.size === 0) {
+        /* A lab that gives no converter reading is one nothing can be said of, which is not the same as one the run chose not to drain. */
+        const unread = labs.some(
+          (lab) => lab.scienceRatePerMit == null || lab.scienceYield == null,
+        );
         return {
           declined: {
             reason: "model-inapplicable",
             input: LIVE_RUN_INPUT,
-            note: "the live run drains no lab, so every stored figure is exact as observed",
+            note: unread
+              ? "a lab here gives no stock converter to read, so what it makes is not modelled"
+              : "the live run drains no lab, so every stored figure is exact as observed",
           },
         };
+      }
       return {
         modelled: fields(...[...modelled].map((i) => `${i}.storedScience`)),
         reckon: (ut) =>

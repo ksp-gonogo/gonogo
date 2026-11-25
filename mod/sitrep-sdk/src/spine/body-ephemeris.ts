@@ -38,6 +38,8 @@ export interface BodyEphemerisDemand {
   parent: CelestialBody;
   /** The instant a reader needed it at. */
   ut: number;
+  /** The earliest instant the provider holds for the body, where it has said so; the grid asked starts there. Absent where it has not. */
+  knownFromUt?: number;
 }
 
 /**
@@ -138,12 +140,17 @@ function gridStep(body: CelestialBody, parent: CelestialBody): number | null {
  * ahead, cut at the last instant the body's catalogue entry answers for, which
  * is then asked for itself. Empty when the body has no orbit to space a grid by.
  *
+ * With `knownFromUt`, the earliest instant the provider holds for the body, no
+ * instant before it is asked: the grid starts at that instant itself and goes
+ * on with the whole multiples after it.
+ *
  * @category Solar system and fleet
  */
 export function ephemerisGrid(
   body: CelestialBody,
   parent: CelestialBody,
   ut: number,
+  knownFromUt?: number,
 ): number[] {
   const step = gridStep(body, parent);
   if (step === null || !Number.isFinite(ut)) return [];
@@ -151,9 +158,13 @@ export function ephemerisGrid(
   const centre = until === null ? ut : Math.min(ut, until);
   const first = Math.floor(centre / step) - BEHIND;
   const last = Math.ceil(centre / step) + AHEAD;
+  const from = finite(knownFromUt) ? knownFromUt : null;
   const instants: number[] = [];
+  if (from !== null && first * step < from && (until === null || from < until))
+    instants.push(from);
   for (let k = first; k <= last; k++) {
     const at = k * step;
+    if (from !== null && at <= from && instants.length > 0) continue;
     if (until !== null && at >= until) {
       instants.push(until);
       break;
@@ -172,6 +183,19 @@ interface Held {
   refused: { from: number; to: number; why: string } | null;
   /** `performance.now()` after which a refused or unsent ask may be made again. */
   retryAfterMs: number | null;
+  /** The earliest instant the provider said it holds for the body, before which nothing is asked. */
+  knownFrom: number | null;
+  /** {@link kindOf} the body when the provider last refused or said where it holds from. */
+  refusedAs: string | null;
+}
+
+/**
+ * What kind of answer a body's catalogue entry says it has. A refusal was given
+ * for a body of one kind, and says nothing about the body once the entry
+ * changes kind, as when another provider takes over the bodies.
+ */
+function kindOf(body: CelestialBody): string {
+  return `${body.horizon.kind}|${body.deterministic}`;
 }
 
 /**
@@ -242,13 +266,18 @@ export interface BodyEphemeris {
   /**
    * Records that the provider would not place the demand's body at `uts`.
    * With `retryInMs`, the same instants are asked again after that long;
-   * without, they are not asked again until the table is cleared.
+   * without, they are not asked again until the table is cleared or the body's
+   * catalogue entry changes its horizon kind or whether it is deterministic.
+   * With `knownFromUt`, the earliest instant the provider holds for the body,
+   * the next read at or after it asks a grid that starts there, and nothing
+   * before it is asked.
    */
   refuse(
     demand: BodyEphemerisDemand,
     uts: readonly number[],
     why: string,
     retryInMs: number | null,
+    knownFromUt?: number,
   ): void;
 }
 
@@ -316,6 +345,16 @@ class EphemerisTable implements BodyEphemeris {
     if (!Number.isFinite(ut)) return null;
     const identity = identityOf(body, parent);
     const entry = this.held.get(identity);
+    if (
+      entry !== undefined &&
+      entry.refusedAs !== null &&
+      entry.refusedAs !== kindOf(body)
+    ) {
+      entry.refused = null;
+      entry.retryAfterMs = null;
+      entry.knownFrom = null;
+      entry.refusedAs = null;
+    }
     const step = gridStep(body, parent);
     const found =
       entry === undefined || step === null ? null : stateIn(entry, ut, step);
@@ -323,7 +362,12 @@ class EphemerisTable implements BodyEphemeris {
       step !== null &&
       this.needsAsking(entry, ut, step, found !== null, horizonUt(body))
     ) {
-      this.demand({ body, parent, ut });
+      const knownFromUt = entry?.knownFrom ?? undefined;
+      this.demand(
+        knownFromUt === undefined
+          ? { body, parent, ut }
+          : { body, parent, ut, knownFromUt },
+      );
       if (found === null && this.source?.answersInline) {
         const answered = this.held.get(identity);
         return answered === undefined ? null : stateIn(answered, ut, step);
@@ -371,9 +415,29 @@ class EphemerisTable implements BodyEphemeris {
     uts: readonly number[],
     why: string,
     retryInMs: number | null,
+    knownFromUt?: number,
   ): void {
     const entry = this.entryFor(demand);
     entry.asking = false;
+    entry.refusedAs = kindOf(demand.body);
+    /*
+     * A provider that says where it holds the body from has not refused the
+     * instants from there on, only the earlier ones, so the next read asks a
+     * grid starting there. One that says so about a grid already starting
+     * there has refused it like any other.
+     */
+    if (
+      finite(knownFromUt) &&
+      uts.length > 0 &&
+      uts[0] < knownFromUt &&
+      (entry.knownFrom === null || knownFromUt > entry.knownFrom)
+    ) {
+      entry.knownFrom = knownFromUt;
+      entry.refused = null;
+      entry.retryAfterMs = null;
+      this.moved();
+      return;
+    }
     entry.refused =
       uts.length === 0 ? null : { from: uts[0], to: uts[uts.length - 1], why };
     entry.retryAfterMs =
@@ -391,6 +455,8 @@ class EphemerisTable implements BodyEphemeris {
       asking: false,
       refused: null,
       retryAfterMs: null,
+      knownFrom: null,
+      refusedAs: null,
     };
     this.held.set(identity, fresh);
     // Map order is insertion order, so the first key is the body asked about longest ago.
@@ -410,6 +476,7 @@ class EphemerisTable implements BodyEphemeris {
   ): boolean {
     if (entry === undefined) return true;
     if (entry.asking) return false;
+    if (entry.knownFrom !== null && ut < entry.knownFrom) return false;
     if (entry.refused !== null && ut >= entry.refused.from) {
       if (ut <= entry.refused.to) {
         return (
@@ -421,8 +488,11 @@ class EphemerisTable implements BodyEphemeris {
     const last = entry.uts[entry.uts.length - 1];
     const first = entry.uts[0];
     const endsAtHorizon = until !== null && last >= until;
+    const startsWhereKnown =
+      entry.knownFrom !== null && first <= entry.knownFrom;
     return (
-      (!endsAtHorizon && ut > last - REFILL_MARGIN * step) || ut < first + step
+      (!endsAtHorizon && ut > last - REFILL_MARGIN * step) ||
+      (!startsWhereKnown && ut < first + step)
     );
   }
 
@@ -554,7 +624,7 @@ function sourceOverPaths(
     ask(demands) {
       for (const demand of demands) {
         const { body, parent, ut } = demand;
-        const uts = ephemerisGrid(body, parent, ut);
+        const uts = ephemerisGrid(body, parent, ut, demand.knownFromUt);
         paths
           .bodies(
             {
@@ -573,6 +643,7 @@ function sourceOverPaths(
                   uts,
                   answer.refusal,
                   answer.stillWorking ? STILL_WORKING_RETRY_MS : null,
+                  answer.knownFromUt,
                 );
                 return;
               }

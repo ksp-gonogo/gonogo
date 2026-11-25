@@ -56,6 +56,28 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void ARefusalFromBeforeWhatTheProviderHoldsSaysWhereItHoldsFrom()
+        {
+            var reply = ChannelEngine.AccurateBodyStates(
+                new Answering(() => PropagatedPath.RefusedBefore("Nothing is held that early.", 120.0)), Ask());
+
+            Assert.False(reply.Solved);
+            Assert.False(reply.StillWorking);
+            Assert.Equal(120.0, reply.KnownFromUt);
+            Assert.Equal(120.0, ChannelEngine.ToWire(reply)["knownFromUt"]);
+        }
+
+        [Fact]
+        public void AnyOtherRefusalNamesNoSuchInstant()
+        {
+            var reply = ChannelEngine.AccurateBodyStates(
+                new Answering(() => PropagatedPath.Refused("No.")), Ask());
+
+            Assert.Null(reply.KnownFromUt);
+            Assert.Null(ChannelEngine.ToWire(reply)["knownFromUt"]);
+        }
+
+        [Fact]
         public void AProviderTooOldToPlaceTheBodiesNamesItsUplink()
         {
             var words = ChannelEngine.UpdateWordsFor(new UplinkManifest { Id = "orbits", Name = "Orbits", Version = "1.0.2" });

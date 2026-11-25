@@ -615,7 +615,7 @@ export interface ActionGroupSlotContext {
  * View diagram, with the scale the diagram draws at.
  *
  * Draw in a `width` by `height` origin-centred viewBox, and put every point
- * through `place`: it lands where the bodies do in whatever frame the diagram
+ * through {@link SystemOverlayContext.place}: it lands where the bodies do in whatever frame the diagram
  * is drawn in, and follows the diagram's pan and zoom, so an overlay drawn this
  * way moves with it. Only in the plain inertial frame is `d` metres from the
  * body the diagram is centred on simply `d * plotScale` SVG units from

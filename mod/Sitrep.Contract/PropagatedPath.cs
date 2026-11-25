@@ -89,6 +89,12 @@ namespace Sitrep.Contract
         [SitrepUnit(Units.Flag)]
         public bool StillWorking { get; set; }
 
+        /// <summary>On a refusal given because the path was asked from before the
+        /// earliest instant the provider holds, that instant: asking from it on is
+        /// answered. Null on every other refusal and on a path.</summary>
+        [SitrepUnit(Units.UniversalTime)]
+        public double? KnownFromUt { get; set; }
+
         /// <summary>A path carrying no points.</summary>
         /// <param name="why">Why there is none, as a sentence.</param>
         public static PropagatedPath Refused(string why) =>
@@ -98,6 +104,12 @@ namespace Sitrep.Contract
         /// <param name="why">What it is waiting on, as a sentence.</param>
         public static PropagatedPath Working(string why) =>
             new PropagatedPath { Solved = false, StillWorking = true, Refusal = why };
+
+        /// <summary>A path carrying no points, asked from before the earliest instant the provider holds.</summary>
+        /// <param name="why">Why there is none, as a sentence.</param>
+        /// <param name="knownFromUt">The earliest instant the provider holds, in UT seconds.</param>
+        public static PropagatedPath RefusedBefore(string why, double knownFromUt) =>
+            new PropagatedPath { Solved = false, Refusal = why, KnownFromUt = knownFromUt };
     }
 
     /// <summary>

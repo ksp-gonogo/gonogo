@@ -121,6 +121,13 @@ namespace Sitrep.Contract
         [SitrepUnit(Units.Flag)]
         public bool StillWorking { get; set; }
 
+        /// <summary>On a refusal given because an instant asked is before the earliest
+        /// one the provider holds for this body, that earliest instant: a request whose
+        /// instants all fall at or after it is answered. Null on every other refusal
+        /// and on a solved reply.</summary>
+        [SitrepUnit(Units.UniversalTime)]
+        public double? KnownFromUt { get; set; }
+
         /// <summary>
         /// A refusal carrying <paramref name="why"/>, with <see cref="States"/>
         /// empty: there is no partial reply.

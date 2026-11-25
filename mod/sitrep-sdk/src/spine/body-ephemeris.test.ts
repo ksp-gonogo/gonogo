@@ -424,6 +424,143 @@ describe("bodyOrbitCurveFrom", () => {
   });
 });
 
+describe("a provider that says where it holds a body from", () => {
+  const moving = () => {
+    const { body, parent } = named("Mun");
+    return { body: { ...body, deterministic: false }, parent };
+  };
+
+  it("starts the grid at that instant, with nothing before it", () => {
+    const { body, parent } = moving();
+    const step =
+      ephemerisGrid(body, parent, 100)[1] - ephemerisGrid(body, parent, 100)[0];
+    const grid = ephemerisGrid(body, parent, 100, 40);
+    expect(grid[0]).toBe(40);
+    expect(grid[1]).toBe(step);
+    expect(grid.every((ut, i) => i === 0 || ut > grid[i - 1])).toBe(true);
+    expect(ephemerisGrid(body, parent, 100)[0]).toBeLessThan(0);
+  });
+
+  it("leaves a grid that starts after that instant as it was", () => {
+    const { body, parent } = moving();
+    expect(ephemerisGrid(body, parent, UT, 40)).toEqual(
+      ephemerisGrid(body, parent, UT),
+    );
+  });
+
+  it("asks again at once from that instant, and reads the body once answered", async () => {
+    const ephemeris = createBodyEphemeris();
+    const asked: BodyEphemerisDemand[] = [];
+    ephemeris.setSource({ ask: (demands) => asked.push(...demands) });
+    const { body, parent } = moving();
+    expect(ephemeris.read(body, parent, 100)).toBeNull();
+    await flush();
+    expect(asked).toHaveLength(1);
+    const first = asked[0];
+    ephemeris.refuse(
+      first,
+      ephemerisGrid(body, parent, 100),
+      "Nothing is held that early.",
+      null,
+      0,
+    );
+
+    expect(ephemeris.read(body, parent, 100)).toBeNull();
+    await flush();
+    expect(asked).toHaveLength(2);
+    expect(asked[1].knownFromUt).toBe(0);
+    const uts = ephemerisGrid(body, parent, 100, 0);
+    expect(uts[0]).toBe(0);
+    ephemeris.answer(
+      asked[1],
+      uts,
+      uts.map(() => ({ position: [1, 2, 3], velocity: [0, 0, 0] })),
+    );
+    expect(ephemeris.read(body, parent, 100)).not.toBeNull();
+    await flush();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("asks nothing for an instant before it", async () => {
+    const ephemeris = createBodyEphemeris();
+    const asked: BodyEphemerisDemand[] = [];
+    ephemeris.setSource({ ask: (demands) => asked.push(...demands) });
+    const { body, parent } = moving();
+    ephemeris.read(body, parent, 100);
+    await flush();
+    ephemeris.refuse(
+      asked[0],
+      ephemerisGrid(body, parent, 100),
+      "No.",
+      null,
+      500,
+    );
+    expect(ephemeris.read(body, parent, 100)).toBeNull();
+    await flush();
+    expect(asked).toHaveLength(1);
+  });
+
+  it("takes a refusal of a grid already starting there as a refusal", async () => {
+    const ephemeris = createBodyEphemeris();
+    const asked: BodyEphemerisDemand[] = [];
+    ephemeris.setSource({ ask: (demands) => asked.push(...demands) });
+    const { body, parent } = moving();
+    ephemeris.read(body, parent, 100);
+    await flush();
+    ephemeris.refuse(
+      asked[0],
+      ephemerisGrid(body, parent, 100),
+      "No.",
+      null,
+      0,
+    );
+    ephemeris.read(body, parent, 100);
+    await flush();
+    ephemeris.refuse(
+      asked[1],
+      ephemerisGrid(body, parent, 100, 0),
+      "No.",
+      null,
+      0,
+    );
+    ephemeris.read(body, parent, 100);
+    await flush();
+    expect(asked).toHaveLength(2);
+  });
+});
+
+describe("a hard refusal", () => {
+  it("is asked again once the body's catalogue entry changes its horizon kind", async () => {
+    const ephemeris = createBodyEphemeris();
+    const asked: BodyEphemerisDemand[] = [];
+    ephemeris.setSource({ ask: (demands) => asked.push(...demands) });
+    const { body, parent } = named("Mun");
+    const before = {
+      ...body,
+      deterministic: false,
+      horizon: {
+        kind: PropagationHorizonKind.Unbounded,
+        trajectoryKind: TrajectoryKind.Integrated,
+        untilUt: null,
+      },
+    };
+    ephemeris.read(before, parent, UT);
+    await flush();
+    ephemeris.refuse(asked[0], ephemerisGrid(before, parent, UT), "No.", null);
+    ephemeris.read(before, parent, UT);
+    await flush();
+    expect(asked).toHaveLength(1);
+
+    const after = {
+      ...before,
+      horizon: { ...before.horizon, kind: PropagationHorizonKind.Unspecified },
+    };
+    ephemeris.read(after, parent, UT);
+    await flush();
+    expect(asked).toHaveLength(2);
+  });
+});
+
 describe("the page's path source as the ephemeris's source", () => {
   let before: PathSource | undefined;
   beforeEach(() => {

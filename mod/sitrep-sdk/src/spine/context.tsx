@@ -360,10 +360,15 @@ export function TelemetryProvider({
     const unsubscribeClock = store.clock.onFrame(scheduleBeginFrame);
     // A provider's answer about the bodies changes what the poses compute to, and arrives on no stream.
     const unsubscribeEphemeris = BODY_EPHEMERIS.subscribe(scheduleBeginFrame);
+    // A load or revert starts another timeline, in which the provider may place a body it refused in this one.
+    const unsubscribeTimeline = client.onTimelineChange(() =>
+      BODY_EPHEMERIS.clear(),
+    );
     return () => {
       unsubscribe();
       unsubscribeClock();
       unsubscribeEphemeris();
+      unsubscribeTimeline();
       cancelScheduled?.();
     };
   }, [client, store]);

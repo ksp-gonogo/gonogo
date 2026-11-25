@@ -3,7 +3,13 @@ import { value } from "../unit-system/value";
 import { solve } from "./kepler";
 import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
 import { LIVE_RUN_INPUT } from "./live-run";
-import { bodyRadiusOf, solveOrbit, solveSelfOrbit } from "./orbital-solve";
+import {
+  bodyRadiusOf,
+  solveOrbit,
+  solveOrbitViaProvider,
+  solveSelfOrbit,
+} from "./orbital-solve";
+import type { CoastAnswer, CoastAsk, PathSource } from "./path-source";
 
 const ut = (seconds: number) => value("ut", seconds);
 
@@ -450,5 +456,160 @@ describe("solveSelfOrbit at the end of a patch", () => {
     expect(
       solveSelfOrbit(open, PAST_PATCH_END, BODIES, ut(100.5), ut(90)),
     ).toBeNull();
+  });
+});
+
+describe("solveOrbitViaProvider", () => {
+  /** A provider that answers with the conic, as the one the app elects does, and counts what it is asked. */
+  function provider(over: Partial<CoastAnswer> | undefined = {}) {
+    const asks: CoastAsk[] = [];
+    const source: PathSource = {
+      paths: async (batch) => {
+        asks.push(...batch);
+        return batch.map((ask) => {
+          const state = solve(
+            {
+              ...buildElements(slanted()),
+            },
+            ask.toUt,
+          );
+          return {
+            kind: "analytic" as const,
+            centreBodyIndex: ask.bodyIndex,
+            states: [
+              { ut: ask.ut, pos: ask.pos, vel: ask.vel },
+              { ut: ask.toUt, pos: state.position, vel: state.velocity },
+            ],
+            ...over,
+          } as CoastAnswer;
+        });
+      },
+      bodies: async () => {
+        throw new Error("not asked");
+      },
+    };
+    return { source, asks };
+  }
+
+  /** An eccentric, inclined orbit with its elements stamped at UT 100, so the instants asked about are away from it. */
+  const slanted = (): WireOrbitElements & { referenceBodyIndex: number } => ({
+    sma: { magnitude: SMA },
+    ecc: { magnitude: 0.3 },
+    inc: { magnitude: 20 },
+    lan: { magnitude: 40 },
+    argPe: { magnitude: 60 },
+    meanAnomalyAtEpoch: { magnitude: 0.7 },
+    epoch: { magnitude: 100 },
+    mu: { magnitude: MU },
+    referenceBodyIndex: 1,
+  });
+
+  it("gives the same figures as the conic at an instant after the epoch, read off the provider's state", async () => {
+    const { source, asks } = provider();
+    const answer = await solveOrbitViaProvider(
+      source,
+      slanted(),
+      1_900,
+      BODY_RADIUS,
+    );
+    if (!("solve" in answer)) throw new Error(answer.notKnown);
+    const oracle = solveOrbit(slanted(), ut(1_900), BODY_RADIUS);
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({ bodyIndex: 1, ut: 100, toUt: 1_900 });
+    for (const key of [
+      "period",
+      "trueAnomaly",
+      "timeToAp",
+      "timeToPe",
+      "apoapsisRadius",
+      "periapsisRadius",
+      "orbitalRadius",
+      "apoapsisAlt",
+      "periapsisAlt",
+      "timeToNextApsis",
+    ] as const) {
+      expect(answer.solve[key]).toBeCloseTo(oracle[key] as number, 3);
+    }
+    expect(answer.solve.nextApsisType).toBe(oracle.nextApsisType);
+  });
+
+  it("asks nothing at the orbit's own epoch", async () => {
+    const { source, asks } = provider();
+    const answer = await solveOrbitViaProvider(
+      source,
+      slanted(),
+      100,
+      BODY_RADIUS,
+    );
+    expect(asks).toHaveLength(0);
+    if (!("solve" in answer)) throw new Error(answer.notKnown);
+    expect(answer.solve.trueAnomaly).toBeCloseTo(
+      solveOrbit(slanted(), ut(100), BODY_RADIUS).trueAnomaly as number,
+      6,
+    );
+  });
+
+  it("says the provider's own words when it refuses", async () => {
+    const { source } = provider({
+      kind: "refused",
+      refusal: "the integrator is busy",
+      stillWorking: true,
+    });
+    expect(
+      await solveOrbitViaProvider(source, slanted(), 500, BODY_RADIUS),
+    ).toEqual({
+      notKnown: "the integrator is busy",
+    });
+  });
+
+  it.each([
+    [
+      "no provider is elected",
+      undefined,
+      500,
+      "no propagation provider is elected",
+    ],
+  ])("is not known when %s", async (_name, source, at, why) => {
+    expect(
+      await solveOrbitViaProvider(source, slanted(), at, BODY_RADIUS),
+    ).toEqual({
+      notKnown: why,
+    });
+  });
+
+  it("is not known before the orbit's epoch, and when the path ends early or leaves the body", async () => {
+    const { source } = provider();
+    expect(
+      await solveOrbitViaProvider(source, slanted(), 50, BODY_RADIUS),
+    ).toEqual({
+      notKnown: "that instant is before the orbit's own epoch",
+    });
+    const early = provider({
+      states: [{ ut: 100, pos: [1, 1, 1], vel: [1, 1, 1] }],
+    });
+    expect(
+      await solveOrbitViaProvider(early.source, slanted(), 500, BODY_RADIUS),
+    ).toEqual({ notKnown: "the provider's path ends before that instant" });
+    const left = provider({ centreBodyIndex: 0 });
+    expect(
+      await solveOrbitViaProvider(left.source, slanted(), 500, BODY_RADIUS),
+    ).toEqual({ notKnown: "the craft has left the body the orbit is about" });
+  });
+
+  it("is not known for an open orbit's period, and keeps its periapsis", async () => {
+    const open = {
+      ...slanted(),
+      ecc: { magnitude: 1.4 },
+      sma: { magnitude: -SMA },
+    };
+    const answer = await solveOrbitViaProvider(
+      undefined,
+      open,
+      100,
+      BODY_RADIUS,
+    );
+    if (!("solve" in answer)) throw new Error(answer.notKnown);
+    expect(answer.solve.period).toBeNull();
+    expect(answer.solve.periapsisRadius).toBeCloseTo(SMA * 0.4, 3);
   });
 });

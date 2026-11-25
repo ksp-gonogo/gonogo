@@ -12833,6 +12833,16 @@ components:
           description: |-
             True on a refusal that asking again shortly will answer, because the
             provider is still working the states out.
+        knownFromUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: |-
+            On a refusal given because an instant asked is before the earliest one the
+            provider holds for this body, that earliest instant: a request whose
+            instants all fall at or after it is answered. Null on every other refusal
+            and on a solved reply.
     BodyStatesRequest:
       type: object
       description: |-
@@ -24975,6 +24985,15 @@ components:
             True when there is no path yet but asking again shortly will find one,
             because the provider is still working on it. Keep drawing what you have.
             False on every other refusal and on a path.
+        knownFromUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: |-
+            On a refusal given because the path was asked from before the earliest
+            instant the provider holds, that instant: asking from it on is answered.
+            Null on every other refusal and on a path.
     PropagationCertification:
       type: integer
       description: |-

@@ -93,6 +93,13 @@ export type CoastAnswer =
       refusal: string;
       /** True when asking again shortly will find a path. */
       stillWorking: boolean;
+      /**
+       * The earliest game time the provider holds, in UT seconds, when the path
+       * was refused for starting before it. Absent on any other refusal. The
+       * path cannot be asked again from that time without the craft's state at
+       * it, so a reader holds this as a refusal.
+       */
+      knownFromUt?: number;
     };
 
 /**
@@ -145,6 +152,8 @@ export type BodyAnswer =
       refusal: string;
       /** True when asking again shortly will place it. */
       stillWorking?: boolean;
+      /** The earliest game time the provider holds for the body, in UT seconds, when a time asked was before it. Absent on any other refusal. */
+      knownFromUt?: number;
     };
 
 /**

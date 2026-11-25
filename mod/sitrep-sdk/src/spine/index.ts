@@ -87,6 +87,7 @@ export * from "./kepler-reckoning";
 export * from "./lagrange";
 export * from "./lifecycle";
 export * from "./live-run";
+export * from "./live-run-relay";
 export * from "./lock-scope";
 export * from "./map-command";
 export * from "./map-topic";

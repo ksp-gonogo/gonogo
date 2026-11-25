@@ -636,10 +636,14 @@ function DockAndLab() {
     storedScience: value("science", 3),
     scienceCap: value("science", 500),
     scienceRate: value("science/day", 21_600),
+    scienceRatePerMit: value("science/day", 216),
+    scienceYield: value("1", 5),
   });
   const rows: {
     label: string;
     when: string;
+    /** The observed figure the lab widget draws for this row, where it has one. */
+    observed?: Value<"science">;
     read: () => TopicReading<unknown>;
   }[] = [
     {
@@ -721,7 +725,25 @@ function DockAndLab() {
     },
     {
       label: "Stored science",
+      when: "a lab gives no stock converter to read",
+      observed: value("science", 3),
+      read: () => {
+        setLiveRun(closing({ storeAt: () => undefined }));
+        return readTopic("science.lab", [
+          {
+            partId: "7",
+            storedScience: value("science", 3),
+            scienceRate: null,
+            scienceRatePerMit: null,
+            scienceYield: null,
+          },
+        ]);
+      },
+    },
+    {
+      label: "Stored science",
       when: "the run drains no lab",
+      observed: value("science", 3),
       read: () => {
         setLiveRun(closing({ storeAt: () => undefined }));
         return readTopic("science.lab", [lab("7")]);
@@ -741,13 +763,26 @@ function DockAndLab() {
               <div style={muted}>When {row.when}</div>
               <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
                 <span style={{ minWidth: 90, fontSize: 12 }}>{row.label}</span>
-                {reckoning.status === "declined" ? (
+                {row.observed !== undefined ? (
+                  <div style={{ width: 260 }}>
+                    <MeterStack>
+                      <Meter
+                        label=""
+                        value={row.observed}
+                        capacity={value("science", 500)}
+                      />
+                    </MeterStack>
+                  </div>
+                ) : reckoning.status === "declined" ? (
                   <DeclinedEmptyState declined={reckoning.declined} />
                 ) : (
                   <span>available</span>
                 )}
               </div>
               <div style={muted}>
+                {row.observed !== undefined
+                  ? "The lab shows the observed stored science, with no modelled marker. "
+                  : ""}
                 On hover:{" "}
                 {reckoning.status === "declined"
                   ? `"${reckoning.declined.note}"`

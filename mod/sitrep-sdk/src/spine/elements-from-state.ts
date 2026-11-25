@@ -22,6 +22,19 @@ export function elementsFromState(
   mu: number,
   epoch: number,
 ): OrbitElements {
+  return orbitFromState(state, mu, epoch).elements;
+}
+
+/**
+ * The elements {@link elementsFromState} gives and the true anomaly of the
+ * state on them, in radians from periapsis (from the ascending node, or the
+ * inertial x axis, where there is no periapsis).
+ */
+export function orbitFromState(
+  state: StateVector,
+  mu: number,
+  epoch: number,
+): { elements: OrbitElements; trueAnomaly: number } {
   const r = state.position;
   const v = state.velocity;
   const rMag = norm(r);
@@ -70,14 +83,17 @@ export function elementsFromState(
       })();
 
   return {
-    sma,
-    ecc,
-    inc,
-    lan,
-    argPe,
-    meanAnomalyAtEpoch: meanFromTrue(trueAnomaly, ecc),
-    epoch,
-    mu,
+    elements: {
+      sma,
+      ecc,
+      inc,
+      lan,
+      argPe,
+      meanAnomalyAtEpoch: meanFromTrue(trueAnomaly, ecc),
+      epoch,
+      mu,
+    },
+    trueAnomaly,
   };
 }
 

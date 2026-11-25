@@ -7264,6 +7264,7 @@ namespace Sitrep.Host
                     Solved = false,
                     Refusal = path.Refusal ?? "The elected propagation provider gave no states for this body.",
                     StillWorking = path.StillWorking,
+                    KnownFromUt = path.KnownFromUt,
                 };
             }
             if (path.States.Count != uts.Count)
@@ -7657,6 +7658,7 @@ namespace Sitrep.Host
                 ["reachedUt"] = path.ReachedUt,
                 ["stillWorking"] = path.StillWorking,
                 ["refusal"] = path.Refusal,
+                ["knownFromUt"] = path.KnownFromUt,
             };
 
         /// <summary>
@@ -7673,6 +7675,7 @@ namespace Sitrep.Host
                 ["providerId"] = reply.ProviderId,
                 ["stillWorking"] = reply.StillWorking,
                 ["refusal"] = reply.Refusal,
+                ["knownFromUt"] = reply.KnownFromUt,
             };
 
         private static Dictionary<string, object?> ToWire(BodyState state)

@@ -1,64 +1,26 @@
-/** One figure of the live run: the three the reckoning of flight and orbit models. */
-export const FIGURES = [
-  "altitudeAsl",
-  "orbitalSpeed",
-  "meanAnomalyAtEpoch",
-  "orbitRelativePosition",
-  "orbitRelativeVelocity",
-  "labData",
-] as const;
-export type Figure = (typeof FIGURES)[number];
+import {
+  FIGURES,
+  type Figure,
+  type RegimeInputs,
+  type Spread,
+  type Step,
+  type Steps,
+  spreadOf,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+
+export {
+  FIGURES,
+  type Figure,
+  type RegimeInputs,
+  regimeFor,
+  type Spread,
+  type Step,
+  type Steps,
+  spreadOf,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 
 /** How far each figure of a reading lay from the run at its instant, in the figure's own unit. */
 export type Residuals = Readonly<Partial<Record<Figure, number>>>;
-
-/** The most each figure has differed so far at a lead time or nearer. A figure with no measurement is absent. */
-export type Spread = Readonly<Partial<Record<Figure, number>>>;
-
-/** What tells the regime a craft is in: how deep the air is, whether a throttle is held, whether it rests. */
-export interface RegimeInputs {
-  /** Metres above the datum below which the craft is in the body's air. */
-  depth: number;
-  /** The throttle held now. */
-  throttle: number;
-  resting: boolean;
-}
-
-/** The regime of a craft at `altitude`: a craft at rest, in the air, under thrust, or coasting. */
-export function regimeFor(
-  altitude: number,
-  { depth, throttle, resting }: RegimeInputs,
-): string {
-  if (resting) return "rest";
-  if (altitude < depth) return "air";
-  return throttle > 0 ? "thrust" : "coast";
-}
-
-/** One measured difference: how far ahead of the run's start the reading was, and how far off. */
-export interface Step {
-  lead: number;
-  residual: number;
-}
-
-/** The measured differences by regime and figure, each as the steps that raise the running maximum. */
-export type Steps = Readonly<Record<string, readonly Step[]>>;
-
-/** The spread at `lead` in `regime` from measured `steps`, or `undefined` where none lies at that lead or nearer. */
-export function spreadOf(
-  steps: Steps,
-  regime: string,
-  lead: number,
-): Spread | undefined {
-  const out: Partial<Record<Figure, number>> = {};
-  for (const figure of FIGURES) {
-    const kept = steps[`${regime}\0${figure}`];
-    if (!kept) continue;
-    const nearer = kept.filter((s) => s.lead <= lead);
-    if (nearer.length === 0) continue;
-    out[figure] = nearer.reduce((m, s) => Math.max(m, s.residual), 0);
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
 
 /**
  * The differences measured between readings and the live run, kept per

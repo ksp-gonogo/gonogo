@@ -19,6 +19,7 @@ import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
 import { type LiveRunContext, startLiveRun } from "./controller";
 import { registerLabModel } from "./labModel";
+import { kerbolBodies } from "./recording";
 import { runFromRelay } from "./relay";
 import type { LiveRunFlown } from "./runOf";
 
@@ -33,58 +34,7 @@ const FLIGHT = {
 };
 const KERBIN_RADIUS = 600_000;
 
-const bodies = () => ({
-  bodies: [
-    {
-      name: "Sun",
-      index: 0,
-      parentIndex: null,
-      radius: 261_600_000,
-      gravParameter: 1.1723327948324905e18,
-      rotationPeriod: 432_000,
-      initialRotation: 0,
-    },
-    {
-      name: "Kerbin",
-      index: 1,
-      parentIndex: 0,
-      radius: 600_000,
-      gravParameter: 3_531_599_999_999.9995,
-      sphereOfInfluence: 84_159_286.47963049,
-      rotationPeriod: 21_549.425183089825,
-      highestTerrain: 6_761,
-      initialRotation: 90,
-      orbit: {
-        sma: 13_599_840_256,
-        ecc: 0,
-        inc: 0,
-        lan: 0,
-        argPe: 0,
-        meanAnomalyAtEpoch: 3.14000010490417,
-        epoch: 0,
-      },
-    },
-    {
-      name: "Mun",
-      index: 2,
-      parentIndex: 1,
-      radius: 200_000,
-      gravParameter: 65_138_397_520.78069,
-      sphereOfInfluence: 2_429_559.1165647474,
-      rotationPeriod: 138_984.37657447575,
-      initialRotation: 230,
-      orbit: {
-        sma: 12_000_000,
-        ecc: 0,
-        inc: 0,
-        lan: 0,
-        argPe: 0,
-        meanAnomalyAtEpoch: 1.70000004768372,
-        epoch: 0,
-      },
-    },
-  ],
-});
+const bodies = kerbolBodies;
 
 type Listener = (
   p: unknown,

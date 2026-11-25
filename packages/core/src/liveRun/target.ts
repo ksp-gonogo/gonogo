@@ -9,7 +9,16 @@ import {
   TargetKind,
   type VesselTarget,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { LiveRunTarget } from "@ksp-gonogo/sitrep-sdk/spine";
+import type {
+  LiveRunTarget,
+  TargetColumns,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+
+export {
+  type TargetColumns,
+  targetAtColumns,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+
 import { num } from "../planning/editorAdapter";
 import { reasons } from "./reasons";
 
@@ -66,22 +75,6 @@ export function targetAsked(
       orbit: element as NonNullable<PredictionVessel["orbit"]>,
     },
   };
-}
-
-/** The target's place relative to the craft at each sample, in the craft's orbit frame and, where stated, the game's scene axes, one array per figure. */
-export interface TargetColumns {
-  id: string;
-  t: number[];
-  position: [number, number, number][];
-  velocity: [number, number, number][];
-  /** The same, in the scene axes as `vessel.target` lays them out. Absent where the run cannot state them. */
-  scenePosition?: [number, number, number][];
-  sceneVelocity?: [number, number, number][];
-  /* The scene arrays are a prefix of the samples: they stop at the first sample on the far side of the height the scene axes change meaning across. */
-  /** True when the scene axes stand still over the run, because the craft is above the height they turn with the body below. */
-  sceneStill?: true;
-  /** Why the scene figures stop before the run does, when they do. */
-  endReason?: string;
 }
 
 /**
@@ -233,39 +226,3 @@ function sceneOf(v: Vec3, turn: number): [number, number, number] {
 }
 
 const length = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
-
-/** The target's place `t` seconds into the run, drawn straight between the samples either side of it. */
-export function targetAtColumns(
-  c: TargetColumns,
-  t: number,
-): LiveRunTarget | undefined {
-  if (c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
-    return undefined;
-  let lo = 0;
-  let hi = c.t.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (c.t[mid] <= t) lo = mid;
-    else hi = mid - 1;
-  }
-  const j = Math.min(lo + 1, c.t.length - 1);
-  const along = j > lo ? (t - c.t[lo]) / (c.t[j] - c.t[lo]) : 0;
-  const between = (a: [number, number, number], b: [number, number, number]) =>
-    [
-      a[0] + along * (b[0] - a[0]),
-      a[1] + along * (b[1] - a[1]),
-      a[2] + along * (b[2] - a[2]),
-    ] as const;
-  return {
-    id: c.id,
-    orbitRelativePosition: between(c.position[lo], c.position[j]),
-    orbitRelativeVelocity: between(c.velocity[lo], c.velocity[j]),
-    ...(c.scenePosition && c.sceneVelocity && j < c.scenePosition.length
-      ? {
-          relativePosition: between(c.scenePosition[lo], c.scenePosition[j]),
-          relativeVelocity: between(c.sceneVelocity[lo], c.sceneVelocity[j]),
-          ...(c.sceneStill ? { sceneStill: true as const } : {}),
-        }
-      : {}),
-  };
-}

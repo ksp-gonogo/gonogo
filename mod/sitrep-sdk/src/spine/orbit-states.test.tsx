@@ -166,6 +166,30 @@ describe("useOrbitStates with a provider that refuses", () => {
     expect(calls).toEqual([1]);
     expect(seen[seen.length - 1].stateAt(refused, 150)).toBeNull();
   });
+
+  it("asks once for a curve refused with where the provider holds from, and has no state for it", async () => {
+    const calls: number[] = [];
+    const refusing: PathSource = {
+      paths: (asks) => {
+        calls.push(asks.length);
+        return Promise.resolve(
+          asks.map(() => ({
+            kind: "refused" as const,
+            refusal: "Nothing is held that early.",
+            stillWorking: false,
+            knownFromUt: 120,
+          })),
+        );
+      },
+      bodies: () =>
+        Promise.resolve({ kind: "refused" as const, refusal: "No." }),
+    };
+    const refused = orbit({ lan: 124 });
+    const seen = mount([refused], refusing);
+    for (let i = 0; i < 5; i++) await act(async () => {});
+    expect(calls).toEqual([1]);
+    expect(seen[seen.length - 1].stateAt(refused, 150)).toBeNull();
+  });
 });
 
 describe("useOrbitStates with a provider whose first state falls after the instant asked from", () => {

@@ -146,6 +146,7 @@
       "z": "m"
     },
     "BodyStatesReply": {
+      "knownFromUt": "ut",
       "providerId": "id",
       "refusal": "text",
       "solved": "flag",
@@ -1686,6 +1687,7 @@
     "PropagatedPath": {
       "centreBodyIndex": "id",
       "kind": "enum",
+      "knownFromUt": "ut",
       "reachedUt": "ut",
       "refusal": "text",
       "solved": "flag",

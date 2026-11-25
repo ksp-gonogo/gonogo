@@ -137,6 +137,9 @@ function useGamePaths(): void {
             kind: "refused",
             refusal: path.refusal ?? "No path could be computed.",
             stillWorking: path.stillWorking,
+            ...(path.knownFromUt == null
+              ? {}
+              : { knownFromUt: Number(path.knownFromUt) }),
           };
         return {
           kind:
@@ -194,6 +197,9 @@ function useGamePaths(): void {
             kind: "refused",
             refusal: reply.refusal ?? "The provider could not place a body.",
             stillWorking: reply.stillWorking,
+            ...(reply.knownFromUt == null
+              ? {}
+              : { knownFromUt: Number(reply.knownFromUt) }),
           };
         return {
           kind: "states",
