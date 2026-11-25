@@ -408,6 +408,7 @@ export function StationScreen({ code }: { code: string }) {
                   announce={() => alarmClient.announceWarpIntent()}
                 >
                   <SitrepTelemetryProvider
+                    flyLiveRun={false}
                     transport={peerTransport}
                     screenKey={`station-${getStationKey(undefined, "mission-control")}`}
                   >

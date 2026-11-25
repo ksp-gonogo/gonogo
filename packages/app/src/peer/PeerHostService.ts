@@ -1,4 +1,4 @@
-import type { DataKey } from "@ksp-gonogo/core";
+import type { DataKey, RelayedRun } from "@ksp-gonogo/core";
 import {
   getModes,
   modeOnSeat,
@@ -244,6 +244,19 @@ function extractErrorMeta(error: Error): Record<string, unknown> | undefined {
 const PEER_BROADCAST_BYTES_BUDGET = new PerfBudget({
   name: "PeerHostService.broadcast bytes/sec",
   threshold: 200_000,
+  windowMs: 1000,
+  unit: "bytes",
+});
+
+/**
+ * What the host sends its stations of the live run, per second. A run is about
+ * a tenth of a megabyte as JSON and a few kilobytes packed, sent when it
+ * changes and to each station as it joins, so the steady rate is a few
+ * kilobytes and a descent re-flown for each of three stations is the burst.
+ */
+const LIVE_RUN_BYTES_BUDGET = new PerfBudget({
+  name: "PeerHostService.liveRun bytes/sec",
+  threshold: 60_000,
   windowMs: 1000,
   unit: "bytes",
 });
@@ -1396,6 +1409,13 @@ export class PeerHostService {
         ...this.flightPlans,
       } satisfies PeerMessage);
     }
+    if (this.liveRun)
+      this.sendRun(
+        this.liveRun,
+        (msg) => conn.send(msg),
+        () => 1,
+        false,
+      );
     // Missions have no live "currently recording" concept: a mission only
     // exists once StreamRecorder finishes and saveMission is called, so
     // there is never an in-progress flight to report. Send a
@@ -2025,6 +2045,70 @@ export class PeerHostService {
   }
 
   private modeLayer: ModeLayer | null = null;
+  private liveRun: RelayedRun | null = null;
+
+  /**
+   * Record the live run the main screen flies and send every station it, so a
+   * station reads the same modelled figures with no simulation of its own.
+   * Called with `null` when the host has none.
+   */
+  setLiveRun(run: RelayedRun | null): void {
+    this.liveRun = run;
+    this.sendRun(
+      run,
+      (msg) => this.broadcast(msg),
+      () => this.connections.size,
+      true,
+    );
+  }
+
+  /** A run goes out in the order it was set, packed where this browser can and counted against its own budget. */
+  private sendRun(
+    run: RelayedRun | null,
+    send: (msg: PeerMessage) => void,
+    recipients: () => number,
+    counted: boolean,
+  ): void {
+    this.layerQueue = this.layerQueue.then(async () => {
+      const to = recipients();
+      if (!run || to === 0 || !canPack()) {
+        if (to > 0)
+          LIVE_RUN_BYTES_BUDGET.record(JSON.stringify(run).length * to);
+        send({ type: "live-run", run });
+        return;
+      }
+      let gz: Uint8Array;
+      try {
+        gz = await pack(run);
+      } catch {
+        send({ type: "live-run", run });
+        return;
+      }
+      const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
+      for (const [index, piece] of cut.entries()) {
+        const bytes = piece.byteLength * to;
+        let waited = 0;
+        while (
+          this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
+          waited < LAYER_LONGEST_WAIT_MS
+        ) {
+          await this.layerPause(PACING_LOOK_MS);
+          waited += PACING_LOOK_MS;
+        }
+        LIVE_RUN_BYTES_BUDGET.record(bytes);
+        send(
+          cut.length === 1
+            ? { type: "live-run-packed", gz: piece }
+            : {
+                type: "live-run-packed",
+                gz: piece,
+                part: { index, of: cut.length },
+              },
+        );
+        if (!counted) this.noteSent(bytes);
+      }
+    });
+  }
 
   /**
    * Record what the dashboard's mode shows and send every station what of it they do not hold yet.
@@ -2469,7 +2553,7 @@ export class PeerHostService {
       try {
         // A packed layer is counted by the bytes it is sent as.
         bytes =
-          msg.type === "mode-layer-packed"
+          msg.type === "mode-layer-packed" || msg.type === "live-run-packed"
             ? msg.gz.byteLength
             : JSON.stringify(msg).length;
       } catch {

@@ -180,13 +180,19 @@ export class SolarSystem {
   ): SolarSystem {
     const merged: Record<
       string,
-      { ut: number; q: readonly [number, number, number, number] }[]
+      {
+        ut: number;
+        q: readonly [number, number, number, number] | null;
+      }[]
     > = {};
     const have = this.ephemeris?.orientations ?? {};
     for (const name of new Set([...Object.keys(have), ...Object.keys(added)])) {
       const byUt = new Map<
         number,
-        { ut: number; q: readonly [number, number, number, number] }
+        {
+          ut: number;
+          q: readonly [number, number, number, number] | null;
+        }
       >();
       for (const s of [...(have[name] ?? []), ...(added[name] ?? [])])
         byUt.set(s.ut, s);
@@ -230,14 +236,17 @@ export class SolarSystem {
     }
     const a = samples[lo];
     const b = samples[hi];
+    const qa = a.q;
+    const qb = b.q;
+    if (!qa || !qb) return undefined;
     const span = b.ut - a.ut;
     const f = span > 0 ? (ut - a.ut) / span : 0;
     /* The shorter way round: q and -q are the same turn. */
     const sign =
-      a.q[0] * b.q[0] + a.q[1] * b.q[1] + a.q[2] * b.q[2] + a.q[3] * b.q[3] < 0
+      qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3] < 0
         ? -1
         : 1;
-    const q = [0, 1, 2, 3].map((i) => a.q[i] + (sign * b.q[i] - a.q[i]) * f);
+    const q = [0, 1, 2, 3].map((i) => qa[i] + (sign * qb[i] - qa[i]) * f);
     const length = Math.hypot(q[0], q[1], q[2], q[3]);
     return [q[0] / length, q[1] / length, q[2] / length, q[3] / length];
   }

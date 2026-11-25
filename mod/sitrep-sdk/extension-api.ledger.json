@@ -41685,6 +41685,10 @@
         "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
       },
       {
+        "key": "sitrep-sdk . ModeRun#steps?",
+        "note": "A run carries the stretch each step covers in that run, so a widget reads a run's own steps"
+      },
+      {
         "key": "sitrep-sdk . ModeRun#weight?",
         "note": "One alternative run of the craft a mode's source supplies: its weight, the share of likelihood it stands for, and its samples"
       },
@@ -47817,6 +47821,10 @@
         "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
       },
       {
+        "key": "sitrep-sdk ./spine OverlayRun#steps?",
+        "note": "A run carries the stretch each step covers in that run, so a widget reads a run's own steps"
+      },
+      {
         "key": "sitrep-sdk ./spine OverlayRun#weight",
         "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
       },
@@ -50575,6 +50583,18 @@
       {
         "key": "sitrep-sdk ./testing ~TopicReckoningAvailable#gaps?",
         "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
+      },
+      {
+        "key": "sitrep-sdk . PendingEntry#craft?",
+        "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#endsForWantOfTime?",
+        "note": "True when a live run ended for want of the time asked of it, so a run flown from newer readings goes further"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PendingEntry#craft?",
+        "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
       }
     ],
     "recorded": [

@@ -27,7 +27,12 @@ import {
 import { num } from "../planning/editorAdapter";
 import { flightPredictionInput } from "../planning/flightAdapter";
 import type { TerrainSource } from "../planning/planningRun";
-import { type Figure, ResidualEnvelope, type Residuals } from "./envelope";
+import {
+  type Figure,
+  ResidualEnvelope,
+  type Residuals,
+  regimeFor,
+} from "./envelope";
 import { liveHoldOf } from "./hold";
 import { type LiveRunFlown, liveRunOf, noRun } from "./runOf";
 import { spanOf } from "./span";
@@ -46,6 +51,8 @@ export interface LiveRunContext {
   client: Pick<PredictionClient, "predict">;
   /** The elected propagation provider's paths and body places, or `undefined` before the app has them. */
   paths: () => PathSource | undefined;
+  /** Called with each run the controller gives the store, and again when what has been measured of how far runs miss changes, for a screen that sends the run on. */
+  onRun?: (run: LiveRunFlown | undefined) => void;
   /** The game's height of the ground at a place, or `undefined` where the mod gives none. */
   terrain?: () => TerrainSource | undefined;
 }
@@ -121,9 +128,15 @@ export function startLiveRun(context: LiveRunContext): () => void {
   let flights = 0;
   let stopped = false;
 
+  let generation = 0;
+  let relayedSteps = "";
+  const none = (base: number, why: string) => noRun(base, why, ++generation);
+
   const publish = (run: LiveRunFlown | undefined) => {
     current = run;
+    relayedSteps = JSON.stringify(envelope.export());
     setLiveRun(run);
+    context.onRun?.(run);
   };
 
   const pendingList = () => heard.pending?.pending ?? [];
@@ -162,12 +175,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
     ]);
   };
 
-  const regimeOf = (altitude: number, throttle: number, rest: boolean) => {
-    if (rest) return "rest";
-    const depth = num(heard.model?.atmosphere?.depth) ?? 0;
-    if (altitude < depth) return "air";
-    return throttle > 0 ? "thrust" : "coast";
-  };
+  const regimeOf = (altitude: number, throttle: number, rest: boolean) =>
+    regimeFor(altitude, {
+      depth: num(heard.model?.atmosphere?.depth) ?? 0,
+      throttle,
+      resting: rest,
+    });
 
   const fly = async () => {
     const { orbit, orbitAt, parts, model, structure, identity, bodies } = heard;
@@ -194,7 +207,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       baseUt: base,
       craft: `vessel:${identity.vesselId}`,
     });
-    if ("notKnown" in hold) return publish(noRun(base, hold.notKnown));
+    if ("notKnown" in hold) return publish(none(base, hold.notKnown));
 
     const resting = AT_REST.has(Number(identity.situation));
     const made = flightPredictionInput(
@@ -213,7 +226,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     if (made === "part-missing") return;
     if (typeof made === "string")
       return publish(
-        noRun(
+        none(
           base,
           made === "no-body"
             ? "the body the craft is about is not among those the game listed"
@@ -222,7 +235,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       );
     if (made.input.craft.aerodynamics !== "stock")
       return publish(
-        noRun(
+        none(
           base,
           "no aero model is set up here for this craft's aerodynamics",
         ),
@@ -240,12 +253,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
       rotationPeriod: num(about?.rotationPeriod),
       ...(hold.cap ? { capAt: hold.cap } : {}),
     });
-    if ("notKnown" in span) return publish(noRun(base, span.notKnown));
+    if ("notKnown" in span) return publish(none(base, span.notKnown));
 
     const paths = context.paths();
     if (!paths)
       return publish(
-        noRun(base, "the game has not given a propagation provider"),
+        none(base, "the game has not given a propagation provider"),
       );
 
     const asl = num(flight?.altitudeAsl);
@@ -276,7 +289,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         input = { ...input, system: { ...input.system, ephemeris } };
     } catch (e) {
       return seq === flights
-        ? publish(noRun(base, e instanceof Error ? e.message : String(e)))
+        ? publish(none(base, e instanceof Error ? e.message : String(e)))
         : undefined;
     }
     if (seq !== flights || stopped) return;
@@ -309,11 +322,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
           spanBound: run.outcome.kind === "flying",
           gaps,
           indexOfBody: indexOf,
-          spreadAt: (lead: number, state: LiveRunState) =>
-            envelope.spreadAt(
-              regimeOf(state.altitudeAsl, throttleHeld, resting),
-              lead,
-            ),
+          envelope,
+          regime: {
+            depth: num(heard.model?.atmosphere?.depth) ?? 0,
+            throttle: throttleHeld,
+            resting,
+          },
+          generation: ++generation,
         }),
       );
 
@@ -322,12 +337,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
       run = await flown(ground);
     } catch (e) {
       return seq === flights
-        ? publish(noRun(base, e instanceof Error ? e.message : String(e)))
+        ? publish(none(base, e instanceof Error ? e.message : String(e)))
         : undefined;
     }
     if (seq !== flights || stopped) return;
     if (!run || run.samples.length === 0)
-      return publish(noRun(base, "the simulation gave no run"));
+      return publish(none(base, "the simulation gave no run"));
 
     /* Where the ground matters is where the craft comes down, so a run that does not come down says nothing of terrain. */
     const comesDown = run.outcome.kind === "impact";
@@ -376,6 +391,11 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const residuals = residualsOf(state);
     const outside = envelope.outside(regime, lead, residuals);
     envelope.record(regime, lead, residuals);
+    const steps = JSON.stringify(envelope.export());
+    if (steps !== relayedSteps) {
+      relayedSteps = steps;
+      context.onRun?.(run);
+    }
     return outside;
   };
 
@@ -496,5 +516,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
     unlistenPast();
     craft = undefined;
     setLiveRun(undefined);
+    context.onRun?.(undefined);
   };
 }

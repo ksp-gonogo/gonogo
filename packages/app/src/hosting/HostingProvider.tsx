@@ -38,6 +38,7 @@ import {
 } from "../telemetry/sitrepRuntime";
 import { HostUplinksAnnouncer } from "../uplinks/HostUplinksAnnouncer";
 import { HostJobs, registerHostJobs } from "./HostJobs";
+import { LiveRunRelay } from "./LiveRunRelay";
 
 /**
  * Frames arriving on the host's jobs connection. It holds the alarm roster and
@@ -314,6 +315,7 @@ export function PlainStationFeed({
       <SitrepPeerRelay peerHost={peerHostService} />
       {/* One screen runs the mode's source: the one that hosts, which sends what it makes to every other. */}
       {ownsMesh && <ModeHost relay={peerHostService} />}
+      {ownsMesh && <LiveRunRelay host={peerHostService} />}
       <HostRatePacer />
       {servesPlainStations && (
         <HostCommandCentreAnnouncer host={peerHostService} />

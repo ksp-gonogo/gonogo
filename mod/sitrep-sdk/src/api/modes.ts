@@ -855,6 +855,8 @@ export interface ModeRun {
   landed?: boolean;
   /** Each switchable device of the craft as the run has it, by game time. A screen that hands the plan to an Uplink's planning component passes these on as the run's `devices`. */
   devices?: readonly PlanDevice[];
+  /** The stretch each step of the plan covers in this run, as `ModeSourceOutput.steps` states it for the run the screen reads. A screen that hands the plan to an Uplink's planning component passes these on as the run's `steps`. Absent is not known, and is not the same as a run that meets no step. */
+  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
   /** The run's samples, in any order, of any Topic about the craft. A run need not have every Topic or every field: one that gives only the craft's place is drawn as a path. */
   samples: readonly Pick<ModeSample, "topic" | "validAt" | "payload">[];
 }

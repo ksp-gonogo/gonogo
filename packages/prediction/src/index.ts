@@ -118,6 +118,11 @@ export {
   solveSuicideBurn,
 } from "./solveLanding";
 export * from "./stateTable";
+export {
+  type StockCommsModelData,
+  stockCommsModel,
+  stockPairKey,
+} from "./stockCommsModel";
 export { coastFor, stateOnCoast } from "./suppliedCoast";
 export {
   type CoastReader,

@@ -141,6 +141,16 @@ describe("vessel.flight, modelled by the live run", () => {
     expect(reckoning.bands?.altitudeAsl).toBeUndefined();
   });
 
+  it("says a later run will go further when the run ended for want of the time it was asked for", () => {
+    setLiveRun(
+      run({ endUt: 20, endsForWantOfTime: true, endReason: "one orbit ahead" }),
+    );
+    expect(read("vessel.flight").reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "beyond-horizon", resolvesByWaiting: true },
+    });
+  });
+
   it("is not known, with the reason, when no run could be flown from the readings", () => {
     setLiveRun(
       run({ notKnown: "a fly-by-wire override is steering the craft" }),

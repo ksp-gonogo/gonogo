@@ -1,4 +1,8 @@
-import { safeRandomUuid } from "@ksp-gonogo/core";
+import {
+  type RelayedRun,
+  runFromRelay,
+  safeRandomUuid,
+} from "@ksp-gonogo/core";
 import type { FlightRecord } from "@ksp-gonogo/data";
 import { debugPeer, logger } from "@ksp-gonogo/logger";
 import {
@@ -7,7 +11,7 @@ import {
   setModeLayer,
 } from "@ksp-gonogo/sitrep-client";
 import type { DataRateTier } from "@ksp-gonogo/sitrep-sdk";
-import type { CommandSeen } from "@ksp-gonogo/sitrep-sdk/spine";
+import { type CommandSeen, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import type { ConnectProgress } from "@ksp-gonogo/ui";
 import Peer, { type DataConnection } from "peerjs";
 import { localDeadline } from "../goNoGo/countdownClock";
@@ -164,6 +168,25 @@ export interface PeerClientOptions {
    * raises it for approval and serves it nothing.
    */
   lookupOnly?: boolean;
+}
+
+/** Whether what a packed run unpacked to is a run the host sent: its span, its samples and its measured spread, or `null` for none. */
+function isRelayedRun(run: unknown): run is RelayedRun | null {
+  if (run === null) return true;
+  if (typeof run !== "object") return false;
+  return (
+    "startUt" in run &&
+    typeof run.startUt === "number" &&
+    "endUt" in run &&
+    typeof run.endUt === "number" &&
+    "columns" in run &&
+    typeof run.columns === "object" &&
+    run.columns !== null &&
+    "t" in run.columns &&
+    Array.isArray(run.columns.t) &&
+    "steps" in run &&
+    typeof run.steps === "object"
+  );
 }
 
 /** Whether what a packed layer unpacked to is the `mode-layer` message it should be: a layer, or `null` for none. */
@@ -2302,6 +2325,33 @@ export class PeerClientService {
         }
       });
     },
+    "live-run": (msg) => {
+      this.runQueue = this.runQueue.then(() => this.takeRun(msg.run));
+    },
+    "live-run-packed": (msg) => {
+      this.runQueue = this.runQueue.then(async () => {
+        /* A run sent in pieces is unpacked once the last has arrived. Until then the station reads the run it held. */
+        if (msg.part) {
+          if (msg.part.index === 0) this.runPieces = [];
+          this.runPieces.push(msg.gz);
+          if (msg.part.index < msg.part.of - 1) return;
+        }
+        const gz = msg.part ? joined(this.runPieces) : msg.gz;
+        this.runPieces = [];
+        try {
+          const run = await unpack(gz);
+          if (!isRelayedRun(run)) {
+            logger.warn("The host's packed live run held something else");
+            return;
+          }
+          this.takeRun(run);
+        } catch (error) {
+          logger.warn("The host's live run could not be unpacked", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      });
+    },
     "analytics-consent": (msg) => {
       this.analyticsConsent = msg.enabled;
       this.analyticsRunId = msg.enabled ? msg.runId : undefined;
@@ -2374,6 +2424,15 @@ export class PeerClientService {
   /* Layers are taken in the order they arrived, since unpacking one takes a moment and a later layer must not overtake it. */
   private layerQueue: Promise<void> = Promise.resolve();
   private layerPieces: (ArrayBuffer | Uint8Array)[] = [];
+
+  /* Runs are taken in the order they arrived, since unpacking one takes a moment and a later run must not overtake it. */
+  private runQueue: Promise<void> = Promise.resolve();
+  private runPieces: (ArrayBuffer | Uint8Array)[] = [];
+
+  /** The station reads the host's run as if it had flown it, or reads none once the host has none. */
+  private takeRun(run: RelayedRun | null): void {
+    setLiveRun(run ? runFromRelay(run) : undefined);
+  }
 
   private takeLayer(msg: Extract<PeerMessage, { type: "mode-layer" }>): void {
     if (!msg.layer || !msg.reuse) {

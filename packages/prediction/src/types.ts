@@ -314,13 +314,17 @@ export interface PredictionEphemeris {
   /**
    * How the provider turns a body, by name, at the game times it was asked:
    * the unit quaternion `[x, y, z, w]` carrying a direction fixed to the body
-   * into the game's axes. A body with no entry, or a time outside its samples,
-   * has no orientation from the provider.
+   * into the game's axes, or `null` at a time the provider gave none for. A
+   * body with no entry, a time outside its samples, and a time beside a `null`
+   * sample have no orientation from the provider.
    */
   orientations?: Readonly<
     Record<
       string,
-      readonly { ut: number; q: readonly [number, number, number, number] }[]
+      readonly {
+        ut: number;
+        q: readonly [number, number, number, number] | null;
+      }[]
     >
   >;
 }

@@ -47,6 +47,7 @@ export interface LayerRun {
   weight: number;
   landed?: boolean;
   devices?: readonly PlanDevice[];
+  steps?: readonly { id: string; kind: string; fromUt: number; toUt: number }[];
   samples: readonly { topic: string; validAt: number; payload: unknown }[];
 }
 
@@ -69,6 +70,7 @@ export function modeRuns(runs: readonly ModeRun[] | undefined): LayerRun[] {
       weight: run.weight !== undefined && run.weight > 0 ? run.weight : 1,
       ...(run.landed === true ? { landed: true } : {}),
       ...(run.devices ? { devices: run.devices } : {}),
+      ...(run.steps ? { steps: run.steps } : {}),
       samples,
     };
   });
@@ -88,7 +90,8 @@ const sameRun = (a: LayerRun, b: LayerRun) =>
   a.samples === b.samples &&
   a.weight === b.weight &&
   a.landed === b.landed &&
-  a.devices === b.devices;
+  a.devices === b.devices &&
+  a.steps === b.steps;
 
 /**
  * `next` as it is sent to a station that holds `sent`: without the frames
@@ -305,6 +308,7 @@ function runsByTopic(
         weight: run.weight,
         landed: run.landed === true,
         ...(run.devices ? { devices: run.devices } : {}),
+        ...(run.steps ? { steps: run.steps } : {}),
         samples,
       });
     }

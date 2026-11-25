@@ -249,3 +249,16 @@ describe("a layer as it is sent to a station that holds the one before", () => {
     ).toBeUndefined();
   });
 });
+
+describe("a run's own steps in a layer", () => {
+  it("are carried with the run, and a run that states none carries none", () => {
+    const steps = [{ id: "a", kind: "wait-time", fromUt: 0, toUt: 10 }];
+    const samples = [{ topic: "vessel.orbit", validAt: 1, payload: {} }];
+    const [withSteps, without] = modeRuns([
+      { weight: 1, steps, samples },
+      { weight: 1, samples: [...samples] },
+    ]);
+    expect(withSteps?.steps).toBe(steps);
+    expect(without && "steps" in without).toBe(false);
+  });
+});

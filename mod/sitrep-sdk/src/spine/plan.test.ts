@@ -86,6 +86,36 @@ describe("the plan an overlay holds", () => {
     expect(plan.runs[1]?.devices).toBeUndefined();
   });
 
+  it("gives each run its own steps, and none to a run whose steps are not stated", () => {
+    const steps = [
+      {
+        id: "scan",
+        kind: "scansat.scan.altimetry-low",
+        fromUt: 100,
+        toUt: 464,
+      },
+    ];
+    const plan = planOf(
+      overlay({
+        runs: () => [
+          {
+            weight: 0.5,
+            landed: false,
+            steps,
+            samples: [place(10, 0, 1, 20_000), place(20, 1, 2, 30_000)],
+          },
+          {
+            weight: 0.5,
+            landed: false,
+            samples: [place(10, 0, 1, 20_000), place(20, 1, 2, 30_000)],
+          },
+        ],
+      }),
+    );
+    expect(plan.runs[0]?.steps).toEqual(steps);
+    expect(plan.runs[1]?.steps).toBeUndefined();
+  });
+
   it("leaves out a sample with no place or no height, and a run left with fewer than two samples or no weight", () => {
     const plan = planOf(
       overlay({

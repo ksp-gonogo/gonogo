@@ -421,6 +421,9 @@ describe("sweepContacts with the provider's orientation", () => {
     const contacts = sweepContacts(withSystem(systemWith()), overStation, 0);
     expect(contacts.spans.map((s) => s.inContact)).toEqual([false]);
     expect(contacts.notKnown).toEqual([{ from: 0, to: 3600 }]);
+    expect(contacts.coveredSeconds).toBe(0);
+    expect(contacts.lossCount).toBe(0);
+    expect(contacts.longestGapSeconds).toBe(0);
   });
 });
 
@@ -437,5 +440,46 @@ describe("contactInstants", () => {
       Kerbin: [1000, 1006, 1012],
       Mun: [1006, 1012],
     });
+  });
+});
+
+describe("contactBands with stretches not known", () => {
+  const base = {
+    state: "ready" as const,
+    body: "Kerbin",
+    stations: [],
+    trace: [],
+    uncertain: [],
+    delay: [],
+    coveredSeconds: 0,
+    contactSeconds: 0,
+    lossCount: 0,
+    longestGapSeconds: 0,
+    flightEnds: false,
+  };
+
+  it("shows a stretch not known as its own band and takes it out of no contact", () => {
+    const bands = contactBands({
+      ...base,
+      spans: [
+        { startUt: 0, endUt: 100, inContact: true },
+        { startUt: 100, endUt: 400, inContact: false },
+      ],
+      notKnown: [{ from: 200, to: 300 }],
+    });
+    expect(bands).toEqual([
+      { startUt: 100, endUt: 200, label: "No contact", tone: "no-go" },
+      { startUt: 300, endUt: 400, label: "No contact", tone: "no-go" },
+      { startUt: 200, endUt: 300, label: "Contact not known", tone: "caution" },
+    ]);
+  });
+
+  it("is what it was when nothing is not known", () => {
+    expect(
+      contactBands({
+        ...base,
+        spans: [{ startUt: 0, endUt: 50, inContact: false }],
+      }),
+    ).toEqual([{ startUt: 0, endUt: 50, label: "No contact", tone: "no-go" }]);
   });
 });

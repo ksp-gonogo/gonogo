@@ -191,10 +191,11 @@ export async function loadOrientations(
               : {}),
           },
         );
-        const samples = states.flatMap((s) =>
-          s.orientation ? [{ ut: s.ut, q: s.orientation }] : [],
-        );
-        return samples.length === states.length
+        const samples = states.map((s) => ({
+          ut: s.ut,
+          q: s.orientation ?? null,
+        }));
+        return samples.some((s) => s.q !== null)
           ? ([name, samples] as const)
           : undefined;
       } catch (e) {

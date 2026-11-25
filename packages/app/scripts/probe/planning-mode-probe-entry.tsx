@@ -307,6 +307,10 @@ interface Scene {
   kosWait?: boolean;
   /** A provider that refuses the bodies' accurate places, in these words. */
   refuseBodies?: string;
+  /** The provider places the bodies and says nothing of how any of them turns, so the stations' places are not known. */
+  noOrientation?: boolean;
+  /** The provider turns the bodies for this many seconds from the scene's clock and says nothing of it after. */
+  orientationEndsAfter?: number;
   /** The single-stage craft with a parachute, in place of the two-stage craft. */
   chute?: boolean;
   /**
@@ -1772,16 +1776,36 @@ async function render(scene: Scene): Promise<void> {
   waitingScript = scene.kosWait === true;
   const live = setupStreamFixture({ pinnedUt: now });
   const refuseBodies = scene.refuseBodies;
+  let askedFrom: number | undefined;
   setPathSource(
-    refuseBodies
+    scene.noOrientation || scene.orientationEndsAfter !== undefined
       ? {
           ...keplerSource,
-          bodies: async (ask, listed) =>
-            ask.answer === "accurate"
-              ? { kind: "refused", refusal: refuseBodies }
-              : keplerSource.bodies(ask, listed),
+          bodies: async (ask, listed) => {
+            const answer = await keplerSource.bodies(ask, listed);
+            askedFrom = Math.min(askedFrom ?? ask.uts[0], ask.uts[0]);
+            return answer.kind === "states"
+              ? {
+                  kind: "states",
+                  states: answer.states.map((s) =>
+                    scene.orientationEndsAfter !== undefined &&
+                    s.ut <= (askedFrom ?? now) + scene.orientationEndsAfter
+                      ? s
+                      : (({ orientation: _turned, ...place }) => place)(s),
+                  ),
+                }
+              : answer;
+          },
         }
-      : keplerSource,
+      : refuseBodies
+        ? {
+            ...keplerSource,
+            bodies: async (ask, listed) =>
+              ask.answer === "accurate"
+                ? { kind: "refused", refusal: refuseBodies }
+                : keplerSource.bodies(ask, listed),
+          }
+        : keplerSource,
   );
   setPredictionClient(scene.wired ? predictionClient() : undefined);
   setTerrainSource(

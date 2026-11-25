@@ -55,6 +55,7 @@ type Answer =
       declined: {
         reason: "input-absent" | "beyond-horizon" | "model-inapplicable";
         input?: string;
+        resolvesByWaiting?: boolean;
         note: string;
       };
     };
@@ -84,6 +85,7 @@ function runFor(at: number): Answer {
       declined: {
         reason: "beyond-horizon",
         input: LIVE_RUN_INPUT,
+        ...(run.endsForWantOfTime ? { resolvesByWaiting: true } : {}),
         note: `the live run ends here: ${run.endReason}`,
       },
     };

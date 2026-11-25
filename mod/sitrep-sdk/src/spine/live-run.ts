@@ -64,6 +64,8 @@ export interface LiveRun {
   readonly endUt: number;
   /** Why the run ends at `endUt`, as one sentence. */
   readonly endReason: string;
+  /** True when the run ended for want of the time asked of it, so a run flown from newer readings goes further. Absent when it ended at an event of the flight. */
+  readonly endsForWantOfTime?: boolean;
   /**
    * What the run takes for granted that the game may not bear out, one
    * sentence each, such as the ground being taken as the height below the

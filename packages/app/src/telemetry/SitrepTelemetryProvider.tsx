@@ -133,6 +133,12 @@ export interface SitrepTelemetryProviderProps {
    */
   transport?: Transport;
   /**
+   * Whether this screen flies the live run that models the active craft's
+   * flight and orbit. A station leaves it off and reads the run the main
+   * screen sends it. On by default.
+   */
+  flyLiveRun?: boolean;
+  /**
    * Names this screen's list of commands still waiting on the mod, kept in
    * local storage so a reload of this screen can claim their answers. Omitted
    * for a screen with nothing to claim, which then claims only after a
@@ -168,6 +174,7 @@ export function SitrepTelemetryProvider({
   port,
   transport: injectedTransport,
   screenKey,
+  flyLiveRun = true,
 }: SitrepTelemetryProviderProps) {
   const liveHostConfig = useSyncExternalStore(
     subscribeSitrepHostConfig,
@@ -342,7 +349,7 @@ export function SitrepTelemetryProvider({
           it. Renders nothing. */}
       <KspCalendarObserver />
       <PlanningPredictionFeeder />
-      <LiveRunFeeder />
+      {flyLiveRun ? <LiveRunFeeder /> : null}
       <StreamSummaryLog />
       <VantageRestore refused={vantageRefused} onRetry={clearVantageRefused} />
       <VantageRefusedContext.Provider value={vantageRefused}>

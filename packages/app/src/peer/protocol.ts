@@ -1,4 +1,4 @@
-import type { DataSourceStatus } from "@ksp-gonogo/core";
+import type { DataSourceStatus, RelayedRun } from "@ksp-gonogo/core";
 import type {
   ContractFinish,
   DataKeyMeta,
@@ -194,6 +194,17 @@ export type PeerMessage =
    */
   | {
       type: "mode-layer-packed";
+      gz: Uint8Array | ArrayBuffer;
+      part?: { index: number; of: number };
+    }
+  // Host -> peer: the live run the main screen flies, so a station reads the
+  // same modelled figures of the craft. `null` while the host has none. Sent
+  // on connect and whenever the run, or what has been measured of how far it
+  // misses, changes.
+  | { type: "live-run"; run: RelayedRun | null }
+  // The same, gzipped as a layer is, in pieces when it is too large to send at once.
+  | {
+      type: "live-run-packed";
       gz: Uint8Array | ArrayBuffer;
       part?: { index: number; of: number };
     }

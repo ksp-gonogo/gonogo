@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
 import { type LiveRunContext, startLiveRun } from "./controller";
+import { runFromRelay } from "./relay";
+import type { LiveRunFlown } from "./runOf";
 
 const UT = 50_000;
 
@@ -100,9 +102,13 @@ let h: ReturnType<typeof hub>;
 let predictions: number;
 let stop: () => void;
 
+let given: (LiveRunFlown | undefined)[];
+
 function mount(terrain?: LiveRunContext["terrain"]) {
   predictions = 0;
+  given = [];
   stop = startLiveRun({
+    onRun: (run) => given.push(run),
     watch: h.watch,
     paths: () => keplerSource,
     terrain,
@@ -324,6 +330,46 @@ describe("the live run's controller", () => {
     h.say("vessel.orbit", { ...orbit, epoch: UT + 60 }, UT + 60);
     await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 60));
+  });
+
+  it("tells the screen that sends the run on of each run, with a rising generation", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    hear({ control: control({ throttle: 1 }) });
+    await vi.waitFor(() =>
+      expect(given.filter((r) => r?.notKnown === undefined)).toHaveLength(2),
+    );
+    const generations = given.flatMap((r) =>
+      r ? [r.relayed().generation] : [],
+    );
+    expect(generations).toEqual([...generations].sort((a, b) => a - b));
+    expect(new Set(generations).size).toBe(generations.length);
+  });
+
+  it("is read the same on a screen it is relayed to, after a trip through JSON, and is small enough to send", async () => {
+    mount();
+    hear({ orbit: FALLING() });
+    await vi.waitFor(() =>
+      expect(liveRunNow()?.endReason).toBe("the craft reaches the ground"),
+    );
+    const flown = given.at(-1);
+    if (!flown) throw new Error("no run was given");
+    const sent = JSON.parse(JSON.stringify(flown.relayed()));
+    const held = runFromRelay(sent);
+    expect(held.endUt).toBe(flown.endUt);
+    expect(held.endReason).toBe(flown.endReason);
+    expect(held.gaps).toEqual(flown.gaps);
+    for (const lead of [0, 15, 60, 95, 130]) {
+      const at = flown.startUt + Math.min(lead, flown.endUt - flown.startUt);
+      expect(held.stateAt(at)).toEqual(flown.stateAt(at));
+      expect(held.spreadAt(at)).toEqual(flown.spreadAt(at));
+    }
+    expect(held.stateAt(flown.endUt + 1)).toBeUndefined();
+    console.info(
+      `relayed descent: ${sent.columns.t.length} samples, ${JSON.stringify(sent).length} bytes`,
+    );
+    expect(JSON.stringify(sent).length).toBeLessThan(150_000);
   });
 
   it("gives the store nothing when it is stopped", async () => {

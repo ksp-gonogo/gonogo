@@ -589,7 +589,13 @@ export function sweepContacts(
   if (home.length < 2) return none("ready");
   const spans = spansOf(test(), home, baseUt);
   const last = home[home.length - 1].t;
-  const gaps = spans.filter((s) => !s.inContact);
+  const unknown = notKnownOf(frame, home, baseUt);
+  /* A stretch not known is neither a gap nor time in contact, so the figures count only what the sweep can say. */
+  const gaps = knownGaps({ spans, notKnown: unknown.notKnown });
+  const notKnownSeconds = (unknown.notKnown ?? []).reduce(
+    (sum, u) => sum + (u.to - u.from),
+    0,
+  );
   let maxDelay: number | undefined;
   const delay: { ut: number; seconds: number | null }[] = [];
   const speed = world.signalSpeed;
@@ -624,9 +630,9 @@ export function sweepContacts(
       };
     }),
     uncertain: [],
-    ...notKnownOf(frame, home, baseUt),
+    ...unknown,
     delay,
-    coveredSeconds: last - home[0].t,
+    coveredSeconds: last - home[0].t - notKnownSeconds,
     lossCount: gaps.length,
     contactSeconds: spans
       .filter((s) => s.inContact)
@@ -784,16 +790,59 @@ export function contactsFor(
   return sweepContacts(world, track, baseUt);
 }
 
-/** The Timeline's bands for a sweep: one over each stretch out of contact. */
-export function contactBands(contacts: PlanningContacts): ModeBand[] {
+/** The stretches out of contact with the stretches not known taken out, which are shown as their own. */
+function knownGaps(
+  contacts: Pick<PlanningContacts, "spans" | "notKnown">,
+): ContactSpan[] {
+  const unknown = contacts.notKnown ?? [];
   return contacts.spans
-    .filter((s) => !s.inContact && s.endUt > s.startUt)
-    .map((s) => ({
-      startUt: s.startUt,
-      endUt: s.endUt,
-      label: "No contact",
-      tone: "no-go" as const,
-    }));
+    .filter((s) => !s.inContact)
+    .flatMap((s) => {
+      let pieces: ContactSpan[] = [s];
+      for (const u of unknown) {
+        pieces = pieces.flatMap((p) => {
+          if (u.to <= p.startUt || u.from >= p.endUt) return [p];
+          return [
+            ...(u.from > p.startUt ? [{ ...p, endUt: u.from }] : []),
+            ...(u.to < p.endUt ? [{ ...p, startUt: u.to }] : []),
+          ];
+        });
+      }
+      return pieces;
+    });
+}
+
+/** Whether the middle of a piece of the trace lies inside a stretch not known. */
+function withinNotKnown(
+  contacts: Pick<PlanningContacts, "notKnown">,
+  points: ChartPoints,
+): boolean {
+  const middle = (points.x[0] + points.x[points.x.length - 1]) / 2;
+  return (contacts.notKnown ?? []).some(
+    (u) => u.from <= middle && middle <= u.to,
+  );
+}
+
+/** The Timeline's bands for a sweep: one over each stretch out of contact, and one over each stretch not known. */
+export function contactBands(contacts: PlanningContacts): ModeBand[] {
+  return [
+    ...knownGaps(contacts)
+      .filter((s) => s.endUt > s.startUt)
+      .map((s) => ({
+        startUt: s.startUt,
+        endUt: s.endUt,
+        label: "No contact",
+        tone: "no-go" as const,
+      })),
+    ...(contacts.notKnown ?? [])
+      .filter((s) => s.to > s.from)
+      .map((s) => ({
+        startUt: s.from,
+        endUt: s.to,
+        label: "Contact not known",
+        tone: "caution" as const,
+      })),
+  ];
 }
 
 /** The Timeline's marks for a sweep: where contact is lost and where it returns. The start of the flight is not an edge. */
@@ -833,9 +882,16 @@ export interface ContactSeries {
   /** The top of the distance axis, in metres. */
   top: number;
   /** The distance line in metres. `carrier` is the index of the station whose link carries it, absent for the stretches out of contact. */
-  line: { carrier: number | undefined; points: ChartPoints }[];
+  line: {
+    carrier: number | undefined;
+    /** True for a stretch of the line over a stretch not known, which is no link and no gap. */
+    notKnown?: true;
+    points: ChartPoints;
+  }[];
   /** The stretches out of contact, as bands the height of the distance axis. */
   noContact: BandPoints;
+  /** The stretches the provider gives no orientation for the launch body, as bands the height of the distance axis. */
+  notKnown: BandPoints;
   /** The stretches the drawn runs disagree on, as bands the height of the distance axis. */
   uncertain: BandPoints;
   /** One row for each station, in the order of the sweep, with the stretches its link carries the signal. */
@@ -925,9 +981,23 @@ export function contactSeries(
     top,
     line: pieces(contacts.trace).map((l) => ({
       carrier: l.carrier,
+      ...(l.carrier === undefined && withinNotKnown(contacts, l.points)
+        ? { notKnown: true as const }
+        : {}),
       points: inMinutes(l.points, origin),
     })),
-    noContact: inMinutes(bandsOf(contacts.spans, false, 0, top), origin),
+    noContact: inMinutes(bandsOf(knownGaps(contacts), false, 0, top), origin),
+    notKnown: inMinutes(
+      {
+        x: (contacts.notKnown ?? []).flatMap((u) => [u.from, u.to]),
+        y: (contacts.notKnown ?? []).flatMap(() => [0, 0]),
+        y2: (contacts.notKnown ?? []).flatMap(() => [top, top]),
+        breaks: (contacts.notKnown ?? [])
+          .map((_, i) => i * 2)
+          .filter((i) => i > 0),
+      },
+      origin,
+    ),
     uncertain: inMinutes(
       {
         x: contacts.uncertain.flatMap((u) => [u.from, u.to]),

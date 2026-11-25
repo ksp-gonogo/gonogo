@@ -1199,6 +1199,34 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  "comms-not-known": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    comms: "two-stations",
+    noOrientation: true,
+    screen: { w: 1560, h: 1800 },
+    tiles: [
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
+  "comms-partly-known": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    comms: "two-stations",
+    orientationEndsAfter: 7_200,
+    screen: { w: 1560, h: 1800 },
+    tiles: [
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
   "ag-scet": {
     ...base,
     plan: "ag-scet",
@@ -1587,6 +1615,46 @@ try {
           );
         }),
       );
+    }
+    /* RENDER_CANVAS: a selector for canvases whose drawn pixels are counted once they have had up to six seconds to fill, with the figure the canvas carries as `data-predicted-coverage` for a heat layer. */
+    if (process.env.RENDER_CANVAS) {
+      const count = () =>
+        tab.evaluate((selector) => {
+          const out: {
+            coverage: string | null;
+            drawn: number;
+            w: number;
+            h: number;
+          }[] = [];
+          for (const el of document.querySelectorAll(selector)) {
+            const canvas = el as HTMLCanvasElement;
+            const g = canvas.getContext("2d");
+            let drawn = 0;
+            if (g && canvas.width > 0 && canvas.height > 0) {
+              const data = g.getImageData(
+                0,
+                0,
+                canvas.width,
+                canvas.height,
+              ).data;
+              for (let i = 3; i < data.length; i += 4)
+                if (data[i] !== 0) drawn++;
+            }
+            out.push({
+              coverage: canvas.getAttribute("data-predicted-coverage"),
+              drawn,
+              w: canvas.width,
+              h: canvas.height,
+            });
+          }
+          return out;
+        }, process.env.RENDER_CANVAS as string);
+      let found = await count();
+      for (let i = 0; i < 30 && !found.some((c) => c.drawn > 0); i++) {
+        await tab.waitForTimeout(200);
+        found = await count();
+      }
+      console.log(name, "canvas", JSON.stringify(found));
     }
     if (process.env.RENDER_DUMP) {
       console.log(

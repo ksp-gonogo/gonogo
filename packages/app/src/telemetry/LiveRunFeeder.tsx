@@ -3,6 +3,7 @@ import { createPredictionClient } from "@ksp-gonogo/prediction";
 import { useTelemetryClientOptional } from "@ksp-gonogo/sitrep-client";
 import { Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect } from "react";
+import { publishLiveRun } from "./liveRunBus";
 import { useGameTerrainSource } from "./PlanningPredictionFeeder";
 
 /**
@@ -33,6 +34,7 @@ export function LiveRunFeeder() {
       client: predictions,
       paths: getPathSource,
       terrain: () => terrain,
+      onRun: publishLiveRun,
     });
     return () => {
       stop();

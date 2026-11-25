@@ -15,6 +15,7 @@ import {
   DataLineGroup,
   EmptyState,
   Inline,
+  NullValue,
   Stack,
   UnframedGraph,
   Unit,
@@ -60,6 +61,7 @@ const GUTTER_PAD_PX = 10;
 
 const NO_CONTACT = "var(--color-nogo-mark)";
 const UNCERTAIN = "var(--color-caution-mark)";
+const NOT_KNOWN = "var(--color-neutral-mark)";
 
 /** The palette entries the links use, none of them near the colour of no contact or of the runs disagreeing: steel blue, spring, orchid, cyan, periwinkle. */
 const LINK_PALETTE = [0, 8, 2, 4, 7];
@@ -105,12 +107,17 @@ function ContactCharts({
   const domain: [number, number] = [0, (to - startUt) / SECONDS_PER_MINUTE];
   const lines: ChartSeries[] = series.line.map((piece) => ({
     id: `distance-${piece.carrier ?? "out"}`,
-    label:
-      piece.carrier === undefined
+    label: piece.notKnown
+      ? "Contact not known"
+      : piece.carrier === undefined
         ? "Out of contact"
         : (rows[piece.carrier]?.label ?? "Link"),
     axis: "primary" as const,
-    color: piece.carrier === undefined ? NO_CONTACT : linkColor(piece.carrier),
+    color: piece.notKnown
+      ? NOT_KNOWN
+      : piece.carrier === undefined
+        ? NO_CONTACT
+        : linkColor(piece.carrier),
     data: piece.points,
   }));
   const shaded: ChartSeries[] = [
@@ -123,6 +130,19 @@ function ContactCharts({
       fillOpacity: 0.3,
       data: series.noContact,
     },
+    ...(series.notKnown.x.length > 0
+      ? [
+          {
+            id: "not-known",
+            label: "Contact not known",
+            axis: "primary" as const,
+            color: NOT_KNOWN,
+            type: "band" as const,
+            fillOpacity: 0.3,
+            data: series.notKnown,
+          },
+        ]
+      : []),
     ...(series.uncertain.x.length > 0
       ? [
           {
@@ -217,19 +237,32 @@ function CommsSection() {
   const series = contactSeries(contacts, origin);
   const gutter = commsGutter(contacts.stations.map((st) => st.name));
   const delay = contacts.maxDelaySeconds;
+  const someUnknown = (contacts.notKnown?.length ?? 0) > 0;
+  const nothingKnown = someUnknown && contacts.coveredSeconds <= 0;
   return (
     <Stack gap="related-compact">
       {series ? <ContactCharts series={series} gutter={gutter} /> : null}
       <DataLineGroup>
         <DataLine label="In contact" aligned>
-          <Unit value={value("s", contacts.contactSeconds)} /> of{" "}
-          <Unit value={value("s", contacts.coveredSeconds)} />
+          {nothingKnown ? (
+            <NullValue />
+          ) : (
+            <>
+              <Unit value={value("s", contacts.contactSeconds)} /> of{" "}
+              <Unit value={value("s", contacts.coveredSeconds)} />
+              {someUnknown ? " known" : null}
+            </>
+          )}
         </DataLine>
         <DataLine label="Longest gap" aligned>
-          <Unit value={value("s", contacts.longestGapSeconds)} />
+          {nothingKnown ? (
+            <NullValue />
+          ) : (
+            <Unit value={value("s", contacts.longestGapSeconds)} />
+          )}
         </DataLine>
         <DataLine label="Losses of signal" aligned>
-          {contacts.lossCount}
+          {nothingKnown ? <NullValue /> : contacts.lossCount}
         </DataLine>
       </DataLineGroup>
       {delay !== undefined && delay > DELAY_SHOWN_ABOVE_SECONDS ? (
