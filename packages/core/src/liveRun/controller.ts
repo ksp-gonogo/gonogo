@@ -334,6 +334,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ? { linkAt: configuration.linkAt.bind(configuration) }
         : {}),
       ...(minRelay === undefined ? {} : { minRelayTechLevel: minRelay }),
+      ...(configuration?.routeSearch
+        ? { routeSearch: configuration.routeSearch }
+        : {}),
+      ...(configuration?.linkOrder
+        ? { linkOrder: configuration.linkOrder }
+        : {}),
       signalSpeed:
         heard.occlusion === undefined || speed === undefined
           ? undefined

@@ -92,6 +92,25 @@ public class CommsStockNode
 
     /// <summary>The range curve of the node's transmit antenna. Null where the node has no transmit antenna.</summary>
     public IReadOnlyList<CommsStockCurveKey>? TransmitCurve { get; set; }
+
+    /// <summary>
+    /// The node's links in the order the game holds them, by place: each entry is
+    /// the id of the node at the link's other end, or empty for a place holding no
+    /// link. The game's route search takes a node's links in this order. Null where
+    /// the order could not be read, which is not an empty list: a node with no
+    /// links has an empty list.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public IReadOnlyList<string>? LinkOrder { get; set; }
+
+    /// <summary>
+    /// The places of <c>linkOrder</c> holding no link, in the order the game gives
+    /// them to the links the node forms next, the first to the next link. A link
+    /// formed when none is left takes a new place after the last. Null where
+    /// <c>linkOrder</c> is null.
+    /// </summary>
+    [SitrepUnit(Units.Count)]
+    public IReadOnlyList<int>? FreePlaces { get; set; }
 }
 
 /// <summary>A body as the game's network blocks a radio path with it: an ellipsoid about the body's centre.</summary>
@@ -125,8 +144,8 @@ public class CommsStockOccluder
 /// placed them for: each pair's longest ranges from the game's range model, each
 /// node's range curves and distance offset, and the bodies that block a path.
 /// Useful for predicting contact and signal strength of a flight, and so which
-/// route home the game picks. Published only when the network or its settings
-/// change, never as the craft move.
+/// route home the game picks. Published only when the network, its settings or
+/// a node's link order change, never as the craft move.
 /// <internal>
 /// Built on the main thread from the live network by <see cref="ICommsStockModel"/>,
 /// so the range model in force, the difficulty settings and any part's own curve are
@@ -149,6 +168,14 @@ public class CommsStockModel
 
     /// <summary>Each body that blocks a radio path. Empty, never null.</summary>
     public IReadOnlyList<CommsStockOccluder> Occluders { get; set; } = new List<CommsStockOccluder>();
+
+    /// <summary>
+    /// The game time the nodes' link order was read at. The order has stood since
+    /// then: a link that forms or closes publishes the model again with a later
+    /// time. Null where no node states a link order.
+    /// </summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? LinkOrderUt { get; set; }
 }
 
 /// <summary>

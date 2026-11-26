@@ -689,9 +689,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     time: "1",
     value: "ratio",
   },
+  "CommsStockModel": {
+    linkOrderUt: "ut",
+  },
   "CommsStockNode": {
     distanceOffset: "m",
+    freePlaces: "count",
     id: "id",
+    linkOrder: "id",
   },
   "CommsStockOccluder": {
     bodyIndex: "count",
@@ -2702,6 +2707,9 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     otherPath: "flag",
     quantity: "enum",
     strength: "ratio",
+  },
+  "comms.stockModel": {
+    linkOrderUt: "ut",
   },
   "crash.hasRecent": {
     recent: "flag",

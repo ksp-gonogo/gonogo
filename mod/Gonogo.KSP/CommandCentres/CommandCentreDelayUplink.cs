@@ -501,14 +501,16 @@ namespace Gonogo.KSP.CommandCentres
         /// </summary>
         private static Func<CommsNodeHandle?, (string Id, bool IsHome)?> RouteNames(IReadOnlyList<ICommandCentre> centres)
         {
-            var stations = new Dictionary<CommNode, string>();
+            var nodes = new List<KeyValuePair<CommNode, ICommandCentre>>();
             foreach (var centre in centres)
             {
-                if (centre is KspCommandCentre ksp && ksp.Node != null && centre.Kind == CommandCentreKind.GroundStation)
+                if (centre is KspCommandCentre ksp && ksp.Node != null)
                 {
-                    stations[ksp.Node] = centre.DisplayName;
+                    nodes.Add(new KeyValuePair<CommNode, ICommandCentre>(ksp.Node, centre));
                 }
             }
+
+            var stations = HomeCentreIds.HopIds(nodes);
             return handle =>
             {
                 if (!(handle?.As<CommNode>() is CommNode node))

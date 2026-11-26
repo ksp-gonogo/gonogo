@@ -8553,6 +8553,12 @@ namespace Sitrep.Host
             {
                 _connectivitySourceDisabled = true;
             }
+
+            // A mode whose source never loaded would otherwise keep winning the election and hold every screen off Live.
+            if (ModeBoard.Undeclare(uplinkId))
+            {
+                SayModesSoon();
+            }
         }
 
         /// <summary>

@@ -254,6 +254,8 @@ interface Scene {
    * cannot say. Absent where no model decides.
    */
   answers?: readonly StationAnswer[];
+  /** The strength the comms model states for each station's link to the craft, in the stations' order, `undefined` where it states none or the link does not carry. */
+  strengths?: readonly (number | undefined)[];
 }
 
 /** The craft's track as the axes it is swept on see it: a place for each sample, and the scene at a moment. */
@@ -365,8 +367,9 @@ const CRAFT_ID = "craft";
 /**
  * What the comms model says of each station's link to the craft at run time `t`: the
  * distance where it carries, `undefined` where it does not, `null` where the model cannot
- * say, which includes a station the world gave no id for. The bodies are placed by the
- * prediction's own system, on the run's axes, the same axes the craft and the stations are on.
+ * say, which includes a station the world gave no id for, with the strength it states for
+ * each link that carries. The bodies are placed by the prediction's own system, on the run's
+ * axes, the same axes the craft and the stations are on.
  */
 function modelAnswers(
   world: ContactWorld,
@@ -376,7 +379,7 @@ function modelAnswers(
   t: number,
   craft: Vec3,
   stations: readonly Vec3[],
-): StationAnswer[] {
+): Required<Pick<Scene, "answers" | "strengths">> {
   const byIndex = new Map<number, ContactWorld["occluders"][number]>();
   for (const o of world.occluders)
     if (o.index !== undefined) byIndex.set(o.index, o);
@@ -396,9 +399,11 @@ function modelAnswers(
     id: CRAFT_ID,
     position: craft,
     isGroundStation: false,
+    isRouteStart: true,
     ...(launchIndex === undefined ? {} : { bodyIndex: launchIndex }),
   };
-  return world.stations.map((s, i) => {
+  const strengths: (number | undefined)[] = world.stations.map(() => undefined);
+  const answers = world.stations.map((s, i) => {
     if (s.id === undefined) return null;
     const there: CommsEnd = {
       id: `ground:${s.id}`,
@@ -409,9 +414,12 @@ function modelAnswers(
     const answer = link.linkAt(own, there, baseUt + t, frames);
     if (!answer.known) return null;
     if (!answer.connected) return answer.reason ?? "none";
+    if (typeof answer.strength === "number" && answer.strength > 0)
+      strengths[i] = answer.strength;
     const [dx, dy, dz] = sub(craft, stations[i]);
     return Math.hypot(dx, dy, dz);
   });
+  return { answers, strengths };
 }
 
 /**
@@ -450,17 +458,7 @@ function systemFrame(
         known: stations !== undefined,
         craft,
         ...(stations && world.link
-          ? {
-              answers: modelAnswers(
-                world,
-                world.link,
-                system,
-                baseUt,
-                t,
-                craft,
-                stations,
-              ),
-            }
+          ? modelAnswers(world, world.link, system, baseUt, t, craft, stations)
           : {}),
         stations: stations ?? world.stations.map(() => [0, 0, 0] as const),
         blockers: blocking.map((o) => ({
@@ -500,18 +498,27 @@ function seen(world: ContactWorld, scene: Scene, only?: number): boolean {
   );
 }
 
-/** The index of the nearest station that reaches the craft in `scene`, or `undefined` when none does. It is the station whose link carries the signal. */
+/**
+ * The index of the station whose link carries the signal in `scene`, or
+ * `undefined` when none reaches the craft. Where the comms model states a
+ * strength for every station that reaches the craft it is the one with the
+ * greatest, the first listed of equals, which is the station the game routes
+ * a craft with only direct links to. Otherwise it is the nearest.
+ */
 function carrierOf(world: ContactWorld, scene: Scene): number | undefined {
-  let best: number | undefined;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  world.stations.forEach((s, i) => {
+  const reaching = world.stations.flatMap((s, i) => {
     const d = reachedAt(scene, i, s.reach);
-    if (d !== undefined && d < bestDistance) {
-      best = i;
-      bestDistance = d;
-    }
+    return d === undefined ? [] : [{ i, d, strength: scene.strengths?.[i] }];
   });
-  return best;
+  const stated = reaching.every((r) => r.strength !== undefined);
+  let best: (typeof reaching)[number] | undefined;
+  for (const r of reaching) {
+    const better =
+      best === undefined ||
+      (stated ? (r.strength ?? 0) > (best.strength ?? 0) : r.d < best.d);
+    if (better) best = r;
+  }
+  return best?.i;
 }
 
 /** The distance in metres to the station nearest the craft in `scene`, whether or not a body is in the way. */
@@ -524,14 +531,12 @@ function nearestStation(scene: Scene): number {
   return best;
 }
 
-/** The distance in metres to the nearest station that reaches the craft in `scene`, or `undefined` when none does. */
+/** The distance in metres to the station whose link carries the signal in `scene`, or `undefined` when none reaches the craft. */
 function nearest(world: ContactWorld, scene: Scene): number | undefined {
-  let best: number | undefined;
-  world.stations.forEach((s, i) => {
-    const d = reachedAt(scene, i, s.reach);
-    if (d !== undefined && (best === undefined || d < best)) best = d;
-  });
-  return best;
+  const carrier = carrierOf(world, scene);
+  return carrier === undefined
+    ? undefined
+    : reachedAt(scene, carrier, world.stations[carrier].reach);
 }
 
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;

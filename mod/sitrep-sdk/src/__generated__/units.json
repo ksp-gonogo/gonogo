@@ -649,9 +649,14 @@
       "time": "1",
       "value": "ratio"
     },
+    "CommsStockModel": {
+      "linkOrderUt": "ut"
+    },
     "CommsStockNode": {
       "distanceOffset": "m",
-      "id": "id"
+      "freePlaces": "count",
+      "id": "id",
+      "linkOrder": "id"
     },
     "CommsStockOccluder": {
       "bodyIndex": "count",
@@ -2657,6 +2662,9 @@
       "otherPath": "flag",
       "quantity": "enum",
       "strength": "ratio"
+    },
+    "comms.stockModel": {
+      "linkOrderUt": "ut"
     },
     "crash.hasRecent": {
       "recent": "flag"

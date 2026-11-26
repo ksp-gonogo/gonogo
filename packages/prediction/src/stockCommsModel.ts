@@ -2,6 +2,7 @@ import type {
   CommsConfiguration,
   CommsEnd,
   CommsFrames,
+  CommsLinkOrder,
   CommsLinkState,
   CommsModel,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -55,6 +56,8 @@ export interface StockCommsModelData {
   distanceOffsets?: Readonly<Record<string, number>>;
   /** Every body's occluder. */
   occluders: readonly StockOccluder[];
+  /** The order the game holds each node's links in, or null where it did not state every node's. */
+  linkOrder?: CommsLinkOrder | null;
 }
 
 /** The key a pair's facts are stored under: the two ids in sorted order, joined by `|`. */
@@ -173,16 +176,20 @@ const NOT_LINKED: CommsLinkState = {
 
 /*
  * Stock CommNet has no data rate (null, never 0) and no route cost: a link
- * carries or it does not, and a route is chosen by the product of its links'
+ * carries or it does not, and a route's strength is the product of its links'
  * strengths. This is `CommNetwork.TryConnect` over the three pairings, then
- * `CommLink.GetSignalStrength` for a link whose ends need not relay. Null where
- * a pairing in range has no curve to work its strength from.
+ * `CommLink.GetSignalStrength(pathStartNode)`: an end that is not the craft the
+ * route starts from must relay, so a link between two such ends carries by the
+ * relay pairing alone, and one that cannot is linked with a strength of 0. Null
+ * where a pairing in range has no curve to work its strength from.
  */
 function linkOf(
   pair: StockPairFacts,
   first: StockNodeCurves | undefined,
   second: StockNodeCurves | undefined,
   distance: number,
+  firstStarts: boolean,
+  secondStarts: boolean,
 ): CommsLinkState | null {
   const within = (range: number | null): boolean =>
     range !== null && range > 0 && distance <= range;
@@ -232,12 +239,23 @@ function linkOf(
     first?.transmit,
   );
   if (missing) return null;
-  const strength =
+  const viaFirstRelay =
+    strengthRR > strengthAR
+      ? strengthRR
+      : strengthAR === 0
+        ? strengthBR
+        : strengthAR;
+  const viaSecondRelay =
     strengthRR > strengthBR
       ? strengthRR
       : strengthBR === 0
         ? strengthAR
         : strengthBR;
+  const strength = firstStarts
+    ? viaSecondRelay
+    : secondStarts
+      ? viaFirstRelay
+      : strengthRR;
   if (!(strengthRR > 0 || strengthAR > 0 || strengthBR > 0)) return NOT_LINKED;
   return {
     known: true,
@@ -272,6 +290,14 @@ export const stockCommsModel: CommsModel = {
     if (!isStockData(data)) return { linkAt: () => UNKNOWN };
     const input = data;
     return {
+      /*
+       * `CommNetwork.FindClosestWhere` keeps its candidates in a queue and
+       * marks each link with the pass's id the first time it meets it, so a
+       * link is relaxed from one end only and a node's strength is never
+       * carried on after the node has left the queue.
+       */
+      routeSearch: "linkOrder",
+      linkOrder: input.linkOrder ?? null,
       linkAt(
         from: CommsEnd,
         to: CommsEnd,
@@ -299,6 +325,8 @@ export const stockCommsModel: CommsModel = {
           input.curves[firstId],
           input.curves[secondId],
           distance,
+          (from.id === firstId ? from : to).isRouteStart === true,
+          (from.id === firstId ? to : from).isRouteStart === true,
         );
         if (linked === null) return UNKNOWN;
         if (!linked.connected) return linked;

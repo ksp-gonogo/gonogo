@@ -43,6 +43,13 @@ export interface CommsEnd {
   bodyIndex?: number;
   /** True for a ground station, which is a destination and never relays. */
   isGroundStation: boolean;
+  /**
+   * True for the craft the route home starts from. A game can give a link a
+   * different strength where one end starts the route than where both ends
+   * pass it on, as stock CommNet does: the starting craft may use an antenna
+   * that cannot relay. Absent or false for every other end.
+   */
+  isRouteStart?: boolean;
 }
 
 /**
@@ -80,8 +87,9 @@ export interface CommsLinkState {
   rateBitsPerSecond: number | null;
   /**
    * The link's strength as the game works it out and routes by, from 0 (nothing)
-   * to 1 (full): the number a route's choice is made from. Stock CommNet picks the
-   * route whose links' strengths multiply to the most, so a stock link gives
+   * to 1 (full): the number a route's choice is made from. Stock CommNet multiplies
+   * the strengths of a route's links and searches for the greatest product as
+   * {@link CommsConfiguration.routeSearch} says, so a stock link gives
    * {@link stockLinkStrength}. Null, or absent, where the model does not state one or
    * cannot work it out, which is not 0: 0 is a link that does not carry.
    */
@@ -105,6 +113,31 @@ export interface CommsLinkState {
 }
 
 /**
+ * The order the game holds each node's links in, for a model whose game
+ * searches for the route home in link order. Given by
+ * {@link CommsConfiguration.linkOrder}.
+ *
+ * @category Prediction
+ */
+export interface CommsLinkOrder {
+  /** The game time the order was read at. It has stood from then until the model was set up. */
+  ut: number;
+  /**
+   * Each node's links, by the node's id. `places` is the id of the node at the
+   * other end of each link, in the order the search takes them, with `null`
+   * for a place holding no link. `free` lists those empty places in the order
+   * the node's next links fill them, the first by the next link; a link formed
+   * when none is left takes a new place after the last.
+   */
+  nodes: Readonly<
+    Record<
+      string,
+      { places: readonly (string | null)[]; free: readonly number[] }
+    >
+  >;
+}
+
+/**
  * A comms model set up for one set of antennas. Made by {@link CommsModel.configure}.
  *
  * @category Prediction
@@ -117,6 +150,27 @@ export interface CommsConfiguration {
    * the model has no such rule.
    */
   minRelayTechLevel?: number | null;
+  /**
+   * How the game searches the open links for the route home, for a model that
+   * states strengths. Absent, the route is the one whose links' strengths
+   * multiply to the most, whatever order the links are searched in.
+   *
+   * `"linkOrder"` is one pass outward from the craft: each node is visited
+   * once, in the order the pass first reached it, each node's links are taken
+   * in the order they formed, and each link is crossed once, from the end
+   * visited first. A node's strength is the product along the way the pass
+   * reached it, and the route ends at the ground station with the greatest. A
+   * station the craft links to directly is therefore not reached through a
+   * relay the pass visits after it, however strong that way is. A link that
+   * closes gives its place in the order to the next link its node forms.
+   */
+  routeSearch?: "linkOrder";
+  /**
+   * The order the game holds each node's links in now, for a model whose
+   * `routeSearch` is `"linkOrder"`. Null, or absent, where the game's order is
+   * not read: a route the order would decide is then not known.
+   */
+  linkOrder?: CommsLinkOrder | null;
   /** The link between two ends at an instant. The same arguments must always give the same answer. */
   linkAt(
     from: CommsEnd,

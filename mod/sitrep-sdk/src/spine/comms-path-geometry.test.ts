@@ -280,6 +280,31 @@ describe("a first-hop peer's position at view time", () => {
     expect(separation(position, planetAt)).toBeCloseTo(RELAY_SMA, 3);
   });
 
+  it("places a station shown under a name that is not its id", () => {
+    const localised = {
+      ...STATION,
+      displayName: "Centre spatial guyanais",
+    } as CommandCentreEntry;
+    expect(
+      locateCommsPeer({ id: "Kourou", isHome: true }, [localised], noOrbits),
+    ).toMatchObject({ kind: "surface", bodyIndex: 1 });
+  });
+
+  it("tells apart two stations that share a name, by their ids", () => {
+    const second = {
+      ...STATION,
+      id: "ground:Kourou#2",
+      latitude: value(45),
+    } as CommandCentreEntry;
+    expect(
+      locateCommsPeer(
+        { id: "Kourou#2", isHome: true },
+        [STATION, second],
+        noOrbits,
+      ),
+    ).toMatchObject({ kind: "surface", latitudeDeg: 45 });
+  });
+
   it("refuses a station whose body never published a phase", () => {
     const facts = catalogue({ initialRotationDeg: null });
     const located = presentLocation(

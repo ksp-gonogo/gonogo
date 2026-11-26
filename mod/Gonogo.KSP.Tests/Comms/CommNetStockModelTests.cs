@@ -129,5 +129,70 @@ namespace Gonogo.KSP.Tests.Comms
             b.Nodes[0].RelayCurve = new[] { new CommsStockCurveKey { Time = 0, Value = 0.5 }, Curve[1] };
             Assert.False(CommNetStockModel.Same(a, b));
         }
+
+        [Fact]
+        public void ANodesLinkOrderIsCarriedWithTheTimeItWasReadAt()
+        {
+            var relay = Node("vessel:a", 3, 2);
+            relay.LinkOrder = new[] { "ground:KSC", "", "vessel:b" };
+            relay.FreePlaces = new[] { 1 };
+            var model = CommNetStockModel.Build(
+                new[] { Node("ground:KSC", 4, 0, home: true), relay, Node("vessel:b", 3, 2) },
+                (a, b) => a * b,
+                (a, b) => 1.0,
+                new List<CommsStockOccluder>(),
+                1234.5);
+            var stated = model.Nodes.Single(n => n.Id == "vessel:a");
+            Assert.Equal(new[] { "ground:KSC", "", "vessel:b" }, stated.LinkOrder);
+            Assert.Equal(new[] { 1 }, stated.FreePlaces);
+            Assert.Null(model.Nodes.Single(n => n.Id == "vessel:b").LinkOrder);
+            Assert.Equal(1234.5, model.LinkOrderUt);
+        }
+
+        [Fact]
+        public void NoTimeIsStatedWhereNoNodeStatesALinkOrder()
+        {
+            var model = CommNetStockModel.Build(
+                new[] { Node("ground:KSC", 4, 0, home: true), Node("vessel:a", 3, 2) },
+                (a, b) => a * b,
+                (a, b) => 1.0,
+                new List<CommsStockOccluder>(),
+                1234.5);
+            Assert.Null(model.LinkOrderUt);
+        }
+
+        [Fact]
+        public void AChangedLinkOrderIsADifferentModelAndALaterReadOfTheSameOrderIsNot()
+        {
+            CommsStockModel With(double ut, params string[] order)
+            {
+                var relay = Node("vessel:a", 3, 2);
+                relay.LinkOrder = order;
+                relay.FreePlaces = new int[0];
+                return CommNetStockModel.Build(
+                    new[] { Node("ground:KSC", 4, 0, home: true), relay, Node("vessel:b", 3, 2) },
+                    (a, b) => a * b,
+                    (a, b) => 1.0,
+                    new List<CommsStockOccluder>(),
+                    ut);
+            }
+
+            Assert.True(CommNetStockModel.Same(With(10, "ground:KSC", "vessel:b"), With(99, "ground:KSC", "vessel:b")));
+            Assert.False(CommNetStockModel.Same(With(10, "ground:KSC", "vessel:b"), With(10, "vessel:b", "ground:KSC")));
+        }
+
+        [Fact]
+        public void ALinkOrderNamesEachPlaceAndIsNotStatedWhereALinkEndsAtANodeWithNoId()
+        {
+            var a = new object();
+            var b = new object();
+            var places = new DictionaryPlaceOrder { Keys = new object?[] { a, null, b }, Free = new[] { 1 } };
+            Assert.True(CommNetStockModel.TryLinkOrder(places, k => k == a ? "vessel:a" : "ground:KSC", out var order, out var free));
+            Assert.Equal(new[] { "vessel:a", "", "ground:KSC" }, order);
+            Assert.Equal(new[] { 1 }, free);
+            Assert.False(CommNetStockModel.TryLinkOrder(places, k => k == a ? "vessel:a" : null, out order, out free));
+            Assert.Null(order);
+            Assert.False(CommNetStockModel.TryLinkOrder(null, k => "x", out order, out free));
+        }
     }
 }

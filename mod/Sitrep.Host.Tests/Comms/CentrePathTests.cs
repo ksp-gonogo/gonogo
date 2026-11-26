@@ -58,16 +58,16 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Equal(PairPlan.SpeedOfLight, first.DistanceMeters!.Value, 3);
             var last = view.Path.Hops[1];
             Assert.Equal("relay", last.From);
-            Assert.Equal("Forward Station", last.To);
+            Assert.Equal("forward", last.To);
             Assert.True(last.ToIsHome);
             Assert.Equal(CommsHopKind.Home, last.Kind);
             Assert.Equal(2.0 * PairPlan.SpeedOfLight, last.DistanceMeters!.Value, 3);
 
-            Assert.Equal(new[] { "probe", "relay", "Forward Station" }, view.Network.Nodes.Select(n => n.Id).ToArray());
+            Assert.Equal(new[] { "probe", "relay", "forward" }, view.Network.Nodes.Select(n => n.Id).ToArray());
             Assert.Equal(new[] { "Probe", "Relay One", "Forward Station" }, view.Network.Nodes.Select(n => n.DisplayName).ToArray());
             Assert.Equal(new[] { CommsHopKind.Relay, CommsHopKind.Relay, CommsHopKind.Home }, view.Network.Nodes.Select(n => n.Kind).ToArray());
             Assert.All(view.Network.Edges, e => Assert.True(e.Active));
-            Assert.Equal(new[] { ("probe", "relay"), ("relay", "Forward Station") }, view.Network.Edges.Select(e => (e.A, e.B)).ToArray());
+            Assert.Equal(new[] { ("probe", "relay"), ("relay", "forward") }, view.Network.Edges.Select(e => (e.A, e.B)).ToArray());
             Assert.Equal(Probe, view.Network.Meta.Source);
 
             Assert.Equal(Forward, view.CommandCentre.Id);
@@ -163,13 +163,13 @@ namespace Sitrep.Host.Tests.Comms
                 Pair(Probe, Forward, 2.001, Always()));
 
             var plain = CentrePath.For(plan, Probe, Ksc, true, Stations, Name, 10.0);
-            Assert.Equal("Kerbal Space Center", plain.Path.Hops.Single().To);
+            Assert.Equal("ksc", plain.Path.Hops.Single().To);
 
             var view = CentrePath.For(
                 plan, Probe, Ksc, true, Stations, Name, 10.0, 1.0,
                 Heard((Probe, Ksc, 0.3), (Probe, Forward, 0.8)));
 
-            Assert.Equal("Forward Station", view.Path.Hops.Single().To);
+            Assert.Equal("forward", view.Path.Hops.Single().To);
             Assert.Equal(0.8, view.Strength!.Value, 9);
         }
 
@@ -202,7 +202,7 @@ namespace Sitrep.Host.Tests.Comms
                 plan, Probe, Ksc, true, Stations, Name, 10.0, 1.0,
                 Heard((Probe, Ksc, 0.3), (Probe, Forward, 0.8)));
 
-            Assert.Equal("Kerbal Space Center", view.Path.Hops.Single().To);
+            Assert.Equal("ksc", view.Path.Hops.Single().To);
         }
 
         [Fact]
@@ -215,7 +215,7 @@ namespace Sitrep.Host.Tests.Comms
 
             var view = CentrePath.For(plan, Probe, Ksc, false, Stations, Name, 10.0);
 
-            Assert.Equal("Kerbal Space Center", view.Path.Hops[1].To);
+            Assert.Equal("ksc", view.Path.Hops[1].To);
             Assert.Equal(Ksc, view.CommandCentre.Id);
             Assert.Empty(CentrePath.For(Plan(Pair(Probe, Forward, 1.0, Always())), Probe, Ksc, false, Stations, Name, 10.0).Path.Hops);
         }
@@ -245,7 +245,7 @@ namespace Sitrep.Host.Tests.Comms
 
             var view = CentrePath.For(plan, Crewed, Crewed, false, Stations, Name, 10.0);
 
-            Assert.Equal("Kerbal Space Center", Assert.Single(view.Path.Hops).To);
+            Assert.Equal("ksc", Assert.Single(view.Path.Hops).To);
             Assert.Equal(Ksc, view.CommandCentre.Id);
         }
 

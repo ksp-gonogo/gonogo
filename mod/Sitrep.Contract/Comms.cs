@@ -344,8 +344,8 @@ public enum CommsHopKind
 /// client-side), and the other RealAntennas per-hop facts ride
 /// <see cref="Extensions"/> under <c>"realantennas"</c>.
 ///
-/// <para>A ground station carries its own name in <see cref="From"/> and
-/// <see cref="To"/>, not a shared "home" label, and an install with
+/// <para>A ground station is named in <see cref="From"/> and <see cref="To"/>
+/// by its centre id without <c>"ground:"</c>, not by a shared "home" label, and an install with
 /// RealAntennas can have a dozen of them. Two consecutive samples that each
 /// show a one-hop direct link, one to Kourou and one to Canberra, are a
 /// handoff between stations, not one station whose range changed.</para>
@@ -360,7 +360,8 @@ public class CommsHop
     /// <summary>
     /// The node id at the end of the hop nearer the vessel, in the same id space as
     /// <see cref="CommsNetworkNode.Id"/>: a vessel's persistent id for a craft,
-    /// the station's own name for a ground station.
+    /// and for a ground station its centre id without <c>"ground:"</c>, so
+    /// prefixing it with <c>"ground:"</c> gives its id on <c>commandCentre.roster</c>.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string From { get; set; } = "";
@@ -494,8 +495,9 @@ public class CommsNetworkNode
     /// <summary>
     /// A unique, stable join key in the same id space
     /// <see cref="CommsHop.From"/> and <see cref="CommsHop.To"/> use: a vessel's
-    /// persistent id for a craft, the station's own name for a ground station.
-    /// Never a vessel's display name, which two craft can share.
+    /// persistent id for a craft, and for a ground station its centre id
+    /// without <c>"ground:"</c>. Never a display name, which can be localised
+    /// and which two craft or two stations can share.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string Id { get; set; } = "";

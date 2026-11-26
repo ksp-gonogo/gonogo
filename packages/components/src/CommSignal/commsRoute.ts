@@ -1,5 +1,7 @@
 import {
+  type CatalogEntry,
   type CommsHop,
+  type CommsNetworkNode,
   delayVisibility,
   type Value,
   value,
@@ -41,6 +43,25 @@ export function commsBottleneckHopId(
   return rated >= 2 ? minId : undefined;
 }
 
+/**
+ * What each node of a route is called, by its hop id: a craft by its catalog
+ * name, and any other node, a ground station among them, by the name the
+ * network gives it. A node neither names has no entry.
+ */
+export function commsNodeNames(
+  nodes: readonly Pick<CommsNetworkNode, "id" | "displayName">[] | undefined,
+  craft: readonly Pick<CatalogEntry, "vesselId" | "name">[] | undefined,
+): (nodeId: string) => string | undefined {
+  const names = new Map<string, string>();
+  for (const node of nodes ?? []) {
+    if (node.displayName !== "") names.set(node.id, node.displayName);
+  }
+  for (const entry of craft ?? []) {
+    if (entry.name !== "") names.set(entry.vesselId, entry.name);
+  }
+  return (nodeId) => names.get(nodeId);
+}
+
 /** One labelled stop along the vessel-to-command-centre chain. */
 export interface CommsRouteNode {
   label: string;
@@ -52,8 +73,8 @@ export interface CommsRouteNode {
  * Builds the display chain for a `comms.path` hop list: the active vessel by
  * name, each intermediate relay, and the resolved command centre (not the
  * hop's opaque "home" id). The vessel is named rather than addressed as "you"
- * because the command centre is the implicit reader. A relay is labelled by
- * `nameOf` where it knows the craft, and by its hop id otherwise.
+ * because the command centre is the implicit reader. An intermediate stop
+ * is labelled by `nameOf` where it knows the node, and by its hop id otherwise.
  *
  * `hops` is ordered vessel-to-centre, so an N-hop path yields N+1 nodes and
  * no hops yields an empty chain.
@@ -62,7 +83,7 @@ export function buildCommsRouteNodes(
   hops: readonly CommsHop[],
   vesselLabel: string,
   centreLabel: string,
-  nameOf?: (craftId: string) => string | undefined,
+  nameOf?: (nodeId: string) => string | undefined,
 ): CommsRouteNode[] {
   if (hops.length === 0) return [];
   const nodes: CommsRouteNode[] = [

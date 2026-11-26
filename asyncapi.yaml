@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.7.0
+  version: 52.8.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 100 commands it sends, each with its payload and what it
@@ -1376,8 +1376,8 @@ channels:
       has placed them for: each pair's longest ranges from the game's range model,
       each node's range curves and distance offset, and the bodies that block a
       path. Useful for predicting contact and signal strength of a flight, and so
-      which route home the game picks. Published only when the network or its
-      settings change, never as the craft move.
+      which route home the game picks. Published only when the network, its
+      settings or a node's link order change, never as the craft move.
     servers:
       - $ref: "#/servers/mod"
     x-sitrep-delivery: lossy-latest
@@ -16556,11 +16556,11 @@ components:
         client-side), and the other RealAntennas per-hop facts ride
         `CommsHop.extensions` under `"realantennas"`.
 
-        A ground station carries its own name in `CommsHop.from` and `CommsHop.to`,
-        not a shared "home" label, and an install with RealAntennas can have a dozen
-        of them. Two consecutive samples that each show a one-hop direct link, one
-        to Kourou and one to Canberra, are a handoff between stations, not one
-        station whose range changed.
+        A ground station is named in `CommsHop.from` and `CommsHop.to` by its centre
+        id without `"ground:"`, not by a shared "home" label, and an install with
+        RealAntennas can have a dozen of them. Two consecutive samples that each
+        show a one-hop direct link, one to Kourou and one to Canberra, are a handoff
+        between stations, not one station whose range changed.
       required:
         - from
         - to
@@ -16573,8 +16573,9 @@ components:
           x-sitrep-unit: id
           description: |-
             The node id at the end of the hop nearer the vessel, in the same id space as
-            `CommsNetworkNode.id`: a vessel's persistent id for a craft, the station's
-            own name for a ground station.
+            `CommsNetworkNode.id`: a vessel's persistent id for a craft, and for a
+            ground station its centre id without `"ground:"`, so prefixing it with
+            `"ground:"` gives its id on `commandCentre.roster`.
         to:
           type: string
           x-sitrep-unit: id
@@ -16921,9 +16922,9 @@ components:
           x-sitrep-unit: id
           description: |-
             A unique, stable join key in the same id space `CommsHop.from` and
-            `CommsHop.to` use: a vessel's persistent id for a craft, the station's own
-            name for a ground station. Never a vessel's display name, which two craft
-            can share.
+            `CommsHop.to` use: a vessel's persistent id for a craft, and for a ground
+            station its centre id without `"ground:"`. Never a display name, which can
+            be localised and which two craft or two stations can share.
         displayName:
           type: string
           x-sitrep-unit: text
@@ -17410,8 +17411,8 @@ components:
         has placed them for: each pair's longest ranges from the game's range model,
         each node's range curves and distance offset, and the bodies that block a
         path. Useful for predicting contact and signal strength of a flight, and so
-        which route home the game picks. Published only when the network or its
-        settings change, never as the craft move.
+        which route home the game picks. Published only when the network, its
+        settings or a node's link order change, never as the craft move.
       required:
         - pairs
         - nodes
@@ -17434,6 +17435,15 @@ components:
           items:
             $ref: "#/components/schemas/CommsStockOccluder"
           description: Each body that blocks a radio path. Empty, never null.
+        linkOrderUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: |-
+            The game time the nodes' link order was read at. The order has stood since
+            then: a link that forms or closes publishes the model again with a later
+            time. Null where no node states a link order.
     CommsStockNode:
       type: object
       description: |-
@@ -17471,6 +17481,31 @@ components:
           description: |-
             The range curve of the node's transmit antenna. Null where the node has no
             transmit antenna.
+        linkOrder:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+            x-sitrep-unit: id
+          description: |-
+            The node's links in the order the game holds them, by place: each entry is
+            the id of the node at the link's other end, or empty for a place holding no
+            link. The game's route search takes a node's links in this order. Null where
+            the order could not be read, which is not an empty list: a node with no
+            links has an empty list.
+        freePlaces:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            x-sitrep-unit: count
+          description: |-
+            The places of `linkOrder` holding no link, in the order the game gives them
+            to the links the node forms next, the first to the next link. A link formed
+            when none is left takes a new place after the last. Null where `linkOrder`
+            is null.
     CommsStockOccluder:
       type: object
       description: |-

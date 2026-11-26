@@ -310,9 +310,9 @@ namespace Sitrep.Host.Comms
         /// </summary>
         private static string WireId(string nodeId, Dictionary<string, ContactGameNode> ground)
         {
-            if (ground.TryGetValue(nodeId, out var station))
+            if (ground.ContainsKey(nodeId))
             {
-                return station.DisplayName ?? nodeId;
+                return Sitrep.Host.CommandCentres.HomeCentreIds.Bare(nodeId);
             }
             return nodeId.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal)
                 ? CraftStateRecorder.GuidOf(nodeId)
@@ -322,11 +322,11 @@ namespace Sitrep.Host.Comms
         private static CommsNetworkNode Node(string nodeId, Dictionary<string, ContactGameNode> ground, Func<string, string?> nameOf)
         {
             var id = WireId(nodeId, ground);
-            var station = ground.ContainsKey(nodeId);
+            var station = ground.TryGetValue(nodeId, out var site);
             return new CommsNetworkNode
             {
                 Id = id,
-                DisplayName = station ? id : nameOf(nodeId) ?? id,
+                DisplayName = station ? site?.DisplayName ?? id : nameOf(nodeId) ?? id,
                 Kind = station ? CommsHopKind.Home : CommsHopKind.Relay,
             };
         }

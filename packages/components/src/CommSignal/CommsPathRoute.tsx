@@ -40,8 +40,8 @@ export function CommsPathRoute({
   hops: readonly CommsHop[];
   vesselLabel: string;
   centreLabel: string;
-  /** A relay craft's name by its hop id, where known. */
-  nameOf?: (craftId: string) => string | undefined;
+  /** An intermediate stop's name by its hop id, where known. */
+  nameOf?: (nodeId: string) => string | undefined;
   /** The path's total one-way delay; an explicit null is not a delay of zero. */
   pathDelay: Value<"s"> | null | undefined;
   /** Per-hop forward bitrate (bits/sec) keyed by `commsHopId`. */

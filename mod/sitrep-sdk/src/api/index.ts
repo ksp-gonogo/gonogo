@@ -586,6 +586,7 @@ export {
   type CommsConfiguration,
   type CommsEnd,
   type CommsFrames,
+  type CommsLinkOrder,
   type CommsLinkState,
   type CommsModel,
   type CommsModelDefinition,

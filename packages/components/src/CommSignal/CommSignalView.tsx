@@ -20,7 +20,7 @@ import {
 import { type ReactNode, useMemo } from "react";
 import { CommSignalDetailRows } from "./CommSignalDetailRows";
 import { CommsPathRoute } from "./CommsPathRoute";
-import { commsHopId, commsRouteRelayCount } from "./commsRoute";
+import { commsHopId, commsNodeNames, commsRouteRelayCount } from "./commsRoute";
 import type { CommSignalConfig } from "./config";
 import { SignalBars, SignalHeadline } from "./SignalBars";
 import {
@@ -80,7 +80,23 @@ export function CommSignalComponent({
       ? delayReading.value.oneWaySeconds
       : undefined;
 
-  // The far end is whatever centre the path ends at, named by the receiving centre; a ground-station last hop names itself when the centre record has not arrived.
+  // A relay is a craft the command centre has heard of, so its name is on the catalog; the network names every node, ground stations included. A name does not go out of date, so a held list still names its nodes.
+  const catalogReading = useTelemetry("trackingStation.catalog");
+  const catalogEntries =
+    catalogReading.state === "observed" || catalogReading.state === "held"
+      ? catalogReading.value.entries
+      : undefined;
+  const networkReading = useTelemetry("comms.network");
+  const networkNodes =
+    networkReading.state === "observed" || networkReading.state === "held"
+      ? networkReading.value.nodes
+      : undefined;
+  const nameOf = useMemo(
+    () => commsNodeNames(networkNodes, catalogEntries),
+    [networkNodes, catalogEntries],
+  );
+
+  // The far end is whatever centre the path ends at, named by the receiving centre; the network names a ground-station last hop when the centre record has not arrived.
   const centreReading = useTelemetry("comms.commandCentre");
   const commandCentreName =
     centreReading.state === "observed"
@@ -98,7 +114,7 @@ export function CommSignalComponent({
     commandCentreName && commandCentreName.length > 0
       ? commandCentreName
       : lastHop?.toIsHome
-        ? lastHop.to
+        ? (nameOf(lastHop.to) ?? lastHop.to)
         : undefined;
 
   const identityReading = useTelemetry("vessel.identity");
@@ -109,20 +125,6 @@ export function CommSignalComponent({
       : undefined;
   const vesselLabel =
     vesselName && vesselName.length > 0 ? vesselName : "Vessel";
-
-  // A relay is a craft the command centre has heard of, so its name is on the catalog; a held list still names it.
-  const catalogReading = useTelemetry("trackingStation.catalog");
-  const catalogEntries =
-    catalogReading.state === "observed" || catalogReading.state === "held"
-      ? catalogReading.value.entries
-      : undefined;
-  const nameOf = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const entry of catalogEntries ?? []) {
-      if (entry.name !== "") names.set(entry.vesselId, entry.name);
-    }
-    return (craftId: string) => names.get(craftId);
-  }, [catalogEntries]);
 
   // Per-hop bitrate comes from a contribution, never the core hop; bare CommNet has none and the schedule is otherwise unchanged.
   const hopRateEntries = useContributions("comm-signal.hop-rates");

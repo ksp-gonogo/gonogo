@@ -100,5 +100,66 @@ namespace Sitrep.Host.Tests.CommandCentres
             Assert.Equal(new[] { "ground:Relay", "ground:Relay#3", "ground:Relay#2" }, ids);
             Assert.Equal(ids.Length, ids.Distinct().Count());
         }
+
+        /// <summary>A centre shown under a name that is not its id, as a launch site is under its localised one.</summary>
+        private sealed class ShownAs : Sitrep.Contract.ICommandCentre
+        {
+            public ShownAs(string id, string shown, Sitrep.Contract.CommandCentreKind kind = Sitrep.Contract.CommandCentreKind.GroundStation)
+            {
+                Id = id;
+                DisplayName = shown;
+                Kind = kind;
+            }
+
+            public string Id { get; }
+            public string DisplayName { get; }
+            public Sitrep.Contract.CommandCentreKind Kind { get; }
+            public int? BodyIndex => null;
+            public double? Latitude => null;
+            public double? Longitude => null;
+            public bool IsActiveNow() => true;
+        }
+
+        [Fact]
+        public void ARoutesHopNamesAStationByItsCentresIdAndNeverByTheNameItIsShownUnder()
+        {
+            var ids = HomeCentreIds.HopIds(new[]
+            {
+                new System.Collections.Generic.KeyValuePair<string, Sitrep.Contract.ICommandCentre>(
+                    "desert", new ShownAs("ground:Kerbin: Desert Launch Facility", "Dessert Launch Facility")),
+                new System.Collections.Generic.KeyValuePair<string, Sitrep.Contract.ICommandCentre>(
+                    "ksc", new ShownAs("ground:Kerbin: KSC", "Kerbin: KSC")),
+                new System.Collections.Generic.KeyValuePair<string, Sitrep.Contract.ICommandCentre>(
+                    "crew", new ShownAs("vessel:abc", "Station One", Sitrep.Contract.CommandCentreKind.CrewedVessel)),
+            });
+
+            Assert.Equal("Kerbin: Desert Launch Facility", ids["desert"]);
+            Assert.Equal("Kerbin: KSC", ids["ksc"]);
+            Assert.False(ids.ContainsKey("crew"));
+        }
+
+        [Fact]
+        public void ABareIdJoinsBackOntoItsCentreWithThePrefix()
+        {
+            Assert.Equal("Kerbin: KSC", HomeCentreIds.Bare("ground:Kerbin: KSC"));
+            Assert.Equal("Kerbin: KSC", HomeCentreIds.Bare("Kerbin: KSC"));
+            Assert.Equal("ground:Kerbin: KSC", HomeCentreIds.GroundPrefix + HomeCentreIds.Bare("ground:Kerbin: KSC"));
+        }
+
+        [Fact]
+        public void AHomeNamedFromItsNodeAloneGoesByTheSameIdItsCentreIsMintedWith()
+        {
+            var minted = HomeCentreIds.Mint(new[] { new HomeNodeFacts(true, "Kerbin: KSC"), new HomeNodeFacts(false, "Kerbin: Desert Launch Facility") });
+
+            Assert.Equal(HomeCentreIds.Bare(minted[0]), HomeCentreIds.HomeNodeId("Kerbin: KSC", "#autoLOC_6002159"));
+            Assert.Equal(HomeCentreIds.Bare(minted[1]), HomeCentreIds.HomeNodeId("Kerbin: Desert Launch Facility", "Dessert Launch Facility"));
+        }
+
+        [Fact]
+        public void AHomeWithNoNodeNameFallsBackToItsDisplayNameAndThenToHome()
+        {
+            Assert.Equal("Shown", HomeCentreIds.HomeNodeId("", "Shown"));
+            Assert.Equal("home", HomeCentreIds.HomeNodeId(null, null));
+        }
     }
 }

@@ -568,6 +568,34 @@ describe("sweepContacts decided by a comms model", () => {
       ...(link ? { link } : {}),
     });
 
+  it("names the station whose link the model states the greatest strength for as the carrier, though another is nearer", () => {
+    const strengths = (nearer: number, farther: number) => ({
+      linkAt: (_from: unknown, to: { id: string }) => ({
+        known: true,
+        connected: true,
+        rateBitsPerSecond: null,
+        strength: to.id === "ground:KSC" ? nearer : farther,
+      }),
+    });
+    const carrierWith = (link: ReturnType<typeof strengths>) =>
+      sweepContacts(
+        {
+          ...worldWith(undefined),
+          link,
+          stations: [
+            { id: "KSC", name: "KSC", latitude: 0, longitude: 0 },
+            { id: "East", name: "East", latitude: 0, longitude: 20 },
+          ],
+        },
+        overStation,
+        0,
+      ).trace[0].carrier;
+    expect(carrierWith(strengths(0.5, 0.9))).toBe(1);
+    expect(carrierWith(strengths(0.9, 0.5))).toBe(0);
+    /* Equal strengths go to the station listed first, as the game keeps the first it finds. */
+    expect(carrierWith(strengths(0.7, 0.7))).toBe(0);
+  });
+
   it("is in contact where the model says the link carries, whatever the station's stated reach", () => {
     const c = sweepContacts(
       {

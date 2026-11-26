@@ -7,6 +7,7 @@ import {
 } from "@ksp-gonogo/prediction";
 import type {
   CommsEditorLinks,
+  CommsLinkOrder,
   CommsModelInput,
   CommsStockModel,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -39,6 +40,27 @@ function keysOf(
 }
 
 /**
+ * The order the game holds each node's links in, as `comms.stockModel` states
+ * it, or `null` unless it gives the time it was read at and every node's order.
+ */
+function linkOrderOf(model: CommsStockModel): CommsLinkOrder | null {
+  const ut = num(model.linkOrderUt);
+  if (ut === undefined) return null;
+  const nodes: Record<string, { places: (string | null)[]; free: number[] }> =
+    {};
+  for (const n of model.nodes) {
+    if (!n.linkOrder || !n.freePlaces) return null;
+    const free = n.freePlaces.map((p) => num(p));
+    if (!free.every((p): p is number => p !== undefined)) return null;
+    nodes[n.id] = {
+      places: n.linkOrder.map((id) => (id === "" ? null : id)),
+      free,
+    };
+  }
+  return { ut, nodes };
+}
+
+/**
  * The stock comms model's input from what `comms.stockModel` last said, or `null`
  * while it has said nothing. The pairs and nodes arrive as lists and the model
  * reads them by id. A pair with no signal multiplier is left out, so it is not
@@ -67,6 +89,7 @@ export function stockCommsInput(
     if (offset !== undefined) distanceOffsets[n.id] = offset;
   }
   const data: StockCommsModelData = {
+    linkOrder: linkOrderOf(model),
     pairs,
     curves: Object.fromEntries(
       model.nodes.map((n) => [

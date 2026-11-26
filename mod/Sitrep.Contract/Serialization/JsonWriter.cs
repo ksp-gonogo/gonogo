@@ -3620,6 +3620,52 @@ namespace Sitrep.Contract.Serialization
             AppendCommsStockCurve(sb, "relayCurve", n.RelayCurve);
             sb.Append(',');
             AppendCommsStockCurve(sb, "transmitCurve", n.TransmitCurve);
+            sb.Append(',');
+            AppendString(sb, "linkOrder");
+            sb.Append(':');
+            if (n.LinkOrder == null)
+            {
+                sb.Append("null");
+            }
+            else
+            {
+                sb.Append('[');
+                for (var i = 0; i < n.LinkOrder.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        sb.Append(',');
+                    }
+
+                    AppendString(sb, n.LinkOrder[i] ?? "");
+                }
+
+                sb.Append(']');
+            }
+
+            sb.Append(',');
+            AppendString(sb, "freePlaces");
+            sb.Append(':');
+            if (n.FreePlaces == null)
+            {
+                sb.Append("null");
+            }
+            else
+            {
+                sb.Append('[');
+                for (var i = 0; i < n.FreePlaces.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        sb.Append(',');
+                    }
+
+                    AppendNumber(sb, n.FreePlaces[i]);
+                }
+
+                sb.Append(']');
+            }
+
             sb.Append('}');
         }
 
@@ -3685,7 +3731,9 @@ namespace Sitrep.Contract.Serialization
                 AppendCommsStockOccluder(sb, m.Occluders[i]);
             }
 
-            sb.Append("]}");
+            sb.Append("],");
+            AppendOptionalNumber(sb, "linkOrderUt", m.LinkOrderUt);
+            sb.Append('}');
         }
 
         private static void AppendCommsEditorLinkNode(StringBuilder sb, Sitrep.Contract.CommsEditorLinkNode n)

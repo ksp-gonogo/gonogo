@@ -2493,11 +2493,11 @@ export enum CommsHopKind {
 * client-side), and the other RealAntennas per-hop facts ride
 * `CommsHop.extensions` under `"realantennas"`.
 *
-* A ground station carries its own name in `CommsHop.from` and `CommsHop.to`,
-* not a shared "home" label, and an install with RealAntennas can have a dozen
-* of them. Two consecutive samples that each show a one-hop direct link, one
-* to Kourou and one to Canberra, are a handoff between stations, not one
-* station whose range changed.
+* A ground station is named in `CommsHop.from` and `CommsHop.to` by its centre
+* id without `"ground:"`, not by a shared "home" label, and an install with
+* RealAntennas can have a dozen of them. Two consecutive samples that each
+* show a one-hop direct link, one to Kourou and one to Canberra, are a handoff
+* between stations, not one station whose range changed.
 *
 * @category Comms
 */
@@ -2505,8 +2505,9 @@ export interface CommsHop
 {
 	/**
 	* The node id at the end of the hop nearer the vessel, in the same id space as
-	* `CommsNetworkNode.id`: a vessel's persistent id for a craft, the station's
-	* own name for a ground station.
+	* `CommsNetworkNode.id`: a vessel's persistent id for a craft, and for a
+	* ground station its centre id without `"ground:"`, so prefixing it with
+	* `"ground:"` gives its id on `commandCentre.roster`.
 	*/
 	from: string;
 	/**
@@ -2610,9 +2611,9 @@ export interface CommsNetworkNode
 {
 	/**
 	* A unique, stable join key in the same id space `CommsHop.from` and
-	* `CommsHop.to` use: a vessel's persistent id for a craft, the station's own
-	* name for a ground station. Never a vessel's display name, which two craft
-	* can share.
+	* `CommsHop.to` use: a vessel's persistent id for a craft, and for a ground
+	* station its centre id without `"ground:"`. Never a display name, which can
+	* be localised and which two craft or two stations can share.
 	*/
 	id: string;
 	/**
@@ -3679,6 +3680,21 @@ export interface CommsStockNode
 	* transmit antenna.
 	*/
 	transmitCurve?: CommsStockCurveKey[] | null;
+	/**
+	* The node's links in the order the game holds them, by place: each entry is
+	* the id of the node at the link's other end, or empty for a place holding no
+	* link. The game's route search takes a node's links in this order. Null where
+	* the order could not be read, which is not an empty list: a node with no
+	* links has an empty list.
+	*/
+	linkOrder?: string[] | null;
+	/**
+	* The places of `linkOrder` holding no link, in the order the game gives them
+	* to the links the node forms next, the first to the next link. A link formed
+	* when none is left takes a new place after the last. Null where `linkOrder`
+	* is null.
+	*/
+	freePlaces?: Value<"count">[] | null;
 }
 /**
 * A body as the game's network blocks a radio path with it: an ellipsoid about
@@ -3703,8 +3719,8 @@ export interface CommsStockOccluder
 * has placed them for: each pair's longest ranges from the game's range model,
 * each node's range curves and distance offset, and the bodies that block a
 * path. Useful for predicting contact and signal strength of a flight, and so
-* which route home the game picks. Published only when the network or its
-* settings change, never as the craft move.
+* which route home the game picks. Published only when the network, its
+* settings or a node's link order change, never as the craft move.
 *
 * @category Comms
 */
@@ -3719,6 +3735,12 @@ export interface CommsStockModel
 	nodes: CommsStockNode[];
 	/** Each body that blocks a radio path. Empty, never null. */
 	occluders: CommsStockOccluder[];
+	/**
+	* The game time the nodes' link order was read at. The order has stood since
+	* then: a link that forms or closes publishes the model again with a later
+	* time. Null where no node states a link order.
+	*/
+	linkOrderUt?: Value<"ut"> | null;
 }
 /**
 * The frame the game's own navigation view is expressed in, which is what the

@@ -130,6 +130,16 @@ describe("estimateOneWayDelaySeconds", () => {
     expect(seconds as number).toBeLessThan(1_510);
   });
 
+  it("places a home centre shown under a name that is not its id", () => {
+    const localised = ROSTER.map((entry) => ({
+      ...entry,
+      displayName: "Kennedy Space Center",
+    }));
+    expect(estimateOneWayDelaySeconds({ ...input, roster: localised })).toBe(
+      estimateOneWayDelaySeconds(input),
+    );
+  });
+
   it("says nothing when the craft, the home centre or the scale is missing", () => {
     expect(
       estimateOneWayDelaySeconds({ ...input, vesselId: "stranger" }),

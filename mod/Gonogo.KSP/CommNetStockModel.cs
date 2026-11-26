@@ -24,6 +24,12 @@ namespace Gonogo.KSP
 
         public IReadOnlyList<CommsStockCurveKey>? TransmitCurve;
 
+        /// <summary>The id of the node at the other end of each of this node's links, by the place the game holds the link in, empty for a place holding none. Null where the order could not be read.</summary>
+        public IReadOnlyList<string>? LinkOrder;
+
+        /// <summary>The places of <see cref="LinkOrder"/> holding no link, the one the next link formed takes first. Null where the order could not be read.</summary>
+        public IReadOnlyList<int>? FreePlaces;
+
         /// <summary>What the node was read from, handed back to the signal multiplier so it can ask the game about it.</summary>
         public object? Source;
     }
@@ -47,7 +53,8 @@ namespace Gonogo.KSP
             IReadOnlyList<StockNodeFacts> nodes,
             Func<double, double, double> maximumRange,
             Func<StockNodeFacts, StockNodeFacts, double> signalMultiplier,
-            IReadOnlyList<CommsStockOccluder> occluders)
+            IReadOnlyList<CommsStockOccluder> occluders,
+            double? linkOrderUt = null)
         {
             var ordered = new List<StockNodeFacts>(nodes);
             ordered.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
@@ -90,7 +97,17 @@ namespace Gonogo.KSP
                         DistanceOffset = node.DistanceOffset,
                         RelayCurve = node.RelayCurve,
                         TransmitCurve = node.TransmitCurve,
+                        LinkOrder = node.FreePlaces == null ? null : node.LinkOrder,
+                        FreePlaces = node.LinkOrder == null ? null : node.FreePlaces,
                     });
+                }
+            }
+
+            foreach (var node in described)
+            {
+                if (node.LinkOrder != null)
+                {
+                    model.LinkOrderUt = linkOrderUt;
                 }
             }
 
@@ -105,7 +122,42 @@ namespace Gonogo.KSP
         private static double? Range(double a, double b, Func<double, double, double> maximumRange) =>
             a > 0.0 && b > 0.0 ? maximumRange(a, b) : (double?)null;
 
-        /// <summary>Whether both state the same thing in the same order, so an unchanged network republishes the instance the emitter already sent.</summary>
+        /// <summary>
+        /// A node's links by place from its dictionary's places, each key named by
+        /// <paramref name="idOf"/>. Null where the places were not read or a link
+        /// ends at a node <paramref name="idOf"/> has no id for, since a link that
+        /// cannot be named cannot be placed in the order.
+        /// </summary>
+        public static bool TryLinkOrder(DictionaryPlaceOrder? places, Func<object, string?> idOf, out IReadOnlyList<string>? order, out IReadOnlyList<int>? free)
+        {
+            order = null;
+            free = null;
+            if (places == null)
+            {
+                return false;
+            }
+
+            var ids = new List<string>(places.Keys.Count);
+            foreach (var key in places.Keys)
+            {
+                var id = key == null ? "" : idOf(key);
+                if (id == null || (key != null && id.Length == 0))
+                {
+                    return false;
+                }
+
+                ids.Add(id);
+            }
+
+            order = ids;
+            free = places.Free;
+            return true;
+        }
+
+        /// <summary>
+        /// Whether both state the same thing in the same order, so an unchanged network republishes the instance the emitter already sent.
+        /// The time the link order was read at is left out: an order that has not changed keeps the time it was first read at.
+        /// </summary>
         public static bool Same(CommsStockModel a, CommsStockModel b)
         {
             if (a.Pairs.Count != b.Pairs.Count || a.Nodes.Count != b.Nodes.Count || a.Occluders.Count != b.Occluders.Count)
@@ -131,7 +183,8 @@ namespace Gonogo.KSP
                 var x = a.Nodes[i];
                 var y = b.Nodes[i];
                 if (x.Id != y.Id || x.DistanceOffset != y.DistanceOffset || !SameCurve(x.RelayCurve, y.RelayCurve)
-                    || !SameCurve(x.TransmitCurve, y.TransmitCurve))
+                    || !SameCurve(x.TransmitCurve, y.TransmitCurve) || !SameList(x.LinkOrder, y.LinkOrder)
+                    || !SameList(x.FreePlaces, y.FreePlaces))
                 {
                     return false;
                 }
@@ -142,6 +195,29 @@ namespace Gonogo.KSP
                 var x = a.Occluders[i];
                 var y = b.Occluders[i];
                 if (x.BodyIndex != y.BodyIndex || x.RadiusX != y.RadiusX || x.RadiusY != y.RadiusY || x.RadiusZ != y.RadiusZ)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool SameList<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b)
+        {
+            if (a == null || b == null)
+            {
+                return a == null && b == null;
+            }
+
+            if (a.Count != b.Count)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < a.Count; i++)
+            {
+                if (!EqualityComparer<T>.Default.Equals(a[i], b[i]))
                 {
                     return false;
                 }

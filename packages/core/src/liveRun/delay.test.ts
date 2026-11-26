@@ -834,3 +834,232 @@ describe("minRelayTechLevelOf", () => {
     expect(minRelayTechLevelOf({ minRelayTechLevel: 0 })).toBe(0);
   });
 });
+
+describe("the route home where the comms model's game searches in link order", () => {
+  const relay = "vessel:relay";
+  const HM = "ground:Harvester Massif";
+  const twoStations: DelayStations = {
+    stations: [
+      {
+        id: "Harvester Massif",
+        name: "Harvester Massif",
+        bodyName: "Kerbin",
+        latitude: 0,
+        longitude: 30,
+      },
+      ...stations.stations,
+    ],
+  };
+  /** The craft's direct links carry less than a route through the relay multiplies to. */
+  const linkAt: DelayWorld["linkAt"] = (from, to) => ({
+    known: true,
+    connected: true,
+    rateBitsPerSecond: null,
+    strength:
+      from.id === relay || to.id === relay
+        ? from.id === OWN || to.id === OWN
+          ? 0.9996
+          : 1
+        : from.id === HM || to.id === HM
+          ? 0.99
+          : 0.9968,
+  });
+  /** The order the game states, read at `ut`: each node's links by place, and the empty places some of them list. */
+  const stated = (
+    ut: number,
+    places: Record<string, (string | null)[]>,
+    free: Record<string, number[]> = {},
+  ): NonNullable<DelayWorld["linkOrder"]> => ({
+    ut,
+    nodes: Object.fromEntries(
+      Object.entries(places).map(([id, p]) => [
+        id,
+        { places: p, free: free[id] ?? [] },
+      ]),
+    ),
+  });
+  const samples = [above(0, 100_000), above(60, 100_000)];
+  const routes = (
+    pairs: CommsContacts["pairs"],
+    linkOrder?: DelayWorld["linkOrder"],
+  ) => {
+    const w = world({
+      contacts: contacts(pairs),
+      stations: twoStations,
+      catalog: catalogOf(relay),
+      linkAt,
+      routeSearch: "linkOrder",
+      ...(linkOrder ? { linkOrder } : {}),
+    });
+    const out = run(
+      w,
+      samples,
+      system({ [relay]: [KERBIN + 500_000, 500_000, 0] }),
+      { vessels: [relayVessel(relay)] },
+    );
+    if (!("t" in out)) throw new Error(out.notKnown);
+    return out;
+  };
+  const bothWays = [
+    pair(OWN, KSC, [{}]),
+    pair(OWN, relay, [{}]),
+    pair(relay, KSC, [{}]),
+  ];
+
+  it("keeps the direct link to a station the relay also reaches where the game holds the station's link first, though the relay's hops multiply to more", () => {
+    const out = routes(
+      bothWays,
+      stated(0, {
+        [OWN]: [KSC, relay],
+        [KSC]: [OWN, relay],
+        [relay]: [KSC, OWN],
+      }),
+    );
+    expect(delayAtColumns(out, 0)).toMatchObject({ route: [OWN, KSC] });
+    expect(out.gaps).toEqual([]);
+  });
+
+  it("takes the relay to the same station where the game holds the relay's link first", () => {
+    const out = routes(
+      bothWays,
+      stated(0, {
+        [OWN]: [relay, KSC],
+        [KSC]: [OWN, relay],
+        [relay]: [KSC, OWN],
+      }),
+    );
+    expect(delayAtColumns(out, 0)).toMatchObject({
+      route: [OWN, relay, KSC],
+    });
+  });
+
+  it("is not known, with no reason to print, where the order is not stated and would decide the route", () => {
+    const out = routes(bothWays);
+    expect(delayAtColumns(out, 0)).toEqual({ notKnown: "" });
+    expect(out.gaps).toEqual([]);
+  });
+
+  it("is known with no order stated where every order gives the same route", () => {
+    expect(
+      delayAtColumns(
+        routes([
+          pair(OWN, KSC, [{}]),
+          pair(OWN, relay, [{}]),
+          pair(relay, HM, [{}]),
+        ]),
+        0,
+      ),
+    ).toMatchObject({ route: [OWN, relay, HM] });
+    expect(
+      delayAtColumns(routes([pair(OWN, KSC, [{}]), pair(OWN, HM, [{}])]), 0),
+    ).toMatchObject({ route: [OWN, KSC] });
+    expect(
+      delayAtColumns(
+        routes([pair(OWN, relay, [{}]), pair(relay, KSC, [{}])]),
+        0,
+      ),
+    ).toMatchObject({ route: [OWN, relay, KSC] });
+  });
+
+  it("takes the relay to the station the craft links to once the relay's link forms into a place a closed link left before that station's", () => {
+    const out = routes(
+      [
+        pair(OWN, HM, [{ closeUt: 30 }]),
+        pair(OWN, KSC, [{}]),
+        pair(OWN, relay, [{ openUt: 40 }]),
+        pair(relay, KSC, [{}]),
+      ],
+      stated(0, {
+        [OWN]: [HM, KSC],
+        [HM]: [OWN],
+        [KSC]: [OWN, relay],
+        [relay]: [KSC],
+      }),
+    );
+    expect(delayAtColumns(out, 0)).toMatchObject({ route: [OWN, KSC] });
+    expect(delayAtColumns(out, 60)).toMatchObject({
+      route: [OWN, relay, KSC],
+    });
+  });
+
+  it("keeps the direct link where the relay's link formed before the other closed, so it took the last place", () => {
+    const out = routes(
+      [
+        pair(OWN, HM, [{ closeUt: 30 }]),
+        pair(OWN, KSC, [{}]),
+        pair(OWN, relay, [{ openUt: 20 }]),
+        pair(relay, KSC, [{}]),
+      ],
+      stated(0, {
+        [OWN]: [HM, KSC],
+        [HM]: [OWN],
+        [KSC]: [OWN, relay],
+        [relay]: [KSC],
+      }),
+    );
+    expect(delayAtColumns(out, 60)).toMatchObject({ route: [OWN, KSC] });
+  });
+
+  it("puts a link that forms into the empty place the game stated it fills next", () => {
+    const out = routes(
+      [
+        pair(OWN, KSC, [{}]),
+        pair(OWN, relay, [{ openUt: 40 }]),
+        pair(relay, KSC, [{}]),
+      ],
+      stated(
+        0,
+        { [OWN]: [null, KSC], [KSC]: [OWN, relay], [relay]: [KSC] },
+        { [OWN]: [0] },
+      ),
+    );
+    expect(delayAtColumns(out, 60)).toMatchObject({
+      route: [OWN, relay, KSC],
+    });
+  });
+
+  it("does not use the stated order at a sample before it was read", () => {
+    const out = routes(
+      bothWays,
+      stated(30, {
+        [OWN]: [KSC, relay],
+        [KSC]: [OWN, relay],
+        [relay]: [KSC, OWN],
+      }),
+    );
+    expect(delayAtColumns(out, 0)).toEqual({ notKnown: "" });
+    expect(delayAtColumns(out, 60)).toMatchObject({ route: [OWN, KSC] });
+  });
+
+  it("stops following the order where two of a node's links change with nothing to say which came first", () => {
+    const out = routes(
+      [...bothWays, pair(OWN, HM, [{}])],
+      stated(0, { [OWN]: [KSC], [KSC]: [OWN, relay], [relay]: [KSC] }),
+    );
+    expect(delayAtColumns(out, 0)).toEqual({ notKnown: "" });
+  });
+
+  it("keeps a link the game holds to a node the plan has no pair for in its place, and never crosses it", () => {
+    const out = routes(
+      bothWays,
+      stated(0, {
+        [OWN]: [KSC, "vessel:other", relay],
+        [KSC]: [OWN, relay],
+        [relay]: [KSC, OWN],
+        "vessel:other": [OWN],
+      }),
+    );
+    expect(delayAtColumns(out, 0)).toMatchObject({ route: [OWN, KSC] });
+  });
+
+  it("is not known where a link the plan cannot call open would change the route", () => {
+    const out = routes([
+      pair(OWN, KSC, [{}]),
+      pair(OWN, relay, [{}]),
+      pair(relay, HM, [], [{}]),
+    ]);
+    expect(delayAtColumns(out, 0)).toEqual({
+      notKnown: reasons.delayLinkUnknown,
+    });
+  });
+});

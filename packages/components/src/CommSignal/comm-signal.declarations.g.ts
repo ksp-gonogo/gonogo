@@ -2,6 +2,7 @@
 export default {
   optionalChannels: [
     "comms.commandCentre",
+    "comms.network",
     "comms.path",
     "trackingStation.catalog",
     "vessel.identity",

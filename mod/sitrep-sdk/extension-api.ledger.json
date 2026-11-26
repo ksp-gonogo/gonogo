@@ -41617,8 +41617,16 @@
         "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant; field linkAt"
       },
       {
+        "key": "sitrep-sdk . CommsConfiguration#linkOrder?",
+        "note": "Optional: the order the game holds each node's links in now, so a search in link order starts from the game's own state"
+      },
+      {
         "key": "sitrep-sdk . CommsConfiguration#minRelayTechLevel?",
         "note": "The lowest receiving tech level at which a cost-routing model crosses a relay, beside linkAt, so a router need not name the mod"
+      },
+      {
+        "key": "sitrep-sdk . CommsConfiguration#routeSearch?",
+        "note": "Optional: how the model's game searches links that state a strength, so a router follows a search in link order as stock CommNet makes it"
       },
       {
         "key": "sitrep-sdk . CommsEnd",
@@ -41635,6 +41643,10 @@
       {
         "key": "sitrep-sdk . CommsEnd#isGroundStation",
         "note": "One end of a link at an instant: a craft or a ground station, with where it is; field isGroundStation"
+      },
+      {
+        "key": "sitrep-sdk . CommsEnd#isRouteStart?",
+        "note": "Optional: marks the craft the route home starts from, whose link a game can cost differently from a link between two ends that pass the route on"
       },
       {
         "key": "sitrep-sdk . CommsEnd#position",
@@ -41659,6 +41671,18 @@
       {
         "key": "sitrep-sdk . CommsFrames#bodyRadius",
         "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyRadius"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkOrder",
+        "note": "The order a game holds each node's links in, with the time it was read at"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkOrder#nodes",
+        "note": "Each node's links by place, and its empty places in the order they are filled"
+      },
+      {
+        "key": "sitrep-sdk . CommsLinkOrder#ut",
+        "note": "The game time the order was read at"
       },
       {
         "key": "sitrep-sdk . CommsLinkState",

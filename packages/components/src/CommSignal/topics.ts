@@ -16,6 +16,7 @@ export const commSignalTopics = defineTopicManifest({
     "vessel.comms.controlState",
     "comms.delay.oneWaySeconds",
     "comms.path.hops",
+    "comms.network.nodes",
     "comms.commandCentre.displayName",
     "vessel.identity.name",
   ],

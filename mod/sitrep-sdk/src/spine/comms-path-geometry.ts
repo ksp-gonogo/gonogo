@@ -163,10 +163,10 @@ export function firstHopPeer(
  * ground station or relay at the far end of a hop. Used by the `comms.delay`
  * reckoner.
  *
- * A ground-station endpoint joins to `commandCentre.roster` by display name,
- * because a hop carries the station's own name where a roster entry carries
- * `"ground:<name>"`. Two stations sharing a name have one hop id, so they
- * cannot be told apart.
+ * A ground-station endpoint joins to `commandCentre.roster` by id: a hop names
+ * a station by its centre id without `"ground:"`, so the entry is the one whose
+ * id is `"ground:" + endpoint.id`. The entry's display name is never the join,
+ * since it can be localised and two stations can share one.
  *
  * A relay endpoint is placed by `orbitOf`, called with the bare vessel guid
  * the hop carries.
@@ -177,7 +177,7 @@ export function locateCommsPeer(
   orbitOf: (vesselId: string) => CommsPeerOrbit | undefined,
 ): CommsPeerLocation | null {
   if (endpoint.isHome) {
-    const entry = roster?.find((e) => e.displayName === endpoint.id);
+    const entry = roster?.find((e) => e.id === `ground:${endpoint.id}`);
     if (entry == null || entry.bodyIndex == null) return null;
     const lat = magnitudeOr(entry.latitude, Number.NaN);
     const lon = magnitudeOr(entry.longitude, Number.NaN);

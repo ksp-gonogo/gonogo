@@ -70,6 +70,49 @@ describe("the stock comms model's input", () => {
   });
 });
 
+describe("the link order in the stock comms model's input", () => {
+  const node = (id: string, linkOrder: unknown, freePlaces: unknown) => ({
+    id,
+    distanceOffset: 0,
+    relayCurve: null,
+    transmitCurve: null,
+    linkOrder,
+    freePlaces,
+  });
+
+  it("is each node's links by place, an empty place as null, with the time it was read at", () => {
+    const input = stockCommsInput(
+      model({
+        linkOrderUt: 1234.5,
+        nodes: [
+          node("vessel:a", ["ground:KSC", "", "vessel:b"], [1]),
+          node("ground:KSC", ["vessel:a"], []),
+          node("vessel:b", ["vessel:a"], []),
+        ],
+      }),
+    );
+    expect(input?.value.linkOrder).toEqual({
+      ut: 1234.5,
+      nodes: {
+        "vessel:a": { places: ["ground:KSC", null, "vessel:b"], free: [1] },
+        "ground:KSC": { places: ["vessel:a"], free: [] },
+        "vessel:b": { places: ["vessel:a"], free: [] },
+      },
+    });
+  });
+
+  it("is null where the time is not stated or any node's order is not", () => {
+    const nodes = [node("vessel:a", [], []), node("ground:KSC", null, null)];
+    expect(
+      stockCommsInput(model({ linkOrderUt: 5, nodes }))?.value.linkOrder,
+    ).toBeNull();
+    expect(
+      stockCommsInput(model({ nodes: [node("vessel:a", [], [])] }))?.value
+        .linkOrder,
+    ).toBeNull();
+  });
+});
+
 describe("the stock comms model's input with the editor craft", () => {
   const curve = [
     { time: 0, value: 0, inTangent: 0, outTangent: 0 },

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Sitrep.Contract;
 
 namespace Sitrep.Host.CommandCentres
 {
@@ -51,6 +52,44 @@ namespace Sitrep.Host.CommandCentres
     public static class HomeCentreIds
     {
         public const string GroundPrefix = "ground:";
+
+        /// <summary>
+        /// A ground station's id without its prefix, which is what a route's hop
+        /// and the station list name it by, so a reader joins either onto a centre
+        /// with <c>"ground:" + id</c>. An id with no prefix is returned as it is.
+        /// </summary>
+        public static string Bare(string centreId) =>
+            centreId.StartsWith(GroundPrefix, StringComparison.Ordinal) ? centreId.Substring(GroundPrefix.Length) : centreId;
+
+        /// <summary>
+        /// The id a home node goes by where it is named from the node alone, with
+        /// no centre to ask: its node name, which is what <see cref="Mint"/> makes
+        /// its centre's id from, so the two agree. Its display name is not used
+        /// while it has a node name, since the game can hold that as a localisation
+        /// key or a localised name no id carries.
+        /// </summary>
+        public static string HomeNodeId(string? nodeName, string? displayName) =>
+            !string.IsNullOrEmpty(nodeName) ? nodeName! : !string.IsNullOrEmpty(displayName) ? displayName! : "home";
+
+        /// <summary>
+        /// The id a route's hop names each ground station by, keyed by the
+        /// station's node: the centre's own id, bare. A centre's display name is
+        /// not its id, since a station can be shown under a localised name.
+        /// </summary>
+        public static Dictionary<TNode, string> HopIds<TNode>(IEnumerable<KeyValuePair<TNode, ICommandCentre>> stations)
+            where TNode : notnull
+        {
+            var ids = new Dictionary<TNode, string>();
+            foreach (var station in stations)
+            {
+                if (station.Value.Kind == CommandCentreKind.GroundStation)
+                {
+                    ids[station.Key] = Bare(station.Value.Id);
+                }
+            }
+
+            return ids;
+        }
 
         /// <summary>The ids for <paramref name="homes"/>, index for index.</summary>
         public static string[] Mint(IReadOnlyList<HomeNodeFacts> homes)

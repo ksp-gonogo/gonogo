@@ -451,9 +451,10 @@ namespace Gonogo.KSP
         /// each pair's longest ranges from <c>CommNetScenario.RangeModel</c> (the live
         /// one, never re-derived), the signal multiplier the game puts on a pair
         /// (<c>GetSignalStrengthMultiplier</c>, which is the plasma blackout's), and
-        /// each body's own occluder. Null before the range model has stood up, or
-        /// where any body's occluder cannot be read, because a body left out would
-        /// read as clear.
+        /// each body's own occluder, and each node's links in the order its
+        /// dictionary holds them, which is the order the game's route search takes
+        /// them in. Null before the range model has stood up, or where any body's
+        /// occluder cannot be read, because a body left out would read as clear.
         /// </summary>
         public CommsStockModel? StockModel()
         {
@@ -490,11 +491,68 @@ namespace Gonogo.KSP
                 }
             }
 
+            var ids = new Dictionary<object, string>();
+            foreach (var facts in nodes)
+            {
+                ids[facts.Source!] = facts.Id;
+            }
+
+            foreach (var facts in nodes)
+            {
+                if (CommNetStockModel.TryLinkOrder(
+                    DictionaryPlaces.Read(facts.Source),
+                    key => ids.TryGetValue(key, out var id) ? id : null,
+                    out var order,
+                    out var free))
+                {
+                    facts.LinkOrder = order;
+                    facts.FreePlaces = free;
+                }
+            }
+
             return CommNetStockModel.Build(
                 nodes,
                 rangeModel.GetMaximumRange,
-                (a, b) => ((CommNode)a.Source!).GetSignalStrengthMultiplier((CommNode)b.Source!) * ((CommNode)b.Source!).GetSignalStrengthMultiplier((CommNode)a.Source!),
-                occluders);
+                (a, b) => SignalMultiplier(a.Id, (CommNode)a.Source!, b.Id, (CommNode)b.Source!),
+                occluders,
+                Planetarium.GetUniversalTime());
+        }
+
+        /// <summary>
+        /// The scale the game puts on a pair's signal, read the way
+        /// <c>CommNetwork.TryConnect</c> reads it. The game links a pair only where
+        /// that product is above 0, so a pair it holds a link for while the product
+        /// reads 0 here is two readings of one figure that disagree, and it is
+        /// reported with what each side says of itself.
+        /// </summary>
+        private static double SignalMultiplier(string aId, CommNode a, string bId, CommNode b)
+        {
+            var fromA = a.GetSignalStrengthMultiplier(b);
+            var fromB = b.GetSignalStrengthMultiplier(a);
+            if (fromA * fromB == 0.0 && a.TryGetValue(b, out var link) && link != null)
+            {
+                GonogoLog.WarnLimited(
+                    "CommNetBackend.StockModel: the game holds a link whose signal multiplier reads 0: "
+                    + aId + " (" + fromA.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ", " + Radio(a) + ") to "
+                    + bId + " (" + fromB.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ", " + Radio(b) + "), link strengths RR "
+                    + link.strengthRR.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + " AR "
+                    + link.strengthAR.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + " BR "
+                    + link.strengthBR.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ", warp "
+                    + TimeWarp.CurrentRate.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                    key: aId + "|" + bId);
+            }
+
+            return fromA * fromB;
+        }
+
+        /// <summary>What a node's craft says of its own radio, for the report above: a home says nothing.</summary>
+        private static string Radio(CommNode node)
+        {
+            var vessel = ResolveOwningVessel(node);
+            var connection = vessel?.connection;
+            return connection == null
+                ? "no craft"
+                : "canComm " + connection.CanComm + " inPlasma " + connection.InPlasma + " loaded " + vessel!.loaded + " packed " + vessel.packed;
         }
 
         private static StockNodeFacts StockNode(string id, bool home, CommNode node) => new StockNodeFacts
@@ -585,12 +643,7 @@ namespace Gonogo.KSP
             reciprocal is double recip && recip != 0.0 ? 1.0 / recip : 0.0;
 
         /// <summary>A command centre's id without its <c>ground:</c> prefix: the one name a station has in the station list, the editor links, the stock model and the contact plan.</summary>
-        private static string BareGroundId(string centreId)
-        {
-            return centreId.StartsWith(HomeCentreIds.GroundPrefix, StringComparison.Ordinal)
-                ? centreId.Substring(HomeCentreIds.GroundPrefix.Length)
-                : centreId;
-        }
+        private static string BareGroundId(string centreId) => HomeCentreIds.Bare(centreId);
 
         /// <summary>
         /// A node's unique join key, the same id space
@@ -617,6 +670,10 @@ namespace Gonogo.KSP
             if (vessel != null)
             {
                 return vessel.id.ToString();
+            }
+            if (node.isHome)
+            {
+                return HomeCentreIds.HomeNodeId(node.name, node.displayName);
             }
             if (!string.IsNullOrEmpty(node.displayName))
             {

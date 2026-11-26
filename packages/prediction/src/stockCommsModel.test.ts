@@ -117,18 +117,65 @@ describe("the stock comms model: range", () => {
     expect(offset.strength).toBeLessThan(plain.strength ?? 0);
   });
 
-  it("links through a relay pairing alone where the relay pair is out of range", () => {
+  describe("where the craft's direct antenna outreaches its relay antenna", () => {
+    /* The second node is the craft: its transmit antenna reaches the first node's relay antenna at 2,000 km, the two relay antennas each other at 500 km. */
     const model = modelOf(
       facts({
-        relayRelayRange: null,
-        firstRelaySecondTransmitRange: 800_000,
+        relayRelayRange: 500_000,
+        firstRelaySecondTransmitRange: 2_000_000,
         secondRelayFirstTransmitRange: null,
       }),
     );
-    const answer = linkAt(model, [2e6, 0, 0], [2.4e6, 0, 0]);
-    expect(answer.connected).toBe(true);
-    expect(answer.strength).toBeGreaterThan(0);
-    expect(linkAt(model, [2e6, 0, 0], [3e6, 0, 0]).connected).toBe(false);
+    const ask = (separation: number, starts: "first" | "second" | "neither") =>
+      model.linkAt(
+        { ...end("vessel:a", [2e6, 0, 0]), isRouteStart: starts === "first" },
+        {
+          ...end("vessel:b", [2e6 + separation, 0, 0]),
+          isRouteStart: starts === "second",
+        },
+        0,
+        frames,
+      );
+
+    it("carries by the craft's direct antenna where the craft starts the route", () => {
+      const near = ask(400_000, "second");
+      expect(near.strength).toBeCloseTo(0.8 * 0.8 * (3 - 2 * 0.8), 12);
+      const far = ask(1_000_000, "second");
+      expect(far.connected).toBe(true);
+      expect(far.strength).toBeCloseTo(0.5 * 0.5 * (3 - 2 * 0.5), 12);
+    });
+
+    it("carries by the relay pairing alone where both ends pass the route on", () => {
+      expect(ask(400_000, "neither").strength).toBeCloseTo(
+        0.2 * 0.2 * (3 - 2 * 0.2),
+        12,
+      );
+      const far = ask(1_000_000, "neither");
+      expect(far.connected).toBe(true);
+      expect(far.strength).toBe(0);
+    });
+
+    it("carries by the relay pairing where the other end starts the route, whose own antenna cannot reach the craft's relay", () => {
+      expect(ask(400_000, "first").strength).toBeCloseTo(
+        0.2 * 0.2 * (3 - 2 * 0.2),
+        12,
+      );
+    });
+
+    it("answers the same whichever end is asked from", () => {
+      const forward = ask(400_000, "second");
+      const back = model.linkAt(
+        { ...end("vessel:b", [2.4e6, 0, 0]), isRouteStart: true },
+        end("vessel:a", [2e6, 0, 0]),
+        0,
+        frames,
+      );
+      expect(back.strength).toBe(forward.strength);
+    });
+
+    it("does not link beyond every pairing's range", () => {
+      expect(ask(2_500_000, "second").connected).toBe(false);
+    });
   });
 
   it("does not know a pair it was given no facts for", () => {
@@ -142,6 +189,22 @@ describe("the stock comms model: range", () => {
       );
     expect(answer.known).toBe(false);
     expect(answer.strength).toBeNull();
+  });
+
+  it("states that the game searches for the route in link order", () => {
+    expect(
+      stockCommsModel.configure({ pairs: {}, curves: {}, occluders: [] })
+        .routeSearch,
+    ).toBe("linkOrder");
+  });
+
+  it("hands on the link order its data states, and null where the data states none", () => {
+    const linkOrder = { ut: 5, nodes: {} };
+    const data = { pairs: {}, curves: {}, occluders: [] };
+    expect(stockCommsModel.configure({ ...data, linkOrder }).linkOrder).toBe(
+      linkOrder,
+    );
+    expect(stockCommsModel.configure(data).linkOrder).toBeNull();
   });
 });
 

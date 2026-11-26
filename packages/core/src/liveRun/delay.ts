@@ -24,6 +24,7 @@ export {
 
 import { onRunAxes, place } from "../planning/commsContacts";
 import { num } from "../planning/editorAdapter";
+import { LinkOrderNetwork } from "./linkOrderRoute";
 import { delayWords, reasons } from "./reasons";
 
 type Vec3 = readonly [number, number, number];
@@ -90,10 +91,14 @@ export interface DelayWorld {
    * open links state route costs the route is the one of least total cost,
    * crossing a hop toward a relay only at the minimum receiver tech level;
    * where every open link states a strength it is the one with the greatest
-   * product of strengths; otherwise the shortest. Each is how the game
-   * chooses for the model that answers so.
+   * product of strengths, searched as `routeSearch` says; otherwise the
+   * shortest. Each is how the game chooses for the model that answers so.
    */
   linkAt?: CommsConfiguration["linkAt"];
+  /** How the comms model's game searches the links that state a strength; `undefined` where it finds the greatest product whatever the order. */
+  routeSearch?: CommsConfiguration["routeSearch"];
+  /** The order the game holds each node's links in, for a search in link order; `undefined` or `null` where it is not read. */
+  linkOrder?: CommsConfiguration["linkOrder"];
   /**
    * The lowest receiver tech level a relay is crossed at, for a model that
    * routes by cost and states receiver levels; `undefined` where the model's
@@ -248,7 +253,12 @@ const span = (s: { fromUt?: unknown; toUt?: unknown }, ut: number): boolean => {
  * put it. The route is the one with the greatest product of link strengths
  * where the comms model states a strength for every open link, as the game
  * chooses it, and otherwise the shortest path, which the run names in its
- * gaps. The delay is its length over the speed signals travel at. A
+ * gaps. A model whose game searches in link order is searched that way from
+ * the order the model states, carried from sample to sample as the plan's
+ * links open and close. Where the order is not stated, at a sample before it
+ * was read, or once two changes at one node fall between two samples with no
+ * time to tell them apart, a route the order would decide is not known. The
+ * delay is the route's length over the speed signals travel at. A
  * link the plan cannot call open or shut, or an end that cannot be placed,
  * ends the figure as not known at the first sample it could improve the route,
  * so no stand-in length is ever used.
@@ -301,10 +311,7 @@ export function delayColumnsOf(
   const byTime = new Map(samples.map((s) => [s.t, s]));
   const burnsFrom = samples.find((s) => s.propulsion.currentThrust > 0)?.t;
   const stationOf = (id: string) =>
-    world.stations?.stations.find(
-      (s) =>
-        id === s.id || id === `ground:${s.id}` || id === `ground:${s.name}`,
-    );
+    world.stations?.stations.find((s) => id === `ground:${s.id}`);
   const indexOf = (name: string) =>
     world.bodies.bodies.find((b) => b.name === name)?.index;
   const nameOf = (index: number) =>
@@ -327,6 +334,7 @@ export function delayColumnsOf(
     id,
     position,
     isGroundStation: isGround(id),
+    ...(id === world.ownId ? { isRouteStart: true } : {}),
   });
   const stateOf = (a: string, b: string, from: Vec3, to: Vec3, ut: number) =>
     world.linkAt?.(endOf(a, from), endOf(b, to), ut, frames(baseUt));
@@ -405,6 +413,94 @@ export function delayColumnsOf(
     }
   };
 
+  const inLinkOrder = world.routeSearch === "linkOrder";
+  let order =
+    inLinkOrder && world.linkOrder
+      ? LinkOrderNetwork.stated(world.linkOrder)
+      : undefined;
+  let orderUt = world.linkOrder?.ut ?? Number.POSITIVE_INFINITY;
+  const stationCount = world.stations.stations.length;
+  const craftNamed = [
+    ...new Set(
+      contacts.pairs.flatMap((p) => [p.a, p.b]).filter((id) => !isGround(id)),
+    ),
+  ];
+  /* Two plan windows that change at the same instant are applied stations first, as listed, then craft. */
+  const rank = (id: string): number => {
+    if (!isGround(id))
+      return id === world.ownId
+        ? stationCount + 1
+        : stationCount + 2 + craftNamed.indexOf(id);
+    const station = stationOf(id);
+    const at = station ? world.stations?.stations.indexOf(station) : -1;
+    return at === undefined || at < 0 ? stationCount : at;
+  };
+  const listed = (a: string, b: string): [string, string] =>
+    rank(a) <= rank(b) ? [a, b] : [b, a];
+  const inListOrder = (x: [string, string], y: [string, string]) =>
+    rank(x[0]) - rank(y[0]) || rank(x[1]) - rank(y[1]);
+  const within = (w: { openUt?: unknown; closeUt?: unknown }, at: number) => {
+    const o = num(w.openUt);
+    const c = num(w.closeUt);
+    return (o === undefined || o <= at) && (c === undefined || at < c);
+  };
+  const planned = new Set(
+    contacts.pairs.map((p) => listed(p.a, p.b).join("|")),
+  );
+  /**
+   * Brings the link-order network to the links open at `ut`. The plan's
+   * windows that open or close since the last sample are applied one at a
+   * time in the order they fall, so the links take the places the game gives
+   * them, and then the network is settled on the sample's own links, each
+   * with its strength there. A link the game holds between nodes the plan has
+   * no pair for keeps its place and is never crossed. False where settling
+   * changes two links at one node, whose order nothing states, so the places
+   * they take are not known.
+   */
+  const advance = (
+    net: LinkOrderNetwork,
+    ut: number,
+    open: readonly Link[],
+    fromPlan: boolean,
+  ): boolean => {
+    for (const [a, b] of net.links())
+      if (!planned.has(listed(a, b).join("|"))) net.connect(a, b, 0);
+    if (fromPlan) {
+      const since = orderUt;
+      const edges = contacts.pairs.flatMap((pair) =>
+        pair.windows
+          .flatMap((w) => [num(w.openUt), num(w.closeUt)])
+          .filter((e): e is number => e !== undefined && e > since && e <= ut)
+          .map((e) => ({ at: e, pair, ends: listed(pair.a, pair.b) })),
+      );
+      edges.sort((x, y) => x.at - y.at || inListOrder(x.ends, y.ends));
+      for (const e of edges) {
+        const [a, b] = e.ends;
+        if (!e.pair.windows.some((w) => within(w, e.at))) net.disconnect(a, b);
+        else if (!net.has(a, b)) net.connect(a, b, 1);
+      }
+    }
+    const wanted = new Set(open.map((l) => listed(l.a, l.b).join("|")));
+    const changed = new Map<string, number>();
+    const change = (a: string, b: string) => {
+      changed.set(a, (changed.get(a) ?? 0) + 1);
+      changed.set(b, (changed.get(b) ?? 0) + 1);
+    };
+    for (const [a, b] of net.links().map(([a, b]) => listed(a, b))) {
+      const key = `${a}|${b}`;
+      if (wanted.has(key) || !planned.has(key)) continue;
+      net.disconnect(a, b);
+      change(a, b);
+    }
+    for (const l of open) {
+      const [a, b] = listed(l.a, l.b);
+      if (!net.has(a, b)) change(a, b);
+      net.connect(a, b, l.fwd?.strength ?? 0);
+    }
+    orderUt = ut;
+    return [...changed.values()].every((n) => n < 2);
+  };
+
   for (const t of times) {
     const sample = byTime.get(t);
     if (!sample) continue;
@@ -450,12 +546,7 @@ export function delayColumnsOf(
           : undefined;
       const open = reached
         ? reached.every((s) => s?.known === true && s.connected)
-        : !reach &&
-          pair.windows.some((w) => {
-            const o = num(w.openUt);
-            const c = num(w.closeUt);
-            return (o === undefined || o <= ut) && (c === undefined || ut < c);
-          });
+        : !reach && pair.windows.some((w) => within(w, ut));
       const maybe = reach
         ? !reached || reached.some((s) => s?.known !== true)
         : (pair.notKnown ?? []).some((s) => span(s, ut));
@@ -525,17 +616,69 @@ export function delayColumnsOf(
       }
       return l.length ?? 0;
     };
-    const known = shortest(open, world.ownId, step);
-    const bound = shortest(links, world.ownId, step);
-    if (bound && (!known || bound.cost < known.cost - 1e-9)) {
+    const crosses = (route: readonly string[], l: Link) =>
+      route.some(
+        (n, i) =>
+          (n === l.a && route[i + 1] === l.b) ||
+          (n === l.b && route[i + 1] === l.a),
+      );
+    let known: { route: string[] } | undefined;
+    let bound: { route: string[] } | undefined;
+    let beaten: boolean;
+    if (inLinkOrder && byStrength) {
+      if (order && ut >= orderUt && !advance(order, ut, open, !reach))
+        order = undefined;
+      const net = order && ut >= orderUt ? order : undefined;
+      const doubtful = links.filter((l) => !isOpen(l));
+      if (net) {
+        known = net.routeHome(world.ownId, isGround);
+        /* A link that may be open is tried at full strength in a copy, where it takes the place the game would give it now; a route that changes with it is not known. */
+        if (doubtful.length > 0) {
+          const trial = net.copy();
+          for (const l of doubtful) trial.connect(...listed(l.a, l.b), 1);
+          bound = trial.routeHome(world.ownId, isGround);
+        }
+      } else {
+        const free = (among: readonly Link[]) =>
+          LinkOrderNetwork.orderFreeRoute(
+            among.map((l) => ({
+              a: l.a,
+              b: l.b,
+              strength: isOpen(l) ? (l.fwd?.strength ?? 0) : 1,
+            })),
+            world.ownId,
+            isGround,
+          );
+        const sure = free(open);
+        if (sure === "order") {
+          push(t, UNKNOWN);
+          continue;
+        }
+        known = sure === "none" ? undefined : sure;
+        if (doubtful.length > 0) {
+          const tried = free(links);
+          bound =
+            tried === "none"
+              ? undefined
+              : tried === "order"
+                ? { route: [] }
+                : tried;
+        }
+      }
+      beaten =
+        bound !== undefined && bound.route.join("|") !== known?.route.join("|");
+    } else {
+      const least = shortest(open, world.ownId, step);
+      const floor = shortest(links, world.ownId, step);
+      known = least;
+      bound = floor;
+      beaten =
+        floor !== undefined && (!least || floor.cost < least.cost - 1e-9);
+    }
+    if (bound && beaten) {
+      const route = bound.route;
       const doubtful = links.find(
-        (l) =>
-          (l.length === undefined || l.maybe) &&
-          bound.route.some(
-            (n, i) =>
-              (n === l.a && bound.route[i + 1] === l.b) ||
-              (n === l.b && bound.route[i + 1] === l.a),
-          ),
+        (l) => (l.length === undefined || l.maybe) && crosses(route, l),
       );
       push(t, UNKNOWN, 0, [], doubtful?.placing ?? reasons.delayLinkUnknown);
       continue;

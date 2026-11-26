@@ -145,6 +145,31 @@ namespace Sitrep.Host.Modes
             }
         }
 
+        /// <summary>
+        /// Removes every mode <paramref name="owner"/> declared, Live excepted,
+        /// and elects again. Returns whether any mode went.
+        /// </summary>
+        internal bool Undeclare(string owner)
+        {
+            lock (_lock)
+            {
+                var gone = _modes.Values
+                    .Where(m => m.Owner == owner && m.Declaration.Id != LiveId)
+                    .Select(m => m.Declaration.Id)
+                    .ToList();
+                foreach (var id in gone)
+                {
+                    _modes.Remove(id);
+                }
+                if (gone.Count == 0)
+                {
+                    return false;
+                }
+                Elect();
+                return true;
+            }
+        }
+
         /// <summary>The scene the game is in, by KSP's name for it, or empty when there is no game.</summary>
         internal void SetScene(string scene)
         {

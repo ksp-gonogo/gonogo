@@ -67,9 +67,9 @@ export function estimateOneWayDelaySeconds(input: {
   const craft = catalogRelayOrbit(catalog, bodies, vesselId);
   if (craft === undefined) return null;
   const home = roster?.find((entry) => entry.isHome);
-  if (home?.displayName == null) return null;
+  if (home?.id == null) return null;
   const peer = locateCommsPeer(
-    { id: home.displayName, isHome: true },
+    { id: home.id.replace(/^ground:/, ""), isHome: true },
     roster,
     () => undefined,
   );
