@@ -1,0 +1,55 @@
+{
+  "body": "Ike",
+  "width": 1024,
+  "height": 512,
+  "bytesPerPixel": 3,
+  "exactSearch": false,
+  "nonExactThreshold": -1,
+  "neighborColorThresh": 0.0009765625,
+  "paletteLength": 8,
+  "runCount": 6224,
+  "attributes": [
+    {
+      "name": "Polar Lowlands",
+      "color": [
+        0.47450980544090271, 0.46666666865348816, 0.46274510025978088, 1
+      ]
+    },
+    {
+      "name": "Midlands",
+      "color": [
+        0.57647061347961426, 0.57647061347961426, 0.57647061347961426, 1
+      ]
+    },
+    { "name": "Eastern Mountain Ridge", "color": [1, 1, 1, 1] },
+    {
+      "name": "Western Mountain Ridge",
+      "color": [
+        0.92549020051956177, 0.92549020051956177, 0.92549020051956177, 1
+      ]
+    },
+    {
+      "name": "Lowlands",
+      "color": [
+        0.40784314274787903, 0.40784314274787903, 0.40784314274787903, 1
+      ]
+    },
+    {
+      "name": "South Eastern Mountain Range",
+      "color": [
+        0.85490196943283081, 0.85490196943283081, 0.85490196943283081, 1
+      ]
+    },
+    {
+      "name": "South Pole",
+      "color": [
+        0.51764708757400513, 0.51764708757400513, 0.51764708757400513, 1
+      ]
+    },
+    {
+      "name": "Central Mountain Range",
+      "color": [0.800000011920929, 0.800000011920929, 0.800000011920929, 1]
+    }
+  ],
+  "contentHash": "e1d98f18d0ac6a1f"
+}

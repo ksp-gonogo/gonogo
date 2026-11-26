@@ -288,6 +288,21 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void A_bundled_Uplink_built_against_this_contract_loads_with_no_display_name()
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0");
+            var manifest = Manifest("vessel", topic: "vessel.topic");
+            manifest.Name = "";
+            manifest.Bundled = true;
+            var uplink = new TestUplink(manifest);
+
+            engine.RegisterDiscoveredUplinks(new[] { Discovered(uplink, "vessel") });
+
+            Assert.True(engine.AvailabilityOf("vessel").IsAvailable);
+            Assert.True(uplink.Registered);
+        }
+
+        [Fact]
         public void An_Uplink_built_against_the_1_0_contract_with_no_display_name_still_loads()
         {
             var engine = new ChannelEngine("ws://127.0.0.1:0");

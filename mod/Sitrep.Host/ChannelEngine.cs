@@ -3734,10 +3734,12 @@ namespace Sitrep.Host
             /*
              * The operator is told which Uplink to update by its name and version, so one built
              * after 1.0 without either cannot load. One built against the 1.0 contract loads
-             * under its id, since some 1.0 Uplinks never passed their name to the mod.
+             * under its id, since some 1.0 Uplinks never passed their name to the mod. A bundled
+             * Uplink is part of the mod itself and is updated with it, so it needs neither.
              */
-            var namesRequired = contractMajor > FirstReleaseContract.Major
-                || (contractMajor == FirstReleaseContract.Major && contractMinor > FirstReleaseContract.Minor);
+            var namesRequired = !uplink.Manifest.Bundled
+                && (contractMajor > FirstReleaseContract.Major
+                    || (contractMajor == FirstReleaseContract.Major && contractMinor > FirstReleaseContract.Minor));
             if (namesRequired && string.IsNullOrWhiteSpace(uplink.Manifest.Name))
             {
                 return "its manifest declares no display name: set UplinkManifest.Name to the name the operator knows the Uplink by";
@@ -7280,10 +7282,12 @@ namespace Sitrep.Host
             return null;
         }
 
-        /// <summary>"Orbits Uplink 1.0.2 cannot model this, please update.", under its id for a 1.0 Uplink that declares no name.</summary>
+        /// <summary>"Orbits Uplink 1.0.2 cannot model this, please update.", under its id for a 1.0 Uplink that declares no name, and with no version for one that declares none.</summary>
         internal static string UpdateWordsFor(UplinkManifest manifest) =>
             (string.IsNullOrWhiteSpace(manifest.Name) ? manifest.Id : manifest.Name)
-            + " Uplink " + manifest.Version + " cannot model this, please update.";
+            + " Uplink "
+            + (string.IsNullOrWhiteSpace(manifest.Version) ? "" : manifest.Version.Trim() + " ")
+            + "cannot model this, please update.";
 
         /// <summary>The contract the 1.0 release shipped, the last an Uplink could be built against without declaring its name to the mod.</summary>
         private static readonly (int Major, int Minor) FirstReleaseContract = (52, 2);
@@ -7601,7 +7605,6 @@ namespace Sitrep.Host
                 ["vx"] = state.Vx,
                 ["vy"] = state.Vy,
                 ["vz"] = state.Vz,
-                ["orientation"] = state.Orientation,
             };
             if (state.Orientation != null)
             {

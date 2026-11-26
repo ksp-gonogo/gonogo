@@ -67,6 +67,14 @@ namespace Sitrep.Host.Tests
             Assert.Equal(words, reply.Refusal);
         }
 
+        [Fact]
+        public void A10UplinkThatDeclaresNoVersionIsNamedWithoutOne()
+        {
+            Assert.Equal(
+                "orbits Uplink cannot model this, please update.",
+                ChannelEngine.UpdateWordsFor(new UplinkManifest { Id = "orbits", Version = "" }));
+        }
+
         /* A provider from before body tables: the base interface and nothing more. */
         private sealed class OnlyConics : IPropagationProvider
         {

@@ -1203,7 +1203,8 @@ namespace Sitrep.Contract
         /// the consent dialog can say who wrote the bundle it is asking to run,
         /// and the operator is told which Uplink to update by it.
         ///
-        /// <para>Required: an Uplink whose manifest has no name is refused at
+        /// <para>Required of every Uplink that is not <see cref="Bundled"/>: one
+        /// built against a contract newer than 1.0's with no name is refused at
         /// load. <c>uplink-tools bake</c> writes it from <c>uplink.json</c>.</para>
         /// </summary>
         public string Name { get; set; } = "";
