@@ -551,6 +551,41 @@ describe("SitrepPeerRelay", () => {
     view.unmount();
   });
 
+  it("answers a station subscribing a body's map after a quickload, from the map sent before it", async () => {
+    const peerHost = makeFakeHost();
+    const { transport, view } = renderRelay(peerHost);
+
+    act(() => peerHost.connectPeer("station-a"));
+    act(() => peerHost.claim("bodies.texture.Kerbin"));
+    act(() => peerHost.claim("vessel.flight"));
+    await waitFor(() =>
+      expect(transport.isSubscribed("vessel.flight")).toBe(true),
+    );
+    const map = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    act(() => {
+      transport.emitRaw({
+        type: "stream-binary",
+        topic: "bodies.texture.Kerbin",
+        segments: [map],
+        meta: makeMeta({ timelineEpoch: 1 }),
+      });
+      transport.emit(
+        "vessel.flight",
+        { altitude: 5 },
+        { validAt: 2, timelineEpoch: 2 },
+      );
+    });
+
+    expect(peerHost.cachedFrames("bodies.texture.Kerbin")).toMatchObject([
+      {
+        type: "sitrep-frame",
+        message: { type: "stream-binary", segments: [map] },
+      },
+    ]);
+
+    view.unmount();
+  });
+
   it("never replays a radio transmission to a station subscribing late", async () => {
     const peerHost = makeFakeHost();
     const { transport, view } = renderRelay(peerHost);

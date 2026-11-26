@@ -1,4 +1,5 @@
 import { PerfBudget } from "@ksp-gonogo/core";
+import { BODY_TEXTURE_TOPIC_PREFIX } from "@ksp-gonogo/data";
 import {
   readOneWaySeconds,
   useTelemetryClientOptional,
@@ -434,8 +435,15 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
           ...(figure ? [figure] : []),
           ...(ack ? [ack] : []),
           ...run,
+          /*
+           * A body's map describes the body, not the timeline, and the mod sends
+           * it once per subscription, so it is replayed from before a quickload
+           * too. A station's store refuses the older epoch, but the map's own
+           * subscriber is handed it all the same.
+           */
           ...(binary &&
-          (binary.meta.timelineEpoch ?? 0) >= newestEpochRef.current
+          (binary.topic.startsWith(BODY_TEXTURE_TOPIC_PREFIX) ||
+            (binary.meta.timelineEpoch ?? 0) >= newestEpochRef.current)
             ? [binary]
             : []),
         ];
