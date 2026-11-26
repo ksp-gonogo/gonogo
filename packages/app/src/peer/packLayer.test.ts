@@ -9,7 +9,7 @@ import {
   getModeLayer,
   layerDelta,
   type ModeLayer,
-  setModeLayer,
+  setRelayedModeLayer,
 } from "@ksp-gonogo/sitrep-client";
 import {
   type EditorCraft,
@@ -170,7 +170,7 @@ describe("a mode's layer packed for a station", () => {
 
 describe("the host sending a mode's layer to a station", () => {
   afterEach(() => {
-    setModeLayer(undefined);
+    setRelayedModeLayer(undefined);
     /* The test does not wait out the pauses, so the host's own count of bytes in a real second is not the one to judge by. */
     for (const budget of PerfBudget.getAll()) budget.reset();
   });
@@ -295,7 +295,7 @@ describe("the host sending a mode's layer to a station", () => {
     expect(quiet.now()).toBe(0);
     expect(quiet.worstSecond()).toBeLessThan(BUDGET);
 
-    setModeLayer(undefined);
+    setRelayedModeLayer(undefined);
     const crowded = joinedUp();
     /* A host already sending more than the ceiling every second: each piece gives up waiting after five seconds. */
     crowded.host.layerPause = async (ms) => {

@@ -41,6 +41,7 @@ import {
   Radio,
   RectangleHorizontal,
   RectangleVertical,
+  Rocket,
   RotateCcw,
   RotateCw,
   Route,
@@ -146,6 +147,14 @@ export const GripIcon = makeIcon(Grip);
  * @category Icons
  */
 export const PlanIcon = makeIcon(Route);
+/**
+ * A rocket pointing up and to the right. Useful for marking the control that
+ * seats a screen as the pilot's, aboard the craft. Used by the dashboard
+ * header's seat switch.
+ *
+ * @category Icons
+ */
+export const RocketIcon = makeIcon(Rocket);
 /**
  * Three dots in a row. Useful for marking the button that opens a record's
  * less-used actions in a menu. Used by a dashboard tile's options and a

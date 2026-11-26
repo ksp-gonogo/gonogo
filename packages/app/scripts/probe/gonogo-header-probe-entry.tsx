@@ -7,7 +7,11 @@ import {
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ModalProvider } from "@ksp-gonogo/ui";
-import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
+import {
+  MarkedIconButton,
+  PlanIcon,
+  setQuantityLocale,
+} from "@ksp-gonogo/ui-kit";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
 import { MissionBanner } from "../../src/components/MissionBanner";
@@ -28,6 +32,7 @@ import {
   PeerClientProvider,
 } from "../../src/peer/PeerClientContext";
 import type { StationApproval } from "../../src/peer/PeerClientService";
+import { SeatSwitch, SeatSwitchProvider } from "../../src/screens/SeatSwitch";
 import { HelpButton } from "../../src/settings/HelpButton";
 import {
   StationIdentityProvider,
@@ -57,6 +62,8 @@ interface Scene {
   reopened?: boolean;
   /** The game is at the space centre rather than in flight. */
   spaceCentre?: boolean;
+  /** Draws the header's Plan button and seat switch, as a host screen seated here does. */
+  seat?: "main" | "pilot";
   pxW: number;
 }
 
@@ -164,6 +171,16 @@ async function renderScene(scene: Scene): Promise<void> {
 
   const actions = (
     <>
+      {scene.seat ? (
+        <>
+          <MarkedIconButton aria-label="Plan" pressed={false}>
+            <PlanIcon />
+          </MarkedIconButton>
+          <SeatSwitchProvider seat={scene.seat} switchTo={() => {}}>
+            <SeatSwitch />
+          </SeatSwitchProvider>
+        </>
+      ) : null}
       <LayoutHistoryControl dashboard={dashboard} />
       <HelpButton />
     </>

@@ -4,11 +4,15 @@ import { describe, expect, it } from "vitest";
 import {
   applyLayerDelta,
   buildModeLayer,
+  getModeLayer,
+  getRelayedModeLayer,
   layerDelta,
   type ModeLayer,
   missingTopicField,
   modeFrames,
   modeRuns,
+  setModeLayer,
+  setRelayedModeLayer,
   withModeRuns,
 } from "./mode-layer";
 
@@ -260,5 +264,37 @@ describe("a run's own steps in a layer", () => {
     ]);
     expect(withSteps?.steps).toBe(steps);
     expect(without && "steps" in without).toBe(false);
+  });
+});
+
+describe("a station's own mode layer beside the one the host sent", () => {
+  const ownLayer: ModeLayer = {
+    mode: "planning",
+    entry: -1,
+    modelled: true,
+    frames: [],
+  };
+  const hostLayer: ModeLayer = {
+    mode: "planning",
+    entry: 4,
+    modelled: true,
+    frames: [],
+  };
+
+  it("keeps the station's own layer when the host leaves its mode", () => {
+    setRelayedModeLayer(hostLayer);
+    setModeLayer(ownLayer);
+    setRelayedModeLayer(undefined);
+    expect(getModeLayer()).toBe(ownLayer);
+    setModeLayer(undefined);
+  });
+
+  it("shows the host's layer again, and keeps it to build on, once the station's own mode ends", () => {
+    setRelayedModeLayer(hostLayer);
+    setModeLayer(ownLayer);
+    setModeLayer(undefined);
+    expect(getModeLayer()).toBe(hostLayer);
+    expect(getRelayedModeLayer()).toBe(hostLayer);
+    setRelayedModeLayer(undefined);
   });
 });

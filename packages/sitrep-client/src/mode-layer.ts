@@ -521,19 +521,39 @@ function borrowedWorld(
     );
 }
 
-let current: ModeLayer | undefined;
+/* The screen's own source's layer is shown over the host's, so neither clears the other's. */
+let own: ModeLayer | undefined;
+let relayed: ModeLayer | undefined;
 const listeners = new Set<() => void>();
+
+function shown(): ModeLayer | undefined {
+  return own ?? relayed;
+}
 
 /** The layer this screen shows, or `undefined` in live mode or before the mode's source has supplied anything. */
 export function getModeLayer(): ModeLayer | undefined {
-  return current;
+  return shown();
 }
 
-/** Sets the layer this screen shows. The hosting screen calls it with its source's output, a station with what the host sent. */
+/** Sets the layer this screen's own mode source supplies. It is shown over any the host sent. */
 export function setModeLayer(layer: ModeLayer | undefined): void {
-  if (current === layer) return;
-  current = layer;
-  for (const l of listeners) l();
+  if (own === layer) return;
+  const before = shown();
+  own = layer;
+  if (shown() !== before) for (const l of listeners) l();
+}
+
+/** The layer the host last sent this station, whether or not it is shown. */
+export function getRelayedModeLayer(): ModeLayer | undefined {
+  return relayed;
+}
+
+/** Sets the layer the host sent this station, shown while this screen's own source supplies none. */
+export function setRelayedModeLayer(layer: ModeLayer | undefined): void {
+  if (relayed === layer) return;
+  const before = shown();
+  relayed = layer;
+  if (shown() !== before) for (const l of listeners) l();
 }
 
 export function onModeLayerChange(cb: () => void): () => void {

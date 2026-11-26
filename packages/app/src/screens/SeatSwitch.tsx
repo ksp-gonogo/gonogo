@@ -1,4 +1,10 @@
-import { Button, useModal } from "@ksp-gonogo/ui-kit";
+import {
+  Button,
+  GroundStationIcon,
+  IconButton,
+  RocketIcon,
+  useModal,
+} from "@ksp-gonogo/ui-kit";
 import { createContext, type ReactNode, useContext } from "react";
 import styled from "styled-components";
 import { peerHostService } from "../peer/PeerHostService";
@@ -46,9 +52,12 @@ export function SeatSwitch() {
 
   if (seat === "pilot") {
     return (
-      <Button variant="ghost" size="sm" onClick={() => switchTo("main")}>
-        Switch to mission control
-      </Button>
+      <IconButton
+        aria-label="Switch to mission control"
+        onClick={() => switchTo("main")}
+      >
+        <GroundStationIcon />
+      </IconButton>
     );
   }
 
@@ -77,9 +86,9 @@ export function SeatSwitch() {
   };
 
   return (
-    <Button variant="ghost" size="sm" onClick={confirm}>
-      Switch to pilot
-    </Button>
+    <IconButton aria-label="Switch to pilot" onClick={confirm}>
+      <RocketIcon />
+    </IconButton>
   );
 }
 

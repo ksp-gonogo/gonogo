@@ -40,6 +40,7 @@ interface Scene {
   /** Room below the header for a popover or a dialog. */
   tall?: boolean;
   spaceCentre?: boolean;
+  seat?: "main" | "pilot";
 }
 
 const MIXED: [string, Vote][] = [
@@ -86,9 +87,24 @@ const WIDTHS: [string, number][] = [
   ["wide", 1600],
 ];
 
+const SEAT_SCENES: Scene[] = [
+  {
+    name: "seat-mission-control",
+    screen: "main",
+    stations: MIXED,
+    seat: "main",
+  },
+  { name: "seat-pilot", screen: "main", stations: MIXED, seat: "pilot" },
+];
+
 const SCENES = [
-  ...BASE_SCENES.flatMap((s) =>
-    WIDTHS.map(([suffix, pxW]) => ({ ...s, name: `${s.name}-${suffix}`, pxW })),
+  ...(process.env.GONOGO_HEADER_SEATS ? SEAT_SCENES : BASE_SCENES).flatMap(
+    (s) =>
+      WIDTHS.map(([suffix, pxW]) => ({
+        ...s,
+        name: `${s.name}-${suffix}`,
+        pxW,
+      })),
   ),
   /* The space centre at the width where the header's side columns are narrowest, so a centre with nothing in it shows whether it still takes room. */
   {

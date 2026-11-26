@@ -7,8 +7,8 @@ import type { FlightRecord } from "@ksp-gonogo/data";
 import { debugPeer, logger } from "@ksp-gonogo/logger";
 import {
   applyLayerDelta,
-  getModeLayer,
-  setModeLayer,
+  getRelayedModeLayer,
+  setRelayedModeLayer,
 } from "@ksp-gonogo/sitrep-client";
 import type { DataRateTier } from "@ksp-gonogo/sitrep-sdk";
 import { type CommandSeen, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -2436,10 +2436,10 @@ export class PeerClientService {
 
   private takeLayer(msg: Extract<PeerMessage, { type: "mode-layer" }>): void {
     if (!msg.layer || !msg.reuse) {
-      setModeLayer(msg.layer ?? undefined);
+      setRelayedModeLayer(msg.layer ?? undefined);
       return;
     }
-    const whole = applyLayerDelta(getModeLayer(), msg.layer, msg.reuse);
+    const whole = applyLayerDelta(getRelayedModeLayer(), msg.layer, msg.reuse);
     if (!whole) {
       logger.warn("A part of the mode's layer arrived without the rest", {
         mode: msg.layer.mode,
@@ -2447,7 +2447,7 @@ export class PeerClientService {
       });
       return;
     }
-    setModeLayer(whole);
+    setRelayedModeLayer(whole);
   }
 
   private handleMessage(msg: PeerMessage) {

@@ -328,6 +328,7 @@ export {
   applyLayerDelta,
   buildModeLayer,
   getModeLayer,
+  getRelayedModeLayer,
   type LayerReuse,
   type LayerRun,
   layerDelta,
@@ -339,6 +340,7 @@ export {
   recordedModeFrames,
   sampleModeBands,
   setModeLayer,
+  setRelayedModeLayer,
   withModeRuns,
 } from "./mode-layer";
 export type { NeverReckonable } from "./never-reckonable";

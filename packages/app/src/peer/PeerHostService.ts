@@ -1392,10 +1392,6 @@ export class PeerHostService {
       false,
     );
     conn.send({
-      type: "mode-layer",
-      layer: this.modeLayer,
-    } satisfies PeerMessage);
-    conn.send({
       type: "host-uplinks",
       uplinks: this.runningUplinks,
     } satisfies PeerMessage);
