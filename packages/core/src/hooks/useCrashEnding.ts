@@ -58,7 +58,7 @@ export function useCrashEnding(): CrashReportOfEnding | undefined {
     if (identity.state === "observed")
       lastSeenAt.current = observedAt(identity);
   }
-  if (identity.state === "absent" && !seenCraft.current) return undefined;
+  if (!reporting && !seenCraft.current) return undefined;
   const crash =
     report.state === "observed" || report.state === "held"
       ? report.value

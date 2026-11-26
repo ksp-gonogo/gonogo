@@ -80,4 +80,12 @@ describe("useCrashEnding with no active vessel", () => {
     await settle();
     expect(hook.result.current).toBeUndefined();
   });
+
+  it("has no ending for a crash replayed before the craft's identity has arrived", async () => {
+    const { transport, hook } = mount();
+    await subscribed(transport);
+    crashOf(transport, "long-ago");
+    await settle();
+    expect(hook.result.current).toBeUndefined();
+  });
 });
