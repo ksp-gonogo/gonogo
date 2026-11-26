@@ -12,6 +12,7 @@ import {
   Stack,
   Text,
   Tooltip,
+  VisuallyHidden,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useMemo } from "react";
@@ -182,8 +183,11 @@ export function StepDetail({
                     {hint === undefined ? (
                       text
                     ) : (
-                      <Tooltip text={hint} focusable>
-                        <span>{text}</span>
+                      <Tooltip text={hint} announce={false}>
+                        <span>
+                          {text}
+                          <VisuallyHidden data-unit-word="">{`, ${hint}`}</VisuallyHidden>
+                        </span>
                       </Tooltip>
                     )}
                   </DataLine>

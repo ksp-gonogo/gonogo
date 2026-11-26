@@ -260,7 +260,7 @@ describe("Timeline", () => {
     expect(screen.queryByRole("slider")).toBeNull();
   });
 
-  it("gives a clock that is written short its whole time as a description a keyboard can reach", () => {
+  it("has a screen reader read a clock written short as its whole time, with no tab stop", () => {
     const timeline: ModeTimeline = {
       start: 1_000,
       end: 1_000 + 22_645,
@@ -269,17 +269,19 @@ describe("Timeline", () => {
       seek: vi.fn(),
       marks: [],
     };
-    render(<Timeline timeline={timeline} />);
-    const [now, end] = screen.getAllByText("T+1d");
-    for (const clock of [now, end]) {
-      expect(clock.getAttribute("aria-description")).toBe(
-        "1 day 0 hours 17 minutes 25 seconds",
-      );
-      expect(clock.tabIndex).toBe(0);
+    const { container } = render(<Timeline timeline={timeline} />);
+    const written = screen.getAllByText("T+1d");
+    expect(written).toHaveLength(2);
+    for (const clock of written) {
+      expect(clock.closest("[aria-hidden='true']")).not.toBeNull();
     }
+    expect(
+      screen.getAllByText("T+1 day 0 hours 17 minutes 25 seconds"),
+    ).toHaveLength(2);
+    expect(container.querySelectorAll("span[tabindex]")).toHaveLength(0);
   });
 
-  it("gives a clock that already says all of its time no description", () => {
+  it("leaves a clock that already says all of its time as written", () => {
     const timeline: ModeTimeline = {
       start: 1_000,
       end: 1_400,
@@ -289,9 +291,7 @@ describe("Timeline", () => {
       marks: [],
     };
     render(<Timeline timeline={timeline} />);
-    expect(
-      screen.getByText("T+1min 52s").getAttribute("aria-description"),
-    ).toBeNull();
+    expect(screen.getByText("T+1min 52s").closest("[aria-hidden]")).toBeNull();
   });
 
   it("counts down to lift-off through a wait before it", () => {

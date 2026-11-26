@@ -51605,6 +51605,22 @@
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
       },
       {
+        "key": "ui-kit . SpokenAs",
+        "note": "New: draws its children and has a screen reader read other words in their place, without a tab stop"
+      },
+      {
+        "key": "ui-kit . SpokenAsProps",
+        "note": "New: draws its children and has a screen reader read other words in their place, without a tab stop"
+      },
+      {
+        "key": "ui-kit . SpokenAsProps#children",
+        "note": "New: draws its children and has a screen reader read other words in their place, without a tab stop"
+      },
+      {
+        "key": "ui-kit . SpokenAsProps#words",
+        "note": "New: draws its children and has a screen reader read other words in their place, without a tab stop"
+      },
+      {
         "key": "ui-kit . SuggestField",
         "note": "New: a free-text field with a list of values to pick from"
       },

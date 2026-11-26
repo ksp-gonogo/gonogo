@@ -17,10 +17,12 @@ import {
   Inline,
   Meter,
   ObjectiveRow,
+  SpokenAs,
   Stack,
   Tag,
   Text,
   Tooltip,
+  VisuallyHidden,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -175,8 +177,17 @@ export function StepCard({
                 <span>{stepName(step)}</span>
               )}
               {long ? null : hint ? (
-                <Tooltip text={hint} focusable>
-                  <span>{target}</span>
+                <Tooltip text={hint} announce={false}>
+                  <span>
+                    {step.kind === "wait-time" ? (
+                      <SpokenAs words={hint}>{target}</SpokenAs>
+                    ) : (
+                      <>
+                        {target}
+                        <VisuallyHidden data-unit-word="">{`, ${hint}`}</VisuallyHidden>
+                      </>
+                    )}
+                  </span>
                 </Tooltip>
               ) : target !== undefined ? (
                 <span>{target}</span>

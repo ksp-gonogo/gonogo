@@ -62,17 +62,19 @@ CORE_UPLINK_CLIENT.registerContribution({
 });
 
 describe("a reading with a hint", () => {
-  it("carries the hint as its description, reachable by keyboard", () => {
-    render(
+  it("has a screen reader read the hint after the reading, with no tab stop", () => {
+    const { container } = render(
       <StepDetail
         kind="hinted"
         step={{ id: "h", kind: "hinted", inputs: {} }}
         phase={{ ...phase, kind: "hinted" }}
       />,
     );
-    const shown = screen.getByText("1d");
-    expect(shown.getAttribute("aria-description")).toBe("60 s whole");
-    expect(shown.tabIndex).toBe(0);
+    expect(screen.getByText("1d").getAttribute("data-tooltip")).toBe(
+      "60 s whole",
+    );
+    expect(screen.getByText(", 60 s whole")).toBeInTheDocument();
+    expect(container.querySelectorAll("span[tabindex]")).toHaveLength(0);
   });
 });
 

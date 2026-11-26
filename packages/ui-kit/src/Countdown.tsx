@@ -8,6 +8,7 @@ import {
   modelledBeyondReceived,
   resolveCurrency,
 } from "./readingCurrency";
+import { SpokenAs, writtenSign } from "./SpokenAs";
 import { standsApart, writtenAs } from "./standsApart";
 import { Tooltip } from "./Tooltip";
 
@@ -103,12 +104,16 @@ export function Countdown({
   if (!held) {
     const whole = fullDurationWords(seconds(drawn));
     const figureText = <span data-figure={figure["data-figure"]}>{text}</span>;
-    /* Written as its largest unit and the one below it, so the tip, reachable by keyboard and read to a screen reader, carries it whole. */
+    /* Written as its largest unit and the one below it, so the pointer's tip and what a screen reader reads carry it whole. */
     return whole === undefined ? (
       figureText
     ) : (
-      <Tooltip text={whole} focusable>
-        {figureText}
+      <Tooltip text={whole} announce={false}>
+        <span>
+          <SpokenAs words={`${writtenSign(text)}${whole}`}>
+            {figureText}
+          </SpokenAs>
+        </span>
       </Tooltip>
     );
   }

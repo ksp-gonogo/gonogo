@@ -744,7 +744,7 @@ export function speakQuantity(
  * A duration spelled whole in words, such as `1 day 0 hours 17 minutes 25
  * seconds` for 22 645 s, or `undefined` for a quantity that is not a duration
  * or whose written form already says all of it. Useful for the tip and the
- * accessible description of a duration, which `writeQuantity` writes as its
+ * spoken form of a duration, which `writeQuantity` writes as its
  * largest unit and the one below it. Used by {@link Unit} and
  * {@link Countdown}.
  *

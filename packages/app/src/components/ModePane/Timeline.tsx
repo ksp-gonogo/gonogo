@@ -5,12 +5,14 @@ import {
   IconButton,
   Select,
   Slider,
+  SpokenAs,
   speakFullDuration,
   Tooltip,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import {
   type CSSProperties,
+  cloneElement,
   type ReactElement,
   type ReactNode,
   useId,
@@ -36,19 +38,27 @@ const SLIDER_STEP = 0.1;
 const duration = (seconds: number) =>
   writeQuantity(value("s", Math.max(0, seconds)));
 
-/** The tip a written clock carries, or the clock as it is when it has nothing more to say. */
+/** A written clock with its whole time as a tip and as what a screen reader reads, or the clock as it is when it has nothing more to say. */
 function Whole({
-  text,
+  words,
+  sign,
   children,
 }: {
-  text: string | undefined;
-  children: ReactElement<Record<string, unknown>>;
+  words: string | undefined;
+  sign: string;
+  children: ReactElement<{ children?: ReactNode }>;
 }) {
-  return text === undefined ? (
+  return words === undefined ? (
     children
   ) : (
-    <Tooltip text={text} focusable>
-      {children}
+    <Tooltip text={words} announce={false}>
+      {cloneElement(children, {
+        children: (
+          <SpokenAs words={`${sign}${words}`}>
+            {children.props.children}
+          </SpokenAs>
+        ),
+      })}
     </Tooltip>
   );
 }
@@ -95,11 +105,11 @@ export function Timeline({
   }
   const { start, end, at, launchUt, playback } = timeline;
   const zero = launchUt ?? start;
-  const clock = (ut: number) => {
-    if (launchUt === undefined) return duration(ut - zero);
-    return ut < zero ? `T−${duration(zero - ut)}` : `T+${duration(ut - zero)}`;
-  };
-  /* A clock is written as its largest unit and the one below it, so its tip, reachable by keyboard, carries it whole. */
+  const sign = (ut: number) =>
+    launchUt === undefined ? "" : ut < zero ? "T−" : "T+";
+  const clock = (ut: number) =>
+    `${sign(ut)}${duration(launchUt === undefined ? ut - zero : Math.abs(ut - zero))}`;
+  /* A clock is written as its largest unit and the one below it, so the pointer's tip and what a screen reader reads carry it whole. */
   const whole = (ut: number) =>
     speakFullDuration(value("s", Math.abs(ut - zero)));
   const span = Math.max(end - start, 1);
@@ -117,13 +127,13 @@ export function Timeline({
           {playback.playing ? "❚❚" : "▶"}
         </IconButton>
       ) : null}
-      <Whole text={whole(at)}>
+      <Whole words={whole(at)} sign={sign(at)}>
         <Timeline__Now aria-live="off">{clock(at)}</Timeline__Now>
       </Whole>
       <Timeline__Track data-track>
         <Events timeline={timeline} span={span} notice={notice} bands={bands} />
       </Timeline__Track>
-      <Whole text={whole(end)}>
+      <Whole words={whole(end)} sign={sign(end)}>
         <Timeline__End>{clock(end)}</Timeline__End>
       </Whole>
       {playback ? (

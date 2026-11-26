@@ -677,8 +677,8 @@ export interface StepMeterEntry {
     stretch: { from: number; to: number; devices?: readonly PlanDevice[] },
   ) => string | undefined;
   /**
-   * Words for the tip on the reading, reachable by keyboard and read to a
-   * screen reader as its description, such as a duration spelled whole. Called
+   * Words for the pointer's tip on the reading, which a screen reader also reads
+   * after it, such as a duration spelled whole. Called
    * for the step the reading is shown on, as `valueForStep` is. Returns
    * `undefined` for a reading with nothing more to say.
    */

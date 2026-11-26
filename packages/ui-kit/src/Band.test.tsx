@@ -39,9 +39,9 @@ describe("Band", () => {
     const { container } = render(
       <Band min={value("s", 26_884.6)} max={value("s", 50_000)} />,
     );
-    expect(container.textContent).toContain("1d 1h");
-    expect(container.textContent).toContain("2d");
-    expect(container.textContent).not.toContain("min");
+    expect(visibleText(container)).toContain("1d 1h");
+    expect(visibleText(container)).toContain("2d");
+    expect(visibleText(container)).not.toContain("min");
   });
 
   // `47` to `48` also separates, but states an interval far wider than the model claims.

@@ -682,6 +682,7 @@ export {
 } from "./Slider";
 export { Sparkline, type SparklineProps } from "./Sparkline";
 export { Spinner, type SpinnerProps } from "./Spinner";
+export { SpokenAs, type SpokenAsProps } from "./SpokenAs";
 export { Stack, type StackProps } from "./Stack";
 export { Stat, type StatProps } from "./Stat";
 export {

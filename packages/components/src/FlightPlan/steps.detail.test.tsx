@@ -2,6 +2,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { describe, expect, it } from "vitest";
+import { stepTargetHint } from "./format";
 import type { PlanStep } from "./plan";
 import type { PlanLive } from "./scoring";
 import { StepCard } from "./steps";
@@ -71,7 +72,7 @@ describe("a step that opens to its figures", () => {
 });
 
 describe("a wait written short", () => {
-  it("carries its whole duration as the description of its target", () => {
+  it("has a screen reader read its whole duration, with no tab stop", () => {
     const wait: PlanStep = {
       id: "w",
       kind: "wait-time",
@@ -79,9 +80,10 @@ describe("a wait written short", () => {
     };
     card({ scored: { ...scored, step: wait } });
     const target = screen.getByText("1d");
-    expect(target.getAttribute("aria-description")).toBe(
-      "1 day 0 hours 17 minutes 25 seconds",
-    );
-    expect(target.tabIndex).toBe(0);
+    expect(target.closest("[aria-hidden='true']")).not.toBeNull();
+    expect(
+      screen.getByText("1 day 0 hours 17 minutes 25 seconds"),
+    ).toBeInTheDocument();
+    expect(document.querySelectorAll("span[tabindex]")).toHaveLength(0);
   });
 });

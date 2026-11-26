@@ -16,6 +16,7 @@ import {
   type UnitValue,
 } from "./readingCurrency";
 import type { MarkKind } from "./reckoningMarkSpec";
+import { SpokenAs, writtenSign } from "./SpokenAs";
 import { standsApart, writtenAs } from "./standsApart";
 import { Tooltip, useTooltip } from "./Tooltip";
 import { useInSharedFormat, useSharedFormat } from "./UnitSharedFormat";
@@ -392,7 +393,7 @@ export function Unit<UnitSymbol extends string = string>({
       ? null
       : toInterval(shown, bandIn(band, shown.unit), resolved, formatted.rung);
   // The hover says in words what the mark says in shape, plus the instant and the band's claim.
-  /* A duration is written as its largest unit and the one below it, so the tip and the description carry it whole. */
+  /* A duration is written as its largest unit and the one below it, so the tip and what a screen reader reads carry it whole. */
   const whole = shown == null ? undefined : speakFullDuration(shown);
   const said = hover(caption, interval);
   const { anchor, tip } = useTooltip(
@@ -400,6 +401,12 @@ export function Unit<UnitSymbol extends string = string>({
   );
 
   if (value !== undefined || children === undefined) {
+    const figure = (
+      <>
+        {formatted.value}
+        {!hideSymbol && <UnitSymbol token={formatted.symbol} spaced />}
+      </>
+    );
     return (
       <Unit__Quantity
         className={className}
@@ -407,12 +414,14 @@ export function Unit<UnitSymbol extends string = string>({
         $elsewhere={hollow}
         {...figureAttributes(currency)}
         {...anchor}
-        {...(whole === undefined
-          ? {}
-          : { tabIndex: 0, "aria-description": whole })}
       >
-        {formatted.value}
-        {!hideSymbol && <UnitSymbol token={formatted.symbol} spaced />}
+        {whole === undefined ? (
+          figure
+        ) : (
+          <SpokenAs words={`${writtenSign(formatted.value)}${whole}`}>
+            {figure}
+          </SpokenAs>
+        )}
         {interval !== null && (
           <Unit__Interval data-unit-band="">
             {interval.oneFigure ? (
