@@ -225,7 +225,7 @@ namespace Gonogo.KSP
             // straight to the static builder rather than through the elected backend.
             host.AddChannelSource(ScienceViewProvider.ArchiveTopic, ScienceViewProvider.BuildArchive);
 
-            var arrivals = host.Publisher(ScienceViewProvider.TransmissionsTopic);
+            var arrivals = new HeldPublisher(host.Publisher(ScienceViewProvider.TransmissionsTopic));
 
             // The reset carries no UT, so the next poll's clock says how far back the load went.
             (host as Sitrep.Host.Comms.ICraftStateHost)?.OnTimelineReset(() => _forgetUndoneTransmissions = true);
@@ -267,6 +267,10 @@ namespace Gonogo.KSP
                     {
                         var stampUt = released ?? poll.Ut;
                         arrivals.Publish(ScienceTransmissions.Log.ToWire(vesselId), stampUt);
+                    }
+                    else
+                    {
+                        arrivals.Repeat(poll.Ut);
                     }
                 });
 

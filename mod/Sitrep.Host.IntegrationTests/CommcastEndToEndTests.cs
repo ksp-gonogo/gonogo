@@ -174,6 +174,26 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(new[] { B, C }, Strings(text["to"]));
         }
 
+        [Fact]
+        public async Task ALedgerThatHoldsStillIsSaidAgainOnItsKeyframeInterval()
+        {
+            await using var scene = await Scene.StartAsync(delivery: true, withLedger: true);
+            await scene.CommandAsync(scene.B, CommcastUplink.OpenCommand, Open("g1", C));
+            await scene.ReceiptAsync(scene.B, Send("m1", "g1", "hello"));
+            scene.Tick(1000);
+            var colleague = await scene.OpenScreenAtAsync(B);
+            scene.Tick(1001);
+            await LedgerWhereAsync(colleague, items => HasText(items, "hello"));
+            await DrainAllStreamDataAsync(colleague, Quiet);
+
+            await Task.Delay(1100);
+            scene.Tick(1100);
+            scene.Tick(1101);
+
+            var again = await LedgerWhereAsync(colleague, items => HasText(items, "hello"));
+            Assert.True(HasText(again, "hello"));
+        }
+
         /// <summary>
         /// The operator's scenario: a message to a centre nobody sits at waits for a
         /// path, outlives the hour a command lasts, and a screen that opens there

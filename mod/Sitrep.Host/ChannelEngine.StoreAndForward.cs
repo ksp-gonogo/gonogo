@@ -555,6 +555,7 @@ namespace Sitrep.Host
         /// </summary>
         private void PublishJourney(string centre, double validAtUt, double afterSeconds)
         {
+            JourneyKeyframes.Said(JourneyTopic, centre, validAtUt + Math.Max(0.0, afterSeconds));
             PublishAddressedTo(
                 JourneyTopic,
                 JourneyAt(centre),
@@ -1825,7 +1826,21 @@ namespace Sitrep.Host
             }
             EnsureRetargeting();
             _delivery.Tick(ut);
+            if (_subscriptions.IsSubscribed(JourneyTopic))
+            {
+                foreach (var centre in JourneyKeyframes.DueCentres(JourneyTopic, ut, JourneyKeyframeIntervalUt))
+                {
+                    PublishJourney(centre, ut, 0.0);
+                }
+            }
         }
+
+        private const double JourneyKeyframeIntervalUt = 30;
+
+        private AddressedKeyframes? _journeyKeyframes;
+
+        /* Reads the clock through the field, which a test replaces before Start. */
+        private AddressedKeyframes JourneyKeyframes => _journeyKeyframes ??= new AddressedKeyframes(() => _nowRealSec());
 
         /// <summary>Whether a game load asked for a new timeline since the last tick.</summary>
         private bool TakeGameLoaded() => Interlocked.Exchange(ref _gameLoaded, 0) == 1;
@@ -1846,6 +1861,7 @@ namespace Sitrep.Host
             _deliveryJobs.Clear();
             _journey.Clear();
             _journeyVantage.Clear();
+            JourneyKeyframes.Clear();
             _laneCraftNodes.Clear();
             var loaded = Interlocked.Exchange(ref _loadedGame, null);
             var latest = Volatile.Read(ref _latestSave);

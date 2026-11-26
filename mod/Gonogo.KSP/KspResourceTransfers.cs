@@ -182,11 +182,14 @@ namespace Gonogo.KSP
         /* Reach depends on staging, docking, crossfeed toggles and a settings change, so polling once a second beats tracking every event that can move it. */
         private const double ReachIntervalSeconds = 1;
 
-        private IChannelPublisher? _transfers;
-        private IChannelPublisher? _reach;
+        private HeldPublisher? _transfers;
+        private HeldPublisher? _reach;
         private long _publishedRevision = -1;
         private string _publishedReach = "";
         private float _nextReachAt;
+        private System.Guid? _publishedCraft;
+        private bool _reachReadable;
+        private volatile bool _readAgain;
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
@@ -226,8 +229,10 @@ namespace Gonogo.KSP
         {
             var engine = new ResourceTransferEngine(new KspResourceTransfers());
             Engine = engine;
-            _transfers = host.Publisher(ResourceTransferWire.TransfersTopic);
-            _reach = host.Publisher(ResourceTransferWire.ReachTopic);
+            _transfers = new HeldPublisher(host.Publisher(ResourceTransferWire.TransfersTopic));
+            _reach = new HeldPublisher(host.Publisher(ResourceTransferWire.ReachTopic));
+            /* What was published describes the abandoned timeline, so both are read again. */
+            (host as Sitrep.Host.Comms.ICraftStateHost)?.OnTimelineReset(() => _readAgain = true);
             host.AddSampledSource(CaptureOnMain, HandleOnCourier, ResourceTransferWire.TransfersTopic, ResourceTransferWire.ReachTopic);
 
             host.AddCommandHandler<ResourceTransferStartArgs, CommandResult<ResourceTransferStarted>>(ResourceTransferWire.StartCommand, Start);
@@ -263,9 +268,20 @@ namespace Gonogo.KSP
 
             var ut = snapshot?.Ut ?? Planetarium.GetUniversalTime();
             var capture = new Capture { Ut = ut };
-            if (engine.Revision != _publishedRevision)
+            if (_readAgain)
+            {
+                _readAgain = false;
+                _publishedRevision = -1;
+                _publishedReach = "";
+                _reachReadable = false;
+                _nextReachAt = 0f;
+            }
+
+            var craft = ActiveVesselScope.Current?.id;
+            if (engine.Revision != _publishedRevision || craft != _publishedCraft)
             {
                 _publishedRevision = engine.Revision;
+                _publishedCraft = craft;
                 capture.Transfers = ResourceTransferWire.ToWire(engine.Snapshot(ActiveVesselScope.Current?.id.ToString("D")));
             }
 
@@ -273,6 +289,7 @@ namespace Gonogo.KSP
             {
                 _nextReachAt = UnityEngine.Time.realtimeSinceStartup + (float)ReachIntervalSeconds;
                 var reach = KspResourceTransfers.BuildReach();
+                _reachReadable = reach != null;
                 if (reach != null)
                 {
                     var signature = ReachSignature(reach);
@@ -284,6 +301,7 @@ namespace Gonogo.KSP
                 }
             }
 
+            capture.ReachStands = _reachReadable;
             return capture;
         }
 
@@ -298,9 +316,17 @@ namespace Gonogo.KSP
             {
                 _transfers?.Publish(capture.Transfers, capture.Ut);
             }
+            else
+            {
+                _transfers?.Repeat(capture.Ut);
+            }
             if (capture.Reach != null)
             {
                 _reach?.Publish(capture.Reach, capture.Ut);
+            }
+            else if (capture.ReachStands)
+            {
+                _reach?.Repeat(capture.Ut);
             }
         }
 
@@ -325,6 +351,7 @@ namespace Gonogo.KSP
 
         private sealed class Capture
         {
+            public bool ReachStands;
             public double Ut;
             public Dictionary<string, object?>? Transfers;
             public Dictionary<string, object?>? Reach;

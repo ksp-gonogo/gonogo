@@ -108,6 +108,26 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Empty(Hops(world.Home.Path));
         }
 
+        /// <summary>A path with no hop in it stays as it is, and the centre is still owed it on its keyframe interval.</summary>
+        [Fact]
+        public async Task APathThatStaysGoneIsSentAgainOnItsKeyframeInterval()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync();
+            await using var control = await ReckonedVantageWorld.StartAsync();
+            await TickBothAsync(world, control, 1, 2, 700, 702);
+            world.Game.DestroyRelay();
+            await TickBothAsync(world, control, T0, T0 + 2, T0 + 601, T0 + 602, T0 + 604);
+            Assert.Empty(Hops(world.Home.Path));
+
+            await Task.Delay(1100);
+            await TickBothAsync(world, control, T0 + 700, T0 + 702);
+
+            foreach (var topic in new[] { ContactPlanSource.PathTopic, ContactPlanSource.NetworkTopic, ContactPlanSource.CommandCentreTopic })
+            {
+                Assert.True(world.Home.Stamps[topic].ValidAt >= T0 + 700, topic + " was last said at " + world.Home.Stamps[topic].ValidAt);
+            }
+        }
+
         [Fact]
         public async Task ACentresPathNamesItsNodesAndTheStationItEndsAtAndArrivesTheInstantItIsMade()
         {

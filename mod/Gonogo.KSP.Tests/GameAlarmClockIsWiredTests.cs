@@ -55,7 +55,7 @@ namespace Gonogo.KSP.Tests
             Assert.Contains("GameAlarmBoard.ListChannel()", uplink, StringComparison.Ordinal);
 
             var publish = CurrencyDelaySourceText.MethodBody(uplink, "private void PublishGameAlarms(ScetAlarmPublish publish)");
-            Assert.Contains("_gameCraftSource?.Publisher(craft.Key + GameAlarmBoard.CraftSuffix)", publish, StringComparison.Ordinal);
+            Assert.Contains("_gameCraftSource.Publisher(craft.Key + GameAlarmBoard.CraftSuffix)", publish, StringComparison.Ordinal);
         }
 
         [Fact]

@@ -60,6 +60,13 @@ namespace Sitrep.Host.IntegrationTests
             world.Tick(T0 + (2.0 * real) + 2.0);
             await ReckonedVantageWorld.SettleAsync(late, atLate);
             Assert.Equal(1, Events(atLate));
+
+            // And it is owed again on its keyframe interval while it holds still.
+            await Task.Delay(1100);
+            world.Tick(T0 + (2.0 * real) + 100.0);
+            world.Tick(T0 + (2.0 * real) + 101.0);
+            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(home, atHome));
+            Assert.True(atHome.Stamps[Journey].ValidAt >= T0 + (2.0 * real) + 100.0, "the journey was last said at " + atHome.Stamps[Journey].ValidAt);
         }
 
         /// <summary>How many journey events a screen holds, or zero when it has been sent no journey.</summary>

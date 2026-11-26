@@ -212,9 +212,9 @@ namespace Gonogo.KSP
         /// </summary>
         private ScetThresholdSources _thresholds = ScetThresholdSources.CoreOnly;
 
-        private IChannelPublisher? _rosterPublisher;
+        private HeldPublisher? _rosterPublisher;
         private IChannelPublisher? _firedPublisher;
-        private IChannelPublisher? _topicsPublisher;
+        private HeldPublisher? _topicsPublisher;
 
         /// <summary>
         /// Answers a client that subscribes to the addressable-Topic table, on the
@@ -257,7 +257,9 @@ namespace Gonogo.KSP
         /// </summary>
         private readonly List<long> _gameDeletes = new List<long>();
 
-        private IChannelPublisher? _gameListPublisher;
+        private HeldPublisher? _gameListPublisher;
+        /* Courier thread only: what each craft's alarm topic was last sent. */
+        private readonly Dictionary<string, HeldPublisher> _gameCraftPublishers = new Dictionary<string, HeldPublisher>(StringComparer.Ordinal);
         private IDynamicChannelSource? _gameCraftSource;
         private Kernel? _kernel;
 
@@ -423,10 +425,10 @@ namespace Gonogo.KSP
                     return _roster.Snapshot();
                 }
             };
-            _rosterPublisher = host.Publisher(RosterTopic);
+            _rosterPublisher = new HeldPublisher(host.Publisher(RosterTopic));
             _firedPublisher = host.Publisher(FiredTopic);
-            _topicsPublisher = host.Publisher(TopicsTopic);
-            _gameListPublisher = host.Publisher(GameAlarmBoard.ListTopic);
+            _topicsPublisher = new HeldPublisher(host.Publisher(TopicsTopic));
+            _gameListPublisher = new HeldPublisher(host.Publisher(GameAlarmBoard.ListTopic));
             _gameCraftSource = host.RegisterDynamicNamespace(GameAlarmBoard.CraftPrefix, GameAlarmBoard.CraftNamespace());
 
             // A reset empties the Courier's archive and the client's copy, so
@@ -438,6 +440,10 @@ namespace Gonogo.KSP
                     _audience.Forget();
                     _topicsAudience.Forget();
                     _gamePublication.Forget();
+                    _rosterPublisher?.Forget();
+                    _topicsPublisher?.Forget();
+                    _gameListPublisher?.Forget();
+                    _gameCraftPublishers.Clear();
                 }
             });
 
@@ -900,6 +906,15 @@ namespace Gonogo.KSP
                 {
                     _rosterPublisher?.Publish(roster, publish.Ut);
                 }
+                else if (publish.HasAudience)
+                {
+                    _rosterPublisher?.Repeat(publish.Ut);
+                }
+                else
+                {
+                    /* A roster that moves with nobody watching is not sent, so what was held is no longer the roster. */
+                    _rosterPublisher?.Forget();
+                }
                 PublishTopicsIfDue(publish);
                 foreach (var notice in tick.Fired)
                 {
@@ -921,18 +936,41 @@ namespace Gonogo.KSP
         private void PublishGameAlarms(ScetAlarmPublish publish)
         {
             var game = publish.GamePublishes;
-            if (game == null)
-            {
-                return;
-            }
-            if (game.List != null)
+            if (game?.List != null)
             {
                 _gameListPublisher?.Publish(GameAlarmBoard.ToWire(game.List), publish.Ut);
             }
+            else if (game?.ListHasAudience == true)
+            {
+                _gameListPublisher?.Repeat(publish.Ut);
+            }
+            else if (game != null)
+            {
+                _gameListPublisher?.Forget();
+            }
+            if (game == null || _gameCraftSource == null)
+            {
+                return;
+            }
             foreach (var craft in game.Crafts)
             {
-                _gameCraftSource?.Publisher(craft.Key + GameAlarmBoard.CraftSuffix)
-                    .Publish(GameAlarmBoard.ToWire(craft.Value), publish.Ut);
+                if (!_gameCraftPublishers.TryGetValue(craft.Key, out var held))
+                {
+                    _gameCraftPublishers[craft.Key] = held =
+                        new HeldPublisher(_gameCraftSource.Publisher(craft.Key + GameAlarmBoard.CraftSuffix));
+                }
+                held.Publish(GameAlarmBoard.ToWire(craft.Value), publish.Ut);
+            }
+            foreach (var craft in new List<string>(_gameCraftPublishers.Keys))
+            {
+                if (!game.CraftsWithAudience.Contains(craft))
+                {
+                    _gameCraftPublishers.Remove(craft);
+                }
+                else if (!game.Crafts.ContainsKey(craft))
+                {
+                    _gameCraftPublishers[craft].Repeat(publish.Ut);
+                }
             }
         }
 
@@ -948,6 +986,14 @@ namespace Gonogo.KSP
             var changed = !string.Equals(key, _publishedTopicsKey, StringComparison.Ordinal);
             if (!_topicsAudience.ShouldPublish(publish.HasTopicsAudience, changed))
             {
+                if (publish.HasTopicsAudience)
+                {
+                    _topicsPublisher?.Repeat(publish.Ut);
+                }
+                else
+                {
+                    _topicsPublisher?.Forget();
+                }
                 return;
             }
 

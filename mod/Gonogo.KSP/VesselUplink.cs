@@ -631,7 +631,7 @@ namespace Gonogo.KSP
             return ids;
         }
 
-        /// <summary>COURIER-THREAD handle: publish the parts whose action list actually moved. No KSP access.</summary>
+        /// <summary>COURIER-THREAD handle: publish the parts whose action list actually moved, and on a sweep offer the rest again as held. No KSP access.</summary>
         private void HandlePartActionsOnCourier(object? captured)
         {
             if (captured is not PartActionsCapture capture)
@@ -640,10 +640,20 @@ namespace Gonogo.KSP
             }
 
             var seconds = _partActionsClock.ElapsedMilliseconds / 1000d;
-            foreach (var publication in _partActionsCache.Changed(capture.Publications, capture.Subscribed, prune: capture.Subscribed != null))
+            var changed = _partActionsCache.Changed(capture.Publications, capture.Subscribed, prune: capture.Subscribed != null);
+            foreach (var publication in changed)
             {
                 _partActionsSource?.Publisher(publication.SubTopic).Publish(publication.Payload, capture.Ut);
                 PartWindowEmitBudget.Record(1, seconds);
+            }
+
+            /* Only a sweep says which windows are still open. */
+            if (capture.Subscribed != null)
+            {
+                foreach (var publication in _partActionsCache.Unchanged(changed))
+                {
+                    _partActionsSource?.Publisher(publication.SubTopic).Publish(publication.Payload, capture.Ut);
+                }
             }
         }
 

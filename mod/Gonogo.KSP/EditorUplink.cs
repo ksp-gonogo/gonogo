@@ -21,10 +21,10 @@ namespace Gonogo.KSP
     [SitrepUplink("editor")]
     public sealed class EditorUplink : ISitrepUplink, IUplinkCapabilityDeclarer
     {
-        private IChannelPublisher? _craft;
-        private IChannelPublisher? _parts;
-        private IChannelPublisher? _physics;
-        private IChannelPublisher? _launch;
+        private HeldPublisher? _craft;
+        private HeldPublisher? _parts;
+        private HeldPublisher? _physics;
+        private HeldPublisher? _launch;
         private bool _hooked;
         private EditorSampler? _sampler;
         private IUplinkHost? _host;
@@ -81,10 +81,10 @@ namespace Gonogo.KSP
 
         public void Register(IUplinkHost host)
         {
-            _craft = host.Publisher(EditorViewProvider.CraftTopic);
-            _parts = host.Publisher(EditorViewProvider.PartsTopic);
-            _physics = host.Publisher(EditorPhysicsViewProvider.PhysicsTopic);
-            _launch = host.Publisher(EditorPhysicsViewProvider.LaunchTopic);
+            _craft = new HeldPublisher(host.Publisher(EditorViewProvider.CraftTopic));
+            _parts = new HeldPublisher(host.Publisher(EditorViewProvider.PartsTopic));
+            _physics = new HeldPublisher(host.Publisher(EditorPhysicsViewProvider.PhysicsTopic));
+            _launch = new HeldPublisher(host.Publisher(EditorPhysicsViewProvider.LaunchTopic));
             _host = host;
             _sampler = new EditorSampler(new EditorFloor(() => AerodynamicsId(host), () => Sitrep.Host.ActionGroups.ActionGroupsElection.Elected(host.Kernel)), message => GonogoLog.Warn("editor", message));
             (host as IFirstSubscriberHost)?.OnFirstSubscriber(topic => _sampler?.Subscribed(topic));
@@ -119,13 +119,30 @@ namespace Gonogo.KSP
         /// </summary>
         private static bool StockDragApplies() => PhysicsGlobals.ApplyDrag && PhysicsGlobals.DragCubeMultiplier > 0f;
 
-        /// <summary>MAIN-THREAD: the craft on the editor floor when an edit is due, or the withdrawal when the editor was left.</summary>
-        internal object? CaptureOnMain(KspSnapshot? snapshot) =>
-            _sampler?.Capture(snapshot?.Ut ?? Planetarium.GetUniversalTime(), topic => _host?.IsAnyTopicSubscribed(topic) ?? false);
+        /// <summary>MAIN-THREAD: the craft on the editor floor when an edit is due, the withdrawal when the editor was left, or otherwise the instant at which what was last published still stands.</summary>
+        internal object? CaptureOnMain(KspSnapshot? snapshot)
+        {
+            var ut = snapshot?.Ut ?? Planetarium.GetUniversalTime();
+            return (object?)_sampler?.Capture(ut, topic => _host?.IsAnyTopicSubscribed(topic) ?? false) ?? new Unchanged { Ut = ut };
+        }
+
+        private sealed class Unchanged
+        {
+            public double Ut;
+        }
 
         /// <summary>COURIER-THREAD: map and publish a captured craft, or publish nothing for the withdrawal.</summary>
         internal void HandleOnCourier(object? captured)
         {
+            if (captured is Unchanged unchanged)
+            {
+                _parts?.Repeat(unchanged.Ut);
+                _craft?.Repeat(unchanged.Ut);
+                _physics?.Repeat(unchanged.Ut);
+                _launch?.Repeat(unchanged.Ut);
+                return;
+            }
+
             if (captured is not EditorSample sample)
             {
                 return;

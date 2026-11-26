@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sitrep.Contract;
 using Sitrep.Host.Commcast;
 using Sitrep.Host.Propagation;
@@ -415,6 +416,7 @@ namespace Sitrep.Host.Comms
 
         private readonly IContactGame _game;
         private readonly Func<float> _wallSeconds;
+        private readonly AddressedKeyframes _keyframes;
         private readonly Action<string> _warn;
 
         /* Each link model defect is reported once, not once a round. */
@@ -521,6 +523,7 @@ namespace Sitrep.Host.Comms
             _log = log ?? (_ => { });
             _game = game;
             _wallSeconds = wallSeconds;
+            _keyframes = new AddressedKeyframes(() => _wallSeconds());
             _warn = warn ?? (_ => { });
             _planInline = planInline;
         }
@@ -533,6 +536,9 @@ namespace Sitrep.Host.Comms
                 ? UplinkHealth.Healthy
                 : UplinkHealth.Degraded("the last contact plan failed: " + failure);
         }
+
+        /// <summary>The keyframe interval of the roster and its figures, the contact plan, the routes and the next loss, matching the 1000 those channels declare.</summary>
+        private const double PlanKeyframeIntervalUt = 1000;
 
         /// <summary>How long a reading may go unsaid before it is sent again unchanged, matching the 30 the path channels declare (a literal there, which the AsyncAPI document reads).</summary>
         private const double SignalKeyframeIntervalUt = 30;
@@ -1171,6 +1177,7 @@ namespace Sitrep.Host.Comms
                 _radioSent.Clear();
                 _signalSent.Clear();
                 _signalSentAt.Clear();
+                _keyframes.Clear();
                 _believed.Clear();
                 _rosterSent.Clear();
                 _said.Clear();
@@ -1255,6 +1262,13 @@ namespace Sitrep.Host.Comms
                 }
             }
             CourierSteps.Mark("plans");
+            foreach (var centre in _keyframes.DueCentres(ContactsTopic, looked.Ut, PlanKeyframeIntervalUt))
+            {
+                if (planning.Contains(centre, StringComparer.Ordinal))
+                {
+                    _unpublished.Add(centre);
+                }
+            }
             PublishPlans(looked.Ut);
             CourierSteps.Mark("routes");
             PublishRoutes(looked, planning);
@@ -1583,9 +1597,11 @@ namespace Sitrep.Host.Comms
                 var to = ToItself(centre);
 
                 var changed = !_rosterSent.TryGetValue(centre, out var sent) || !CentreRoster.Same(sent, roster);
-                if (_host!.IsAnyTopicSubscribed(RosterTopic) && (changed || _rosterAsked.Contains(centre)))
+                if (_host!.IsAnyTopicSubscribed(RosterTopic)
+                    && (changed || _rosterAsked.Contains(centre) || _keyframes.Due(RosterTopic, centre, looked.Ut, PlanKeyframeIntervalUt)))
                 {
                     _rosterSent[centre] = roster;
+                    _keyframes.Said(RosterTopic, centre, looked.Ut);
                     _streams!.PublishAddressedTo(RosterTopic, roster, looked.Ut, to);
                 }
 
@@ -1593,9 +1609,11 @@ namespace Sitrep.Host.Comms
                 {
                     var gone = memory.Unreachable();
                     var ids = string.Join("\u0001", gone.ConvertAll(entry => entry.Id));
-                    if (_figuresAsked[UnreachableTopic].Contains(centre) || !_unreachableSent.TryGetValue(centre, out var told) || told != ids)
+                    if (_figuresAsked[UnreachableTopic].Contains(centre) || !_unreachableSent.TryGetValue(centre, out var told) || told != ids
+                        || _keyframes.Due(UnreachableTopic, centre, looked.Ut, PlanKeyframeIntervalUt))
                     {
                         _unreachableSent[centre] = ids;
+                        _keyframes.Said(UnreachableTopic, centre, looked.Ut);
                         _streams!.PublishAddressedTo(UnreachableTopic, gone, looked.Ut, to);
                     }
                 }
@@ -1742,7 +1760,8 @@ namespace Sitrep.Host.Comms
             {
                 var news = _hearing!.NewsAt(centre) + _hearing.ContactNewsAt(centre);
                 var due = _catalogDueAt.TryGetValue(centre, out var dueAt) && looked.Ut >= dueAt;
-                if (!_vesselsAsked.Contains(centre) && !due && _vesselsNews.TryGetValue(centre, out var told) && told == news)
+                var keyframe = _keyframes.Due(CatalogTopic, centre, looked.Ut, SignalKeyframeIntervalUt);
+                if (!_vesselsAsked.Contains(centre) && !due && !keyframe && _vesselsNews.TryGetValue(centre, out var told) && told == news)
                 {
                     continue;
                 }
@@ -1807,6 +1826,7 @@ namespace Sitrep.Host.Comms
                 }
                 _streams!.PublishAddressedTo(
                     CatalogTopic, new Dictionary<string, object?> { ["entries"] = entries }, looked.Ut, ToItself(centre));
+                _keyframes.Said(CatalogTopic, centre, looked.Ut);
                 sent++;
             }
             ForgetAsks(_vesselsAsked, planning);
@@ -2163,6 +2183,7 @@ namespace Sitrep.Host.Comms
                 {
                     _unsettled.TryGetValue(centre, out var unsettled);
                     _streams!.PublishAddressedTo(ContactsTopic, ContactPlanWire.ToPayload(plan, unsettled), ut, ToItself(centre));
+                    _keyframes.Said(ContactsTopic, centre, ut);
                 }
             }
             _unpublished.Clear();
@@ -2211,8 +2232,9 @@ namespace Sitrep.Host.Comms
 
         /// <summary>
         /// Sends each planning centre the instant its own plan next has no open
-        /// route to the active craft. A figure that has not changed is not sent
-        /// again, except to a session that has just sat down.
+        /// route to the active craft. A figure that has not changed is sent
+        /// again only on its keyframe interval and to a session that has just
+        /// sat down.
         /// </summary>
         private void PublishNextLoss(Looked looked, IReadOnlyCollection<string> planning)
         {
@@ -2240,15 +2262,19 @@ namespace Sitrep.Host.Comms
                 }
                 var figure = memo.Next(plan, looked.ActiveCraft, centre, home, stations, looked.Ut, unsettled, heard?.Connected);
                 var changed = !_nextLossSent.TryGetValue(centre, out var sent) || !SameLoss(sent, figure);
-                if (!changed && !_nextLossAsked.Contains(centre))
+                if (!changed && !_nextLossAsked.Contains(centre)
+                    && !_keyframes.Due(NextLossTopic, centre, looked.Ut, PlanKeyframeIntervalUt))
                 {
                     continue;
                 }
                 _nextLossSent[centre] = figure;
                 _streams!.PublishAddressedTo(NextLossTopic, figure, looked.Ut, ToItself(centre));
+                _keyframes.Said(NextLossTopic, centre, looked.Ut);
             }
             ForgetAsks(_nextLossAsked, planning);
         }
+
+        private bool PathDue(string topic, string centre, double ut) => _keyframes.Due(topic, centre, ut, SignalKeyframeIntervalUt);
 
         /// <summary>Drops the asks of the centres a pass visited, keeping those of a centre it did not reach so they are served when it is.</summary>
         private static void ForgetAsks(HashSet<string> asked, IReadOnlyCollection<string> visited)
@@ -2358,7 +2384,9 @@ namespace Sitrep.Host.Comms
                 {
                     asked |= _pathsAsked[topic].Contains(centre);
                 }
-                if (!looked.RoutesDue && !asked && !radioNews)
+                var keyframeDue = PathDue(PathTopic, centre, looked.Ut) || PathDue(NetworkTopic, centre, looked.Ut)
+                    || PathDue(CommandCentreTopic, centre, looked.Ut) || PathDue(DelayTopic, centre, looked.Ut);
+                if (!looked.RoutesDue && !asked && !radioNews && !keyframeDue)
                 {
                     continue;
                 }
@@ -2395,25 +2423,29 @@ namespace Sitrep.Host.Comms
                 var reshaped = !_pathShapes.TryGetValue(centre, out var shape) || shape != view.Shape;
                 _pathShapes[centre] = view.Shape;
                 var to = ToItself(centre);
-                if (_host!.IsAnyTopicSubscribed(PathTopic) && (reshaped || view.Path.Hops.Count > 0 || _pathsAsked[PathTopic].Contains(centre)))
+                if (_host!.IsAnyTopicSubscribed(PathTopic) && (reshaped || view.Path.Hops.Count > 0 || _pathsAsked[PathTopic].Contains(centre) || PathDue(PathTopic, centre, looked.Ut)))
                 {
                     _streams!.PublishAddressedTo(PathTopic, view.Path, looked.Ut, to);
+                    _keyframes.Said(PathTopic, centre, looked.Ut);
                     frames++;
                 }
-                if (_host.IsAnyTopicSubscribed(NetworkTopic) && (reshaped || _pathsAsked[NetworkTopic].Contains(centre)))
+                if (_host.IsAnyTopicSubscribed(NetworkTopic) && (reshaped || _pathsAsked[NetworkTopic].Contains(centre) || PathDue(NetworkTopic, centre, looked.Ut)))
                 {
                     _streams!.PublishAddressedTo(NetworkTopic, view.Network, looked.Ut, to);
+                    _keyframes.Said(NetworkTopic, centre, looked.Ut);
                     frames++;
                 }
-                if (_host.IsAnyTopicSubscribed(CommandCentreTopic) && (reshaped || _pathsAsked[CommandCentreTopic].Contains(centre)))
+                if (_host.IsAnyTopicSubscribed(CommandCentreTopic) && (reshaped || _pathsAsked[CommandCentreTopic].Contains(centre) || PathDue(CommandCentreTopic, centre, looked.Ut)))
                 {
                     _streams!.PublishAddressedTo(CommandCentreTopic, view.CommandCentre, looked.Ut, to);
+                    _keyframes.Said(CommandCentreTopic, centre, looked.Ut);
                     frames++;
                 }
                 // The light-time of the very path the centre was just sent, so the two never disagree.
-                if (measured && _host.IsAnyTopicSubscribed(DelayTopic) && (reshaped || view.Path.Hops.Count > 0 || _pathsAsked[DelayTopic].Contains(centre)))
+                if (measured && _host.IsAnyTopicSubscribed(DelayTopic) && (reshaped || view.Path.Hops.Count > 0 || _pathsAsked[DelayTopic].Contains(centre) || PathDue(DelayTopic, centre, looked.Ut)))
                 {
                     _streams!.PublishAddressedTo(DelayTopic, CentreDelay.Over(view.Path, lightFactor, source), looked.Ut, to);
+                    _keyframes.Said(DelayTopic, centre, looked.Ut);
                     frames++;
                 }
             }

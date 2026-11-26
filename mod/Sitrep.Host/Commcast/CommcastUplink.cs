@@ -248,6 +248,8 @@ namespace Sitrep.Host.Commcast
                 }
             });
 
+            host.AddSampledSource(_ => LedgerTopic, _ => ResayLedgers(), LedgerTopic);
+
             /* A message is a command between two centres: it travels a lane, waits
                for a path, shows in the sender's uplink queue and can be cancelled
                there, and what it does on arrival is write the recipient's ledger. */
@@ -450,6 +452,7 @@ namespace Sitrep.Host.Commcast
 
         private void ForgetTheTimelineLocked()
         {
+            _ledgerKeyframes.Clear();
             /* Another save folder is another game, whose chat is not this one's. */
             var loadedAt = _craftState?.TimelineResetChangedSave == true ? double.NegativeInfinity : Now();
             foreach (var centre in _ledger.Keys.ToList())
@@ -772,6 +775,22 @@ namespace Sitrep.Host.Commcast
             }
         }
 
+        private const double LedgerKeyframeIntervalUt = 30;
+
+        private readonly AddressedKeyframes _ledgerKeyframes = new AddressedKeyframes();
+
+        /// <summary>Courier thread: says each ledger again to the centres owed its keyframe.</summary>
+        private void ResayLedgers()
+        {
+            lock (_gate)
+            {
+                foreach (var centre in _ledgerKeyframes.DueCentres(LedgerTopic, Now(), LedgerKeyframeIntervalUt))
+                {
+                    PublishLedger(centre);
+                }
+            }
+        }
+
         /// <summary>Says a centre's whole ledger to the screens at it, as the latest value of its state.</summary>
         private void PublishLedger(string centre)
         {
@@ -782,6 +801,7 @@ namespace Sitrep.Host.Commcast
             var now = Now();
             _ledger.TryGetValue(centre, out var entries);
             var ledger = new CommcastLedger { Items = (entries ?? new List<LedgerEntry>()).Select(ItemOf).ToList() };
+            _ledgerKeyframes.Said(LedgerTopic, centre, now);
             _streams.PublishAddressedTo(
                 LedgerTopic,
                 ToWire(ledger),

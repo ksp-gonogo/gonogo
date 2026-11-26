@@ -40,6 +40,8 @@ namespace Gonogo.KSP
 
         private IUplinkHost? _host;
         private IDynamicChannelSource? _source;
+        /* Publishing thread only: what each watched topic was last sent. */
+        private readonly Dictionary<string, HeldPublisher> _held = new Dictionary<string, HeldPublisher>(StringComparer.Ordinal);
 
         /* Main thread only, from here down. */
         private readonly List<CraftFile> _files = new List<CraftFile>();
@@ -103,7 +105,7 @@ namespace Gonogo.KSP
             }
         }
 
-        /// <summary>MAIN-THREAD: the part rows of every watched craft file whose version has not been sent to its current watchers.</summary>
+        /// <summary>MAIN-THREAD: the part rows of every watched craft file whose version has not been sent to its current watchers, and the keys of those whose sent rows still stand.</summary>
         internal object? CaptureOnMain(KspSnapshot? snapshot)
         {
             var save = HighLogic.SaveFolder;
@@ -116,6 +118,7 @@ namespace Gonogo.KSP
             var now = Time.realtimeSinceStartup;
             var watched = new HashSet<string>(StringComparer.Ordinal);
             var captures = new List<CraftCapture>();
+            var unchanged = new List<string>();
             var built = 0;
             foreach (var file in _files)
             {
@@ -128,6 +131,7 @@ namespace Gonogo.KSP
                 watched.Add(key);
                 if (_captured.TryGetValue(key, out var sent) && sent == file.Modified)
                 {
+                    unchanged.Add(key);
                     continue;
                 }
 
@@ -135,6 +139,11 @@ namespace Gonogo.KSP
                 if (hit && read.Rows == null)
                 {
                     /* A failed read waits out its retry time, and the file is not marked sent, so the retry that succeeds is published. */
+                    if (_failed.ContainsKey(key))
+                    {
+                        unchanged.Add(key);
+                    }
+
                     continue;
                 }
 
@@ -163,6 +172,10 @@ namespace Gonogo.KSP
                         _failed[key] = failure;
                         captures.Add(new CraftCapture { Key = key, Failure = failure });
                     }
+                    else
+                    {
+                        unchanged.Add(key);
+                    }
 
                     continue;
                 }
@@ -188,7 +201,9 @@ namespace Gonogo.KSP
                 }
             }
 
-            return captures.Count == 0 ? null : new CraftFileCapture { Ut = CraftCaptureStamp.Ut(snapshot?.Ut, Planetarium.GetUniversalTime), Crafts = captures };
+            return captures.Count == 0 && unchanged.Count == 0
+                ? null
+                : new CraftFileCapture { Ut = CraftCaptureStamp.Ut(snapshot?.Ut, Planetarium.GetUniversalTime), Crafts = captures, Unchanged = unchanged };
         }
 
         /// <summary>COURIER-THREAD: publish each captured craft's part tree on its own topic, or an empty one carrying why the file gave none.</summary>
@@ -201,7 +216,20 @@ namespace Gonogo.KSP
 
             foreach (var craft in capture.Crafts)
             {
-                _source.Publisher(craft.Key).Publish(VesselPartsViewProvider.BuildCraftFilePartsWire(craft.Rows, craft.Failure), capture.Ut);
+                if (!_held.TryGetValue(craft.Key, out var held))
+                {
+                    _held[craft.Key] = held = new HeldPublisher(_source.Publisher(craft.Key));
+                }
+
+                held.Publish(VesselPartsViewProvider.BuildCraftFilePartsWire(craft.Rows, craft.Failure), capture.Ut);
+            }
+
+            foreach (var key in capture.Unchanged)
+            {
+                if (_held.TryGetValue(key, out var held))
+                {
+                    held.Repeat(capture.Ut);
+                }
             }
         }
 
@@ -293,6 +321,7 @@ namespace Gonogo.KSP
         {
             public double Ut;
             public List<CraftCapture> Crafts = new List<CraftCapture>();
+            public List<string> Unchanged = new List<string>();
         }
     }
 }

@@ -40,8 +40,32 @@ namespace Sitrep.Host
     /// </summary>
     public sealed class PartActionsPublicationCache
     {
-        private readonly ConcurrentDictionary<string, string> _lastSignatureBySubTopic =
-            new ConcurrentDictionary<string, string>();
+        private readonly ConcurrentDictionary<string, PartActionsViewProvider.Publication> _lastBySubTopic =
+            new ConcurrentDictionary<string, PartActionsViewProvider.Publication>();
+
+        /// <summary>
+        /// The held publication of every sub-topic outside <paramref name="changed"/>, to be offered
+        /// again as it stands: a channel's keyframe goes out only when a value is offered to it.
+        /// </summary>
+        public List<PartActionsViewProvider.Publication> Unchanged(List<PartActionsViewProvider.Publication> changed)
+        {
+            var sent = new HashSet<string>();
+            foreach (var publication in changed)
+            {
+                sent.Add(publication.SubTopic);
+            }
+
+            var unchanged = new List<PartActionsViewProvider.Publication>();
+            foreach (var held in _lastBySubTopic)
+            {
+                if (!sent.Contains(held.Key))
+                {
+                    unchanged.Add(held.Value);
+                }
+            }
+
+            return unchanged;
+        }
 
         /// <summary>
         /// Filters <paramref name="publications"/> down to the ones worth putting on
@@ -78,21 +102,21 @@ namespace Sitrep.Host
             {
                 present.Add(publication.SubTopic);
 
-                if (_lastSignatureBySubTopic.TryGetValue(publication.SubTopic, out var last)
-                    && last == publication.Signature)
+                if (_lastBySubTopic.TryGetValue(publication.SubTopic, out var last)
+                    && last.Signature == publication.Signature)
                 {
                     continue;
                 }
 
-                _lastSignatureBySubTopic[publication.SubTopic] = publication.Signature;
+                _lastBySubTopic[publication.SubTopic] = publication;
                 changed.Add(publication);
             }
 
-            foreach (var known in prune ? new List<string>(_lastSignatureBySubTopic.Keys) : new List<string>())
+            foreach (var known in prune ? new List<string>(_lastBySubTopic.Keys) : new List<string>())
             {
                 if (!present.Contains(known))
                 {
-                    _lastSignatureBySubTopic.TryRemove(known, out _);
+                    _lastBySubTopic.TryRemove(known, out _);
                 }
             }
 
@@ -108,7 +132,7 @@ namespace Sitrep.Host
         /// </summary>
         public void Invalidate(string subTopic)
         {
-            _lastSignatureBySubTopic.TryRemove(subTopic, out _);
+            _lastBySubTopic.TryRemove(subTopic, out _);
         }
     }
 }

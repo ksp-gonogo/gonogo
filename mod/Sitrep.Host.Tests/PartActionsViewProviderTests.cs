@@ -416,6 +416,24 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void CacheHoldsEveryOpenPartItDidNotJustSendSoItCanBeOfferedAgain()
+        {
+            var cache = new PartActionsPublicationCache();
+            var first = new PartActionsViewProvider.Publication { SubTopic = "1", Signature = "same" };
+            cache.Changed(new List<PartActionsViewProvider.Publication> { first });
+
+            var changed = cache.Changed(new List<PartActionsViewProvider.Publication>
+            {
+                new PartActionsViewProvider.Publication { SubTopic = "1", Signature = "same" },
+            });
+
+            Assert.Empty(changed);
+            Assert.Same(first, Assert.Single(cache.Unchanged(changed)));
+            cache.Changed(new List<PartActionsViewProvider.Publication>());
+            Assert.Empty(cache.Unchanged(changed));
+        }
+
+        [Fact]
         public void InvalidateForcesARepublishForAFreshSubscriber()
         {
             // A second viewer subscribing while the first still holds the part open:

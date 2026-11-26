@@ -287,7 +287,7 @@ namespace Sitrep.Host.Alarms
         /// </summary>
         public GameAlarmPublishes Next(GameAlarmBoardView view, bool listAudience, Func<string, bool> craftAudience)
         {
-            var publishes = new GameAlarmPublishes();
+            var publishes = new GameAlarmPublishes { ListHasAudience = listAudience };
             var listKey = (view.Available ? "1" : "0") + "\u001d" + GameAlarmBoard.KeyOf(view.Plan);
             var listMoved = !string.Equals(listKey, _listKey, StringComparison.Ordinal);
             _listKey = listKey;
@@ -314,7 +314,12 @@ namespace Sitrep.Host.Alarms
                     audience = new ScetRosterAudience();
                     _craftAudiences[craft] = audience;
                 }
-                if (audience.ShouldPublish(craftAudience(craft), moved))
+                var watched = craftAudience(craft);
+                if (watched)
+                {
+                    publishes.CraftsWithAudience.Add(craft);
+                }
+                if (audience.ShouldPublish(watched, moved))
                 {
                     publishes.Crafts[craft] = alarms;
                 }
@@ -330,6 +335,12 @@ namespace Sitrep.Host.Alarms
     /// <summary>What <see cref="GameAlarmPublication.Next"/> says to publish.</summary>
     public sealed class GameAlarmPublishes
     {
+        /// <summary>Whether the shared list's Topic had a subscriber.</summary>
+        public bool ListHasAudience { get; set; }
+
+        /// <summary>The craft guids whose Topic had a subscriber.</summary>
+        public HashSet<string> CraftsWithAudience { get; } = new HashSet<string>(StringComparer.Ordinal);
+
         /// <summary>The shared list, or null when it has not moved.</summary>
         public GameAlarmList? List { get; set; }
 
