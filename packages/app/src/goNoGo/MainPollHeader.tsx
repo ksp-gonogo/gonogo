@@ -1,5 +1,5 @@
 import { useGameContext } from "@ksp-gonogo/core";
-import { LiveRegion } from "@ksp-gonogo/ui-kit";
+import { LiveRegion, VisuallyHidden } from "@ksp-gonogo/ui-kit";
 import styled from "styled-components";
 import { PHONE_BANNER } from "../components/MissionBanner";
 import {
@@ -11,7 +11,6 @@ import {
 import { useGoNoGoSnapshot } from "./GoNoGoHostContext";
 import type { GoNoGoSnapshot, StationSnapshot } from "./GoNoGoHostService";
 import { noticeLabel } from "./notice";
-import { PollCentreName } from "./PollCentreName";
 
 type BoxState = "go" | "no-go" | "abort" | "none";
 
@@ -33,10 +32,9 @@ const BOX_TEXT: Record<BoxState, string> = {
 
 /**
  * The middle of the host's header in the flight scene: the poll at the
- * command centre the host stands at, named with that centre, with every
- * station voting in it by name, coloured by its vote, and in their place the
- * countdown once every station in the poll is "GO". A host that stands at no
- * centre, a pilot's, shows none.
+ * command centre the host stands at, with every station voting in it by name,
+ * coloured by its vote, and in their place the countdown once every station in
+ * the poll is "GO". A host that stands at no centre, a pilot's, shows none.
  */
 export function MainPollHeader() {
   const { inFlight } = useGameContext();
@@ -45,9 +43,13 @@ export function MainPollHeader() {
   if (!inFlight || !snapshot || snapshot.centre === null) return null;
   const notice =
     snapshot.notice && secondsLeft === null ? noticeLabel(snapshot.notice) : "";
+  // A station's box already shows its "NO-GO", so that hold is announced and not drawn.
+  const repeatsBox =
+    notice !== "" &&
+    snapshot.notice?.kind === "held" &&
+    snapshot.notice.cause === "no-go";
   return (
     <Centre role="group" aria-label="GO/NO-GO">
-      <PollCentreName centre={snapshot.centre} />
       {secondsLeft !== null ? (
         <>
           <CountdownLine
@@ -80,7 +82,9 @@ export function MainPollHeader() {
           })}
         </Boxes>
       )}
-      <PollNotice>{notice}</PollNotice>
+      <PollNotice>
+        {repeatsBox ? <VisuallyHidden>{notice}</VisuallyHidden> : notice}
+      </PollNotice>
     </Centre>
   );
 }
@@ -184,5 +188,10 @@ const PollNotice = styled(LiveRegion)`
 
   &:empty {
     display: none;
+  }
+
+  /* Holding only hidden words, it takes no row and no gap in the column. */
+  &:has(> *) {
+    position: absolute;
   }
 `;

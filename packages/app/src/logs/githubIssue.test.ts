@@ -11,7 +11,7 @@ const fields: IssueFields = {
   modVersion: "v1.4.0",
   appVersion: "1.4.0",
   uplinks: ["sample 1.2.0", "example 0.9.1"],
-  screen: "Main screen",
+  screen: "Host",
   logTrail: null,
 };
 
@@ -78,7 +78,7 @@ describe("buildIssueLink", () => {
     expect(body).toContain("Mod version: v1.4.0");
     expect(body).toContain("App version: 1.4.0");
     expect(body).toContain("Installed Uplinks: sample 1.2.0, example 0.9.1");
-    expect(body).toContain("Screen: Main screen");
+    expect(body).toContain("Screen: Host");
     expect(body).not.toContain("## Logs");
   });
 

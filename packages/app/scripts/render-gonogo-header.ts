@@ -41,6 +41,8 @@ interface Scene {
   tall?: boolean;
   spaceCentre?: boolean;
   seat?: "main" | "pilot";
+  /** A station in flight as one is joined: its default name, an unsaved layout, a delay and the header's Plan button. */
+  joined?: boolean;
 }
 
 const MIXED: [string, Vote][] = [
@@ -106,6 +108,14 @@ const SCENES = [
         pxW,
       })),
   ),
+  /* A joined station in flight either side of, and at, the width where its centre and its controls compete for one row. */
+  ...[800, 900, 1280].map((pxW): Scene & { pxW: number } => ({
+    name: `station-joined-${pxW}`,
+    screen: "station",
+    joined: true,
+    launched: true,
+    pxW,
+  })),
   /* The space centre at the width where the header's side columns are narrowest, so a centre with nothing in it shows whether it still takes room. */
   {
     name: "main-space-centre-900",

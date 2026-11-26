@@ -166,7 +166,7 @@ describe("NotesComponent on a station", () => {
     expect(composer.hasAttribute("readonly")).toBe(true);
     expect(
       composer.closest("[data-tooltip]")?.getAttribute("data-tooltip"),
-    ).toBe("Not connected to the main screen");
+    ).toBe("Not connected to the host");
     expect(
       screen.getByRole("button", { name: "Add" }).getAttribute("aria-disabled"),
     ).toBe("true");

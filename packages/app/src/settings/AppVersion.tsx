@@ -104,7 +104,7 @@ export function AppVersion() {
         version={VERSION}
       />
       {hostVersion && (
-        <VersionLine label="Main screen" version={hostVersion.version} />
+        <VersionLine label="Host" version={hostVersion.version} />
       )}
       {modVersion !== undefined && (
         <VersionLine

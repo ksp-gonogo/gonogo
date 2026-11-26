@@ -276,11 +276,11 @@ public sealed class FaultCode : IEquatable<FaultCode>
     /// <summary>The transport's queue of commands waiting for a link is full, so this one was not queued.</summary>
     public static readonly FaultCode SendQueueFull = Client("sendQueueFull", "too many commands are waiting for the link");
 
-    /// <summary>A station's link to the main screen dropped while the command was on it.</summary>
-    public static readonly FaultCode PeerDisconnected = Client("peerDisconnected", "the link to the main screen dropped");
+    /// <summary>A station's link to the host dropped while the command was on it.</summary>
+    public static readonly FaultCode PeerDisconnected = Client("peerDisconnected", "the link to the host dropped");
 
-    /// <summary>The main screen had no connection to the mod to relay a station's command over.</summary>
-    public static readonly FaultCode NoClient = Client("noClient", "the main screen is not connected to the game");
+    /// <summary>The host had no connection to the mod to relay a station's command over.</summary>
+    public static readonly FaultCode NoClient = Client("noClient", "the host is not connected to the game");
 
     /// <summary>A rejection that carried no code a client could read, such as a throw from inside a handler on the client.</summary>
     public static readonly FaultCode Unclassified = Client("unclassified", "something went wrong");

@@ -273,8 +273,7 @@ function EndpointState() {
   if (held) {
     return (
       <StatusIndicator tone="warn" live>
-        Another main screen is serving stations. Close it and this one takes
-        over.
+        Another host is serving stations. Close it and this one takes over.
       </StatusIndicator>
     );
   }

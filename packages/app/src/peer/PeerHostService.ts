@@ -447,8 +447,7 @@ export interface PendingStation {
  * What a station that is not approved is told when it acts: a command, a
  * flight request, an Uplink call, a vote, an alarm, a note or a pushed widget.
  */
-export const AWAITING_APPROVAL =
-  "waiting for the main screen to approve this station";
+export const AWAITING_APPROVAL = "waiting for the host to approve this screen";
 
 /**
  * Every message by which a station acts rather than reads. A station the main
@@ -3790,7 +3789,7 @@ export class PeerHostService {
           type: "sitrep-command-error",
           requestId,
           code: FaultCode.ReplyNotReceived,
-          message: "the main screen holds no answer for this command",
+          message: "the host holds no answer for this command",
         } satisfies PeerMessage);
         continue;
       }

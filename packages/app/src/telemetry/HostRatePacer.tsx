@@ -33,7 +33,7 @@ export function HostRatePacer() {
       client.capRate("fast", cap);
       capped = cap !== null;
       paceLogger.info(
-        `main screen ${cap === null ? "lifts its cap" : `caps the fast tier at ${cap}`} lag=${reading.loopLagMs.toFixed(0)}ms frame=${reading.frameMs.toFixed(0)}ms`,
+        `host ${cap === null ? "lifts its cap" : `caps the fast tier at ${cap}`} lag=${reading.loopLagMs.toFixed(0)}ms frame=${reading.frameMs.toFixed(0)}ms`,
       );
     }, 1_000);
     return () => {

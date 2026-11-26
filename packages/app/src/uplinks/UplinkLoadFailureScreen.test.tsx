@@ -70,7 +70,7 @@ describe("UplinkLoadFailureScreen", () => {
       />,
     );
     expect(
-      screen.getByRole("heading", { name: "The main screen can't start" }),
+      screen.getByRole("heading", { name: "The host can't start" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Widget A")).toBeInTheDocument();
     expect(screen.queryByText(/GameData/)).not.toBeInTheDocument();

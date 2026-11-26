@@ -43,13 +43,47 @@ const SCENES: Record<string, RecordingScene> = {
 const fileOf = (name: string) =>
   join(process.cwd(), "src", "liveRun", "recordings", `${name}.json`);
 
+/* Processors differ in the last digits of the same flight, so a number may differ from the one kept by this share of the larger of the two. Zero is matched by zero alone. */
+const RELATIVE = 1e-9;
+
+/** Where a flown run and the kept one differ: numbers past `RELATIVE`, and anything else (keys, list lengths, other values) at all. */
+function differences(flown: unknown, kept: unknown, at: string): string[] {
+  const apart = [`${at}: flew ${String(flown)}, kept ${String(kept)}`];
+  if (typeof flown === "number" && typeof kept === "number") {
+    const scale = Math.max(Math.abs(flown), Math.abs(kept));
+    return Math.abs(flown - kept) <= RELATIVE * scale ? [] : apart;
+  }
+  if (!isBranch(flown) || !isBranch(kept)) return flown === kept ? [] : apart;
+  if (Array.isArray(flown) !== Array.isArray(kept)) return apart;
+  const keys = new Set([...Object.keys(flown), ...Object.keys(kept)]);
+  return [...keys].flatMap((key) =>
+    Object.hasOwn(flown, key) && Object.hasOwn(kept, key)
+      ? differences(
+          Reflect.get(flown, key),
+          Reflect.get(kept, key),
+          `${at}.${key}`,
+        )
+      : [`${at}.${key}: in one run only`],
+  );
+}
+
+function isBranch(value: unknown): value is object {
+  return typeof value === "object" && value !== null;
+}
+
 describe("the recorded live runs", () => {
   for (const [name, scene] of Object.entries(SCENES)) {
     it(`${name} is what the controller flies now`, async () => {
       const flown = await flyRecording(scene);
       if (process.env.GONOGO_RECORD === "1")
         writeFileSync(fileOf(name), `${JSON.stringify(flown)}\n`);
-      expect(flown).toEqual(JSON.parse(readFileSync(fileOf(name), "utf8")));
+      expect(
+        differences(
+          JSON.parse(JSON.stringify(flown)),
+          JSON.parse(readFileSync(fileOf(name), "utf8")),
+          name,
+        ),
+      ).toEqual([]);
     }, 120_000);
   }
 

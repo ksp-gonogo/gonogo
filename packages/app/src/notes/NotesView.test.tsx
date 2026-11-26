@@ -330,11 +330,11 @@ describe("NotesView", () => {
       renderNotes(
         [note("a", "first", 0), note("b", "second", 1)],
         {},
-        "Not connected to the main screen",
+        "Not connected to the host",
       );
       const composer = screen.getByLabelText(/New note body/);
       expect(composer.hasAttribute("readonly")).toBe(true);
-      expect(tipOn(composer)).toBe("Not connected to the main screen");
+      expect(tipOn(composer)).toBe("Not connected to the host");
       for (const control of screen.getAllByLabelText("Delete note")) {
         expect((control as HTMLButtonElement).disabled).toBe(true);
       }

@@ -52,7 +52,7 @@ describe("AppVersion", () => {
 
     expect(screen.getByText("Gonogo")).toBeInTheDocument();
     expect(screen.getByText(VERSION)).toBeInTheDocument();
-    expect(screen.queryByText("Main screen")).toBeNull();
+    expect(screen.queryByText("Host")).toBeNull();
     await screen.findByText("None published yet");
     await expectNoA11yViolations(container);
   });
@@ -74,13 +74,13 @@ describe("AppVersion", () => {
     );
 
     expect(screen.getByText("This station")).toBeInTheDocument();
-    expect(screen.queryByText("Main screen")).toBeNull();
+    expect(screen.queryByText("Host")).toBeNull();
 
     act(() => {
       hello?.({ version: "9.9.9", buildTime: "2026-01-01T00:00:00Z" });
     });
 
-    expect(screen.getByText("Main screen")).toBeInTheDocument();
+    expect(screen.getByText("Host")).toBeInTheDocument();
     expect(screen.getByText("9.9.9")).toBeInTheDocument();
     await screen.findByText("None published yet");
     await expectNoA11yViolations(container);

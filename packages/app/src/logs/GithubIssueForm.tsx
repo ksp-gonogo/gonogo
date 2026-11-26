@@ -54,7 +54,7 @@ function useReportEnvironment() {
     uplinks: (value?.uplinks ?? [])
       .filter((u) => u.available)
       .map((u) => `${u.id} ${u.version}`),
-    screen: client ? ("Station" as const) : ("Main screen" as const),
+    screen: client ? ("Station" as const) : ("Host" as const),
   };
 }
 

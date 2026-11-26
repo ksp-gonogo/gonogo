@@ -60,7 +60,7 @@ body:
     attributes:
       label: Where it happened
       options:
-        - Main screen
+        - Host
         - Station
         - Both
     validations:

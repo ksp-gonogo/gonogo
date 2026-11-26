@@ -381,9 +381,17 @@ const GameStatus = styled.span`
   display: inline-flex;
 `;
 
+/*
+ * The side columns are equal, so the centre sits on the middle of the page, for
+ * as long as there is room. Neither shrinks past its content: where there is
+ * not room for both, the centre gives way and wraps, so nothing is drawn over
+ * a control.
+ */
 const Banner = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns:
+    minmax(min-content, 1fr) auto
+    minmax(max-content, 1fr);
   grid-template-areas: "fields centre actions";
   align-items: center;
   column-gap: var(--gap-section);

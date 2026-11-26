@@ -229,7 +229,7 @@ func TestABridgeLogsItsLegsAndWhyItClosed(t *testing.T) {
 	waitFor("since the station joined: sheds 0, restores 0")
 
 	tb.send(map[string]any{"type": "bridge-close", "bid": 1})
-	waitFor("bridge 1 closed: the main screen asked")
+	waitFor("bridge 1 closed: the host asked")
 }
 
 func TestTheUpstreamOfferCarriesOnlyTheConstrainedBaselineFormat(t *testing.T) {
@@ -291,7 +291,7 @@ func TestABridgeStopsLoggingWhenTheMainScreenLeaves(t *testing.T) {
 	waitForLog(t, logs, "bridge 1 heartbeat:")
 
 	tb.conn.Close()
-	waitForLog(t, logs, "bridge 1 closed: the main screen left")
+	waitForLog(t, logs, "bridge 1 closed: the host left")
 	time.Sleep(200 * time.Millisecond)
 	settled := strings.Count(logs.String(), "bridge 1 heartbeat:")
 	time.Sleep(400 * time.Millisecond)
@@ -309,7 +309,7 @@ func TestEachBridgeOfAnEndpointHasItsOwnNumberInTheLog(t *testing.T) {
 		bridgeThrough(t, tb, 1, 1, newMediaStation(t, 1), newSidecar(t, 1))
 		waitForLog(t, logs, fmt.Sprintf("bridge %d for session 1 ready", round))
 		tb.conn.Close()
-		waitForLog(t, logs, fmt.Sprintf("bridge %d closed: the main screen left", round))
+		waitForLog(t, logs, fmt.Sprintf("bridge %d closed: the host left", round))
 	}
 	for _, want := range []string{"bridge 1 is bid 1 of session 1", "bridge 2 is bid 1 of session 1"} {
 		if !strings.Contains(logs.String(), want) {

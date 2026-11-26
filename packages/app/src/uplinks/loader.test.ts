@@ -1702,7 +1702,7 @@ describe("loadEnabledUplinks: third-party clientSource path (D5-loader follow-on
       );
 
       expect(outcome.status).toBe("quarantined");
-      expect(outcome.reason).toContain("loads on the main screen only");
+      expect(outcome.reason).toContain("loads on the host only");
       expect(fetchManifest).not.toHaveBeenCalled();
       expect(fetchBytes).not.toHaveBeenCalled();
     });

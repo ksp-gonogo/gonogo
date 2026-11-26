@@ -463,7 +463,7 @@ function rowState(
       : {
           word: "Wrong version",
           tone: "caution",
-          detail: `the main screen runs ${uplink.version}, this station has ${outcome.version ?? "an unknown version"}`,
+          detail: `the host runs ${uplink.version}, this screen has ${outcome.version ?? "an unknown version"}`,
         };
   }
   return {

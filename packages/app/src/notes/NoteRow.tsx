@@ -26,11 +26,11 @@ const HOLD_TIP: Record<Hold, string> = {
   changed: "Changed elsewhere. Enter keeps yours, Escape takes theirs",
   deleted: "Deleted elsewhere. Enter adds it again, Escape drops it",
   offline:
-    "Not sent, not connected to the main screen. Enter tries again, Escape drops your edit",
+    "Not sent, not connected to the host. Enter tries again, Escape drops your edit",
   refused:
     "Not added, this screen has no command centre. Enter tries again, Escape drops your edit",
   unapproved:
-    "Not sent, waiting for the main screen to approve this station. Enter tries again, Escape drops your edit",
+    "Not sent, waiting for the host to approve this screen. Enter tries again, Escape drops your edit",
 };
 
 export function NoteRow({

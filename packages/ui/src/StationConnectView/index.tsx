@@ -97,7 +97,7 @@ export function StationConnectView({
     <ConnectLayout as="main" aria-label="Connect to mission control">
       <ConnectBox>
         <h1>Connect to Mission Control</h1>
-        <p>Enter the join code shown on the main screen.</p>
+        <p>Enter the join code shown on the host.</p>
         <ConnectRow>
           <HostInput
             value={hostInput}
@@ -136,17 +136,17 @@ export function StationConnectView({
         )}
         {!brokerUnreachable && hostNotFound && everConnected && (
           <ReconnectMsg>
-            Host reconnecting... The main screen is restarting and will be back
-            shortly: this station reconnects automatically.
+            Host reconnecting... The host is restarting and will be back
+            shortly: this screen reconnects automatically.
           </ReconnectMsg>
         )}
         {!brokerUnreachable && hostNotFound && !everConnected && (
           <ErrorMsg>
             Couldn't find join code &ldquo;{hostInput.trim().toUpperCase()}
-            &rdquo;. The main screen may not be ready yet: it may still be
-            starting, or waiting for an answer to its start-up questions, or its
-            tab may be closed or asleep. Check the join code matches the main
-            screen. This station keeps trying.
+            &rdquo;. The host may not be ready yet: it may still be starting, or
+            waiting for an answer to its start-up questions, or its tab may be
+            closed or asleep. Check the join code matches the host. This screen
+            keeps trying.
           </ErrorMsg>
         )}
         {!brokerUnreachable &&
@@ -154,8 +154,8 @@ export function StationConnectView({
           !hostNotFound &&
           hostChannelFailed && (
             <ErrorMsg role="alert">
-              Couldn&apos;t reach the main screen. Check that it is open, then
-              press Connect to try again.
+              Couldn&apos;t reach the host. Check that it is open, then press
+              Connect to try again.
             </ErrorMsg>
           )}
         {!brokerUnreachable &&

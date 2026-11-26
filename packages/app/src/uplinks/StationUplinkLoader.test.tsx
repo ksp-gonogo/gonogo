@@ -326,7 +326,7 @@ describe("a station loads exactly what its main screen runs", () => {
     const [alpha] = await pending;
     expect(alpha.status).toBe("quarantined");
     expect(alpha.reason).toBe(
-      "the main screen runs version 2.0.0 and this station has 1.0.0",
+      "the host runs version 2.0.0 and this screen has 1.0.0",
     );
     expect(sendBundleFetch).not.toHaveBeenCalled();
   });

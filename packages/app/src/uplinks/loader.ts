@@ -688,9 +688,9 @@ export function unvouchedClientRefusal(
   }
   if (ctx.bundlesFromHost) {
     return (
-      `${noHash}. It is a development client on the main screen's own computer, and a ` +
-      "station takes its bundles from the main screen, which sends only bytes it has " +
-      "checked against a hash. It loads on the main screen only"
+      `${noHash}. It is a development client on the host's own computer, and a ` +
+      "joined screen takes its bundles from the host, which sends only bytes it has " +
+      "checked against a hash. It loads on the host only"
     );
   }
   return null;
@@ -970,7 +970,7 @@ async function loadOne(
     )?.version;
     if (hostVersion !== undefined && hostVersion !== version.version) {
       refuse(
-        `the main screen runs version ${hostVersion} and this station has ${version.version}`,
+        `the host runs version ${hostVersion} and this screen has ${version.version}`,
       );
     }
 

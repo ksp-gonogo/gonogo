@@ -106,7 +106,7 @@ describe("Invite relay line", () => {
     const { dialog } = await openPanel();
     expect(
       await within(dialog).findByText(
-        "Another main screen is serving stations. Close it and this one takes over.",
+        "Another host is serving stations. Close it and this one takes over.",
       ),
     ).toBeInTheDocument();
     expect(within(dialog).queryByText(/The relay is not running/)).toBeNull();

@@ -2221,11 +2221,11 @@ export class PeerClientService {
     },
     "station-approval": (msg) => {
       if (msg.state === "refused") {
-        logger.info("[PeerClient] the main screen refused this station");
+        logger.info("[PeerClient] the host refused this screen");
         // No retry: reconnecting would ask the main screen again unbidden.
         this.retryPolicy.cancel();
         this.tearDownPeer();
-        this.rejectPendingQueries("the main screen refused this station");
+        this.rejectPendingQueries("the host refused this screen");
         this.emitConnStatus("disconnected");
       }
       this.setApproval(msg.state);

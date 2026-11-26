@@ -546,7 +546,7 @@ func (e *Endpoint) dropBridge(bid uint32, reason string) {
 		return
 	}
 	if reason == "" {
-		log.Printf("bridge %d closed: the main screen asked", b.serial)
+		log.Printf("bridge %d closed: the host asked", b.serial)
 	} else {
 		log.Printf("bridge %d closed: %s", b.serial, reason)
 	}

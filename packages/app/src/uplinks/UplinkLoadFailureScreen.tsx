@@ -19,15 +19,11 @@ export function UplinkLoadFailureScreen(props: Props) {
   const { audience } = props;
   return (
     <Wrap
-      aria-label={
-        audience === "main" ? "Uplink problems" : "Main screen needs fixing"
-      }
+      aria-label={audience === "main" ? "Uplink problems" : "Host needs fixing"}
     >
       <Frame role="alert">
         <Title>
-          {audience === "main"
-            ? "Gonogo can't start"
-            : "The main screen can't start"}
+          {audience === "main" ? "Gonogo can't start" : "The host can't start"}
         </Title>
         <List>
           {props.audience === "main"

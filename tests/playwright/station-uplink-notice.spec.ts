@@ -88,7 +88,7 @@ test("a station replaying a recording loads the roster's Uplink with its notice 
 
   // The station is told, with nothing to answer: no Skip, no Load, only Continue.
   await expect(
-    station.getByRole("heading", { name: "Uplinks from the main screen" }),
+    station.getByRole("heading", { name: "Uplinks from the host" }),
   ).toBeVisible({ timeout: 30_000 });
   await expect(station.getByText("Kerbalism Uplink")).toBeVisible();
   await expect(station.getByRole("button", { name: "Skip" })).toHaveCount(0);

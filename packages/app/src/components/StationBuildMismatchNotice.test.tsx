@@ -48,7 +48,7 @@ describe("StationBuildMismatchNotice", () => {
     host.join("p1", { name: "Guidance", version: "1.1.0" });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Station older: Guidance v1.1.0, main v1.2.0",
+      "Station older: Guidance v1.1.0, host v1.2.0",
     );
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
@@ -59,7 +59,7 @@ describe("StationBuildMismatchNotice", () => {
     host.join("p1", { name: "Flight", version: "1.3.0" });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Main screen older: Flight v1.3.0, main v1.2.0",
+      "Host older: Flight v1.3.0, host v1.2.0",
     );
     expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute(
       "href",
@@ -72,7 +72,7 @@ describe("StationBuildMismatchNotice", () => {
     mount(host);
     host.join("p1", { name: "Flight", version: "2.0.0" });
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Main screen older");
+    expect(screen.getByRole("alert")).toHaveTextContent("Host older");
   });
 
   it("treats a station that reports no version as the older side", () => {
@@ -81,7 +81,7 @@ describe("StationBuildMismatchNotice", () => {
     host.join("p1", { name: "EECOM" });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Station older: EECOM no version, main v1.2.0",
+      "Station older: EECOM no version, host v1.2.0",
     );
   });
 

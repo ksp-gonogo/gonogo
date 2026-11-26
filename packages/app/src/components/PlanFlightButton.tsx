@@ -14,7 +14,7 @@ import {
 import { useStationNameOptional } from "../stationIdentity";
 
 /** What the hosting screen is called to the others while it plans. */
-const HOST_NAME = "Main screen";
+const HOST_NAME = "Host";
 
 /** The words the mark on the Plan button stands for, read by assistive technology. */
 function markWords(

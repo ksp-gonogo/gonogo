@@ -370,12 +370,11 @@ export const FaultCode = {
    */
   SendQueueFull: "sendQueueFull",
   /**
-   * A station's link to the main screen dropped while the command was on it.
+   * A station's link to the host dropped while the command was on it.
    */
   PeerDisconnected: "peerDisconnected",
   /**
-   * The main screen had no connection to the mod to relay a station's command
-   * over.
+   * The host had no connection to the mod to relay a station's command over.
    */
   NoClient: "noClient",
   /**
@@ -725,16 +724,16 @@ export const CORE_ERROR_CODES: readonly ErrorCodeDeclaration[] = [
     kind: "fault",
     refines: null,
     origin: "client",
-    sentence: "the link to the main screen dropped",
-    meaning: "A station's link to the main screen dropped while the command was on it.",
+    sentence: "the link to the host dropped",
+    meaning: "A station's link to the host dropped while the command was on it.",
   },
   {
     id: "noClient",
     kind: "fault",
     refines: null,
     origin: "client",
-    sentence: "the main screen is not connected to the game",
-    meaning: "The main screen had no connection to the mod to relay a station's command over.",
+    sentence: "the host is not connected to the game",
+    meaning: "The host had no connection to the mod to relay a station's command over.",
   },
   {
     id: "unclassified",

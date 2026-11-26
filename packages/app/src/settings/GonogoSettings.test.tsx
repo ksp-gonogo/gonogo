@@ -371,7 +371,7 @@ describe("GonogoSettings", () => {
     ).toBeDisabled();
     expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
     expect(
-      screen.getByText("Settings are changed on the main screen."),
+      screen.getByText("Settings are changed on the host."),
     ).toBeInTheDocument();
   });
 

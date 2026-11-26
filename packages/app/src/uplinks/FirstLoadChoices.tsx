@@ -95,13 +95,11 @@ export function FirstLoadChoices({
       {uplinks.length > 0 && (
         <Stack as="section" gap="related-comfortable">
           <SectionHeading>
-            {notice
-              ? "Uplinks from the main screen"
-              : "Uplinks installed in KSP"}
+            {notice ? "Uplinks from the host" : "Uplinks installed in KSP"}
           </SectionHeading>
           <Text level="muted" size="sm">
             {notice
-              ? "This station loads every Uplink the main screen runs."
+              ? "This screen loads every Uplink the host runs."
               : "An Uplink's code runs with the same access as this app, so load only the ones you trust. Skipping one leaves out all of it: its widgets and what it adds to other widgets."}
           </Text>
           <Rows>

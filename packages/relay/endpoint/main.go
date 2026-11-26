@@ -14,7 +14,7 @@ import (
 
 func main() {
 	port := flag.Int("port", 47100, "the one UDP port, and the same TCP port number, every station connects on")
-	control := flag.String("control", "127.0.0.1:3003", "address of the main screen's control socket")
+	control := flag.String("control", "127.0.0.1:3003", "address of the host's control socket")
 	publicIP := flag.String("public-ip", "", "the router's public address to advertise")
 	lanIP := flag.String("lan-ip", "", "this computer's address on the home network to advertise")
 	omitUDP := flag.Bool("omit-udp", false, "advertise TCP only, to prove the TCP fallback")

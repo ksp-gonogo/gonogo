@@ -986,7 +986,7 @@ describe("PeerTransport", () => {
     client.emitCommandError(
       requestId,
       FaultCode.ReplyNotReceived,
-      "the main screen holds no answer for this command",
+      "the host holds no answer for this command",
     );
 
     await expect(result).rejects.toMatchObject({ code: COMMAND_LOST });

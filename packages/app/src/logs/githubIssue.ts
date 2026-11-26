@@ -23,7 +23,7 @@ export interface IssueFields {
   modVersion: string | null;
   appVersion: string;
   uplinks: string[];
-  screen: "Main screen" | "Station";
+  screen: "Host" | "Station";
   /** The ids a maintainer looks this player's logs up by; null while anonymous logs are off. */
   logTrail: { runId: string; sessionId: string } | null;
 }

@@ -15,6 +15,7 @@ import {
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
 import { MissionBanner } from "../../src/components/MissionBanner";
+import { PlanFlightButton } from "../../src/components/PlanFlightButton";
 import {
   GoNoGoHostProvider,
   GoNoGoHostService,
@@ -64,6 +65,8 @@ interface Scene {
   spaceCentre?: boolean;
   /** Draws the header's Plan button and seat switch, as a host screen seated here does. */
   seat?: "main" | "pilot";
+  /** A station in flight as one is joined: its default name, an unsaved layout, a delay and the header's Plan button. */
+  joined?: boolean;
   pxW: number;
 }
 
@@ -145,7 +148,8 @@ async function renderScene(scene: Scene): Promise<void> {
   client = new TelemetryClient(transport);
 
   const profiles = new MissionProfilesService(scene.screen, memoryStorage());
-  profiles.setCurrent(profiles.save("Ascent", [], []).id);
+  const layoutName = scene.joined ? "Unsaved layout" : "Ascent";
+  profiles.setCurrent(profiles.save(layoutName, [], []).id);
   const dashboard = new ProfileDashboard(profiles, () => {}, {
     items: [],
     layout: [],
@@ -167,7 +171,7 @@ async function renderScene(scene: Scene): Promise<void> {
   }
 
   const identity = new StationIdentityService();
-  identity.setName("Flight Director");
+  identity.setName(scene.joined ? "Mission Control" : "Flight Director");
 
   const actions = (
     <>
@@ -181,6 +185,7 @@ async function renderScene(scene: Scene): Promise<void> {
           </SeatSwitchProvider>
         </>
       ) : null}
+      {scene.joined ? <PlanFlightButton /> : null}
       <LayoutHistoryControl dashboard={dashboard} />
       <HelpButton />
     </>
@@ -227,7 +232,7 @@ async function renderScene(scene: Scene): Promise<void> {
       [
         {
           id: "ground:Kerbal Space Center",
-          displayName: "Kerbin: KSC",
+          displayName: scene.joined ? "Kerbal Space Center" : "Kerbin: KSC",
           active: true,
           isHome: true,
         },
@@ -237,11 +242,18 @@ async function renderScene(scene: Scene): Promise<void> {
       "spaceCenter.scene",
       { scene: scene.spaceCentre ? "SpaceCenter" : "Flight" },
     ],
+    ...(scene.joined
+      ? ([
+          ["ksp.activeVessel", { vesselId: "v1", name: "Mun Probe" }],
+          ["comms.delay", { oneWaySeconds: 0.038 }],
+          ["comms.link", { connected: true }],
+        ] as [string, unknown][])
+      : []),
     [
       "vessel.identity",
       {
         vesselId: "v1",
-        name: "Kerbal X",
+        name: scene.joined ? "Mun Probe" : "Kerbal X",
         launchUt: scene.launched ? 98_000 : null,
       },
     ],
@@ -262,9 +274,13 @@ async function renderScene(scene: Scene): Promise<void> {
       (scene.screen === "main"
         ? (scene.stations ?? []).every(([n]) => text.includes(n)) ||
           text.includes("T −")
-        : text.includes("Flight Director") &&
+        : (text.includes("Flight Director") || !!scene.joined) &&
           (!scene.launched || text.includes("ABORT")));
-    if (text.includes("Kerbal X") && centreDrawn) break;
+    if (
+      (text.includes("Kerbal X") || text.includes("Mun Probe")) &&
+      centreDrawn
+    )
+      break;
   }
   await new Promise((r) => setTimeout(r, 120));
   await twoFrames();

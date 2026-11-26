@@ -22,14 +22,14 @@ export function describeConnStatus(
   }
   if (hostNotFound) {
     return everConnected
-      ? "Host reconnecting: waiting for the main screen to come back..."
+      ? "Host reconnecting: waiting for it to come back..."
       : "Broker doesn't know that join code. Retrying in case it comes back...";
   }
   switch (status) {
     case "idle":
       return "Waiting for a join code.";
     case "connecting":
-      return "Reaching the main screen...";
+      return "Reaching the host...";
     case "connected":
       return "Connected.";
     case "reconnecting":
@@ -80,8 +80,8 @@ export const CONNECT_STAGES: ReadonlyArray<{
   label: string;
 }> = [
   { stage: "broker", label: "Connection service" },
-  { stage: "host", label: "Main screen" },
-  { stage: "data", label: "Main screen data" },
+  { stage: "host", label: "Host" },
+  { stage: "data", label: "Host data" },
 ];
 
 export type StageState = "done" | "active" | "pending";

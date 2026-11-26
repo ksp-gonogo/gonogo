@@ -145,7 +145,7 @@ func (e *Endpoint) checkReach(s *session) {
 func logDrop(s *session, open bool, reason string) {
 	why := reason
 	if why == "" {
-		why = "the main screen closed it"
+		why = "the host closed it"
 	}
 	if open {
 		log.Printf("station %s session %d closed: %s", s.peerID, s.sid, why)

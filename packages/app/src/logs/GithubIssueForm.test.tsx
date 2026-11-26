@@ -51,7 +51,7 @@ describe("Open a GitHub issue", () => {
     expect(open).toHaveBeenCalledTimes(1);
     const body = new URL(popup.location.href).searchParams.get("body") ?? "";
     expect(body).toContain("Map is blank");
-    expect(body).toContain("Screen: Main screen");
+    expect(body).toContain("Screen: Host");
     expect(body).toContain("map went blank");
   });
 

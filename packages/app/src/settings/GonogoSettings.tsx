@@ -114,7 +114,7 @@ export function GonogoSettings({
     return (
       <Empty role="status">
         {stationOnly
-          ? "Waiting for the main screen to share KSP's settings"
+          ? "Waiting for the host to share KSP's settings"
           : hostDown
             ? `${NO_TELEMETRY_HOST_MESSAGE}. These settings show while KSP is connected`
             : "Waiting for KSP to report its settings"}
@@ -195,7 +195,7 @@ export function GonogoSettings({
       <Footer>
         <FooterLine role="status" aria-live="polite">
           {stationOnly
-            ? "Settings are changed on the main screen."
+            ? "Settings are changed on the host."
             : hostDown
               ? "Not connected to KSP, so nothing here can be changed."
               : (outcome ??

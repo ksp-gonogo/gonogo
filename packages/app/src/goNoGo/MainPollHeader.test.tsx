@@ -43,8 +43,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function hostWith(stations: [string, string, Vote][]): GoNoGoHostService {
-  const peers = new ScenePeers();
+function hostWith(
+  stations: [string, string, Vote][],
+  peers = new ScenePeers(),
+): GoNoGoHostService {
   const service = new GoNoGoHostService(asHostService(peers));
   services.push(service);
   for (const [peerId, name, vote] of stations) {
@@ -90,6 +92,28 @@ describe("GO/NO-GO in the main screen's header", () => {
     expect(screen.getByLabelText("Propulsion: NO-GO")).toBeInTheDocument();
     expect(screen.getByLabelText("Capcom")).toHaveTextContent(/^Capcom$/);
     await expectNoA11yViolations(container);
+  });
+
+  it("announces a hold a station's NO-GO caused without drawing it, since the station's box shows the vote", async () => {
+    const { container } = mainHeader(hostWith(MIXED));
+    const words = await screen.findByText("Held: Propulsion voted NO-GO");
+    expect(words).toHaveStyle({ position: "absolute", width: "1px" });
+    expect(words.closest('[role="status"]')).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+    expect(screen.getAllByText("Held: Propulsion voted NO-GO")).toHaveLength(1);
+    await expectNoA11yViolations(container);
+  });
+
+  it("draws a hold that no station's box shows", async () => {
+    const peers = new ScenePeers();
+    mainHeader(hostWith([["a", "Flight Director", "go"]], peers));
+    await screen.findByRole("timer");
+    act(() => peers.fire("disconnect", "a"));
+    const words = screen.getByText("Held: Flight Director dropped");
+    expect(words).toHaveAttribute("role", "status");
+    expect(words).not.toHaveStyle({ position: "absolute" });
   });
 
   it("is not drawn outside the flight scene", () => {

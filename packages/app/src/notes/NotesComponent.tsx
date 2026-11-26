@@ -16,7 +16,7 @@ import { Empty } from "./notesStyles";
 import type { NoteOutcome, NotesSnapshot } from "./types";
 
 const NO_CENTRE = "No command centre chosen yet";
-const NOT_CONNECTED = "Not connected to the main screen";
+const NOT_CONNECTED = "Not connected to the host";
 
 const OK: Promise<NoteOutcome> = Promise.resolve({ status: "ok" });
 

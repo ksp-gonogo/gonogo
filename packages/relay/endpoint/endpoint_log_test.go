@@ -23,16 +23,16 @@ func TestAStationThatJoinsIsNeverCalledUnreachableAndItsCloseIsLogged(t *testing
 	logs := captureLog(t)
 	_, url := startEndpoint(t, Config{ReachDelay: 300 * time.Millisecond})
 	tb := dialTab(t, url)
-	waitForLog(t, logs, "main screen connected; stations are offered udp and tcp on lan 127.0.0.1:")
+	waitForLog(t, logs, "host connected; stations are offered udp and tcp on lan 127.0.0.1:")
 	join(t, tb, newStation(t), 7, "station-b")
 	time.Sleep(600 * time.Millisecond)
 	if strings.Contains(logs.String(), "may not be reachable") {
 		t.Fatalf("a station that joined was logged as unreachable:\n%s", logs.String())
 	}
 	tb.send(map[string]any{"type": "close", "sid": 7})
-	waitForLog(t, logs, "station station-b session 7 closed: the main screen closed it")
+	waitForLog(t, logs, "station station-b session 7 closed: the host closed it")
 	tb.conn.Close()
-	waitForLog(t, logs, "main screen left (")
+	waitForLog(t, logs, "host left (")
 }
 
 func TestOfferedCandidatesCountsEachTypeAndTheHiddenHostsApart(t *testing.T) {

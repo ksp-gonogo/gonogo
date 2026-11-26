@@ -51,7 +51,7 @@ function toTransportStatus(status: ConnStatus): TransportStatus {
 
 /** What a station's command refused for want of the host's stream to the mod says. */
 const HOST_NOT_CONNECTED =
-  "not sent: the main screen has no connection to the game. Nothing was sent, so send it again once the connection is back.";
+  "not sent: the host has no connection to the game. Nothing was sent, so send it again once the connection is back.";
 
 /** Whether the main screen's word on this station lets it act. Unknown is allowed: the main screen refuses a write it has not approved either way. */
 function isApproved(approval: StationApproval): boolean {
@@ -60,7 +60,7 @@ function isApproved(approval: StationApproval): boolean {
 
 /** What a station's command refused because the main screen has not approved the station says. */
 const NOT_APPROVED =
-  "not sent: the main screen has not approved this station. Nothing was sent.";
+  "not sent: the host has not approved this screen. Nothing was sent.";
 
 /**
  * A `Transport` (`@ksp-gonogo/sitrep-client`) fed by PeerJS instead of a live
@@ -552,13 +552,13 @@ export class PeerTransport implements Transport {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingHistory.delete(id);
-        reject(new Error("the main screen did not answer"));
+        reject(new Error("the host did not answer"));
       }, HISTORY_TIMEOUT_MS);
       this.pendingHistory.set(id, { resolve, reject, timer });
       if (!this.client.sendSitrepHistoryRequest(id, topic, fromUt, toUt)) {
         clearTimeout(timer);
         this.pendingHistory.delete(id);
-        reject(new Error("no connection to the main screen"));
+        reject(new Error("no connection to the host"));
       }
     });
   }

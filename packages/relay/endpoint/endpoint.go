@@ -223,7 +223,7 @@ func (e *Endpoint) serveTab(t *tab) {
 	e.mu.Lock()
 	if e.tab != nil {
 		e.mu.Unlock()
-		log.Printf("a second main screen connected while one is open, refusing it")
+		log.Printf("a second host connected while one is open, refusing it")
 		busy, _ := json.Marshal(controlFrame{Type: "busy"})
 		t.write(websocket.TextMessage, busy)
 		t.conn.Close()
@@ -231,7 +231,7 @@ func (e *Endpoint) serveTab(t *tab) {
 	}
 	e.tab = t
 	e.mu.Unlock()
-	log.Printf("main screen connected; stations are offered %s", advertised(e.cfg.PublicIP, e.cfg.LANIP, e.port, e.cfg.OmitUDP))
+	log.Printf("host connected; stations are offered %s", advertised(e.cfg.PublicIP, e.cfg.LANIP, e.port, e.cfg.OmitUDP))
 	e.keepAlive(t)
 	defer t.stopPings()
 	status, _ := json.Marshal(controlFrame{Type: "status", PublicIP: e.cfg.PublicIP, Port: e.port, Ahead: true})
@@ -279,7 +279,7 @@ func (e *Endpoint) serveTab(t *tab) {
 	stations := len(e.sessions)
 	e.mu.Unlock()
 	if current {
-		log.Printf("main screen left (%v), dropping %d stations", readErr, stations)
+		log.Printf("host left (%v), dropping %d stations", readErr, stations)
 		e.dropAll()
 	}
 }
@@ -518,7 +518,7 @@ func (e *Endpoint) dropAll() {
 	e.bridges = map[uint32]*bridge{}
 	e.mu.Unlock()
 	for _, b := range bridges {
-		log.Printf("bridge %d closed: the main screen left", b.serial)
+		log.Printf("bridge %d closed: the host left", b.serial)
 		b.shutdown()
 	}
 	for _, s := range all {

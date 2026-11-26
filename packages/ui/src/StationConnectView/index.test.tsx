@@ -105,7 +105,7 @@ describe("StationConnectView", () => {
     );
     // Both the reconnect notice and the StatusIndicator are role=status, so match by text.
     expect(
-      screen.getByText(/Host reconnecting... The main screen is restarting/i),
+      screen.getByText(/Host reconnecting... The host is restarting/i),
     ).not.toBeNull();
   });
 
@@ -164,9 +164,7 @@ describe("StationConnectView", () => {
       />,
     );
     expect(
-      screen.getByText(
-        /Couldn't reach the main screen\. Check that it is open/i,
-      ),
+      screen.getByText(/Couldn't reach the host\. Check that it is open/i),
     ).not.toBeNull();
     expect(screen.queryByText(/Connection lost/i)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /^connect$/i }));
@@ -227,8 +225,8 @@ describe("connect progress", () => {
     );
     const stages = screen.getByRole("list", { name: /connection stages/i });
     expect(stages.textContent).toContain("Connection serviceok, 0s");
-    expect(stages.textContent).toContain("Main screenwaiting, 3s");
-    expect(stages.textContent).toContain("Main screen datanot started");
+    expect(stages.textContent).toContain("Hostwaiting, 3s");
+    expect(stages.textContent).toContain("Host datanot started");
     expect(stages.textContent).toContain("Elapsed4s, attempt 1");
     expect(screen.queryByRole("alert")).toBeNull();
   });

@@ -114,8 +114,8 @@ export function StationBuildMismatchNotice({
           }
         >
           <span>
-            {s.older === "station" ? "Station" : "Main screen"} older: {s.name}{" "}
-            {s.version ? `v${s.version}` : "no version"}, main v{localVersion}
+            {s.older === "station" ? "Station" : "Host"} older: {s.name}{" "}
+            {s.version ? `v${s.version}` : "no version"}, host v{localVersion}
           </span>
         </BannerPill>
       ))}
