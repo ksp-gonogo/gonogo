@@ -200,7 +200,7 @@ namespace Gonogo.KSP
                     case UI_ChooseOption choose:
                         item.Kind = "option";
                         item.Options = OptionNames(choose.display ?? choose.options);
-                        item.Number = Array.IndexOf(choose.options ?? new string[0], raw as string ?? Convert.ToString(raw));
+                        item.Number = OptionPosition.Of(choose.options, raw as string ?? Convert.ToString(raw));
                         item.Text = NameAt(item.Options, item.Number, item.Text);
                         item.Editable = control.controlEnabled;
                         break;
@@ -208,7 +208,7 @@ namespace Gonogo.KSP
                         item.Kind = "cycle";
                         item.Options = OptionNames(cycle.stateNames);
                         item.Number = raw is string named
-                            ? Array.IndexOf(cycle.stateNames ?? new string[0], named)
+                            ? OptionPosition.Of(cycle.stateNames, named)
                             : ToNumber(raw);
                         item.Text = NameAt(item.Options, item.Number, item.Text);
                         item.Editable = control.controlEnabled;
