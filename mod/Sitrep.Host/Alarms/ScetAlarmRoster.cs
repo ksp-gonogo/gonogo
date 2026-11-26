@@ -372,6 +372,9 @@ namespace Sitrep.Host.Alarms
                 OnFire = Copy(args.OnFire),
                 Save = string.IsNullOrEmpty(args.Save) ? _save ?? "" : args.Save,
                 StopsWarp = args.StopsWarp,
+                InGameAlarmClock = args.InGameAlarmClock,
+                After = string.Equals(args.After, args.Id, StringComparison.Ordinal) ? "" : args.After ?? "",
+                AfterSeconds = args.AfterSeconds > 0 ? args.AfterSeconds : 0,
                 ActsOn = args.OnFire != null && args.OnFire.Count > 0
                     ? ScetAlarmActions.ActsOnOf(args)
                     : "",
@@ -395,6 +398,12 @@ namespace Sitrep.Host.Alarms
                 // dropped by the mirror on its next pass, never orphaned here.
                 alarm.GameAlarmId = _entries[index].Alarm.GameAlarmId;
                 alarm.GameEdits = _entries[index].Alarm.GameEdits;
+                var held = _entries[index].Alarm;
+                if (held.State == ScetAlarmState.Armed
+                    && string.Equals(held.After, alarm.After, StringComparison.Ordinal))
+                {
+                    alarm.ActiveSinceUt = held.ActiveSinceUt;
+                }
                 _entries[index] = new Entry { Alarm = alarm };
                 _pendingChange = true;
                 return true;
@@ -403,6 +412,110 @@ namespace Sitrep.Host.Alarms
             _entries.Add(new Entry { Alarm = alarm });
             _pendingChange = true;
             return true;
+        }
+
+        /// <summary>
+        /// Replace the plan a craft holds with <paramref name="args"/>, whole.
+        ///
+        /// <para>Each step's alarm follows the step listed before it. A step whose
+        /// alarm has fired stays fired and is never armed again; a step the client
+        /// saw end (<see cref="PlanUploadStep.EndedAtUt"/>) is not armed, and the
+        /// step after it is active from that instant. An alarm of the craft's plan
+        /// that the upload does not list is removed. Re-arming keeps an active
+        /// step's activation when its leader is unchanged, as
+        /// <see cref="Arm"/> does.</para>
+        ///
+        /// <para>Returns false, changing nothing, for an upload older than the
+        /// revision of the same plan the craft holds; otherwise whether the
+        /// roster changed.</para>
+        /// </summary>
+        public bool ApplyProgram(PlanUploadArgs? args, string armedBy)
+        {
+            if (args == null || string.IsNullOrEmpty(args.Vessel))
+            {
+                return false;
+            }
+
+            var held = _entries
+                .Where(e => !string.IsNullOrEmpty(e.Alarm.Program)
+                    && string.Equals(e.Alarm.Subject, args.Vessel, StringComparison.Ordinal))
+                .ToList();
+            if (held.Any(e => string.Equals(e.Alarm.Program, args.Plan, StringComparison.Ordinal)
+                && e.Alarm.ProgramRevision > args.Revision))
+            {
+                return false;
+            }
+
+            var steps = (args.Steps ?? new List<PlanUploadStep>())
+                .Where(st => st != null && !string.IsNullOrEmpty(st.Id))
+                .ToList();
+            var listed = new HashSet<string>(steps.Select(st => st.Id), StringComparer.Ordinal);
+            var changed = false;
+            foreach (var entry in held)
+            {
+                if (!listed.Contains(entry.Alarm.Id))
+                {
+                    _entries.Remove(entry);
+                    changed = true;
+                }
+            }
+
+            var leader = "";
+            double? leaderEnded = null;
+            foreach (var step in steps)
+            {
+                var index = IndexOf(step.Id);
+                if (index >= 0 && _entries[index].Alarm.State == ScetAlarmState.Fired)
+                {
+                    leader = step.Id;
+                    leaderEnded = null;
+                    continue;
+                }
+                if (step.EndedAtUt.HasValue)
+                {
+                    if (index >= 0)
+                    {
+                        _entries.RemoveAt(index);
+                        changed = true;
+                    }
+                    leader = "";
+                    leaderEnded = step.EndedAtUt;
+                    continue;
+                }
+
+                changed |= Arm(new ScetAlarmArmArgs
+                {
+                    Id = step.Id,
+                    Name = step.Name ?? "",
+                    Subject = args.Vessel,
+                    Save = args.Save ?? "",
+                    Condition = step.Condition ?? new ScetAlarmCondition(),
+                    OnFire = step.OnFire ?? new List<ScetAlarmAction>(),
+                    ActsOn = args.Vessel,
+                    StopsWarp = step.StopsWarp,
+                    InGameAlarmClock = false,
+                    After = leader,
+                    AfterSeconds = step.AfterSeconds,
+                }, armedBy);
+                var alarm = _entries[IndexOf(step.Id)].Alarm;
+                if (!string.Equals(alarm.Program, args.Plan, StringComparison.Ordinal)
+                    || alarm.ProgramRevision != args.Revision)
+                {
+                    alarm.Program = args.Plan ?? "";
+                    alarm.ProgramRevision = args.Revision;
+                    changed = true;
+                }
+                if (leaderEnded.HasValue && !alarm.ActiveSinceUt.HasValue)
+                {
+                    alarm.ActiveSinceUt = leaderEnded;
+                    changed = true;
+                }
+                leader = step.Id;
+                leaderEnded = null;
+            }
+
+            _pendingChange |= changed;
+            return changed;
         }
 
         /// <summary>
@@ -643,6 +756,10 @@ namespace Sitrep.Host.Alarms
                 {
                     continue;
                 }
+                if (!Active(entry, state.NowUt, state.Tick))
+                {
+                    continue;
+                }
 
                 switch (condition.Kind)
                 {
@@ -673,6 +790,88 @@ namespace Sitrep.Host.Alarms
                             state.Tick,
                             readerFor == null ? null : readerFor(entry.Alarm));
                         break;
+                }
+                if (entry.Alarm.State == ScetAlarmState.Fired)
+                {
+                    ActivateFollowers(entry.Alarm, state.NowUt);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether an armed alarm is to be judged this tick: it has become active,
+        /// and the delay counted from that instant has run. An alarm that follows
+        /// one that can never fire becomes unreachable itself.
+        /// </summary>
+        private bool Active(Entry entry, double nowUt, ScetAlarmTick tick)
+        {
+            var alarm = entry.Alarm;
+            if (!alarm.ActiveSinceUt.HasValue)
+            {
+                if (string.IsNullOrEmpty(alarm.After))
+                {
+                    alarm.ActiveSinceUt = nowUt;
+                    tick.RosterChanged = true;
+                }
+                else
+                {
+                    var leader = IndexOf(alarm.After);
+                    if (leader < 0)
+                    {
+                        return false;
+                    }
+                    var lead = _entries[leader].Alarm;
+                    if (lead.State == ScetAlarmState.Fired && lead.FiredAtUt.HasValue)
+                    {
+                        alarm.ActiveSinceUt = lead.FiredAtUt.Value;
+                        tick.RosterChanged = true;
+                    }
+                    else if (lead.State != ScetAlarmState.Armed)
+                    {
+                        alarm.State = ScetAlarmState.Unreachable;
+                        tick.RosterChanged = true;
+                        return false;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            var due = alarm.ActiveSinceUt!.Value + alarm.AfterSeconds;
+            if (nowUt >= due)
+            {
+                return true;
+            }
+            if (SlowsWarp(alarm))
+            {
+                tick.LimitWarpRate((due - nowUt) / CaptureCoverSeconds);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether the warp is slowed on the way to this alarm's known moment so a
+        /// coarse tick cannot carry the clock past it. True for every alarm that
+        /// stops the warp, and for a plan step that does not: a step of a plan
+        /// stepped past would leave the plan waiting, and an instant that moves on
+        /// once passed (the next apoapsis) would not come round for an orbit.
+        /// Slowing is all a plan step that does not stop the warp gets.
+        /// </summary>
+        private static bool SlowsWarp(ScetAlarm alarm) =>
+            alarm.StopsWarp || !string.IsNullOrEmpty(alarm.Program);
+
+        /// <summary>The alarms following <paramref name="leader"/>, made active at its fire, so a follower listed before it or saved after it does not wait for a leader the roster no longer holds.</summary>
+        private void ActivateFollowers(ScetAlarm leader, double nowUt)
+        {
+            foreach (var entry in _entries)
+            {
+                if (entry.Alarm.State == ScetAlarmState.Armed
+                    && !entry.Alarm.ActiveSinceUt.HasValue
+                    && string.Equals(entry.Alarm.After, leader.Id, StringComparison.Ordinal))
+                {
+                    entry.Alarm.ActiveSinceUt = nowUt;
                 }
             }
         }
@@ -710,7 +909,7 @@ namespace Sitrep.Host.Alarms
                     tick.StopWarp = true;
                 }
 
-                if (!steppingDown && entry.Alarm.StopsWarp)
+                if (!steppingDown && SlowsWarp(entry.Alarm))
                 {
                     tick.LimitWarpRate((condition.Ut - lead - nowUt) / CaptureCoverSeconds);
                 }
@@ -766,7 +965,12 @@ namespace Sitrep.Host.Alarms
                 return;
             }
 
-            Held(entry, condition, Matches(reading.Value, condition.Op, condition.Threshold), nowUt, tick);
+            var holds = reading.IsFlag
+                && condition.Op != ScetAlarmThresholdOp.Equal
+                && condition.Op != ScetAlarmThresholdOp.NotEqual
+                    ? false
+                    : Matches(reading.Value, condition.Op, condition.Threshold);
+            Held(entry, condition, holds, nowUt, tick);
         }
 
         /// <summary>
@@ -825,7 +1029,7 @@ namespace Sitrep.Host.Alarms
             if (nowUt < instant - lead)
             {
                 entry.SteppedDown = false;
-                if (entry.Alarm.StopsWarp)
+                if (SlowsWarp(entry.Alarm))
                 {
                     tick.LimitWarpRate((instant - lead - nowUt) / CaptureCoverSeconds);
                 }
@@ -1052,6 +1256,9 @@ namespace Sitrep.Host.Alarms
                 && held.Condition.TargetState == incoming.Condition.TargetState
                 && string.Equals(held.ActsOn, incoming.ActsOn, StringComparison.Ordinal)
                 && held.StopsWarp == incoming.StopsWarp
+                && held.InGameAlarmClock == incoming.InGameAlarmClock
+                && string.Equals(held.After, incoming.After, StringComparison.Ordinal)
+                && held.AfterSeconds == incoming.AfterSeconds
                 && SameActions(held.OnFire, incoming.OnFire);
         }
 
@@ -1089,6 +1296,12 @@ namespace Sitrep.Host.Alarms
             Restored = restored || a.Restored,
             Save = a.Save,
             StopsWarp = a.StopsWarp,
+            InGameAlarmClock = a.InGameAlarmClock,
+            After = a.After,
+            AfterSeconds = a.AfterSeconds,
+            ActiveSinceUt = a.ActiveSinceUt,
+            Program = a.Program,
+            ProgramRevision = a.ProgramRevision,
         };
 
         private static List<ScetAlarmAction> Copy(List<ScetAlarmAction>? actions)

@@ -81,6 +81,7 @@ namespace Gonogo.KSP
 
         public const string ArmCommand = "alarm.scet.arm";
         public const string DisarmCommand = "alarm.scet.disarm";
+        public const string UploadCommand = "alarm.scet.plan.upload";
 
         /// <summary>
         /// Soft cap on warp stops, which is the thing worth budgeting rather
@@ -130,6 +131,32 @@ namespace Gonogo.KSP
         /// </summary>
         public static void ConfigureRevealedRead(Func<string, string, double, object?>? read) =>
             _revealedRead = read;
+
+        /// <summary>
+        /// Whether a Topic no snapshot builder makes may still be judged aboard,
+        /// and its value true now, both from the channel engine. Null on an install
+        /// where nothing wired them, which approves nothing beyond the builders.
+        /// The read is COURIER-THREAD only, as the revealed read is.
+        /// </summary>
+        private static Func<string, bool>? _judgeableAboard;
+        private static Func<string, double, object?>? _trueNowRead;
+
+        /// <summary>Point the aboard judge at an engine's channel registry and archive; pass nulls to take them away again.</summary>
+        public static void ConfigureAboardReads(Func<string, bool>? judgeable, Func<string, double, object?>? read)
+        {
+            _judgeableAboard = judgeable;
+            _trueNowRead = read;
+        }
+
+        /// <summary>Whether an alarm reads a Topic, by threshold or followed instant, that no snapshot builder makes.</summary>
+        private bool ReadsAnApprovedChannel(ScetAlarm alarm) =>
+            alarm.Condition is { } c
+            && (c.Kind == ScetAlarmConditionKind.Threshold || c.Kind == ScetAlarmConditionKind.TopicInstant)
+            && !_thresholds.Knows(c.Topic);
+
+        /// <summary>Whether a Topic may be watched: a snapshot builder makes it, or the engine approves its channel.</summary>
+        private bool Watchable(string? topic) =>
+            _thresholds.Knows(topic) || (!string.IsNullOrEmpty(topic) && _judgeableAboard?.Invoke(topic!) == true);
 
         /// <summary>
         /// How to keep a Topic on the record while an alarm needs it, or null on
@@ -360,6 +387,10 @@ namespace Gonogo.KSP
                 // blackout, which is when a SCET alarm is worth the most.
                 new CommandDeclaration { Command = ArmCommand },
                 new CommandDeclaration { Command = DisarmCommand },
+                // Delayed, unlike the two above: a plan changes what the craft
+                // will do, so it reaches the craft when a signal sent now would,
+                // and is withheld while the craft is out of contact.
+                new CommandDeclaration { Command = UploadCommand, Subject = "vessel.identity" },
                 new CommandDeclaration { Command = GameAlarmBoard.DeleteCommand },
             },
         };
@@ -455,6 +486,8 @@ namespace Gonogo.KSP
                 ArmCommand, (args, vantage) => HandleArm(args, vantage));
             host.AddVantageCommandHandler<ScetAlarmDisarmArgs, CommandResult>(
                 DisarmCommand, (args, _) => HandleDisarm(args));
+            host.AddVantageCommandHandler<PlanUploadArgs, CommandResult>(
+                UploadCommand, (args, vantage) => HandleUpload(args, vantage));
             host.AddCommandHandler<GameAlarmDeleteArgs, CommandResult>(
                 GameAlarmBoard.DeleteCommand, HandleGameDelete);
 
@@ -488,71 +521,10 @@ namespace Gonogo.KSP
             // Asked once, here, and never again. A crewed centre stops being one
             // the moment its crew leaves, and re-asking on a later tick would kill
             // a standing alarm for a reason the operator never acted on.
-            var wanted = ScetAlarmVantage.Of(args);
-            switch (ScetAlarmVantage.VerdictFor(
-                wanted, ScetAlarmVantage.SubjectOf(args), _selectableVantage?.Invoke(wanted)))
+            var refusal = RefusalOf(args);
+            if (refusal != null)
             {
-                case ScetVantageVerdict.NoSuchPlace:
-                    return CommandResult.Fail(
-                        CommandErrorCode.Range, "'" + wanted + "' is not an active command centre");
-                case ScetVantageVerdict.NoPlacesKnown:
-                    // A different refusal, because it is a different claim: the
-                    // simulation has not been told what places exist, which is
-                    // what the main menu and the ticks before the first capture
-                    // look like. Saying "no such place" there would state
-                    // something nothing has established.
-                    //
-                    // NotClearToProceed rather than Range, on the axis the enum
-                    // already divides: this one resolves by waiting and the one
-                    // above it does not. Sharing a code with NoSuchPlace left
-                    // the two separable only by their prose, which is what a
-                    // typed code exists to avoid, and left a client unable to
-                    // tell a refusal worth retrying from one that is final.
-                    return CommandResult.Fail(
-                        CommandErrorCode.NotClearToProceed,
-                        "no command centre is known yet, so '" + wanted + "' cannot be checked");
-            }
-
-            var condition = args.Condition;
-            if (condition != null
-                && condition.Kind == ScetAlarmConditionKind.Threshold
-                && !_thresholds.Knows(condition.Topic))
-            {
-                return CommandResult.Fail(
-                    CommandErrorCode.Range,
-                    "no SCET threshold can be read from '" + (condition.Topic ?? "") + "'");
-            }
-
-            if (condition != null
-                && condition.Kind == ScetAlarmConditionKind.TopicInstant
-                && !string.Equals(wanted, ScetAlarmVantage.SubjectOf(args), StringComparison.Ordinal))
-            {
-                return CommandResult.Fail(
-                    CommandErrorCode.Range,
-                    "an alarm that follows a Topic's instant is judged on its subject's own clock and takes no other vantage");
-            }
-
-            if (condition != null
-                && condition.Kind == ScetAlarmConditionKind.TopicInstant
-                && (string.IsNullOrEmpty(condition.FieldPath) || !_thresholds.Knows(condition.Topic)))
-            {
-                return CommandResult.Fail(
-                    CommandErrorCode.Range,
-                    "no instant can be followed on '" + (condition.Topic ?? "") + "' at '" + (condition.FieldPath ?? "") + "'");
-            }
-
-            if (condition != null
-                && condition.Kind == ScetAlarmConditionKind.ContractParameter
-                && (string.IsNullOrEmpty(condition.ContractId) || string.IsNullOrEmpty(condition.ParameterTitle)))
-            {
-                return CommandResult.Fail(
-                    CommandErrorCode.Range, "a contract-parameter alarm names a contract and one of its objectives");
-            }
-
-            var actionRefusal = ScetAlarmActions.RefusalFor(args);
-            if (actionRefusal != null)
-            {
-                return CommandResult.Fail(CommandErrorCode.Range, actionRefusal);
+                return refusal;
             }
 
             lock (_gate)
@@ -588,6 +560,125 @@ namespace Gonogo.KSP
                 // used to need dropping the id from every other roster first is
                 // now what holding one roster means.
                 _roster.Arm(args, vantage ?? "");
+            }
+            return new CommandResult { Success = true };
+        }
+
+        /// <summary>The refusal for an arm whose vantage, condition or actions cannot be accepted, or null when they can.</summary>
+        private CommandResult? RefusalOf(ScetAlarmArmArgs args)
+        {
+            var wanted = ScetAlarmVantage.Of(args);
+            switch (ScetAlarmVantage.VerdictFor(
+                wanted, ScetAlarmVantage.SubjectOf(args), _selectableVantage?.Invoke(wanted)))
+            {
+                case ScetVantageVerdict.NoSuchPlace:
+                    return CommandResult.Fail(
+                        CommandErrorCode.Range, "'" + wanted + "' is not an active command centre");
+                case ScetVantageVerdict.NoPlacesKnown:
+                    // A different refusal, because it is a different claim: the
+                    // simulation has not been told what places exist, which is
+                    // what the main menu and the ticks before the first capture
+                    // look like. Saying "no such place" there would state
+                    // something nothing has established.
+                    //
+                    // NotClearToProceed rather than Range, on the axis the enum
+                    // already divides: this one resolves by waiting and the one
+                    // above it does not. Sharing a code with NoSuchPlace left
+                    // the two separable only by their prose, which is what a
+                    // typed code exists to avoid, and left a client unable to
+                    // tell a refusal worth retrying from one that is final.
+                    return CommandResult.Fail(
+                        CommandErrorCode.NotClearToProceed,
+                        "no command centre is known yet, so '" + wanted + "' cannot be checked");
+            }
+
+            var condition = args.Condition;
+            if (condition != null
+                && condition.Kind == ScetAlarmConditionKind.Threshold
+                && !Watchable(condition.Topic))
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.Range,
+                    "no SCET threshold can be read from '" + (condition.Topic ?? "") + "'");
+            }
+
+            if (condition != null
+                && condition.Kind == ScetAlarmConditionKind.TopicInstant
+                && !string.Equals(wanted, ScetAlarmVantage.SubjectOf(args), StringComparison.Ordinal))
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.Range,
+                    "an alarm that follows a Topic's instant is judged on its subject's own clock and takes no other vantage");
+            }
+
+            if (condition != null
+                && condition.Kind == ScetAlarmConditionKind.TopicInstant
+                && (string.IsNullOrEmpty(condition.FieldPath) || !Watchable(condition.Topic)))
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.Range,
+                    "no instant can be followed on '" + (condition.Topic ?? "") + "' at '" + (condition.FieldPath ?? "") + "'");
+            }
+
+            if (condition != null
+                && condition.Kind == ScetAlarmConditionKind.ContractParameter
+                && (string.IsNullOrEmpty(condition.ContractId) || string.IsNullOrEmpty(condition.ParameterTitle)))
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.Range, "a contract-parameter alarm names a contract and one of its objectives");
+            }
+
+            var actionRefusal = ScetAlarmActions.RefusalFor(args);
+            if (actionRefusal != null)
+            {
+                return CommandResult.Fail(CommandErrorCode.Range, actionRefusal);
+            }
+
+            return null;
+        }
+
+        private CommandResult HandleUpload(PlanUploadArgs? args, string vantage)
+        {
+            if (args == null || string.IsNullOrEmpty(args.Vessel) || string.IsNullOrEmpty(args.Plan))
+            {
+                return CommandResult.Fail(CommandErrorCode.Range, "a plan upload names its craft and its plan");
+            }
+
+            foreach (var step in args.Steps ?? new List<PlanUploadStep>())
+            {
+                if (step == null || string.IsNullOrEmpty(step.Id))
+                {
+                    return CommandResult.Fail(CommandErrorCode.Range, "every step of a plan upload needs the client's own id");
+                }
+                var refusal = RefusalOf(new ScetAlarmArmArgs
+                {
+                    Id = step.Id,
+                    Subject = args.Vessel,
+                    Condition = step.Condition ?? new ScetAlarmCondition(),
+                    OnFire = step.OnFire ?? new List<ScetAlarmAction>(),
+                    ActsOn = args.Vessel,
+                });
+                if (refusal != null)
+                {
+                    return refusal;
+                }
+            }
+
+            lock (_gate)
+            {
+                if (_roster.BelongsToAnotherSave(args.Save))
+                {
+                    return CommandResult.Fail(
+                        CommandErrorCode.WrongState,
+                        "this plan was made in save '" + args.Save + "' and the loaded save is '" + _roster.Save + "'");
+                }
+                if (_roster.NamesAnotherCraft(args.Vessel))
+                {
+                    return CommandResult.Fail(
+                        CommandErrorCode.Range,
+                        "a plan is held by the craft being flown, and '" + args.Vessel + "' is not it");
+                }
+                _roster.ApplyProgram(args, vantage ?? "");
             }
             return new CommandResult { Success = true };
         }
@@ -738,7 +829,10 @@ namespace Gonogo.KSP
                     {
                         _roster.Restore(loaded);
                     }
-                    _roster.EvaluatePass(tick, ScetAlarmVantage.IsTheSubjectsOwn, _ => state);
+                    _roster.EvaluatePass(
+                        tick,
+                        alarm => ScetAlarmVantage.IsTheSubjectsOwn(alarm) && !ReadsAnApprovedChannel(alarm),
+                        _ => state);
                     try
                     {
                         gamePublishes = SyncGameClock(ut);
@@ -871,10 +965,14 @@ namespace Gonogo.KSP
                 {
                     var read = _revealedRead;
                     var readers = new Dictionary<string, IScetStateReader?>(StringComparer.Ordinal);
+                    var trueNow = _trueNowRead;
+                    var aboard = trueNow == null ? null : new TrueNowScetStateReader(trueNow, publish.Ut);
                     _roster.EvaluatePass(
                         publish.Tick,
-                        alarm => !ScetAlarmVantage.IsTheSubjectsOwn(alarm),
-                        alarm => ReaderAt(ScetAlarmVantage.Of(alarm), read, publish.Ut, publish.FinishedContracts, readers));
+                        alarm => !ScetAlarmVantage.IsTheSubjectsOwn(alarm) || ReadsAnApprovedChannel(alarm),
+                        alarm => ScetAlarmVantage.IsTheSubjectsOwn(alarm)
+                            ? aboard
+                            : ReaderAt(ScetAlarmVantage.Of(alarm), read, publish.Ut, publish.FinishedContracts, readers));
                     tick = _roster.EndTick(publish.Tick);
 
                     var publishing = _audience.ShouldPublish(publish.HasAudience, tick.RosterChanged);

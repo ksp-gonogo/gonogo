@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Sitrep.Contract;
+using Sitrep.Host.Alarms;
 using Sitrep.Contract.Serialization;
 using Sitrep.Host;
 using Xunit;
@@ -199,6 +200,58 @@ namespace Sitrep.Host.Tests
                 physics: new Dictionary<string, object?> { ["mode"] = physicsMode },
                 bodies: KerbinAndMun());
             return VesselViewProvider.BuildOrbit(snapshot)!;
+        }
+
+        [Theory]
+        [InlineData("Unpacked")]
+        [InlineData("OnRails")]
+        public void TheCraftsOwnReadingOfItsOrbitCarriesItsApsidesAsHeightsAndInstants(string physicsMode)
+        {
+            var raw = RawOrbit(0.01, 1234.5, 2345.6);
+            raw["apoapsisAlt"] = 90_000.0;
+            raw["periapsisAlt"] = 75_000.0;
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                orbit: raw,
+                physics: new Dictionary<string, object?> { ["mode"] = physicsMode },
+                bodies: KerbinAndMun());
+            snapshot.Ut = 10_000;
+
+            var reading = Assert.IsType<Dictionary<string, object?>>(VesselViewProvider.BuildOrbitReadingWire(snapshot));
+            Assert.Equal(90_000.0, reading["apoapsis"]);
+            Assert.Equal(75_000.0, reading["periapsis"]);
+            Assert.Equal(11_234.5, reading["apoapsisUt"]);
+            Assert.Equal(12_345.6, reading["periapsisUt"]);
+
+            var published = Assert.IsType<Dictionary<string, object?>>(VesselViewProvider.BuildOrbitWire(snapshot));
+            Assert.False(published.ContainsKey("apoapsisUt"));
+            Assert.False(published.ContainsKey("periapsis"));
+        }
+
+        [Fact]
+        public void TheLightAThresholdReadsIsStampedWithItsCraftAndIsAThresholdSource()
+        {
+            Assert.True(ScetThresholdSources.CoreOnly.Knows(VesselViewProvider.LightTopic));
+            var snapshot = SnapshotWith(identity: new Dictionary<string, object?> { ["id"] = VesselGuid });
+            Assert.Null(VesselViewProvider.BuildLightReadingWire(snapshot));
+        }
+
+        [Fact]
+        public void AHyperbolicOrbitHasNoApoapsisAndAnUnreportedApsisIsNotKnown()
+        {
+            var raw = RawOrbit(1.5, double.PositiveInfinity, -50.0);
+            raw["apoapsisAlt"] = -1.0;
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                orbit: raw,
+                physics: new Dictionary<string, object?> { ["mode"] = "Unpacked" },
+                bodies: KerbinAndMun());
+
+            var reading = Assert.IsType<Dictionary<string, object?>>(VesselViewProvider.BuildOrbitReadingWire(snapshot));
+            Assert.Null(reading["apoapsis"]);
+            Assert.Null(reading["periapsis"]);
+            Assert.Null(reading["apoapsisUt"]);
+            Assert.Null(reading["periapsisUt"]);
         }
 
         /// <summary>

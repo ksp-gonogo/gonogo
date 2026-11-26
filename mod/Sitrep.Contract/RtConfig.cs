@@ -259,6 +259,8 @@ public static class RtConfig
                 typeof(ScetAddressableTopic),
                 typeof(ScetAlarmArmArgs),
                 typeof(ScetAlarmDisarmArgs),
+                typeof(PlanUploadStep),
+                typeof(PlanUploadArgs),
                 // alarm.game.list, alarm.game.craft.<guid>.list and alarm.game.delete
                 typeof(GameAlarm),
                 typeof(GameAlarmList),

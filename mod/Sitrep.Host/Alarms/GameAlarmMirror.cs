@@ -212,6 +212,7 @@ namespace Sitrep.Host.Alarms
         private static bool Wanted(ScetAlarm alarm) =>
             alarm.State == ScetAlarmState.Armed
             && alarm.StopsWarp
+            && alarm.InGameAlarmClock
             && alarm.Condition != null
             && alarm.Condition.Kind == ScetAlarmConditionKind.Time
             && !double.IsNaN(alarm.Condition.Ut)

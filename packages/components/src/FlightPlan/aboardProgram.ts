@@ -28,6 +28,8 @@ export type AboardEnd =
   | { kind: "delay"; seconds: number }
   /** A game time, in UT seconds. */
   | { kind: "at"; ut: number }
+  /** The instant a Topic field names, followed as it moves, such as the next apoapsis. */
+  | { kind: "instant"; topic: string; field: string }
   /** A reading crossing a limit, in the unit the field is published in. */
   | {
       kind: "reading";
@@ -143,14 +145,18 @@ export function aboardEndOf(
       if (at === "apoapsis" || at === "periapsis")
         return {
           end: {
-            kind: "reading",
+            kind: "instant",
             topic: "vessel.orbit",
-            field: at === "apoapsis" ? "timeToAp" : "timeToPe",
-            op: "<=",
-            value: 1,
-            sustain: 0,
+            field: at === "apoapsis" ? "apoapsisUt" : "periapsisUt",
           },
         };
+      if (at === "sunlight" || at === "shadow")
+        return reading(
+          "vessel.light",
+          "sunlit",
+          "==",
+          at === "sunlight" ? 1 : 0,
+        );
       return notFlown;
     }
     case ACTION_GROUP_KIND: {
@@ -229,6 +235,16 @@ export function conditionOf(end: AboardEnd): {
           ...EMPTY_CONDITION,
           kind: ScetAlarmConditionKind.Time,
           ut: value("ut", end.ut),
+        },
+        afterSeconds: 0,
+      };
+    case "instant":
+      return {
+        condition: {
+          ...EMPTY_CONDITION,
+          kind: ScetAlarmConditionKind.TopicInstant,
+          topic: end.topic,
+          fieldPath: end.field,
         },
         afterSeconds: 0,
       };

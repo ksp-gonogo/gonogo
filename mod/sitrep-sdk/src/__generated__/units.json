@@ -1671,6 +1671,19 @@
       "nonce": "id",
       "type": "id"
     },
+    "PlanUploadArgs": {
+      "plan": "id",
+      "revision": "count",
+      "save": "id",
+      "vessel": "id"
+    },
+    "PlanUploadStep": {
+      "afterSeconds": "s",
+      "endedAtUt": "ut",
+      "id": "id",
+      "name": "text",
+      "stopsWarp": "flag"
+    },
     "PlantedFlag": {
       "body": "text",
       "latitude": "°",
@@ -1900,7 +1913,10 @@
     },
     "ScetAlarmArmArgs": {
       "actsOn": "id",
+      "after": "id",
+      "afterSeconds": "s",
       "id": "id",
+      "inGameAlarmClock": "flag",
       "name": "text",
       "save": "id",
       "stopsWarp": "flag",
@@ -3718,6 +3734,13 @@
     "PendingUplinkQueue": {
       "pending": "PendingUplink[]",
       "settled": "SettledUplink[]"
+    },
+    "PlanUploadArgs": {
+      "steps": "PlanUploadStep[]"
+    },
+    "PlanUploadStep": {
+      "condition": "ScetAlarmCondition",
+      "onFire": "ScetAlarmAction[]"
     },
     "PropagatedPath": {
       "states": "BodyState[]"

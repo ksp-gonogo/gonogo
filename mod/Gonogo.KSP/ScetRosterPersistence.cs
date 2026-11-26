@@ -45,6 +45,15 @@ namespace Gonogo.KSP
                 row.AddValue("actsOn", alarm.ActsOn ?? "");
                 row.AddValue("save", alarm.Save ?? "");
                 row.AddValue("stopsWarp", alarm.StopsWarp ? "true" : "false");
+                row.AddValue("inGameAlarmClock", alarm.InGameAlarmClock ? "true" : "false");
+                row.AddValue("after", alarm.After ?? "");
+                row.AddValue("program", alarm.Program ?? "");
+                row.AddValue("programRevision", alarm.ProgramRevision.ToString(CultureInfo.InvariantCulture));
+                row.AddValue("afterSeconds", Number(alarm.AfterSeconds));
+                if (alarm.ActiveSinceUt.HasValue)
+                {
+                    row.AddValue("activeSinceUt", Number(alarm.ActiveSinceUt.Value));
+                }
                 row.AddValue("gameEdits", alarm.GameEdits.ToString(CultureInfo.InvariantCulture));
                 if (alarm.GameAlarmId.HasValue)
                 {
@@ -126,6 +135,12 @@ namespace Gonogo.KSP
                 Save = row.GetValue("save") ?? "",
                 // Absent from a save made before the field existed, which stopped warp.
                 StopsWarp = row.GetValue("stopsWarp") != "false",
+                InGameAlarmClock = row.GetValue("inGameAlarmClock") != "false",
+                After = row.GetValue("after") ?? "",
+                Program = row.GetValue("program") ?? "",
+                ProgramRevision = TryInt(row, "programRevision", out var programRevision) ? programRevision : 0,
+                AfterSeconds = TryDouble(row, "afterSeconds", out var afterSeconds) ? afterSeconds : 0,
+                ActiveSinceUt = TryDouble(row, "activeSinceUt", out var activeSince) ? activeSince : (double?)null,
                 State = ScetAlarmState.Armed,
                 Condition = new ScetAlarmCondition
                 {

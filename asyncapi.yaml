@@ -4,7 +4,7 @@ info:
   version: 52.11.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
-    subscribes to and 100 commands it sends, each with its payload and what it
+    subscribes to and 101 commands it sends, each with its payload and what it
     means, all over one socket.
 
     ## Frames the mod sends
@@ -344,6 +344,30 @@ channels:
         $ref: "#/components/messages/streamData.alarm.scet.fired"
       event:
         $ref: "#/components/messages/event"
+  alarm.scet.plan.upload:
+    address: alarm.scet.plan.upload
+    description: |-
+      Send a plan to the craft, whole: the alarms that end each of its steps, in
+      order, which the craft then works through on its own clock.
+
+      Rides the signal delay, and is withheld while the craft is out of contact:
+      the plan changes what the craft will do, so it reaches the craft when a
+      signal sent now would. On arrival it replaces the plan the craft held whole.
+      A step that has ended aboard stays ended and is never fired again, the step
+      that was active keeps the instant it became active, and every alarm of the
+      earlier plan that the new one does not list is removed. An upload with no
+      steps takes the plan off the craft. An upload of a revision lower than the
+      one the craft holds for the same plan is ignored.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delayed: true
+    messages:
+      commandRequest:
+        $ref: "#/components/messages/commandRequest.alarm.scet.plan.upload"
+      commandResponse:
+        $ref: "#/components/messages/commandResponse.alarm.scet.plan.upload"
+      commandAccepted:
+        $ref: "#/components/messages/commandAccepted"
   alarm.scet.topics:
     address: alarm.scet.topics
     title: Alarm topics
@@ -4875,6 +4899,21 @@ operations:
         $ref: "#/channels/alarm.scet.disarm"
       messages:
         - $ref: "#/channels/alarm.scet.disarm/messages/commandResponse"
+  dispatch:alarm.scet.plan.upload:
+    action: send
+    channel:
+      $ref: "#/channels/alarm.scet.plan.upload"
+    title: Dispatch alarm.scet.plan.upload
+    tags:
+      - name: alarm
+    messages:
+      - $ref: "#/channels/alarm.scet.plan.upload/messages/commandRequest"
+    reply:
+      channel:
+        $ref: "#/channels/alarm.scet.plan.upload"
+      messages:
+        - $ref: "#/channels/alarm.scet.plan.upload/messages/commandResponse"
+        - $ref: "#/channels/alarm.scet.plan.upload/messages/commandAccepted"
   dispatch:career.contract.accept:
     action: send
     channel:
@@ -7576,6 +7615,21 @@ components:
                 const: alarm.scet.disarm
               args:
                 $ref: "#/components/schemas/ScetAlarmDisarmArgs"
+    commandRequest.alarm.scet.plan.upload:
+      name: command-request
+      title: Dispatch alarm.scet.plan.upload
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-request` envelope for `alarm.scet.plan.upload`, with its typed `args`.
+        allOf:
+          - $ref: "#/components/schemas/CommandRequest"
+          - properties:
+              command:
+                const: alarm.scet.plan.upload
+              args:
+                $ref: "#/components/schemas/PlanUploadArgs"
     commandRequest.career.contract.accept:
       name: command-request
       title: Dispatch career.contract.accept
@@ -9065,6 +9119,19 @@ components:
         $ref: "#/components/correlationIds/requestId"
       payload:
         description: The `command-response` envelope for `alarm.scet.disarm`, with its typed `result`.
+        allOf:
+          - $ref: "#/components/schemas/CommandResponse"
+          - properties:
+              result:
+                $ref: "#/components/schemas/CommandResult"
+    commandResponse.alarm.scet.plan.upload:
+      name: command-response
+      title: Reply to alarm.scet.plan.upload
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-response` envelope for `alarm.scet.plan.upload`, with its typed `result`.
         allOf:
           - $ref: "#/components/schemas/CommandResponse"
           - properties:
@@ -24870,6 +24937,104 @@ components:
             Anything the client likes, returned unchanged in the reply `Pong` so it can
             tell which ping was answered. May be omitted, in which case the reply
             carries an empty one.
+    PlanUploadArgs:
+      type: object
+      description: |-
+        Send a plan to the craft, whole: the alarms that end each of its steps, in
+        order, which the craft then works through on its own clock.
+
+        Rides the signal delay, and is withheld while the craft is out of contact:
+        the plan changes what the craft will do, so it reaches the craft when a
+        signal sent now would. On arrival it replaces the plan the craft held whole.
+        A step that has ended aboard stays ended and is never fired again, the step
+        that was active keeps the instant it became active, and every alarm of the
+        earlier plan that the new one does not list is removed. An upload with no
+        steps takes the plan off the craft. An upload of a revision lower than the
+        one the craft holds for the same plan is ignored.
+      required:
+        - save
+        - vessel
+        - plan
+        - revision
+        - steps
+      properties:
+        save:
+          type: string
+          x-sitrep-unit: id
+          description: See `ScetAlarmArmArgs.save`.
+        vessel:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            The craft the plan is for, as `"vessel:<guid>"`. Every step is judged at
+            this craft's own vantage and acts on it.
+        plan:
+          type: string
+          x-sitrep-unit: id
+          description: The plan's id.
+        revision:
+          type: number
+          x-sitrep-unit: count
+          description: Counts up with each upload of the plan to this craft.
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanUploadStep"
+          description: The steps, in the order the craft works through them.
+    PlanUploadStep:
+      type: object
+      description: |-
+        One step of a plan as the craft holds it: the alarm that ends the step,
+        judged aboard. A step follows the step listed before it in
+        `PlanUploadArgs.steps`, and the first follows none.
+      required:
+        - id
+        - name
+        - condition
+        - afterSeconds
+        - onFire
+        - stopsWarp
+      properties:
+        id:
+          type: string
+          x-sitrep-unit: id
+          description: The client's own id for the step's alarm, echoed as `ScetAlarm.id`.
+        name:
+          type: string
+          x-sitrep-unit: text
+          description: The step's name, echoed as `ScetAlarm.name`.
+        condition:
+          description: |-
+            What ends the step, judged on the craft's own clock once the step is active.
+            See `ScetAlarmCondition`.
+          allOf:
+            - $ref: "#/components/schemas/ScetAlarmCondition"
+        afterSeconds:
+          type: number
+          x-sitrep-unit: s
+          description: Seconds after the step becomes active before its condition is judged.
+        onFire:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScetAlarmAction"
+          description: |-
+            What the craft does when the step ends, empty for a step that only moves the
+            plan on.
+        stopsWarp:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            See `ScetAlarm.stopsWarp`. A step whose alarm stops the warp is never copied
+            into the game's alarm clock.
+        endedAtUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: |-
+            The universal time the step already ended at, as the client recorded its
+            fire, or null for a step that has not. A step that has ended is not armed
+            again, and the step after it is active from this instant.
     PlantedFlag:
       type: object
       description: |-
@@ -26658,6 +26823,8 @@ components:
         - onFire
         - actsOn
         - stopsWarp
+        - inGameAlarmClock
+        - afterSeconds
       properties:
         id:
           type: string
@@ -26716,6 +26883,29 @@ components:
             See `ScetAlarm.stopsWarp`. Absent, or true, is the alarm as it has always
             been: it stops the warp. False arms an alarm that does not stop the warp and
             is not copied into the game's alarm clock.
+        inGameAlarmClock:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether a copy of the alarm is kept in the game's own alarm clock while it
+            stops the warp. False keeps it out. Absent reads as true.
+        after:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: id
+          description: |-
+            The id of the alarm this one follows, or empty for none. An alarm that
+            follows another is not judged until that one has fired. An alarm naming
+            itself follows none, and so does one that sends no leader. Re-arming an
+            active alarm with the same leader keeps the instant it became active, so a
+            delay or a sustain already running carries on.
+        afterSeconds:
+          type: number
+          x-sitrep-unit: s
+          description: |-
+            Seconds on the craft's clock, counted from the instant the alarm becomes
+            active, before its condition is judged. Negative reads as zero.
     ScetAlarmCondition:
       type: object
       description: |-

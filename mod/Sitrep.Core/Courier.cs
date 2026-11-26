@@ -2296,6 +2296,18 @@ namespace Sitrep.Core
             return sample?.Value;
         }
 
+        /// <summary>
+        /// The newest sample of <paramref name="topic"/> on <paramref name="node"/>
+        /// at <paramref name="nowUt"/> with no delay, read under a cursor of its
+        /// own so it never moves a command centre's.
+        /// </summary>
+        public object? ReadRawTrueNow(string node, string topic, double nowUt) =>
+            _archives.TryGetValue(node, out var archive)
+                ? archive.ReadAtVantage(topic, TrueNowCursor, 0, nowUt)?.Value
+                : null;
+
+        private const string TrueNowCursor = "\u0000true-now";
+
         private Archive ArchiveFor(string node)
         {
             if (!_archives.TryGetValue(node, out var archive))

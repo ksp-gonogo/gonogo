@@ -51,8 +51,11 @@ namespace Gonogo.KSP.Tests
             var uplink = CurrencyDelaySourceText.ReadRelative("ScetAlarmUplink.cs");
 
             var arm = CurrencyDelaySourceText.MethodBody(
-                uplink, "private CommandResult HandleArm(ScetAlarmArmArgs? args, string vantage)");
-            Assert.Contains("_thresholds.Knows(condition.Topic)", arm, StringComparison.Ordinal);
+                uplink, "private CommandResult? RefusalOf(ScetAlarmArmArgs args)");
+            Assert.Contains("Watchable(condition.Topic)", arm, StringComparison.Ordinal);
+            Assert.Contains("_thresholds.Knows(topic)", CurrencyDelaySourceText.MethodBody(uplink, "private bool Watchable(string? topic)"), StringComparison.Ordinal);
+            Assert.Contains("RefusalOf(args)", CurrencyDelaySourceText.MethodBody(uplink, "private CommandResult HandleArm(ScetAlarmArmArgs? args, string vantage)"), StringComparison.Ordinal);
+            Assert.Contains("RefusalOf(new ScetAlarmArmArgs", CurrencyDelaySourceText.MethodBody(uplink, "private CommandResult HandleUpload(PlanUploadArgs? args, string vantage)"), StringComparison.Ordinal);
 
             var capture = CurrencyDelaySourceText.MethodBody(
                 uplink, "private object? CaptureOnMain(KspSnapshot? snapshot)");

@@ -103,9 +103,7 @@ namespace Sitrep.Host.Alarms
                 return ScetReading.NotObservable;
             }
 
-            return ScetPayload.ReadNumber(root, fieldPath) is { } value
-                ? ScetReading.Observed(value)
-                : ScetReading.NotObservable;
+            return ScetPayload.Read(root, fieldPath);
         }
 
         /// <summary>What has arrived at this vantage on <paramref name="topic"/>, read once per tick, or null for nothing.</summary>

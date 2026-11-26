@@ -40,7 +40,7 @@ namespace Gonogo.KSP.Tests
             var handle = CurrencyDelaySourceText.MethodBody(
                 uplink, "private void HandleOnCourier(object? captured)");
             Assert.Contains(
-                "alarm => !ScetAlarmVantage.IsTheSubjectsOwn(alarm)", handle, StringComparison.Ordinal);
+                "alarm => !ScetAlarmVantage.IsTheSubjectsOwn(alarm) || ReadsAnApprovedChannel(alarm)", handle, StringComparison.Ordinal);
 
             var capture = CurrencyDelaySourceText.MethodBody(
                 uplink, "private object? CaptureOnMain(KspSnapshot? snapshot)");
@@ -238,7 +238,7 @@ namespace Gonogo.KSP.Tests
             Assert.Contains(
                 "ScetAlarmVantage.VerdictFor(",
                 CurrencyDelaySourceText.MethodBody(
-                    uplink, "private CommandResult HandleArm(ScetAlarmArmArgs? args, string vantage)"),
+                    uplink, "private CommandResult? RefusalOf(ScetAlarmArmArgs args)"),
                 StringComparison.Ordinal);
 
             foreach (var perTick in new[]
@@ -273,6 +273,7 @@ namespace Gonogo.KSP.Tests
             foreach (var handler in new[]
             {
                 "private CommandResult HandleArm(ScetAlarmArmArgs? args, string vantage)",
+                "private CommandResult HandleUpload(PlanUploadArgs? args, string vantage)",
                 "private CommandResult HandleDisarm(ScetAlarmDisarmArgs? args)",
             })
             {

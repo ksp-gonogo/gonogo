@@ -121,6 +121,36 @@ describe("the aboard end of each step", () => {
     });
   });
 
+  it("ends a wait for an apsis at the instant of the next one, followed as it moves", () => {
+    expect(endOf(step("w", "wait-orbit", { at: "periapsis" }))).toEqual({
+      end: { kind: "instant", topic: "vessel.orbit", field: "periapsisUt" },
+    });
+    expect(
+      conditionOf({
+        kind: "instant",
+        topic: "vessel.orbit",
+        field: "apoapsisUt",
+      }).condition,
+    ).toMatchObject({
+      kind: ScetAlarmConditionKind.TopicInstant,
+      topic: "vessel.orbit",
+      fieldPath: "apoapsisUt",
+    });
+  });
+
+  it("ends a wait for sunlight or shadow when the craft reads itself lit or not", () => {
+    expect(endOf(step("w", "wait-orbit", { at: "shadow" }))).toEqual({
+      end: {
+        kind: "reading",
+        topic: "vessel.light",
+        field: "sunlit",
+        op: "==",
+        value: 0,
+        sustain: 0,
+      },
+    });
+  });
+
   it("cannot end a manual step with neither a duration nor a time, since only the ground presses Done", () => {
     expect(endOf(step("m", "manual", { label: "Check" }))).toEqual({
       blind: "Step 1 ends when Done is pressed, which the craft cannot see",

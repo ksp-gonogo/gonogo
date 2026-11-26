@@ -1711,6 +1711,19 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     nonce: "id",
     type: "id",
   },
+  "PlanUploadArgs": {
+    plan: "id",
+    revision: "count",
+    save: "id",
+    vessel: "id",
+  },
+  "PlanUploadStep": {
+    afterSeconds: "s",
+    endedAtUt: "ut",
+    id: "id",
+    name: "text",
+    stopsWarp: "flag",
+  },
   "PlantedFlag": {
     body: "text",
     latitude: "°",
@@ -1940,7 +1953,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "ScetAlarmArmArgs": {
     actsOn: "id",
+    after: "id",
+    afterSeconds: "s",
     id: "id",
+    inGameAlarmClock: "flag",
     name: "text",
     save: "id",
     stopsWarp: "flag",
@@ -3792,6 +3808,13 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "PendingUplinkQueue": {
     pending: "PendingUplink[]",
     settled: "SettledUplink[]",
+  },
+  "PlanUploadArgs": {
+    steps: "PlanUploadStep[]",
+  },
+  "PlanUploadStep": {
+    condition: "ScetAlarmCondition",
+    onFire: "ScetAlarmAction[]",
   },
   "PropagatedPath": {
     states: "BodyState[]",

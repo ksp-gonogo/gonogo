@@ -87,6 +87,7 @@ import type {
   ModeRefArgs,
   ModeSeekArgs,
   NoCommandArgs,
+  PlanUploadArgs,
   PressGameWindowControlArgs,
   QuickloadArgs,
   RecentLog,
@@ -144,6 +145,8 @@ export interface GeneratedCommandArgsMap {
   "alarm.scet.arm": ScetAlarmArmArgs;
   /** Forget the alarm with this id. */
   "alarm.scet.disarm": ScetAlarmDisarmArgs;
+  /** Send a plan to the craft, whole: the alarms that end each of its steps, in order, which the craft then works through on its own clock. */
+  "alarm.scet.plan.upload": PlanUploadArgs;
   /** Accept an offered contract. */
   "career.contract.accept": ContractActionArgs;
   /** Cancel an active contract. */
@@ -347,6 +350,8 @@ export interface GeneratedCommandReplyMap {
   "alarm.scet.arm": CommandResult;
   /** Forget the alarm with this id. */
   "alarm.scet.disarm": CommandResult;
+  /** Send a plan to the craft, whole: the alarms that end each of its steps, in order, which the craft then works through on its own clock. */
+  "alarm.scet.plan.upload": CommandResult;
   /** Accept an offered contract. */
   "career.contract.accept": CommandResult;
   /** Cancel an active contract. */
@@ -557,6 +562,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "alarm.game.delete": "CommandResult",
   "alarm.scet.arm": "CommandResult",
   "alarm.scet.disarm": "CommandResult",
+  "alarm.scet.plan.upload": "CommandResult",
   "career.contract.accept": "CommandResult",
   "career.contract.cancel": "CommandResult",
   "career.contract.decline": "CommandResult",
@@ -705,6 +711,7 @@ export const GENERATED_COMMAND_RAIL = {
   "alarm.game.delete": { replies: true, delayed: false },
   "alarm.scet.arm": { replies: true, delayed: false },
   "alarm.scet.disarm": { replies: true, delayed: false },
+  "alarm.scet.plan.upload": { replies: true, delayed: true },
   "career.contract.accept": { replies: true, delayed: true, meta: true },
   "career.contract.cancel": { replies: true, delayed: true, meta: true },
   "career.contract.decline": { replies: true, delayed: true, meta: true },
@@ -808,6 +815,7 @@ export const GENERATED_COMMAND_IDS = [
   "alarm.game.delete",
   "alarm.scet.arm",
   "alarm.scet.disarm",
+  "alarm.scet.plan.upload",
   "career.contract.accept",
   "career.contract.cancel",
   "career.contract.decline",

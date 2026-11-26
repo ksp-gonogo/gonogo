@@ -24,7 +24,9 @@ namespace Gonogo.KSP.Tests
         public void the_arm_asks_whether_its_actions_are_allowed()
         {
             var arm = CurrencyDelaySourceText.MethodBody(
-                Uplink(), "private CommandResult HandleArm(ScetAlarmArmArgs? args, string vantage)");
+                Uplink(), "private CommandResult? RefusalOf(ScetAlarmArmArgs args)");
+            Assert.Contains("RefusalOf(args)", CurrencyDelaySourceText.MethodBody(Uplink(), "private CommandResult HandleArm(ScetAlarmArmArgs? args, string vantage)"), StringComparison.Ordinal);
+            Assert.Contains("RefusalOf(new ScetAlarmArmArgs", CurrencyDelaySourceText.MethodBody(Uplink(), "private CommandResult HandleUpload(PlanUploadArgs? args, string vantage)"), StringComparison.Ordinal);
 
             Assert.Contains("ScetAlarmActions.RefusalFor(args)", arm, StringComparison.Ordinal);
         }

@@ -41,14 +41,26 @@ namespace Sitrep.Host.Alarms
         /// <summary>The reading, meaningful only when <see cref="Status"/> is <see cref="ScetReadingStatus.Observed"/>.</summary>
         public double Value { get; }
 
-        private ScetReading(ScetReadingStatus status, double value)
+        /// <summary>
+        /// Whether the reading is a flag, read as 1 for true and 0 for false. A
+        /// flag is compared only for equality: "greater than half true" means
+        /// nothing an operator can check on screen.
+        /// </summary>
+        public bool IsFlag { get; }
+
+        private ScetReading(ScetReadingStatus status, double value, bool isFlag = false)
         {
             Status = status;
             Value = value;
+            IsFlag = isFlag;
         }
 
         public static ScetReading Observed(double value) =>
             new ScetReading(ScetReadingStatus.Observed, value);
+
+        /// <summary>A flag was read: see <see cref="IsFlag"/>.</summary>
+        public static ScetReading Flag(bool value) =>
+            new ScetReading(ScetReadingStatus.Observed, value ? 1 : 0, isFlag: true);
 
         public static readonly ScetReading NotObservable =
             new ScetReading(ScetReadingStatus.NotObservable, 0);
@@ -154,7 +166,24 @@ namespace Sitrep.Host.Alarms
         /// turning <c>true</c> into 1 would let an operator arm "landed &gt; 0.5"
         /// and get an alarm whose meaning nothing on screen explains.</para>
         /// </summary>
-        internal static double? ReadNumber(IDictionary<string, object?> root, string fieldPath)
+        internal static double? ReadNumber(IDictionary<string, object?> root, string fieldPath) =>
+            AsFiniteNumber(ReadLeaf(root, fieldPath));
+
+        /// <summary>
+        /// The reading at a dotted path: a finite number, or a flag, which only an
+        /// equality compares; anything else is not observed.
+        /// </summary>
+        internal static ScetReading Read(IDictionary<string, object?> root, string fieldPath)
+        {
+            var leaf = ReadLeaf(root, fieldPath);
+            if (leaf is bool flag)
+            {
+                return ScetReading.Flag(flag);
+            }
+            return AsFiniteNumber(leaf) is { } value ? ScetReading.Observed(value) : ScetReading.NotObservable;
+        }
+
+        private static object? ReadLeaf(IDictionary<string, object?> root, string fieldPath)
         {
             object? current = root;
             var from = 0;
@@ -177,7 +206,7 @@ namespace Sitrep.Host.Alarms
                 from = dot + 1;
             }
 
-            return AsFiniteNumber(current);
+            return current;
         }
 
         /// <summary>

@@ -596,6 +596,73 @@ public class ScetAlarm
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool StopsWarp { get; set; } = true;
+
+    /// <summary>
+    /// Whether a copy of this alarm is kept in the game's own alarm clock while
+    /// it stops the warp. False keeps an alarm that stops the warp out of the
+    /// clock, for an alarm that belongs to a program aboard the craft rather
+    /// than to the player's list. Ignored when <see cref="StopsWarp"/> is false,
+    /// which is never copied. Absent from an older save or client reads as true.
+    /// </summary>
+#if SITREP_CODEGEN
+    [TsIgnore]
+#endif
+    [SitrepUnit(Units.Flag)]
+    internal bool InGameAlarmClock { get; set; } = true;
+
+    /// <summary>
+    /// The <see cref="Id"/> of the alarm this one follows, or empty for none.
+    /// An alarm that follows another is not judged until that one has fired:
+    /// until then it is waiting, its condition is not read, it does not stop
+    /// or slow the warp, and a condition that already holds does not fire it.
+    /// An alarm whose leader can never fire (unreachable, cancelled or deleted)
+    /// can never fire either.
+    /// </summary>
+#if SITREP_CODEGEN
+    [TsIgnore]
+#endif
+    [SitrepUnit(Units.Id)]
+    internal string After { get; set; } = "";
+
+    /// <summary>
+    /// Seconds on the craft's clock, counted from <see cref="ActiveSinceUt"/>,
+    /// before the condition is judged at all. Zero judges it from the instant
+    /// the alarm becomes active.
+    /// </summary>
+#if SITREP_CODEGEN
+    [TsIgnore]
+#endif
+    [SitrepUnit(Units.Seconds)]
+    internal double AfterSeconds { get; set; }
+
+    /// <summary>
+    /// The universal time this alarm became active: the instant the alarm it
+    /// follows fired, or for an alarm that follows none, the first tick it was
+    /// judged on. Null while it is waiting.
+    /// </summary>
+#if SITREP_CODEGEN
+    [TsIgnore]
+#endif
+    [SitrepUnit(Units.UniversalTime)]
+    internal double? ActiveSinceUt { get; set; }
+
+    /// <summary>
+    /// The plan this alarm is a step of, when it reached the craft in an
+    /// <c>alarm.scet.plan.upload</c>, or empty for an alarm armed on its own.
+    /// A craft holds one plan: the next upload replaces every alarm of it.
+    /// </summary>
+#if SITREP_CODEGEN
+    [TsIgnore]
+#endif
+    [SitrepUnit(Units.Id)]
+    internal string Program { get; set; } = "";
+
+    /// <summary>The <see cref="PlanUploadArgs.Revision"/> that last set this alarm, zero for one armed on its own.</summary>
+#if SITREP_CODEGEN
+    [TsIgnore]
+#endif
+    [SitrepUnit(Units.Count)]
+    internal int ProgramRevision { get; set; }
 }
 
 /// <summary>
@@ -745,6 +812,24 @@ public class ScetAlarmArmArgs
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool StopsWarp { get; set; } = true;
+
+    /// <summary>Whether a copy of the alarm is kept in the game's own alarm clock while it stops the warp. False keeps it out. Absent reads as true.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool InGameAlarmClock { get; set; } = true;
+
+    /// <summary>
+    /// The id of the alarm this one follows, or empty for none. An alarm that
+    /// follows another is not judged until that one has fired. An alarm naming
+    /// itself follows none, and so does one that sends no leader.
+    /// Re-arming an active alarm with the same leader keeps the instant it
+    /// became active, so a delay or a sustain already running carries on.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string? After { get; set; }
+
+    /// <summary>Seconds on the craft's clock, counted from the instant the alarm becomes active, before its condition is judged. Negative reads as zero.</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double AfterSeconds { get; set; }
 }
 
 /// <summary>
@@ -799,4 +884,88 @@ public class ScetAddressableTopic
     /// <summary>The Topic id a threshold's condition may name, such as <c>vessel.flight</c>.</summary>
     [SitrepUnit(Units.Id)]
     public string Topic { get; set; } = "";
+}
+
+/// <summary>
+/// One step of a plan as the craft holds it: the alarm that ends the step,
+/// judged aboard. A step follows the step listed before it in
+/// <see cref="PlanUploadArgs.Steps"/>, and the first follows none.
+/// </summary>
+/// <category>Command arguments</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class PlanUploadStep
+{
+    /// <summary>The client's own id for the step's alarm, echoed as <see cref="ScetAlarm.Id"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Id { get; set; } = "";
+
+    /// <summary>The step's name, echoed as <see cref="ScetAlarm.Name"/>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Name { get; set; } = "";
+
+    /// <summary>What ends the step, judged on the craft's own clock once the step is active. See <see cref="ScetAlarmCondition"/>.</summary>
+    public ScetAlarmCondition Condition { get; set; } = new ScetAlarmCondition();
+
+    /// <summary>Seconds after the step becomes active before its condition is judged.</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double AfterSeconds { get; set; }
+
+    /// <summary>What the craft does when the step ends, empty for a step that only moves the plan on.</summary>
+    public List<ScetAlarmAction> OnFire { get; set; } = new();
+
+    /// <summary>See <see cref="ScetAlarm.StopsWarp"/>. A step whose alarm stops the warp is never copied into the game's alarm clock.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool StopsWarp { get; set; }
+
+    /// <summary>
+    /// The universal time the step already ended at, as the client recorded its
+    /// fire, or null for a step that has not. A step that has ended is not armed
+    /// again, and the step after it is active from this instant.
+    /// </summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? EndedAtUt { get; set; }
+}
+
+/// <summary>
+/// Send a plan to the craft, whole: the alarms that end each of its steps, in
+/// order, which the craft then works through on its own clock.
+///
+/// <para>Rides the signal delay, and is withheld while the craft is out of
+/// contact: the plan changes what the craft will do, so it reaches the craft
+/// when a signal sent now would. On arrival it replaces the plan the craft held
+/// whole. A step that has ended aboard stays ended and is never fired again,
+/// the step that was active keeps the instant it became active, and every
+/// alarm of the earlier plan that the new one does not list is removed. An
+/// upload with no steps takes the plan off the craft. An upload of a revision
+/// lower than the one the craft holds for the same plan is ignored.</para>
+/// </summary>
+/// <category>Command arguments</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepCommand("alarm.scet.plan.upload")]
+public class PlanUploadArgs
+{
+    /// <summary>See <see cref="ScetAlarmArmArgs.Save"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Save { get; set; } = "";
+
+    /// <summary>The craft the plan is for, as <c>"vessel:&lt;guid&gt;"</c>. Every step is judged at this craft's own vantage and acts on it.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Vessel { get; set; } = "";
+
+    /// <summary>The plan's id.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Plan { get; set; } = "";
+
+    /// <summary>Counts up with each upload of the plan to this craft.</summary>
+    [SitrepUnit(Units.Count)]
+    public int Revision { get; set; }
+
+    /// <summary>The steps, in the order the craft works through them.</summary>
+    public List<PlanUploadStep> Steps { get; set; } = new();
 }

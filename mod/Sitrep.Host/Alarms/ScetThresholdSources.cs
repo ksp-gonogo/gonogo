@@ -66,6 +66,7 @@ namespace Sitrep.Host.Alarms
                 [VesselViewProvider.LandingTopic] = VesselViewProvider.BuildLandingWire,
                 [VesselViewProvider.WarpTopic] = VesselViewProvider.BuildWarpWire,
                 [VesselViewProvider.CalendarTopic] = VesselViewProvider.BuildCalendarWire,
+                [VesselViewProvider.LightTopic] = VesselViewProvider.BuildLightReadingWire,
                 // The one entry that is not a VesselViewProvider adapter, and the
                 // one whose subject is never a craft. Career bookkeeping belongs
                 // to the save rather than to anything flying, so it is stamped
@@ -84,7 +85,7 @@ namespace Sitrep.Host.Alarms
         private readonly Kernel? _kernel;
 
         /// <summary>
-        /// Core's twenty-one entries and nothing else. What a caller with no
+        /// Core's own entries and nothing else. What a caller with no
         /// Kernel in hand gets, and the right answer for a test that is about
         /// the built-in table rather than about the seam.
         /// </summary>
@@ -301,9 +302,7 @@ namespace Sitrep.Host.Alarms
                 return IsSubjectGone(subject) ? ScetReading.SubjectGone : ScetReading.NotObservable;
             }
 
-            return ScetPayload.ReadNumber(root, fieldPath) is { } value
-                ? ScetReading.Observed(value)
-                : ScetReading.NotObservable;
+            return ScetPayload.Read(root, fieldPath);
         }
 
         /// <summary>

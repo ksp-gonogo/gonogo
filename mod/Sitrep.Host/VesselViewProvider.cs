@@ -1781,8 +1781,32 @@ namespace Sitrep.Host
         /// too, for the simulation's own threshold reads only: see
         /// <see cref="BuildOrbit(KspSnapshot?, bool)"/>.
         /// </summary>
-        public static object? BuildOrbitReadingWire(KspSnapshot? snapshot) =>
-            BuildOrbit(snapshot, countdownsOnRails: true) is { } orbit ? ToWire(orbit) : null;
+        /// <summary>
+        /// The orbit as the craft's own alarms read it: the published payload
+        /// with its countdowns on rails too, and the apsides the craft can work
+        /// out from its own state, which no client reads off the wire. The
+        /// apoapsis and periapsis are heights above the body's datum in metres,
+        /// the apoapsis null on an open orbit; their instants are universal
+        /// times, each null where the game has no next apsis. None is ever a
+        /// sentinel.
+        /// </summary>
+        public static object? BuildOrbitReadingWire(KspSnapshot? snapshot)
+        {
+            if (snapshot == null
+                || BuildOrbit(snapshot, countdownsOnRails: true) is not { } orbit
+                || GetVesselGroup(snapshot) is not { } vessel
+                || !TryGetGroup(vessel, "orbit", out var raw))
+            {
+                return null;
+            }
+            var wire = ToWire(orbit);
+            var (toAp, toPe) = ApsisCountdowns(raw, orbit.Ecc);
+            wire["apoapsis"] = orbit.Ecc >= 1.0 ? null : GetDouble(raw, "apoapsisAlt");
+            wire["periapsis"] = GetDouble(raw, "periapsisAlt");
+            wire["apoapsisUt"] = toAp.HasValue ? snapshot.Ut + toAp.Value : (double?)null;
+            wire["periapsisUt"] = toPe.HasValue ? snapshot.Ut + toPe.Value : (double?)null;
+            return wire;
+        }
 
         public static object? BuildOrbitTruthWire(KspSnapshot? snapshot) =>
             BuildOrbitTruth(snapshot) is { } truth ? ToWire(truth) : null;
@@ -1881,6 +1905,21 @@ namespace Sitrep.Host
 
         public static object? BuildLightWire(KspSnapshot? snapshot) =>
             BuildLight(snapshot) is { } light ? ToWire(light) : null;
+
+        /// <summary>
+        /// The light payload as a threshold reads it: the wire payload stamped
+        /// with the craft it is about, which the published payload does not carry.
+        /// </summary>
+        public static object? BuildLightReadingWire(KspSnapshot? snapshot)
+        {
+            if (BuildLight(snapshot) is not { } light || BuildIdentity(snapshot) is not { } identity)
+            {
+                return null;
+            }
+            var wire = ToWire(light);
+            wire["meta"] = new Dictionary<string, object?> { ["source"] = "vessel:" + identity.VesselId };
+            return wire;
+        }
 
         public static object? BuildSurfaceWire(KspSnapshot? snapshot) =>
             BuildSurface(snapshot) is { } surface ? ToWire(surface) : null;

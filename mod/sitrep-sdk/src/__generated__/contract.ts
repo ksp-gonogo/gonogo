@@ -10194,6 +10194,24 @@ export interface ScetAlarmArmArgs
 	* is not copied into the game's alarm clock.
 	*/
 	stopsWarp: boolean;
+	/**
+	* Whether a copy of the alarm is kept in the game's own alarm clock while it
+	* stops the warp. False keeps it out. Absent reads as true.
+	*/
+	inGameAlarmClock: boolean;
+	/**
+	* The id of the alarm this one follows, or empty for none. An alarm that
+	* follows another is not judged until that one has fired. An alarm naming
+	* itself follows none, and so does one that sends no leader. Re-arming an
+	* active alarm with the same leader keeps the instant it became active, so a
+	* delay or a sustain already running carries on.
+	*/
+	after?: string;
+	/**
+	* Seconds on the craft's clock, counted from the instant the alarm becomes
+	* active, before its condition is judged. Negative reads as zero.
+	*/
+	afterSeconds: number;
 }
 /**
 * Forget the alarm with this id. Succeeds without an error for an id the host
@@ -10227,6 +10245,74 @@ export interface ScetAddressableTopic
 {
 	/** The Topic id a threshold's condition may name, such as `vessel.flight`. */
 	topic: string;
+}
+/**
+* One step of a plan as the craft holds it: the alarm that ends the step,
+* judged aboard. A step follows the step listed before it in
+* `PlanUploadArgs.steps`, and the first follows none.
+*
+* @category Command arguments
+*/
+export interface PlanUploadStep
+{
+	/** The client's own id for the step's alarm, echoed as `ScetAlarm.id`. */
+	id: string;
+	/** The step's name, echoed as `ScetAlarm.name`. */
+	name: string;
+	/**
+	* What ends the step, judged on the craft's own clock once the step is active.
+	* See `ScetAlarmCondition`.
+	*/
+	condition: ScetAlarmCondition;
+	/** Seconds after the step becomes active before its condition is judged. */
+	afterSeconds: Value<"s">;
+	/**
+	* What the craft does when the step ends, empty for a step that only moves the
+	* plan on.
+	*/
+	onFire: ScetAlarmAction[];
+	/**
+	* See `ScetAlarm.stopsWarp`. A step whose alarm stops the warp is never copied
+	* into the game's alarm clock.
+	*/
+	stopsWarp: boolean;
+	/**
+	* The universal time the step already ended at, as the client recorded its
+	* fire, or null for a step that has not. A step that has ended is not armed
+	* again, and the step after it is active from this instant.
+	*/
+	endedAtUt?: Value<"ut"> | null;
+}
+/**
+* Send a plan to the craft, whole: the alarms that end each of its steps, in
+* order, which the craft then works through on its own clock.
+*
+* Rides the signal delay, and is withheld while the craft is out of contact:
+* the plan changes what the craft will do, so it reaches the craft when a
+* signal sent now would. On arrival it replaces the plan the craft held whole.
+* A step that has ended aboard stays ended and is never fired again, the step
+* that was active keeps the instant it became active, and every alarm of the
+* earlier plan that the new one does not list is removed. An upload with no
+* steps takes the plan off the craft. An upload of a revision lower than the
+* one the craft holds for the same plan is ignored.
+*
+* @category Command arguments
+*/
+export interface PlanUploadArgs
+{
+	/** See `ScetAlarmArmArgs.save`. */
+	save: string;
+	/**
+	* The craft the plan is for, as `"vessel:<guid>"`. Every step is judged at
+	* this craft's own vantage and acts on it.
+	*/
+	vessel: string;
+	/** The plan's id. */
+	plan: string;
+	/** Counts up with each upload of the plan to this craft. */
+	revision: number;
+	/** The steps, in the order the craft works through them. */
+	steps: PlanUploadStep[];
 }
 /**
 * Act on a science experiment or lab on a part. Args shared by every science

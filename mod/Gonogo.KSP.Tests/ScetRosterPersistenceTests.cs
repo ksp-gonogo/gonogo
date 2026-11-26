@@ -66,6 +66,33 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void AChainedAlarmKeepsItsLeaderDelayAndActivation()
+        {
+            var waiting = Threshold();
+            waiting.Id = "w";
+            waiting.After = "t";
+            waiting.AfterSeconds = 30.5;
+            var active = Threshold();
+            active.Id = "a";
+            active.After = "t";
+            active.ActiveSinceUt = 1200.25;
+            active.InGameAlarmClock = false;
+            var node = new ConfigNode();
+            ScetRosterPersistence.Save(new[] { waiting, active }, node);
+
+            var restored = ScetRosterPersistence.Load(node);
+
+            var w = restored.Single(r => r.Id == "w");
+            Assert.Equal("t", w.After);
+            Assert.Equal(30.5, w.AfterSeconds);
+            Assert.Null(w.ActiveSinceUt);
+            Assert.True(w.InGameAlarmClock);
+            var a = restored.Single(r => r.Id == "a");
+            Assert.Equal(1200.25, a.ActiveSinceUt);
+            Assert.False(a.InGameAlarmClock);
+        }
+
+        [Fact]
         public void OnlyArmedAlarmsAreWritten()
         {
             var fired = Threshold();

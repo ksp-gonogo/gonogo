@@ -7102,6 +7102,38 @@ namespace Sitrep.Host
         /// waiting for it. A sampled source must therefore ask this from its
         /// handle and never from its capture.</para>
         /// </summary>
+        /// <summary>
+        /// Whether a craft's own alarm may be judged on <paramref name="topic"/>:
+        /// a channel some Uplink declares, statically or under a dynamic
+        /// namespace, whose subject is aboard (<see cref="DelayRole.Delayed"/>) and
+        /// whose payload is not opaque. A <see cref="DelayRole.TrueNow"/> channel
+        /// is a fact on the ground, which the craft cannot know.
+        /// </summary>
+        public bool IsJudgeableAboard(string topic)
+        {
+            if (string.IsNullOrEmpty(topic) || topic.StartsWith(CraftStatePrefix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+            var declaration = _channelDeclarations.TryGetValue(topic, out var held)
+                ? held
+                : FindDynamicNamespaceForTopic(topic) is { } prefix ? _dynamicNamespaces[prefix] : null;
+            return declaration != null
+                && declaration.Delay == DelayRole.Delayed
+                && !declaration.OpaquePayload;
+        }
+
+        /// <summary>
+        /// The newest sample recorded on an approved <paramref name="topic"/> as it
+        /// stands at <paramref name="nowUt"/> with no delay: the value true aboard
+        /// now, before the reveal gate holds it back from any command centre.
+        /// Null for a topic not approved by <see cref="IsJudgeableAboard"/>, and
+        /// for one with nothing recorded. Asked from the Courier thread, as
+        /// <see cref="ReadTopicAtVantage"/> is.
+        /// </summary>
+        public object? ReadTopicTrueNow(string topic, double nowUt) =>
+            IsJudgeableAboard(topic) ? _courier.ReadRawTrueNow(NodeFor(topic), topic, nowUt) : null;
+
         public object? ReadTopicAtVantage(string topic, string vantage, double nowUt)
         {
             if (string.IsNullOrEmpty(topic) || string.IsNullOrEmpty(vantage)

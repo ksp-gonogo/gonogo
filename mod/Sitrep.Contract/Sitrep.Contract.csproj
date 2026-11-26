@@ -113,5 +113,8 @@
     <InternalsVisibleTo Include="Sitrep.Core" />
     <InternalsVisibleTo Include="Sitrep.Host" />
     <InternalsVisibleTo Include="Sitrep.Contract.TestSupport" />
+    <InternalsVisibleTo Include="Sitrep.Host.Tests" />
+    <InternalsVisibleTo Include="Gonogo" />
+    <InternalsVisibleTo Include="Gonogo.KSP.Tests" />
   </ItemGroup>
 </Project>

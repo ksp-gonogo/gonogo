@@ -306,6 +306,12 @@ namespace Gonogo.KSP
                 ScetAlarmUplink.ConfigureRevealedRead(
                     (topic, vantage, nowUt) => engine.ReadTopicAtVantage(topic, vantage, nowUt));
 
+                // And the craft's own alarms on any delayed channel no snapshot
+                // builder makes, such as one an Uplink publishes.
+                ScetAlarmUplink.ConfigureAboardReads(
+                    topic => engine.IsJudgeableAboard(topic),
+                    (topic, nowUt) => engine.ReadTopicTrueNow(topic, nowUt));
+
                 // And what keeps there being something to read: the archive holds
                 // only what something is subscribed to, so without these an
                 // audience threshold answers off whichever Topics a widget
@@ -731,6 +737,7 @@ namespace Gonogo.KSP
             // over that engine: left in place it would outlive the archive it
             // reads and hand the next scene's alarm arm a dead one.
             ScetAlarmUplink.ConfigureRevealedRead(null);
+            ScetAlarmUplink.ConfigureAboardReads(null, null);
             KspHost.GroupGate = null;
             KspHost.FullSampleGate = null;
             KspHost.GroupReused = null;
