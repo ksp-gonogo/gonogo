@@ -678,13 +678,16 @@ namespace Gonogo.KSP
             CareerGates.PartModuleResearched(CareerGates.Modules.DockingNode),
         };
 
-        /// <summary>The vessel and part set the flight model was last read for, or null when none was.</summary>
-        private string? _flightModelKey;
+        private readonly HeldFlightModel _flightModel = new HeldFlightModel();
+
+        /// <summary>The fingerprint that stands for there being no craft to read.</summary>
+        private const ulong NoFlightModel = 0UL;
 
         /// <summary>
-        /// Wires <c>vessel.flightModel</c>: the figures are read on the main thread
-        /// while anyone subscribes, and only when the vessel, its parts or the body
-        /// it is about change, since a read walks every part's modules and drag cubes.
+        /// Wires <c>vessel.flightModel</c>: while anyone subscribes, each sample
+        /// publishes the figures held, and they are read on the main thread only
+        /// when what they are read from changes, since a read walks every part's
+        /// modules and drag cubes.
         /// </summary>
         private void RegisterFlightModel(IUplinkHost host)
         {
@@ -693,16 +696,16 @@ namespace Gonogo.KSP
             {
                 if (topic == EditorPhysicsViewProvider.FlightModelTopic)
                 {
-                    _flightModelKey = null;
+                    _flightModel.Forget();
                 }
             });
             host.AddSampledSource(
                 snapshot => CaptureFlightModelOnMain(host, snapshot),
                 captured =>
                 {
-                    if (captured is FlightModelCapture capture)
+                    if (captured is HeldFlightModel.Sample sample)
                     {
-                        publisher.Publish(EditorPhysicsViewProvider.BuildFlightModelWire(capture.Raw), capture.Ut);
+                        publisher.Publish(_flightModel.Wire(sample, EditorPhysicsViewProvider.BuildFlightModelWire), sample.Ut);
                     }
                 },
                 EditorPhysicsViewProvider.FlightModelTopic);
@@ -714,33 +717,88 @@ namespace Gonogo.KSP
             var ut = snapshot?.Ut ?? Planetarium.GetUniversalTime();
             if (vessel == null || vessel.parts == null || vessel.rootPart == null)
             {
-                if (_flightModelKey == "")
-                {
-                    return null;
-                }
-                _flightModelKey = "";
-                return new FlightModelCapture { Ut = ut, Raw = null };
+                return _flightModel.Take(NoFlightModel, () => null, ut);
             }
 
-            var key = new System.Text.StringBuilder(vessel.id.ToString());
-            key.Append(':').Append(vessel.mainBody != null ? vessel.mainBody.bodyName : "");
-            foreach (var part in vessel.parts)
-            {
-                key.Append(':').Append(part != null ? part.flightID : 0u);
-            }
-            var said = key.ToString();
-            if (said == _flightModelKey)
-            {
-                return null;
-            }
-            _flightModelKey = said;
-            return new FlightModelCapture { Ut = ut, Raw = EditorPhysicsRead.FlightModel(vessel, EditorUplink.AerodynamicsId(host)) };
+            return _flightModel.Take(
+                FlightModelKeyOf(vessel),
+                () => EditorPhysicsRead.FlightModel(vessel, EditorUplink.AerodynamicsId(host)),
+                ut);
         }
 
-        private sealed class FlightModelCapture
+        /*
+         * Taken every sample, so it reads only the fields of the flight model
+         * that change in flight with no part added or lost: each engine's and
+         * thruster's limiter, thrust, propellant mix and Isp at vacuum and at
+         * sea level (an engine config switch rewrites these in place), each
+         * part's drag cube weights (deploying a panel, gear, chute or fairing
+         * moves them) and drag model, and each wheel's deployment.
+         */
+        private static ulong FlightModelKeyOf(Vessel vessel)
         {
-            public double Ut;
-            public Dictionary<string, object?>? Raw;
+            var key = new FlightModelKey();
+            key.Add((ulong)vessel.persistentId);
+            key.Add(vessel.mainBody != null ? vessel.mainBody.bodyName : null);
+            foreach (var part in vessel.parts)
+            {
+                if (part == null)
+                {
+                    key.Add(0UL);
+                    continue;
+                }
+                key.Add(part.flightID);
+                key.Add((ulong)part.dragModel);
+                var cubes = part.DragCubes?.Cubes;
+                if (cubes != null)
+                {
+                    foreach (var cube in cubes)
+                    {
+                        key.Add((double)cube.Weight);
+                    }
+                }
+                var modules = part.Modules;
+                for (var i = 0; i < modules.Count; i++)
+                {
+                    switch (modules[i])
+                    {
+                        case ModuleEngines engine:
+                            key.Add((double)engine.thrustPercentage);
+                            key.Add((double)engine.maxThrust);
+                            AddIsp(ref key, engine.atmosphereCurve);
+                            foreach (var propellant in engine.propellants)
+                            {
+                                key.Add(propellant.name);
+                                key.Add((double)propellant.ratio);
+                            }
+                            break;
+                        case ModuleRCS rcs:
+                            key.Add((double)rcs.thrustPercentage);
+                            key.Add((double)rcs.thrusterPower);
+                            AddIsp(ref key, rcs.atmosphereCurve);
+                            foreach (var propellant in rcs.propellants)
+                            {
+                                key.Add(propellant.name);
+                                key.Add((double)propellant.ratio);
+                            }
+                            break;
+                        case ModuleWheels.ModuleWheelDeployment deployment:
+                            key.Add(deployment.stateString);
+                            break;
+                    }
+                }
+            }
+            return key.Value;
+        }
+
+        private static void AddIsp(ref FlightModelKey key, FloatCurve? curve)
+        {
+            if (curve == null)
+            {
+                key.Add(double.NaN);
+                return;
+            }
+            key.Add((double)curve.Evaluate(0f));
+            key.Add((double)curve.Evaluate(1f));
         }
 
         private static ChannelDeclaration Channel(

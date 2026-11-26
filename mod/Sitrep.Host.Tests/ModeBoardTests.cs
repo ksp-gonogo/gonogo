@@ -307,6 +307,44 @@ namespace Sitrep.Host.Tests
             Assert.Equal(1, board.State().Timeline!.Rate);
         }
 
+        [Theory]
+        [InlineData(100, 200, 200)]
+        [InlineData(100, 180, 180)]
+        [InlineData(100, 400, 200)]
+        [InlineData(300, 400, 300)]
+        public void ThePositionIsKeptAcrossAnEmptyRange_AndHeldInsideTheNextOne(double start, double end, double at)
+        {
+            var board = Board();
+            board.SetScene("FLIGHT");
+            board.Enter("preview");
+            board.SetRange(Range(100, 200));
+            board.Seek("preview", 200);
+
+            board.SetRange(Range(100, 100));
+            board.SetRange(Range(100, 100));
+            board.SetRange(Range(start, end));
+
+            Assert.Equal(at, board.State().Timeline!.AtUt);
+        }
+
+        [Fact]
+        public void WithNoPositionBeforeIt_ATimelineOpensAtItsStart_AndAModeEnteredAgainHasNone()
+        {
+            var board = Board();
+            board.SetScene("FLIGHT");
+            board.Enter("preview");
+            board.SetRange(Range(100, 100));
+            board.SetRange(Range(100, 200));
+            Assert.Equal(100, board.State().Timeline!.AtUt);
+
+            board.Seek("preview", 150);
+            board.SetRange(Range(100, 100));
+            board.Exit("preview");
+            board.Enter("preview");
+            board.SetRange(Range(100, 200));
+            Assert.Equal(100, board.State().Timeline!.AtUt);
+        }
+
         [Fact]
         public void ANewRangeKeepsThePositionInsideIt_AndAnEmptyOneSaysWhyThereIsNoTimeline()
         {

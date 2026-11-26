@@ -26,6 +26,16 @@ const PLAN = {
         vantage: "scet",
       },
     },
+    {
+      id: "g2",
+      kind: "action-group",
+      inputs: {
+        group: 3,
+        label: "Chutes",
+        when: "time",
+        after: value("s", 30),
+      },
+    },
   ],
 };
 
@@ -47,7 +57,16 @@ function setup() {
       <PlanAlarmSync service={service} />
     </fixture.Provider>,
   );
-  const identity = (vesselId: string, launchUt: number) =>
+  const loadSave = (save: string | null) =>
+    act(() =>
+      fixture.emit(
+        "ksp.saves",
+        save === null
+          ? null
+          : { save, quicksave: null, previousQuicksave: null },
+      ),
+    );
+  const identity = (vesselId: string, launchUt: number | null) =>
     act(() =>
       fixture.emit("vessel.identity", {
         vesselId,
@@ -58,14 +77,18 @@ function setup() {
         launchUt,
       }),
     );
-  return { calls, fixture, identity, view };
+  loadSave("Apollo");
+  return { calls, fixture, identity, loadSave, view };
 }
 
 const apply = (craft: string, plan: string | null) => {
-  localStorage.setItem("gonogo.flightPlans", JSON.stringify([PLAN]));
+  localStorage.setItem(
+    "gonogo.flightPlans",
+    JSON.stringify([{ ...PLAN, save: "Apollo" }]),
+  );
   localStorage.setItem(
     "gonogo.flightPlans.applied",
-    JSON.stringify(plan === null ? {} : { [craft]: plan }),
+    JSON.stringify(plan === null ? {} : { [`Apollo/${craft}`]: plan }),
   );
 };
 
@@ -84,8 +107,22 @@ describe("the alarms a plan arms on its own", () => {
       vessel: "craft-1",
       plan: "p1",
       flight: 1_000,
+      apply: 0,
+      save: "Apollo",
     });
-    expect(last?.wanted.map((w) => [w.step, w.group])).toEqual([["g1", 2]]);
+    expect(last?.wanted.map((w) => [w.step, w.group])).toEqual([
+      ["g1", 2],
+      ["g2", 3],
+    ]);
+  });
+
+  it("arms no time after lift-off for a craft still on the pad", () => {
+    apply("craft-1", "p1");
+    const { calls, identity } = setup();
+
+    identity("craft-1", null);
+
+    expect(calls.at(-1)?.wanted.map((w) => w.step)).toEqual(["g1"]);
   });
 
   it("arms nothing for a craft the plan was not applied to", () => {
@@ -95,6 +132,19 @@ describe("the alarms a plan arms on its own", () => {
     identity("craft-2", 1_000);
 
     expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["no save is loaded", null],
+    ["a copy of the save, with the same craft, is loaded", "Gemini"],
+  ])("takes no alarm off when %s", (_when, save) => {
+    apply("craft-1", "p1");
+    const { calls, identity, loadSave } = setup();
+    identity("craft-1", 1_000);
+
+    loadSave(save);
+
+    expect(calls.every((c) => c.wanted.length > 0)).toBe(true);
   });
 
   it("arms a craft launched again from the same plan as a new flight", () => {

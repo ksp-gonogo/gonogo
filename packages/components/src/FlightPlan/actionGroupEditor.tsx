@@ -54,7 +54,9 @@ function inputsOf(draft: Draft): PlanStep["inputs"] {
     group: draft.group,
     label: draft.label,
     when: draft.when,
-    ...(draft.when === "time" ? { after: value("s", draft.after ?? 0) } : {}),
+    ...(draft.when === "time" && draft.after !== undefined
+      ? { after: value("s", draft.after) }
+      : {}),
     ...(draft.when === "threshold"
       ? {
           reading: draft.reading ?? "",
@@ -69,7 +71,7 @@ function inputsOf(draft: Draft): PlanStep["inputs"] {
 
 /**
  * The dialog of an Action group step: the group and a label, then when it
- * fires. With no "when" it fires as the plan reaches it. At a time it is
+ * fires. With no "when" nothing fires it. At a time it is
  * seconds after lift-off. At telemetry it is the alarm editor's own controls: a
  * reading that the prediction produces, an operator, a value, how long it is
  * held, and where it is judged. Used by the Flight Plan editor for a step of
@@ -112,9 +114,10 @@ export function EditActionGroup({
     [fields],
   );
   const unit = ACTION_GROUP_READINGS[draft.reading ?? ""]?.unit ?? "m";
-  const invalid =
+  const thresholdInvalid =
     draft.when === "threshold" &&
     (draft.reading === undefined || draft.limit === undefined);
+  const timeInvalid = draft.when === "time" && draft.after === undefined;
   return (
     <Stack gap="related">
       <Field>
@@ -259,8 +262,14 @@ export function EditActionGroup({
         </Button>
         <Button
           variant="primary"
-          disabled={invalid}
-          disabledReason="A threshold needs a reading and a value"
+          disabled={thresholdInvalid || timeInvalid}
+          disabledReason={
+            thresholdInvalid
+              ? "A threshold needs a reading and a value"
+              : timeInvalid
+                ? "A time after lift-off needs a time"
+                : undefined
+          }
           onClick={() => onSave({ ...step, inputs: inputsOf(draft) })}
         >
           Save

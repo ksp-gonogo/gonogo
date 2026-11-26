@@ -65,6 +65,8 @@ namespace Sitrep.Host.Modes
         private string _active = LiveId;
         private int _entry;
         private Timeline? _timeline;
+        /// <summary>Where the timeline stood when the mode was last left without one, which the next one opens at.</summary>
+        private double? _keptUt;
         private string _noTimeline = "";
 
         internal ModeBoard(Func<double> nowRealSec)
@@ -306,19 +308,26 @@ namespace Sitrep.Host.Modes
                 }
                 if (!(range.EndUt > range.StartUt))
                 {
+                    if (_timeline != null)
+                    {
+                        _keptUt = PositionAt(_timeline, _nowRealSec());
+                    }
                     _timeline = null;
                     _noTimeline = range.NoTimeline ?? "";
                     return null;
                 }
 
                 var now = _nowRealSec();
-                var at = _timeline == null ? range.StartUt : PositionAt(_timeline, now);
+                var at = _timeline != null ? PositionAt(_timeline, now)
+                    : _keptUt is double kept ? Math.Max(range.StartUt, Math.Min(range.EndUt, kept))
+                    : range.StartUt;
                 var playing = _timeline?.Playing ?? false;
                 if (at < range.StartUt || at > range.EndUt)
                 {
                     at = range.StartUt;
                     playing = false;
                 }
+                _keptUt = null;
                 var rates = kind != TimelinePlayback
                     ? new List<double>()
                     : range.Rates.Count > 0 ? new List<double>(range.Rates) : new List<double>(DefaultRates);
@@ -573,6 +582,7 @@ namespace Sitrep.Host.Modes
             _active = next;
             _entry++;
             _timeline = null;
+            _keptUt = null;
             _noTimeline = "";
         }
     }

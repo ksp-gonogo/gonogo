@@ -19,6 +19,8 @@ export interface ContactStation {
   name: string;
   latitude: number;
   longitude: number;
+  /** The station's height above the body's radius in metres, as the game places it. Absent where the game gave none: the station then stands nowhere the sweep can place, and what it reaches is not known. */
+  altitude?: number;
   /** The greatest distance in metres at which the craft and the station carry a link. Absent applies no range limit, so line of sight alone decides. */
   reach?: number;
 }
@@ -106,7 +108,7 @@ export interface PlanningContacts {
   }[];
   /** The stretches in which some of the drawn runs are in contact and some are not, so the prediction cannot say which. Empty when the runs agree, and before any drawn run has flown. */
   uncertain: readonly { from: number; to: number }[];
-  /** The stretches, in game time, in which the provider gives no orientation for the launch body, so the stations' places are not known and the flight counts as out of contact. Absent when every stretch is known. */
+  /** The stretches, in game time, of which nothing can be said: the provider gives no orientation for the launch body, so the stations' places are not known, or no station reaches the craft and at least one cannot be answered for, by the comms model or because the game gave it no height. They count as out of contact. Absent when every stretch is known. */
   notKnown?: readonly { from: number; to: number }[];
   /** The one-way delay in seconds along the flight, to the nearest station that reaches the craft, `null` where none does. Empty when signal delay is off. */
   delay: readonly { ut: number; seconds: number | null }[];
@@ -156,12 +158,14 @@ export function contactWorld(input: {
     const reach = num(
       input.links?.nodes.find((n) => n.id === s.id)?.reachMeters,
     );
+    const altitude = num(s.altitude);
     return [
       {
         id: s.id,
         name: s.name,
         latitude,
         longitude,
+        ...(altitude === undefined ? {} : { altitude }),
         ...(reach === undefined ? {} : { reach }),
       },
     ];
@@ -246,7 +250,8 @@ interface Scene {
   /** False where the provider does not turn the launch body, so the stations' places are not known and nothing reaches the craft. */
   known: boolean;
   craft: Vec3;
-  stations: readonly Vec3[];
+  /** Where each station stands, in the stations' order, `undefined` for one the game gave no height for. */
+  stations: readonly (Vec3 | undefined)[];
   blockers: readonly { centre: Vec3; radius: number }[];
   /**
    * What the comms model says of each station's link to the craft, in the stations' order:
@@ -274,7 +279,9 @@ interface Frame {
  */
 function bodyFrame(world: ContactWorld): Frame {
   const stations = world.stations.map((s) =>
-    place(s.latitude, s.longitude, world.radius),
+    s.altitude === undefined
+      ? undefined
+      : place(s.latitude, s.longitude, world.radius + s.altitude),
   );
   const blockers = [
     { centre: [0, 0, 0] as Vec3, radius: world.occludingRadius },
@@ -338,21 +345,28 @@ export function onRunAxes(
   return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
 }
 
-/** Where each station stands at run time `t` on the run's axes, or `undefined` where the provider does not turn the launch body. */
+/**
+ * Where each station stands at run time `t` on the run's axes, `undefined` for
+ * a station the game gave no height for, or `undefined` for them all where the
+ * provider does not turn the launch body.
+ */
 function stationsAt(
   world: ContactWorld,
   system: SolarSystem,
   t: number,
-): Vec3[] | undefined {
-  const placed = world.stations.map((s) =>
-    onRunAxes(
-      system,
-      system.launchBody,
-      t,
-      place(s.latitude, s.longitude, world.radius),
-    ),
+): (Vec3 | undefined)[] | undefined {
+  /* Asked of a fixed point, so a world none of whose stations has a height still says whether the body is turned. */
+  if (!onRunAxes(system, system.launchBody, t, [1, 0, 0])) return undefined;
+  return world.stations.map((s) =>
+    s.altitude === undefined
+      ? undefined
+      : onRunAxes(
+          system,
+          system.launchBody,
+          t,
+          place(s.latitude, s.longitude, world.radius + s.altitude),
+        ),
   );
-  return placed.every((p): p is Vec3 => p !== undefined) ? placed : undefined;
 }
 
 /**
@@ -378,12 +392,18 @@ function modelAnswers(
   baseUt: number,
   t: number,
   craft: Vec3,
-  stations: readonly Vec3[],
+  stations: readonly (Vec3 | undefined)[],
 ): Required<Pick<Scene, "answers" | "strengths">> {
   const byIndex = new Map<number, ContactWorld["occluders"][number]>();
   for (const o of world.occluders)
     if (o.index !== undefined) byIndex.set(o.index, o);
   const frames: CommsFrames = {
+    nodePosition: (id, ut) => {
+      if (Math.abs(ut - baseUt - t) > 1e-6) return undefined;
+      if (id === CRAFT_ID) return craft;
+      const i = world.stations.findIndex((s) => `ground:${s.id}` === id);
+      return i < 0 ? undefined : stations[i];
+    },
     bodyPosition: (index) => {
       const body = byIndex.get(index);
       return body ? system.relativeToLaunch(body.name, t).pos : [0, 0, 0];
@@ -404,10 +424,11 @@ function modelAnswers(
   };
   const strengths: (number | undefined)[] = world.stations.map(() => undefined);
   const answers = world.stations.map((s, i) => {
-    if (s.id === undefined) return null;
+    const at = stations[i];
+    if (s.id === undefined || at === undefined) return null;
     const there: CommsEnd = {
       id: `ground:${s.id}`,
-      position: stations[i],
+      position: at,
       isGroundStation: true,
       ...(launchIndex === undefined ? {} : { bodyIndex: launchIndex }),
     };
@@ -416,7 +437,7 @@ function modelAnswers(
     if (!answer.connected) return answer.reason ?? "none";
     if (typeof answer.strength === "number" && answer.strength > 0)
       strengths[i] = answer.strength;
-    const [dx, dy, dz] = sub(craft, stations[i]);
+    const [dx, dy, dz] = sub(craft, at);
     return Math.hypot(dx, dy, dz);
   });
   return { answers, strengths };
@@ -460,7 +481,7 @@ function systemFrame(
         ...(stations && world.link
           ? modelAnswers(world, world.link, system, baseUt, t, craft, stations)
           : {}),
-        stations: stations ?? world.stations.map(() => [0, 0, 0] as const),
+        stations: stations ?? world.stations.map(() => undefined),
         blockers: blocking.map((o) => ({
           centre: system.relativeToLaunch(o.name, t).pos,
           radius: o.occludingRadius,
@@ -482,6 +503,7 @@ function reachedAt(
     return typeof answer === "number" ? answer : undefined;
   }
   const station = scene.stations[index];
+  if (!station) return undefined;
   for (const b of scene.blockers) {
     if (!clearOf(station, scene.craft, b.centre, b.radius)) return undefined;
   }
@@ -521,12 +543,14 @@ function carrierOf(world: ContactWorld, scene: Scene): number | undefined {
   return best?.i;
 }
 
-/** The distance in metres to the station nearest the craft in `scene`, whether or not a body is in the way. */
-function nearestStation(scene: Scene): number {
-  let best = Number.POSITIVE_INFINITY;
+/** The distance in metres to the station nearest the craft in `scene`, whether or not a body is in the way, or `undefined` where no station has a place. */
+function nearestStation(scene: Scene): number | undefined {
+  let best: number | undefined;
   for (const s of scene.stations) {
+    if (!s) continue;
     const [dx, dy, dz] = sub(scene.craft, s);
-    best = Math.min(best, Math.hypot(dx, dy, dz));
+    const d = Math.hypot(dx, dy, dz);
+    if (best === undefined || d < best) best = d;
   }
   return best;
 }
@@ -646,13 +670,15 @@ function spansOf(
 }
 
 /**
- * Whether nothing can be said of contact at a scene: the stations' places are not known,
- * or the comms model reaches no station and cannot say for at least one.
+ * Whether nothing can be said of contact at a scene: the stations' places are
+ * not known, or no station reaches the craft and at least one cannot be
+ * answered for, by the comms model or for want of the station's height.
  */
-function notKnownAt(scene: Scene): boolean {
+function notKnownAt(world: ContactWorld, scene: Scene): boolean {
   if (!scene.known) return true;
   const answers = scene.answers;
-  if (!answers) return false;
+  if (!answers)
+    return scene.stations.some((s) => s === undefined) && !seen(world, scene);
   return (
     !answers.some((a) => typeof a === "number") &&
     answers.some((a) => a === null)
@@ -687,12 +713,13 @@ function craftAtTime(home: readonly Placed[], t: number): Vec3 {
 
 /** The `notKnown` field of a sweep: the stretches the stations' places are not known, or nothing when every stretch is. */
 function notKnownOf(
+  world: ContactWorld,
   frame: Frame,
   home: readonly Placed[],
   baseUt: number,
 ): { notKnown?: { from: number; to: number }[] } {
   const spans = spansOf(
-    (t, craft) => notKnownAt(frame.scene(t, craft)),
+    (t, craft) => notKnownAt(world, frame.scene(t, craft)),
     home,
     baseUt,
   )
@@ -765,7 +792,7 @@ export function sweepContacts(
     return cause === undefined ? span : { ...span, cause };
   });
   const last = home[home.length - 1].t;
-  const unknown = notKnownOf(frame, home, baseUt);
+  const unknown = notKnownOf(world, frame, home, baseUt);
   /* A stretch not known is neither a gap nor time in contact, so the figures count only what the sweep can say. */
   const gaps = knownGaps({ spans, notKnown: unknown.notKnown });
   const notKnownSeconds = (unknown.notKnown ?? []).reduce(
@@ -796,14 +823,18 @@ export function sweepContacts(
         baseUt,
       ),
     })),
-    trace: home.map((p) => {
+    trace: home.flatMap((p) => {
       const scene = frame.scene(p.t, p.craft);
+      const distance = nearestStation(scene);
+      if (distance === undefined) return [];
       const carrier = carrierOf(world, scene);
-      return {
-        ut: baseUt + p.t,
-        distance: nearestStation(scene),
-        ...(carrier === undefined ? {} : { carrier }),
-      };
+      return [
+        {
+          ut: baseUt + p.t,
+          distance,
+          ...(carrier === undefined ? {} : { carrier }),
+        },
+      ];
     }),
     uncertain: [],
     ...unknown,

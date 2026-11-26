@@ -163,8 +163,12 @@ export interface PlanningFramesInput {
     /** The pad's height above the datum, in metres. */
     padAltitude?: number;
   };
-  /** The other bodies a predicted flight can reach, by name, with each one's index in `trackingStation.bodies`. */
-  bodies?: readonly { name: string; index: number }[];
+  /**
+   * The other bodies a predicted flight can reach, by name, with each one's
+   * index in `trackingStation.bodies` and the height of its atmosphere in
+   * metres: 0 for a body with none, absent where it is not known.
+   */
+  bodies?: readonly { name: string; index: number; atmosphereDepth?: number }[];
   /** The predicted flight, when there is one. */
   run?: PredictionRun;
   /** The plan the run flew, for the action group each of its events fired. */
@@ -280,11 +284,18 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     return true;
   };
 
+  /* A craft already flying is the one the game would call active, and screens name it from this. */
+  if (flying?.vesselId && craft.name)
+    emit("ksp.activeVessel", 0, {
+      vesselId: flying.vesselId,
+      name: craft.name,
+    });
+
   const rows = parts.parts.map((part) => ({ part, wire: toWire(part) }));
   emit("vessel.parts", 0, { parts: rows.map((row) => row.wire) });
 
   const topics = flying
-    ? [...PLANNING_TOPICS, "vessel.maneuver"]
+    ? [...PLANNING_TOPICS, "vessel.maneuver", "ksp.activeVessel"]
     : [...PLANNING_TOPICS];
   if (flying) maneuver(0);
 
@@ -410,6 +421,9 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
   const indexOf = new Map(
     (input.bodies ?? []).map((b) => [b.name, b.index] as const),
   );
+  const atmosphereOf = new Map(
+    (input.bodies ?? []).map((b) => [b.name, b.atmosphereDepth] as const),
+  );
   let last: string | undefined;
   for (const s of run.samples) {
     if (s.t > 0) partsNow(s);
@@ -418,16 +432,21 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
       ? (body?.index ?? null)
       : (indexOf.get(s.body) ?? null);
     const inAir = s.flight.atmDensity > 0;
+    /* A climb straight up has an eccentricity of 1 on a path that falls back, so it is the energy that says the path leaves. */
+    const leaving = s.orbit.ecc >= 1 && !(s.orbit.sma > 0);
+    const air = home ? (body?.atmosphereDepth ?? 0) : atmosphereOf.get(s.body);
     const situation =
       !flying && (liftOff === undefined || s.t <= liftOff)
         ? Situation.PreLaunch
         : inAir
           ? Situation.Flying
-          : s.orbit.ecc >= 1 && !home
+          : leaving
             ? Situation.Escaping
-            : s.orbit.periapsis <= (home ? (body?.atmosphereDepth ?? 0) : 0)
-              ? Situation.SubOrbital
-              : Situation.Orbiting;
+            : air === undefined
+              ? Situation.Unknown
+              : s.orbit.periapsis <= air
+                ? Situation.SubOrbital
+                : Situation.Orbiting;
     const said = `${situation}:${bodyIndex}`;
     if (said !== last) identity(s.t, situation, bodyIndex);
     last = said;

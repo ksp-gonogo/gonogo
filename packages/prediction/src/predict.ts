@@ -111,7 +111,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
     (m.engines ?? []).some((e) => e.ullage),
   );
   const { ground } = input;
-  /* The ground, the provider's places and the game's numbering of the bodies are left out of the seed, so the runs draw the same values with them as without them. */
+  /* The ground, the provider's places, the game's numbering of the bodies and their air are left out of the seed, so the runs draw the same values with them as without them. */
   const seed = seedOf(
     JSON.stringify({
       ...input,
@@ -119,7 +119,9 @@ function flights(input: PredictionInput, options: PredictOptions) {
       system: input.system && {
         ...input.system,
         ephemeris: undefined,
-        bodies: input.system.bodies.map(({ index: _index, ...body }) => body),
+        bodies: input.system.bodies.map(
+          ({ index: _index, atmosphere: _atmosphere, ...body }) => body,
+        ),
       },
     }),
   );
@@ -332,15 +334,8 @@ function feasibilityOf(
       r.steps.some((s) => s.stepId === step.id && s.covered),
     );
     if (judged.length === 0) continue;
-    const spread = (pick: (s: RunStep) => number | undefined) => {
-      const xs = judged
-        .flatMap((r) =>
-          r.steps
-            .filter((s) => s.stepId === step.id && s.reachedAt !== undefined)
-            .map(pick),
-        )
-        .filter((x): x is number => x !== undefined)
-        .sort((a, b) => a - b);
+    const spreadOf = (xs: number[]) => {
+      xs.sort((a, b) => a - b);
       return xs.length > 0
         ? {
             median: (xs[(xs.length - 1) >> 1] + xs[xs.length >> 1]) / 2,
@@ -349,6 +344,28 @@ function feasibilityOf(
           }
         : undefined;
     };
+    const spread = (pick: (s: RunStep) => number | undefined) =>
+      spreadOf(
+        judged
+          .flatMap((r) =>
+            r.steps
+              .filter((s) => s.stepId === step.id && s.reachedAt !== undefined)
+              .map(pick),
+          )
+          .filter((x): x is number => x !== undefined),
+      );
+    /*
+     * A run's Δv left at the start of a step is what it had left after the
+     * step plus what the step used, which is the pad's Δv less the steps
+     * before. A run that did not reach the step has no figure.
+     */
+    const dvLeftAtStart = spreadOf(
+      judged.flatMap((r) => {
+        const s = r.steps.find((x) => x.stepId === step.id);
+        if (s?.reachedAt === undefined || s.dvLeft === undefined) return [];
+        return s.dvLeft + (s.dvUsed ?? 0);
+      }),
+    );
     const dvLeft = spread((s) => s.dvLeft);
     const dvUsed = spread((s) => s.dvUsed);
     feasibility.push({
@@ -364,6 +381,7 @@ function feasibilityOf(
         : {}),
       ...(dvLeft ? { dvLeft } : {}),
       ...(dvUsed ? { dvUsed } : {}),
+      ...(dvLeftAtStart ? { dvLeftAtStart } : {}),
     });
   }
 

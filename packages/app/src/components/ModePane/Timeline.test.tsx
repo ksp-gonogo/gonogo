@@ -293,4 +293,18 @@ describe("Timeline", () => {
       screen.getByText("T+1min 52s").getAttribute("aria-description"),
     ).toBeNull();
   });
+
+  it("counts down to lift-off through a wait before it", () => {
+    const timeline: ModeTimeline = {
+      start: 1_000,
+      end: 1_400,
+      at: 1_000,
+      launchUt: 1_060,
+      seek: vi.fn(),
+      marks: [],
+    };
+    render(<Timeline timeline={timeline} />);
+    expect(screen.getByText("T−1min")).toBeInTheDocument();
+    expect(screen.getByText("T+5min 40s")).toBeInTheDocument();
+  });
 });

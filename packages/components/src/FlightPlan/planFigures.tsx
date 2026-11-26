@@ -7,7 +7,7 @@ import { Stack, Text } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
 import { useFigureSlot } from "./figureSlots";
 import { FigureChart, mergeFigures } from "./figures";
-import { runEndUt, usePlanPhases } from "./phases";
+import { type PlanPhase, planAxis, runEndUt, usePlanPhases } from "./phases";
 import { useFlightPlan } from "./planStore";
 import { useCraftPlanId } from "./section";
 
@@ -19,18 +19,19 @@ export function usePlanFigureCategories(): readonly string[] {
 
 /**
  * The time axis every whole-plan figure shares: the game time the prediction
- * began, the plan's steps as stretches of it and the game time its last step
- * is met, which the axis ends at. Empty phases mean there is no prediction.
+ * began, the plan's steps as stretches of it and the last game time a step is
+ * met, which the axis ends at. No end means no step is met in a prediction.
  */
 export function usePlanAxis(): {
   origin: number;
-  phases: ReturnType<typeof usePlanPhases>;
+  phases: PlanPhase[];
   to: number | undefined;
 } {
   const startUt = usePlanningStartUt();
   const plan = useFlightPlan(useCraftPlanId());
-  const phases = usePlanPhases(plan?.steps ?? NO_STEPS);
-  return { origin: startUt, phases, to: phases[phases.length - 1]?.to };
+  const all = usePlanPhases(plan?.steps ?? NO_STEPS);
+  const axis = useMemo(() => planAxis(all), [all]);
+  return { origin: startUt, ...axis };
 }
 
 /**
@@ -48,7 +49,7 @@ export function PlanFiguresTab({
   yGutter?: number;
 }) {
   const entries = useFigureSlot("flight-plan.plan-figures");
-  const { origin: startUt, phases } = usePlanAxis();
+  const { origin: startUt, phases, to: lastMet } = usePlanAxis();
   const figures = useMemo(
     () => mergeFigures(entries.filter((e) => e.category === category)),
     [entries, category],
@@ -59,7 +60,7 @@ export function PlanFiguresTab({
     run.status === "ready"
       ? (run.prediction.runs[centre] ?? run.prediction.runs[0])
       : undefined;
-  const to = phases[phases.length - 1]?.to ?? runEndUt(main, startUt);
+  const to = lastMet ?? runEndUt(main, startUt);
   if (to === undefined) {
     return (
       <Text size="sm" level="muted">

@@ -5,11 +5,15 @@ import {
   resetPlanStoreCache,
   savePlan,
   setRemoteFlightPlans,
+  useFlightPlanChangeBlock,
 } from "@ksp-gonogo/components";
+import { act, renderHook } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   acceptFlightPlanWrites,
   followFlightPlans,
+  NOT_APPROVED,
+  NOT_LINKED,
   publishFlightPlans,
 } from "../flightPlans/link";
 import { PeerClientService } from "../peer/PeerClientService";
@@ -92,6 +96,9 @@ const PLAN: FlightPlan = {
   ],
 };
 
+const CRAFT_1 = { save: "Apollo", craft: "craft-1" };
+const CRAFT_2 = { save: "Apollo", craft: "craft-2" };
+
 describe("the main screen's flight plan, on a station and a pilot screen", () => {
   let host: PeerHostService | null = null;
   let stop: (() => void) | null = null;
@@ -151,39 +158,42 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
   ] as const)("reaches a %s with the plan applied on the main screen, and a change there updates it", async (_name, seat) => {
     await start();
     savePlan(PLAN);
-    applyPlan("craft-1", "p1");
+    applyPlan(CRAFT_1, "p1");
     const { peer, pump } = join(seat);
     pump();
     const seen: { plans: FlightPlan[]; applied: Record<string, string> }[] = [];
     peer.onFlightPlansChange((set) => seen.push(set));
 
-    expect(seen.at(-1)?.applied).toEqual({ "craft-1": "p1" });
+    expect(seen.at(-1)?.applied).toEqual({ "Apollo/craft-1": "p1" });
     expect(seen.at(-1)?.plans.map((p) => p.name)).toEqual(["Mun landing"]);
 
     /* The main screen renames the plan and applies it to another craft. */
     savePlan({ ...PLAN, name: "Mun landing, east" });
-    applyPlan("craft-2", "p1");
+    applyPlan(CRAFT_2, "p1");
     pump();
     expect(seen.at(-1)?.plans.map((p) => p.name)).toEqual([
       "Mun landing, east",
     ]);
-    expect(seen.at(-1)?.applied).toEqual({ "craft-1": "p1", "craft-2": "p1" });
+    expect(seen.at(-1)?.applied).toEqual({
+      "Apollo/craft-1": "p1",
+      "Apollo/craft-2": "p1",
+    });
   });
 
   it("is shown there read-only: a joined screen reads the main screen's plan and cannot save or apply one", async () => {
     await start();
     savePlan(PLAN);
-    applyPlan("craft-1", "p1");
+    applyPlan(CRAFT_1, "p1");
     const { peer, pump } = join("pilot");
     pump();
     const stopFollowing = followFlightPlans(peer, { writable: false });
 
-    expect(readFlightPlanSet().applied).toEqual({ "craft-1": "p1" });
+    expect(readFlightPlanSet().applied).toEqual({ "Apollo/craft-1": "p1" });
     savePlan({ ...PLAN, id: "mine", name: "Mine" });
-    applyPlan("craft-1", undefined);
+    applyPlan(CRAFT_1, undefined);
     const after = readFlightPlanSet();
     expect(after.plans.map((p) => p.id)).toEqual(["p1"]);
-    expect(after.applied).toEqual({ "craft-1": "p1" });
+    expect(after.applied).toEqual({ "Apollo/craft-1": "p1" });
 
     stopFollowing();
   });
@@ -191,7 +201,7 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
   it("is told to a peer only once the main screen has approved it, the gate alarms have", async () => {
     await start();
     savePlan(PLAN);
-    applyPlan("craft-1", "p1");
+    applyPlan(CRAFT_1, "p1");
 
     const waiting = join(undefined, false);
     const approved = join("pilot");
@@ -211,16 +221,16 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
     second.peer.onFlightPlansChange((set) => seen.push(set));
 
     first.peer.sendFlightPlanSave(PLAN);
-    first.peer.sendFlightPlanApply("craft-1", "p1");
+    first.peer.sendFlightPlanApply(CRAFT_1, "p1");
 
     /* The main screen holds it, in its own store. */
     const main = readFlightPlanSet();
     expect(main.plans.map((p) => p.name)).toEqual(["Mun landing"]);
-    expect(main.applied).toEqual({ "craft-1": "p1" });
+    expect(main.applied).toEqual({ "Apollo/craft-1": "p1" });
     /* And a second station is told it, as is the station that asked. */
     second.pump();
     first.pump();
-    expect(seen.at(-1)?.applied).toEqual({ "craft-1": "p1" });
+    expect(seen.at(-1)?.applied).toEqual({ "Apollo/craft-1": "p1" });
     expect(seen.at(-1)?.plans.map((p) => p.id)).toEqual(["p1"]);
 
     first.peer.sendFlightPlanRemove("p1");
@@ -239,9 +249,30 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
     pilot.pump();
 
     pilot.peer.sendFlightPlanSave(PLAN);
-    pilot.peer.sendFlightPlanApply("craft-1", "p1");
+    pilot.peer.sendFlightPlanApply(CRAFT_1, "p1");
 
     expect(readFlightPlanSet().plans).toEqual([]);
     expect(readFlightPlanSet().applied).toEqual({});
+  });
+
+  it("tells a station why it cannot change plans while its link is down or the main screen has not approved it, and nothing once it can", async () => {
+    await start();
+    const { peer, pump } = join(undefined);
+    pump();
+    const stopFollowing = followFlightPlans(peer, { writable: true });
+    const { result } = renderHook(() => useFlightPlanChangeBlock());
+
+    expect(result.current).toBe(NOT_LINKED);
+    act(() => peer["emitConnStatus"]("connected"));
+    expect(result.current).toBeUndefined();
+    act(() => peer["setApproval"]("pending"));
+    expect(result.current).toBe(NOT_APPROVED);
+    act(() => peer["setApproval"]("approved"));
+    expect(result.current).toBeUndefined();
+    act(() => peer["emitConnStatus"]("reconnecting"));
+    expect(result.current).toBe(NOT_LINKED);
+
+    act(() => stopFollowing());
+    expect(result.current).toBeUndefined();
   });
 });

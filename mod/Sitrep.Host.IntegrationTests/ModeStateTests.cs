@@ -89,7 +89,7 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         [Fact]
-        public async Task PlanningIsOnInTheVehicleEditorAndOffInFlight_ForEveryScreenReadingModeState()
+        public async Task PlanningIsOnOnceAScreenEntersItInTheVehicleEditor_AndEndsWhenTheGameLeavesForFlight()
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
             engine.Start();
@@ -100,13 +100,23 @@ namespace Sitrep.Host.IntegrationTests
                 await using var screen = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await SubscribeAsync(screen, ChannelEngine.ModeStateTopic, Timeout);
                 engine.TickAndWait(1.0, null, Timeout);
+                await StateWhereAsync(screen, "live in the editor until a screen enters planning", "\"mode\":\"live\"");
 
+                Assert.Contains("\"success\":true", await AskAsync(screen, "p1", "mode.enter",
+                    new Dictionary<string, object?> { ["mode"] = "planning" }));
+                engine.TickAndWait(2.0, null, Timeout);
                 var inTheEditor = await StateWhereAsync(screen, "planning on in the editor", "\"mode\":\"planning\"");
                 Assert.Contains("\"answers\":\"craft\",\"modelled\":true", inTheEditor);
 
+                // Planning entered in the editor ends with that scene, and flight opens live until a screen enters it there.
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
-                engine.TickAndWait(2.0, null, Timeout);
+                engine.TickAndWait(3.0, null, Timeout);
                 await StateWhereAsync(screen, "live again in flight", "\"mode\":\"live\"");
+
+                Assert.Contains("\"success\":true", await AskAsync(screen, "p2", "mode.enter",
+                    new Dictionary<string, object?> { ["mode"] = "planning" }));
+                engine.TickAndWait(4.0, null, Timeout);
+                await StateWhereAsync(screen, "planning on in flight once entered there", "\"mode\":\"planning\"");
             }
             finally
             {

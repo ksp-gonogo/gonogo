@@ -1195,6 +1195,14 @@ declare module "./types" {
      */
     "ground-track.overlay": MapOverlayContext;
     /**
+     * A layer of coverage the plan predicts, under the predicted path and the
+     * predicted landing zone and drawn faintly (at the kit's `PREDICTED_LAYER_OPACITY`),
+     * so the path and the zone stay readable over it. Draw it like a
+     * `ground-track.overlay` layer, over the whole map area. A key for it in the
+     * legend is drawn at the same opacity. Passes a {@link MapOverlayContext}.
+     */
+    "ground-track.predicted": MapOverlayContext;
+    /**
      * The Ground Track's base surface, under every other layer, for a picture of
      * the whole body such as a scanned terrain map. The augment draws nothing
      * itself: it paints a canvas and hands it to the map with
@@ -1203,6 +1211,13 @@ declare module "./types" {
      * stock texture. Passes a {@link MapBaseLayerContext}.
      */
     "ground-track.base": MapBaseLayerContext;
+    /**
+     * Keys of your own in the legend under the Ground Track map, beside the
+     * widget's own landing spread and predicted spread keys, for a layer you
+     * draw over the map. Draw each with the kit's `MapLegendKey`. Passes no
+     * props.
+     */
+    "ground-track.legend": Record<string, never>;
     /** Content of your own at the end of the Ground Track widget's body, after everything the widget itself draws. Passes no props. */
     "ground-track.sections": Record<string, never>;
     /** Controls of your own in the Ground Track widget's panel header. Passes no props. */

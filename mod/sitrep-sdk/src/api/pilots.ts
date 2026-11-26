@@ -160,10 +160,8 @@ export interface PilotState {
   /** Height above the body's datum, in metres. */
   altitude: number;
   /** Height of the apoapsis above the datum, in metres, or infinity on a path that does not close. */
-  /** The apoapsis radius from the body's centre, in metres. */
   apoapsis: number;
   /** Height of the periapsis above the datum, in metres. */
-  /** The periapsis radius from the body's centre, in metres. */
   periapsis: number;
   /** Seconds until the craft reaches its apoapsis, or `undefined` on a path with none ahead. */
   timeToApoapsis: number | undefined;

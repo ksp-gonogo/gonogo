@@ -12,6 +12,7 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
 import { savePlan } from "./planStore";
+import { applyHere, loadSave } from "./saveScene";
 
 const plan: FlightPlan = {
   id: "mun-east",
@@ -50,6 +51,7 @@ function emitFlight(
   dvLeft: number,
   ag2: boolean,
 ) {
+  loadSave(fixture.emit);
   emitAt(fixture, KERBIN);
   fixture.emit("vessel.flight", {
     latitude: 0,
@@ -112,6 +114,7 @@ describe("FlightPlanComponent", () => {
 
   it("names the first step the Δv left cannot reach", async () => {
     savePlan(plan);
+    applyHere("v1", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     renderPlan(fixture);
     act(() => emitFlight(fixture, 41_600, 2_000, false));
@@ -120,6 +123,7 @@ describe("FlightPlanComponent", () => {
 
   it("keeps the step and the margin in its small form", async () => {
     savePlan(plan);
+    applyHere("v1", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     renderPlan(fixture, 5);
     act(() => emitFlight(fixture, 41_600, 5_620, false));

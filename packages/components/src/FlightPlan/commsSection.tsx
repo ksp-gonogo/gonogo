@@ -7,6 +7,7 @@ import {
   planningContactsNow,
   registerAugment,
   usePlanningContacts,
+  usePlanningRun,
 } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -26,13 +27,18 @@ import { dataColor } from "../shared/dataPalette";
 import { FigureLegend, StepStrip, stepBands, usePlotInsets } from "./figures";
 import { PlanFiguresTab, usePlanAxis } from "./planFigures";
 
-/** Why the section has no contact figures, in the words its empty body gives. */
+/**
+ * Why the section has no contact figures, in the words its empty body gives.
+ * `runReady` says the prediction's run has flown, so contact figures that are
+ * absent are still being worked out and not absent for want of a run.
+ */
 export function contactsReason(
   contacts: PlanningContacts | undefined,
+  runReady = false,
 ): string | undefined {
   switch (contacts?.state) {
     case undefined:
-      return "No predicted run";
+      return runReady ? "Not known yet." : "No predicted run";
     case "no-antenna":
       return "No antenna";
     case "no-model":
@@ -230,7 +236,7 @@ function ContactCharts({
 function CommsSection() {
   const contacts = usePlanningContacts();
   const { origin } = usePlanAxis();
-  const reason = contactsReason(contacts);
+  const reason = contactsReason(contacts, usePlanningRun().status === "ready");
   if (reason !== undefined || !contacts) {
     return <EmptyState>{reason}</EmptyState>;
   }

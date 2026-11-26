@@ -38,7 +38,7 @@ import { manualStepForObjective, type PlanObjective } from "./objectives";
 import { usePlanPhases } from "./phases";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { PlannedStepCard } from "./plannedStep";
-import { savePlan } from "./planStore";
+import { updatePlan } from "./planStore";
 import type { PlanLive, ScoredPlan } from "./scoring";
 import { stepKind, useStepKinds } from "./stepKinds";
 import { useTargetChoices } from "./targetChoices";
@@ -161,7 +161,9 @@ export function PlanEditor({
   const targets = useTargetChoices();
   const { open, close } = useModal();
   /* Read here and handed down: a dialog the modal host draws sits outside the telemetry provider. */
-  const replace = (steps: PlanStep[]) => savePlan({ ...plan, steps });
+  /* Each change is made to the plan as it stands when it is saved, so a write made while a dialog was open is kept. */
+  const replace = (change: (steps: readonly PlanStep[]) => PlanStep[]) =>
+    updatePlan(plan.id, (p) => ({ ...p, steps: change(p.steps) }));
   const phases = usePlanPhases(plan.steps);
   const checks = useObjectiveChecks(plan);
   const objectives = offeredObjectives(useContractObjectives(), plan.steps);
@@ -171,7 +173,7 @@ export function PlanEditor({
       {scored.steps.map((s, i) => {
         const def = stepKind(s.step.kind);
         const remove = () =>
-          replace(plan.steps.filter((x) => x.id !== s.step.id));
+          replace((steps) => steps.filter((x) => x.id !== s.step.id));
         return (
           <HoverAction
             key={s.step.id}
@@ -229,8 +231,8 @@ export function PlanEditor({
                                 groups={groups}
                                 step={s.step}
                                 onSave={(step) => {
-                                  replace(
-                                    plan.steps.map((x) =>
+                                  replace((steps) =>
+                                    steps.map((x) =>
                                       x.id === step.id ? step : x,
                                     ),
                                   );
@@ -248,8 +250,8 @@ export function PlanEditor({
                                 step={s.step}
                                 targets={targets}
                                 onSave={(step) => {
-                                  replace(
-                                    plan.steps.map((x) =>
+                                  replace((steps) =>
+                                    steps.map((x) =>
                                       x.id === step.id ? step : x,
                                     ),
                                   );
@@ -275,9 +277,14 @@ export function PlanEditor({
         kinds={kinds}
         objectives={objectives}
         onAdd={(k) =>
-          replace([...plan.steps, newStep(k, freshStepId(plan, k.id))])
+          updatePlan(plan.id, (p) => ({
+            ...p,
+            steps: [...p.steps, newStep(k, freshStepId(p, k.id))],
+          }))
         }
-        onAddObjective={(o, step) => savePlan(addObjectiveStep(plan, o, step))}
+        onAddObjective={(o, step) =>
+          updatePlan(plan.id, (p) => addObjectiveStep(p, o, step))
+        }
       />
     </Stack>
   );

@@ -1,4 +1,9 @@
-import { ACTION_GROUP_KIND, actionGroupOf } from "@ksp-gonogo/core";
+import {
+  ACTION_GROUP_KIND,
+  actionGroupOf,
+  CORE_STEPS,
+  timedHold,
+} from "@ksp-gonogo/core";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { quantityOf, textOf } from "./inputs";
 import { MANUAL_KIND, manualDueAt } from "./manualStep";
@@ -15,6 +20,8 @@ export interface PlanLive {
   altitude: Value<"m"> | undefined;
   apoapsis: Value<"m"> | undefined;
   periapsis: Value<"m"> | undefined;
+  /** The craft's height above the datum when it was last seen on the pad, which a take-off's height is measured from. */
+  padAltitude?: Value<"m">;
   /** How high the air of the body the craft is at reaches. `undefined` when the body has none, or when it is not known. */
   atmosphereTop?: Value<"m">;
   /** The name of the body the craft is at. */
@@ -35,6 +42,8 @@ export interface PlanProgress {
   doneAt: ReadonlyMap<string, Value<"s">>;
   /** Mission time each step finished failed at, by step id: a step whose objective the game failed. Absent when none has. */
   failedAt?: ReadonlyMap<string, Value<"s">>;
+  /** The steps the flight has got to whose end it cannot tell. Each is neither done nor not done, and the plan is flown past it. */
+  notKnown?: ReadonlySet<string>;
   /** The craft's vacuum Δv on the pad, before lift-off. `undefined` when the flight was first seen already flying. */
   vacuumDvAtLaunch: Value<"m/s"> | undefined;
 }
@@ -49,6 +58,8 @@ export interface PredictedStep {
   dvLeft?: { median: number; min: number; max: number };
   /** The Δv used in vacuum, in m/s, between the step before and this one by the runs that met it: their median and the lowest and highest. */
   dvUsed?: { median: number; min: number; max: number };
+  /** The Δv left in vacuum, in m/s, when the step began, for the runs that met it: the median, lowest and highest of each run's own figure. */
+  dvLeftAtStart?: { median: number; min: number; max: number };
 }
 
 export type StepStatus =
@@ -108,8 +119,59 @@ export function dvInHand(live: PlanLive): Value<"m/s"> | undefined {
   return live.dvVacuum ?? live.dvLeft;
 }
 
-/** Whether a step's own goal is reached in the live flight. */
-export function stepReached(step: PlanStep, live: PlanLive): boolean {
+/**
+ * The mission time, in seconds, the step at `index` started: when the step
+ * before it finished, not counting Action group steps, which carry on. The
+ * first step starts at lift-off for a plan seen from the pad. `undefined` when
+ * neither is known.
+ */
+export function stepStartedAt(
+  plan: FlightPlan,
+  progress: Pick<PlanProgress, "doneAt" | "failedAt">,
+  index: number,
+  fromPad: boolean,
+): Value<"s"> | undefined {
+  const [before] = plan.steps
+    .slice(0, index)
+    .filter((s) => s.kind !== ACTION_GROUP_KIND)
+    .slice(-1);
+  if (!before) return fromPad ? value("s", 0) : undefined;
+  return progress.doneAt.get(before.id) ?? progress.failedAt?.get(before.id);
+}
+
+/** Whether a wait for a time or a game time has ended, `undefined` when the time it ends at is not known. */
+function timeReached(
+  step: PlanStep,
+  live: PlanLive,
+  startedAt: Value<"s"> | undefined,
+): boolean | undefined {
+  const hold = timedHold(step);
+  if (hold === undefined || live.missionTime === undefined) return undefined;
+  if ("duration" in hold) {
+    return startedAt === undefined
+      ? undefined
+      : live.missionTime.compare(startedAt.plus(value("s", hold.duration))) >=
+          0;
+  }
+  return live.launchUt === undefined
+    ? undefined
+    : live.missionTime.compare(value("s", hold.ut - live.launchUt)) >= 0;
+}
+
+/**
+ * Whether a step's own goal is reached in the live flight. `undefined` where
+ * the flight cannot tell: a wait for a time with no start to count it from, a
+ * take-off with no height on the pad to measure from, an Action group step with
+ * no condition whose group has not been seen to change, and every kind whose
+ * end is not read live, such as a wait for a moment of the flight path, picking
+ * a target or a contributed kind. `startedAt` is the mission time the step
+ * started.
+ */
+export function stepReached(
+  step: PlanStep,
+  live: PlanLive,
+  startedAt?: Value<"s">,
+): boolean | undefined {
   const length = (k: string) => quantityOf(step, k)?.in("m");
   const str = (k: string) => textOf(step, k);
   switch (step.kind) {
@@ -119,6 +181,16 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
         live.altitude.compare(length("clearAltitude") ?? value("m", 10_000)) >=
           0
       );
+    case CORE_STEPS.takeOff.id: {
+      if (live.altitude === undefined || live.padAltitude === undefined) {
+        return undefined;
+      }
+      const asked = length("until");
+      const height = asked?.isPositive()
+        ? asked
+        : CORE_STEPS.takeOff.inputs.until;
+      return live.altitude.minus(live.padAltitude).compare(height) >= 0;
+    }
     case "reach-orbit": {
       const target = length("periapsis");
       if (target === undefined || live.periapsis === undefined) return false;
@@ -155,13 +227,15 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
       const spec = actionGroupOf(step);
       if (!spec) return false;
       if (live.firedAt.has(spec.group)) return true;
-      if (spec.when === "none") return true;
+      /* No alarm is armed for a step with no condition, so only the group's own change says it fired. */
+      if (spec.when === "none") return undefined;
       /* The command centre acts on what it hears, so the condition holding is not the group firing: only its change, once heard, is. */
       if (spec.when === "threshold" && spec.vantage === "command") return false;
       if (spec.when === "time") {
         return (
+          spec.after !== undefined &&
           live.missionTime !== undefined &&
-          live.missionTime.compare(value("s", spec.after ?? 0)) >= 0
+          live.missionTime.compare(value("s", spec.after)) >= 0
         );
       }
       /* Only the altitude is read live by the plan; a step on another reading is judged by the craft's own alarm. */
@@ -170,8 +244,11 @@ export function stepReached(step: PlanStep, live: PlanLive): boolean {
       const c = live.altitude.compare(value("m", spec.limit));
       return spec.op === ">=" ? c >= 0 : c <= 0;
     }
+    case CORE_STEPS.waitTime.id:
+    case CORE_STEPS.waitUt.id:
+      return timeReached(step, live, startedAt);
     default:
-      return false;
+      return undefined;
   }
 }
 
@@ -181,12 +258,15 @@ export function currentStepIndex(
   progress: PlanProgress,
 ): number | undefined {
   /* An Action group step carries on: while its condition has not held the plan is still on the step before it. */
-  const i = plan.steps.findIndex(
-    (s) =>
-      !progress.doneAt.has(s.id) &&
-      !progress.failedAt?.has(s.id) &&
-      s.kind !== ACTION_GROUP_KIND,
+  const open = (s: PlanStep) =>
+    !progress.doneAt.has(s.id) &&
+    !progress.failedAt?.has(s.id) &&
+    s.kind !== ACTION_GROUP_KIND;
+  /* A step that is not known carries on too, unless nothing else is left: a plan with one open is never read as flown. */
+  const known = plan.steps.findIndex(
+    (s) => open(s) && !progress.notKnown?.has(s.id),
   );
+  const i = known >= 0 ? known : plan.steps.findIndex(open);
   return i < 0 ? undefined : i;
 }
 
@@ -219,7 +299,15 @@ export function scorePlan(
   const reserve = reserveDv(plan);
   const left = dvInHand(live);
 
-  const start = startingCarry(plan, progress, live, current, planning);
+  /* Whether a step behind the current one may or may not have spent its Δv, which leaves what the rest of the plan needs unknown. */
+  const needUnread = plan.steps
+    .slice(0, current ?? 0)
+    .some(
+      (s) => progress.notKnown?.has(s.id) && s.needsDv?.isPositive() === true,
+    );
+  const start = needUnread
+    ? undefined
+    : startingCarry(plan, progress, live, current, planning);
   let carry = start?.carry;
   let need = start?.need ?? ZERO;
 
@@ -235,6 +323,7 @@ export function scorePlan(
     ) ?? { kind: "unscored" };
     if (
       status.kind === "unscored" &&
+      !progress.notKnown?.has(step.id) &&
       carry !== undefined &&
       step.needsDv !== undefined
     ) {
@@ -343,7 +432,7 @@ export function scorePlan(
    * fails at that step.
    */
   const shortNow = current !== undefined && start?.carry.isNegative() === true;
-  const state = planState(steps, unflown);
+  const state = planState(steps, unflown || needUnread);
   return {
     steps,
     current,
@@ -351,9 +440,9 @@ export function scorePlan(
       shortNow && state.kind !== "fails-at"
         ? { kind: "fails-at", step: (current ?? 0) + 1 }
         : state,
-    need: left === undefined ? undefined : need,
+    need: left === undefined || needUnread ? undefined : need,
     left,
-    margin: left === undefined ? undefined : left.minus(need),
+    margin: left === undefined || needUnread ? undefined : left.minus(need),
     reserve,
   };
 }
@@ -369,8 +458,8 @@ function isLate(
 ): boolean {
   if (step.kind !== MANUAL_KIND || i !== current) return false;
   if (live.missionTime === undefined) return false;
-  const started = Number(progress.doneAt.get(plan.steps[i - 1]?.id ?? "") ?? 0);
-  const due = manualDueAt(step, started, live.launchUt);
+  const started = stepStartedAt(plan, progress, i, true);
+  const due = manualDueAt(step, started?.valueOf(), live.launchUt);
   return due !== undefined && live.missionTime.compare(due) > 0;
 }
 

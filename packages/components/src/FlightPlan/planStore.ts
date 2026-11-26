@@ -1,5 +1,6 @@
-import { hydrate } from "@ksp-gonogo/sitrep-sdk";
-import { useSyncExternalStore } from "react";
+import { useTelemetry } from "@ksp-gonogo/core";
+import { hydrate, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { hydrateInputs } from "./inputs";
 import type { FlightPlan } from "./plan";
 
@@ -13,6 +14,7 @@ const KEY = "gonogo.flightPlans";
 const APPLIED_KEY = "gonogo.flightPlans.applied";
 const APPLIED_AT_KEY = "gonogo.flightPlans.editorAppliedAt";
 const CARRIED_KEY = "gonogo.flightPlans.editorCarried";
+const APPLIES_KEY = "gonogo.flightPlans.applies";
 const listeners = new Set<() => void>();
 let cache: readonly FlightPlan[] | undefined;
 
@@ -34,9 +36,20 @@ function hydratePlan(plan: FlightPlan): FlightPlan {
  */
 export interface FlightPlanSet {
   plans: readonly FlightPlan[];
-  /** The plan applied to each craft, by the craft's vessel id, or `"editor"`. */
+  /** The plan applied to each craft of each game save, by `appliedKey`. */
   applied: Readonly<Record<string, string>>;
 }
+
+/** A craft of one game save, which is what a plan is applied to: copied saves share vessel ids. */
+export interface PlanCraft {
+  /** The game save the craft is in, by its folder name. */
+  save: string;
+  /** The craft's vessel id in flight, or `"editor"` for the craft in the editor. */
+  craft: string;
+}
+
+/** The key a craft's applied plan is kept under. A folder name holds no `/`. */
+const appliedKey = ({ save, craft }: PlanCraft): string => `${save}/${craft}`;
 
 /*
  * The set a joined screen was told by the main screen, while it is joined.
@@ -54,15 +67,54 @@ let remote: FlightPlanSet | undefined;
 export interface FlightPlanWriter {
   save(plan: FlightPlan): void;
   remove(id: string): void;
-  apply(craft: string, planId: string | undefined, atUt?: number): void;
+  apply(target: PlanCraft, planId: string | undefined, atUt?: number): void;
   carry(craft: LaunchedCraft): void;
+  /** Why a change cannot reach the main screen now, or `undefined` when it can. */
+  blocked(): string | undefined;
+  /** Calls `cb` when what `blocked` says may have changed; returns the function that stops it. */
+  onBlockedChange(cb: () => void): () => void;
 }
 
 let writer: FlightPlanWriter | undefined;
+let unwatchWriter: (() => void) | undefined;
+
+function notify(): void {
+  for (const l of listeners) l();
+}
 
 /** Sets where a joined screen's changes go; `undefined` makes it read-only. */
 export function setFlightPlanWriter(w: FlightPlanWriter | undefined): void {
+  unwatchWriter?.();
   writer = w;
+  unwatchWriter = w?.onBlockedChange(notify);
+  notify();
+}
+
+/** What a station is told when it has a writer but the main screen has not yet told it the plans. */
+export const WAITING_FOR_PLANS = "Waiting for the main screen's plans";
+
+/** What a screen is told when it only shows the main screen's plans. */
+export const PLANS_READ_ONLY = "This screen only shows plans";
+
+function readBlock(): string | undefined {
+  if (writer)
+    return writer.blocked() ?? (remote ? undefined : WAITING_FOR_PLANS);
+  return remote ? PLANS_READ_ONLY : undefined;
+}
+
+/**
+ * Why a change to the plans cannot be made from this screen right now, in words
+ * for a disabled control's tooltip, or `undefined` when it can: always on the
+ * main screen, and on a station once it is linked to the main screen, approved
+ * and told the plans. Used by the Flight Plan section's plan controls.
+ */
+export function useFlightPlanChangeBlock(): string | undefined {
+  return useSyncExternalStore(subscribe, readBlock, readBlock);
+}
+
+/** Whether changes go to the main screen: the screen holds its plans or has a writer for them. */
+function joined(): boolean {
+  return remote !== undefined || writer !== undefined;
 }
 
 function read(): readonly FlightPlan[] {
@@ -71,8 +123,15 @@ function read(): readonly FlightPlan[] {
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
+    /* Each plan is read on its own, so one unreadable entry costs only itself. */
     cache = Array.isArray(parsed)
-      ? (parsed as FlightPlan[]).map(hydratePlan)
+      ? (parsed as FlightPlan[]).flatMap((p) => {
+          try {
+            return [hydratePlan(p)];
+          } catch {
+            return [];
+          }
+        })
       : [];
   } catch {
     cache = [];
@@ -91,14 +150,73 @@ function write(plans: readonly FlightPlan[]): void {
   for (const l of listeners) l();
 }
 
-/** Saves a plan, replacing one with the same id. */
+/** The game save that is loaded, by its folder name, or `undefined` while it is not known. */
+let loadedSave: string | undefined;
+
+/**
+ * Tells the store which game save is loaded, by its folder name, or
+ * `undefined` while that is not known. A plan saved from now on belongs to it.
+ */
+export function setLoadedSave(save: string | undefined): void {
+  if (save === loadedSave) return;
+  loadedSave = save;
+  if (save === undefined || joined()) return;
+  /*
+   * A plan with no save is adopted by the first save seen: it belongs to that
+   * save from then on, and no other save lists it. A joined screen leaves this
+   * to the main screen, which holds the plans.
+   */
+  const plans = read();
+  if (plans.some((p) => p.save === undefined)) {
+    write(plans.map((p) => (p.save === undefined ? { ...p, save } : p)));
+  }
+  adoptAppliedWithNoSave();
+}
+
+/**
+ * Moves each applied entry that names no save to the save its plan belongs to,
+ * and drops one whose plan is gone.
+ */
+function adoptAppliedWithNoSave(): void {
+  const applied = readApplied();
+  const unscoped = Object.keys(applied).filter((key) => !key.includes("/"));
+  if (unscoped.length === 0) return;
+  const next = { ...applied };
+  for (const craft of unscoped) {
+    const planId = next[craft];
+    delete next[craft];
+    const save = read().find((p) => p.id === planId)?.save;
+    if (save === undefined) continue;
+    next[appliedKey({ save, craft })] ??= planId;
+    if (craft === EDITOR) adoptEditorStamps(save);
+  }
+  writeApplied(next);
+}
+
+/**
+ * An id no saved plan has, in any game save, numbered from `from` up. A plan is
+ * replaced by id, so a new plan's id has to be unused by every save's plans and
+ * not only by the ones listed.
+ */
+export function unusedPlanId(from: number): string {
+  const taken = new Set(read().map((p) => p.id));
+  let n = from;
+  while (taken.has(`plan-${n}`)) n += 1;
+  return `plan-${n}`;
+}
+
+/** Saves a plan, replacing one with the same id. A plan with no save is given the loaded one. */
 export function savePlan(plan: FlightPlan): void {
-  if (remote) {
+  if (joined()) {
     writer?.save(plan);
     return;
   }
+  const save = plan.save ?? loadedSave;
   /* A station's plan reaches the main screen through the peer link, which keeps a quantity's figures and drops its methods. */
-  write([...read().filter((p) => p.id !== plan.id), hydratePlan(plan)]);
+  write([
+    ...read().filter((p) => p.id !== plan.id),
+    hydratePlan(save === undefined ? plan : { ...plan, save }),
+  ]);
 }
 
 /** Saves the plan with this id as `change` makes it from the plan as it stands now, or does nothing when there is none. */
@@ -111,7 +229,7 @@ export function updatePlan(
 }
 
 export function removePlan(id: string): void {
-  if (remote) {
+  if (joined()) {
     writer?.remove(id);
     return;
   }
@@ -149,9 +267,11 @@ export function subscribeFlightPlanSet(cb: () => void): () => void {
 /** For tests: forget the cached list so the next read comes from storage. */
 export function resetPlanStoreCache(): void {
   cache = undefined;
+  loadedSave = undefined;
   appliedCache = undefined;
-  editorAppliedAtCache = undefined;
-  editorCarriedCache = undefined;
+  appliesCache = undefined;
+  editorAppliedAtCache.clear();
+  editorCarriedCache.clear();
 }
 
 function subscribe(cb: () => void): () => void {
@@ -159,12 +279,32 @@ function subscribe(cb: () => void): () => void {
   return () => listeners.delete(cb);
 }
 
-/** Every saved plan, in the order saved. */
-export function useFlightPlans(): readonly FlightPlan[] {
-  return useSyncExternalStore(subscribe, read, read);
+/**
+ * The loaded game save's folder name, or `undefined` while it is not known,
+ * which it is not at the main menu. Reading it tells the store too.
+ */
+export function useLoadedSave(): string | undefined {
+  const save =
+    stillTrue(useTelemetry("ksp.saves"), undefined)?.save ?? undefined;
+  useEffect(() => setLoadedSave(save), [save]);
+  return save;
 }
 
-/** The saved plan with this id, or `undefined`. */
+/** Whether a plan is one the loaded save shows: while that save is not known, every plan is. */
+const shownIn = (plan: FlightPlan, save: string | undefined): boolean =>
+  save === undefined || plan.save === undefined || plan.save === save;
+
+/**
+ * The saved plans of the game save that is loaded, in the order saved. While
+ * the loaded save is not known, every saved plan.
+ */
+export function useFlightPlans(): readonly FlightPlan[] {
+  const save = useLoadedSave();
+  const plans = useSyncExternalStore(subscribe, read, read);
+  return useMemo(() => plans.filter((p) => shownIn(p, save)), [plans, save]);
+}
+
+/** The plan with this id among those `useFlightPlans` lists, or `undefined`. */
 export function useFlightPlan(id: string | undefined): FlightPlan | undefined {
   const plans = useFlightPlans();
   return id === undefined ? undefined : plans.find((p) => p.id === id);
@@ -195,20 +335,24 @@ function readApplied(): Readonly<Record<string, string>> {
  * after it.
  */
 export function applyPlan(
-  craft: string,
+  target: PlanCraft,
   planId: string | undefined,
   atUt?: number,
 ): void {
-  if (remote) {
-    writer?.apply(craft, planId, atUt);
+  if (joined()) {
+    writer?.apply(target, planId, atUt);
     return;
   }
   const next = { ...readApplied() };
-  if (planId === undefined) delete next[craft];
-  else next[craft] = planId;
-  if (craft === EDITOR) {
-    writeEditorCarried(false);
+  if (planId === undefined) delete next[appliedKey(target)];
+  else {
+    next[appliedKey(target)] = planId;
+    countApply(appliedKey(target));
+  }
+  if (target.craft === EDITOR) {
+    writeEditorCarried(target.save, false);
     writeEditorAppliedAt(
+      target.save,
       planId !== undefined && atUt !== undefined && Number.isFinite(atUt)
         ? atUt
         : undefined,
@@ -219,6 +363,8 @@ export function applyPlan(
 
 /** What the game says of a vessel in flight that may be the craft just launched from the editor. */
 export interface LaunchedCraft {
+  /** The game save the vessel is in, by its folder name. */
+  save: string;
   vesselId: string;
   onPad: boolean;
   /** When it left the pad, in UT seconds; `undefined` while it is still on it. */
@@ -226,90 +372,114 @@ export interface LaunchedCraft {
 }
 
 /**
- * Gives the craft launched from the editor the plan applied there: a vessel
- * on the pad, or one that left the pad at or after the plan was applied. A
- * vessel that already has a plan keeps it. The editor keeps its own plan, so
- * a craft reverted to the editor still has it, and it is given once until the
- * editor is reopened (`reopenEditorPlan`): a later vessel does not take it. Returns whether it gave one.
+ * Gives the craft launched from the editor the plan applied there in the same
+ * save: a vessel on the pad, or one that left the pad at or after the plan was
+ * applied. A vessel that already has a plan keeps it. The editor keeps its own
+ * plan, so a craft reverted to the editor still has it, and it is given once
+ * until the editor is reopened (`reopenEditorPlan`): a later vessel does not
+ * take it. Returns whether it gave one.
  */
 export function carryEditorPlan(craft: LaunchedCraft): boolean {
-  if (remote) {
+  if (joined()) {
     writer?.carry(craft);
     return false;
   }
+  const { save } = craft;
   const applied = readApplied();
-  const planId = applied[EDITOR];
+  const planId = applied[appliedKey({ save, craft: EDITOR })];
+  const vessel = appliedKey({ save, craft: craft.vesselId });
   if (
     planId === undefined ||
-    applied[craft.vesselId] !== undefined ||
-    readEditorCarried()
+    applied[vessel] !== undefined ||
+    readEditorCarried(save)
   ) {
     return false;
   }
-  const appliedAt = readEditorAppliedAt();
+  const appliedAt = readEditorAppliedAt(save);
   const launchedSince =
     craft.launchUt !== undefined &&
     appliedAt !== undefined &&
     craft.launchUt >= appliedAt;
   if (!craft.onPad && !launchedSince) return false;
-  writeEditorCarried(true);
-  writeApplied({ ...applied, [craft.vesselId]: planId });
+  writeEditorCarried(save, true);
+  countApply(vessel);
+  writeApplied({ ...applied, [vessel]: planId });
   return true;
 }
 
-/** Makes the plan applied in the editor available to the next craft launched from it, as when the craft is back in the editor after a flight. */
-export function reopenEditorPlan(): void {
-  if (readEditorCarried()) writeEditorCarried(false);
+/** Makes the plan applied in a save's editor available to the next craft launched from it, as when the craft is back in the editor after a flight. */
+export function reopenEditorPlan(save: string): void {
+  if (readEditorCarried(save)) writeEditorCarried(save, false);
 }
 
-/** The key a plan applied in the editor is kept under. */
+/** The craft id a plan applied in the editor is kept under. */
 export const EDITOR = "editor";
 
-let editorAppliedAtCache: { ut: number | undefined } | undefined;
+const editorAppliedAtCache = new Map<string, number | undefined>();
 
-function readEditorAppliedAt(): number | undefined {
-  if (editorAppliedAtCache) return editorAppliedAtCache.ut;
+function readEditorAppliedAt(save: string): number | undefined {
+  if (editorAppliedAtCache.has(save)) return editorAppliedAtCache.get(save);
   let ut: number | undefined;
   try {
-    const raw = globalThis.localStorage?.getItem(APPLIED_AT_KEY);
+    const raw = globalThis.localStorage?.getItem(`${APPLIED_AT_KEY}/${save}`);
     const parsed = raw == null ? Number.NaN : Number(raw);
     ut = Number.isFinite(parsed) ? parsed : undefined;
   } catch {
     ut = undefined;
   }
-  editorAppliedAtCache = { ut };
+  editorAppliedAtCache.set(save, ut);
   return ut;
 }
 
-let editorCarriedCache: boolean | undefined;
+const editorCarriedCache = new Map<string, boolean>();
 
-function readEditorCarried(): boolean {
-  if (editorCarriedCache !== undefined) return editorCarriedCache;
+function readEditorCarried(save: string): boolean {
+  const held = editorCarriedCache.get(save);
+  if (held !== undefined) return held;
+  let carried: boolean;
   try {
-    editorCarriedCache = globalThis.localStorage?.getItem(CARRIED_KEY) === "1";
+    carried =
+      globalThis.localStorage?.getItem(`${CARRIED_KEY}/${save}`) === "1";
   } catch {
-    editorCarriedCache = false;
+    carried = false;
   }
-  return editorCarriedCache;
+  editorCarriedCache.set(save, carried);
+  return carried;
 }
 
-function writeEditorCarried(carried: boolean): void {
-  editorCarriedCache = carried;
+function writeEditorCarried(save: string, carried: boolean): void {
+  editorCarriedCache.set(save, carried);
   try {
-    if (carried) globalThis.localStorage?.setItem(CARRIED_KEY, "1");
-    else globalThis.localStorage?.removeItem(CARRIED_KEY);
+    const key = `${CARRIED_KEY}/${save}`;
+    if (carried) globalThis.localStorage?.setItem(key, "1");
+    else globalThis.localStorage?.removeItem(key);
   } catch {
     // Kept for this session only.
   }
 }
 
-function writeEditorAppliedAt(ut: number | undefined): void {
-  editorAppliedAtCache = { ut };
+function writeEditorAppliedAt(save: string, ut: number | undefined): void {
+  editorAppliedAtCache.set(save, ut);
   try {
-    if (ut === undefined) globalThis.localStorage?.removeItem(APPLIED_AT_KEY);
-    else globalThis.localStorage?.setItem(APPLIED_AT_KEY, String(ut));
+    const key = `${APPLIED_AT_KEY}/${save}`;
+    if (ut === undefined) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, String(ut));
   } catch {
     // Kept for this session only.
+  }
+}
+
+/** Moves the editor's stamps that name no save to `save`. */
+function adoptEditorStamps(save: string): void {
+  try {
+    const storage = globalThis.localStorage;
+    const ut = Number(storage?.getItem(APPLIED_AT_KEY) ?? Number.NaN);
+    if (Number.isFinite(ut)) writeEditorAppliedAt(save, ut);
+    if (storage?.getItem(CARRIED_KEY) === "1") writeEditorCarried(save, true);
+    storage?.removeItem(APPLIED_AT_KEY);
+    storage?.removeItem(CARRIED_KEY);
+  } catch {
+    // A page with no storage holds no stamps to move.
   }
 }
 
@@ -324,10 +494,43 @@ function writeApplied(next: Readonly<Record<string, string>>): void {
   for (const l of listeners) l();
 }
 
-/** The id of the plan applied to `craft`, or `undefined`. */
+let appliesCache: Readonly<Record<string, number>> | undefined;
+
+function readApplies(): Readonly<Record<string, number>> {
+  if (appliesCache) return appliesCache;
+  try {
+    const raw = globalThis.localStorage?.getItem(APPLIES_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    appliesCache =
+      parsed && typeof parsed === "object"
+        ? (parsed as Record<string, number>)
+        : {};
+  } catch {
+    appliesCache = {};
+  }
+  return appliesCache;
+}
+
+/* Counted under the craft's applied key. */
+function countApply(key: string): void {
+  appliesCache = { ...readApplies(), [key]: (readApplies()[key] ?? 0) + 1 };
+  try {
+    globalThis.localStorage?.setItem(APPLIES_KEY, JSON.stringify(appliesCache));
+  } catch {
+    // Counted for this session only.
+  }
+}
+
+/** How many times a plan has been applied to a craft on this screen, which tells one apply of a plan from the next. */
+export function useApplyCount(target: PlanCraft | undefined): number {
+  const applies = useSyncExternalStore(subscribe, readApplies, readApplies);
+  return target === undefined ? 0 : (applies[appliedKey(target)] ?? 0);
+}
+
+/** The id of the plan applied to a craft, or `undefined`. */
 export function useAppliedPlanId(
-  craft: string | undefined,
+  target: PlanCraft | undefined,
 ): string | undefined {
   const applied = useSyncExternalStore(subscribe, readApplied, readApplied);
-  return craft === undefined ? undefined : applied[craft];
+  return target === undefined ? undefined : applied[appliedKey(target)];
 }

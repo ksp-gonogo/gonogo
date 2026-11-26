@@ -31,10 +31,10 @@ namespace Sitrep.Host.IntegrationTests
             await using var control = await ReckonedVantageWorld.StartAsync();
             await TickBothAsync(burned, control, 1, 2, 700, 702);
             Assert.Equal(
-                new[] { ScriptedContactGame.RelayGuid, ScriptedContactGame.HomeName },
+                new[] { ScriptedContactGame.RelayGuid, ScriptedContactGame.HomeHopId },
                 Hops(burned.Home.Path).Select(h => h.To).ToArray());
             Assert.Equal(
-                new[] { ScriptedContactGame.RelayGuid, Far },
+                new[] { ScriptedContactGame.RelayGuid, ScriptedContactGame.FarHopId },
                 Hops(burned.Far.Path).Select(h => h.To).ToArray());
             SameAsControl(burned.Home, control.Home, "the home centre, before anything has happened");
             SameAsControl(burned.Far, control.Far, "the far centre, before anything has happened");
@@ -142,11 +142,14 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(ScriptedContactGame.ActiveGuid, hops[0].From);
             Assert.Equal(ScriptedContactGame.RelayGuid, hops[0].To);
             Assert.False(hops[0].ToIsHome);
-            Assert.Equal(ScriptedContactGame.HomeName, hops[1].To);
+            Assert.Equal(ScriptedContactGame.HomeHopId, hops[1].To);
             Assert.True(hops[1].ToIsHome);
             Assert.All(hops, h => Assert.True(h.DistanceMeters > 0.0));
 
             using var network = JsonDocument.Parse(world.Home.Network!);
+            Assert.Equal(
+                new[] { ScriptedContactGame.ActiveGuid, ScriptedContactGame.RelayGuid, ScriptedContactGame.HomeHopId },
+                network.RootElement.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetString()).ToArray());
             Assert.Equal(
                 new[] { "Lander", "Relay", ScriptedContactGame.HomeName },
                 network.RootElement.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("displayName").GetString()).ToArray());

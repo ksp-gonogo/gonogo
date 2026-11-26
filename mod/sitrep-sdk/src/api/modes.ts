@@ -664,7 +664,9 @@ export interface StepMeterEntry {
    * Writes the reading from the step it is shown on as well as its stretch,
    * for a reading that depends on what the step's inputs hold, such as the
    * body a scan step is for. Takes the place of `valueFor` when both are given.
-   * Returns `undefined` for a step with nothing to say.
+   * Returns `undefined` for a step with nothing to say. The stretch's `devices`
+   * are the craft's switchable devices as the run the screen reads has them, in
+   * game seconds, absent where no model declares a device.
    */
   valueForStep?: (
     step: {
@@ -672,7 +674,7 @@ export interface StepMeterEntry {
       kind: string;
       inputs: Readonly<Record<string, PlanStepValue>>;
     },
-    stretch: { from: number; to: number },
+    stretch: { from: number; to: number; devices?: readonly PlanDevice[] },
   ) => string | undefined;
   /**
    * Words for the tip on the reading, reachable by keyboard and read to a
@@ -686,7 +688,7 @@ export interface StepMeterEntry {
       kind: string;
       inputs: Readonly<Record<string, PlanStepValue>>;
     },
-    stretch: { from: number; to: number },
+    stretch: { from: number; to: number; devices?: readonly PlanDevice[] },
   ) => string | undefined;
   /** How alarming the reading is. Neutral when omitted. */
   tone?: Tone;

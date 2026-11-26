@@ -161,28 +161,49 @@ export function flightPredictionInput(
   const fromLaunch = (readings.launchUt ?? ut) - ut;
   /* A plan burn whose time has passed was flown already, whether or not its node is still listed, so it is not flown again. */
   const planSteps = steps.flatMap((step) => {
-    if (step.kind !== "burn" || !isValue(step.inputs.at)) return [step];
+    const at = step.kind === "burn" ? atOf(step) : undefined;
+    if (!at) return [step];
     const flown = flownBurn(
       step,
+      at,
       listed.get(nodeOf(step) ?? ""),
       ut,
       fromLaunch,
     );
-    return atOf(flown).isNegative() ? [] : [flown];
+    return atOf(flown)?.isNegative() ? [] : [flown];
   });
-  /* The craft flies its burns after the steps that got it to orbit, in time order, then the rest of the plan. */
+  /*
+   * The craft flies its burns after the steps that got it to orbit, in time
+   * order, then the rest of the plan. A burn whose time cannot be read goes
+   * after the timed ones, so it holds none of them back.
+   */
   const lead = planSteps.findIndex(
     (s) => s.kind !== "launch" && s.kind !== "reach-orbit",
   );
   const head = lead < 0 ? planSteps : planSteps.slice(0, lead);
   const tail = lead < 0 ? [] : planSteps.slice(lead);
-  const timed = [...burns, ...tail.filter((s) => s.kind === "burn")].sort(
-    (a, b) => atOf(a).compare(atOf(b)),
-  );
-  const ordered = [...head, ...timed, ...tail.filter((s) => s.kind !== "burn")];
+  const planBurns = [...burns, ...tail.filter((s) => s.kind === "burn")];
+  const timed = planBurns.flatMap((s) => {
+    const at = atOf(s);
+    return at ? [{ s, at }] : [];
+  });
+  timed.sort((a, b) => a.at.compare(b.at));
+  const ordered = [
+    ...head,
+    ...timed.map((t) => t.s),
+    ...planBurns.filter((s) => !atOf(s)),
+    ...tail.filter((s) => s.kind !== "burn"),
+  ];
+  /* The game's own name for each resource the craft carries, where the game gives one. */
+  const resourceNames: Record<string, string> = {};
+  for (const p of model.parts)
+    for (const r of p.resources)
+      if (typeof r.displayName === "string" && r.displayName !== "")
+        resourceNames[r.name] = r.displayName;
   return {
     burns,
     input: {
+      ...(Object.keys(resourceNames).length > 0 ? { resourceNames } : {}),
       craft: {
         name: "",
         rootPartId: model.rootPartId,
@@ -213,10 +234,10 @@ export function flightPredictionInput(
   };
 }
 
-/** A plan burn's time from the start of the run. */
-const atOf = (step: PlanStep): Value<"s"> => {
+/** A plan burn's time from the start of the run, or `undefined` where it cannot be read. */
+const atOf = (step: PlanStep): Value<"s"> | undefined => {
   const at = step.inputs.at;
-  return isValue(at) ? hydrate(at).in("s") : value("s", 0);
+  return isValue(at) ? hydrate(at).in("s") : undefined;
 };
 
 /** The id of the game's node a plan burn is, or `undefined` before one is placed. */
@@ -230,17 +251,18 @@ const nodeOf = (step: PlanStep): string | undefined =>
  * the node's own time stands, and its Δv too when it is in the basis this
  * model knows, so an edit made to the node elsewhere is flown; a node its
  * planner integrates is lit as {@link lit} says. Otherwise the step's own time
- * from launch stands.
+ * from launch, `at`, stands.
  */
 function flownBurn(
   step: PlanStep,
+  at: Value<"s">,
   node: ManeuverNode | undefined,
   ut: number,
   fromLaunch: number,
 ): PlanStep {
   const own = {
     ...step,
-    inputs: { ...step.inputs, at: atOf(step).plus(value("s", fromLaunch)) },
+    inputs: { ...step.inputs, at: at.plus(value("s", fromLaunch)) },
   };
 
   if (!node) return own;

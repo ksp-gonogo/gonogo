@@ -22,7 +22,8 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
-import { applyPlan, resetPlanStoreCache, savePlan } from "./planStore";
+import { resetPlanStoreCache, savePlan } from "./planStore";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const UT = 50_000;
@@ -131,7 +132,7 @@ describe("the Flight Plan section for a craft the game flies with a mod's aerody
   });
 
   afterEach(() => {
-    stop?.();
+    act(() => stop?.());
     stop = undefined;
     clearAeroModels();
   });
@@ -151,7 +152,7 @@ describe("the Flight Plan section for a craft the game flies with a mod's aerody
 
   const open = async (w: Wire, report?: () => void) => {
     savePlan(takeOff);
-    applyPlan("editor", takeOff.id);
+    applyHere("editor", takeOff.id);
     const { container } = render(
       <stream.Provider>
         <ModalProvider>
@@ -162,6 +163,7 @@ describe("the Flight Plan section for a craft the game flies with a mod's aerody
         </ModalProvider>
       </stream.Provider>,
     );
+    act(() => loadSave(stream.emit));
     let say: Say = () => undefined;
     await act(async () => {
       stream.emit("spaceCenter.scene", { scene: "Editor" });

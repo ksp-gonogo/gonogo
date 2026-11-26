@@ -311,20 +311,68 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
     }
   });
 
-  it("spreads the arrival periapsis across the drawn runs, by a hand's slack and no more", async () => {
+  it("ends the run where the craft goes into the air of a body it has no figures for, never flying it as airless", async () => {
+    const withMunAir = (atmosphere: { depth?: number } | undefined) => {
+      const input = toMun(steps.capture, steps.land);
+      const system = stockSystem(UT);
+      return {
+        ...input,
+        system: {
+          ...system,
+          bodies: system.bodies.map((b) => {
+            if (b.name !== "Mun") return b;
+            const { atmosphere: _, ...rest } = b;
+            return atmosphere ? { ...rest, atmosphere } : rest;
+          }),
+        },
+      };
+    };
+    for (const [atmosphere, below] of [
+      [{ depth: 50_000 }, 50_000],
+      [{}, Number.POSITIVE_INFINITY],
+      [undefined, Number.POSITIVE_INFINITY],
+    ] as const) {
+      const input = withMunAir(atmosphere);
+      const run = await simulate(input, {
+        paths: keplerPaths,
+        aero: stockAero,
+        pilot: planPilot(input.body, input.system),
+      });
+      expect(run.error).toBe("the air of Mun is not known");
+      expect(run.outcome).toMatchObject({ kind: "flying" });
+      expect(run.events.some((e) => e.text === "Enter Mun SOI")).toBe(true);
+      const aboutMun = run.samples.filter((s) => s.body === "Mun");
+      expect(aboutMun.every((s) => s.flight.altitudeAsl >= below)).toBe(true);
+    }
+  }, 60_000);
+
+  it("corrects every drawn run until the next correction is no smaller than the last, and meets the step in all of them", async () => {
     const prediction = await predict(toMun(), {
       paths: keplerPaths,
       batches: 1,
     });
     const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
     expect(drawn).toHaveLength(8);
-    const periapses = drawn.map((r) => r.arrival?.periapsis ?? Number.NaN);
-    expect(periapses.every(Number.isFinite)).toBe(true);
-    expect(Math.max(...periapses) - Math.min(...periapses)).toBeGreaterThan(
-      200,
-    );
-    /* A correction trimmed at a low throttle leaves a late hand on the cut little to overshoot by. */
-    expect(periapses.every((p) => Math.abs(p - 15_000) < 2_000)).toBe(true);
+    for (const run of drawn) {
+      expect(Number.isFinite(run.arrival?.periapsis)).toBe(true);
+      const declined = run.declinedCorrection;
+      if (!declined)
+        throw new Error(`run ${run.run} stopped correcting for another reason`);
+      /*
+       * What the pilot left is the correction it declined: its size is found
+       * by bisection to within `resolution` of the one that takes the whole
+       * miss out, and the miss moves by `missPerDv` for each m/s of it.
+       *
+       * The arrival the flight reports is not asserted against that. It sits
+       * up to about 2 m from the arrival the pilot reckons, because the pilot
+       * reads its miss from the encounter its path search finds at the edge
+       * of the target's sphere of influence, and the flight from its own
+       * crossing.
+       */
+      expect(Math.abs(declined.miss)).toBeLessThanOrEqual(
+        declined.missPerDv * (declined.dv + declined.resolution / 2),
+      );
+    }
     expect(
       prediction?.feasibility.find((f) => f.stepId === "mun"),
     ).toMatchObject({

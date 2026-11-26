@@ -152,6 +152,7 @@ async function renderScene(scene: Scene): Promise<void> {
    */
   const topics: [string, unknown][] = [
     ["spaceCenter.scene", { scene: "Flight" }],
+    ["ksp.saves", { save: "Probe", quicksave: null, previousQuicksave: null }],
     ["vessel.identity", { vesselId: "v1", name: "Kerbal X" }],
     ["ksp.activeVessel", { vesselId: "v1", name: "Kerbal X" }],
     ["comms.delay", { oneWaySeconds: 3.2, source: 1 }],

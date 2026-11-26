@@ -205,6 +205,16 @@ describe("the plan's burns as manoeuvre nodes", () => {
     expect(states.some((s) => s.t > 130 && s.nodes)).toBe(true);
   });
 
+  it("makes a node whose step follows an Action group step the run never reaches", async () => {
+    const group: PlanStep = { id: "g", kind: "action-group", inputs: {} };
+    const base = inOrbit();
+    const { states } = await flown(() => ({ throttle: 0, holdFor: 10 }), {
+      ...base,
+      plan: { steps: [group, NODE] },
+    });
+    expect(states.some((s) => s.nodes)).toBe(true);
+  });
+
   it("leaves a node a script flying alongside burns to the script, and burns nothing more once it lets go", async () => {
     const base = inOrbit();
     const script: PlanStep = { id: "script", kind: "script", inputs: {} };

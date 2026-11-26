@@ -232,6 +232,7 @@ namespace Sitrep.Host.IntegrationTests
                     + "whatever is subscribed, so there is no gated path that could starve it. An "
                     + "Uplink registering a provider makes this line stale and fails."),
             new Entry("gameAlarmClock", "Gonogo.KSP/ScetAlarmUplink.cs", FedByGatedCapture: false),
+            new Entry("aerodynamics", "Gonogo.KSP/EditorUplink.cs", FedByGatedCapture: false),
         };
 
         /// <summary>

@@ -85,7 +85,7 @@ describe("useOrbitSolveAt", () => {
     );
     await waitFor(() =>
       expect(result.current).toEqual({
-        notKnown: "no propagation provider is elected",
+        notKnown: "nothing is set to work out where the craft goes",
       }),
     );
   });

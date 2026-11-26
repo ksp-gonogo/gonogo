@@ -131,3 +131,22 @@ describe("the provider's orientation of the bodies", () => {
     expect(answer.Kerbin).toBeUndefined();
   });
 });
+
+describe("how far ahead the provider's tables of the bodies reach", () => {
+  it("is the span the provider was asked for, and nothing where it was asked for none", async () => {
+    const system = stockSystem(UT);
+    expect(new SolarSystem("Kerbin", system.bodies, UT).reach()).toBe(
+      Number.POSITIVE_INFINITY,
+    );
+    const ephemeris = await loadEphemeris(input(), keplerSource, 4_000);
+    const reach = new SolarSystem(
+      "Kerbin",
+      system.bodies,
+      UT,
+      ephemeris,
+    ).reach();
+    expect(Number.isFinite(reach)).toBe(true);
+    expect(reach).toBeGreaterThanOrEqual(4_000 - 1);
+    expect(reach).toBeLessThan(4_000 + 3_600);
+  });
+});

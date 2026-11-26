@@ -40,6 +40,7 @@ import {
   type TransferPlan,
 } from "../transfer";
 import type {
+  DeclinedCorrection,
   PilotEvent,
   PlanStep,
   PredictionBody,
@@ -55,7 +56,7 @@ import {
   stringInput as str,
 } from "./stepVocabulary";
 import { takeoffPilot } from "./takeoffPilot";
-import { WAIT_KINDS, waitEnd, waitsForSphere } from "./wait";
+import { WAIT_KINDS, type WaitNotKnown, waitEnd, waitsForSphere } from "./wait";
 
 const {
   launch: LAUNCH,
@@ -257,6 +258,8 @@ class PlanRun implements PilotRun {
   private planeCorrected = false;
   /** The size in m/s of the last correction flown toward the target. */
   private lastCorrection: number | undefined;
+  /** The correction the pilot did not fly, because it was no smaller than the last. */
+  declinedCorrection: DeclinedCorrection | undefined;
   private descentNoted = false;
   private lastStaged = Number.NEGATIVE_INFINITY;
   private launched = false;
@@ -530,7 +533,12 @@ class PlanRun implements PilotRun {
       if (s.body !== wait.body) return done();
       return { throttle: 0, holdFor: FOLLOW_LIMIT };
     }
-    const held = (until: number | undefined) => {
+    const held = (until: number | undefined | WaitNotKnown) => {
+      if (typeof until === "object") {
+        this.note(s.t, "note", until.notKnown, wait.step.id, true);
+        this.finished = true;
+        return { throttle: 0 };
+      }
       wait.until = until;
       if (until === undefined) {
         this.note(s.t, "note", "The wait does not end", wait.step.id);
@@ -1319,15 +1327,16 @@ class PlanRun implements PilotRun {
       }
       /*
        * The aim is the periapsis the step asks for. Corrections are flown
-       * until the next one is within how closely the last could be cut, or no
-       * smaller than it, which is as close as this craft can bring it. A burn
-       * throttled to last CORRECTION_LENGTH is cut a physics step late at
-       * best, and later by the pilot's own delay, so that is the share of
-       * its size it can be wrong by.
+       * until the next one is no smaller than the last, which is as close as
+       * this craft can bring it. A burn throttled to last CORRECTION_LENGTH is
+       * cut a physics step late at best, and later by the pilot's own delay,
+       * so that is the share of its size it can be wrong by. The throttle is
+       * set by the burn's size, so a smaller burn is cut closer, and the next
+       * correction takes out what the last one left.
        */
       const precision =
         (PHYSICS_STEP + this.hand.throttleDelay) / CORRECTION_LENGTH;
-      const dv =
+      const found =
         s.availableThrust > 0
           ? await planCorrection(
               system,
@@ -1341,12 +1350,19 @@ class PlanRun implements PilotRun {
               precision,
             )
           : undefined;
+      const dv = found?.dv;
       if (
-        dv === undefined ||
-        (this.lastCorrection !== undefined &&
-          (Math.abs(dv) <= this.lastCorrection * precision ||
-            Math.abs(dv) >= this.lastCorrection))
-      ) {
+        found !== undefined &&
+        this.lastCorrection !== undefined &&
+        Math.abs(found.dv) >= this.lastCorrection
+      )
+        this.declinedCorrection = {
+          dv: Math.abs(found.dv),
+          missPerDv: found.missPerDv,
+          miss: found.miss,
+          resolution: found.resolution,
+        };
+      if (dv === undefined || this.declinedCorrection !== undefined) {
         this.beyond = { kind: "coasting", plan: b.plan };
         return this.onward(s);
       }

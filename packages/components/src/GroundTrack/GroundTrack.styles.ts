@@ -1,4 +1,5 @@
 import { FramedDisplay } from "@ksp-gonogo/ui";
+import { PREDICTED_LAYER_OPACITY } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
 // biome-ignore lint/style/noRestrictedImports: the canvas's :active grab cursor and the compact rows' :has([data-unit-band]) wrap, which no inline style or kit primitive expresses
 import styled from "styled-components";
@@ -123,6 +124,15 @@ export const OverlayAugmentLayer = styled.div`
   position: absolute;
   inset: 0;
   pointer-events: none;
+`;
+
+/** The `ground-track.predicted` layer: under the predicted path and landing zone, at the kit's predicted-layer strength, pointer-inert. */
+export const PredictedAugmentLayer = styled.div`
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: ${PREDICTED_LAYER_OPACITY};
+  mix-blend-mode: screen;
 `;
 
 export const NoSignal = styled.div`

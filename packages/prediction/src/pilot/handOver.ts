@@ -7,7 +7,13 @@ import type {
   PilotRun,
   PilotState,
 } from "../providers";
-import type { PilotEvent, PlanStep } from "../types";
+import {
+  type DeclinedCorrection,
+  declinedCorrectionOf,
+  type PilotEvent,
+  type PlanStep,
+} from "../types";
+import type { WatchingCommand } from "./actionGroupSteps";
 
 /** The state the plan's own pilot is asked with: the controls a pilot flying alongside it held at its last answer, which the plan's pilot leaves to it. */
 export type AlongsideState = PilotState & {
@@ -53,6 +59,9 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
     ...both("unknown"),
     ...(lead.parachutes || core.parachutes ? { parachutes: true } : {}),
     ...(holdFor !== undefined ? { holdFor } : {}),
+    ...((lead as WatchingCommand).watching || (core as WatchingCommand).watching
+      ? { watching: true }
+      : {}),
     ...(lead.ahead !== undefined ? { ahead: lead.ahead } : {}),
   };
 }
@@ -142,6 +151,12 @@ class Scheduled implements PilotRun {
 
   get cannotFollow(): string | undefined {
     return this.lead.cannotFollow;
+  }
+
+  get declinedCorrection(): DeclinedCorrection | undefined {
+    return this.cores
+      .map((r) => declinedCorrectionOf(r))
+      .find((d) => d !== undefined);
   }
 
   get error(): string | undefined {

@@ -200,7 +200,8 @@ const CORRECTION_MOST = 40;
 /**
  * The Δv along the craft's path, in m/s and negative against it, that brings
  * a coasting craft's periapsis at `target` to `wanted` metres above its datum,
- * as if the burn were instant, found to within `precision` of its own size. It
+ * as if the burn were instant, found to within `precision` of its own size,
+ * with how far the periapsis moves per m/s of it. It
  * walks from no burn along the slope of the miss, no further than
  * {@link CORRECTION_MOST}, then closes on the burn where the miss changes
  * sign. `undefined` for none.
@@ -215,7 +216,10 @@ export async function planCorrection(
   within: number,
   coast: CoastReader,
   precision: number,
-): Promise<number | undefined> {
+): Promise<
+  | { dv: number; missPerDv: number; miss: number; resolution: number }
+  | undefined
+> {
   const along = normalize(s.vel);
   const miss = (dv: number) =>
     arrivalMiss(
@@ -232,7 +236,7 @@ export async function planCorrection(
   const LONGEST_STRIDE = 5;
   const atZero = await miss(0);
   if (atZero === undefined) return undefined;
-  if (atZero === 0) return 0;
+  if (atZero === 0) return { dv: 0, missPerDv: 0, miss: 0, resolution: 0 };
   let nudgedBy = NUDGE;
   let nudged = await miss(nudgedBy);
   if (nudged === undefined) {
@@ -281,7 +285,12 @@ export async function planCorrection(
       loMiss = m;
     }
   }
-  return (lo + far) / 2;
+  return {
+    dv: (lo + far) / 2,
+    missPerDv: Math.abs(slope),
+    miss: atZero,
+    resolution: finest,
+  };
 }
 
 /**

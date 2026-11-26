@@ -29,6 +29,7 @@ import {
   wholeFigure,
 } from "./format";
 import "./commsSection";
+import { useManeuversFollowNodes } from "./maneuver";
 import { usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan } from "./plan";
 import { useFlightPlan } from "./planStore";
@@ -61,6 +62,8 @@ function FlightPlanComponent({
   const pinned = usePinnedSteps();
   /* Pinned steps follow the craft, so only the plan applied to it carries them. */
   const plan = stored?.id === applied ? withPinned(stored, pinned) : stored;
+  /* The steps are scored from their nodes' times, so the applied plan follows its nodes wherever it is shown. */
+  useManeuversFollowNodes(stored?.id === applied ? stored : undefined);
   const { live, scored, planning, markDone } = usePlanScore(
     plan,
     plan?.id === applied,
@@ -126,7 +129,11 @@ function FlightPlanComponent({
                     scored={s}
                     current={i === scored.current}
                     live={live}
-                    onDone={planning ? undefined : () => markDone(s.step.id)}
+                    onDone={
+                      planning || plan.id !== applied
+                        ? undefined
+                        : () => markDone(s.step.id)
+                    }
                   />
                 ))}
               </Stack>
@@ -258,9 +265,17 @@ export {
 } from "./planAlarms";
 export { PlanFiguresTab, usePlanFigureCategories } from "./planFigures";
 export {
+  type FiredStepOwner,
+  forgetPlanStepFired,
+  planStepFiredAt,
+  recordPlanStepFired,
+  sameFlight,
+} from "./planFired";
+export {
   applyPlan,
   carryEditorPlan,
   type FlightPlanSet,
+  type PlanCraft,
   readFlightPlanSet,
   removePlan,
   resetPlanStoreCache,
@@ -268,6 +283,9 @@ export {
   setFlightPlanWriter,
   setRemoteFlightPlans,
   subscribeFlightPlanSet,
+  useApplyCount,
+  useFlightPlanChangeBlock,
+  useLoadedSave,
 } from "./planStore";
 export { useCraftPlanId } from "./section";
 export { FlightPlanComponent };

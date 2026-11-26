@@ -11,20 +11,24 @@ import { Switch } from "@ksp-gonogo/ui";
 import {
   declinedState,
   derivedMarking,
+  MapLegend,
+  MapLegendKey,
   Panel,
   PanZoomViewport,
+  RECKONING_MARK,
   ReadoutCaption,
   Section,
   Tooltip,
   WidgetScopeProvider,
 } from "@ksp-gonogo/ui-kit";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { OrbitalEventChips } from "../shared/OrbitalEventChips";
 import { groundTrackActions, useGroundTrackActions } from "./actions";
 import { CompactGroundTrack } from "./CompactGroundTrack";
 import {
   followZoom,
   nearestRepeatX,
+  pathBox,
   WORLD_H,
   WORLD_W,
   worldToScreen,
@@ -42,6 +46,7 @@ import {
   OverlayAugmentLayer,
   OverlayCanvas,
   PersistentDataCanvas,
+  PredictedAugmentLayer,
   PredictionCanvas,
   ToolbarRow,
 } from "./GroundTrack.styles";
@@ -52,7 +57,11 @@ import type {
   MapBaseLayerContext,
   MapOverlayContext,
 } from "./slots";
-import { TrackAnnotations } from "./TrackAnnotations";
+import {
+  LANDING_SPREAD_RAMP,
+  TrackAnnotations,
+  type TrackKeys,
+} from "./TrackAnnotations";
 import type { GroundTrackConfig } from "./types";
 import { useBaseLayers } from "./useBaseLayers";
 import { useCamera } from "./useCamera";
@@ -118,6 +127,10 @@ function GroundTrackComponent({
   // Vanilla POIs are reference points, not an opt-in feature: default on.
   const showPois = config?.showPois ?? true;
 
+  const [trackKeys, setTrackKeys] = useState<TrackKeys>({
+    predictedSpread: false,
+    landingSpread: false,
+  });
   const telemetry = useMapTelemetry(bodyOverride);
   const {
     lat,
@@ -201,17 +214,9 @@ function GroundTrackComponent({
   useEffect(() => {
     const points = trajectoryRef.current;
     if (!seriesKey || handMoved || !containerSize || points.length < 2) return;
-    let minX = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
-    for (const p of points) {
-      const { x, y } = adjustedMap(WORLD_W, WORLD_H, p.lat, p.lon);
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
-    }
+    const { minX, maxX, minY, maxY } = pathBox(
+      points.map((p) => adjustedMap(WORLD_W, WORLD_H, p.lat, p.lon)),
+    );
     const fit = Math.min(
       containerSize.w / Math.max(maxX - minX, 1e-6),
       containerSize.h / Math.max(maxY - minY, 1e-6),
@@ -443,8 +448,22 @@ function GroundTrackComponent({
                         }}
                       />
                     )}
+                    {overlayContext &&
+                      getAugmentsForSlot("ground-track.predicted").length >
+                        0 && (
+                        <PredictedAugmentLayer>
+                          <AugmentSlot
+                            name="ground-track.predicted"
+                            props={overlayContext}
+                          />
+                        </PredictedAugmentLayer>
+                      )}
                     {overlayContext && (
-                      <TrackAnnotations project={overlayContext.project} />
+                      <TrackAnnotations
+                        project={overlayContext.project}
+                        period={WORLD_W * camera.zoom}
+                        onKeys={setTrackKeys}
+                      />
                     )}
                     <PersistentDataCanvas
                       ref={persistentDataRef}
@@ -506,6 +525,31 @@ function GroundTrackComponent({
               </MapFrame>
             </MapBody>
           </Section>,
+          /* Every key for what is drawn over the map, the widget's own and an Uplink's, so the map carries nothing but the map. */
+          trackKeys.predictedSpread ||
+          trackKeys.landingSpread ||
+          getAugmentsForSlot("ground-track.legend").length > 0 ? (
+            <Section key="legend">
+              <MapLegend>
+                {trackKeys.predictedSpread ? (
+                  <MapLegendKey
+                    label="Predicted path"
+                    shape="line"
+                    background={RECKONING_MARK.modelled.color}
+                  />
+                ) : null}
+                {trackKeys.landingSpread ? (
+                  <MapLegendKey
+                    label="Predicted landing zone"
+                    shape="ramp"
+                    background={LANDING_SPREAD_RAMP}
+                    swatchLabel="Predicted landing zone, low to high"
+                  />
+                ) : null}
+                <AugmentSlot name="ground-track.legend" props={{}} />
+              </MapLegend>
+            </Section>
+          ) : null,
           /* Under the map, not over it: only the forward track is refused. */
           trackRefused && predictionEnabled && telemetry.hasPatchChain ? (
             <Section key="withheld">
@@ -553,6 +597,8 @@ registerComponent<GroundTrackConfig>({
   actions: groundTrackActions,
   augmentSlots: [
     "ground-track.overlay",
+    "ground-track.predicted",
+    "ground-track.legend",
     "ground-track.sections",
     "ground-track.base",
     "ground-track.actions",

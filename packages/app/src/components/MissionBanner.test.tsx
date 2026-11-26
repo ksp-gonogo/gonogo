@@ -1,5 +1,6 @@
-import { ScreenProvider, useTelemetry } from "@ksp-gonogo/core";
+import { planningFrames, ScreenProvider, useTelemetry } from "@ksp-gonogo/core";
 import {
+  buildModeLayer,
   TelemetryClient,
   TelemetryProvider,
   TimelineStore,
@@ -8,10 +9,12 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import {
   CommsDelaySource,
+  Situation,
   type VesselOrbit,
   value,
   ZERO_DELAY_DEAD_ZONE_SECONDS,
 } from "@ksp-gonogo/sitrep-sdk";
+import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   createFakeWallClock,
   StubTransport,
@@ -1319,5 +1322,102 @@ describe("MissionBanner vessel and EVA fields with the active craft out of conta
     });
     const caption = await screen.findByText("Vessel");
     expect(caption.nextElementSibling).toHaveTextContent(/not known/i);
+  });
+});
+
+/** The layer Planning lays over a screen in flight, standing at the start of its timeline. */
+function planningOverlay(delaySeconds?: number | null) {
+  const baseUt = 1000;
+  const { frames } = planningFrames({
+    baseUt,
+    craft: {
+      name: "Mun Probe",
+      mass: value("t", 1),
+      dryMass: value("t", 1),
+      dvReady: false,
+      stages: [],
+    },
+    parts: { parts: [] },
+    flying: {
+      vesselId: "probe",
+      launchUt: null,
+      situation: Situation.Orbiting,
+      nodes: [],
+      planner: null,
+    },
+  });
+  const delay =
+    delaySeconds === undefined
+      ? []
+      : [
+          JSON.stringify({
+            type: "stream-data",
+            topic: "comms.delay",
+            payload: { oneWaySeconds: delaySeconds },
+            meta: {
+              source: "system",
+              validAt: baseUt,
+              deliveredAt: baseUt,
+              seq: 1000,
+              vantage: "meta",
+              active: true,
+              staleness: 0,
+              timelineEpoch: 0,
+            },
+          }),
+        ];
+  const overlay = buildModeLayer({
+    mode: "planning",
+    entry: 1,
+    modelled: true,
+    frames: [...frames, ...delay],
+  });
+  if (!overlay) throw new Error("no layer");
+  overlay.store.clock.scrubTo(baseUt);
+  overlay.store.beginFrame();
+  return overlay;
+}
+
+describe("MissionBanner in Planning, in flight", () => {
+  async function planning(delaySeconds?: number | null) {
+    const fixture = setupDelayedStream();
+    const overlay = planningOverlay(delaySeconds);
+    render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider overlay={overlay}>
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    fixture.emit("commandCentre.roster", MULTI_ROSTER, KSC);
+    fixture.emit("spaceCenter.scene", { scene: "Flight" }, KSC);
+    await screen.findByText("Delay");
+    await screen.findByRole("button", {
+      name: "Command centre vantage: KSC (home)",
+    });
+    await settleFrames();
+  }
+
+  it("names the craft being planned for", async () => {
+    await planning();
+    expect(screen.getByText("Mun Probe")).toBeInTheDocument();
+    expect(screen.queryByText("not known")).toBeNull();
+  });
+
+  it("shows the delay the plan predicts for the moment on screen", async () => {
+    await planning(4);
+    expect(delayValue()?.textContent).toMatch(/\b4\s*s$/);
+  });
+
+  it("shows no figure, and awaits nothing, where the plan predicts no delay", async () => {
+    await planning();
+    expect(delayValue()?.textContent).toContain(NULL_DISPLAY);
+    expect(screen.queryByText(/awaiting/i)).toBeNull();
+  });
+
+  it("shows no figure where the plan predicts no path home", async () => {
+    await planning(null);
+    expect(delayValue()?.textContent).toContain(NULL_DISPLAY);
+    expect(screen.queryByText(/awaiting/i)).toBeNull();
   });
 });

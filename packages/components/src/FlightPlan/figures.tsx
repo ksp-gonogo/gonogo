@@ -8,7 +8,11 @@ import type {
   PlanFigureSeries,
   TopicFieldHandle,
 } from "@ksp-gonogo/sitrep-sdk";
-import { seriesKeyOf } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type PlanningResources,
+  seriesKeyOf,
+  usePlanningResources,
+} from "@ksp-gonogo/sitrep-sdk";
 import { type ChartSeries, Stack, UnframedGraph } from "@ksp-gonogo/ui-kit";
 import {
   type CSSProperties,
@@ -176,6 +180,41 @@ export function figureSamples(
   startUt: number,
 ): ChartSeries["data"] | undefined {
   return samplesOf(series, data, startUt);
+}
+
+const RESOURCE_AMOUNT = /^resources\.([^.]+)\.current$/;
+
+/**
+ * The range a resource's line is drawn as, as a band over the moments the
+ * prediction's two ends of a figure part on it, or `undefined` for a line that
+ * is not a resource's amount or whose resource never parts. The predicted
+ * frames carry no one figure for such a resource from then on, so the band is
+ * the whole of what the chart can say of it.
+ */
+export function rangeBandOf(
+  series: PlanFigureSeries,
+  resources: PlanningResources | undefined,
+  startUt: number,
+  window: readonly [number, number],
+): ChartSeries["data"] | undefined {
+  const { field } = series.source;
+  if (series.derive || series.source.topic !== "vessel.resources" || !field)
+    return undefined;
+  const name = RESOURCE_AMOUNT.exec(field)?.[1];
+  if (name === undefined) return undefined;
+  const x: number[] = [];
+  const y: number[] = [];
+  const y2: number[] = [];
+  for (const sample of resources?.samples ?? []) {
+    const held = sample.amounts[name];
+    const minutes = (sample.ut - startUt) / SECONDS_PER_MINUTE;
+    if (held?.low === undefined || held.high === undefined) continue;
+    if (minutes < window[0] || minutes > window[1]) continue;
+    x.push(minutes);
+    y.push(held.low);
+    y2.push(held.high);
+  }
+  return x.some((_, i) => y[i] !== y2[i]) ? { x, y, y2 } : undefined;
 }
 
 /** Whether a line holds one figure throughout, to within a part in a thousand of its size. */
@@ -459,6 +498,7 @@ export function FigureChart({
   const { data, feeds } = useFigureFeed(figure, from, to);
   const container = useRef<HTMLDivElement>(null);
   const insets = usePlotInsets(container);
+  const resources = usePlanningResources();
 
   const lines = figure.series.flatMap((s, i): ChartSeries[] => {
     const samples = samplesOf(s, data, startUt);
@@ -478,9 +518,26 @@ export function FigureChart({
     (from - startUt) / SECONDS_PER_MINUTE,
     (to - startUt) / SECONDS_PER_MINUTE,
   ];
-  const bands = stepBands(phases ?? [], lines, startUt);
+  const ranges = figure.series.flatMap((s, i): ChartSeries[] => {
+    const span = rangeBandOf(s, resources, startUt, domain);
+    return span
+      ? [
+          {
+            id: `${s.id}-range`,
+            label: s.label,
+            axis: s.axis ?? "primary",
+            color: colourOf(s, i),
+            type: "band" as const,
+            fillOpacity: 0.25,
+            data: span,
+          },
+        ]
+      : [];
+  });
+  const bands = stepBands(phases ?? [], [...lines, ...ranges], startUt);
   /* A chart whose every line holds one figure has nothing to read, so it is left out. */
-  if (lines.length === 0 || lines.every(isFlat)) return <>{feeds}</>;
+  if (ranges.length === 0 && (lines.length === 0 || lines.every(isFlat)))
+    return <>{feeds}</>;
   return (
     <Stack gap="related-dense">
       {feeds}
@@ -495,7 +552,7 @@ export function FigureChart({
       ) : null}
       <div ref={container} style={{ height, width: "100%" }}>
         <UnframedGraph
-          series={[...bands, ...lines]}
+          series={[...bands, ...ranges, ...lines]}
           xKind="value"
           xDomain={domain}
           xUnit="min"

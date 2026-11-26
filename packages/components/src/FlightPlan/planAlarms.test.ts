@@ -51,6 +51,12 @@ describe("the alarms a plan asks for", () => {
     ]);
   });
 
+  it("asks for no alarm for a step set to fire at a time that has no time", () => {
+    expect(
+      planAlarmRequests(planOf(group({ group: 1, when: "time" })), 1_000_000),
+    ).toEqual([]);
+  });
+
   it("asks for a time at the game time it falls at, and for none before the launch is known", () => {
     const plan = planOf(
       group({ group: 1, when: "time", after: value("s", 330) }),

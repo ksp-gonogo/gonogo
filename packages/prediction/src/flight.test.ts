@@ -53,4 +53,32 @@ describe("a flying craft's state on a run's axes", () => {
     expect(r - kerbin.radius).toBeCloseTo(FLIGHT.altitudeAsl, -1);
     expect(length(velocity)).toBeCloseTo(FLIGHT.orbitalSpeed, 0);
   });
+  it("waits for a provider that is still working on the path that carries the craft", async () => {
+    const system = stockSystem(UT);
+    const kerbin = system.bodies.find((b) => b.name === "Kerbin");
+    if (!kerbin) throw new Error("no Kerbin");
+    let asks = 0;
+    const carried = await carryStart(
+      {
+        ...munCraft(),
+        body: { ...munCraft().body, name: "Kerbin" },
+        system: { ut: UT, bodies: system.bodies },
+        start: { ...flightState(ORBIT, kerbin, UT), stage: 1 },
+        plan: { steps: [] },
+      },
+      {
+        ...keplerSource,
+        paths: async (asked) =>
+          ++asks === 1
+            ? asked.map(() => ({
+                kind: "refused" as const,
+                refusal: "The path is still being integrated.",
+                stillWorking: true,
+              }))
+            : keplerSource.paths(asked),
+      },
+    );
+    expect(asks).toBe(2);
+    expect(carried.start?.epoch).toBeUndefined();
+  });
 });

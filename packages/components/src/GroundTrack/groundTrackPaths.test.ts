@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { groundPointsOf, refusedTrack } from "./groundTrackPaths";
+import {
+  drawnRuns,
+  groundPointsOf,
+  refusedTrack,
+  splitAtAntimeridian,
+  splitAtSeam,
+} from "./groundTrackPaths";
+import { runLineOpacity } from "./runDensity";
 
 const turned = (degrees: number) => {
   const half = (degrees * Math.PI) / 360;
@@ -76,5 +83,83 @@ describe("refusedTrack", () => {
       resolvesByWaiting: true,
       note: "The provider is still catching up.",
     });
+  });
+});
+
+describe("splitAtAntimeridian", () => {
+  it("draws a path that crosses plus and minus 180 as two pieces, none spanning the map", () => {
+    const pieces = splitAtAntimeridian([
+      { lon: 170, lat: 0 },
+      { lon: 179, lat: 1 },
+      { lon: -179, lat: 2 },
+      { lon: -170, lat: 3 },
+    ]);
+
+    expect(pieces.map((p) => p.map((q) => q.lon))).toEqual([
+      [170, 179],
+      [-179, -170],
+    ]);
+  });
+
+  it("keeps a path that does not cross whole and drops a piece of one point", () => {
+    expect(
+      splitAtAntimeridian([
+        { lon: 10, lat: 0 },
+        { lon: 20, lat: 0 },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      splitAtAntimeridian([
+        { lon: 179, lat: 0 },
+        { lon: -179, lat: 0 },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("drawnRuns", () => {
+  const crossing = [
+    { ut: 0, lon: 170, lat: 0 },
+    { ut: 1, lon: 179, lat: 0 },
+    { ut: 2, lon: -179, lat: 0 },
+    { ut: 3, lon: -170, lat: 0 },
+  ];
+  const whole = [
+    { ut: 0, lon: 10, lat: 0 },
+    { ut: 1, lon: 20, lat: 0 },
+    { ut: 2, lon: 30, lat: 0 },
+    { ut: 3, lon: 40, lat: 0 },
+  ];
+
+  it("counts a run that crosses once, however many pieces it is drawn in", () => {
+    const crossed = drawnRuns([{ path: crossing }, { path: whole }]);
+    const kept = drawnRuns([{ path: whole }, { path: whole }]);
+
+    expect(crossed.pieces).toHaveLength(3);
+    expect(crossed.count).toBe(2);
+    expect(runLineOpacity(crossed.count)).toBe(runLineOpacity(kept.count));
+  });
+
+  it("draws each run to its end, wherever the Timeline stands", () => {
+    expect(drawnRuns([{ path: whole }]).pieces).toEqual([whole]);
+  });
+});
+
+describe("splitAtSeam", () => {
+  it("breaks a path where it jumps a whole map across, so no piece spans the map", () => {
+    const pieces = splitAtSeam(
+      [{ x: 900 }, { x: 980 }, { x: 10 }, { x: 80 }],
+      1000,
+    );
+
+    expect(pieces.map((p) => p.map((q) => q.x))).toEqual([
+      [900, 980],
+      [10, 80],
+    ]);
+  });
+
+  it("keeps a path whose steps are short and drops a piece of one point", () => {
+    expect(splitAtSeam([{ x: 100 }, { x: 400 }], 1000)).toHaveLength(1);
+    expect(splitAtSeam([{ x: 980 }, { x: 10 }], 1000)).toEqual([]);
   });
 });

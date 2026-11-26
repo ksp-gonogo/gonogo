@@ -131,7 +131,7 @@ export function targetVesselsOf(
  * The bodies of `trackingStation.bodies` as the flight model flies among
  * them, at the game time `ut`. A body without a name, radius or
  * gravitational parameter is left out, and so is one whose orbit lacks a
- * figure.
+ * figure. A body the stream sends no air for is one whose air is not known.
  */
 export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
   const named = new Map(bodies.bodies.map((b) => [b.index, b.name]));
@@ -163,6 +163,16 @@ export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
             ? { initialRotation: num(b.initialRotation) }
             : {}),
           ...(orbit ? { orbit } : {}),
+          ...(b.atmosphere === null
+            ? { atmosphere: null }
+            : b.atmosphere
+              ? {
+                  atmosphere:
+                    num(b.atmosphere.depth) !== undefined
+                      ? { depth: num(b.atmosphere.depth) }
+                      : {},
+                }
+              : {}),
         },
       ];
     }),

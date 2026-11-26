@@ -9,7 +9,8 @@ import { stepTarget } from "./format";
 import { FlightPlanComponent } from "./index";
 import { manualDueAt, resetManualDoneCache } from "./manualStep";
 import type { FlightPlan, PlanStep } from "./plan";
-import { savePlan } from "./planStore";
+import { resetPlanStoreCache, savePlan } from "./planStore";
+import { applyHere, loadSave } from "./saveScene";
 import { type PlanLive, scorePlan } from "./scoring";
 
 const manual = (inputs: PlanStep["inputs"]): PlanStep => ({
@@ -30,6 +31,7 @@ const plan = (step: PlanStep): FlightPlan => ({
 });
 
 function emitFlight(fixture: ReturnType<typeof setupStreamFixture>) {
+  loadSave(fixture.emit);
   emitAt(fixture, KERBIN);
   fixture.emit("vessel.flight", {
     latitude: 0,
@@ -68,11 +70,13 @@ const doneCount = () => (visibleText().match(/T\+/g) ?? []).length;
 beforeEach(() => {
   localStorage.clear();
   resetManualDoneCache();
+  resetPlanStoreCache();
 });
 
 describe("a manual step in flight", () => {
   it("shows its label and a Done button, and the plan moves on when Done is pressed", async () => {
     savePlan(plan(manual({})));
+    applyHere("v1", "manual-plan");
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     const { findByRole, getByRole, queryByRole } = renderPlan(fixture);
     act(() => emitFlight(fixture));
@@ -125,6 +129,7 @@ describe("a manual step in flight", () => {
 
   it("has no Done control on a step made from an objective the game tracks, and is done once the game marks it complete", async () => {
     savePlan(plan({ ...manual({}), objective: "7:0" }));
+    applyHere("v1", "manual-plan");
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     const { queryByRole } = renderPlan(fixture);
     act(() => emitFlight(fixture));
@@ -138,6 +143,7 @@ describe("a manual step in flight", () => {
 
   it("fails a step made from an objective the game fails, and the plan moves on", async () => {
     savePlan(plan({ ...manual({}), objective: "7:0" }));
+    applyHere("v1", "manual-plan");
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     renderPlan(fixture);
     act(() => emitFlight(fixture));
@@ -148,6 +154,7 @@ describe("a manual step in flight", () => {
 
   it("keeps a step done across a reload of the screen", async () => {
     savePlan(plan(manual({})));
+    applyHere("v1", "manual-plan");
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     const first = renderPlan(fixture);
     act(() => emitFlight(fixture));
@@ -166,6 +173,7 @@ describe("a manual step in flight", () => {
 
   it("is late once the flight passes its target time without it being done", async () => {
     savePlan(plan(manual({ ut: value("ut", 200) })));
+    applyHere("v1", "manual-plan");
     const fixture = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
     const { container } = renderPlan(fixture);
     act(() => emitFlight(fixture));
@@ -177,6 +185,7 @@ describe("a manual step in flight", () => {
 
   it("is not late before its target time", async () => {
     savePlan(plan(manual({ ut: value("ut", 400) })));
+    applyHere("v1", "manual-plan");
     const fixture = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
     renderPlan(fixture);
     act(() => emitFlight(fixture));

@@ -29,6 +29,14 @@ function currentTrackStart(store: TimelineStore, viewUt: number): number {
   return start;
 }
 
+/** The UT the active craft's current stretch over its current body began at the moment on screen, or -Infinity when nothing bounds it. */
+export function currentStretchStart(store: TimelineStore): number {
+  const viewUt = store.currentFrame().viewUt;
+  return Number.isFinite(viewUt)
+    ? currentTrackStart(store, viewUt)
+    : Number.NEGATIVE_INFINITY;
+}
+
 /**
  * The newest `limit` positions the stream holds of the active craft's current
  * stretch over its current body, oldest first. A stretch begins where the

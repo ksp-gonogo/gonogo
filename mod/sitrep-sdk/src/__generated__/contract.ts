@@ -3134,6 +3134,13 @@ export interface CommsGroundStation
 	*/
 	longitude?: Value<"°"> | null;
 	/**
+	* The station's height above its body's reference sphere, the sphere of the
+	* body's `radius`, as the game places the station's network node. Null when
+	* the game gave none, which is not a height of zero: a line of sight to a
+	* station cannot be worked out without it.
+	*/
+	altitude?: Value<"m"> | null;
+	/**
 	* Per-station facts the comms mod in use reports beyond this shape, keyed by
 	* that mod's name. A comms mod that knows more about its stations, such as
 	* their radio equipment, fills its own namespace here, typed by that mod's

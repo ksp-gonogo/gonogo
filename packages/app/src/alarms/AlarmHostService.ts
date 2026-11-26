@@ -1,9 +1,16 @@
+import {
+  forgetPlanStepFired,
+  planStepFiredAt,
+  recordPlanStepFired,
+  sameFlight,
+} from "@ksp-gonogo/components";
 import { safeRandomUuid } from "@ksp-gonogo/core";
 import { LocalStorageStore } from "@ksp-gonogo/data";
 import { logger } from "@ksp-gonogo/logger";
 import {
   estimateOneWayDelaySeconds,
   getActiveTelemetryClient,
+  getActiveTimelineEpoch,
   getGameUtNow,
   getVesselIdentity,
   hasActiveCraftReadingArrived,
@@ -31,6 +38,7 @@ import { FirstSignalWatch } from "./FirstSignalWatch";
 import { type EditedInGame, ScetAlarmBridge } from "./ScetAlarmBridge";
 import {
   type Alarm,
+  type AlarmOwner,
   type AlarmSnapshot,
   type AlarmTrigger,
   DEFAULT_WARP_SAFETY_MARGIN_SECONDS,
@@ -554,11 +562,13 @@ export class AlarmHostService {
   /**
    * Makes the alarms `scope.plan` has armed on `scope.vessel` be exactly
    * `wanted`: one per Action group step with a condition, each asking the craft
-   * to fire the step's group. A step no longer wanted, or armed for another
-   * flight of the craft, has its alarm removed; a step whose condition changed
-   * has it retargeted; one that has already fired is left as it is, so it does
-   * not fire again. A second screen asking for the same plan on the same craft
-   * and flight changes nothing, so a plan loaded twice makes one alarm a step.
+   * to fire the step's group. A step no longer wanted, or armed for an earlier
+   * apply or another flight of the craft, has its alarm removed; a step whose
+   * condition changed has it retargeted. A step this apply has already fired in
+   * this flight is not armed again, whether or not its alarm is still held, so
+   * it fires its group once. A flight not yet known, 0, is no other flight. A
+   * second screen asking for the same plan on the same craft and flight changes
+   * nothing, so a plan loaded twice makes one alarm a step.
    */
   syncPlanAlarms(
     scope: import("./types").PlanAlarmScope,
@@ -566,13 +576,16 @@ export class AlarmHostService {
   ): void {
     const want = new Map(wanted.map((w) => [w.step, w]));
     const held = this.alarms.filter(
-      (a) => a.owner?.vessel === scope.vessel && a.owner.plan === scope.plan,
+      (a) =>
+        a.owner?.save === scope.save &&
+        a.owner.vessel === scope.vessel &&
+        a.owner.plan === scope.plan,
     );
+    const current = (owner: AlarmOwner) =>
+      (owner.apply ?? 0) === (scope.apply ?? 0) &&
+      sameFlight(owner.flight, scope.flight);
     for (const alarm of held) {
-      if (
-        alarm.owner &&
-        (alarm.owner.flight !== scope.flight || !want.has(alarm.owner.step))
-      )
+      if (alarm.owner && (!current(alarm.owner) || !want.has(alarm.owner.step)))
         this.deleteAlarm(alarm.id);
     }
     for (const [step, w] of want) {
@@ -580,9 +593,13 @@ export class AlarmHostService {
         { kind: "action-group" as const, action: `AG${w.group}` },
       ];
       const existing = held.find(
-        (a) => a.owner?.step === step && a.owner.flight === scope.flight,
+        (a) => a.owner?.step === step && current(a.owner),
       );
       if (existing) {
+        if (existing.owner?.flight === 0 && scope.flight !== 0) {
+          existing.owner = { ...existing.owner, flight: scope.flight };
+          this.persist();
+        }
         if (hasFired(existing.state)) continue;
         if (
           JSON.stringify(existing.trigger) !== JSON.stringify(w.trigger) ||
@@ -596,6 +613,7 @@ export class AlarmHostService {
           });
         continue;
       }
+      if (planStepFiredAt({ ...scope, step }) !== undefined) continue;
       const alarm: Alarm = {
         id: generateId(),
         name: w.name.trim() || "Action group",
@@ -857,6 +875,10 @@ export class AlarmHostService {
     // clock, and an alarm cannot be armed before then.
     alarm.matchSinceUT = viewUtSeconds() ?? this.observedUT ?? firedAtUt;
     alarm.eventUT = firedAtUt;
+    if (alarm.owner) {
+      alarm.firedEpoch = getActiveTimelineEpoch()?.epoch;
+      recordPlanStepFired(alarm.owner, firedAtUt);
+    }
     // Any warp-to session is over: the thing it was warping towards has
     // happened and the game is already at zero. Left running it would keep
     // reporting a target for the whole light-time it takes the stop to show up
@@ -1123,6 +1145,17 @@ export class AlarmHostService {
        up to that delay, which is no timeline change. */
     const slack = REWIND_TOLERANCE_SECONDS + this.opts.getOwltSeconds();
     if (ut >= alarm.matchSinceUT - slack) return false;
+    if (alarm.owner) {
+      /* A plan's alarm goes back only on a later timeline: a view clock that starts behind after a reload would otherwise fire its group a second time. */
+      const epoch = getActiveTimelineEpoch()?.epoch;
+      if (
+        epoch === undefined ||
+        alarm.firedEpoch === undefined ||
+        epoch <= alarm.firedEpoch
+      )
+        return false;
+      forgetPlanStepFired(alarm.owner);
+    }
     this.rewoundFrom.set(alarm.id, {
       state: alarm.state,
       matchSinceUT: alarm.matchSinceUT,
@@ -1142,6 +1175,9 @@ export class AlarmHostService {
     const alarm = this.alarms.find((a) => a.id === id);
     if (!before || !alarm || alarm.state !== "pending") return;
     Object.assign(alarm, before);
+    if (alarm.owner && alarm.eventUT !== undefined) {
+      recordPlanStepFired(alarm.owner, alarm.eventUT);
+    }
     this.scetBridge.release(id);
     this.persist();
   }

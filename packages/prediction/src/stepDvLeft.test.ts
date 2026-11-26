@@ -1,7 +1,7 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { LiveCraft } from "./liveCraft";
 import { predict } from "./predict";
-import { recordedCraft } from "./test/fixtures";
+import { munCraft, recordedCraft } from "./test/fixtures";
 import type { PredictionInput } from "./types";
 
 const flying = (clearAltitude: number): PredictionInput => ({
@@ -49,5 +49,82 @@ describe("the Δv a run has left when it reaches a step", () => {
     expect(step).not.toHaveProperty("dvLeft");
     expect(step).not.toHaveProperty("dvUsed");
     expect(prediction?.feasibility[0]).not.toHaveProperty("dvLeft");
+  });
+});
+
+describe("the Δv a run has left when a step begins", () => {
+  it("is the pad's Δv less the steps before, and the step's own Δv left plus what it used", async () => {
+    const input: PredictionInput = {
+      ...munCraft(),
+      plan: {
+        steps: [
+          {
+            id: "first",
+            kind: "launch",
+            inputs: {
+              heading: value("°", 90),
+              clearAltitude: value("m", 10_000),
+            },
+          },
+          {
+            id: "second",
+            kind: "reach-orbit",
+            inputs: { body: "Kerbin", periapsis: value("km", 80) },
+          },
+        ],
+      },
+    };
+    const prediction = await predict(input, { batches: 0 });
+    const [first, second] = prediction?.runs[0]?.steps ?? [];
+    expect(second?.reachedAt).toBeDefined();
+    expect(prediction?.feasibility[0]?.dvLeftAtStart?.median).toBeCloseTo(
+      padDv(input),
+      6,
+    );
+    expect(prediction?.feasibility[1]?.dvLeftAtStart?.median).toBeCloseTo(
+      padDv(input) - (first?.dvUsed ?? 0),
+      6,
+    );
+  });
+
+  it("steps down by each step's own cost, and the last step's start less its cost is the figure the heading reads", async () => {
+    const input: PredictionInput = {
+      ...munCraft(),
+      plan: {
+        steps: [
+          {
+            id: "first",
+            kind: "launch",
+            inputs: {
+              heading: value("°", 90),
+              clearAltitude: value("m", 10_000),
+            },
+          },
+          {
+            id: "second",
+            kind: "reach-orbit",
+            inputs: { body: "Kerbin", periapsis: value("km", 80) },
+          },
+        ],
+      },
+    };
+    const prediction = await predict(input, { batches: 0 });
+    const [first, second] = prediction?.feasibility ?? [];
+    const startFirst = first?.dvLeftAtStart?.median ?? Number.NaN;
+    const startSecond = second?.dvLeftAtStart?.median ?? Number.NaN;
+    const costFirst = first?.dvUsed?.median ?? Number.NaN;
+    const costSecond = second?.dvUsed?.median ?? Number.NaN;
+    expect(startFirst).toBeCloseTo(padDv(input), 6);
+    expect(startSecond).toBeCloseTo(startFirst - costFirst, 6);
+    /* The heading reads the Δv left after the last step, which is what that step began with less what it cost. */
+    expect(startSecond - costSecond).toBeCloseTo(
+      second?.dvLeft?.median ?? Number.NaN,
+      6,
+    );
+  });
+
+  it("is absent for a step no run reached, rather than zero", async () => {
+    const prediction = await predict(flying(900_000), { batches: 0 });
+    expect(prediction?.feasibility[0]).not.toHaveProperty("dvLeftAtStart");
   });
 });

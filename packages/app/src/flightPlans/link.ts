@@ -40,13 +40,30 @@ export function acceptFlightPlanWrites(
         removePlan(msg.id);
         break;
       case "flight-plan-apply":
-        applyPlan(msg.craft, msg.planId, msg.atUt);
+        applyPlan({ save: msg.save, craft: msg.craft }, msg.planId, msg.atUt);
         break;
       case "flight-plan-carry":
         carryEditorPlan({ ...msg.craft, launchUt: msg.craft.launchUt });
         break;
     }
   });
+}
+
+/** What a station is told when its link to the main screen is down. */
+export const NOT_LINKED = "Not connected to the main screen";
+
+/** What a station is told while the main screen has not approved it, which refuses its changes. */
+export const NOT_APPROVED =
+  "Waiting for the main screen to approve this station";
+
+function linkBlock(
+  client: Pick<PeerClientService, "getConnStatus" | "getApproval">,
+): string | undefined {
+  if (client.getConnStatus() !== "connected") return NOT_LINKED;
+  const approval = client.getApproval();
+  return approval === "pending" || approval === "refused"
+    ? NOT_APPROVED
+    : undefined;
 }
 
 /**
@@ -62,6 +79,10 @@ export function followFlightPlans(
     | "sendFlightPlanRemove"
     | "sendFlightPlanApply"
     | "sendFlightPlanCarry"
+    | "getConnStatus"
+    | "onConnectionStatus"
+    | "getApproval"
+    | "onApprovalChange"
   >,
   options: { writable: boolean },
 ): () => void {
@@ -70,9 +91,19 @@ export function followFlightPlans(
       ? {
           save: (plan) => client.sendFlightPlanSave(plan),
           remove: (id) => client.sendFlightPlanRemove(id),
-          apply: (craft, planId, atUt) =>
-            client.sendFlightPlanApply(craft, planId, atUt),
+          apply: (target, planId, atUt) =>
+            client.sendFlightPlanApply(target, planId, atUt),
           carry: (craft) => client.sendFlightPlanCarry(craft),
+          blocked: () => linkBlock(client),
+          onBlockedChange: (cb) => {
+            const stops = [
+              client.onConnectionStatus(cb),
+              client.onApprovalChange(cb),
+            ];
+            return () => {
+              for (const stop of stops) stop();
+            };
+          },
         }
       : undefined,
   );

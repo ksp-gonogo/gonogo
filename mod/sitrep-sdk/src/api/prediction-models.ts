@@ -779,6 +779,15 @@ export interface PredictionModel {
   id: string;
   /** The ids of models this one stands in for: theirs are left out of the flight. */
   replaces?: readonly string[];
+  /**
+   * The ids of other models' {@link PredictionGap}s this model answers, such
+   * as the stock electric model's `transmission-draw` from a model that bills
+   * the craft's antennas itself: those gaps are left out of what the
+   * prediction lists. Useful for keeping the operator from reading two
+   * contradicting notes about one figure. Applied only while this model is in
+   * force, and only to gaps, never to another model's rates.
+   */
+  settles?: readonly string[];
   /** What each part draws and makes. */
   resources?: readonly PredictionResourceRate[];
   /** Recipes parts run, limited by what they are fed. */

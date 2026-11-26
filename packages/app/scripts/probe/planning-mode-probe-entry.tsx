@@ -191,6 +191,7 @@ interface Scene {
   plan:
     | "to-10km"
     | "to-orbit"
+    | "orbit-then-raise"
     | "to-orbit-settled"
     | "to-orbit-settled-motor"
     | "rig-s-unsettled"
@@ -280,13 +281,21 @@ interface Scene {
    * is from a game that did not report them, so the rows are the stock configs
    * of its probe core and processor. `"drain"` flies it as it is, on the
    * charge its parts hold; `"panels"` adds a tracking solar panel and a
-   * battery bank to the probe core.
+   * battery bank to the probe core; `"rtg"` adds a generator that runs at its
+   * rating whatever the light, as a radioisotope generator does.
    */
-  power?: "drain" | "panels";
+  power?: "drain" | "panels" | "rtg";
   /** With `power`, leaves the probe core's command module drawing nothing, as a mod that moves the draw to its own part leaves it. */
   commandDrawMoved?: boolean;
   /** Review only: a power-hungry device on the probe core, left on or off as the editor has it, with the charge the core holds. */
-  device?: { on: boolean; rate: number; charge: number; unknown?: boolean };
+  device?: {
+    on: boolean;
+    rate: number;
+    charge: number;
+    unknown?: boolean;
+    /** True where the draw is flown at two ends, half the rate and one and a half times it, so the charge left is a range. */
+    ranged?: boolean;
+  };
   /** A Breaking Ground craft's editor payloads, in place of the two-stage craft. */
   craft?: "heli-electric" | "heli-engine" | "arm-rover";
   /** Gaps-only models, registered as an Uplink for an n-body mod or a failure mod registers its own. */
@@ -703,6 +712,31 @@ const PLANS = {
         kind: "reach-orbit",
         inputs: { body: "Kerbin", periapsis: value("km", 80) },
         needsDv: value("m/s", 3_400),
+      },
+    ],
+  },
+  /* Three steps that each spend Δv on a craft fuelled to make orbit, so a column of Δv rows has a figure to line up on every card. */
+  "orbit-then-raise": {
+    id: "orbit-raise",
+    name: "Orbit, then raise",
+    reserve: 0.1,
+    steps: [
+      {
+        id: "s1",
+        kind: "launch",
+        inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+      },
+      {
+        id: "s2",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("km", 80) },
+        needsDv: value("m/s", 3_400),
+      },
+      {
+        id: "s3",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("km", 120) },
+        needsDv: value("m/s", 3_500),
       },
     ],
   },
@@ -1209,9 +1243,15 @@ function withPropellant(
 /** The editor's payloads with the power rows the craft's probe core and processor carry in stock, and with the panel and battery bank of `"panels"`. */
 function withPower(
   wire: typeof editor,
-  kind: "drain" | "panels",
+  kind: "drain" | "panels" | "rtg",
   commandDrawMoved = false,
-  device?: { on: boolean; rate: number; charge: number; unknown?: boolean },
+  device?: {
+    on: boolean;
+    rate: number;
+    charge: number;
+    unknown?: boolean;
+    ranged?: boolean;
+  },
 ): typeof editor {
   const flow = (
     module: string,
@@ -1230,7 +1270,7 @@ function withPower(
         "constant",
       ),
       flow("ModuleReactionWheel", "reactionWheel", -0.03, "steering"),
-      ...(device && !device.unknown
+      ...(device && !device.unknown && !device.ranged
         ? [
             flow(
               "ModuleLight",
@@ -1241,6 +1281,9 @@ function withPower(
               device.on,
             ),
           ]
+        : []),
+      ...(kind === "rtg"
+        ? [flow("ModuleGenerator", "generator", 0.75, "constant")]
         : []),
       ...(kind === "panels"
         ? [
@@ -1273,7 +1316,7 @@ function withPower(
     const name = (named.get(part.id) ?? "").replace(/\.v2$/, "");
     part.power = rows[name] ?? [];
   }
-  if (device?.unknown) {
+  if (device?.unknown && !device.ranged) {
     /* A device the craft does not say the state of, declared as an Uplink's model would. */
     const part = wire.parts.parts.find((p) =>
       p.name.startsWith("probeCoreOcto"),
@@ -1302,6 +1345,32 @@ function withPower(
             mark: "Out of power",
           },
         ],
+      }),
+    } as never);
+  }
+  if (device?.ranged) {
+    const part = wire.parts.parts.find((p) =>
+      p.name.startsWith("probeCoreOcto"),
+    );
+    const draws = (perSecond: number) => ({
+      id: "probe.ranged-device",
+      resources: [
+        {
+          partId: part?.id ?? "",
+          resource: "ElectricCharge",
+          perSecond: -perSecond,
+        },
+      ],
+    });
+    registerPredictionModel({
+      id: "probe.ranged-device",
+      deps: [],
+      build: () => ({
+        ...draws(device.rate),
+        bounds: {
+          least: draws(device.rate / 2),
+          most: draws(device.rate * 1.5),
+        },
       }),
     } as never);
   }
@@ -1889,10 +1958,20 @@ async function render(scene: Scene): Promise<void> {
         >)
       : integrated(
           flightWire(
-            withCommandResources(
-              structuredClone(baseEditor),
-              scene.partResources,
-            ) as never,
+            (scene.power
+              ? withPower(
+                  withCommandResources(
+                    structuredClone(baseEditor),
+                    scene.partResources,
+                  ),
+                  scene.power,
+                  scene.commandDrawMoved,
+                  scene.device,
+                )
+              : withCommandResources(
+                  structuredClone(baseEditor),
+                  scene.partResources,
+                )) as never,
             structuredClone(baseWorld["trackingStation.bodies"]) as never,
             now,
             {
@@ -2061,6 +2140,11 @@ async function render(scene: Scene): Promise<void> {
 
   const aloft = scene.flight;
   live.emit("spaceCenter.scene", { scene: aloft ? "Flight" : "Editor" });
+  live.emit("ksp.saves", {
+    save: "Probe",
+    quicksave: null,
+    previousQuicksave: null,
+  });
   /* In flight every screen is live as the mod says, and this one plans by itself. */
   if (aloft) {
     live.emit("mode.state" as never, liveState as never, {

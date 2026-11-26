@@ -112,17 +112,14 @@ namespace Gonogo.KSP.Tests
         }
 
         /// <summary>
-        /// The orbit group restates the epoch the game took its orbit at, so it is a block rather
-        /// than one call. Both ways out of it still build from the focused vessel's orbit.
+        /// The orbit group builds from the focused vessel's orbit, so it follows the vessel in focus.
         /// </summary>
         [Fact]
         public void the_orbit_group_follows_the_vessel_in_focus()
         {
             var entry = VesselEntry();
 
-            Assert.Contains("TryBuildGroup(entry, \"orbit\", () =>", entry, StringComparison.Ordinal);
-            Assert.Contains("BuildOrbit(focusedOrbit)", entry, StringComparison.Ordinal);
-            Assert.Contains("BuildOrbit(focusedOrbit, described)", entry, StringComparison.Ordinal);
+            Assert.Contains("TryBuildGroup(entry, \"orbit\", () => BuildOrbit(focusedOrbit))", entry, StringComparison.Ordinal);
         }
 
         private static string VesselEntry() =>

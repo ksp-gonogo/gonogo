@@ -4326,6 +4326,7 @@ namespace Sitrep.Host
                 _network.SetDelay(row.Key, HomeCommandNode, row.Value);
                 _homeRowCentres.Add(row.Key);
             }
+            SendKeptHeldBackNowReachable();
         }
 
         /*
@@ -15033,6 +15034,9 @@ namespace Sitrep.Host
             public readonly ITransportConnection Connection;
             public readonly ChannelOutbox Outbox;
             public readonly Dictionary<string, Action> Unsubscribers = new Dictionary<string, Action>();
+
+            /// <summary>The kept topics whose value was withheld because this connection's centre has no path home. Courier-thread only.</summary>
+            public readonly HashSet<string> KeptHeldBack = new HashSet<string>(StringComparer.Ordinal);
 
             /// <summary>
             /// The node each lens topic's stream was bound to at subscribe, so a lens that

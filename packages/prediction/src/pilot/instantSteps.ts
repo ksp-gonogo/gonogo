@@ -1,5 +1,10 @@
 import type { Pilot, PilotRun, PilotState } from "../providers";
-import type { PilotEvent, PlanStep } from "../types";
+import {
+  type DeclinedCorrection,
+  declinedCorrectionOf,
+  type PilotEvent,
+  type PlanStep,
+} from "../types";
 import { CORE_STEPS } from "./stepVocabulary";
 
 /** Plan steps that take no flying: picking a target, and settling the propellant, which the models fly. They are reached the moment the step before them is. */
@@ -46,6 +51,10 @@ class Instant implements PilotRun {
 
   get cannotFollow(): string | undefined {
     return this.inner.cannotFollow;
+  }
+
+  get declinedCorrection(): DeclinedCorrection | undefined {
+    return declinedCorrectionOf(this.inner);
   }
 
   /* Each instant step is reached when the step before it is, or when this run is first asked if nothing comes before it. */

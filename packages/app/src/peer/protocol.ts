@@ -227,10 +227,22 @@ export type PeerMessage =
       plan: import("@ksp-gonogo/components").FlightPlan;
     }
   | { type: "flight-plan-remove"; id: string }
-  | { type: "flight-plan-apply"; craft: string; planId?: string; atUt?: number }
+  | {
+      type: "flight-plan-apply";
+      /** The game save the craft is in, by its folder name. */
+      save: string;
+      craft: string;
+      planId?: string;
+      atUt?: number;
+    }
   | {
       type: "flight-plan-carry";
-      craft: { vesselId: string; onPad: boolean; launchUt?: number };
+      craft: {
+        save: string;
+        vesselId: string;
+        onPad: boolean;
+        launchUt?: number;
+      };
     }
   | {
       type: "flight-plans";

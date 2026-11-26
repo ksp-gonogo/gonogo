@@ -902,6 +902,21 @@ const SCENES: Record<string, Record<string, unknown>> = {
       ]),
     ),
   ),
+  /* The step cards at the two narrowest widths the pane is drawn at, with the Δv row on each step that spends Δv. */
+  ...Object.fromEntries(
+    ([320, 400] as const).map((w) => [
+      `dvrow-${w}`,
+      {
+        ...base,
+        plan: "orbit-then-raise",
+        propellant: { fuelTankSmallFlat: 4, "fuelTank.long": 2 },
+        screen: { w, h: 1400 },
+        detent: "full",
+        cursor: 10_000,
+        tiles: [{ id: "ground-track", w: w - 16, h: 220 }],
+      },
+    ]),
+  ),
   /*
    * The run-count phrase as it reads now and with each candidate term, in the
    * same places: the Flight Plan's step counts and loss-of-control line, on the
@@ -1610,6 +1625,30 @@ try {
       );
       await tab.waitForTimeout(100);
     }
+    /* RENDER_RECTS: selectors, separated by "|", whose matches have their left and right edges printed in pixels, for checking that figures line up. */
+    if (process.env.RENDER_RECTS) {
+      for (const selector of process.env.RENDER_RECTS.split("|")) {
+        console.log(
+          name,
+          selector,
+          await tab.evaluate(
+            (sel) =>
+              JSON.stringify(
+                [...document.querySelectorAll(sel)].map((el) => {
+                  const box = el.getBoundingClientRect();
+                  return {
+                    left: Number(box.left.toFixed(2)),
+                    right: Number(box.right.toFixed(2)),
+                    top: Number(box.top.toFixed(2)),
+                    width: Number(box.width.toFixed(2)),
+                  };
+                }),
+              ),
+            selector,
+          ),
+        );
+      }
+    }
     /* RENDER_MEASURE: a selector whose matches have the vertical centre of each text-bearing child printed in pixels, for lining a row up. */
     if (process.env.RENDER_MEASURE) {
       console.log(
@@ -1674,6 +1713,34 @@ try {
         ),
       );
       await writeFile(join(OUT, `${name}--resources.json`), held);
+      /* A picture whose charge reaches nothing with no mark where it does is the app saying the charge ran out without saying when, which is not sent on. */
+      const series = JSON.parse(held) as {
+        samples?: {
+          amounts: Record<
+            string,
+            { current: number; low?: number } | undefined
+          >;
+        }[];
+        marks?: { condition?: string }[];
+      } | null;
+      const empties = series?.samples?.some((x) => {
+        const charge = x.amounts.ElectricCharge;
+        return (
+          charge !== undefined &&
+          Math.min(charge.current, charge.low ?? charge.current) <= 0
+        );
+      });
+      if (
+        empties &&
+        !series?.marks?.some(
+          (m) =>
+            m.condition === "out-of-power" ||
+            m.condition === "unknown.ElectricCharge",
+        )
+      )
+        errors.push(
+          "charge reaches nothing and the Timeline says neither when nor that it is not known",
+        );
     }
     const button = tab.locator("[data-plan-button]");
     if ((await button.count()) > 0)

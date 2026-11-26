@@ -11,6 +11,8 @@ import { value } from "../unit-system/value";
  */
 let own: ModeStateModel | undefined;
 let entries = 0;
+/* The moment last shown, held while the mode has no timeline, so that the next one opens there. */
+let keptUt: number | undefined;
 const listeners = new Set<() => void>();
 
 function changed(next: ModeStateModel | undefined): void {
@@ -42,6 +44,7 @@ export interface ScreenModeEntry {
  */
 export function enterScreenMode(entry: ScreenModeEntry): void {
   entries += 1;
+  keptUt = undefined;
   changed({
     mode: entry.mode,
     name: entry.name,
@@ -56,13 +59,17 @@ export function enterScreenMode(entry: ScreenModeEntry): void {
 
 /** Takes this screen out of the mode it entered by itself. Does nothing while it is in none. */
 export function exitScreenMode(): void {
-  if (own) changed(undefined);
+  if (!own) return;
+  keptUt = undefined;
+  changed(undefined);
 }
 
 /**
  * Sets the stretch of time the screen's own mode covers, as a mode source says
  * it does, keeping the moment shown where it was when that is inside it. An
- * empty stretch leaves the mode with no timeline and says why.
+ * empty stretch leaves the mode with no timeline and says why. The stretch
+ * that follows an empty one shows the moment last shown, or its nearer end
+ * when that moment is outside it.
  */
 export function setScreenModeRange(range: {
   startUt: number;
@@ -78,11 +85,19 @@ export function setScreenModeRange(range: {
 }): void {
   if (!own) return;
   if (!(range.endUt > range.startUt)) {
+    if (own.timeline) keptUt = Number(own.timeline.atUt);
     changed({ ...own, timeline: null, noTimeline: range.noTimeline });
     return;
   }
-  const was = own.timeline ? Number(own.timeline.atUt) : range.startUt;
-  const at = was < range.startUt || was > range.endUt ? range.startUt : was;
+  const was = own.timeline ? Number(own.timeline.atUt) : undefined;
+  const held =
+    keptUt === undefined
+      ? range.startUt
+      : Math.min(range.endUt, Math.max(range.startUt, keptUt));
+  const inside =
+    was !== undefined && was >= range.startUt && was <= range.endUt;
+  const at = was === undefined ? held : inside ? was : range.startUt;
+  keptUt = undefined;
   changed({
     ...own,
     noTimeline: "",
@@ -132,5 +147,6 @@ export function useScreenMode(): ModeStateModel | undefined {
 /** Test-only: takes this screen out of its own mode and forgets the entries. */
 export function resetScreenModeForTests(): void {
   entries = 0;
+  keptUt = undefined;
   changed(undefined);
 }

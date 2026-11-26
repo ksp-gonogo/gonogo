@@ -131,3 +131,27 @@ export const followZoom = (surfaceSpeed: number, baseZoom: number): number => {
   const t = Math.min(surfaceSpeed / 3000, 1);
   return baseZoom * (8 - 7 * t); // 8× at speed=0, 1× at speed≥3000 m/s
 };
+
+/**
+ * The world box that holds a path's points, in the order flown. Each point is
+ * taken in the repeat of the world nearest the one before it, so a path that
+ * crosses the map's edge is boxed where it flies and may run past that edge.
+ * The path must hold at least one point.
+ */
+export const pathBox = (path: readonly { x: number; y: number }[]) => {
+  let x = path[0]?.x ?? 0;
+  const box = {
+    minX: x,
+    maxX: x,
+    minY: Number.POSITIVE_INFINITY,
+    maxY: Number.NEGATIVE_INFINITY,
+  };
+  for (const point of path) {
+    x = nearestRepeatX(point.x, x);
+    box.minX = Math.min(box.minX, x);
+    box.maxX = Math.max(box.maxX, x);
+    box.minY = Math.min(box.minY, point.y);
+    box.maxY = Math.max(box.maxY, point.y);
+  }
+  return box;
+};

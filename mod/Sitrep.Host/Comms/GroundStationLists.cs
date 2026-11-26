@@ -24,7 +24,7 @@ namespace Sitrep.Host.Comms
                 var x = a.Stations[i];
                 var y = b.Stations[i];
                 if (x.Id != y.Id || x.Name != y.Name || x.BodyName != y.BodyName
-                    || x.Latitude != y.Latitude || x.Longitude != y.Longitude
+                    || x.Latitude != y.Latitude || x.Longitude != y.Longitude || x.Altitude != y.Altitude
                     || !SameValue(x.Extensions, y.Extensions))
                 {
                     return false;

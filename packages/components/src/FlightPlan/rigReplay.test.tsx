@@ -6,7 +6,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { rigFixture, startRigReplay } from "../test/replayRig";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
-import { applyPlan, savePlan } from "./planStore";
+import { savePlan } from "./planStore";
+import { applyHere, SAVE } from "./saveScene";
 
 /**
  * The Flight Plan played through the planning video's flight off the Deck: a
@@ -17,7 +18,9 @@ import { applyPlan, savePlan } from "./planStore";
  * Beside it are the `.craft` and the boot script it flew.
  */
 
-const fixture = rigFixture("planning-splash-flight");
+const recording = rigFixture("planning-splash-flight");
+/* The recording keeps the Topics the tile reads of the flight, so the save it was flown in is said ahead of them. */
+const fixture = { ...recording, frames: withSave(recording.frames) };
 const CRAFT = "f0cd3186-7857-4b60-a7c2-7f7627bd9ad2";
 
 const plan: FlightPlan = {
@@ -33,6 +36,23 @@ const plan: FlightPlan = {
     { id: "s2", kind: "land", inputs: { on: "Kerbin" } },
   ],
 };
+
+/** The recorded frames, naming the loaded save at the start of each of the game's timelines, as the mod does after a reset. */
+function withSave(frames: readonly string[]): string[] {
+  let epoch = 0;
+  return frames.flatMap((raw) => {
+    const frame = JSON.parse(raw);
+    if (!(frame.meta?.timelineEpoch > epoch)) return [raw];
+    epoch = frame.meta.timelineEpoch;
+    const saves = {
+      type: "stream-data",
+      topic: "ksp.saves",
+      payload: { save: SAVE, quicksave: null, previousQuicksave: null },
+      meta: { ...frame.meta, vantage: "meta", seq: 0, sampleId: undefined },
+    };
+    return [JSON.stringify(saves), raw];
+  });
+}
 
 /** A frame's topic, valid-at time and altitude, where it carries them. */
 function readFrame(raw: string): {
@@ -80,7 +100,7 @@ const seconds: string[] = [];
 
 beforeAll(async () => {
   savePlan(plan);
-  applyPlan(CRAFT, plan.id);
+  applyHere(CRAFT, plan.id);
   const replay = startRigReplay(fixture);
   const { container, unmount } = render(
     <replay.Provider>

@@ -263,6 +263,14 @@ export interface SystemBody {
   rotationPeriod?: number;
   /** The body's turn at UT 0, east of the reference direction. */
   initialRotation?: number;
+  /**
+   * The body's air: `null` for a body with none, and absent when it is not
+   * known whether it has any. `depth` is the height the air ends at, in
+   * metres, absent when not known. A flight is flown in a body's air only
+   * with the launch body's figures, so a craft that goes lower than `depth`
+   * about any other body with air ends its run there.
+   */
+  atmosphere?: { depth?: number } | null;
   /** The body's orbit about its parent: the mean anomaly in radians at `epoch`, a UT. */
   orbit?: {
     sma: number;
@@ -667,6 +675,8 @@ export interface RunStep {
   covered: boolean;
   /** True when the run does not know whether it met the step, because a resource it depends on stopped being known before the step ended. */
   unknown?: boolean;
+  /** The resources the step's result can rest on that stopped being known before the step ended. Absent when there are none. */
+  restsOn?: readonly string[];
   reachedAt?: number;
   /** The craft's remaining Δv in vacuum, in m/s, at the moment the run reached the step. Absent when the run did not reach it. */
   dvLeft?: number;
@@ -749,6 +759,36 @@ export interface Arrival {
   speed: number;
 }
 
+/**
+ * A correction on the way to a target that a pilot did not fly, because it was
+ * no smaller than the one before it, with the arrival periapsis miss the pilot
+ * left by not flying it.
+ */
+export interface DeclinedCorrection {
+  /** The correction's size, in m/s. */
+  dv: number;
+  /** How far the arrival periapsis moved per m/s along the craft's path when it was declined, in metres. */
+  missPerDv: number;
+  /** The arrival periapsis the pilot reckoned the craft would reach without it, less the one the step asks for, in metres. */
+  miss: number;
+  /** How closely the correction was found, in m/s: its size is within half of this of the one that brings the miss to nothing. */
+  resolution: number;
+}
+
+/** A pilot's run that may say which correction it declined. Read with {@link declinedCorrectionOf}. */
+export interface CorrectingRun {
+  readonly declinedCorrection?: DeclinedCorrection;
+}
+
+const isCorrecting = (run: object): run is CorrectingRun =>
+  "declinedCorrection" in run;
+
+/** The correction `run` declined, where it is a run that says so. */
+export const declinedCorrectionOf = (
+  run: object,
+): DeclinedCorrection | undefined =>
+  isCorrecting(run) ? run.declinedCorrection : undefined;
+
 /** One flight of the craft through the plan. */
 export interface PredictionRun {
   /** The run's place in the prediction: 0 for the main run, then the drawn runs in the order they flew. */
@@ -782,6 +822,8 @@ export interface PredictionRun {
   error?: string;
   /** The periapsis at the body the plan transfers to, for a run that reached its sphere of influence. */
   arrival?: Arrival;
+  /** The correction on the way to a transfer's target the pilot judged not worth flying, for a run whose pilot stopped correcting for that reason. */
+  declinedCorrection?: DeclinedCorrection;
   /**
    * The resources the models change, a second apart through the flight and
    * on along the orbit it ended in, ten seconds apart, until a marked
@@ -843,6 +885,8 @@ export interface StepFeasibility {
   dvLeft?: { median: number; min: number; max: number };
   /** The Δv used in vacuum, in m/s, by the runs that met the step since the step before it: their median and the lowest and highest. Absent when none did. */
   dvUsed?: { median: number; min: number; max: number };
+  /** The Δv left in vacuum, in m/s, when the step began, for the runs that met it: the median, lowest and highest of each run's own figure. Absent when none did. */
+  dvLeftAtStart?: { median: number; min: number; max: number };
 }
 
 /**

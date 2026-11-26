@@ -16,17 +16,19 @@ export function manualLabel(step: PlanStep): string | undefined {
 /**
  * The mission time, in seconds, a manual step is due by: its duration after
  * the step started, or its game time less the lift-off's. `undefined` for a
- * step with no target time, or one with a game time before the lift-off is
- * known.
+ * step with no target time, one with a duration and no known start, or one with
+ * a game time before the lift-off is known.
  */
 export function manualDueAt(
   step: PlanStep,
-  startedAt: number,
+  startedAt: number | undefined,
   launchUt: number | undefined,
 ): number | undefined {
   const hold = timedHold(step);
   if (hold === undefined) return undefined;
-  if ("duration" in hold) return startedAt + hold.duration;
+  if ("duration" in hold) {
+    return startedAt === undefined ? undefined : startedAt + hold.duration;
+  }
   return launchUt === undefined ? undefined : hold.ut - launchUt;
 }
 

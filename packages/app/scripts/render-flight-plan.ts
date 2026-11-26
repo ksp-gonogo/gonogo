@@ -397,6 +397,50 @@ const RECEIVED: Record<string, Record<string, unknown>> = {
   },
 };
 
+/* New plan and the plan controls on a screen joined to the main screen, one scene per reason a change cannot be made. */
+const NEWPLAN: Record<string, Record<string, unknown>> = {
+  "1-not-connected": {
+    ...vab,
+    peer: "station",
+    blocked: "Not connected to the main screen",
+    hover: ["New plan"],
+  },
+  "2-not-approved": {
+    ...vab,
+    peer: "station",
+    blocked: "Waiting for the main screen to approve this station",
+    hover: ["New plan"],
+  },
+  "3-waiting-for-plans": {
+    ...vab,
+    peer: "station",
+    noRemote: true,
+    hover: ["New plan"],
+  },
+  "4-no-craft": {
+    ...flying,
+    pane: true,
+    widget: undefined,
+    screen: tablet,
+    peer: "station",
+    noCraft: true,
+    hover: ["New plan"],
+  },
+  "5-shows-plans-only-new-plan": {
+    ...vab,
+    peer: "waiting",
+    toldEmpty: true,
+    hover: ["New plan"],
+  },
+  "6-pilot-read-only-list": { ...vab, peer: "told", hover: ["Save plan"] },
+  "0-before-link-down": {
+    ...vab,
+    peer: "station",
+    blocked: "Not connected to the main screen",
+    hover: ["New plan"],
+  },
+};
+
 /* The menu open and two banners while the Timeline is on screen. */
 const CHROME: Record<string, Record<string, unknown>> = {
   "planning-desktop": { ...timelinePlanning(desktop), chrome: true },
@@ -409,17 +453,19 @@ const CHROME: Record<string, Record<string, unknown>> = {
 
 async function main(): Promise<void> {
   const scenes =
-    SET === "timeline"
-      ? TIMELINE
-      : SET === "chrome"
-        ? CHROME
-        : SET === "manual-step"
-          ? MANUAL
-          : SET === "agx"
-            ? AGX
-            : SET === "received"
-              ? RECEIVED
-              : SCENES;
+    SET === "newplan"
+      ? NEWPLAN
+      : SET === "timeline"
+        ? TIMELINE
+        : SET === "chrome"
+          ? CHROME
+          : SET === "manual-step"
+            ? MANUAL
+            : SET === "agx"
+              ? AGX
+              : SET === "received"
+                ? RECEIVED
+                : SCENES;
   mkdirSync(OUT, { recursive: true });
   const file = await page();
   const browser = await chromium.launch();
@@ -448,6 +494,7 @@ async function main(): Promise<void> {
     }, scene);
     for (const name of (scene.hover as string[] | undefined) ?? []) {
       await p.getByRole("button", { name, exact: true }).first().hover();
+      await p.waitForTimeout(1100);
     }
     for (const entry of (scene.click as string[] | undefined) ?? []) {
       const [name, nth] = entry.split("@");

@@ -2,7 +2,7 @@ import {
   usePlanningEngineRefusals,
   usePlanningPilotFacts,
   usePlanningSettleBurns,
-  usePlanningUnknown,
+  usePlanningStepUnknown,
 } from "@ksp-gonogo/core";
 import { getPilots } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
@@ -11,7 +11,7 @@ import {
   Card,
   ChevronDownIcon,
   ChevronRightIcon,
-  DataLine,
+  Cluster,
   Grid,
   IconButton,
   Inline,
@@ -24,9 +24,8 @@ import {
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { DvLine, stepUsesDv } from "./dvLine";
 import {
-  dvLeftMedian,
-  dvLeftRange,
   missionClock,
   stepBadge,
   stepName,
@@ -96,7 +95,7 @@ export function StepCard({
   const facts = usePlanningPilotFacts();
   const refusals = usePlanningEngineRefusals();
   const burns = usePlanningSettleBurns();
-  const unknownNow = usePlanningUnknown();
+  const unknownNow = usePlanningStepUnknown(step.id);
   const conflicts = planning
     ? facts.conflicts.filter((c) => c.stepId === step.id)
     : [];
@@ -144,15 +143,8 @@ export function StepCard({
       data-failed={failed || undefined}
     >
       <Stack gap="related-dense">
-        <Grid
-          cols={
-            trail
-              ? "auto auto 1fr auto auto auto auto"
-              : "auto auto 1fr auto auto auto"
-          }
-          gap="related-compact"
-          align="center"
-        >
+        {/* The state and its figure drop under the name where the card has no room beside it, so neither is ever cut off. */}
+        <Grid cols="auto minmax(0, 1fr)" gap="related-compact" align="baseline">
           {/* In the plan editor a remove control is drawn over the card's left edge on hover, so the first control starts clear of it. */}
           <Inline inset>
             <Inline inset={planning}>
@@ -173,36 +165,47 @@ export function StepCard({
               </Inline>
             </Inline>
           </Inline>
-          {onEdit ? (
-            <Button variant="text" onClick={onEdit}>
-              {stepName(step)}
-            </Button>
-          ) : (
-            <span>{stepName(step)}</span>
-          )}
-          {hint && !long ? (
-            <Tooltip text={hint} focusable>
-              <span>{target}</span>
-            </Tooltip>
-          ) : (
-            <span>{long ? null : target}</span>
-          )}
-          {step.pinned !== undefined && stepKind(step.kind)?.group ? (
-            <Tag label={stepKind(step.kind)?.group ?? ""} />
-          ) : current && step.script ? (
-            <Tag label={step.script.name} name />
-          ) : (
-            <span />
-          )}
-          {trail ?? null}
-          <span>{badge?.figure}</span>
-          {badge ? (
-            <Badge size="sm" tone={badge.tone}>
-              {badge.label}
-            </Badge>
-          ) : (
-            <span />
-          )}
+          <Cluster wrap gap="related-compact">
+            <Inline wrap gap="related-compact">
+              {onEdit ? (
+                <Button variant="text" onClick={onEdit}>
+                  {stepName(step)}
+                </Button>
+              ) : (
+                <span>{stepName(step)}</span>
+              )}
+              {long ? null : hint ? (
+                <Tooltip text={hint} focusable>
+                  <span>{target}</span>
+                </Tooltip>
+              ) : target !== undefined ? (
+                <span>{target}</span>
+              ) : null}
+              {step.pinned !== undefined && stepKind(step.kind)?.group ? (
+                <Tag label={stepKind(step.kind)?.group ?? ""} />
+              ) : current && step.script ? (
+                <Tag label={step.script.name} name />
+              ) : null}
+            </Inline>
+            {trail || badge ? (
+              <Cluster
+                wrap
+                justify="end"
+                gap="related-compact"
+                style={{ marginLeft: "auto" }}
+              >
+                {trail}
+                {badge?.figure !== undefined ? (
+                  <span>{badge.figure}</span>
+                ) : null}
+                {badge ? (
+                  <Badge size="sm" tone={badge.tone}>
+                    {badge.label}
+                  </Badge>
+                ) : null}
+              </Cluster>
+            ) : null}
+          </Cluster>
         </Grid>
         {long ? (
           <Text size="xs" level="muted">
@@ -242,20 +245,8 @@ export function StepCard({
           </Grid>
         ))}
         {current ? <StepProgress step={step} live={live} /> : null}
-        {planning && scored.runs?.dvUsed && scored.runs.dvLeft ? (
-          <Stack gap="related-compact">
-            <DataLine label="Δv used">
-              {dvLeftMedian(scored.runs.dvUsed)}
-            </DataLine>
-            {dvLeftRange(scored.runs.dvUsed) ? (
-              <DataLine label="Used across runs">
-                {dvLeftRange(scored.runs.dvUsed)}
-              </DataLine>
-            ) : null}
-            <DataLine label="Δv left at end">
-              {dvLeftMedian(scored.runs.dvLeft)}
-            </DataLine>
-          </Stack>
+        {planning && stepUsesDv(scored.runs) ? (
+          <DvLine runs={scored.runs} />
         ) : null}
         {objective ? (
           <ObjectiveRow

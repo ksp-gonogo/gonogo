@@ -1,4 +1,9 @@
-import { ACTION_GROUP_KIND, useTelemetry } from "@ksp-gonogo/core";
+import {
+  ACTION_GROUP_KIND,
+  actionGroupOf,
+  useTelemetry,
+} from "@ksp-gonogo/core";
+import { useTimelineEpoch } from "@ksp-gonogo/data";
 import {
   CELESTIAL_FACTS,
   DELTA_V_BUDGET,
@@ -17,8 +22,16 @@ import {
   type TimelineStore,
   useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useBodyName } from "../shared/useBodyName";
+import {
+  emptyLatch,
+  hasHistory,
+  type Latch,
+  latchKey,
+  readLatch,
+  writeLatch,
+} from "./latchStore";
 import {
   MANUAL_KIND,
   manualDueAt,
@@ -27,24 +40,31 @@ import {
 } from "./manualStep";
 import { useContractObjectives } from "./objectiveChecks";
 import type { FlightPlan } from "./plan";
-import { type PlanLive, type PlanProgress, stepReached } from "./scoring";
+import { usePlanStepsFired } from "./planFired";
+import { useApplyCount, useLoadedSave } from "./planStore";
+import {
+  type PlanLive,
+  type PlanProgress,
+  stepReached,
+  stepStartedAt,
+} from "./scoring";
 
-interface Latch {
-  key: string;
-  doneAt: Map<string, Value<"s">>;
-  failedAt: Map<string, Value<"s">>;
-  vacuumDvAtLaunch: Value<"m/s"> | undefined;
-  groupsAtApply: Map<number, boolean | null> | undefined;
-  firedAt: Map<number, Value<"s">>;
-}
+const NO_STEPS: FlightPlan["steps"] = [];
 
 /**
  * The live flight as a plan reads it, and what the flight has latched while
  * flying the plan: the craft's Δv on the pad, when each step finished, and
  * when each action group first changed state.
- * The latch starts again when the vessel or the plan changes.
+ * The latch is kept per craft and plan in this screen's browser, so a reload
+ * keeps it. It starts again when the craft or the plan changes, and is cleared
+ * when the game reverts: a new timeline, or the craft back on the pad, and
+ * when the plan is applied again. Only the plan the craft is flying (`flown`)
+ * latches anything: a preview of another has no progress and records none.
  */
-export function usePlanLive(plan: FlightPlan | undefined): {
+export function usePlanLive(
+  plan: FlightPlan | undefined,
+  flown = true,
+): {
   live: PlanLive;
   progress: PlanProgress;
   /** Marks a manual step of the plan done at the mission time now. */
@@ -100,7 +120,7 @@ export function usePlanLive(plan: FlightPlan | undefined): {
   };
 
   const markDone = (stepId: string) => {
-    if (plan && missionTime !== undefined)
+    if (plan && flown && missionTime !== undefined)
       markManualDone(
         identity?.vesselId ?? "",
         plan.id,
@@ -108,30 +128,78 @@ export function usePlanLive(plan: FlightPlan | undefined): {
         Number(missionTime),
       );
   };
-  const key = `${identity?.vesselId ?? ""}/${plan?.id ?? ""}`;
-  const latch = useRef<Latch | undefined>(undefined);
-  if (latch.current?.key !== key) {
+  const epoch = useTimelineEpoch();
+  const vesselId = identity?.vesselId ?? "";
+  /* Copied saves share vessel ids, so everything kept for a craft is kept per save. */
+  const save = useLoadedSave();
+  const apply = useApplyCount(
+    save === undefined || vesselId === ""
+      ? undefined
+      : { save, craft: vesselId },
+  );
+  const key = latchKey(`${save}/${vesselId}`, plan?.id ?? "");
+  /* A craft that is not known yet has no latch to read, and neither does a preview; nothing is kept for either. */
+  const kept = flown && vesselId !== "" && save !== undefined;
+  const held = `${key}/${apply}/${kept}`;
+  const latch = useRef<{ held: string; latch: Latch } | undefined>(undefined);
+  if (latch.current?.held !== held) {
+    const read = kept ? readLatch(key) : undefined;
     latch.current = {
-      key,
-      doneAt: new Map(),
-      failedAt: new Map(),
-      vacuumDvAtLaunch: undefined,
-      groupsAtApply: undefined,
-      firedAt: new Map(),
+      held,
+      latch: read?.apply === apply ? read : emptyLatch(undefined, apply),
     };
   }
-  const l = latch.current;
+  let l = latch.current.latch;
+  const fired = usePlanStepsFired(
+    {
+      save: save ?? "",
+      vessel: vesselId,
+      plan: plan?.id ?? "",
+      apply,
+      flight: launchUt === undefined ? 0 : Number(launchUt),
+    },
+    plan?.steps ?? NO_STEPS,
+  );
 
-  latchGroups(l, control?.actionGroups ?? undefined, missionTime);
+  /* A timeline newer than the one the latch was kept under is a revert or a load, and what it recorded no longer happened. The craft on the pad is a revert to launch. */
+  const rewound =
+    epoch !== undefined && l.epoch !== undefined && epoch > l.epoch;
+  const backOnPad = identity?.situation === Situation.PreLaunch;
+  if ((rewound || (backOnPad && hasHistory(l))) && vesselId !== "") {
+    l = emptyLatch(epoch, apply);
+    latch.current.latch = l;
+  }
+  if (epoch !== undefined && vesselId !== "") l.epoch = epoch;
+
+  const planning = overlay?.mode === "planning";
+  if (!planning && kept) {
+    latchGroups(l, control?.actionGroups ?? undefined, missionTime);
+  }
+  /* A step whose alarm the craft fired is done at that moment, whatever this screen was reading then. */
+  if (plan && kept && !planning && launchUt !== undefined) {
+    for (const step of plan.steps) {
+      const ut = fired.get(step.id);
+      const spec = actionGroupOf(step);
+      if (ut === undefined || !spec) continue;
+      const at = value("s", Math.max(0, ut - Number(launchUt)));
+      l.doneAt.set(step.id, at);
+      l.firedAt.set(spec.group, at);
+    }
+  }
   live.firedAt = l.firedAt;
 
-  // On the pad the craft's Δv is the budget the whole plan is scored from, so it is held until lift-off.
-  const onPad =
-    missionTime === undefined || identity?.situation === Situation.PreLaunch;
+  /* On the pad the craft's Δv is the budget the whole plan is scored from, so it is held until lift-off. An unknown mission time is not the pad: in flight it would write the burnt-down Δv over the budget. */
+  const onPad = identity?.situation === Situation.PreLaunch;
   if (onPad) l.vacuumDvAtLaunch = live.dvVacuum;
+  if (onPad && !planning && kept) {
+    l.fromPad = true;
+    l.padAltitude = live.altitude ?? l.padAltitude;
+  }
+  live.padAltitude = l.padAltitude;
 
-  if (plan && !onPad && missionTime !== undefined) {
-    for (const step of plan.steps) {
+  const notKnown = new Set<string>();
+  if (plan && kept && !planning && !onPad && missionTime !== undefined) {
+    for (const [index, step] of plan.steps.entries()) {
       if (l.doneAt.has(step.id) || l.failedAt.has(step.id)) continue;
       /* A step made from an objective the game tracks follows the game's state for it: reached finishes the step, failed fails it, and the plan moves on either way. */
       const tracked =
@@ -152,7 +220,16 @@ export function usePlanLive(plan: FlightPlan | undefined): {
         l.doneAt.set(step.id, value("s", pressed));
         continue;
       }
-      if (!stepReached(step, live)) {
+      const reached = stepReached(
+        step,
+        live,
+        stepStartedAt(plan, l, index, l.fromPad),
+      );
+      if (reached === undefined) {
+        notKnown.add(step.id);
+        continue;
+      }
+      if (!reached) {
         /* An Action group step carries on: the steps after it are still judged. */
         if (step.kind === ACTION_GROUP_KIND) continue;
         break;
@@ -160,6 +237,25 @@ export function usePlanLive(plan: FlightPlan | undefined): {
       l.doneAt.set(step.id, missionTime);
     }
   }
+
+  const saved = useRef<string | undefined>(undefined);
+  const stamp = JSON.stringify([
+    key,
+    l.apply,
+    l.epoch,
+    [...l.doneAt],
+    [...l.failedAt],
+    [...l.firedAt],
+    l.vacuumDvAtLaunch?.valueOf(),
+    l.fromPad,
+    l.padAltitude?.valueOf(),
+    l.groupsAtApply ? [...l.groupsAtApply] : null,
+  ]);
+  useEffect(() => {
+    if (!kept || planning || saved.current === stamp) return;
+    saved.current = stamp;
+    writeLatch(key, l);
+  });
 
   // A predicted run is known whole, so what has happened by the cursor is read from the run, not from where the cursor has been.
   if (
@@ -175,6 +271,7 @@ export function usePlanLive(plan: FlightPlan | undefined): {
       markDone,
       progress: {
         doneAt: read.doneAt,
+        notKnown: read.notKnown,
         vacuumDvAtLaunch: read.vacuumDvAtLaunch,
       },
     };
@@ -186,6 +283,7 @@ export function usePlanLive(plan: FlightPlan | undefined): {
     progress: {
       doneAt: l.doneAt,
       failedAt: l.failedAt,
+      notKnown,
       vacuumDvAtLaunch: l.vacuumDvAtLaunch,
     },
   };
@@ -225,6 +323,7 @@ function seriesProgress(
   facts: Parameters<typeof bodyAtIndex>[0],
 ): {
   doneAt: Map<string, Value<"s">>;
+  notKnown: Set<string>;
   firedAt: Map<number, Value<"s">>;
   vacuumDvAtLaunch: Value<"m/s"> | undefined;
 } {
@@ -246,8 +345,10 @@ function seriesProgress(
   }>("vessel.identity");
 
   const padDv = n(at(dv, lift)?.totalDvVac);
+  const padAlt = n(at(flight, lift)?.altitudeAsl);
   const doneAt = new Map<string, Value<"s">>();
   const firedAt = new Map<number, Value<"s">>();
+  const notKnown = new Set<string>();
   const times = [
     ...new Set([...flight, ...orbits, ...control].map((p) => p.validAt)),
   ]
@@ -288,6 +389,7 @@ function seriesProgress(
       missionTime: since,
       launchUt: lift,
       altitude: alt === undefined ? undefined : value("m", alt),
+      padAltitude: padAlt === undefined ? undefined : value("m", padAlt),
       apoapsis: apsis(1),
       periapsis: apsis(-1),
       atmosphereTop: around?.figures.atmosphereDepth ?? undefined,
@@ -302,16 +404,25 @@ function seriesProgress(
     while (next < plan.steps.length) {
       const step = plan.steps[next];
       if (!step) break;
+      const started = stepStartedAt(plan, { doneAt }, next, true);
       if (step.kind === MANUAL_KIND) {
         /* A predicted run passes a manual step at its target time, or the moment it starts when it has none. */
-        const started = Number(doneAt.get(plan.steps[next - 1]?.id ?? "") ?? 0);
-        const due = manualDueAt(step, started, lift);
+        const due = manualDueAt(step, started?.valueOf(), lift);
         if (due !== undefined && t - lift < due) break;
-        doneAt.set(step.id, value("s", due ?? started));
+        const passed = due === undefined ? started : value("s", due);
+        /* With no target worked out and no known start there is no moment to pass it at. */
+        if (passed === undefined) notKnown.add(step.id);
+        else doneAt.set(step.id, passed);
         next += 1;
         continue;
       }
-      if (!stepReached(step, sample)) {
+      const reached = stepReached(step, sample, started);
+      if (reached === undefined) {
+        notKnown.add(step.id);
+        next += 1;
+        continue;
+      }
+      if (!reached) {
         if (step.kind === ACTION_GROUP_KIND) {
           next += 1;
           continue;
@@ -334,6 +445,7 @@ function seriesProgress(
   }
   return {
     doneAt,
+    notKnown,
     firedAt,
     vacuumDvAtLaunch: padDv === undefined ? undefined : value("m/s", padDv),
   };

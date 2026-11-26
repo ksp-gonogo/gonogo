@@ -1,4 +1,5 @@
 import {
+  ACTION_GROUP_KIND,
   type AeroRef,
   actionGroupOf,
   type Balance,
@@ -200,6 +201,19 @@ export interface PlanningTargetNames {
 
 const NO_TARGET_NAMES: PlanningTargetNames = { bodies: [], craft: [] };
 
+/** A body a predicted flight can reach, as the frames name it: a body with no atmosphere has one 0 m deep, and one whose depth is not read has none given. */
+function reachableBody(b: SystemBodies["bodies"][number]) {
+  if (!b.name) return [];
+  const atmosphereDepth = b.atmosphere === null ? 0 : num(b.atmosphere?.depth);
+  return [
+    {
+      name: b.name,
+      index: b.index,
+      ...(atmosphereDepth === undefined ? {} : { atmosphereDepth }),
+    },
+  ];
+}
+
 /* The names of what the source has heard, set only when they change so the pane does not draw again for nothing. */
 function noteTargetNames(
   bodies: SystemBodies | undefined,
@@ -378,6 +392,18 @@ export function usePlanningStartUt(): number {
   return usePlanningState().startUt;
 }
 
+/** Each switchable device of the craft as the run the planning tiles read has it, on the game's clock. `undefined` without a prediction, or where no model declares a device. */
+export function usePlanningDevices(): readonly PlanDevice[] | undefined {
+  const { run, centre, startUt } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return undefined;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    return reading?.devices ? deviceSpans(reading.devices, startUt) : undefined;
+  }, [run, centre, startUt]);
+}
+
 /** Where planning mode's prediction stands. */
 export function usePlanningRun(): PlanningRun {
   return usePlanningState().run;
@@ -532,19 +558,20 @@ export function pilotFacts(
   }
   stretches.push(...open.values());
   const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
+  const awaited = awaitedSteps(steps);
   const conflicts: PilotConflict[] = [];
   const running: PilotRunning[] = [];
   const waiting: PilotWaiting[] = [];
   /* A wait is shown on a step flown after the plan's last script step that began by the time the wait did, which is the step that started the script. */
   const startedBefore = (i: number, at: number) =>
-    steps.some((s, j) => {
+    awaited.some((s, j) => {
       if (j >= i || !flownBy.has(s.kind)) return false;
-      const began = j === 0 ? 0 : reached.get(steps[j - 1].id);
+      const began = j === 0 ? 0 : reached.get(awaited[j - 1].id);
       return began !== undefined && began <= at;
     });
-  for (const [i, step] of steps.entries()) {
+  for (const [i, step] of awaited.entries()) {
     if (flownBy.has(step.kind)) continue;
-    const start = i === 0 ? 0 : reached.get(steps[i - 1].id);
+    const start = i === 0 ? 0 : reached.get(awaited[i - 1].id);
     if (start === undefined) continue;
     const stop = reached.get(step.id) ?? end;
     /* A step reached the moment it began, such as picking a target, is not flown, so nothing is taken from it. */
@@ -593,15 +620,16 @@ export function engineRefusals(
   steps: readonly PlanStep[],
 ): EngineRefusal[] {
   const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
+  const awaited = awaitedSteps(steps);
   return run.events
     .filter((e) => e.kind === "ignition")
     .flatMap((e) => {
-      const at = steps.findIndex((step, i) => {
-        const start = i === 0 ? 0 : reached.get(steps[i - 1].id);
+      const at = awaited.findIndex((step, i) => {
+        const start = i === 0 ? 0 : reached.get(awaited[i - 1].id);
         const stop = reached.get(step.id) ?? run.outcome.t;
         return start !== undefined && e.t >= start && e.t <= stop;
       });
-      return at < 0 ? [] : [{ stepId: steps[at].id, text: e.text, t: e.t }];
+      return at < 0 ? [] : [{ stepId: awaited[at].id, text: e.text, t: e.t }];
     });
 }
 
@@ -740,11 +768,39 @@ export function usePlanningModelGaps(): readonly PredictionGap[] {
   return useMemo(() => {
     if (run.status === "refused") return coastGaps;
     if (run.status !== "ready") return NO_MODEL_GAPS;
-    const models = run.prediction.modelGaps ?? NO_MODEL_GAPS;
+    const models = rangeGapsKept(run.prediction);
     const ends = coastEndGap(run.prediction.runs[run.prediction.centre]?.coast);
     const all = ends ? [...models, ends] : models;
     return coastGaps.length === 0 ? all : [...all, ...coastGaps];
   }, [run, coastGaps]);
+}
+
+/** What the id of a model's gap starts with when it explains a figure drawn as a range: it is said only while some figure of the prediction is one. */
+export const RANGE_GAP = "range.";
+
+/** True when the prediction's main run draws a moment or an amount as a range, its two ends flown apart. */
+export function drawnAsRange(
+  prediction: Pick<Prediction, "runs" | "centre">,
+): boolean {
+  const run = prediction.runs[prediction.centre];
+  if (!run) return false;
+  if (run.events.some((e) => e.latestT !== undefined && e.latestT > e.t))
+    return true;
+  return (run.resources ?? []).some((sample) =>
+    Object.values(sample.amounts).some(
+      (a) => a.low !== undefined && a.high !== undefined && a.low !== a.high,
+    ),
+  );
+}
+
+/** The gaps of the models, without a range notice where no figure is drawn as a range. */
+export function rangeGapsKept(
+  prediction: Pick<Prediction, "runs" | "centre" | "modelGaps">,
+): readonly PredictionGap[] {
+  const gaps = prediction.modelGaps ?? NO_MODEL_GAPS;
+  if (!gaps.some((g) => g.id.startsWith(RANGE_GAP))) return gaps;
+  const drawn = drawnAsRange(prediction);
+  return gaps.filter((g) => drawn || !g.id.startsWith(RANGE_GAP));
 }
 
 /** The id of the notice that says where the models stop being stated. */
@@ -788,8 +844,8 @@ export function neverEnds(run: PredictionRun): boolean {
   );
 }
 
-/** The resources whose amount the prediction's main run does not know, each from when, in seconds into the run. Empty without a prediction or where every amount is known. */
-export function usePlanningUnknown(): readonly {
+/** The resources not known that one step's own result rests on, in the main run, each from when. Empty without a prediction, for a step the run does not hold, or where the step rests on none. */
+export function usePlanningStepUnknown(stepId: string): readonly {
   resource: string;
   name?: string;
   from: number;
@@ -797,8 +853,11 @@ export function usePlanningUnknown(): readonly {
   const { run } = usePlanningState();
   return useMemo(() => {
     if (run.status !== "ready") return NO_UNKNOWN;
-    return run.prediction.runs[run.prediction.centre]?.unknown ?? NO_UNKNOWN;
-  }, [run]);
+    const main = run.prediction.runs[run.prediction.centre];
+    const restsOn = main?.steps.find((s) => s.stepId === stepId)?.restsOn;
+    if (!main?.unknown || !restsOn) return NO_UNKNOWN;
+    return main.unknown.filter((u) => restsOn.includes(u.resource));
+  }, [run, stepId]);
 }
 
 const NO_UNKNOWN: readonly {
@@ -824,14 +883,14 @@ export function endedBeforeAStep(
   run.steps.forEach((s, i) => {
     if (s.covered || s.reachedAt !== undefined) lastFlown = i;
   });
-  const kindOf = new Map(steps.map((s) => [s.id, s.kind]));
+  const byId = new Map(steps.map((s) => [s.id, s]));
   return run.steps.some(
     (s, i) =>
       i > lastFlown &&
       s.covered === false &&
       s.reachedAt === undefined &&
       !s.unknown &&
-      !NOT_FLOWN_BY_THE_PILOT.has(kindOf.get(s.stepId) ?? ""),
+      !notFlownByAnyPilot(byId.get(s.stepId)),
   );
 }
 
@@ -840,6 +899,16 @@ const NOT_FLOWN_BY_THE_PILOT: ReadonlySet<string> = new Set([
   "manual",
   "settle-propellant",
 ]);
+
+/** Whether a step is one no run covers: of a kind no pilot flies, or an Action group step with nothing to fire it. */
+const notFlownByAnyPilot = (step: PlanStep | undefined): boolean =>
+  step !== undefined &&
+  (NOT_FLOWN_BY_THE_PILOT.has(step.kind) ||
+    actionGroupOf(step)?.when === "none");
+
+/** The steps a flight waits for. An Action group step carries on, so the step after it starts when the one before it ends. */
+const awaitedSteps = (steps: readonly PlanStep[]): readonly PlanStep[] =>
+  steps.filter((s) => s.kind !== ACTION_GROUP_KIND);
 
 /** Whether the prediction's main run ended before a step it never flew. `false` without a prediction. */
 export function usePlanningUnflown(): boolean {
@@ -1266,8 +1335,15 @@ interface SubsolarPoint {
 
 /** The seconds between the stated places of the sun, which a widget reads between by interpolating. */
 const SUBSOLAR_EVERY_S = 60;
+/** The most places of the sun stated for a run, however long its span: a coast of years is stated as coarsely as it takes. */
+const SUBSOLAR_MOST = 2_000;
 
-/** The places the star is overhead on `body`, every {@link SUBSOLAR_EVERY_S} seconds from `baseUt` for `span` seconds, and at the end. */
+/**
+ * The places the star is overhead on `body`, from `baseUt` for `span` seconds,
+ * and at the end: every {@link SUBSOLAR_EVERY_S} seconds, or further apart where
+ * that would be more than {@link SUBSOLAR_MOST} places. They stop where the
+ * provider was not asked where the bodies are, as nothing is stated past it.
+ */
 export function subsolarPoints(
   system: SolarSystem,
   body: string,
@@ -1275,10 +1351,16 @@ export function subsolarPoints(
   span: number,
 ): SubsolarPoint[] {
   const points: SubsolarPoint[] = [];
-  for (let t = 0; t <= span + SUBSOLAR_EVERY_S; t += SUBSOLAR_EVERY_S) {
+  const every = Math.max(SUBSOLAR_EVERY_S, span / SUBSOLAR_MOST);
+  for (let t = 0; t <= span + every; t += every) {
     const at = Math.min(t, span);
-    const sun = system.subsolar(body, at);
-    if (sun) points.push({ ut: baseUt + at, ...sun });
+    try {
+      const sun = system.subsolar(body, at);
+      if (sun) points.push({ ut: baseUt + at, ...sun });
+    } catch (e) {
+      if (e instanceof Error && e.name === PATH_REFUSED_ERROR) break;
+      throw e;
+    }
     if (at === span) break;
   }
   return points;
@@ -1343,6 +1425,8 @@ export function stepSpans(
   for (const step of steps) {
     const flown = reached.get(step.id);
     if (flown && !flown.covered) continue;
+    /* An Action group step carries on, so the step after it starts where this one does, met or not. */
+    const alongside = step.kind === ACTION_GROUP_KIND;
     if (flown?.reachedAt === undefined) {
       /* The run ended inside the first step it did not meet, and never reached those after it. */
       if (flown && endUt > from)
@@ -1353,6 +1437,7 @@ export function stepSpans(
           toUt: endUt,
           ...(flown.unknown ? { unknown: true } : {}),
         });
+      if (alongside) continue;
       break;
     }
     const to = baseUt + flown.reachedAt;
@@ -1363,7 +1448,7 @@ export function stepSpans(
       toUt: to,
       ...(flown.unknown ? { unknown: true } : {}),
     });
-    from = to;
+    if (!alongside) from = to;
   }
   return spans;
 }
@@ -2206,7 +2291,13 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     if (stopped) return;
     const { craft, parts, physics, launch, craftAt } = heard;
     const steps = state.steps;
-    if (!craft || !parts || num(craft.revision) !== num(parts.revision)) return;
+    if (
+      !craft ||
+      !parts ||
+      craftAt === undefined ||
+      num(craft.revision) !== num(parts.revision)
+    )
+      return;
     const found = heard.bodies?.bodies.find((b) => b.name === launch?.bodyName);
     const body =
       launch && found?.index != null
@@ -2270,10 +2361,8 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     endRound = undefined;
     choose = undefined;
 
-    const baseUt = craftAt ?? 0;
-    const others = (heard.bodies?.bodies ?? []).flatMap((b) =>
-      b.name ? [{ name: b.name, index: b.index }] : [],
-    );
+    const baseUt = craftAt;
+    const others = (heard.bodies?.bodies ?? []).flatMap(reachableBody);
     /* The frames a run is shown from are built once, so the same run is published as the same array every time. */
     const resourceNames: Record<string, string> = {};
     for (const p of physics?.parts ?? [])
@@ -2647,9 +2736,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       key = undefined;
       return;
     }
-    const others = bodies.bodies.flatMap((b) =>
-      b.name ? [{ name: b.name, index: b.index }] : [],
-    );
+    const others = bodies.bodies.flatMap(reachableBody);
     const about = bodies.bodies.find(
       (b) => b.index === orbit.referenceBodyIndex,
     );

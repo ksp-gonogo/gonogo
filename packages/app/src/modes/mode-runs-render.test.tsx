@@ -1,0 +1,109 @@
+import {
+  type LayerRun,
+  type ModeLayer,
+  modeFrames,
+  setModeLayer,
+} from "@ksp-gonogo/sitrep-client";
+import { type ModeId, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import {
+  resetModeViewForTests,
+  useTelemetry,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  act,
+  render,
+  screen,
+  setupStreamFixture,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import orbitFrame from "./__fixtures__/orbit-frame.json";
+import { ModeLayerProvider } from "./ModeLayerProvider";
+
+const MODE = "test.runs" as ModeId;
+const now = orbitFrame.meta.validAt;
+
+function layer(runs: readonly LayerRun[]): ModeLayer {
+  const made = modeFrames(MODE, [
+    { topic: "vessel.orbit", validAt: now, payload: orbitFrame.payload },
+  ]);
+  if ("refused" in made) throw new Error(made.refused);
+  return {
+    mode: MODE,
+    entry: 1,
+    modelled: true,
+    frames: made.frames,
+    revision: 1,
+    runs,
+  };
+}
+
+const run = (sma: number): LayerRun => ({
+  weight: 1,
+  samples: [
+    {
+      topic: "vessel.orbit",
+      validAt: now,
+      payload: { ...orbitFrame.payload, sma },
+    },
+  ],
+});
+
+function Tile() {
+  const orbit = stillTrue(useTelemetry("vessel.orbit"), undefined);
+  return (
+    <output aria-label="orbit">
+      {orbit ? Math.round(Number(orbit.sma)) : "none"}
+    </output>
+  );
+}
+
+describe("a mode's layer sent again with more runs", () => {
+  beforeEach(() => {
+    setModeLayer(undefined);
+    resetModeViewForTests();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("reaches the tiles without any of them being updated during a render", async () => {
+    const errors = vi.spyOn(console, "error");
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    render(
+      <fixture.Provider>
+        <ModeLayerProvider>
+          <Tile />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("mode.state", {
+        mode: MODE,
+        name: "Runs",
+        answers: "craft",
+        modelled: true,
+        inputs: [],
+        timeline: null,
+        noTimeline: "",
+        entry: 1,
+      });
+      setModeLayer(layer([run(700_000)]));
+    });
+    const sma = String(Math.round(Number(orbitFrame.payload.sma)));
+    await waitFor(() =>
+      expect(screen.getByLabelText("orbit").textContent).toBe(sma),
+    );
+
+    await act(async () => {
+      setModeLayer(layer([run(700_000), run(800_000)]));
+    });
+
+    expect(screen.getByLabelText("orbit").textContent).toBe(sma);
+    expect(
+      errors.mock.calls.filter((call) =>
+        String(call[0]).includes("Cannot update a component"),
+      ),
+    ).toEqual([]);
+  });
+});

@@ -27,7 +27,8 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
-import { applyPlan, resetPlanStoreCache, savePlan } from "./planStore";
+import { resetPlanStoreCache, savePlan } from "./planStore";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 import { UNSUPPORTED } from "./unsupported";
 
@@ -143,7 +144,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
   });
 
   afterEach(() => {
-    stop?.();
+    act(() => stop?.());
     stop = undefined;
   });
 
@@ -155,7 +156,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     report?: () => void,
   ) => {
     savePlan(plan);
-    applyPlan(key, plan.id);
+    applyHere(key, plan.id);
     const { container } = render(
       <stream.Provider>
         <ModalProvider>
@@ -166,6 +167,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
         </ModalProvider>
       </stream.Provider>,
     );
+    act(() => loadSave(stream.emit));
     await act(async () => {
       stream.emit("spaceCenter.scene", { scene });
       const started = startPlanning(scene);
@@ -515,7 +517,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       };
     };
 
-  it("says No prediction in both badges and the words in both places when the main run is refused", async () => {
+  it("says No prediction in both badges and the words once, in the widget, when the main run is refused", async () => {
     const reports: unknown[] = [];
     await openInFlight(
       twoSteps,
@@ -523,7 +525,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       ((status: unknown) => reports.push(status)) as never,
     );
     await waitFor(() =>
-      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
+      expect(screen.getAllByText(refusedWords)).toHaveLength(1),
     );
     expect(screen.getAllByText("No prediction").length).toBeGreaterThan(0);
     expect(screen.queryByText("On plan")).toBeNull();
@@ -531,7 +533,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await act(async () => resetScreenModeForTests());
   });
 
-  it("keeps the verdict and prints the words when only a drawn run is refused", async () => {
+  it("keeps the verdict and prints the words once when only a drawn run is refused", async () => {
     const reports: unknown[] = [];
     await openInFlight(
       twoSteps,
@@ -539,14 +541,14 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       ((status: unknown) => reports.push(status)) as never,
     );
     await waitFor(() =>
-      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
+      expect(screen.getAllByText(refusedWords)).toHaveLength(1),
     );
     expect(screen.queryByText("No prediction")).toBeNull();
     expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
     await act(async () => resetScreenModeForTests());
   });
 
-  it("keeps the verdict and prints the words when the main run is refused after its last step", async () => {
+  it("keeps the verdict and prints the words once when the main run is refused after its last step", async () => {
     const reports: unknown[] = [];
     await openInFlight(
       twoSteps,
@@ -558,7 +560,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       ((status: unknown) => reports.push(status)) as never,
     );
     await waitFor(() =>
-      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
+      expect(screen.getAllByText(refusedWords)).toHaveLength(1),
     );
     expect(screen.queryByText("No prediction")).toBeNull();
     expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
@@ -579,6 +581,144 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     });
     await waitFor(() => expect(screen.getByText(said)).toBeInTheDocument());
     await act(async () => resetScreenModeForTests());
+  });
+
+  describe("a step whose result rests on something not known", () => {
+    const DATA = "Temperature Scan data in Shores";
+    /* An antenna whose state is not known, and so the charge it draws, beside a sensor that records into a store nothing else reads. */
+    const flownWith = (antenna: boolean) => {
+      const seen: { events: string[]; unknown: string[] } = {
+        events: [],
+        unknown: [],
+      };
+      const fly: Fly = async ({ input, paths }) => {
+        const partId = input.craft.parts[0].id;
+        const flown = await predict(
+          {
+            ...input,
+            models: [
+              {
+                id: "test.not-known",
+                switches: [
+                  { id: "sensor", partId, label: "Sensor" },
+                  ...(antenna
+                    ? [{ id: "antenna", partId, label: "Antenna" }]
+                    : []),
+                ],
+                stores: [{ resource: "science", capacity: 10, label: DATA }],
+                resources: antenna
+                  ? [
+                      {
+                        partId,
+                        resource: "ElectricCharge",
+                        perSecond: -0.01,
+                        switch: "antenna",
+                      },
+                    ]
+                  : [],
+                processes: [
+                  {
+                    partId,
+                    inputs: {},
+                    outputs: { science: 1 },
+                    switch: "sensor",
+                  },
+                ],
+              },
+            ],
+          },
+          { batches: 0, paths },
+        );
+        const main = flown?.runs[flown.centre];
+        seen.events = main?.events.map((e) => e.text) ?? [];
+        seen.unknown = main?.unknown?.map((u) => u.name ?? u.resource) ?? [];
+        return flown;
+      };
+      return { fly, seen };
+    };
+    const openInEditor = (fly: Fly) =>
+      open(twoSteps, "Editor", (say) => {
+        setPredictionClient({ ...silent, predict: fly });
+        sayEditor(say, structuredClone(twoStage) as never);
+      });
+
+    it("names the charge on the card and leaves out a science store the step does not use, which the run's own list still holds", async () => {
+      const { fly, seen } = flownWith(true);
+      await openInEditor(fly);
+      await waitFor(() =>
+        expect(
+          screen.getAllByText("ElectricCharge not known").length,
+        ).toBeGreaterThan(0),
+      );
+      expect(screen.queryByText(new RegExp(DATA))).toBeNull();
+      expect(seen.unknown.sort()).toEqual(["ElectricCharge", DATA].sort());
+      expect(seen.events).toContain(`${DATA} not known`);
+      expect(seen.events).toContain("ElectricCharge not known");
+      await act(async () => resetScreenModeForTests());
+    });
+
+    it("leaves the steps known where only the science store is not known", async () => {
+      const { fly, seen } = flownWith(false);
+      await openInEditor(fly);
+      await waitFor(() => expect(seen.unknown).toEqual([DATA]));
+      await act(async () => {});
+      expect(screen.queryByText(/not known/)).toBeNull();
+      expect(seen.events).toContain(`${DATA} not known`);
+      await act(async () => resetScreenModeForTests());
+    });
+  });
+
+  describe("a range notice", () => {
+    const said = "Sending data home is shown as a range";
+    const withNotice = async ({ input, paths }: Parameters<Fly>[0]) => {
+      const flown = await predict(input, { batches: 0, paths });
+      return flown
+        ? {
+            ...flown,
+            modelGaps: [
+              { id: "range.test", label: said },
+              { id: "kept.test", label: "A notice with no range" },
+            ],
+          }
+        : undefined;
+    };
+
+    it("is left out while no figure of the prediction is drawn as a range", async () => {
+      await openInFlight(twoSteps, withNotice);
+      await waitFor(() =>
+        expect(screen.getByText("A notice with no range")).toBeInTheDocument(),
+      );
+      expect(screen.queryByText(said)).toBeNull();
+      await act(async () => resetScreenModeForTests());
+    });
+
+    it("is said once while some amount of the prediction is drawn as a range", async () => {
+      await openInFlight(twoSteps, async (args) => {
+        const flown = await withNotice(args);
+        if (!flown) return undefined;
+        return {
+          ...flown,
+          runs: flown.runs.map((r, i) =>
+            i === flown.centre
+              ? {
+                  ...r,
+                  resources: [
+                    {
+                      t: 0,
+                      amounts: {
+                        ElectricCharge: { current: 1, max: 2, low: 1, high: 2 },
+                      },
+                      parts: {},
+                    },
+                  ],
+                }
+              : r,
+          ),
+        };
+      });
+      await waitFor(() => expect(screen.getByText(said)).toBeInTheDocument());
+      await act(async () => resetScreenModeForTests());
+    });
   });
 
   it("says once, in the pane, where the models stop being stated when the flight ends with nowhere to carry the craft on from", async () => {

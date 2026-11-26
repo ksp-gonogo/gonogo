@@ -18,6 +18,7 @@ import {
   DomainAvailabilityContext,
   ModalChromeContext,
   type ModalChromeValue,
+  PREDICTED_LAYER_OPACITY,
   useAugmentSettings,
   useWidgetScope,
 } from "@ksp-gonogo/ui-kit";
@@ -424,6 +425,45 @@ describe("GroundTrackComponent", () => {
       expect(container.querySelectorAll("canvas").length).toBeGreaterThan(0);
       // The overlay received a real pixel width and a working `project` (numeric screen coordinates) as slot props.
       expect(visibleText(probe)).toMatch(/w=\d+ px=-?\d+ py=-?\d+/);
+    });
+
+    it("draws a predicted-coverage augment faintly, under the overlay layer and passed the live projection", async () => {
+      registerAugment({
+        id: "test-map-predicted",
+        augments: "ground-track.predicted",
+        component: (ctx: MapOverlayContext) => (
+          <div data-testid="predicted-probe">w={ctx.width}</div>
+        ),
+      });
+      registerAugment({
+        id: "test-map-overlay-order",
+        augments: "ground-track.overlay",
+        component: () => <div data-testid="overlay-order-probe" />,
+      });
+
+      const { container, fixture } = renderMap();
+      await emitVessel(fixture, { lat: 0, lon: 0, body: "Kerbin" });
+
+      const predicted = await waitFor(() => {
+        const el = container.querySelector<HTMLElement>(
+          '[data-testid="predicted-probe"]',
+        );
+        if (el === null) throw new Error("predicted augment has not rendered");
+        return el;
+      });
+      const overlay = container.querySelector<HTMLElement>(
+        '[data-testid="overlay-order-probe"]',
+      ) as HTMLElement;
+      expect(visibleText(predicted)).toMatch(/w=\d+/);
+      expect(
+        Number(
+          getComputedStyle(predicted.parentElement as HTMLElement).opacity,
+        ),
+      ).toBe(PREDICTED_LAYER_OPACITY);
+      expect(
+        predicted.compareDocumentPosition(overlay) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     });
 
     it("passes the raw vessel position to the overlay slot", async () => {

@@ -9,6 +9,7 @@ import type {
   EditorLaunch,
   EditorParts,
   EditorPhysics,
+  PredictionModel,
 } from "@ksp-gonogo/sitrep-sdk";
 import { value, wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
@@ -239,6 +240,59 @@ describe("the craft's electric charge as a prediction model", () => {
     /* The craft's batteries hold a little over 200 units and the command module draws 5 a second. */
     expect(mark?.t).toBeGreaterThan(30);
     expect(mark?.t).toBeLessThan(60);
+  });
+});
+
+describe("the antennas' gap beside a model that bills them", () => {
+  const flown = async (others: PredictionModel[]) => {
+    const steps: PlanStep[] = [
+      {
+        id: "up",
+        kind: "launch",
+        inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+      },
+    ];
+    const {
+      craft: c,
+      parts,
+      physics,
+      launch,
+      body,
+    } = editorReadings("editor-two-stage");
+    const withAntenna = {
+      ...physics,
+      parts: physics.parts.map((p) =>
+        p.id === parts.parts[0].id
+          ? {
+              ...p,
+              power: [
+                flow("command", -0.01),
+                flow("transmitter", -6, "transmission"),
+              ],
+            }
+          : { ...p, power: [] },
+      ),
+    } as never as EditorPhysics;
+    const model = stockPowerModel(parts, withAntenna, true);
+    const input = predictionInput(c, parts, withAntenna, launch, body, steps);
+    if (typeof input === "string" || !model) throw new Error("no input");
+    const prediction = await predict(
+      { ...input, models: [model, ...others] },
+      { paths: keplerSource, batches: 0 },
+    );
+    if (!prediction) throw new Error("cancelled");
+    return prediction.modelGaps?.map((g) => g.id) ?? [];
+  };
+
+  it("is listed for a stock craft with an antenna", async () => {
+    expect(await flown([])).toContain("transmission-draw");
+  });
+
+  it("is left out where a mounted model settles it", async () => {
+    const gaps = await flown([
+      { id: "mod.antennas", settles: ["transmission-draw"] },
+    ]);
+    expect(gaps).not.toContain("transmission-draw");
   });
 });
 

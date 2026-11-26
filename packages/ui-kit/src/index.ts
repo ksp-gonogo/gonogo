@@ -463,6 +463,7 @@ export {
   PullDownIcon,
   PushUpIcon,
   RecallIcon,
+  RocketIcon,
   RotateAnticlockwiseIcon,
   RotateClockwiseIcon,
   SatelliteIcon,
@@ -498,6 +499,12 @@ export {
   type LockScopeProps,
   type LockSummary,
 } from "./LockScope";
+export {
+  MapLegend,
+  MapLegendKey,
+  type MapLegendKeyProps,
+  PREDICTED_LAYER_OPACITY,
+} from "./MapLegend";
 export {
   AntiNormalIcon,
   AntiTargetIcon,

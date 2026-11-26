@@ -38,6 +38,8 @@ export interface FlightPlan {
   /** The reserve held back from the margin, as a fraction of the plan's total need (0.1 is 10%). */
   reserve: number;
   steps: readonly PlanStep[];
+  /** The game save the plan belongs to, by its folder name; `undefined` for a plan stored before any save was known. */
+  save?: string;
 }
 
 /** The plan's total Δv need. */

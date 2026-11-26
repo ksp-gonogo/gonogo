@@ -230,6 +230,39 @@ export function EditPlacedManeuver({
 }
 
 /**
+ * The Maneuver step for a node the game took for `burn`, its time counted from
+ * `launchUt`. Before lift-off it has no time: it takes one from its node once
+ * the craft has launched.
+ */
+export function maneuverStepOf(
+  plan: FlightPlan,
+  burn: {
+    ut: Value<"ut">;
+    prograde: number;
+    normal: number;
+    radial: number;
+    requiredDeltaV: number;
+  },
+  nodeId: string,
+  launchUt: number | undefined,
+): PlanStep {
+  return {
+    id: freshId(plan),
+    kind: MANEUVER,
+    inputs: {
+      ...(launchUt === undefined
+        ? {}
+        : { at: burn.ut.minus(value("ut", launchUt)) }),
+      prograde: value("m/s", burn.prograde),
+      normal: value("m/s", burn.normal),
+      radial: value("m/s", burn.radial),
+      node: nodeId,
+    },
+    needsDv: value("m/s", burn.requiredDeltaV),
+  };
+}
+
+/**
  * A new manoeuvre planned from the craft's orbit with the Maneuver Planner's
  * own presets and preview. Each node the game takes becomes a Maneuver step
  * of the plan, holding the node's id.
@@ -241,24 +274,7 @@ export function NewManeuver({ plan }: { plan: FlightPlan }) {
     onAdded: (burn, nodeId) =>
       updatePlan(plan.id, (p) => ({
         ...p,
-        steps: [
-          ...p.steps,
-          {
-            id: freshId(p),
-            kind: MANEUVER,
-            inputs: {
-              at:
-                launchUt === undefined
-                  ? value("s", 0)
-                  : burn.ut.minus(value("ut", launchUt)),
-              prograde: value("m/s", burn.prograde),
-              normal: value("m/s", burn.normal),
-              radial: value("m/s", burn.radial),
-              node: nodeId,
-            },
-            needsDv: value("m/s", burn.requiredDeltaV),
-          },
-        ],
+        steps: [...p.steps, maneuverStepOf(p, burn, nodeId, launchUt)],
       })),
   });
   return (

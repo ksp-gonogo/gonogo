@@ -18,6 +18,67 @@ import {
   wrap180,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 
+/**
+ * A path as the pieces between its crossings of the antimeridian. Longitudes
+ * are held in plus and minus 180 degrees, so a path that crosses it jumps by
+ * nearly 360 degrees between two points, and a line drawn through both spans
+ * the whole map. A piece of one point draws nothing and is dropped.
+ */
+export function splitAtAntimeridian<P extends { lon: number }>(
+  path: readonly P[],
+): P[][] {
+  const pieces: P[][] = [];
+  let piece: P[] = [];
+  for (const point of path) {
+    const last = piece[piece.length - 1];
+    if (last !== undefined && Math.abs(point.lon - last.lon) > 180) {
+      pieces.push(piece);
+      piece = [];
+    }
+    piece.push(point);
+  }
+  pieces.push(piece);
+  return pieces.filter((p) => p.length > 1);
+}
+
+/**
+ * A path already placed on the map as the pieces between its jumps across the
+ * map. The map repeats east and west every `period` pixels and places each
+ * point in the repeat nearest the middle of the view, so two points a few
+ * degrees apart on either side of the meridian opposite the view's middle land
+ * a whole map apart, and a line drawn between them spans the map. A piece of
+ * one point draws nothing and is dropped.
+ */
+export function splitAtSeam<P extends { x: number }>(
+  points: readonly P[],
+  period: number,
+): P[][] {
+  const pieces: P[][] = [];
+  let piece: P[] = [];
+  for (const point of points) {
+    const last = piece[piece.length - 1];
+    if (last !== undefined && Math.abs(point.x - last.x) > period / 2) {
+      pieces.push(piece);
+      piece = [];
+    }
+    piece.push(point);
+  }
+  pieces.push(piece);
+  return pieces.filter((p) => p.length > 1);
+}
+
+/**
+ * The other runs, each whole, in the pieces between its crossings of
+ * the antimeridian, with how many runs are drawn. A run that crosses is several
+ * pieces and still one run, which is the count each line's faintness is set by.
+ */
+export function drawnRuns<P extends { lon: number }>(
+  runs: readonly { path: readonly P[] }[],
+): { pieces: P[][]; count: number } {
+  const flown = runs.map((run) => run.path).filter((path) => path.length > 1);
+  return { pieces: flown.flatMap(splitAtAntimeridian), count: flown.length };
+}
+
 /** The most points one track is asked for, the same ceiling the patch walk kept. */
 export const TRACK_POINTS = 500;
 

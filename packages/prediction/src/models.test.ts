@@ -21,7 +21,12 @@ import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { SHIPPED_ULLAGE } from "./test/ullageSettings";
 import { keplerPaths } from "./testing/keplerPaths";
-import type { PlanStep, PredictionInput, PredictionRun } from "./types";
+import type {
+  CraftPart,
+  PlanStep,
+  PredictionInput,
+  PredictionRun,
+} from "./types";
 import { advanceTrack, relightFailChance, settledTrack } from "./ullage";
 
 const PROBE = "236635546";
@@ -466,8 +471,13 @@ describe("a model's limits on engines", () => {
       { id: "orbit", kind: "reach-orbit", inputs: { body: "Kerbin" } },
     ];
     /* Coasts a minute with nothing acting, which leaves the propellant unsettled, then lights the engine. */
-    const relight = (power: number, mono: number, settle: boolean) => {
-      const craft = parts(power, mono);
+    const relight = (
+      power: number,
+      mono: number,
+      settle: boolean,
+      change: (craft: CraftPart[]) => CraftPart[] = (craft) => craft,
+    ) => {
+      const craft = change(parts(power, mono));
       const run = new ModelRun([ullage()], craft, 0.5, false, plan(settle));
       const live = new LiveCraft({ ...munCraft().craft, parts: craft });
       for (
@@ -665,6 +675,29 @@ describe("a model's limits on engines", () => {
     it("says there is no propellant to settle with when the tanks hold none", () => {
       expect(relight(1, 0, true)).toEqual([
         "No propellant to settle with: RCS",
+        floating,
+      ]);
+    });
+
+    it("says there is no propellant to settle with when no part carries the thrusters' propellant", () => {
+      const noMono = (craft: CraftPart[]) =>
+        craft.map((p) => ({
+          ...p,
+          resources: p.resources.filter((r) => r.name !== "MonoPropellant"),
+        }));
+      expect(relight(1, 30, true, noMono)).toEqual([
+        "No propellant to settle with: RCS",
+        floating,
+      ]);
+    });
+
+    it("credits no settling, and says the flow is not known, when the thrusters' specific impulse is not known", () => {
+      const noIsp = (craft: CraftPart[]) =>
+        craft.map((p) =>
+          p.rcs ? { ...p, rcs: p.rcs.map((m) => ({ ...m, isp: [] })) } : p,
+        );
+      expect(relight(1, 30, true, noIsp)).toEqual([
+        "Propellant flow not known: RCS",
         floating,
       ]);
     });
@@ -1536,6 +1569,89 @@ describe("a device whose state is not known", () => {
   });
 });
 
+describe("a resource not known and the processes that draw on it", () => {
+  /* The charge is not known from the start, because the antenna's state is not. */
+  const antenna = {
+    switches: [{ id: "antenna", partId: PROBE, label: "Antenna" }],
+    resources: [
+      {
+        partId: PROBE,
+        resource: "ElectricCharge",
+        perSecond: -1,
+        switch: "antenna",
+      },
+    ],
+  };
+  const unknownAfter = (model: PredictionModel) => {
+    const r = new ModelRun([model], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    r.advance(live, step({ t: 0 }), 0);
+    r.advance(live, step({ t: 10 }), 10);
+    return r
+      .unknown()
+      .map((u) => u.resource)
+      .sort();
+  };
+
+  it("leaves what a process makes known while the process is switched off", () => {
+    expect(
+      unknownAfter({
+        id: "test.off",
+        switches: [
+          ...antenna.switches,
+          { id: "sensor", partId: PROBE, label: "Sensor", initially: false },
+        ],
+        resources: antenna.resources,
+        stores: [{ resource: "Data", capacity: 10 }],
+        processes: [
+          {
+            partId: PROBE,
+            inputs: { ElectricCharge: 1 },
+            outputs: { Data: 1 },
+            switch: "sensor",
+          },
+        ],
+      }),
+    ).toEqual(["ElectricCharge"]);
+  });
+
+  it("leaves what a process makes known while its gate does not hold", () => {
+    expect(
+      unknownAfter({
+        id: "test.elsewhere",
+        ...antenna,
+        stores: [{ resource: "Data", capacity: 10 }],
+        gates: [{ id: "far", label: "Sensor", anyOf: [{ bodyIn: ["Eeloo"] }] }],
+        processes: [
+          {
+            partId: PROBE,
+            inputs: { ElectricCharge: 1 },
+            outputs: { Data: 1 },
+            gate: "far",
+          },
+        ],
+      }),
+    ).toEqual(["ElectricCharge"]);
+  });
+
+  it("loses track of what a running process makes", () => {
+    expect(
+      unknownAfter({
+        id: "test.on",
+        ...antenna,
+        stores: [{ resource: "Data", capacity: 10 }],
+        processes: [
+          {
+            partId: PROBE,
+            inputs: { ElectricCharge: 1 },
+            outputs: { Data: 1 },
+          },
+        ],
+      }),
+    ).toEqual(["Data", "ElectricCharge"]);
+  });
+});
+
 describe("a pilot and the craft's devices", () => {
   const lamp = (initially: boolean): PredictionModel => ({
     id: "test.lamp",
@@ -2339,6 +2455,51 @@ describe("the gap for a device nothing is charged to", () => {
   });
 });
 
+describe("a gap another model settles", () => {
+  const stock: PredictionModel = {
+    id: "stock.electric",
+    gaps: [
+      {
+        id: "transmission-draw",
+        label: "Antennas draw no charge, as nothing is sent",
+      },
+      { id: "star-unknown", label: "The star's place is not known" },
+    ],
+  };
+
+  it("is left out while the model that settles it is in force, whichever order they come in", () => {
+    const settler: PredictionModel = {
+      id: "mod.antennas",
+      settles: ["transmission-draw"],
+    };
+    expect(modelGaps([stock, settler]).map((g) => g.id)).toEqual([
+      "star-unknown",
+    ]);
+    expect(modelGaps([settler, stock]).map((g) => g.id)).toEqual([
+      "star-unknown",
+    ]);
+  });
+
+  it("stays where no model settles it, or where the model that would is replaced", () => {
+    expect(modelGaps([stock]).map((g) => g.id)).toEqual([
+      "transmission-draw",
+      "star-unknown",
+    ]);
+    const settler: PredictionModel = {
+      id: "mod.antennas",
+      settles: ["transmission-draw"],
+    };
+    const replacer: PredictionModel = {
+      id: "mod.other",
+      replaces: ["mod.antennas"],
+    };
+    expect(modelGaps([stock, settler, replacer]).map((g) => g.id)).toEqual([
+      "transmission-draw",
+      "star-unknown",
+    ]);
+  });
+});
+
 describe("a rate held to a ceiling", () => {
   const made = (upTo?: number) => {
     const m: PredictionModel = {
@@ -2840,5 +3001,59 @@ describe("a gate on the craft's latitude", () => {
 
   it("is not known where the craft has no latitude", () => {
     expect(at(undefined).unknown.sort()).toEqual(["ln", "n"]);
+  });
+});
+
+describe("whether the rates the models run at follow the place", () => {
+  const gatedOnAltitude = (min: number): PredictionModel => ({
+    id: "band",
+    gates: [{ id: "band", label: "Band", anyOf: [{ altitudeMin: min }] }],
+    resources: [
+      {
+        partId: PROBE,
+        resource: "ElectricCharge",
+        perSecond: -1,
+        gate: "band",
+      },
+    ],
+  });
+  const started = (m: PredictionModel) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    run.advance(live, step(), 0);
+    return { run, live };
+  };
+  const low = step({ altitude: 100_000 });
+  const high = step({ altitude: 300_000 });
+
+  it("differ where a gate on altitude holds at one step and not at another", () => {
+    const { run, live } = started(gatedOnAltitude(200_000));
+    expect(run.differsAcross(live, [low, high])).toBe(true);
+  });
+
+  it("do not where the gate holds at every step, or where nothing is gated", () => {
+    const gated = started(gatedOnAltitude(50_000));
+    expect(gated.run.differsAcross(gated.live, [low, high])).toBe(false);
+    const free = started({
+      id: "free",
+      resources: [{ partId: PROBE, resource: "ElectricCharge", perSecond: -1 }],
+    });
+    expect(free.run.differsAcross(free.live, [low, high])).toBe(false);
+  });
+
+  it("follow the light for a rate that is sunlit, and not for one that is not", () => {
+    const sunny = started({
+      id: "sunny",
+      resources: [
+        {
+          partId: PROBE,
+          resource: "ElectricCharge",
+          perSecond: 1,
+          when: { kind: "sunlit" },
+        },
+      ],
+    });
+    expect(sunny.run.followsLight).toBe(true);
+    expect(started(gatedOnAltitude(1)).run.followsLight).toBe(false);
   });
 });

@@ -15,6 +15,7 @@ import { delayVisibility, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   useLatestValue,
   useOwnCraftVantage,
+  useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   AwaitingSignal,
@@ -116,7 +117,11 @@ function deriveSignalDelay({
  * that moves with the craft would announce on every change.
  */
 export function SignalDelayReadout({ wrap }: { wrap?: Wrap }) {
-  if (useScreen() === "pilot") return <PilotSignalDelay wrap={wrap} />;
+  const pilot = useScreen() === "pilot";
+  const mode = useTelemetryOverlay();
+  const link = useTelemetry("comms.link");
+  if (mode && link.state === "pending") return <ModeSignalDelay wrap={wrap} />;
+  if (pilot) return <PilotSignalDelay wrap={wrap} />;
   return <CentreSignalDelay wrap={wrap} />;
 }
 
@@ -224,6 +229,40 @@ function PilotSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
           linkConnected: routeHome === false ? false : linkConnected,
         });
   return <SignalDelayValue state={state} wrap={wrap} />;
+}
+
+/**
+ * The delay where a mode answers for the craft and states no link report: the
+ * mode's own figure for the way home at the moment on screen. No report is on
+ * its way, so nothing is awaited, and the figure for home answers for no other
+ * command centre.
+ */
+function ModeSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
+  const pilot = useScreen() === "pilot";
+  const hostCentre = useHostCommandCentre();
+  const selected = useSelectedVantage();
+  const observed = useObservedVantage();
+  const isOwnCraft = useOwnCraftVantage() && !pilot;
+  const { homeId } = useActiveCentres();
+  const delay = useTelemetry("comms.delay");
+  const centreId = pilot ? hostCentre : (selected ?? observed);
+  const homeSeconds =
+    (delay.state === "observed" || delay.state === "held") &&
+    centreId !== undefined &&
+    centreId === homeId
+      ? readOneWaySeconds(delay.value)
+      : null;
+  const seconds = isOwnCraft ? 0 : homeSeconds;
+  return (
+    <SignalDelayValue
+      state={
+        seconds === null
+          ? { kind: "unknown", spoken: NOT_REPORTED }
+          : { kind: "delay", seconds }
+      }
+      wrap={wrap}
+    />
+  );
 }
 
 /**

@@ -133,6 +133,59 @@ describe("a predicted flight as Topic frames", () => {
     expect(held.payload.resources.Oxidizer?.displayName).toBeUndefined();
   }, 60_000);
 
+  it("says the situation KSP would of a path that leaves its body or dips into another body's air", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof input === "string") throw new Error(input);
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const last = run.samples[run.samples.length - 1];
+    const at = (
+      t: number,
+      where: string,
+      orbit: { sma: number; ecc: number; periapsis: number },
+    ) => ({
+      ...last,
+      t: last.t + t,
+      body: where,
+      flight: { ...last.flight, atmDensity: 0 },
+      orbit: { ...last.orbit, ...orbit },
+    });
+    const situations = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      bodies: [
+        { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+        { name: "Duna", index: 6, atmosphereDepth: 50_000 },
+        { name: "Eve", index: 5 },
+      ],
+      run: {
+        ...run,
+        samples: [
+          at(10, "Kerbin", { sma: -2e7, ecc: 1.2, periapsis: 100_000 }),
+          at(20, "Duna", { sma: 4e5, ecc: 0.3, periapsis: 20_000 }),
+          at(30, "Eve", { sma: 1.2e6, ecc: 0.3, periapsis: 20_000 }),
+        ],
+      },
+      steps,
+    })
+      .frames.map((f): Frame => JSON.parse(f))
+      .filter((f) => f.topic === "vessel.identity")
+      .map((f) => f.payload.situation);
+    expect(situations.slice(-3)).toEqual([
+      Situation.Escaping,
+      Situation.SubOrbital,
+      Situation.Unknown,
+    ]);
+  }, 60_000);
+
   it("leaves the reference body out of vessel.orbit while it is not known, as the contract has no null for it", async () => {
     const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");
@@ -211,6 +264,7 @@ const BODIES = wrapTopicPayload<SystemBodies>("trackingStation.bodies", {
       radius: 600_000,
       gravParameter: 3_531_600_000_000,
       sphereOfInfluence: 84_159_286.47963049,
+      atmosphere: { depth: 70_000 },
       rotationPeriod: 21_549.425183089825,
       initialRotation: 90,
       orbit: {
@@ -231,6 +285,7 @@ const BODIES = wrapTopicPayload<SystemBodies>("trackingStation.bodies", {
       radius: 200_000,
       gravParameter: 65_138_397_520.78069,
       sphereOfInfluence: 2_429_559.1165647474,
+      atmosphere: null,
       rotationPeriod: 138_984.37657447575,
       initialRotation: 230,
       orbit: {
@@ -591,4 +646,40 @@ describe("a resource the two ends of a model fly part on", () => {
       after.every((f) => f.payload.resources?.ElectricCharge === undefined),
     ).toBe(true);
   }, 60_000);
+});
+
+describe("the craft a planned flight is about", () => {
+  const { craft, parts } = editorReadings("editor-two-stage");
+  const activeIn = (frames: readonly string[]) =>
+    frames
+      .map((f) => JSON.parse(f))
+      .filter((f) => f.topic === "ksp.activeVessel")
+      .map((f) => f.payload);
+  const flying = {
+    vesselId: "probe",
+    launchUt: null,
+    situation: Situation.Orbiting,
+    nodes: [],
+    planner: null,
+  };
+
+  it("is stated as the active one when it is already flying", () => {
+    const { frames } = planningFrames({ baseUt: 1_000, craft, parts, flying });
+    expect(activeIn(frames)).toEqual([{ vesselId: "probe", name: craft.name }]);
+  });
+
+  it("is not stated for the editor's craft, which is no vessel in the game", () => {
+    const { frames } = planningFrames({ baseUt: 1_000, craft, parts });
+    expect(activeIn(frames)).toEqual([]);
+  });
+
+  it("is not stated while its name or id is not known", () => {
+    for (const lacking of [
+      { craft: { ...craft, name: "" }, flying },
+      { craft, flying: { ...flying, vesselId: "" } },
+    ]) {
+      const { frames } = planningFrames({ baseUt: 1_000, parts, ...lacking });
+      expect(activeIn(frames)).toEqual([]);
+    }
+  });
 });

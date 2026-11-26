@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.8.0
+  version: 52.9.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 100 commands it sends, each with its payload and what it
@@ -16518,6 +16518,16 @@ components:
           description: |-
             Body-fixed longitude of the station in degrees, wrapped to (-180, 180]. Null
             exactly when `CommsGroundStation.latitude` is.
+        altitude:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The station's height above its body's reference sphere, the sphere of the
+            body's `radius`, as the game places the station's network node. Null when
+            the game gave none, which is not a height of zero: a line of sight to a
+            station cannot be worked out without it.
         extensions:
           type:
             - object

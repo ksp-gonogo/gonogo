@@ -20,8 +20,10 @@ import {
 import {
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 
@@ -108,10 +110,16 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   }
   before.current = built;
   const runs = shown?.runs;
-  const overlay = useMemo(
-    () => (built ? withModeRuns(built, runs) : undefined),
-    [built, runs],
-  );
+  /*
+   * Handing a store its runs starts a frame, which updates every tile reading
+   * it, so it waits for the render to be committed. Until then a store just
+   * built is shown as it is, and one already shown keeps the runs it had.
+   */
+  const [withRuns, setWithRuns] = useState<TelemetryOverlay>();
+  useLayoutEffect(() => {
+    setWithRuns(built ? withModeRuns(built, runs) : undefined);
+  }, [built, runs]);
+  const overlay = built && withRuns?.store === built.store ? withRuns : built;
   return (
     <TelemetryOverlayProvider overlay={overlay}>
       {overlay ? <ModeCursor overlay={overlay} /> : null}

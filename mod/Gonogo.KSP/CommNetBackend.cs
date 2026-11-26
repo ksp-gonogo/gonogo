@@ -55,6 +55,7 @@ namespace Gonogo.KSP
                     BodyName = bodyName,
                     Latitude = bodyName != null ? centre.Latitude : null,
                     Longitude = bodyName != null ? centre.Longitude : null,
+                    Altitude = bodyName != null ? (centre as KspCommandCentre)?.StockSurface?.Altitude : null,
                 });
             }
             return stations;

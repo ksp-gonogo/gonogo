@@ -235,7 +235,7 @@ describe("the plan pilot", () => {
     ).toBeCloseTo(fired?.t ?? Number.NaN, 5);
   });
 
-  it("reaches an Action group step with no when as soon as the step before it is, and one at its time after lift-off", async () => {
+  it("never reaches an Action group step with no when, which nothing fires, and reaches one at its time after lift-off", async () => {
     const plan: PredictionPlan = {
       steps: [
         toOrbit.steps[0],
@@ -254,10 +254,113 @@ describe("the plan pilot", () => {
     const run = prediction?.runs[0];
     const reached = (id: string) =>
       run?.steps.find((s) => s.stepId === id)?.reachedAt;
-    /* The step before it is a launch, so "now" waits for the launch to be reached. */
-    expect(reached("now")).toBe(reached("up"));
+    expect(reached("up")).toBeDefined();
+    expect(reached("now")).toBeUndefined();
+    expect(run?.steps.find((s) => s.stepId === "now")?.covered).toBe(false);
+    expect(prediction?.feasibility.map((f) => f.stepId)).not.toContain("now");
+    expect(
+      run?.events.filter((e) => e.kind === "action").map((e) => e.text),
+    ).toEqual(["Action group 3"]);
     expect(reached("later")).toBeGreaterThanOrEqual(50);
     expect(reached("later")).toBeLessThan(51);
+  });
+
+  it("fires an Action group step at its time while the craft is held in a wait, not when the wait ends", async () => {
+    const plan: PredictionPlan = {
+      steps: [
+        ...toOrbit.steps.slice(0, 2),
+        {
+          id: "later",
+          kind: "action-group",
+          inputs: { group: 3, when: "time", after: value("s", 1_500) },
+        },
+        {
+          id: "wait",
+          kind: "wait-time",
+          inputs: { duration: value("s", 3_000) },
+        },
+      ],
+    };
+    const prediction = await predict(
+      { ...capable(), plan },
+      { paths: keplerPaths, batches: 0 },
+    );
+    const run = prediction?.runs[0];
+    const reached = (id: string) =>
+      run?.steps.find((s) => s.stepId === id)?.reachedAt ?? Number.NaN;
+    expect(reached("orbit")).toBeLessThan(1_500);
+    expect(reached("later")).toBeCloseTo(1_500, 0);
+    expect(reached("wait")).toBeCloseTo(reached("orbit") + 3_000, 0);
+  });
+
+  it("fires an Action group step at its reading while the craft is held in a wait, at the first sample that meets it", async () => {
+    const plan: PredictionPlan = {
+      steps: [
+        ...toOrbit.steps.slice(0, 2),
+        {
+          id: "low",
+          kind: "action-group",
+          inputs: {
+            group: 3,
+            when: "threshold",
+            reading: "vessel.flight.altitudeAsl",
+            op: "<=",
+            limit: value("m", 76_700),
+            sustain: value("s", 0),
+            vantage: "scet",
+          },
+        },
+        {
+          id: "wait",
+          kind: "wait-time",
+          inputs: { duration: value("s", 4_000) },
+        },
+      ],
+    };
+    const prediction = await predict(
+      { ...capable(), plan },
+      { paths: keplerPaths, batches: 0 },
+    );
+    const run = prediction?.runs[0];
+    const reached = (id: string) =>
+      run?.steps.find((s) => s.stepId === id)?.reachedAt ?? Number.NaN;
+    const fired = reached("low");
+    expect(fired).toBeLessThan(reached("wait") - 1_000);
+    const altitudes = run?.samples ?? [];
+    const first = altitudes.findIndex(
+      (x) => x.t > reached("orbit") && x.flight.altitudeAsl <= 76_700,
+    );
+    expect(Math.abs(fired - (altitudes[first]?.t ?? Number.NaN))).toBeLessThan(
+      15,
+    );
+  });
+
+  it("never reaches an Action group step at a time after lift-off that cannot be read, rather than firing it at lift-off", async () => {
+    for (const after of [undefined, "soon"]) {
+      const plan: PredictionPlan = {
+        steps: [
+          toOrbit.steps[0],
+          {
+            id: "unread",
+            kind: "action-group",
+            inputs: {
+              group: 3,
+              when: "time",
+              ...(after === undefined ? {} : { after }),
+            },
+          },
+        ],
+      };
+      const prediction = await predict(
+        { ...recordedCraft(), plan },
+        { paths: keplerPaths, batches: 0 },
+      );
+      const run = prediction?.runs[0];
+      expect(
+        run?.steps.find((s) => s.stepId === "unread")?.reachedAt,
+      ).toBeUndefined();
+      expect(run?.events.some((e) => e.kind === "action")).toBe(false);
+    }
   });
 
   it("stages on to the parachute on the way down from a plan that ends at its launch, and comes down under it", async () => {

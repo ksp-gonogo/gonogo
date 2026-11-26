@@ -7,12 +7,14 @@ import {
 import { RECKONING_MARK, Tooltip } from "@ksp-gonogo/ui-kit";
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
 } from "react";
 import { TrackEventTarget } from "./GroundTrack.styles";
+import { drawnRuns, splitAtSeam } from "./groundTrackPaths";
 import {
   heatColour,
   LANDING_FIELD,
@@ -21,6 +23,7 @@ import {
   runLineOpacity,
   type WeightedRun,
 } from "./runDensity";
+import { currentStretchStart } from "./storedTrail";
 
 const FLIGHT = "vessel.flight";
 /** The most pixels along a side the field is drawn at. */
@@ -63,9 +66,20 @@ function places(
   });
 }
 
+/** Which keys the annotations on the map need in the legend. */
+export interface TrackKeys {
+  /** The other runs are drawn as thin lines. */
+  predictedSpread: boolean;
+  /** The landing heat is drawn. */
+  landingSpread: boolean;
+}
+
+/** The ramp the landing spread key draws, from few landings to most. */
+export const LANDING_SPREAD_RAMP = LEGEND;
+
 /**
  * What the map draws from the craft's history besides its path: the other
- * runs of a craft flown several ways, as far as the moment on screen, and a
+ * runs of a craft flown several ways, each to its end, and a
  * tick across the path at each event with what happened on the tick.
  *
  * The heat map is of landings only: where the runs that end on the ground
@@ -76,9 +90,15 @@ function places(
  */
 export function TrackAnnotations({
   project,
+  period,
+  onKeys,
 }: {
   /** Where a latitude and longitude fall on the map, in its own pixels. */
   project: (lat: number, lon: number) => { x: number; y: number };
+  /** The width in pixels of one repeat of the world on the map, which a run is broken at the jump across. */
+  period: number;
+  /** Told which keys the legend under the map owes this layer, each time that changes. */
+  onKeys?: (keys: TrackKeys) => void;
 }) {
   const overlay = useTelemetryOverlay();
   const { store } = useTelemetrySourceFor(FLIGHT);
@@ -86,17 +106,17 @@ export function TrackAnnotations({
     (cb: () => void) => (store ? store.subscribeFrame(cb) : () => {}),
     [store],
   );
-  const held = useSyncExternalStore(subscribe, () =>
-    store ? (store.sampleRange(FLIGHT, -Infinity, Infinity)?.length ?? 0) : 0,
+  /* Only the current craft's stretch over the body on the map: a tick from another craft or body would land at its places on this map. */
+  const from = useSyncExternalStore(subscribe, () =>
+    store ? currentStretchStart(store) : Number.NEGATIVE_INFINITY,
   );
-  // The moment on screen, to the second: the picture of the runs grows with it.
-  const atUt = useSyncExternalStore(subscribe, () =>
-    store ? Math.floor(store.clock.viewUt()) : 0,
+  const held = useSyncExternalStore(subscribe, () =>
+    store ? (store.sampleRange(FLIGHT, from, Infinity)?.length ?? 0) : 0,
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `held` changes when the store holds another sample, which is when the range must be read again
   const path = useMemo<RunPlace[]>(
-    () => places(store?.sampleRange(FLIGHT, -Infinity, Infinity) ?? []),
-    [store, held],
+    () => places(store?.sampleRange(FLIGHT, from, Infinity) ?? []),
+    [store, from, held],
   );
   // The events of the stretch the path covers, which is the stretch the map draws.
   const events = useEvents(
@@ -117,20 +137,34 @@ export function TrackAnnotations({
   // Where the runs come down. It does not wait for the Timeline: it is where the flight is expected to end.
   const landings = useMemo(() => landingField(runs, LANDING_FIELD), [runs]);
   const bounds = landings?.field.bounds;
-  // Each other run as far as the moment on screen.
-  const lines = useMemo(
-    () =>
-      runs
-        .map((run) => run.path.filter((p) => p.ut <= atUt + 1))
-        .filter((flown) => flown.length > 1),
-    [runs, atUt],
+  // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
+  const { pieces: lines, count: runCount } = useMemo(
+    () => drawnRuns(runs),
+    [runs],
   );
+  const drawn = lines.flatMap((piece) =>
+    splitAtSeam(
+      piece.map((p) => project(p.lat, p.lon)),
+      period,
+    ),
+  );
+  const predictedSpread = runCount > 0;
+  const landingSpread = landings !== null;
+  useEffect(() => {
+    onKeys?.({ predictedSpread, landingSpread });
+    return () => onKeys?.({ predictedSpread: false, landingSpread: false });
+  }, [onKeys, predictedSpread, landingSpread]);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const corner = bounds ? project(bounds.north, bounds.west) : undefined;
-  const far = bounds
-    ? project(bounds.north - bounds.side, bounds.west + bounds.side)
+  /* Placed from its middle: its two edges projected apart can each land in a different repeat of the world. */
+  const middle = bounds ? bounds.west + bounds.side / 2 : 0;
+  const side = bounds ? (bounds.side / 360) * period : 0;
+  const corner = bounds
+    ? {
+        x: project(bounds.north, middle).x - side / 2,
+        y: project(bounds.north, middle).y,
+      }
     : undefined;
-  const side = corner && far ? far.x - corner.x : 0;
+  const far = bounds ? project(bounds.north - bounds.side, middle) : undefined;
   const ratio =
     typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   // The canvas has as many pixels as the screen shows it at, up to a limit.
@@ -180,7 +214,7 @@ export function TrackAnnotations({
     return [{ event, here, across }];
   });
 
-  if (lines.length === 0 && !bounds && ticks.length === 0) return null;
+  if (runCount === 0 && !bounds && ticks.length === 0) return null;
   return (
     <div
       data-track-annotations
@@ -204,58 +238,6 @@ export function TrackAnnotations({
           height: corner && far ? far.y - corner.y : 0,
         }}
       />
-      {landings || lines.length > 0 ? (
-        <div
-          data-landings-key
-          style={{
-            position: "absolute",
-            left: 8,
-            bottom: 8,
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-            padding: "var(--inset-chip-readout)",
-            borderRadius: "var(--radius-regular)",
-            background: "var(--color-surface-panel)",
-            color: "var(--color-text-muted)",
-            fontSize: "var(--font-size-compact)",
-          }}
-        >
-          {lines.length > 0 ? (
-            <span
-              data-spread-key
-              style={{ display: "flex", alignItems: "center", gap: 6 }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 24,
-                  height: 0,
-                  borderTop: `2px solid ${RECKONING_MARK.modelled.color}`,
-                  opacity: 0.6,
-                }}
-              />
-              <span>Predicted spread</span>
-            </span>
-          ) : null}
-          {landings ? (
-            <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              {/* The ramp carries the key's whole name, so the words beside it are not read twice. */}
-              <span aria-hidden="true">Prediction density</span>
-              <span
-                role="img"
-                aria-label="Prediction density, low to high"
-                style={{
-                  width: 72,
-                  height: 8,
-                  borderRadius: 2,
-                  background: LEGEND,
-                }}
-              />
-            </span>
-          ) : null}
-        </div>
-      ) : null}
       <svg
         aria-hidden="true"
         style={{
@@ -265,19 +247,14 @@ export function TrackAnnotations({
           height: "100%",
         }}
       >
-        {lines.map((run, index) => (
+        {drawn.map((run, index) => (
           <polyline
             // biome-ignore lint/suspicious/noArrayIndexKey: runs arrive in order and keep it for as long as the layer stands
             key={index}
-            points={run
-              .map((p) => {
-                const at = project(p.lat, p.lon);
-                return `${at.x},${at.y}`;
-              })
-              .join(" ")}
+            points={run.map((at) => `${at.x},${at.y}`).join(" ")}
             fill="none"
             stroke={RECKONING_MARK.modelled.color}
-            strokeOpacity={runLineOpacity(lines.length)}
+            strokeOpacity={runLineOpacity(runCount)}
             strokeWidth={1.5}
             strokeLinecap="round"
             strokeLinejoin="round"

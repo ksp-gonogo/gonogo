@@ -22,7 +22,7 @@ const world = (over: Partial<ContactWorld> = {}): ContactWorld => ({
   body: "Kerbin",
   radius: KERBIN,
   occludingRadius: KERBIN * 0.75,
-  stations: [{ name: "KSC", latitude: 0, longitude: 0 }],
+  stations: [{ name: "KSC", latitude: 0, longitude: 0, altitude: 0 }],
   occluders: [],
   hasAntenna: true,
   ...over,
@@ -96,7 +96,15 @@ describe("sweepContacts", () => {
     /* The craft climbs straight up from the station: it is 50 km away, then 450 km. */
     const limited = sweepContacts(
       world({
-        stations: [{ name: "KSC", latitude: 0, longitude: 0, reach: 200_000 }],
+        stations: [
+          {
+            name: "KSC",
+            latitude: 0,
+            longitude: 0,
+            altitude: 0,
+            reach: 200_000,
+          },
+        ],
       }),
       track,
       0,
@@ -108,7 +116,9 @@ describe("sweepContacts", () => {
     expect(none.spans.map((s) => s.inContact)).toEqual([true]);
     const zero = sweepContacts(
       world({
-        stations: [{ name: "KSC", latitude: 0, longitude: 0, reach: 0 }],
+        stations: [
+          { name: "KSC", latitude: 0, longitude: 0, altitude: 0, reach: 0 },
+        ],
       }),
       track,
       0,
@@ -122,7 +132,9 @@ describe("sweepContacts", () => {
       { t: 10, latitude: 0, longitude: -179, altitude: 100_000 },
     ];
     const contacts = sweepContacts(
-      world({ stations: [{ name: "Far", latitude: 0, longitude: 180 }] }),
+      world({
+        stations: [{ name: "Far", latitude: 0, longitude: 180, altitude: 0 }],
+      }),
       track,
       0,
     );
@@ -168,6 +180,7 @@ describe("contactWorld", () => {
         bodyName: "Kerbin",
         latitude: value("°", -0.1),
         longitude: value("°", -74.5),
+        altitude: value("m", 0),
       },
       {
         id: "mun",
@@ -175,6 +188,7 @@ describe("contactWorld", () => {
         bodyName: "Mun",
         latitude: value("°", 0),
         longitude: value("°", 0),
+        altitude: value("m", 0),
       },
     ],
   };
@@ -188,6 +202,23 @@ describe("contactWorld", () => {
     expect(typeof w).toBe("object");
     expect((w as ContactWorld).stations.map((s) => s.name)).toEqual(["KSC"]);
     expect((w as ContactWorld).occludingRadius).toBe(KERBIN * 0.75);
+  });
+  it("takes a station's height as the game gives it, and none where the game gave none", () => {
+    const heightOf = (altitude: unknown) =>
+      (
+        contactWorld({
+          bodyName: "Kerbin",
+          occlusion,
+          stations: {
+            stations: [{ ...stations.stations[0], altitude }],
+          } as typeof stations,
+          antenna: true,
+        }) as ContactWorld
+      ).stations[0].altitude;
+    expect(heightOf(value("m", 75.5))).toBe(75.5);
+    expect(heightOf(value("m", 0))).toBe(0);
+    expect(heightOf(null)).toBeUndefined();
+    expect(heightOf(undefined)).toBeUndefined();
   });
   it("takes a station's reach from the editor links by its id", () => {
     const w = contactWorld({
@@ -253,8 +284,8 @@ describe("delay and the contact chart", () => {
   it("names the nearest station that reaches the craft as the one whose link carries it", () => {
     const two = world({
       stations: [
-        { name: "KSC", latitude: 0, longitude: 0 },
-        { name: "Far side", latitude: 0, longitude: 180 },
+        { name: "KSC", latitude: 0, longitude: 0, altitude: 0 },
+        { name: "Far side", latitude: 0, longitude: 180, altitude: 0 },
       ],
     });
     const contacts = sweepContacts(two, orbit(361), 0);
@@ -427,6 +458,38 @@ describe("sweepContacts with the provider's orientation", () => {
   });
 });
 
+describe("a station's height with no comms model", () => {
+  it("does not know contact with a station the game gave no height for, by line of sight alone", () => {
+    const c = sweepContacts(
+      world({ stations: [{ name: "KSC", latitude: 0, longitude: 0 }] }),
+      orbit(361),
+      0,
+    );
+    expect(c.spans.map((s) => s.inContact)).toEqual([false]);
+    expect(c.notKnown).toEqual([{ from: 0, to: 3600 }]);
+    expect(c.coveredSeconds).toBe(0);
+  });
+
+  it("stands a station at its height above the body's radius", () => {
+    /* A craft level with the top of a station 150 km high is in its sight a quarter of the way round, where one on the sphere has lost it. */
+    const quarter: TrackPoint[] = [
+      { t: 0, latitude: 0, longitude: 0, altitude: 150_000 },
+      { t: 10, latitude: 0, longitude: 70, altitude: 150_000 },
+    ];
+    const seenFrom = (altitude: number) =>
+      sweepContacts(
+        world({
+          occludingRadius: KERBIN,
+          stations: [{ name: "KSC", latitude: 0, longitude: 0, altitude }],
+        }),
+        quarter,
+        0,
+      ).spans.map((s) => s.inContact);
+    expect(seenFrom(0)).toEqual([true, false]);
+    expect(seenFrom(150_000)).toEqual([true]);
+  });
+});
+
 describe("contactInstants", () => {
   it("names the launch body at every sample and a moon at the samples about it", () => {
     const track: TrackPoint[] = [
@@ -563,6 +626,7 @@ describe("sweepContacts decided by a comms model", () => {
           name: "KSC",
           latitude: 0,
           longitude: 0,
+          altitude: 0,
         },
       ],
       ...(link ? { link } : {}),
@@ -583,8 +647,14 @@ describe("sweepContacts decided by a comms model", () => {
           ...worldWith(undefined),
           link,
           stations: [
-            { id: "KSC", name: "KSC", latitude: 0, longitude: 0 },
-            { id: "East", name: "East", latitude: 0, longitude: 20 },
+            { id: "KSC", name: "KSC", latitude: 0, longitude: 0, altitude: 0 },
+            {
+              id: "East",
+              name: "East",
+              latitude: 0,
+              longitude: 20,
+              altitude: 0,
+            },
           ],
         },
         overStation,
@@ -601,7 +671,14 @@ describe("sweepContacts decided by a comms model", () => {
       {
         ...worldWith(model(() => "known")),
         stations: [
-          { id: "KSC", name: "KSC", latitude: 0, longitude: 0, reach: 1 },
+          {
+            id: "KSC",
+            name: "KSC",
+            latitude: 0,
+            longitude: 0,
+            altitude: 0,
+            reach: 1,
+          },
         ],
       },
       overStation,
@@ -609,6 +686,178 @@ describe("sweepContacts decided by a comms model", () => {
     );
     expect(c.spans.map((s) => s.inContact)).toEqual([true]);
     expect(c.notKnown).toBeUndefined();
+  });
+
+  /* A line-of-sight test as a comms mod makes it: blocked where the straight path comes within the body's radius of its centre, the centre being the origin of the run's axes. */
+  const sightLine = () => {
+    const heights: number[] = [];
+    const sub3 = (a: readonly number[], b: readonly number[]) =>
+      [a[0] - b[0], a[1] - b[1], a[2] - b[2]] as const;
+    const dot3 = (a: readonly number[], b: readonly number[]) =>
+      a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const blocked = (a: readonly number[], b: readonly number[]) => {
+      const ab = sub3(b, a);
+      const pa = sub3([0, 0, 0], a);
+      const pb = sub3([0, 0, 0], b);
+      if (dot3(pa, ab) < 0) return Math.hypot(...pa) <= KERBIN;
+      if (dot3(pb, ab) > 0) return Math.hypot(...pb) <= KERBIN;
+      const cross = [
+        ab[1] * pa[2] - ab[2] * pa[1],
+        ab[2] * pa[0] - ab[0] * pa[2],
+        ab[0] * pa[1] - ab[1] * pa[0],
+      ];
+      return Math.hypot(...cross) / Math.hypot(...ab) <= KERBIN;
+    };
+    return {
+      heights,
+      linkAt: (
+        from: { position: readonly number[] },
+        to: { position: readonly number[] },
+      ) => {
+        heights.push(Math.hypot(...to.position) - KERBIN);
+        const hidden = blocked(from.position, to.position);
+        return {
+          known: true,
+          connected: !hidden,
+          ...(hidden ? { reason: "blocked" as const } : {}),
+          rateBitsPerSecond: null,
+          strength: hidden ? null : 1,
+        };
+      },
+    };
+  };
+  /* A craft on the launch pad, six kilometres from the space centre's station, through two hours of the body turning. */
+  const onThePad: TrackPoint[] = Array.from({ length: 121 }, (_, i) => ({
+    t: i * 60,
+    latitude: -0.0972,
+    longitude: -74.5577,
+    altitude: 72.6,
+  }));
+  const spaceCentre = {
+    id: "KSC",
+    name: "KSC",
+    latitude: 0.0969,
+    longitude: -74,
+  };
+
+  it("lets the model place the craft and each station through the frames, and no other craft", () => {
+    const seen: {
+      craft: readonly number[] | undefined;
+      station: readonly number[] | undefined;
+      stranger: readonly number[] | undefined;
+      later: readonly number[] | undefined;
+      from: readonly number[];
+      to: readonly number[];
+    }[] = [];
+    const link = {
+      linkAt: (
+        from: { position: readonly number[] },
+        to: { position: readonly number[] },
+        ut: number,
+        frames: {
+          nodePosition?: (
+            id: string,
+            ut: number,
+          ) => readonly number[] | undefined;
+        },
+      ) => {
+        seen.push({
+          craft: frames.nodePosition?.("craft", ut),
+          station: frames.nodePosition?.("ground:KSC", ut),
+          stranger: frames.nodePosition?.("vessel:other", ut),
+          later: frames.nodePosition?.("craft", ut + 30),
+          from: from.position,
+          to: to.position,
+        });
+        return {
+          known: true,
+          connected: true,
+          rateBitsPerSecond: null,
+          strength: 1,
+        };
+      },
+    };
+    sweepContacts(
+      {
+        ...worldWith(undefined),
+        link,
+        stations: [{ ...spaceCentre, altitude: 75 }],
+      },
+      onThePad,
+      0,
+    );
+    expect(seen.length).toBeGreaterThan(0);
+    for (const a of seen) {
+      expect(a.craft).toEqual(a.from);
+      expect(a.station).toEqual(a.to);
+      expect(a.stranger).toBeUndefined();
+      expect(a.later).toBeUndefined();
+    }
+  });
+
+  it("hands the model each station at the height the game gives it, so a craft on the pad beside one is in sight of it throughout", () => {
+    const link = sightLine();
+    const c = sweepContacts(
+      {
+        ...worldWith(undefined),
+        link,
+        stations: [{ ...spaceCentre, altitude: 75 }],
+      },
+      onThePad,
+      0,
+    );
+    expect(c.spans.map((s) => s.inContact)).toEqual([true]);
+    expect(c.lossCount).toBe(0);
+    expect(link.heights.length).toBeGreaterThan(200);
+    for (const height of link.heights) expect(height).toBeCloseTo(75, 3);
+  });
+
+  it("does not know contact with a station the game gave no height for, and does not ask the model about it", () => {
+    const link = sightLine();
+    const c = sweepContacts(
+      { ...worldWith(undefined), link, stations: [spaceCentre] },
+      onThePad,
+      0,
+    );
+    expect(link.heights).toEqual([]);
+    expect(c.spans.map((s) => s.inContact)).toEqual([false]);
+    expect(c.notKnown).toEqual([{ from: 0, to: 7200 }]);
+    expect(c.lossCount).toBe(0);
+    expect(c.trace).toEqual([]);
+  });
+
+  it("goes by the stations that have a height where one beside them has none, and is not known only where none of those reaches", () => {
+    const stations = [
+      spaceCentre,
+      { id: "Far", name: "Far", latitude: 0, longitude: 100, altitude: 75 },
+    ];
+    const far = sweepContacts(
+      { ...worldWith(undefined), link: sightLine(), stations },
+      onThePad,
+      0,
+    );
+    expect(far.spans.map((s) => s.inContact)).toEqual([false]);
+    expect(far.notKnown).toEqual([{ from: 0, to: 7200 }]);
+    const near = sweepContacts(
+      {
+        ...worldWith(undefined),
+        link: sightLine(),
+        stations: [
+          spaceCentre,
+          {
+            id: "Near",
+            name: "Near",
+            latitude: 0,
+            longitude: -74.5,
+            altitude: 75,
+          },
+        ],
+      },
+      onThePad,
+      0,
+    );
+    expect(near.spans.map((s) => s.inContact)).toEqual([true]);
+    expect(near.notKnown).toBeUndefined();
   });
 
   it("is out of contact where the model says the link does not carry", () => {
@@ -714,8 +963,8 @@ describe("sweepContacts decided by a comms model", () => {
         },
       ],
       stations: [
-        { id: "A", name: "A", latitude: 0, longitude: 0 },
-        { id: "B", name: "B", latitude: 0, longitude: 10 },
+        { id: "A", name: "A", latitude: 0, longitude: 0, altitude: 0 },
+        { id: "B", name: "B", latitude: 0, longitude: 10, altitude: 0 },
       ],
       link: model((to, ut) =>
         ut < 1800 ? "known" : to === "ground:A" ? "range" : "blocked",

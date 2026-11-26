@@ -38,6 +38,7 @@ const want = (step: string, value: number) => ({
 });
 
 const scope = (vessel: string, plan = "p1", flight = 1_000) => ({
+  save: "Apollo",
   vessel,
   plan,
   flight,
@@ -63,7 +64,13 @@ describe("the alarms a plan's Action group steps arm", () => {
     const owned = s.plannedAlarms();
     expect(owned).toHaveLength(1);
     expect(owned[0]).toMatchObject({
-      owner: { plan: "p1", step: "a", vessel: "craft-1", flight: 1_000 },
+      owner: {
+        save: "Apollo",
+        plan: "p1",
+        step: "a",
+        vessel: "craft-1",
+        flight: 1_000,
+      },
       state: "pending",
       onFire: [{ kind: "action-group", action: "AG2" }],
     });
@@ -88,7 +95,13 @@ describe("the alarms a plan's Action group steps arm", () => {
       createdBy: "main",
       createdAt: 0,
       matchSinceUT: 5,
-      owner: { plan: "p1", step: "a", vessel: "craft-1", flight: 1_000 },
+      owner: {
+        save: "Apollo",
+        plan: "p1",
+        step: "a",
+        vessel: "craft-1",
+        flight: 1_000,
+      },
       onFire: [{ kind: "action-group", action: "AG2" }],
     };
     const s = start([fired]);
@@ -142,7 +155,13 @@ describe("the alarms a plan's Action group steps arm", () => {
       createdBy: "main",
       createdAt: 0,
       matchSinceUT: 5,
-      owner: { plan: "p1", step: "a", vessel: "craft-1", flight: 1_000 },
+      owner: {
+        save: "Apollo",
+        plan: "p1",
+        step: "a",
+        vessel: "craft-1",
+        flight: 1_000,
+      },
       onFire: [{ kind: "action-group", action: "AG2" }],
     };
     const s = start([fired]);

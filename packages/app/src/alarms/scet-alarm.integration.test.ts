@@ -1931,23 +1931,26 @@ describe("SCET alarms", () => {
         name: "Burn",
         trigger: { kind: "time", ut: 90_000, leadSeconds: 0 },
       });
-      svc.syncPlanAlarms({ vessel: VESSEL_ID, plan: "p1", flight: UT_START }, [
-        {
-          step: "fairing",
-          name: "Fairing",
-          group: 2,
-          trigger: {
-            kind: "threshold",
-            dataKey: "vessel.flight.altitudeAsl",
-            op: ">=",
-            value: 55_000,
-            sustainSeconds: 0,
-            vantage: "scet",
-            topic: "vessel.flight",
-            fieldPath: "altitudeAsl",
+      svc.syncPlanAlarms(
+        { save: "career-a", vessel: VESSEL_ID, plan: "p1", flight: UT_START },
+        [
+          {
+            step: "fairing",
+            name: "Fairing",
+            group: 2,
+            trigger: {
+              kind: "threshold",
+              dataKey: "vessel.flight.altitudeAsl",
+              op: ">=",
+              value: 55_000,
+              sustainSeconds: 0,
+              vantage: "scet",
+              topic: "vessel.flight",
+              fieldPath: "altitudeAsl",
+            },
           },
-        },
-      ]);
+        ],
+      );
       const owned = svc.plannedAlarms()[0];
       await step(session, UT_START + DT, UT_START + 4 * DT);
       svc.dispose();

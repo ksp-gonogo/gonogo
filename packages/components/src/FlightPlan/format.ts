@@ -43,15 +43,6 @@ const wholeDv = (m: number): string =>
 export const dvLeftMedian = (left: { median: number }): string =>
   wholeDv(left.median);
 
-/** The lowest and highest Δv, left or used, across the runs that reached the step, or `undefined` when they agree. */
-export const dvLeftRange = (left: {
-  min: number;
-  max: number;
-}): string | undefined =>
-  left.min === left.max
-    ? undefined
-    : `${wholeDv(left.min)} to ${wholeDv(left.max)}`;
-
 /**
  * The heading's Δv figure before a flight: the Δv the predicted runs had left
  * after the last step any run reached, with the step named when it is not the
@@ -101,8 +92,11 @@ export function stepName(step: PlanStep): string {
   return stepKind(step.kind)?.name ?? step.kind;
 }
 
-/** A wait's duration spelled whole when its target writes it short, or `undefined` for a step with nothing more to say. */
+/** A wait's duration spelled whole when its target writes it short, what is missing from a target that cannot be written, or `undefined` for a step with nothing more to say. */
 export function stepTargetHint(step: PlanStep): string | undefined {
+  const spec = actionGroupOf(step);
+  if (spec?.when === "time" && spec.after === undefined)
+    return "Time not known";
   const duration =
     step.kind === "wait-time" ? quantityOf(step, "duration") : undefined;
   return duration === undefined ? undefined : speakFullDuration(duration);
@@ -134,7 +128,9 @@ export function stepTarget(
       const unit = ACTION_GROUP_READINGS[spec.reading ?? ""]?.unit ?? "m";
       const when =
         spec.when === "time"
-          ? missionClock(value("s", spec.after ?? 0))
+          ? spec.after === undefined
+            ? `T+${NULL_DISPLAY}`
+            : missionClock(value("s", spec.after))
           : spec.when === "threshold" &&
               spec.reading !== undefined &&
               spec.limit !== undefined

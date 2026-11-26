@@ -538,7 +538,7 @@ namespace Sitrep.Host.IntegrationTests
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
-            Id = "reveal-gate-test",
+            Id = "reveal-gate-test", Name = "reveal-gate-test test uplink",
             Version = "1.0.0",
             Channels = new List<ChannelDeclaration>
             {
@@ -679,7 +679,7 @@ namespace Sitrep.Host.IntegrationTests
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
-            Id = "test-comms",
+            Id = "test-comms", Name = "test-comms test uplink",
             Version = "1.0.0",
             Channels = new List<ChannelDeclaration>
             {
@@ -836,7 +836,7 @@ namespace Sitrep.Host.IntegrationTests
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
-            Id = "prod-shape-comms-reveal",
+            Id = "prod-shape-comms-reveal", Name = "prod-shape-comms-reveal test uplink",
             Version = "1.0.0",
             Channels = new List<ChannelDeclaration>
             {
@@ -951,7 +951,7 @@ namespace Sitrep.Host.IntegrationTests
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
-            Id = "test-delay-roles",
+            Id = "test-delay-roles", Name = "test-delay-roles test uplink",
             Version = "1.0.0",
             Channels = new List<ChannelDeclaration>
             {
@@ -1040,7 +1040,7 @@ namespace Sitrep.Host.IntegrationTests
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
-            Id = "freeze-gate-test",
+            Id = "freeze-gate-test", Name = "freeze-gate-test test uplink",
             Version = "1.0.0",
             Channels = new List<ChannelDeclaration>
             {

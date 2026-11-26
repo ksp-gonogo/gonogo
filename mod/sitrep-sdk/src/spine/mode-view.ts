@@ -43,6 +43,8 @@ interface View {
   synced: boolean;
   shared: Anchor | undefined;
   local: Anchor | undefined;
+  /** The mode and entry this screen's own place belongs to. */
+  entry: string | undefined;
   range: { startUt: number; endUt: number } | undefined;
   lastSeekMs: number;
 }
@@ -59,6 +61,7 @@ const view: View = {
   synced: readSynced(),
   shared: undefined,
   local: undefined,
+  entry: undefined,
   range: undefined,
   lastSeekMs: Number.NEGATIVE_INFINITY,
 };
@@ -92,22 +95,42 @@ function positionOf(anchor: Anchor, atMs: number): number {
  */
 export function modeCursorUt(): number | undefined {
   const anchor = view.synced ? view.shared : (view.local ?? view.shared);
-  return anchor ? positionOf(anchor, now()) : undefined;
+  return anchor && view.range ? positionOf(anchor, now()) : undefined;
 }
 
-function adoptShared(timeline: ModeTimelineState | undefined): void {
-  if (!timeline) {
-    if (!view.shared && !view.range && !view.local) return;
-    view.shared = undefined;
+function adoptShared(
+  timeline: ModeTimelineState | undefined,
+  entry: string | undefined,
+): void {
+  const entered = view.entry !== entry;
+  if (entered) {
+    view.entry = entry;
     view.local = undefined;
+  }
+  if (!timeline) {
+    if (!entered && !view.shared && !view.range) return;
+    /* This screen's own place is held still until the mode has a timeline again. */
+    if (view.local) {
+      view.local = {
+        ...view.local,
+        atUt: positionOf(view.local, now()),
+        playing: false,
+        wallMs: now(),
+      };
+    }
+    view.shared = undefined;
     view.range = undefined;
     changed();
     return;
   }
+  const opening = view.range === undefined;
   view.range = {
     startUt: Number(timeline.startUt),
     endUt: Number(timeline.endUt),
   };
+  if (opening && view.local) {
+    view.local = { ...view.local, atUt: positionOf(view.local, now()) };
+  }
   // A drag in progress on this screen is ahead of the mod's echo of it.
   if (now() - view.lastSeekMs >= SEEK_SETTLE_MS || !view.shared) {
     view.shared = {
@@ -125,6 +148,7 @@ export function resetModeViewForTests(): void {
   view.synced = true;
   view.shared = undefined;
   view.local = undefined;
+  view.entry = undefined;
   view.range = undefined;
   view.lastSeekMs = Number.NEGATIVE_INFINITY;
   changed();
@@ -250,7 +274,8 @@ export function useModeTimeline(): ModeTimeline | undefined {
   const mode = state?.mode;
   /* A mode this screen entered by itself is moved here and nowhere else. */
   const own = useScreenMode() === state && state !== undefined;
-  useEffect(() => adoptShared(timeline), [timeline]);
+  const entry = state ? `${state.mode} ${Number(state.entry)}` : undefined;
+  useEffect(() => adoptShared(timeline, entry), [timeline, entry]);
   useSyncExternalStore(
     subscribe,
     () => version,

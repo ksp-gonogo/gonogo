@@ -5,7 +5,7 @@ import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { keplerPaths } from "./testing/keplerPaths";
-import type { PredictionInput } from "./types";
+import type { PlanStep, PredictionInput } from "./types";
 
 const KERBIN_MU = 3_531_600_000_000;
 const UT = 77_560;
@@ -280,5 +280,59 @@ describe("a scanner that stops itself for want of charge in the middle of the sc
     expect(first?.to).toBeGreaterThan(500 + 210);
     expect(first?.to).toBeLessThan(500 + 215 + 60);
     expect(device?.on.length).toBe(1);
+  });
+});
+
+describe("a timed wait whose time cannot be read", () => {
+  it("does not end, rather than ending at once, whether its duration is missing or is not a quantity", async () => {
+    const unread: PlanStep["inputs"][] = [{}, { duration: "soon" }];
+    for (const inputs of unread) {
+      const run = await fly(inOrbit([{ id: "w", kind: "wait-time", inputs }]));
+      expect(run.steps.find((s) => s.stepId === "w")?.reachedAt).toBe(
+        undefined,
+      );
+      expect(
+        run.events.find((e) => e.text === "The wait does not end"),
+      ).toMatchObject({ step: "w" });
+    }
+  });
+});
+
+describe("a wait for a phase angle to a body whose place is not known", () => {
+  it("marks the step not known, rather than reading the angle as 0°", async () => {
+    const input = inOrbit([
+      {
+        id: "p",
+        kind: "wait-phase",
+        inputs: { to: "Minmus", angle: value("°", 110) },
+      },
+    ]);
+    const system = stockSystem(UT);
+    const run = await fly({
+      ...input,
+      system: {
+        ...system,
+        bodies: [
+          ...system.bodies,
+          {
+            name: "Minmus",
+            index: system.bodies.length,
+            parent: "Kerbin",
+            radius: 60_000,
+            mu: 1_765_800_000,
+            soi: 2_247_428,
+            atmosphere: null,
+          },
+        ],
+      },
+    });
+    expect(run.steps.find((s) => s.stepId === "p")).toMatchObject({
+      unknown: true,
+    });
+    expect(
+      run.events.find(
+        (e) => e.text === "The phase angle to Minmus is not known",
+      ),
+    ).toMatchObject({ step: "p", unknown: true });
   });
 });

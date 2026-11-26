@@ -54,7 +54,7 @@ export interface BandProps<UnitSymbol extends string = string>
  *   would read as a single value
  * - The precision follows the width: digits widen until the ends read
  *   differently, so 6 700 km to 6 710 km never prints as `6.7 Mm` twice
- * - The unit is drawn once, after the high end (`1466–1618 m/s`); a screen
+ * - The unit is drawn once, after the high end, between two numbers as in `1466 {@link INTERVAL_DASH} 1618 m/s`; a screen
  *   reader still hears both ends with it
  * - Both ends are one {@link UnitSharedFormat} group, which settles the unit
  *   and digit count across the pair, so an interval is never written in two

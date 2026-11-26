@@ -95,11 +95,13 @@ export function Timeline({
   }
   const { start, end, at, launchUt, playback } = timeline;
   const zero = launchUt ?? start;
-  const clock = (ut: number) =>
-    launchUt === undefined ? duration(ut - zero) : `T+${duration(ut - zero)}`;
+  const clock = (ut: number) => {
+    if (launchUt === undefined) return duration(ut - zero);
+    return ut < zero ? `T−${duration(zero - ut)}` : `T+${duration(ut - zero)}`;
+  };
   /* A clock is written as its largest unit and the one below it, so its tip, reachable by keyboard, carries it whole. */
   const whole = (ut: number) =>
-    speakFullDuration(value("s", Math.max(0, ut - zero)));
+    speakFullDuration(value("s", Math.abs(ut - zero)));
   const span = Math.max(end - start, 1);
   return (
     <Timeline__Bar data-compact={compact}>

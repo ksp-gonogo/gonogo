@@ -36,14 +36,14 @@ export function planAlarmRequests(
       group: spec.group,
     };
     if (spec.when === "time") {
-      if (launchUt === undefined) return [];
+      if (launchUt === undefined || spec.after === undefined) return [];
       return [
         {
           ...base,
           /* No lead: nothing is to be warned of, and a lead would slow the warp the operator is flying. */
           trigger: {
             kind: "time",
-            ut: launchUt + (spec.after ?? 0),
+            ut: launchUt + spec.after,
             leadSeconds: 0,
           },
         },

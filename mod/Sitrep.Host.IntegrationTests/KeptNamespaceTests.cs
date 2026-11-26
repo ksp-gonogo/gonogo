@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Sitrep.Contract;
 using Sitrep.Contract.Serialization;
 using Sitrep.Host;
+using Sitrep.Host.CommandCentres;
 using Xunit;
 using static Sitrep.Host.IntegrationTests.WsTestHarness;
 
@@ -218,12 +219,131 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        /// <summary>A kept namespace whose values are kept, and whose topics are trimmed, on the Courier thread from a sampled source, as part shapes are.</summary>
+        private const string HomeCentre = "ground:home";
+        private const string FarCentre = "ground:far";
+        private const string HeldTopic = KeptTestUplink.HeldPrefix + "body";
+
+        private static async Task<List<StreamData<object?>>> HeldCopiesAsync(WsTestHarness.TestClient client) =>
+            (await DrainAllStreamDataAsync(client, Quiet)).Where(d => d.Topic == HeldTopic).ToList();
+
+        private static ChannelEngine StartedAtCentres(KeptTestUplink uplink)
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(uplink);
+            engine.RegisterCommandCentreSource(new Centres(HomeCentre, FarCentre));
+            engine.Start();
+            engine.TickAndWait(0.0, At(0.0), Timeout);
+            return engine;
+        }
+
+        private static async Task<WsTestHarness.TestClient> ConnectedAtAsync(ChannelEngine engine, string centre)
+        {
+            var client = await WsTestHarness.TestClient.ConnectAsync(engine.BoundPort, Timeout);
+            await client.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = centre }));
+            await SubscribeAsync(client, HeldTopic, Timeout);
+            return client;
+        }
+
+        [Fact]
+        public async Task AHeldAtHomeValueIsHeldFromACentreWithNoPathHome()
+        {
+            var uplink = new KeptTestUplink();
+            using var engine = StartedAtCentres(uplink);
+            try
+            {
+                engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0 });
+                uplink.KeepOnNextTick("body", "map");
+                await using var far = await ConnectedAtAsync(engine, FarCentre);
+                engine.TickAndWait(1.0, At(1.0), Timeout);
+                engine.TickAndWait(2.0, At(2.0), Timeout);
+                Assert.Empty(await HeldCopiesAsync(far));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task AHeldAtHomeValueIsSentToACentreWithAPathHomeAndToOneThatGainsIt()
+        {
+            var uplink = new KeptTestUplink();
+            using var engine = StartedAtCentres(uplink);
+            try
+            {
+                engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0, [FarCentre] = 4.0 });
+                uplink.KeepOnNextTick("body", "map");
+                await using var far = await ConnectedAtAsync(engine, FarCentre);
+                engine.TickAndWait(1.0, At(1.0), Timeout);
+                engine.TickAndWait(2.0, At(2.0), Timeout);
+                Assert.Equal("map", Assert.Single(await HeldCopiesAsync(far)).Payload?.ToString());
+
+                engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0 });
+                await using var lost = await ConnectedAtAsync(engine, FarCentre);
+                engine.TickAndWait(3.0, At(3.0), Timeout);
+                Assert.Empty(await HeldCopiesAsync(lost));
+
+                engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0, [FarCentre] = 4.0 });
+                engine.TickAndWait(4.0, At(4.0), Timeout);
+                Assert.Single(await HeldCopiesAsync(lost));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task AHeldAtHomeValueIsHeldFromACentreWhosePathHomeIsNotKnownYet()
+        {
+            var uplink = new KeptTestUplink();
+            using var engine = StartedAtCentres(uplink);
+            try
+            {
+                uplink.KeepOnNextTick("body", "map");
+                await using var client = await ConnectedAtAsync(engine, HomeCentre);
+                engine.TickAndWait(1.0, At(1.0), Timeout);
+                engine.TickAndWait(2.0, At(2.0), Timeout);
+                Assert.Empty(await HeldCopiesAsync(client));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        private sealed class Centres : ICommandCentreSource
+        {
+            private readonly string[] _ids;
+
+            public Centres(params string[] ids) => _ids = ids;
+
+            public string ProviderId => "kept-test-centres";
+
+            public IEnumerable<ICommandCentre> Enumerate() => _ids.Select(id => (ICommandCentre)new Centre(id));
+
+            private sealed class Centre : ICommandCentre
+            {
+                public Centre(string id) => Id = id;
+
+                public string Id { get; }
+                public string DisplayName => Id;
+                public CommandCentreKind Kind => CommandCentreKind.GroundStation;
+                public int? BodyIndex => null;
+                public double? Latitude => null;
+                public double? Longitude => null;
+                public bool IsActiveNow() => true;
+            }
+        }
+
+        /// <summary>A kept namespace whose values are trimmed, on the Courier thread from a sampled source, as part shapes are.</summary>
         private sealed class KeptTestUplink : ISitrepUplink
         {
             public const string Prefix = "kepttest.";
+            public const string HeldPrefix = "keptheld.";
 
             private IKeptChannelSource? _source;
+            private IKeptChannelSource? _heldSource;
             private readonly ConcurrentQueue<(string SubTopic, object Payload)> _toKeep = new ConcurrentQueue<(string, object)>();
             private readonly ConcurrentQueue<(ChannelEngine Engine, string Topic)> _toTrim = new ConcurrentQueue<(ChannelEngine, string)>();
             private readonly ConcurrentQueue<string> _subscribed = new ConcurrentQueue<string>();
@@ -258,11 +378,19 @@ namespace Sitrep.Host.IntegrationTests
                     OpaquePayload = _opaque,
                 });
                 _source.OnSubscribed(topic => _subscribed.Enqueue(topic));
+                _heldSource = ((ChannelEngine)host).RegisterKeptNamespace(HeldPrefix, new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
+                    HeldAtHome = true,
+                });
                 host.AddSampledSource(_ => new object(), _ =>
                 {
                     while (_toKeep.TryDequeue(out var keep))
                     {
-                        _source.Keep(keep.SubTopic, keep.Payload);
+                        (keep.SubTopic == "body" ? _heldSource! : _source).Keep(keep.SubTopic, keep.Payload);
                     }
                     while (_toTrim.TryDequeue(out var trim))
                     {

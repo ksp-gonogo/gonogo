@@ -3518,6 +3518,10 @@ namespace Sitrep.Contract.Serialization
             AppendString(sb, "longitude");
             sb.Append(':');
             AppendNullableNumber(sb, g.Longitude);
+            sb.Append(',');
+            AppendString(sb, "altitude");
+            sb.Append(':');
+            AppendNullableNumber(sb, g.Altitude);
             // Omitted entirely when no provider filled a bag (see AppendProviderExtensions).
             AppendProviderExtensions(sb, g.Extensions);
             sb.Append('}');

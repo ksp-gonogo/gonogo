@@ -8,13 +8,19 @@ import type {
 /** The Sun, Kerbin and the Mun with the figures a stock game sends in `trackingStation.bodies`. */
 const STOCK_BODIES = (
   [
-    { name: "Sun", radius: 261_600_000, mu: 1.1723327948324905e18 },
+    {
+      name: "Sun",
+      radius: 261_600_000,
+      mu: 1.1723327948324905e18,
+      atmosphere: null,
+    },
     {
       name: "Kerbin",
       parent: "Sun",
       radius: 600_000,
       mu: 3_531_600_000_000,
       soi: 84_159_286.47963049,
+      atmosphere: { depth: 70_000 },
       rotationPeriod: 21_549.425183089825,
       initialRotation: 90,
       orbit: {
@@ -33,6 +39,7 @@ const STOCK_BODIES = (
       radius: 200_000,
       mu: 65_138_397_520.78069,
       soi: 2_429_559.1165647474,
+      atmosphere: null,
       rotationPeriod: 138_984.37657447575,
       initialRotation: 230,
       orbit: {

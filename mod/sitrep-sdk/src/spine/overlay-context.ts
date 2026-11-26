@@ -115,6 +115,8 @@ export function isDashboardTopic(topic: string): boolean {
   return DASHBOARD_PREFIXES.some((prefix) => topic.startsWith(prefix));
 }
 
+const COMMAND_CENTRE_ROSTER = "commandCentre.roster";
+
 /** Whether `overlay` answers `topic`: the Topic id itself or one of its field paths. */
 export function overlayCovers(
   overlay: TelemetryOverlay | undefined,
@@ -125,6 +127,8 @@ export function overlayCovers(
     overlay.topics.some((t) => topic === t || topic.startsWith(`${t}.`));
   if (!overlay.wholeCraft) return held();
   if (isDashboardTopic(topic)) return false;
+  /* The vantage control picks from the roster and acts on the live stream, so a mode that carries no roster of its own leaves it to the live game. */
+  if (topic === COMMAND_CENTRE_ROSTER) return held();
   // The world stays the live game's, except where the mode states it.
   const world = overlay.isWorld ? overlay.isWorld(topic) : isWorldTopic(topic);
   const kept = overlay.isKeptAtHome?.(topic) === true;

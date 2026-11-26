@@ -59,6 +59,15 @@ export interface CommsEnd {
  * @category Prediction
  */
 export interface CommsFrames {
+  /**
+   * Where a craft or ground station is at a time, in metres, in the run's axes, by
+   * the id {@link CommsEnd} names it with. Useful for placing an antenna aimed at
+   * a node other than the two ends of the link being asked. Used by a radio model
+   * that aims dishes at craft. Absent where the provider places no node but the
+   * two ends, and `undefined` for a node the run cannot place at that time, which
+   * makes an aim at it not known.
+   */
+  nodePosition?(id: string, ut: number): CommsVector | undefined;
   /** A body's centre, in metres, in the run's axes. */
   bodyPosition(bodyIndex: number, ut: number): CommsVector;
   /** How the provider turns a body, or `undefined` where it does not model the turning, which makes any place fixed to the body not known. */

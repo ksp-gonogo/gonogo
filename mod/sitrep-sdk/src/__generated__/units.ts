@@ -588,6 +588,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     signalSpeed: "m/s",
   },
   "CommsGroundStation": {
+    altitude: "m",
     bodyName: "text",
     id: "id",
     latitude: "°",

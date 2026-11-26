@@ -38,6 +38,18 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void AStationCarriesItsAltitudeThroughTheWireAndNullNotZeroWhenTheGameGaveNone()
+        {
+            var high = Ksc();
+            high.Altitude = 75.25;
+
+            var el = WirePayload.Of(new CommsGroundStations { Stations = new[] { high, Ksc() } }, "comms.groundStations");
+
+            Assert.Equal(75.25, el.GetProperty("stations")[0].GetProperty("altitude").GetDouble(), 6);
+            Assert.Equal(JsonValueKind.Null, el.GetProperty("stations")[1].GetProperty("altitude").ValueKind);
+        }
+
+        [Fact]
         public void AStationWhoseBodyCannotBeReadSendsNullPlaceNotZero()
         {
             var el = WirePayload.Of(
@@ -84,8 +96,12 @@ namespace Sitrep.Host.Tests.Comms
             var tunedBefore = Ksc();
             tunedBefore.Extensions = new Dictionary<string, object?> { ["someprovider"] = new Dictionary<string, object?> { ["techLevel"] = 3 } };
 
+            var raised = Ksc();
+            raised.Altitude = 75;
+
             var original = new CommsGroundStations { Stations = new[] { Ksc() } };
             Assert.False(GroundStationLists.Same(original, new CommsGroundStations { Stations = new[] { moved } }));
+            Assert.False(GroundStationLists.Same(original, new CommsGroundStations { Stations = new[] { raised } }));
             Assert.False(GroundStationLists.Same(original, new CommsGroundStations()));
             Assert.False(GroundStationLists.Same(
                 new CommsGroundStations { Stations = new[] { tunedBefore } },
@@ -135,12 +151,19 @@ namespace Sitrep.Host.Tests.Comms
             tooFar.Latitude = 91;
             var half = Ksc();
             half.Longitude = null;
+            var adrift = new CommsGroundStation { Id = "x", Name = "x", Altitude = 75 };
+            var notANumber = Ksc();
+            notANumber.Altitude = double.NaN;
 
             Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => GroundStationsConformance.AssertGroundStationsContract(twice));
             Assert.ThrowsAny<Xunit.Sdk.XunitException>(() =>
                 GroundStationsConformance.AssertGroundStationsContract(new ListedStations { Stations = new[] { tooFar } }));
             Assert.ThrowsAny<Xunit.Sdk.XunitException>(() =>
                 GroundStationsConformance.AssertGroundStationsContract(new ListedStations { Stations = new[] { half } }));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() =>
+                GroundStationsConformance.AssertGroundStationsContract(new ListedStations { Stations = new[] { adrift } }));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() =>
+                GroundStationsConformance.AssertGroundStationsContract(new ListedStations { Stations = new[] { notANumber } }));
         }
     }
 }

@@ -75,6 +75,47 @@ describe("the stretch each step covers", () => {
   });
 });
 
+describe("a plan with an Action group step among its others", () => {
+  const plan = [
+    { id: "up", kind: "launch" },
+    { id: "orbit", kind: "reach-orbit" },
+    { id: "settle", kind: "wait-time" },
+    { id: "group", kind: "action-group" },
+    { id: "scan", kind: "survey.scan-altimetry-low" },
+    { id: "hold", kind: "wait-time" },
+  ];
+  const times = [79.7, 760.9, 810, 1_500, 840, 19_740];
+  const spans = (met: (number | undefined)[]) =>
+    stepSpans(
+      plan,
+      run(plan.map((s, i) => ({ stepId: s.id, reachedAt: met[i] }))),
+      0,
+      20_000,
+    ).map((s) => [s.id, s.fromUt, s.toUt]);
+
+  it("starts the step after it when the step before it was met", () => {
+    expect(spans(times)).toEqual([
+      ["up", 0, 79.7],
+      ["orbit", 79.7, 760.9],
+      ["settle", 760.9, 810],
+      ["group", 810, 1_500],
+      ["scan", 810, 840],
+      ["hold", 840, 19_740],
+    ]);
+  });
+
+  it("goes on past one the run never met", () => {
+    expect(spans(times.map((t, i) => (i === 3 ? undefined : t)))).toEqual([
+      ["up", 0, 79.7],
+      ["orbit", 79.7, 760.9],
+      ["settle", 760.9, 810],
+      ["group", 810, 20_000],
+      ["scan", 810, 840],
+      ["hold", 840, 19_740],
+    ]);
+  });
+});
+
 describe("the stretch each step covers in one run of several", () => {
   const plan = steps.slice(0, 3);
   const flown = (reached: number | undefined, ends: number) =>

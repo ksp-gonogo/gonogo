@@ -49,6 +49,8 @@ export function GroundTrackConfigComponent({
   const augmentSettingsBlocks = useMemo<NamespacedAugmentSettings[]>(
     () => [
       ...getAugmentSettings("ground-track.overlay"),
+      ...getAugmentSettings("ground-track.predicted"),
+      ...getAugmentSettings("ground-track.legend"),
       ...getAugmentSettings("ground-track.sections"),
       ...getAugmentSettings("ground-track.base"),
       ...getCoverageSourceSettings(),

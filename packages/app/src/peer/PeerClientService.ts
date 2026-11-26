@@ -1194,19 +1194,21 @@ export class PeerClientService {
   }
 
   sendFlightPlanApply(
-    craft: string,
+    target: import("@ksp-gonogo/components").PlanCraft,
     planId: string | undefined,
     atUt?: number,
   ) {
     this.conn?.send({
       type: "flight-plan-apply",
-      craft,
+      save: target.save,
+      craft: target.craft,
       ...(planId === undefined ? {} : { planId }),
       ...(atUt === undefined ? {} : { atUt }),
     } satisfies PeerMessage);
   }
 
   sendFlightPlanCarry(craft: {
+    save: string;
     vesselId: string;
     onPad: boolean;
     launchUt?: number;

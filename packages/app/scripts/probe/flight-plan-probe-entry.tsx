@@ -216,6 +216,14 @@ interface Scene {
   manual?: number | null;
   /** A station or pilot screen: "waiting" has been told no plan, "told" shows the main screen's read-only. */
   peer?: "waiting" | "told" | "station";
+  /** On a station: why the writer says a change cannot reach the main screen. */
+  blocked?: string;
+  /** On a station: the main screen has not yet told it the plans. */
+  noRemote?: boolean;
+  /** A screen with no writer, told the main screen holds no plans. */
+  toldEmpty?: boolean;
+  /** No vessel identity reaches the screen. */
+  noCraft?: boolean;
   /** On a station: apply the plan to the editor craft through the writer, as the Apply plan dialog does. */
   applyHere?: boolean;
   /** Draws the proposed Action group step's dialog alone, with this trigger. */
@@ -299,6 +307,11 @@ function startReplay(fraction: number): void {
 let root: Root | undefined;
 
 function emitWorld(f: StreamFixture, s: Scene): void {
+  f.emit("ksp.saves", {
+    save: "Probe",
+    quicksave: null,
+    previousQuicksave: null,
+  });
   f.emit("spaceCenter.scene", {
     scene: s.game === "editor" ? "Editor" : "Flight",
   });
@@ -592,12 +605,18 @@ async function render(scene: Scene): Promise<void> {
       plans: [plan as never],
       applied: {} as Record<string, string>,
     };
-    setRemoteFlightPlans(held);
+    if (scene.noRemote) {
+      localStorage.removeItem("gonogo.flightPlans");
+      localStorage.removeItem("gonogo.flightPlans.applied");
+    } else setRemoteFlightPlans(held);
     setFlightPlanWriter({
       save: () => {},
       remove: () => {},
       carry: () => {},
-      apply: (craft, id) => {
+      blocked: () => scene.blocked,
+      onBlockedChange: () => () => {},
+      apply: (target, id) => {
+        const craft = `${target.save}/${target.craft}`;
         const applied = { ...held.applied };
         if (id === undefined) delete applied[craft];
         else applied[craft] = id;
@@ -605,15 +624,16 @@ async function render(scene: Scene): Promise<void> {
         setRemoteFlightPlans(held);
       },
     });
-    if (scene.applyHere) applyPlan("editor", PLAN.id);
+    if (scene.applyHere) applyPlan({ save: "Probe", craft: "editor" }, PLAN.id);
   }
   if (!(scene.peer === "station") && scene.peer) {
     localStorage.removeItem("gonogo.flightPlans");
     localStorage.removeItem("gonogo.flightPlans.applied");
+    if (scene.toldEmpty) setRemoteFlightPlans({ plans: [], applied: {} });
     if (scene.peer === "told") {
       setRemoteFlightPlans({
         plans: [plan as never],
-        applied: { editor: PLAN.id, v1: PLAN.id },
+        applied: { "Probe/editor": PLAN.id, "Probe/v1": PLAN.id },
       });
     }
   }
@@ -664,7 +684,7 @@ async function render(scene: Scene): Promise<void> {
       ? scene.series
         ? { ...core("planning"), useTimeline: seriesTimeline }
         : core("planning")
-      : scene.pane
+      : scene.pane && !scene.noCraft
         ? core(scene.replay !== undefined ? "replay" : "default")
         : core("planning");
   const widget = scene.widget ? (
@@ -859,6 +879,10 @@ async function render(scene: Scene): Promise<void> {
     await new Promise((r) =>
       requestAnimationFrame(() => requestAnimationFrame(r)),
     );
+    return;
+  }
+  if (scene.noCraft) {
+    await new Promise((r) => setTimeout(r, 200));
     return;
   }
   const target = scene.predicted ? planning : live;

@@ -112,7 +112,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public UplinkManifest Manifest { get; } = new UplinkManifest
             {
-                Id = "power-stage-test",
+                Id = "power-stage-test", Name = "power-stage-test test uplink",
                 Version = "1.0.0",
                 Channels = new List<ChannelDeclaration>
                 {

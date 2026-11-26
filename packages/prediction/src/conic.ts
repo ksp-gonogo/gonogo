@@ -298,6 +298,17 @@ export class SolarSystem {
     return this.searching;
   }
 
+  /**
+   * The run second the provider's tables of where the bodies are reach to, which
+   * is as far ahead as anything placed by them can be read. Infinity where the
+   * system carries no tables, which place nothing.
+   */
+  reach(): number {
+    const lists = Object.values(this.ephemeris?.bodies ?? {});
+    if (lists.length === 0) return Number.POSITIVE_INFINITY;
+    return Math.min(...lists.map((l) => (l.at(-1)?.ut ?? this.ut) - this.ut));
+  }
+
   /** The body's position and velocity about its parent at run time `t`, on the run's axes. */
   stateAbout(name: string, t: number): State | undefined {
     const orbit = this.orbits.get(name);

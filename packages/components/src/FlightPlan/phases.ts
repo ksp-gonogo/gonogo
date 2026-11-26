@@ -1,4 +1,5 @@
 import {
+  ACTION_GROUP_KIND,
   usePlanningCentre,
   usePlanningRun,
   usePlanningStartUt,
@@ -23,8 +24,9 @@ export interface PlanPhase {
 
 /**
  * Each step the prediction's centre run met, with the game time it began, which
- * is when the step before it was met, and the time it was met. A step the run
- * did not reach has no stretch and is left out.
+ * is when the step before it was met, and the time it was met. An Action group
+ * step carries on, so it never counts as the step before another. A step the
+ * run did not reach has no stretch and is left out.
  */
 export function planPhases(
   steps: readonly PlanStep[],
@@ -43,9 +45,24 @@ export function planPhases(
       from: startUt + began,
       to: startUt + at,
     });
-    began = at;
+    if (step.kind !== ACTION_GROUP_KIND) began = at;
   }
   return phases;
+}
+
+/**
+ * The stretches a whole-plan figure draws, and the time its axis ends at: the
+ * last moment any step is met. An Action group step runs alongside the steps
+ * after it, so it has no stretch of its own on the axis.
+ */
+export function planAxis(all: readonly PlanPhase[]): {
+  phases: PlanPhase[];
+  to: number | undefined;
+} {
+  return {
+    phases: all.filter((p) => p.kind !== ACTION_GROUP_KIND),
+    to: all.length > 0 ? Math.max(...all.map((p) => p.to)) : undefined,
+  };
 }
 
 /** The parts of a predicted run that say how far it reaches, each stamped in seconds since the run began. */

@@ -97,6 +97,10 @@ namespace Sitrep.Host.IntegrationTests
 
         /// <summary>The home station's name, which is not its id.</summary>
         public const string HomeName = "Home Station";
+
+        /// <summary>The stations as a path's hops and its network's nodes name them: each centre id without its <c>ground:</c> prefix.</summary>
+        public const string HomeHopId = "Home";
+        public const string FarHopId = "Far";
         public const string ActiveGuid = "A";
         public const string RelayGuid = "X";
         public const string Active = "vessel:" + ActiveGuid;

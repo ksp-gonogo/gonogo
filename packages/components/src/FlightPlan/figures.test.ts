@@ -1,7 +1,7 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { foldPhases, isFlat, mergeFigures } from "./figures";
-import { type PlanPhase, planPhases } from "./phases";
+import { type PlanPhase, planAxis, planPhases } from "./phases";
 import type { PlanStep } from "./plan";
 
 const line = (id: string) => ({
@@ -118,6 +118,45 @@ describe("each step as a stretch of the prediction", () => {
       ["b", 1_050, 1_280],
       ["c", 1_280, 1_900],
     ]);
+  });
+
+  it("starts the step after an Action group step when the step before it was met", () => {
+    const plan: PlanStep[] = [
+      { id: "up", kind: "launch", inputs: {} },
+      { id: "orbit", kind: "reach-orbit", inputs: {} },
+      { id: "settle", kind: "wait-time", inputs: {} },
+      { id: "group", kind: "action-group", inputs: {} },
+      { id: "scan", kind: "survey.scan-altimetry-low", inputs: {} },
+      { id: "hold", kind: "wait-time", inputs: {} },
+    ];
+    const times = [79.7, 760.9, 810, 1_500, 840, 19_740];
+    const phases = planPhases(
+      plan,
+      new Map(plan.map((s, i) => [s.id, times[i]])),
+      0,
+    );
+    expect(phases.map((p) => [p.stepId, p.from, p.to])).toEqual([
+      ["up", 0, 79.7],
+      ["orbit", 79.7, 760.9],
+      ["settle", 760.9, 810],
+      ["group", 810, 1_500],
+      ["scan", 810, 840],
+      ["hold", 840, 19_740],
+    ]);
+  });
+
+  it("draws no stretch for an Action group step on the whole plan's axis, which still reaches the moment it fired", () => {
+    const phase = (stepId: string, kind: string, from: number, to: number) => ({
+      stepId,
+      kind,
+      label: stepId,
+      from,
+      to,
+    });
+    const scan = phase("scan", "wait-time", 810, 840);
+    const group = phase("group", "action-group", 810, 1_500);
+    expect(planAxis([group, scan])).toEqual({ phases: [scan], to: 1_500 });
+    expect(planAxis([])).toEqual({ phases: [], to: undefined });
   });
 
   it("leaves out a step the run did not reach", () => {

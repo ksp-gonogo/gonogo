@@ -545,4 +545,16 @@ describe("a run's burns in vacuum and the paths a provider flies for them", asyn
     }
     expect(burn.until).toBeGreaterThan(burn.windows.at(-1)?.t ?? 0);
   });
+
+  it("gives each window the mass flow the craft burned across it, every step of it counted", async () => {
+    const run = await fly(withNode());
+    const [burn] = run.burns ?? [];
+    const pairs = burn.windows.slice(0, -1).map((w, i) => {
+      const next = burn.windows[i + 1];
+      return { w, burned: (w.mass - next.mass) / (next.t - w.t) };
+    });
+    expect(pairs.length).toBeGreaterThan(3);
+    for (const { w, burned } of pairs)
+      expect(Math.abs(w.massFlow / burned - 1)).toBeLessThan(1e-6);
+  });
 });

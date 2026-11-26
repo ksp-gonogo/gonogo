@@ -16,6 +16,7 @@ export interface WeightedRun {
 /** The square of ground a density grid covers, in degrees. */
 export interface DensityBounds {
   north: number;
+  /** The longitude of the west edge. The square runs east from it and may pass 180°. */
   west: number;
   /** The length of each side. */
   side: number;
@@ -29,6 +30,27 @@ export function runLineOpacity(count: number): number {
   return Math.min(0.3, 2.5 / Math.max(1, count));
 }
 
+/** `lon` moved by whole turns to within half a turn of `near`, in degrees. */
+const turnedTo = (lon: number, near: number): number =>
+  lon - 360 * Math.round((lon - near) / 360);
+
+/** The longitude the places gather round, so that places either side of 180° are measured as neighbours. */
+function middleLongitude(runs: readonly WeightedRun[]): number {
+  let east = 0;
+  let north = 0;
+  for (const run of runs) {
+    for (const p of run.path) {
+      east += Math.sin((p.lon * Math.PI) / 180);
+      north += Math.cos((p.lon * Math.PI) / 180);
+    }
+  }
+  return (Math.atan2(east, north) * 180) / Math.PI;
+}
+
+/** How far east of the square's west edge a longitude lies, in degrees, taken the short way from the middle of the square. */
+const eastOf = (bounds: DensityBounds, lon: number): number =>
+  turnedTo(lon, bounds.west + bounds.side / 2) - bounds.west;
+
 /**
  * The square of ground that holds every run, with its corner and its side
  * kept to round steps, so that it stays where it is as more runs arrive
@@ -41,12 +63,14 @@ export function densityBounds(
   let north = -Infinity;
   let west = Infinity;
   let east = -Infinity;
+  const middle = middleLongitude(runs);
   for (const run of runs) {
     for (const p of run.path) {
+      const lon = turnedTo(p.lon, middle);
       south = Math.min(south, p.lat);
       north = Math.max(north, p.lat);
-      west = Math.min(west, p.lon);
-      east = Math.max(east, p.lon);
+      west = Math.min(west, lon);
+      east = Math.max(east, lon);
     }
   }
   if (!Number.isFinite(south)) return null;
@@ -80,7 +104,7 @@ function placeAt(path: readonly RunPlace[], ut: number): RunPlace | undefined {
   return {
     ut,
     lat: a.lat + (b.lat - a.lat) * f,
-    lon: a.lon + (b.lon - a.lon) * f,
+    lon: a.lon + (turnedTo(b.lon, a.lon) - a.lon) * f,
   };
 }
 
@@ -162,7 +186,7 @@ export class RunField {
       const at = runs.map((run) => {
         const p = placeAt(run.path, ut) as RunPlace;
         return {
-          x: (p.lon - this.bounds.west) / cell,
+          x: eastOf(this.bounds, p.lon) / cell,
           y: (this.bounds.north - p.lat) / cell,
         };
       });
@@ -385,7 +409,7 @@ export function middleLanding(
     const last = run?.path[run.path.length - 1];
     if (!run || run.landed !== true || !last) return -1;
     return landings.at(
-      (last.lon - bounds.west) / bounds.side,
+      eastOf(bounds, last.lon) / bounds.side,
       (bounds.north - last.lat) / bounds.side,
     );
   };

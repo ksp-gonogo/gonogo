@@ -1,12 +1,18 @@
-import { usePlanningStartUt, usePlanningStepReasons } from "@ksp-gonogo/core";
+import {
+  usePlanningDevices,
+  usePlanningStartUt,
+  usePlanningStepReasons,
+} from "@ksp-gonogo/core";
 import type { StepMeterEntry } from "@ksp-gonogo/sitrep-sdk";
 import {
   DataLine,
   DataLineGroup,
+  NULL_DISPLAY,
   Sparkline,
   Stack,
   Text,
   Tooltip,
+  writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useMemo } from "react";
 import { useFigureSlot } from "./figureSlots";
@@ -103,6 +109,8 @@ export function StepDetail({
   const figures = useStepFigures(kind);
   const meters = useStepMeters(kind);
   const startUt = usePlanningStartUt();
+  const devices = usePlanningDevices();
+  const stretch = phase ? { ...phase, devices } : undefined;
   const reasons = usePlanningStepReasons();
   const reason = step ? reasons.get(step.id) : undefined;
   const groups = useMemo(
@@ -157,8 +165,8 @@ export function StepDetail({
               {group.meters.map((m) => {
                 const text =
                   m.valueForStep && step
-                    ? phase
-                      ? m.valueForStep(step, phase)
+                    ? stretch
+                      ? m.valueForStep(step, stretch)
                       : undefined
                     : m.valueFor
                       ? phase
@@ -166,8 +174,8 @@ export function StepDetail({
                         : undefined
                       : m.value;
                 const hint =
-                  m.hintForStep && step && phase
-                    ? m.hintForStep(step, phase)
+                  m.hintForStep && step && stretch
+                    ? m.hintForStep(step, stretch)
                     : undefined;
                 return text === undefined ? null : (
                   <DataLine key={m.label} label={m.label} tone={m.tone}>
@@ -191,11 +199,12 @@ export function StepDetail({
 
 const ROW_TREND = { w: 56, h: 18 } as const;
 
-/** Writes a figure with the decimals asked for. */
-function readoutOf(
+/** Writes a figure with the decimals asked for, in `unit` where the figure has one. */
+export function readoutOf(
   y: readonly number[],
   readout: "first" | "last" | "min" | "max",
   decimals: number,
+  unit?: string,
 ): string | undefined {
   const finite = y.filter(Number.isFinite);
   if (finite.length === 0) return undefined;
@@ -207,7 +216,9 @@ function readoutOf(
         : readout === "min"
           ? Math.min(...finite)
           : Math.max(...finite);
-  return figure.toFixed(decimals);
+  return unit
+    ? writeQuantity({ magnitude: figure, unit }, { decimals })
+    : figure.toFixed(decimals);
 }
 
 /**
@@ -236,7 +247,12 @@ export function StepRowFigure({
   const first = entry.series[0];
   const samples = first ? figureSamples(first, data, startUt) : undefined;
   const text = samples
-    ? readoutOf(samples.y, entry.row.readout, entry.row.decimals ?? 1)
+    ? readoutOf(
+        samples.y,
+        entry.row.readout,
+        entry.row.decimals ?? 1,
+        entry.unit,
+      )
     : undefined;
   return (
     <span
@@ -247,7 +263,7 @@ export function StepRowFigure({
       <Text size="xs" level="muted">
         {entry.row.label}
       </Text>
-      <Text size="sm">{text ?? "-"}</Text>
+      <Text size="sm">{text ?? NULL_DISPLAY}</Text>
       {samples && samples.y.length > 1 ? (
         <Sparkline
           values={samples.y.filter(Number.isFinite)}

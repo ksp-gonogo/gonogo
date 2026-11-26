@@ -26,6 +26,14 @@ describe("the Planning Comms section", () => {
     expect(contactsReason(contacts("ready"))).toBeUndefined();
   });
 
+  it("says the figures are not known yet, not that there is no run, while a run that has flown waits for its contacts", () => {
+    expect(contactsReason(undefined, true)).toBe("Not known yet.");
+    expect(contactsReason(undefined, false)).toBe("No predicted run");
+    /* A finding about the craft or the comms model is the same whether or not the run has flown. */
+    expect(contactsReason(contacts("no-antenna"), true)).toBe("No antenna");
+    expect(contactsReason(contacts("ready"), true)).toBeUndefined();
+  });
+
   it("writes how long a step is out of contact, and nothing when it is in contact throughout", () => {
     const ready: PlanningContacts = {
       ...contacts("ready"),

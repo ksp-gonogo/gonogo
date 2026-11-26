@@ -262,7 +262,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public UplinkManifest Manifest { get; } = new UplinkManifest
             {
-                Id = "catchup-counted",
+                Id = "catchup-counted", Name = "catchup-counted test uplink",
                 Version = "1.0.0",
                 Channels = new List<ChannelDeclaration> { Channel(Topic) },
             };
@@ -280,7 +280,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public UplinkManifest Manifest { get; } = new UplinkManifest
             {
-                Id = "catchup-gated",
+                Id = "catchup-gated", Name = "catchup-gated test uplink",
                 Version = "1.0.0",
                 Commands = new List<CommandDeclaration>
                 {
@@ -322,7 +322,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public UplinkManifest Manifest { get; } = new UplinkManifest
             {
-                Id = "catchup-pending",
+                Id = "catchup-pending", Name = "catchup-pending test uplink",
                 Version = "1.0.0",
                 Channels = new List<ChannelDeclaration> { Channel("catchup.subject") },
                 Commands = new List<CommandDeclaration>
@@ -377,7 +377,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public volatile bool On;
 
-            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "catchup-mod", Version = "1.0.0" };
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "catchup-mod", Name = "catchup-mod test uplink", Version = "1.0.0" };
 
             public UplinkHealth Health() => UplinkHealth.Healthy;
 

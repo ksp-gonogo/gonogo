@@ -1,4 +1,8 @@
-import { clearAugments, registerAugment } from "@ksp-gonogo/core";
+import {
+  clearAugments,
+  DashboardItemContext,
+  registerAugment,
+} from "@ksp-gonogo/core";
 import { ManeuverFrame, Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { commandArgs } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
@@ -13,10 +17,13 @@ import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
+import { FlightPlanComponent } from "./index";
 import { quantityOf, textOf } from "./inputs";
+import { maneuverStepOf } from "./maneuver";
 import { type FlightPlan, MANEUVER } from "./plan";
-import { applyPlan, resetPlanStoreCache, savePlan } from "./planStore";
-import { FlightPlanSection } from "./section";
+import { resetPlanStoreCache, savePlan } from "./planStore";
+import { applyHere, loadSave } from "./saveScene";
+import { asFlown, FlightPlanSection } from "./section";
 
 const NOW = 1_000_000;
 const LAUNCH = NOW - 1_000;
@@ -82,13 +89,15 @@ const storedStep = (index = 1): Partial<Figures> => {
 
 /* The app's own modal host sits above the telemetry provider, as here. */
 function mount(fixture: ReturnType<typeof setupStreamFixture>) {
-  return render(
+  const view = render(
     <ModalProvider>
       <fixture.Provider>
         <FlightPlanSection />
       </fixture.Provider>
     </ModalProvider>,
   );
+  act(() => loadSave(fixture.emit));
+  return view;
 }
 
 function inFlight(fixture: ReturnType<typeof setupStreamFixture>) {
@@ -136,7 +145,7 @@ describe("a Maneuver step", () => {
   it("is offered under Add step in the editor and edited as a time from lift-off and a Δv", async () => {
     const plan = withManeuver({ at: 0, prograde: 0, normal: 0, radial: 0 });
     savePlan({ ...plan, steps: plan.steps.slice(0, 1) });
-    applyPlan("editor", plan.id);
+    applyHere("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
     mount(fixture);
     act(() => fixture.emit("spaceCenter.scene", { scene: "Editor" }));
@@ -163,7 +172,7 @@ describe("a Maneuver step", () => {
       radial: 0,
     });
     savePlan(plan);
-    applyPlan(VESSEL, plan.id);
+    applyHere(VESSEL, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
     const handler = vi.fn((_command: string, _args: unknown) => ({
       success: true,
@@ -205,7 +214,7 @@ describe("a Maneuver step", () => {
       node: "node-9",
     });
     savePlan(plan);
-    applyPlan(VESSEL, plan.id);
+    applyHere(VESSEL, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
     mount(fixture);
     act(() => {
@@ -238,6 +247,66 @@ describe("a Maneuver step", () => {
     await act(async () => {});
   });
 
+  it("follows its node changed elsewhere while only the Flight Plan tile shows the plan", async () => {
+    const plan = withManeuver({
+      at: 600,
+      prograde: 100,
+      normal: 0,
+      radial: 0,
+      node: "node-9",
+    });
+    savePlan(plan);
+    applyHere(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "plan-tile" }}>
+          <FlightPlanComponent config={{}} id="plan-tile" h={12} />
+        </DashboardItemContext.Provider>
+      </fixture.Provider>,
+    );
+    act(() => loadSave(fixture.emit));
+    act(() => {
+      inFlight(fixture);
+      fixture.emit("vessel.maneuver", {
+        nodes: [
+          {
+            id: "node-9",
+            ut: LAUNCH + 700,
+            dvRadial: 5,
+            dvNormal: 0,
+            dvPrograde: 120,
+            dvTotal: Math.hypot(5, 120),
+            frame: ManeuverFrame.RadialNormalPrograde,
+            patches: [],
+          },
+        ],
+        planner: "stock",
+      });
+    });
+    await waitFor(() =>
+      expect(storedStep()).toMatchObject({ at: 700, prograde: 120 }),
+    );
+    await act(async () => {});
+  });
+
+  it("added on the pad has no time from lift-off until the craft has launched", () => {
+    const step = maneuverStepOf(
+      withManeuver({ at: 600, prograde: 100, normal: 0, radial: 0 }),
+      {
+        ut: value("ut", NOW + 600),
+        prograde: 100,
+        normal: 0,
+        radial: 0,
+        requiredDeltaV: 100,
+      },
+      "node-1",
+      undefined,
+    );
+    expect(quantityOf(step, "at")).toBeUndefined();
+    expect(asFlown(step).inputs.at).toBeUndefined();
+  });
+
   it("is added in flight from the Maneuver Planner's own presets, one step per node the game takes", async () => {
     const plan = withManeuver({
       at: 600,
@@ -246,7 +315,7 @@ describe("a Maneuver step", () => {
       radial: 0,
     });
     savePlan({ ...plan, steps: plan.steps.slice(0, 1) });
-    applyPlan(VESSEL, plan.id);
+    applyHere(VESSEL, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
     const handler = vi.fn((_command: string, _args: unknown) => ({
       success: true,
@@ -280,7 +349,7 @@ describe("a Maneuver step", () => {
     });
     const plan = withManeuver({ at: 600, prograde: 100, normal: 0, radial: 0 });
     savePlan(plan);
-    applyPlan(VESSEL, plan.id);
+    applyHere(VESSEL, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
     const view = mount(fixture);
     act(() => inFlight(fixture));
@@ -307,7 +376,7 @@ describe("a Maneuver step", () => {
         node: "node-9",
       });
       savePlan(plan);
-      applyPlan(VESSEL, plan.id);
+      applyHere(VESSEL, plan.id);
       const fixture = setupStreamFixture({
         pinnedUt: NOW,
         suspendFrames: true,

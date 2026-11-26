@@ -1,0 +1,82 @@
+import { setPlanningResources } from "@ksp-gonogo/sitrep-sdk/registry";
+import { act, render } from "@ksp-gonogo/test-utils";
+import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setupStreamFixture } from "../test/setupStreamFixture";
+import type { MergedFigure } from "./figures";
+import { FigureChart } from "./figures";
+
+const START = 1_000;
+
+const charge: MergedFigure = {
+  subject: "charge",
+  unit: "EC",
+  series: [
+    {
+      id: "charge",
+      label: "Electric charge",
+      source: {
+        topic: "vessel.resources",
+        field: "resources.ElectricCharge.current",
+      },
+    },
+  ],
+};
+
+const sample = (t: number, low: number, high: number) => ({
+  ut: START + t,
+  amounts: {
+    ElectricCharge: { current: high, max: 815, low, high },
+  },
+});
+
+let restore: () => void;
+beforeEach(() => {
+  restore = installFixedSizeResizeObserver({ width: 400, height: 200 });
+});
+afterEach(() => {
+  restore();
+  setPlanningResources(undefined);
+});
+
+describe("a figure of a resource the prediction draws as a range", () => {
+  it("draws the range the run holds, not the one figure before the ends part", () => {
+    const fixture = setupStreamFixture({ pinnedUt: START + 80 });
+    setPlanningResources({
+      samples: [
+        sample(0, 815, 815),
+        sample(20, 400, 815),
+        sample(40, 100, 815),
+        sample(73, 0, 803.9),
+      ],
+      marks: [],
+    });
+    const { container } = render(
+      <fixture.Provider>
+        <FigureChart
+          figure={charge}
+          from={START}
+          to={START + 80}
+          startUt={START}
+        />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit(
+        "vessel.resources",
+        {
+          resources: {
+            ElectricCharge: { current: 815, max: 815, active: true },
+          },
+        },
+        { validAt: START },
+      );
+      fixture.store.beginFrame();
+    });
+    const ticks = [...container.querySelectorAll("text")]
+      .map((t) => Number(t.textContent))
+      .filter(Number.isFinite);
+    expect(Math.min(...ticks)).toBeLessThanOrEqual(0);
+    expect(Math.max(...ticks)).toBeGreaterThanOrEqual(750);
+  });
+});

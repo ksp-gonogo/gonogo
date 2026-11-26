@@ -7,9 +7,19 @@ import {
   stockAero,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
-import { KspEditorFacility, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  KspEditorFacility,
+  type SystemBodies,
+  value,
+  wrapTopicPayload,
+} from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { craftParts, massDisagreement, predictionInput } from "./editorAdapter";
+import {
+  craftParts,
+  massDisagreement,
+  predictionInput,
+  systemOf,
+} from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
 
 const steps = [
@@ -247,5 +257,37 @@ describe("the editor Topics as the flight model's input", () => {
         steps,
       ),
     ).toBe("part-missing");
+  });
+});
+
+describe("the bodies of trackingStation.bodies as the flight model's system", () => {
+  it("keeps each body's air: none, its top, or not known", () => {
+    const body = (name: string, atmosphere?: unknown) => ({
+      name,
+      index: 0,
+      radius: 1,
+      gravParameter: 1,
+      ...(atmosphere !== undefined ? { atmosphere } : {}),
+    });
+    const system = systemOf(
+      wrapTopicPayload<SystemBodies>("trackingStation.bodies", {
+        bodies: [
+          body("Mun", null),
+          body("Duna", { depth: 50_000 }),
+          body("Eve", { depth: null }),
+          body("Dres"),
+        ],
+      } as never),
+      0,
+    );
+    const air = Object.fromEntries(
+      system.bodies.map((b) => [b.name, b.atmosphere]),
+    );
+    expect(air).toEqual({
+      Mun: null,
+      Duna: { depth: 50_000 },
+      Eve: {},
+      Dres: undefined,
+    });
   });
 });

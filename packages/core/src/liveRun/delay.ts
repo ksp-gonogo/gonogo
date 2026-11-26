@@ -62,6 +62,7 @@ export interface DelayStations {
     bodyName?: string | null;
     latitude?: unknown;
     longitude?: unknown;
+    altitude?: unknown;
   }[];
 }
 
@@ -316,7 +317,15 @@ export function delayColumnsOf(
     world.bodies.bodies.find((b) => b.name === name)?.index;
   const nameOf = (index: number) =>
     world.bodies.bodies.find((b) => b.index === index)?.name ?? undefined;
+  /* The sample the loop is on: a craft's place is known only at a sample's own time. */
+  let current: { sample: DelaySample; t: number } | undefined;
   const frames = (t0: number): CommsFrames => ({
+    nodePosition: (id, ut) => {
+      if (current === undefined || Math.abs(ut - t0 - current.t) > 1e-6)
+        return undefined;
+      const got = placed(id, current.t, current.sample);
+      return "at" in got ? got.at : undefined;
+    },
     bodyPosition: (index, ut) => {
       const name = nameOf(index);
       return name ? system.relativeToLaunch(name, ut - t0).pos : [0, 0, 0];
@@ -375,11 +384,13 @@ export function delayColumnsOf(
       const station = stationOf(id);
       const latitude = num(station?.latitude);
       const longitude = num(station?.longitude);
+      const altitude = num(station?.altitude);
       const radius = station?.bodyName ? radiusOf(station.bodyName) : undefined;
       if (
         !station?.bodyName ||
         latitude === undefined ||
         longitude === undefined ||
+        altitude === undefined ||
         radius === undefined
       )
         return { why: reasons.delayStationUnplaced(id) };
@@ -387,7 +398,7 @@ export function delayColumnsOf(
         system,
         station.bodyName,
         t,
-        place(latitude, longitude, radius),
+        place(latitude, longitude, radius + altitude),
       );
       if (!turned) return { why: reasons.delayBodyNotTurned(station.bodyName) };
       const home = system.relativeToLaunch(station.bodyName, t).pos;
@@ -476,8 +487,9 @@ export function delayColumnsOf(
       edges.sort((x, y) => x.at - y.at || inListOrder(x.ends, y.ends));
       for (const e of edges) {
         const [a, b] = e.ends;
-        if (!e.pair.windows.some((w) => within(w, e.at))) net.disconnect(a, b);
-        else if (!net.has(a, b)) net.connect(a, b, 1);
+        const open = e.pair.windows.some((w) => within(w, e.at));
+        if (!open) net.disconnect(a, b);
+        if (open && !net.has(a, b)) net.connect(a, b, 1);
       }
     }
     const wanted = new Set(open.map((l) => listed(l.a, l.b).join("|")));
@@ -505,6 +517,7 @@ export function delayColumnsOf(
     const sample = byTime.get(t);
     if (!sample) continue;
     const ut = baseUt + t;
+    current = { sample, t };
     /*
      * From the first burning sample the plan's windows were worked out on the
      * orbit the craft was heard in, so the links are worked out again from the

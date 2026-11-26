@@ -33,4 +33,16 @@ describe("the saved plans", () => {
     expect(quantityOf(step, "periapsis")?.in("m").valueOf()).toBe(80_000);
     expect(step.needsDv?.in("km/s").valueOf()).toBe(3.4);
   });
+
+  it("keep every readable plan when one stored beside them is unreadable, and a save keeps them", () => {
+    localStorage.setItem(
+      "gonogo.flightPlans",
+      JSON.stringify([plan, null, { id: "broken", name: "Broken" }]),
+    );
+    resetPlanStoreCache();
+    savePlan({ ...plan, id: "q", name: "Other" });
+    resetPlanStoreCache();
+    const { result } = renderHook(() => useFlightPlans());
+    expect(result.current.map((p) => p.id)).toEqual(["p", "q"]);
+  });
 });

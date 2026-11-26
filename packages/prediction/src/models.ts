@@ -216,12 +216,14 @@ export function modelsInForce(
   return models.filter((m) => !replaced.has(m.id));
 }
 
-/** Every gap the models in force list, each once. */
+/** Every gap the models in force list, each once, less those another model in force settles. */
 export function modelGaps(models: readonly PredictionModel[]): PredictionGap[] {
   const seen = new Map<string, PredictionGap>();
   const inForce = modelsInForce(models);
+  const settled = new Set(inForce.flatMap((m) => m.settles ?? []));
   for (const m of inForce)
-    for (const g of m.gaps ?? []) if (!seen.has(g.id)) seen.set(g.id, g);
+    for (const g of m.gaps ?? [])
+      if (!seen.has(g.id) && !settled.has(g.id)) seen.set(g.id, g);
   /* A device no model gates a rate or process on has nothing charged to it, which is said only when no model at all does, whichever Uplink declares it. */
   const gated = new Set([
     ...inForce.flatMap((m) => m.resources ?? []).map((r) => r.switch),
@@ -247,6 +249,8 @@ export function modelGaps(models: readonly PredictionModel[]): PredictionGap[] {
 interface SettleReason {
   text: string;
   quantity?: { magnitude: number; unit: string };
+  /** Set when the reason is a figure the model could not read. */
+  unknown?: true;
 }
 
 export class ModelRun {
@@ -510,12 +514,24 @@ export class ModelRun {
     );
     if (!source)
       return { why: { text: `Settling source not aboard: ${settle.source}` } };
-    /* The ratios are volumes, so a unit of the mixture weighs the sum of each propellant's ratio and density. */
+    /* A propellant no part lists is one the craft carries none of. */
     const densityOf = (name: string) =>
       this.parts.flatMap((p) => p.resources).find((r) => r.name === name)
-        ?.density ?? 0;
+        ?.density;
+    if (source.propellants.some((p) => densityOf(p.name) === undefined))
+      return {
+        why: { text: `No propellant to settle with: ${settle.source}` },
+      };
+    if (!(source.massFlow > 0))
+      return {
+        why: {
+          text: `Propellant flow not known: ${settle.source}`,
+          unknown: true,
+        },
+      };
+    /* The ratios are volumes, so a unit of the mixture weighs the sum of each propellant's ratio and density. */
     const perUnit = source.propellants.reduce(
-      (sum, p) => sum + p.ratio * densityOf(p.name),
+      (sum, p) => sum + p.ratio * (densityOf(p.name) ?? 0),
       0,
     );
     const mixtures = perUnit > 0 ? source.massFlow / 1000 / perUnit : 0;
@@ -1152,9 +1168,9 @@ export class ModelRun {
   }
 
   /**
-   * A process that depends on a device with no known state, that draws on a
-   * resource not known, or that is running where its `notKnownWhile` all
-   * hold, leaves what it draws and makes not known either.
+   * A process that depends on a device with no known state, that can run and
+   * draws on a resource not known, or that is running where its
+   * `notKnownWhile` all hold, leaves what it draws and makes not known either.
    */
   private carryUnknown(step: ModelStep, live: LiveCraft): void {
     const t = step.t;
@@ -1162,16 +1178,13 @@ export class ModelRun {
     while (grew) {
       grew = false;
       for (const p of this.processes) {
-        const touched = [
-          ...Object.keys(p.inputs),
-          ...Object.keys(p.outputs),
-        ].flatMap((k) => this.storesFor(k, step.biome));
         const unsure =
           !this.switchesKnown(p) ||
           this.biomeUnknown(p, step, live) ||
-          Object.keys(p.inputs)
-            .flatMap((k) => this.storesFor(k, step.biome))
-            .some((r) => this.unknownSince.has(r)) ||
+          (this.couldRun(p, step, live) &&
+            Object.keys(p.inputs)
+              .flatMap((k) => this.storesFor(k, step.biome))
+              .some((r) => this.unknownSince.has(r))) ||
           (this.switchesGate(p) > 0 &&
             live.has(p.partId) &&
             this.gateHolds(p, step, live) === undefined) ||
@@ -1182,6 +1195,10 @@ export class ModelRun {
             (p.factors ?? []).every((f) => this.factorShare(f, step) > 0) &&
             p.notKnownWhile.every((f) => this.factorShare(f, step) > 0));
         if (!unsure) continue;
+        const touched = [
+          ...Object.keys(p.inputs),
+          ...Object.keys(p.outputs),
+        ].flatMap((k) => this.storesFor(k, step.biome));
         for (const r of touched)
           if (!this.unknownSince.has(r)) {
             this.loseTrack(r, t);
@@ -1191,14 +1208,33 @@ export class ModelRun {
     }
   }
 
+  /** Whether a process can be running at the step: its part is on the craft, every device it is gated by is on, and its gate is not known to fail. One that cannot makes nothing, whatever is known of what it draws on. */
+  private couldRun(
+    p: PredictionProcess,
+    step: ModelStep,
+    live: LiveCraft,
+  ): boolean {
+    return (
+      live.has(p.partId) &&
+      this.switchesGate(p) > 0 &&
+      this.gateHolds(p, step, live) !== false
+    );
+  }
+
   /**
    * The stores a process key stands for at a step: the key itself, or with
    * `{biome}` filled by the step's biome, or every store the key could mean
-   * while the biome is not known.
+   * while the biome is not known. A key filled with a biome no store is held
+   * for stands for none: the biome under the craft is its own body's, and
+   * fills the key of an experiment that records over another body with a
+   * name that body does not have.
    */
   private storesFor(key: string, biome: string | undefined): string[] {
     if (!key.includes(BIOME_KEY)) return [key];
-    if (biome !== undefined) return [key.replace(BIOME_KEY, biome)];
+    if (biome !== undefined) {
+      const filled = key.replace(BIOME_KEY, biome);
+      return this.stores.some((s) => s.resource === filled) ? [filled] : [];
+    }
     const [head, tail] = key.split(BIOME_KEY);
     return this.stores
       .map((s) => s.resource)
@@ -1217,6 +1253,21 @@ export class ModelRun {
       live.has(p.partId) &&
       this.switchesGate(p) > 0 &&
       (p.gate === undefined || this.gateHolds(p, step, live) !== false)
+    );
+  }
+
+  /**
+   * Whether the flight reads the resource, so a step's result can rest on it.
+   * Every resource does, save a model's own store that no condition watches,
+   * no device stops for want of and no control rule needs: such a store holds
+   * what was recorded and changes nothing the craft does.
+   */
+  flightReads(resource: string): boolean {
+    return (
+      !this.stores.some((s) => s.resource === resource) ||
+      this.conditions.some((c) => c.resource === resource) ||
+      this.controlRules.some((r) => r.needs === resource) ||
+      this.devices.selfStopping().some((d) => d.rule.resource === resource)
     );
   }
 
@@ -1672,25 +1723,72 @@ export class ModelRun {
   }
 
   /**
-   * True when a rate, gate or process depends on the craft's place beyond what
-   * a craft held on the ground has: its light, its altitude, its temperature
-   * or a gate on its situation. A coast through these needs the craft's place
-   * at each step.
+   * True when a rate follows the light the craft is in, or a process follows
+   * its temperature, which the light sets: these change as the craft turns on
+   * its orbit or the body turns under it, so a coast through them needs the
+   * star at each step.
    */
-  get dependsOnPlace(): boolean {
+  get followsLight(): boolean {
     return (
-      this.rates.some(
-        (r) =>
-          r.gate !== undefined ||
-          r.when?.kind === "sunlit" ||
-          r.when?.kind === "below-altitude",
-      ) ||
-      this.processes.some(
-        (p) =>
-          p.gate !== undefined ||
-          (p.factors ?? []).some((f) => f.kind === "temperature-difference"),
+      this.rates.some((r) => r.when?.kind === "sunlit") ||
+      this.processes.some((p) =>
+        (p.factors ?? []).some((f) => f.kind === "temperature-difference"),
       )
     );
+  }
+
+  /**
+   * The resources whose rates follow the light or the place the craft is in:
+   * what a sunlit rate changes, what a process under a temperature factor
+   * draws and makes, and, where the rates differ between places, what a gated
+   * rate or process changes. Nothing else follows the place, directly or
+   * through the stores those draw from, once those are not known.
+   */
+  followingPlace(differs: boolean): string[] {
+    const named = new Set<string>();
+    for (const r of this.rates)
+      if (r.when?.kind === "sunlit" || (differs && r.gate !== undefined))
+        named.add(r.resource);
+    for (const p of this.processes) {
+      const follows =
+        (p.factors ?? []).some((f) => f.kind === "temperature-difference") ||
+        (differs && p.gate !== undefined);
+      if (!follows) continue;
+      for (const k of [...Object.keys(p.inputs), ...Object.keys(p.outputs)])
+        named.add(k);
+    }
+    return [...named];
+  }
+
+  /** Says from `t` that the amounts of these resources are not known, as a device with no known state does. */
+  forget(resources: readonly string[], t: number): void {
+    for (const r of resources) this.loseTrack(r, t);
+  }
+
+  /**
+   * True when the rates the models run at, with every process at the share its
+   * stores allow, are not the same at every one of the given steps: a gate on
+   * the craft's situation or altitude that holds at one and not another.
+   */
+  differsAcross(live: LiveCraft, steps: readonly ModelStep[]): boolean {
+    const nets = (stepIn: ModelStep) => {
+      const step = this.withTemperature(stepIn);
+      const made = new Map<string, number>();
+      const drawn = new Map<string, number>();
+      for (const r of this.rates) {
+        if (!live.has(r.partId)) continue;
+        const units = this.units(r, step, live);
+        const into = units > 0 ? made : drawn;
+        into.set(r.resource, (into.get(r.resource) ?? 0) + Math.abs(units));
+      }
+      this.executeProcesses(live, step, 1, made, drawn);
+      return JSON.stringify([
+        [...made].sort(([x], [y]) => x.localeCompare(y)),
+        [...drawn].sort(([x], [y]) => x.localeCompare(y)),
+      ]);
+    };
+    const first = steps[0] ? nets(steps[0]) : undefined;
+    return steps.some((s) => nets(s) !== first);
   }
 }
 

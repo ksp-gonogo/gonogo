@@ -1,6 +1,8 @@
 import {
   planAlarmRequests,
   useAppliedFlightPlan,
+  useApplyCount,
+  useLoadedSave,
 } from "@ksp-gonogo/components";
 import { useTelemetry } from "@ksp-gonogo/core";
 import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
@@ -15,35 +17,44 @@ import type { AlarmService } from "./AlarmHostContext";
  * plan is. Draws nothing.
  *
  * The alarms belong to the craft this screen is looking at, which is the one
- * the plan was applied to, and to that craft's flight by its launch time. Only
+ * the plan was applied to, to that apply of it and to that craft's flight by
+ * its launch time. Only
  * a screen that holds the alarms arms them, which is the main screen: a station
  * or pilot screen shows the main screen's plan and has no service to arm with,
  * so it does nothing, and a plan is armed once.
  */
 export function PlanAlarmSync({ service }: { service: AlarmService }) {
   const plan = useAppliedFlightPlan();
+  const save = useLoadedSave();
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   const vessel = identity?.vesselId;
   const launchUt =
-    identity?.launchUt === undefined ? undefined : Number(identity.launchUt);
-  /* The plan this screen last armed on each craft, so taking a plan off a craft takes its alarms off. */
+    identity?.launchUt == null ? undefined : Number(identity.launchUt);
+  const apply = useApplyCount(
+    save === undefined || vessel === undefined
+      ? undefined
+      : { save, craft: vessel },
+  );
+  /* The plan this screen last armed on each craft of each save, so taking a plan off a craft takes its alarms off. */
   const armed = useRef(new Map<string, string>());
   useEffect(() => {
     const sync = service.syncPlanAlarms;
-    if (!sync || vessel === undefined) return;
+    /* With no save known there is no applied plan to read, which is not the same as one taken off. */
+    if (!sync || vessel === undefined || save === undefined) return;
     const flight = launchUt ?? 0;
-    const before = armed.current.get(vessel);
+    const craft = `${save}/${vessel}`;
+    const before = armed.current.get(craft);
     if (before !== undefined && before !== plan?.id) {
-      sync.call(service, { plan: before, vessel, flight }, []);
+      sync.call(service, { plan: before, save, vessel, flight }, []);
     }
     if (!plan) {
-      armed.current.delete(vessel);
+      armed.current.delete(craft);
       return;
     }
-    armed.current.set(vessel, plan.id);
+    armed.current.set(craft, plan.id);
     sync.call(
       service,
-      { plan: plan.id, vessel, flight },
+      { plan: plan.id, save, vessel, flight, apply },
       planAlarmRequests(plan, launchUt).map((r) => ({
         step: r.step,
         name: r.name,
@@ -51,6 +62,6 @@ export function PlanAlarmSync({ service }: { service: AlarmService }) {
         trigger: toAlarmTrigger(r.trigger),
       })),
     );
-  }, [service, plan, vessel, launchUt]);
+  }, [service, plan, save, vessel, launchUt, apply]);
   return null;
 }

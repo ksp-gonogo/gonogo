@@ -54,7 +54,7 @@ export function usePlanScore(
   predicted: boolean,
 ): PlanScore {
   const planning = useGameContext().scene === "Editor";
-  const { live, progress, markDone } = usePlanLive(plan);
+  const { live, progress, markDone } = usePlanLive(plan, predicted);
   const runs = usePlanningFeasibility();
   const unflown = usePlanningUnflown();
   const reachedBeforeRefusal = usePlanningRefusedMainRun();

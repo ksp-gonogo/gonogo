@@ -50,6 +50,10 @@ namespace Sitrep.Contract.TestSupport
                     station.Latitude.HasValue == station.Longitude.HasValue
                     && (station.BodyName != null) == station.Latitude.HasValue,
                     name + ": '" + station.Id + "' gives its body, latitude and longitude together or none of them.");
+                Assert.True(
+                    !station.Altitude.HasValue
+                    || (station.BodyName != null && !double.IsNaN(station.Altitude.Value) && !double.IsInfinity(station.Altitude.Value)),
+                    name + ": '" + station.Id + "' gives an altitude only with its body, and never one that is not a number.");
             }
 
             var second = backend.GroundStations();

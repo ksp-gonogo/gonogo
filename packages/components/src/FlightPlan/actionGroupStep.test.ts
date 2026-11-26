@@ -1,6 +1,6 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { stepTarget } from "./format";
+import { stepTarget, stepTargetHint } from "./format";
 import type { PlanStep } from "./plan";
 import { type PlanLive, stepReached } from "./scoring";
 
@@ -54,8 +54,35 @@ describe("an Action group step", () => {
     ).toMatch(/Altitude \(sea level\) >= 55(\.0)?\s?km \(received\)$/);
   });
 
-  it("is reached at once with no when, at its time, at its reading, or when its group is seen fired", () => {
-    expect(stepReached(step({ group: 2, when: "none" }), live())).toBe(true);
+  it("reads its time as not known, never as T+0, when it is set to fire at a time that cannot be read", () => {
+    for (const after of [undefined, "soon"]) {
+      const unread = step({
+        group: 3,
+        label: "Fairing",
+        when: "time",
+        ...(after === undefined ? {} : { after }),
+      });
+      expect(stepTarget(unread)).toBe("AG3 \u00b7 Fairing \u00b7 T+\u2014");
+      expect(stepTargetHint(unread)).toBe("Time not known");
+    }
+    expect(
+      stepTargetHint(step({ group: 3, when: "time", after: value("s", 50) })),
+    ).toBeUndefined();
+  });
+
+  it("is not known to have fired with no when, since no alarm is armed for it", () => {
+    expect(
+      stepReached(step({ group: 2, when: "none" }), live()),
+    ).toBeUndefined();
+    expect(
+      stepReached(
+        step({ group: 2, when: "none" }),
+        live({ firedAt: new Map([[2, value("s", 90)]]) }),
+      ),
+    ).toBe(true);
+  });
+
+  it("is reached at its time, at its reading, or when its group is seen fired", () => {
     expect(
       stepReached(
         step({ group: 2, when: "time", after: value("s", 300) }),
@@ -103,5 +130,13 @@ describe("an Action group step", () => {
     expect(
       stepReached(received, live({ firedAt: new Map([[2, value("s", 90)]]) })),
     ).toBe(true);
+  });
+  it("is not reached at lift-off when set to fire at a time that has no time", () => {
+    expect(
+      stepReached(
+        step({ group: 2, when: "time" }),
+        live({ missionTime: value("s", 0) }),
+      ),
+    ).toBe(false);
   });
 });

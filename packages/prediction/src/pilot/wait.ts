@@ -40,10 +40,12 @@ export const WAIT_KINDS: ReadonlySet<string> = new Set([
 export function timedHold(
   step: PlanStep,
 ): { duration: number } | { ut: number } | undefined {
-  if (step.kind === WAIT_TIME.id)
-    return {
-      duration: Math.max(0, qty(step, WAIT_TIME, "duration", "s") ?? 0),
-    };
+  if (step.kind === WAIT_TIME.id) {
+    const duration = qty(step, WAIT_TIME, "duration", "s");
+    return duration === undefined
+      ? undefined
+      : { duration: Math.max(0, duration) };
+  }
   if (step.kind === WAIT_UT.id) {
     const ut = qty(step, WAIT_UT, "ut", "ut");
     return ut === undefined ? undefined : { ut };
@@ -124,16 +126,29 @@ async function changeFrom(
   return undefined;
 }
 
+/** A wait whose end cannot be worked out for want of something that is not known, with what that is. */
+export interface WaitNotKnown {
+  notKnown: string;
+}
+
+/* Thrown from inside a search to end it with a {@link WaitNotKnown}. */
+class NotKnown extends Error {}
+
 /**
- * The run time a wait step ends at, worked out when the craft reaches it, or
- * `undefined` when it would not end inside the context's horizon. A wait for
- * a sphere change is not worked out here: it ends when the craft's body does.
+ * The run time a wait step ends at, worked out when the craft reaches it,
+ * `undefined` when it would not end inside the context's horizon, or what is
+ * not known that the end is worked out from. A wait for a sphere change is
+ * not worked out here: it ends when the craft's body does.
  */
 export function waitEnd(
   step: PlanStep,
   s: PathedState,
   ctx: WaitContext,
-): number | undefined | Promise<number | undefined> {
+):
+  | number
+  | undefined
+  | WaitNotKnown
+  | Promise<number | undefined | WaitNotKnown> {
   const hold = timedHold(step);
   if (hold && "duration" in hold) return s.t + hold.duration;
   if (hold) {
@@ -141,6 +156,7 @@ export function waitEnd(
       return step.kind === MANUAL.id ? s.t : undefined;
     return Math.max(s.t, hold.ut - ctx.startUt);
   }
+  if (step.kind === WAIT_TIME.id || step.kind === WAIT_UT.id) return undefined;
   /* A manual step with no time passes at once. */
   if (step.kind === MANUAL.id) return s.t;
   if (step.kind === WAIT_ORBIT.id) {
@@ -159,6 +175,19 @@ export function waitEnd(
 
 /** A wait that ends where something changes along the provider's path of the craft's coast. */
 async function searched(
+  step: PlanStep,
+  s: PathedState,
+  ctx: WaitContext,
+): Promise<number | undefined | WaitNotKnown> {
+  try {
+    return await searchedFor(step, s, ctx);
+  } catch (e) {
+    if (e instanceof NotKnown) return { notKnown: e.message };
+    throw e;
+  }
+}
+
+async function searchedFor(
   step: PlanStep,
   s: PathedState,
   ctx: WaitContext,
@@ -213,11 +242,11 @@ async function searched(
     if (!around && goal.parent !== parent) return undefined;
     const phase = (state: State, t: number) => {
       const target = system.stateAbout(goal.name, t);
-      if (!target) return 0;
+      const home = around ? state : system.stateAbout(s.body, t);
+      if (!target || !home)
+        throw new NotKnown(`The phase angle to ${goal.name} is not known`);
       if (around)
         return angleAbout(state.pos, target.pos, cross(state.pos, state.vel));
-      const home = system.stateAbout(s.body, t);
-      if (!home) return 0;
       return angleAbout(home.pos, target.pos, cross(home.pos, home.vel));
     };
     /*

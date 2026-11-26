@@ -204,3 +204,53 @@ describe("the square the grid covers", () => {
     expect(densityBounds([])).toBeNull();
   });
 });
+
+describe("landings either side of the antimeridian", () => {
+  const to = (lat: number, lon: number): WeightedRun => ({
+    weight: 1,
+    landed: true,
+    path: [
+      { ut: 0, lat: 0, lon: 178 },
+      { ut: 100, lat, lon },
+    ],
+  });
+  const runs = [
+    to(-1, 179.98),
+    to(-1, -179.99),
+    to(-1.02, 179.99),
+    to(-1.01, -179.98),
+    to(-1.4, -179.5),
+  ];
+  const landings = landingField(runs, 128);
+  if (!landings) throw new Error("no landings");
+  const { bounds } = landings.field;
+
+  it("are one cluster on a small square, filled across the antimeridian", () => {
+    expect(bounds.side).toBeLessThan(5);
+    const east = ((((180 - bounds.west) % 360) + 360) % 360) / bounds.side;
+    expect(
+      landings.field.at(east, (bounds.north + 1.01) / bounds.side),
+    ).toBeGreaterThan(0.7);
+  });
+
+  it("have a middle landing among the four that come down together", () => {
+    expect(middleLanding(runs, landings.field)).toBeLessThan(4);
+  });
+
+  it("carry a path that crosses it the short way round", () => {
+    const eastward: WeightedRun = {
+      weight: 1,
+      path: [
+        { ut: 0, lat: 0, lon: 179.5 },
+        { ut: 100, lat: 0, lon: -179.5 },
+      ],
+    };
+    const square = densityBounds([eastward]);
+    if (!square) throw new Error("no bounds");
+    expect(square.side).toBeLessThan(5);
+    const built = new RunField([eastward], square, SIZE);
+    built.advanceTo(100);
+    const east = ((((180 - square.west) % 360) + 360) % 360) / square.side;
+    expect(built.at(east, square.north / square.side)).toBeGreaterThan(0.7);
+  });
+});

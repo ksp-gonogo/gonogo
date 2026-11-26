@@ -50,6 +50,32 @@ describe("where a plan says the sun is overhead", () => {
     expect(first?.latitude).toBeCloseTo(0, 1);
   });
 
+  it("is never more than a couple of thousand places, however long the span", () => {
+    const wide = new SolarSystem(
+      "Kerbin",
+      bodies,
+      1_000,
+      conicPlaces({ ut: 1_000, bodies }, [], 2_000_000),
+    );
+    /* A span of a billion seconds is stated every half million, not every minute, and as far as the table goes. */
+    const long = subsolarPoints(wide, "Kerbin", 1_000, 1e9);
+    expect(long.length).toBeGreaterThan(1);
+    expect(long.length).toBeLessThanOrEqual(2_002);
+    expect(long[1].ut - long[0].ut).toBeGreaterThan(60);
+  });
+
+  it("stops where the provider was not asked where the bodies are, and does not throw", () => {
+    const short = new SolarSystem(
+      "Kerbin",
+      bodies,
+      1_000,
+      conicPlaces({ ut: 1_000, bodies }, [], 4_000),
+    );
+    const points = subsolarPoints(short, "Kerbin", 1_000, 1e9);
+    expect(points.length).toBeGreaterThan(0);
+    expect(points.at(-1)?.ut ?? Infinity).toBeLessThan(1_000 + 1e9);
+  });
+
   it("is empty for a body the system does not list", () => {
     expect(subsolarPoints(system, "Duna", 1_000, 120)).toEqual([]);
   });

@@ -103,6 +103,56 @@ describe("a flight over a body whose biome map is known", () => {
     expect(west + east).toBeGreaterThan(1_500);
   });
 
+  it("names as not known only stores that exist, where an experiment of another body also records by biome", async () => {
+    const twoBodies: PredictionModel = {
+      id: "experiments",
+      stores: [
+        { resource: "kerbin.West", capacity: 1e6, label: "Scan data in West" },
+        { resource: "kerbin.East", capacity: 1e6, label: "Scan data in East" },
+        {
+          resource: "mun.Midlands",
+          capacity: 1e6,
+          label: "Scan data in Midlands",
+        },
+      ],
+      gates: [
+        { id: "at-kerbin", label: "Scan", anyOf: [{ bodyIn: ["Kerbin"] }] },
+        { id: "at-mun", label: "Scan", anyOf: [{ bodyIn: ["Mun"] }] },
+      ],
+      processes: [
+        /* An antenna whose draw was not read, which leaves the charge not known. */
+        {
+          partId: PROBE,
+          inputs: { ElectricCharge: 0 },
+          outputs: {},
+          notKnownWhile: [],
+        },
+        {
+          partId: PROBE,
+          inputs: { ElectricCharge: 0.01 },
+          outputs: { "kerbin.{biome}": 1 },
+          gate: "at-kerbin",
+        },
+        {
+          partId: PROBE,
+          inputs: { ElectricCharge: 0.01 },
+          outputs: { "mun.{biome}": 1 },
+          gate: "at-mun",
+        },
+      ],
+    };
+    const run = await fly({
+      ...inOrbit(1_700),
+      models: [twoBodies],
+      biomeMaps: { Kerbin: halves },
+    });
+    const notKnown = (run.unknown ?? []).map((u) => u.resource).sort();
+    expect(notKnown).toContain("ElectricCharge");
+    expect(notKnown).toContain("kerbin.West");
+    /* Kerbin's biome under the craft names no store of the Mun's experiment. */
+    expect(notKnown.filter((r) => r.startsWith("mun."))).toEqual([]);
+  });
+
   it("knows no biome where the body has no map, so nothing is stored and the stores are not known", async () => {
     const run = await fly({
       ...inOrbit(300),

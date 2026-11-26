@@ -6,6 +6,7 @@ import {
   resetModeViewForTests,
   useModeControls,
   useModeState,
+  useModeSync,
   useModeTimeline,
 } from "./mode-view";
 import {
@@ -44,12 +45,14 @@ let seen: {
   }[];
   seek?: (ut: number) => void;
   exit?: (mode: string) => void;
+  sync?: (synced: boolean) => void;
 } = {};
 
 function Probe() {
   const state = useModeState();
   const timeline = useModeTimeline();
   const { exit } = useModeControls();
+  const [, sync] = useModeSync();
   seen = {
     mode: state?.mode,
     entry: state ? Number(state.entry) : undefined,
@@ -57,6 +60,7 @@ function Probe() {
     marks: timeline?.marks,
     seek: timeline?.seek,
     exit,
+    sync,
   };
   return null;
 }
@@ -74,8 +78,10 @@ function mount() {
 
 describe("a mode one screen is in by itself", () => {
   afterEach(() => {
-    act(() => resetScreenModeForTests());
-    resetModeViewForTests();
+    act(() => {
+      resetScreenModeForTests();
+      resetModeViewForTests();
+    });
     seen = {};
   });
 
@@ -148,6 +154,88 @@ describe("a mode one screen is in by itself", () => {
     expect(seen.entry).not.toBe(first);
   });
 
+  const span = (startUt: number, endUt: number) =>
+    act(() =>
+      setScreenModeRange({
+        startUt,
+        endUt,
+        launchUt: null,
+        marks: [],
+        noTimeline: "",
+      }),
+    );
+
+  it.each([
+    ["the same stretch", 100, 500, 500],
+    ["a shorter one", 100, 400, 400],
+    ["a longer one", 100, 900, 500],
+    ["a later one", 600, 900, 600],
+  ])("keeps its place across a stretch with no timeline, into %s", (_, start, end, at) => {
+    mount();
+    act(() => enterScreenMode(PLANNING));
+    span(100, 500);
+    act(() => seen.seek?.(500));
+    span(100, 100);
+    span(100, 100);
+    expect(seen.at).toBeUndefined();
+    span(start, end);
+    expect(seen.at).toBe(at);
+  });
+
+  it("opens at the start when there is no earlier place, as after it is entered again", () => {
+    mount();
+    act(() => enterScreenMode(PLANNING));
+    span(100, 100);
+    span(100, 500);
+    expect(seen.at).toBe(100);
+    act(() => seen.seek?.(300));
+    span(100, 100);
+    act(() => enterScreenMode(PLANNING));
+    span(100, 500);
+    expect(seen.at).toBe(100);
+  });
+
+  it("keeps a screen's own place on the shared timeline across a stretch with none, when it is not following", async () => {
+    const station = mount();
+    const shared = (
+      entry: number,
+      timeline: { endUt: number; atUt: number } | null,
+    ) =>
+      act(() =>
+        station.emit(
+          "mode.state" as never,
+          {
+            ...modState("planning", entry),
+            timeline: timeline && {
+              startUt: 100,
+              playing: false,
+              rate: 1,
+              rates: [],
+              marks: [],
+              launchUt: null,
+              ...timeline,
+            },
+          } as never,
+          { validAt: entry },
+        ),
+      );
+    shared(4, { endUt: 500, atUt: 100 });
+    await waitFor(() => expect(seen.at).toBe(100));
+    act(() => seen.sync?.(false));
+    act(() => seen.seek?.(450));
+
+    shared(4, null);
+    await waitFor(() => expect(seen.at).toBeUndefined());
+    shared(4, { endUt: 400, atUt: 100 });
+    await waitFor(() => expect(seen.at).toBe(400));
+
+    shared(5, null);
+    await waitFor(() => expect(seen.at).toBeUndefined());
+    shared(5, { endUt: 500, atUt: 120 });
+    await waitFor(() => expect(seen.at).toBe(120));
+    act(() => seen.sync?.(true));
+  });
+
   it("hands the Timeline the same marks, ranks included, as a screen the mod puts in the mode", async () => {
     const marks = [
       { ut: 120, label: "Stage 1" },
@@ -179,8 +267,10 @@ describe("a mode one screen is in by itself", () => {
     const own = seen.marks;
     expect(own).toEqual(marks);
 
-    act(() => resetScreenModeForTests());
-    resetModeViewForTests();
+    act(() => {
+      resetScreenModeForTests();
+      resetModeViewForTests();
+    });
     seen = {};
     const station = mount();
     /* What the mod sends every other screen: the marks as the wire states them, a rank only on a mark that has one. */

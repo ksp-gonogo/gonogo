@@ -117,6 +117,7 @@ const stations: DelayStations = {
       bodyName: "Kerbin",
       latitude: 0,
       longitude: 0,
+      altitude: 0,
     },
   ],
 };
@@ -169,6 +170,27 @@ describe("the delay along the route home", () => {
     /* Between two samples on the one route the figure goes straight from one to the other. */
     expect(delayAtColumns(out, 30)).toMatchObject({
       oneWaySeconds: expect.closeTo(150_000 / SPEED, 12),
+    });
+  });
+
+  it("measures the link to where the station stands at its height, and is not known where the game gave it none", () => {
+    const samples = [above(0, 100_000), above(60, 200_000)];
+    const raised = {
+      stations: stations.stations.map((s) => ({ ...s, altitude: 2_000 })),
+    };
+    const out = run(world({ stations: raised }), samples, system({}));
+    if (!("t" in out)) throw new Error(out.notKnown);
+    expect(delayAtColumns(out, 0)).toMatchObject({
+      oneWaySeconds: expect.closeTo(98_000 / SPEED, 12),
+    });
+    const unplaced = {
+      stations: stations.stations.map((s) => ({ ...s, altitude: null })),
+    };
+    const lost = run(world({ stations: unplaced }), samples, system({}));
+    if (!("t" in lost)) throw new Error(lost.notKnown);
+    /* Not known, which is neither a delay nor a finding that no route home is open. */
+    expect(delayAtColumns(lost, 0)).toEqual({
+      notKnown: delayWords(reasons.delayStationUnplaced(KSC)),
     });
   });
 
@@ -348,6 +370,40 @@ describe("the delay along the route home", () => {
       run(w, samples, s(), { vessels: [relayVessel(relay)] });
       const direct = asked.find((a) => a.ut === 0 && a.to[0] === KERBIN);
       expect(direct?.from).toEqual([KERBIN + 100_000, 0, 0]);
+    });
+
+    it("lets the model place a third craft, and any node at a time the run is not at, through the frames", () => {
+      const seen: {
+        end: readonly number[];
+        node: readonly number[] | undefined;
+        other: readonly number[] | undefined;
+        stranger: readonly number[] | undefined;
+      }[] = [];
+      const w = world({
+        ...relays(),
+        linkAt: (_from, to, ut, frames) => {
+          if (to.id === relay)
+            seen.push({
+              end: to.position,
+              node: frames.nodePosition?.(relay, ut),
+              other: frames.nodePosition?.(relay, ut + 17),
+              stranger: frames.nodePosition?.("vessel:nobody", ut),
+            });
+          return {
+            known: true,
+            connected: true,
+            rateBitsPerSecond: 1,
+            strength: 0.5,
+          };
+        },
+      });
+      run(w, samples, s(), { vessels: [relayVessel(relay)] });
+      expect(seen.length).toBeGreaterThan(0);
+      for (const a of seen) {
+        expect(a.node).toEqual(a.end);
+        expect(a.other).toBeUndefined();
+        expect(a.stranger).toBeUndefined();
+      }
     });
 
     it("treats a link of strength zero as one that does not carry", () => {
@@ -846,6 +902,7 @@ describe("the route home where the comms model's game searches in link order", (
         bodyName: "Kerbin",
         latitude: 0,
         longitude: 30,
+        altitude: 0,
       },
       ...stations.stations,
     ],
@@ -1059,7 +1116,7 @@ describe("the route home where the comms model's game searches in link order", (
       pair(relay, HM, [], [{}]),
     ]);
     expect(delayAtColumns(out, 0)).toEqual({
-      notKnown: reasons.delayLinkUnknown,
+      notKnown: delayWords(reasons.delayLinkUnknown),
     });
   });
 });

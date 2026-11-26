@@ -40,6 +40,8 @@ export const KNOWN_SLOT_IDS = [
   "ground-track.actions",
   "ground-track.base",
   "ground-track.overlay",
+  "ground-track.predicted",
+  "ground-track.legend",
   "ground-track.sections",
   "landing-status.actions",
   "landing-status.sections",

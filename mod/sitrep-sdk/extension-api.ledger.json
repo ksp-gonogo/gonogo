@@ -41673,6 +41673,10 @@
         "note": "Where the bodies are and how the provider turns them at the instants a link is asked for; field bodyRadius"
       },
       {
+        "key": "sitrep-sdk . CommsFrames#nodePosition?",
+        "note": "Optional read of where a craft or station is at a time, so a model can place an aim at a node other than the link's two ends"
+      },
+      {
         "key": "sitrep-sdk . CommsLinkOrder",
         "note": "The order a game holds each node's links in, with the time it was read at"
       },
@@ -42518,7 +42522,7 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#burnVector",
-        "note": "New: the \u0394v still to burn, on the run's axes"
+        "note": "New: the Δv still to burn, on the run's axes"
       },
       {
         "key": "sitrep-sdk . PilotNode#id",
@@ -42526,15 +42530,15 @@
       },
       {
         "key": "sitrep-sdk . PilotNode#normal",
-        "note": "New: the \u0394v still to burn along the orbit normal"
+        "note": "New: the Δv still to burn along the orbit normal"
       },
       {
         "key": "sitrep-sdk . PilotNode#prograde",
-        "note": "New: the \u0394v still to burn along prograde"
+        "note": "New: the Δv still to burn along prograde"
       },
       {
         "key": "sitrep-sdk . PilotNode#radial",
-        "note": "New: the \u0394v still to burn radially out"
+        "note": "New: the Δv still to burn radially out"
       },
       {
         "key": "sitrep-sdk . PilotPlanStep",
@@ -43813,6 +43817,10 @@
         "note": "Resource rates per part"
       },
       {
+        "key": "sitrep-sdk . PredictionModel#settles?",
+        "note": "New optional field: the ids of other models' gaps this model answers, which the prediction then leaves out"
+      },
+      {
         "key": "sitrep-sdk . PredictionModel#stores?",
         "note": "A model can declare stores of a resource no part carries, which fill like tanks"
       },
@@ -44038,7 +44046,7 @@
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s\u00b2 below which the propellant drifts"
+        "note": "m/s² below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk . PredictionUllageSettings#naturalDiffusionRateX",
@@ -44147,6 +44155,14 @@
       {
         "key": "sitrep-sdk . SlotPlan#subsolarAt",
         "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
+      },
+      {
+        "key": "sitrep-sdk . SlotRegistry#\"ground-track.legend\"",
+        "note": "A slot for an Uplink key in the legend under the Ground Track map"
+      },
+      {
+        "key": "sitrep-sdk . SlotRegistry#\"ground-track.predicted\"",
+        "note": "A slot for predicted coverage under the Ground Track path and landing zone"
       },
       {
         "key": "sitrep-sdk . SlotRegistry#\"mode-sections.live\"",
@@ -46325,6 +46341,38 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanDevice",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanDevice#id",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanDevice#label",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanDevice#on",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanDevice#unknownFromUt?",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanDeviceOn",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanDeviceOn#fromUt",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanDeviceOn#toUt",
+        "note": "A step reading is handed the craft's devices, so these types are reachable from the registry entry point"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanFigureEntry",
         "note": "New: a chart an Uplink adds over the whole Flight Plan, in a tab for its category"
       },
@@ -47129,6 +47177,10 @@
         "note": "Reached from getPredictionModels on /registry: resource rates per part"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionModel#settles?",
+        "note": "Reached from getPredictionModels on /registry: the ids of other models' gaps this model answers"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel#stores?",
         "note": "A model can declare stores of a resource no part carries, which fill like tanks"
       },
@@ -47366,7 +47418,7 @@
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionAccThreshold",
-        "note": "m/s\u00b2 below which the propellant drifts"
+        "note": "m/s² below which the propellant drifts"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionUllageSettings#naturalDiffusionRateX",
@@ -47443,6 +47495,14 @@
       {
         "key": "sitrep-sdk ./registry ~SectionStatus#tone",
         "note": "A mode section's state, shown beside its heading"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~SlotRegistry#\"ground-track.legend\"",
+        "note": "A slot for an Uplink key in the legend under the Ground Track map"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~SlotRegistry#\"ground-track.predicted\"",
+        "note": "A slot for predicted coverage under the Ground Track path and landing zone"
       },
       {
         "key": "sitrep-sdk ./registry ~SlotRegistry#\"mode-sections.live\"",
@@ -51009,6 +51069,14 @@
         "note": "What a plan predicts, handed to an augment's planning component: its runs and where the sun is overhead"
       },
       {
+        "key": "sitrep-sdk ./testing ~SlotRegistry#\"ground-track.legend\"",
+        "note": "A slot for an Uplink key in the legend under the Ground Track map"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SlotRegistry#\"ground-track.predicted\"",
+        "note": "A slot for predicted coverage under the Ground Track path and landing zone"
+      },
+      {
         "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.live\"",
         "note": "Renamed from mode-sections.default: the mode that shows the live game is called live"
       },
@@ -51361,6 +51429,34 @@
         "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
       },
       {
+        "key": "ui-kit . MapLegend",
+        "note": "The legend under a map, holding its keys in one row"
+      },
+      {
+        "key": "ui-kit . MapLegendKey",
+        "note": "One key of a map legend: a swatch and its words"
+      },
+      {
+        "key": "ui-kit . MapLegendKeyProps",
+        "note": "Props of MapLegendKey"
+      },
+      {
+        "key": "ui-kit . MapLegendKeyProps#background",
+        "note": "The swatch colour or background"
+      },
+      {
+        "key": "ui-kit . MapLegendKeyProps#label",
+        "note": "What the swatch stands for"
+      },
+      {
+        "key": "ui-kit . MapLegendKeyProps#shape",
+        "note": "A line, a box or a ramp"
+      },
+      {
+        "key": "ui-kit . MapLegendKeyProps#swatchLabel?",
+        "note": "The words a screen reader reads for the swatch"
+      },
+      {
         "key": "ui-kit . MarkedIconButton",
         "note": "New: an IconButton that can carry a mark on its glyph's corner and name its shortcut in its tip"
       },
@@ -51441,6 +51537,10 @@
         "note": "What sits at the end of the row"
       },
       {
+        "key": "ui-kit . PREDICTED_LAYER_OPACITY",
+        "note": "The strength predicted coverage is drawn at under the predicted path and zone"
+      },
+      {
         "key": "ui-kit . PlanIcon",
         "note": "An icon for the control that opens a craft's plan"
       },
@@ -51469,8 +51569,20 @@
         "note": "The full words as a hover"
       },
       {
+        "key": "ui-kit . RocketIcon",
+        "note": "A rocket icon for the pilot seat switch"
+      },
+      {
         "key": "ui-kit . SaveIcon",
         "note": "New: a floppy disk icon, for a control that saves what the operator wrote"
+      },
+      {
+        "key": "ui-kit . SlotRegistry#\"ground-track.legend\"",
+        "note": "A slot for an Uplink key in the legend under the Ground Track map"
+      },
+      {
+        "key": "ui-kit . SlotRegistry#\"ground-track.predicted\"",
+        "note": "A slot for predicted coverage under the Ground Track path and landing zone"
       },
       {
         "key": "ui-kit . SlotRegistry#\"mode-sections.live\"",

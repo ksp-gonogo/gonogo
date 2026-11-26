@@ -35,12 +35,14 @@ import {
 import {
   delayLookup,
   deviceSpans,
+  drawnAsRange,
   endedBeforeAStep,
   engineRefusals,
   markLabel,
   marksOf,
   pilotConflicts,
   pilotFacts,
+  rangeGapsKept,
   resetPlanningRun,
   setPathSource,
   setPlanningCentre,
@@ -51,6 +53,7 @@ import {
   settleBurns,
   usePlanningCentre,
   usePlanningContacts,
+  usePlanningDevices,
   usePlanningFeasibility,
   usePlanningLanding,
   usePlanningModelGaps,
@@ -276,6 +279,17 @@ describe("the planning mode's source", () => {
     );
   });
 
+  /* A map layer that draws a plan's results over a body reads the body from `vessel.identity`, which the live game has none of in an editor. */
+  it("says which body the editor's craft starts about, on the craft's identity", () => {
+    host = started();
+    editorOpen(host, { physics: false });
+    const last = host.published.at(-1);
+    const home = kerbin().bodies.find((b) => b.name === "Kerbin");
+    expect(framesOf(last, "vessel.identity")[0]?.payload).toMatchObject({
+      parentBodyIndex: home?.index,
+    });
+  });
+
   it("publishes the editor's craft on the pad, with no timeline, before anything is predicted", () => {
     host = started();
     expect([...host.watchers.keys()].sort()).toEqual([
@@ -364,6 +378,73 @@ describe("the planning mode's source", () => {
     /* A run already published is the same object in the next publish. */
     expect(later[1].runs?.[0].samples).toBe(later[0].runs?.[0].samples);
     await act(async () => {});
+  });
+
+  it("gives each device of the run the screen reads on the game's clock", async () => {
+    clearPredictionModels();
+    const partId = editorWire().parts.parts[0].id;
+    registerPredictionModel({
+      id: "test.device",
+      deps: ["editor.parts"],
+      build: () => ({
+        id: "test.device",
+        resources: [
+          {
+            partId,
+            resource: "ElectricCharge",
+            perSecond: -1,
+            switch: "device:1:Lamp:0",
+          },
+        ],
+        switches: [
+          {
+            id: "device:1:Lamp:0",
+            partId,
+            label: "Lamp",
+            initially: true,
+          },
+        ],
+      }),
+    });
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    function Devices() {
+      const lamp = usePlanningDevices()?.[0];
+      return (
+        <output data-testid="devices">
+          {lamp ? `${lamp.id} from ${lamp.on[0]?.fromUt}` : "none"}
+        </output>
+      );
+    }
+    render(<Devices />);
+    expect(screen.getByTestId("devices").textContent).toBe("none");
+    await flown(client, () => editorOpen(host as never));
+    expect(screen.getByTestId("devices").textContent).toBe(
+      `device:1:Lamp:0 from ${PAD_UT}`,
+    );
+    clearPredictionModels();
+    await act(async () => {});
+  });
+
+  it("flies nothing while the game time the craft was read at is not known", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    const wire = editorWire();
+    await flown(client, () => {
+      host?.say("trackingStation.bodies", kerbin());
+      host?.watchers.get("editor.craft")?.(wire.craft, undefined, true);
+      host?.say("editor.parts", wire.parts);
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", wire.physics);
+    });
+    expect(client.asked).toBe(0);
+    expect(host.published.some((p) => p.samples.length > 0)).toBe(false);
   });
 
   it("has no prediction, and says why, for a launch of a craft with no engine", async () => {
@@ -924,6 +1005,24 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
     ]);
   });
 
+  it("reads the step in flight past an Action group step the run never reaches", () => {
+    const group = {
+      id: "fairing",
+      kind: "action-group",
+      inputs: { group: 2, when: "none" },
+    };
+    const refusals = engineRefusals(
+      {
+        ...run([], { boot: 30, up: 40 }),
+        events: [
+          { t: 90, kind: "ignition", text: "Propellants floating: Terrier" },
+        ],
+      },
+      [steps[0], steps[1], group, steps[2]],
+    );
+    expect(refusals.map((r) => r.stepId)).toEqual(["orbit"]);
+  });
+
   it("says nothing of a wait before any script step has started, or while the script's own step is current", () => {
     const wait = [
       {
@@ -1231,6 +1330,7 @@ const kerbinAndMun = () => ({
       gravParameter: 1.1723327948324905e18,
       rotationPeriod: 432_000,
       initialRotation: 0,
+      atmosphere: null,
     },
     {
       name: "Kerbin",
@@ -1241,6 +1341,7 @@ const kerbinAndMun = () => ({
       sphereOfInfluence: 84_159_286.47963049,
       rotationPeriod: 21_549.425183089825,
       initialRotation: 90,
+      atmosphere: { depth: 70_000 },
       orbit: {
         sma: 13_599_840_256,
         ecc: 0,
@@ -1260,6 +1361,7 @@ const kerbinAndMun = () => ({
       sphereOfInfluence: 2_429_559.1165647474,
       rotationPeriod: 138_984.37657447575,
       initialRotation: 230,
+      atmosphere: null,
       orbit: {
         sma: 12_000_000,
         ecc: 0,
@@ -1322,6 +1424,123 @@ describe("a craft's action groups in flight", () => {
     if (typeof made === "string") throw new Error(made);
     const flown = made.input.craft.parts.find((p) => p.id === scanner.id);
     expect(flown?.actions).toEqual([{ label: "Stop Scan", mask: 128 }]);
+  });
+
+  it("gives the engine the game's own name for each resource the craft carries, as the editor does", () => {
+    const wire = flightWire(
+      editorWire("editor-two-stage"),
+      kerbinAndMun() as never,
+      PAD_UT,
+      { node: false },
+    );
+    const parts = wire["vessel.parts"];
+    const model = wire["vessel.flightModel"];
+    if (!isWireParts(parts) || !isFlightModel(model))
+      throw new Error("the flight wire has no parts or flight model");
+    const withCharge = {
+      ...model,
+      parts: model.parts.map((p, i) =>
+        i === 0
+          ? {
+              ...p,
+              resources: [
+                ...p.resources,
+                {
+                  name: "ElectricCharge",
+                  displayName: "Electric Charge",
+                  amount: 1,
+                  maxAmount: 1,
+                } as never,
+              ],
+            }
+          : p,
+      ),
+    };
+    const made = flightPredictionInput(
+      {
+        orbit: wire["vessel.orbit"] as never,
+        parts: parts as never,
+        model: withCharge as never,
+        stage: 0,
+        bodies: kerbinAndMun() as never,
+      },
+      PAD_UT,
+      [],
+    );
+    if (typeof made === "string") throw new Error(made);
+    expect(made.input.resourceNames?.ElectricCharge).toBe("Electric Charge");
+  });
+});
+
+describe("a plan burn whose time cannot be read, in flight", () => {
+  it("is put after the burns whose times are known, rather than first as though it were at the start", () => {
+    const wire = flightWire(
+      editorWire("editor-two-stage"),
+      kerbinAndMun() as never,
+      PAD_UT,
+      { node: { at: 600, dv: 800 } },
+    );
+    const parts = wire["vessel.parts"];
+    const model = wire["vessel.flightModel"];
+    if (!isWireParts(parts) || !isFlightModel(model))
+      throw new Error("the flight wire has no parts or flight model");
+    const made = flightPredictionInput(
+      {
+        orbit: wire["vessel.orbit"] as never,
+        parts: parts as never,
+        model,
+        stage: 0,
+        bodies: kerbinAndMun() as never,
+        maneuver: wire["vessel.maneuver"] as never,
+      },
+      PAD_UT,
+      [
+        { id: "unread", kind: "burn", inputs: {} },
+        { id: "soon", kind: "burn", inputs: { at: "soon" } },
+      ],
+    );
+    if (typeof made === "string") throw new Error(made);
+    expect(made.burns).toHaveLength(1);
+    expect(made.input.plan.steps.map((s) => s.id)).toEqual([
+      made.burns[0].id,
+      "unread",
+      "soon",
+    ]);
+  });
+});
+
+describe("a range notice", () => {
+  const gaps = [
+    { id: "range.sending", label: "Sending data home is shown as a range" },
+    { id: "kept", label: "Kept" },
+  ];
+  const sample = (low: number, high: number) => ({
+    t: 0,
+    amounts: { ElectricCharge: { current: low, max: 10, low, high } },
+    parts: {},
+  });
+  const prediction = (run: { events?: unknown[]; resources?: unknown[] }) =>
+    ({
+      centre: 0,
+      modelGaps: gaps,
+      runs: [{ events: [], resources: [], ...run }],
+    }) as never;
+
+  it("is said only while some moment or amount of the prediction is drawn as a range", () => {
+    const flat = prediction({ resources: [sample(3, 3)] });
+    expect(drawnAsRange(flat)).toBe(false);
+    expect(rangeGapsKept(flat).map((g) => g.id)).toEqual(["kept"]);
+    const amounts = prediction({ resources: [sample(3, 5)] });
+    expect(drawnAsRange(amounts)).toBe(true);
+    expect(rangeGapsKept(amounts).map((g) => g.id)).toEqual([
+      "range.sending",
+      "kept",
+    ]);
+    const moments = prediction({ events: [{ t: 10, latestT: 40 }] });
+    expect(rangeGapsKept(moments).map((g) => g.id)).toEqual([
+      "range.sending",
+      "kept",
+    ]);
   });
 });
 
@@ -2244,6 +2463,16 @@ describe("a run that ended before a step", () => {
       false,
     );
     expect(endedBeforeAStep({ steps, error: "x" } as never, plan)).toBe(false);
+  });
+
+  it("does not count an Action group step with no condition, which nothing fires", () => {
+    const run = { steps: [step("a", true, 10), step("g", false)] } as never;
+    const group = {
+      id: "g",
+      kind: "action-group",
+      inputs: { group: 2, when: "none" },
+    };
+    expect(endedBeforeAStep(run, [plan[0], group])).toBe(false);
   });
 
   it("does not count a step done by hand, which no run flies", () => {

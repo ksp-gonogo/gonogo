@@ -40,7 +40,7 @@ namespace Sitrep.Host.IntegrationTests
 
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
-            Id = "commnet-off-test",
+            Id = "commnet-off-test", Name = "commnet-off-test test uplink",
             Version = "1.0.0",
             Channels = new List<ChannelDeclaration>
             {

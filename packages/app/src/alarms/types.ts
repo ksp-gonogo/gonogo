@@ -195,11 +195,15 @@ export type AlarmFireAction = {
 
 /** The plan step an alarm belongs to, on the craft the plan was applied to. */
 export interface AlarmOwner {
+  /** The game save the craft is in, by its folder name: copied saves share vessel ids. */
+  save: string;
   plan: string;
   step: string;
   vessel: string;
-  /** The craft's launch time, so a craft launched again from the same plan is a new flight with its own alarms. */
+  /** The craft's launch time, so a craft launched again from the same plan is a new flight with its own alarms. 0 while it is not known. */
   flight: number;
+  /** Which apply of the plan to the craft, so applying it again arms its alarms again. Absent reads as the first. */
+  apply?: number;
 }
 
 /** One alarm a plan asks for: the step it belongs to, the group it fires and what fires it. */
@@ -258,6 +262,8 @@ export interface Alarm {
    * wants. Undefined until the alarm fires.
    */
   eventUT?: number;
+  /** The timeline a plan's alarm fired on, which only a later one takes it back from. */
+  firedEpoch?: number;
   /**
    * For a trigger that follows a Topic's instant: the instant the simulation
    * last read, which is what the alarm is waiting for now. Undefined for every
@@ -506,6 +512,7 @@ export function parseAlarm(raw: unknown): Alarm | null {
       typeof r.gameEditsSeen === "number" ? r.gameEditsSeen : undefined,
     matchSinceUT: typeof r.matchSinceUT === "number" ? r.matchSinceUT : null,
     eventUT: typeof r.eventUT === "number" ? r.eventUT : undefined,
+    ...(typeof r.firedEpoch === "number" ? { firedEpoch: r.firedEpoch } : {}),
     onFire: parseOnFire(r.onFire),
     ...(r.actionsWithheld === true ? { actionsWithheld: true } : {}),
   };
@@ -629,10 +636,12 @@ function parseOwner(raw: unknown): AlarmOwner | undefined {
   )
     return undefined;
   return {
+    save: typeof r.save === "string" ? r.save : "",
     plan: r.plan,
     step: r.step,
     vessel: r.vessel,
     flight: typeof r.flight === "number" ? r.flight : 0,
+    ...(typeof r.apply === "number" ? { apply: r.apply } : {}),
   };
 }
 

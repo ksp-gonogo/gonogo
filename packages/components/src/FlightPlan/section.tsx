@@ -1,4 +1,5 @@
 import {
+  PATH_REFUSED,
   registerAugment,
   setPlanningSteps,
   useGameContext,
@@ -33,7 +34,6 @@ import {
   Stack,
   Text,
   TextField,
-  ToggleButton,
   useModal,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
@@ -66,19 +66,28 @@ import {
   applyPlan,
   carryEditorPlan,
   EDITOR,
+  type PlanCraft,
   reopenEditorPlan,
   savePlan,
+  unusedPlanId,
+  updatePlan,
   useAppliedPlanId,
   useFlightPlan,
+  useFlightPlanChangeBlock,
   useFlightPlans,
+  useLoadedSave,
 } from "./planStore";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
 import { StepCard } from "./steps";
 import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
 
-/** The craft a plan is applied to: the craft in the editor, or the active vessel in flight. */
-export function useCraftKey(): string | undefined {
+/**
+ * The craft a plan is applied to: the craft in the editor, or the active vessel
+ * in flight, in the loaded save. `undefined` while either is not known.
+ */
+export function useCraftKey(): PlanCraft | undefined {
+  const save = useLoadedSave();
   const { scene } = useGameContext();
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   /*
@@ -89,8 +98,10 @@ export function useCraftKey(): string | undefined {
   const lastHeard = useRef<string | undefined>(undefined);
   if (!identity?.vesselId && scene !== "Flight") lastHeard.current = undefined;
   if (identity?.vesselId) lastHeard.current = identity.vesselId;
-  if (scene === "Editor") return EDITOR;
-  return lastHeard.current;
+  const craft = scene === "Editor" ? EDITOR : lastHeard.current;
+  return save === undefined || craft === undefined
+    ? undefined
+    : { save, craft };
 }
 
 /*
@@ -108,14 +119,15 @@ function useEditorPlanCarry(): void {
   const onPad = identity?.situation === Situation.PreLaunch;
   const launchUt =
     identity?.launchUt == null ? undefined : Number(identity.launchUt);
+  const save = useLoadedSave();
   useEffect(() => {
-    if (scene === "Editor") reopenEditorPlan();
-  }, [scene]);
+    if (scene === "Editor" && save !== undefined) reopenEditorPlan(save);
+  }, [scene, save]);
   useEffect(() => {
-    if (scene === "Flight" && vesselId) {
-      carryEditorPlan({ vesselId, onPad, launchUt });
+    if (scene === "Flight" && vesselId && save !== undefined) {
+      carryEditorPlan({ save, vesselId, onPad, launchUt });
     }
-  }, [scene, onPad, vesselId, launchUt]);
+  }, [scene, save, onPad, vesselId, launchUt]);
 }
 
 /** The id of the plan applied to the craft, carrying a plan applied in the editor onto the craft launched from it. */
@@ -138,11 +150,12 @@ function useApplyUt(): () => number | undefined {
 export function asFlown(step: PlanStep): PlanStep {
   if (step.kind !== MANEUVER) return step;
   const { node } = step.inputs;
+  const at = quantityOf(step, "at");
   return {
     ...step,
     kind: "burn",
     inputs: {
-      at: quantityOf(step, "at") ?? value("s", 0),
+      ...(at === undefined ? {} : { at }),
       prograde: quantityOf(step, "prograde") ?? value("m/s", 0),
       normal: quantityOf(step, "normal") ?? value("m/s", 0),
       radial: quantityOf(step, "radial") ?? value("m/s", 0),
@@ -204,16 +217,12 @@ function useReportStatus(
   }, [label, tone, detail, report]);
 }
 
+const NO_CRAFT_FOR_PLAN = "No craft to apply a plan to";
+
 /** A plan built from the four core steps, to start from. */
-function starterPlan(
-  taken: readonly FlightPlan[],
-  hangar: boolean,
-): FlightPlan {
-  const ids = new Set(taken.map((p) => p.id));
-  let n = taken.length + 1;
-  while (ids.has(`plan-${n}`)) n += 1;
+function starterPlan(id: string, hangar: boolean): FlightPlan {
   return {
-    id: `plan-${n}`,
+    id,
     name: "New plan",
     reserve: 0.1,
     steps: hangar
@@ -261,6 +270,7 @@ function FlightPlanSectionBody({
 }: Partial<ModeSectionProps> = {}) {
   const craft = useCraftKey();
   const plans = useFlightPlans();
+  const changeBlock = useFlightPlanChangeBlock();
   const { plan, scored, planning, live } = useAppliedPlan();
   const applyUt = useApplyUt();
   const hangar =
@@ -269,7 +279,11 @@ function FlightPlanSectionBody({
   const predicting = usePlanningActive();
   /* Planning says every gap of its models, in flight as in the editor: a gap left out would read as a figure that is known. */
   const gapsOfModels = usePlanningModelGaps();
-  const modelGaps = planning || predicting ? gapsOfModels : [];
+  /* A provider's refusal is said once, by the Flight Plan widget where the step to fix is, and not again here. */
+  const modelGaps =
+    planning || predicting
+      ? gapsOfModels.filter((g) => !g.id.startsWith(PATH_REFUSED))
+      : [];
   const burns = usePlanningSettleBurns();
   const loss = usePlanningControlLoss();
   const noPrediction = useNoPredictionLabel();
@@ -290,6 +304,9 @@ function FlightPlanSectionBody({
       title: "Apply plan",
     });
   };
+  /* A plan made with no craft to apply it to would be saved and never shown. */
+  const newPlanBlock =
+    changeBlock ?? (craft === undefined ? NO_CRAFT_FOR_PLAN : undefined);
   if (!plan || !scored) {
     return (
       <Stack gap="related-compact">
@@ -297,15 +314,23 @@ function FlightPlanSectionBody({
         <Inline gap="related-compact">
           <Button
             variant="primary"
+            disabled={newPlanBlock !== undefined}
+            disabledReason={newPlanBlock}
             onClick={() => {
-              const p = starterPlan(plans, hangar);
+              const p = starterPlan(unusedPlanId(plans.length + 1), hangar);
               savePlan(p);
               if (craft) applyPlan(craft, p.id, applyUt());
             }}
           >
             New plan
           </Button>
-          <Button onClick={openApply}>Apply plan</Button>
+          <Button
+            disabled={changeBlock !== undefined}
+            disabledReason={changeBlock}
+            onClick={openApply}
+          >
+            Apply plan
+          </Button>
         </Inline>
       </Stack>
     );
@@ -317,7 +342,7 @@ function FlightPlanSectionBody({
   };
   return (
     <Stack gap="related-compact">
-      {planning ? (
+      {planning && changeBlock === undefined ? (
         <PlanEditor plan={plan} scored={scored} live={live} />
       ) : (
         <Stack gap="related-dense">
@@ -347,6 +372,8 @@ function FlightPlanSectionBody({
                 {s.step.kind === MANEUVER ? (
                   <Button
                     variant="text"
+                    disabled={changeBlock !== undefined}
+                    disabledReason={changeBlock}
                     onClick={() => {
                       const placed = nodes.find((n) => n.id === nodeOf(s.step));
                       const id = open(
@@ -361,12 +388,12 @@ function FlightPlanSectionBody({
                             step={s.step}
                             onDone={() => close(id)}
                             onRemove={() => {
-                              savePlan({
-                                ...plan,
-                                steps: plan.steps.filter(
+                              updatePlan(plan.id, (p) => ({
+                                ...p,
+                                steps: p.steps.filter(
                                   (x) => x.id !== s.step.id,
                                 ),
-                              });
+                              }));
                               close(id);
                             }}
                           />
@@ -399,6 +426,8 @@ function FlightPlanSectionBody({
             <Inline gap="related-dense" wrap>
               <Button
                 variant="ghost"
+                disabled={changeBlock !== undefined}
+                disabledReason={changeBlock}
                 onClick={() =>
                   open(<NewManeuver plan={plan} />, { title: "Maneuver" })
                 }
@@ -410,8 +439,20 @@ function FlightPlanSectionBody({
         </Stack>
       )}
       <Inline gap="related-compact">
-        <Button onClick={openSave}>Save plan</Button>
-        <Button onClick={openApply}>Apply plan</Button>
+        <Button
+          disabled={changeBlock !== undefined}
+          disabledReason={changeBlock}
+          onClick={openSave}
+        >
+          Save plan
+        </Button>
+        <Button
+          disabled={changeBlock !== undefined}
+          disabledReason={changeBlock}
+          onClick={openApply}
+        >
+          Apply plan
+        </Button>
       </Inline>
       <UnsupportedRun />
       {modelGaps.length > 0 ? (
@@ -435,20 +476,11 @@ function FlightPlanSectionBody({
 /** Saves the plan as it stands: its steps and the reserve. */
 function SaveSheet({ plan, onDone }: { plan: FlightPlan; onDone: () => void }) {
   const [name, setName] = useState(plan.name);
-  const [everySave, setEverySave] = useState(true);
   const { live, progress } = usePlanScore(plan, false).basis;
   const scored = scorePlan(plan, live, progress, undefined, true);
   return (
     <Stack gap="related">
       <TextField label="Name" value={name} onChange={setName} />
-      <Inline gap="related-dense">
-        <ToggleButton pressed={everySave} onClick={() => setEverySave(true)}>
-          Every save
-        </ToggleButton>
-        <ToggleButton pressed={!everySave} onClick={() => setEverySave(false)}>
-          This save
-        </ToggleButton>
-      </Inline>
       <Stack gap="related-dense">
         {scored.steps.map((s, i) => (
           <StepCard
@@ -473,7 +505,10 @@ function SaveSheet({ plan, onDone }: { plan: FlightPlan; onDone: () => void }) {
         <Button
           variant="primary"
           onClick={() => {
-            savePlan({ ...plan, name: name.trim() || plan.name });
+            updatePlan(plan.id, (p) => ({
+              ...p,
+              name: name.trim() || p.name,
+            }));
             onDone();
           }}
         >
@@ -489,7 +524,7 @@ function ApplySheet({
   craft,
   onDone,
 }: {
-  craft: string | undefined;
+  craft: PlanCraft | undefined;
   onDone: () => void;
 }) {
   const plans = useFlightPlans();

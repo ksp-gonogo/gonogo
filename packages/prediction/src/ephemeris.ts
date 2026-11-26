@@ -353,9 +353,18 @@ export async function carryStart(
     vel: seed.vel,
     maxPoints: CARRY_POINTS,
   };
-  const [answer] = (await source.paths([ask])) ?? [];
-  if (!answer) throw new PathRefused("No path was given for the craft.");
-  if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+  /* A provider that integrates the path says it is still working on it at first, and is asked again as it is for a body. */
+  const answered = async () => {
+    for (let waited = 0; ; waited += ASK_AGAIN_MS) {
+      const [answer] = (await source.paths([ask])) ?? [];
+      if (!answer) throw new PathRefused("No path was given for the craft.");
+      if (answer.kind !== "refused") return answer;
+      if (!answer.stillWorking || waited >= LONGEST_WAIT_MS)
+        throw new PathRefused(answer.refusal);
+      await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    }
+  };
+  const answer = await answered();
   const last = answer.states.at(-1);
   if (!last || last.ut < system.ut - CARRY_REACH)
     throw new PathRefused(

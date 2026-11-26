@@ -139,6 +139,12 @@ namespace Sitrep.Host
          */
         private void SendKept(ClientSession session, string topic, object value, bool opaque, Staleness staleness = Staleness.Fresh)
         {
+            if (!KeptReachesHome(session, topic))
+            {
+                session.KeptHeldBack.Add(topic);
+                return;
+            }
+            session.KeptHeldBack.Remove(topic);
             var now = _clock.Now();
             var meta = new Meta
             {
@@ -170,6 +176,57 @@ namespace Sitrep.Host
             else
             {
                 session.Outbox.PublishReliable(bytes);
+            }
+        }
+
+        /*
+         * A kept value on a held-at-home topic is the copy home holds, so it goes
+         * to a command centre only while that centre has a path home now: a row
+         * written by the route pass and a finite delay on it. A centre the pass
+         * did not name is held silent, and one it has not reached yet has no row,
+         * and both are held, never sent as if reachable. A connection standing at
+         * no centre has no path to lose and is always sent.
+         */
+        private bool KeptReachesHome(ClientSession session, string topic)
+        {
+            if (NodeFor(topic) != HomeCommandNode)
+            {
+                return true;
+            }
+            var vantage = VantageOf(session);
+            if (vantage == MetaVantage || !_activeCentreIds.Contains(vantage))
+            {
+                return true;
+            }
+            return _homeRowCentres.Contains(vantage)
+                && CanHear(vantage, HomeCommandNode)
+                && IsFinite(_network.DelayTo(vantage, HomeCommandNode));
+        }
+
+        private static bool IsFinite(double seconds) => !double.IsNaN(seconds) && !double.IsInfinity(seconds);
+
+        /// <summary>Courier-thread only: sends each kept value held back for want of a path home to the connections that have one now.</summary>
+        private void SendKeptHeldBackNowReachable()
+        {
+            foreach (var session in _sessions.Values)
+            {
+                if (session.KeptHeldBack.Count == 0)
+                {
+                    continue;
+                }
+                foreach (var topic in new List<string>(session.KeptHeldBack))
+                {
+                    if (session.Unsubscribers.ContainsKey(topic)
+                        && KeptReachesHome(session, topic)
+                        && TryKeptValue(topic, out var value, out var opaque))
+                    {
+                        SendKept(session, topic, value, opaque);
+                    }
+                    else if (!session.Unsubscribers.ContainsKey(topic))
+                    {
+                        session.KeptHeldBack.Remove(topic);
+                    }
+                }
             }
         }
 

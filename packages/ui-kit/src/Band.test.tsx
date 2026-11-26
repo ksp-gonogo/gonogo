@@ -229,18 +229,22 @@ describe("Band", () => {
 });
 
 describe("Band unit drawn once", () => {
-  it("draws the unit after the high end only, as 1466–1618 m/s", () => {
+  it("draws the unit after the high end only, as in 1466 to 1618 m/s", () => {
     const { container } = render(
       <Band min={value("m/s", 1466)} max={value("m/s", 1618)} decimals={0} />,
     );
-    expect(visibleText(container)).toMatch(/^1466\s*–\s*1618\s*m\/s$/);
+    expect(visibleText(container)).toMatch(
+      new RegExp(`^1466\\s*${INTERVAL_DASH}\\s*1618\\s*m/s$`),
+    );
   });
 
   it("draws a degree range with the mark after the high end only", () => {
     const { container } = render(
       <Band min={value("°", 44)} max={value("°", 46)} wrapsAt={360} />,
     );
-    expect(visibleText(container)).toMatch(/^44\.00\s*–\s*46\.00°$/);
+    expect(visibleText(container)).toMatch(
+      new RegExp(`^44\\.00\\s*${INTERVAL_DASH}\\s*46\\.00°$`),
+    );
   });
 
   it("still speaks both ends with their unit", () => {

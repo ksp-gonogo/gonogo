@@ -24,14 +24,14 @@ namespace Sitrep.Host.IntegrationTests
         private static List<CommsHop> FarRoute() => new List<CommsHop>
         {
             new CommsHop { From = ScriptedContactGame.ActiveGuid, To = ScriptedContactGame.RelayGuid, Kind = CommsHopKind.Relay, DistanceMeters = 150_000.0 },
-            new CommsHop { From = ScriptedContactGame.RelayGuid, To = Far, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 84_000.0 },
+            new CommsHop { From = ScriptedContactGame.RelayGuid, To = ScriptedContactGame.FarHopId, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 84_000.0 },
         };
 
         /// <summary>The craft to the relay to the home station, by way of a ground leg the plan never draws.</summary>
         private static List<CommsHop> HomeRoute() => new List<CommsHop>
         {
             new CommsHop { From = ScriptedContactGame.ActiveGuid, To = ScriptedContactGame.RelayGuid, Kind = CommsHopKind.Relay, DistanceMeters = 120_000.0 },
-            new CommsHop { From = ScriptedContactGame.RelayGuid, To = ScriptedContactGame.HomeName, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 40_000.0 },
+            new CommsHop { From = ScriptedContactGame.RelayGuid, To = ScriptedContactGame.HomeHopId, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 40_000.0 },
         };
 
         [Fact]
@@ -50,7 +50,7 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(quoted.Value, age, 6);
             Assert.NotEqual(plan, quoted);
             Assert.Equal(
-                new[] { (ScriptedContactGame.ActiveGuid, ScriptedContactGame.RelayGuid), (ScriptedContactGame.RelayGuid, Far) },
+                new[] { (ScriptedContactGame.ActiveGuid, ScriptedContactGame.RelayGuid), (ScriptedContactGame.RelayGuid, ScriptedContactGame.FarHopId) },
                 Hops(seated.Path));
         }
 
@@ -69,7 +69,7 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(quoted.Value, Age(seated), 6);
             Assert.NotEqual(plan, quoted);
             Assert.Equal(
-                new[] { ScriptedContactGame.RelayGuid, ScriptedContactGame.HomeName },
+                new[] { ScriptedContactGame.RelayGuid, ScriptedContactGame.HomeHopId },
                 Hops(seated.Path).Select(h => h.To).ToArray());
         }
 
@@ -80,15 +80,15 @@ namespace Sitrep.Host.IntegrationTests
             var game = new ScriptedContactGame();
             game.GameRoutes[Far] = new List<CommsHop>
             {
-                new CommsHop { From = ScriptedContactGame.ActiveGuid, To = ScriptedContactGame.HomeName, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 90_000.0 },
-                new CommsHop { From = ScriptedContactGame.HomeName, To = Far, FromIsHome = true, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 60_000.0 },
+                new CommsHop { From = ScriptedContactGame.ActiveGuid, To = ScriptedContactGame.HomeHopId, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 90_000.0 },
+                new CommsHop { From = ScriptedContactGame.HomeHopId, To = ScriptedContactGame.FarHopId, FromIsHome = true, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 60_000.0 },
             };
             await using var world = await ReckonedVantageWorld.StartAsync(game);
             var seated = await SeatedAsync(world, Far);
 
             using var network = JsonDocument.Parse(seated.Network!);
             Assert.Equal(
-                new[] { ScriptedContactGame.ActiveGuid, ScriptedContactGame.HomeName, Far },
+                new[] { ScriptedContactGame.ActiveGuid, ScriptedContactGame.HomeHopId, ScriptedContactGame.FarHopId },
                 network.RootElement.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetString()).ToArray());
             using var terminus = JsonDocument.Parse(seated.CommandCentre!);
             Assert.Equal(Far, terminus.RootElement.GetProperty("id").GetString());
@@ -118,7 +118,7 @@ namespace Sitrep.Host.IntegrationTests
             var seated = await SeatedAsync(world, Home);
 
             Assert.Equal(
-                new[] { ScriptedContactGame.RelayGuid, ScriptedContactGame.HomeName },
+                new[] { ScriptedContactGame.RelayGuid, ScriptedContactGame.HomeHopId },
                 Hops(seated.Path).Select(h => h.To).ToArray());
             Assert.NotEqual(0.0, Delay(seated.Latest(ContactPlanSource.DelayTopic)));
         }
@@ -135,8 +135,8 @@ namespace Sitrep.Host.IntegrationTests
         {
             var rerouted = new List<CommsHop>
             {
-                new CommsHop { From = ScriptedContactGame.ActiveGuid, To = ScriptedContactGame.HomeName, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 90_000.0 },
-                new CommsHop { From = ScriptedContactGame.HomeName, To = Far, FromIsHome = true, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 60_000.0 },
+                new CommsHop { From = ScriptedContactGame.ActiveGuid, To = ScriptedContactGame.HomeHopId, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 90_000.0 },
+                new CommsHop { From = ScriptedContactGame.HomeHopId, To = ScriptedContactGame.FarHopId, FromIsHome = true, ToIsHome = true, Kind = CommsHopKind.Home, DistanceMeters = 60_000.0 },
             };
             var game = new ScriptedContactGame();
             game.GameRoutes[Far] = FarRoute();
@@ -169,7 +169,7 @@ namespace Sitrep.Host.IntegrationTests
             TickThrough(Enumerable.Range(741 + (int)after - 2, 6).Select(s => (double)s));
             await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
 
-            Assert.Equal(ScriptedContactGame.HomeName, Hops(view.Path)[0].To);
+            Assert.Equal(ScriptedContactGame.HomeHopId, Hops(view.Path)[0].To);
             Assert.Equal(after, Delay(view.Latest(ContactPlanSource.DelayTopic))!.Value, 6);
         }
 
