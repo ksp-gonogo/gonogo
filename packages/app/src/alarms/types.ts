@@ -262,8 +262,8 @@ export interface Alarm {
    * wants. Undefined until the alarm fires.
    */
   eventUT?: number;
-  /** The timeline a plan's alarm fired on, which only a later one takes it back from. */
-  firedEpoch?: number;
+  /** The timeline the mod stated when the alarm fired, which only another one takes it back from. */
+  firedTimeline?: number;
   /**
    * For a trigger that follows a Topic's instant: the instant the simulation
    * last read, which is what the alarm is waiting for now. Undefined for every
@@ -512,7 +512,9 @@ export function parseAlarm(raw: unknown): Alarm | null {
       typeof r.gameEditsSeen === "number" ? r.gameEditsSeen : undefined,
     matchSinceUT: typeof r.matchSinceUT === "number" ? r.matchSinceUT : null,
     eventUT: typeof r.eventUT === "number" ? r.eventUT : undefined,
-    ...(typeof r.firedEpoch === "number" ? { firedEpoch: r.firedEpoch } : {}),
+    ...(typeof r.firedTimeline === "number"
+      ? { firedTimeline: r.firedTimeline }
+      : {}),
     onFire: parseOnFire(r.onFire),
     ...(r.actionsWithheld === true ? { actionsWithheld: true } : {}),
   };

@@ -205,3 +205,60 @@ describe("a plan's alarm fires its group once per apply", () => {
     expect(arms).toHaveLength(2);
   });
 });
+
+describe("the operator's own alarm after a reload", () => {
+  let page: ReturnType<typeof load> | undefined;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    resetPlanStoreCache();
+  });
+  afterEach(() => {
+    page?.close();
+    page = undefined;
+    setActiveTelemetryClientForTests(undefined);
+    setActiveViewClockForTests(undefined);
+    vi.useRealTimers();
+  });
+
+  async function fired(storage: Storage, arms: string[]) {
+    page = load(storage, arms, 385);
+    await page.craft(385, 37);
+    page.host.addAlarm({
+      name: "Fairing",
+      trigger: {
+        kind: "threshold",
+        dataKey: "vessel.flight.altitudeAsl",
+        topic: "vessel.flight",
+        fieldPath: "altitudeAsl",
+        op: ">=",
+        value: 0,
+        sustainSeconds: 0,
+        vantage: "scet",
+      },
+      onFire: [{ kind: "action-group", action: "AG5" }],
+    });
+    page.publish();
+    await page.settle();
+    expect(arms).toHaveLength(1);
+  }
+
+  it("is not armed again by a view clock that starts behind the fire", async () => {
+    const storage = memoryStorage();
+    const arms: string[] = [];
+    await fired(storage, arms);
+    page?.close();
+    page = load(storage, arms, 109);
+    await page.craft(109, 37);
+    await page.craft(600, 37);
+    expect(arms).toHaveLength(1);
+    expect(page.host.snapshot().alarms[0]?.state).toBe("fired");
+  });
+
+  it("is armed again once the mod states a later timeline behind the fire", async () => {
+    const arms: string[] = [];
+    await fired(memoryStorage(), arms);
+    await page?.revert(200, 37);
+    expect(arms).toHaveLength(2);
+  });
+});

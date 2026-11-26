@@ -44,6 +44,8 @@ interface FakeTelemetry {
    */
   obeyWarpCommands(): void;
   calls: string[];
+  /** The mod starts timeline `epoch`, as a quickload or a revert does. */
+  startTimeline(epoch: number): void;
   /** Whether anything has subscribed to this Topic. */
   isSubscribed(topic: string): boolean;
 }
@@ -153,6 +155,11 @@ function fakeTelemetry(): FakeTelemetry {
     calls,
     isSubscribed: (topic) => transport.isSubscribed(topic),
     publishTopic: publish,
+    startTimeline(epoch) {
+      ensureSubscribed("time.warp");
+      transport.emit("time.warp", warp, { timelineEpoch: epoch });
+      store.beginFrame();
+    },
     obeyWarpCommands() {
       onWarpCommand = (asked) => {
         /* Stock behaviour: a rung above the cap is not clamped, warp is cut to 1x. */
@@ -1450,6 +1457,7 @@ describe("AlarmHostService", () => {
 
     it("does not latch a rewound alarm from a fire notice replayed before it is armed again", async () => {
       const { svc, telemetry } = makeService();
+      telemetry.startTimeline(1);
       const alarm = svc.addAlarm({
         name: "Burn",
         trigger: { ...SOME_ALARM },
@@ -1457,6 +1465,7 @@ describe("AlarmHostService", () => {
       telemetry.set("t.universalTime", 50000);
       fireFromMod(telemetry, alarm.id, 50000);
       await vi.advanceTimersByTimeAsync(1100);
+      telemetry.startTimeline(2);
       telemetry.set("t.universalTime", 50000 - 86400);
       await vi.advanceTimersByTimeAsync(1100);
       expect(svc.snapshot().alarms[0].state).toBe("pending");
@@ -1482,6 +1491,7 @@ describe("AlarmHostService", () => {
 
     it("goes back to pending when the game's UT steps back behind the fire, so no banner counts down to a time already past", async () => {
       const { svc, telemetry } = makeService();
+      telemetry.startTimeline(1);
       const alarm = svc.addAlarm({
         name: "Burn",
         trigger: { ...SOME_ALARM },
@@ -1491,6 +1501,7 @@ describe("AlarmHostService", () => {
       await vi.advanceTimersByTimeAsync(1100);
       expect(svc.snapshot().alarms[0].state).toBe("firing");
       // A quickload puts the game a day behind the instant the alarm fired.
+      telemetry.startTimeline(2);
       telemetry.set("t.universalTime", 50000 - 86400);
       await vi.advanceTimersByTimeAsync(1100);
       expect(svc.snapshot().alarms[0].state).toBe("pending");

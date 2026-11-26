@@ -200,6 +200,7 @@ export class AlarmHostService {
     Pick<AlarmHostOptions, "nowMs" | "tickIntervalMs" | "getOwltSeconds">
   >;
   private storage: Storage;
+  private readonly hostJobs: HostJobs | undefined;
   private alarmStore: LocalStorageStore<Alarm[]>;
   private warpPlanner: AlarmWarpPlanner;
   private warp: WarpControl;
@@ -281,6 +282,7 @@ export class AlarmHostService {
       getOwltSeconds: opts.getOwltSeconds ?? readOwltSeconds,
     };
     this.storage = opts.storage ?? globalThis.localStorage;
+    this.hostJobs = opts.hostJobs;
     this.alarmStore = new LocalStorageStore<Alarm[]>({
       key: STORAGE_KEY,
       defaults: [],
@@ -875,10 +877,8 @@ export class AlarmHostService {
     // clock, and an alarm cannot be armed before then.
     alarm.matchSinceUT = viewUtSeconds() ?? this.observedUT ?? firedAtUt;
     alarm.eventUT = firedAtUt;
-    if (alarm.owner) {
-      alarm.firedEpoch = getActiveTimelineEpoch()?.epoch;
-      recordPlanStepFired(alarm.owner, firedAtUt);
-    }
+    alarm.firedTimeline = this.statedTimeline();
+    if (alarm.owner) recordPlanStepFired(alarm.owner, firedAtUt);
     // Any warp-to session is over: the thing it was warping towards has
     // happened and the game is already at zero. Left running it would keep
     // reporting a target for the whole light-time it takes the stop to show up
@@ -1132,30 +1132,44 @@ export class AlarmHostService {
     }
   }
 
+  /** The timeline the mod states it is on, which goes up with every load, or `undefined` before it has said one. */
+  private statedTimeline(): number | undefined {
+    const client = this.hostJobs
+      ? this.hostJobs.client
+      : getActiveTelemetryClient();
+    return client?.wireEpoch;
+  }
+
   /**
    * An alarm that fired in a timeline the game has since left goes back to
    * pending, with the mod owed a fresh arm: a quickload or a revert puts the clock
    * behind the instant the alarm was latched, so the fire has not happened yet and
    * its banner, counting down to a time already past, describes nothing. Returns
    * whether the alarm changed.
+   *
+   * It takes both. A clock behind the fire on the timeline it fired on is a view
+   * clock still catching up, such as after a reload, and arming then would fire
+   * the alarm's actions a second time. The timeline is the one the mod states.
    */
   private rearmIfRewound(alarm: Alarm, ut: number): boolean {
     if (!hasFired(alarm.state) || alarm.matchSinceUT == null) return false;
+    const stated = this.statedTimeline();
+    /* 0 is what a screen reads before the mod has said a timeline. */
+    if (!stated || stated === alarm.firedTimeline) return false;
+    if (alarm.firedTimeline === undefined) return false;
+    /* The view clock still reads the timeline before until a sample of the new one arrives. */
+    const shown = getActiveTimelineEpoch()?.epoch;
+    if (shown === undefined || shown < stated) return false;
     /* A measured signal delay replacing a stand-in moves the view clock back by
        up to that delay, which is no timeline change. */
     const slack = REWIND_TOLERANCE_SECONDS + this.opts.getOwltSeconds();
-    if (ut >= alarm.matchSinceUT - slack) return false;
-    if (alarm.owner) {
-      /* A plan's alarm goes back only on a later timeline: a view clock that starts behind after a reload would otherwise fire its group a second time. */
-      const epoch = getActiveTimelineEpoch()?.epoch;
-      if (
-        epoch === undefined ||
-        alarm.firedEpoch === undefined ||
-        epoch <= alarm.firedEpoch
-      )
-        return false;
-      forgetPlanStepFired(alarm.owner);
+    if (ut >= alarm.matchSinceUT - slack) {
+      /* The fire stands on the new timeline. */
+      alarm.firedTimeline = stated;
+      this.persist();
+      return false;
     }
+    if (alarm.owner) forgetPlanStepFired(alarm.owner);
     this.rewoundFrom.set(alarm.id, {
       state: alarm.state,
       matchSinceUT: alarm.matchSinceUT,
