@@ -138,6 +138,8 @@ interface ModStandIn {
   learnCommandCentres(): void;
   /** One arm as the stand-in received it, for asserting on what crossed the wire. */
   armOf(id: string): ArmedAlarm | undefined;
+  /** Every plan upload the stand-in received, in order. */
+  uploads(): readonly Record<string, unknown>[];
   /**
    * Publish the mod's verdict on a command-vantage alarm: the notice it would
    * send having judged the condition against what that place has been told.
@@ -238,9 +240,14 @@ function startSession(owlt: number): ModStandIn {
   const transport = new StubTransport();
   const client = new TelemetryClient(transport);
   client.setDelaySource(() => owlt);
+  const uploads: Record<string, unknown>[] = [];
   transport.setCommandHandler((command, args) => {
     commands.push(command);
     const bag = (args ?? {}) as Record<string, unknown>;
+    if (command === "alarm.scet.plan.upload") {
+      uploads.push(bag);
+      return { success: true };
+    }
     if (command === "time.setWarpIndex") {
       const index = bag.index;
       if (typeof index === "number") {
@@ -501,6 +508,7 @@ function startSession(owlt: number): ModStandIn {
       });
     },
     armOf: (id) => conditions.get(id),
+    uploads: () => uploads,
     armAttempts: (id) => armAttemptCounts.get(id) ?? 0,
     loseArms: (count) => {
       armsToLose = count;
@@ -1923,7 +1931,7 @@ describe("SCET alarms", () => {
       expect(session.armOf(alarm.id)?.actsOn).toBe(`vessel:${VESSEL_ID}`);
     });
 
-    it("arms a plan-owned alarm not to stop warp, and an ordinary one as it always was", async () => {
+    it("sends a plan's alarms to the craft in one upload, never armed one by one, and arms an ordinary one as it always was", async () => {
       const session = startSession(OWLT);
       session.emitAt(UT_START);
       const svc = service();
@@ -1938,16 +1946,26 @@ describe("SCET alarms", () => {
             step: "fairing",
             name: "Fairing",
             group: 2,
-            trigger: {
-              kind: "threshold",
-              dataKey: "vessel.flight.altitudeAsl",
-              op: ">=",
-              value: 55_000,
-              sustainSeconds: 0,
-              vantage: "scet",
-              topic: "vessel.flight",
-              fieldPath: "altitudeAsl",
-            },
+            trigger: { kind: "time", ut: 0, leadSeconds: 0 },
+            aboard: {
+              name: "Fairing",
+              condition: {
+                kind: 0,
+                ut: 0,
+                leadSeconds: 0,
+                topic: "",
+                fieldPath: "",
+                op: 1,
+                threshold: 0,
+                sustainSeconds: 0,
+                contractId: "",
+                parameterTitle: "",
+                targetState: 0,
+              },
+              afterSeconds: 0,
+              onFire: [{ kind: 0, group: 2 }],
+              stopsWarp: true,
+            } as never,
           },
         ],
       );
@@ -1955,8 +1973,22 @@ describe("SCET alarms", () => {
       await step(session, UT_START + DT, UT_START + 4 * DT);
       svc.dispose();
 
-      expect(session.armOf(owned.id)?.stopsWarp).toBe(false);
-      expect(session.armOf(owned.id)?.onFire).toEqual([{ kind: 0, group: 2 }]);
+      expect(session.armOf(owned.id)).toBeUndefined();
+      expect(session.uploads()).toHaveLength(1);
+      expect(session.uploads()[0]).toMatchObject({
+        save: "career-a",
+        vessel: `vessel:${VESSEL_ID}`,
+        plan: "p1",
+        revision: 1,
+        steps: [
+          {
+            id: owned.id,
+            onFire: [{ kind: 0, group: 2 }],
+            stopsWarp: true,
+            endedAtUt: null,
+          },
+        ],
+      });
       expect(session.armOf(ordinary.id)?.stopsWarp).toBe(true);
     });
 

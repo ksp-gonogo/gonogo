@@ -1,8 +1,10 @@
 import {
+  anotherFlight,
   forgetPlanStepFired,
+  handOverPlanFires,
   planStepFiredAt,
+  planStepsFiredOn,
   recordPlanStepFired,
-  sameFlight,
 } from "@ksp-gonogo/components";
 import { safeRandomUuid } from "@ksp-gonogo/core";
 import { LocalStorageStore } from "@ksp-gonogo/data";
@@ -201,6 +203,8 @@ export class AlarmHostService {
   >;
   private storage: Storage;
   private readonly hostJobs: HostJobs | undefined;
+  /** The save each craft's plan was last synced for, by vessel id. */
+  private readonly planSaves = new Map<string, string>();
   private alarmStore: LocalStorageStore<Alarm[]>;
   private warpPlanner: AlarmWarpPlanner;
   private warp: WarpControl;
@@ -416,8 +420,10 @@ export class AlarmHostService {
 
   snapshot(): AlarmSnapshot {
     return {
-      /* An alarm a plan step armed is not the operator's to read, hear or delete. */
-      alarms: this.alarmsWithFollowedInstants().filter((a) => !a.owner),
+      /* An alarm a plan step armed is not the operator's to read, hear or delete until an armed step fires its group: then it is told as any fired alarm is. */
+      alarms: this.alarmsWithFollowedInstants().filter(
+        (a) => !a.owner || ((a.onFire?.length ?? 0) > 0 && hasFired(a.state)),
+      ),
       ut: this.observedUT,
       warp: this.warpObserver.getWarp(),
       unscheduledWarp: this.warpObserver.getUnscheduled(),
@@ -568,14 +574,16 @@ export class AlarmHostService {
    * apply or another flight of the craft, has its alarm removed; a step whose
    * condition changed has it retargeted. A step this apply has already fired in
    * this flight is not armed again, whether or not its alarm is still held, so
-   * it fires its group once. A flight not yet known, 0, is no other flight. A
-   * second screen asking for the same plan on the same craft and flight changes
+   * it fires its group once. A scope with no flight, a craft on the pad, finds
+   * no alarm to be another flight's. The alarms and fires from before lift-off
+   * are handed to the first flight a scope names. A second screen asking for the same plan on the same craft and flight changes
    * nothing, so a plan loaded twice makes one alarm a step.
    */
   syncPlanAlarms(
     scope: import("./types").PlanAlarmScope,
     wanted: readonly import("./types").PlanAlarmWant[],
   ): void {
+    this.planSaves.set(scope.vessel, scope.save);
     const want = new Map(wanted.map((w) => [w.step, w]));
     const held = this.alarms.filter(
       (a) =>
@@ -585,20 +593,29 @@ export class AlarmHostService {
     );
     const current = (owner: AlarmOwner) =>
       (owner.apply ?? 0) === (scope.apply ?? 0) &&
-      sameFlight(owner.flight, scope.flight);
+      !anotherFlight(owner.flight, scope.flight);
+    if (scope.flight !== undefined) {
+      handOverPlanFires({ ...scope, flight: scope.flight });
+    }
     for (const alarm of held) {
       if (alarm.owner && (!current(alarm.owner) || !want.has(alarm.owner.step)))
         this.deleteAlarm(alarm.id);
     }
     for (const [step, w] of want) {
-      const onFire = [
-        { kind: "action-group" as const, action: `AG${w.group}` },
-      ];
+      const onFire =
+        w.group === undefined
+          ? []
+          : [{ kind: "action-group" as const, action: `AG${w.group}` }];
       const existing = held.find(
         (a) => a.owner?.step === step && current(a.owner),
       );
       if (existing) {
-        if (existing.owner?.flight === 0 && scope.flight !== 0) {
+        /* Armed before lift-off: this is the flight that followed. */
+        if (
+          existing.owner &&
+          existing.owner.flight === undefined &&
+          scope.flight !== undefined
+        ) {
           existing.owner = { ...existing.owner, flight: scope.flight };
           this.persist();
         }
@@ -606,7 +623,7 @@ export class AlarmHostService {
         if (
           JSON.stringify(existing.trigger) !== JSON.stringify(w.trigger) ||
           existing.name !== w.name ||
-          existing.onFire?.[0]?.action !== onFire[0].action
+          existing.onFire?.[0]?.action !== onFire[0]?.action
         )
           this.updateAlarm(existing.id, {
             name: w.name,
@@ -629,9 +646,60 @@ export class AlarmHostService {
       };
       this.alarms.push(alarm);
       this.persist();
-      this.scetBridge.owe(alarm);
       this.tick();
     }
+    this.uploadPlan(scope, wanted);
+  }
+
+  /** The last upload sent for each craft's plan, by `save/vessel/plan/apply`, so an unchanged plan is not sent again. */
+  private readonly uploads = new Map<
+    string,
+    { revision: number; sent: string }
+  >();
+
+  /**
+   * Sends the craft the plan as one upload: every step in `wanted`, in order,
+   * under the id of the alarm this list keeps for it. A step that has fired
+   * goes with the instant it fired at, so the craft does not arm it again and
+   * the step after it is active from then. Sent again only when what it says
+   * has changed, with the next revision.
+   */
+  private uploadPlan(
+    scope: import("./types").PlanAlarmScope,
+    wanted: readonly import("./types").PlanAlarmWant[],
+  ): void {
+    const current = (owner: AlarmOwner) =>
+      owner.save === scope.save &&
+      owner.vessel === scope.vessel &&
+      owner.plan === scope.plan &&
+      (owner.apply ?? 0) === (scope.apply ?? 0) &&
+      !anotherFlight(owner.flight, scope.flight);
+    const steps = wanted.map((w) => {
+      const held = this.alarms.find(
+        (a) => a.owner?.step === w.step && current(a.owner),
+      );
+      const ended =
+        planStepFiredAt({ ...scope, step: w.step }) ??
+        (held && hasFired(held.state) ? held.eventUT : undefined);
+      return {
+        ...w.aboard,
+        id: held?.id ?? `${scope.plan}/${w.step}`,
+        endedAtUt: ended === undefined ? null : value("ut", ended),
+      };
+    });
+    const key = `${scope.save}/${scope.vessel}/${scope.plan}/${scope.apply ?? 0}`;
+    const sent = JSON.stringify(steps);
+    const last = this.uploads.get(key);
+    if (last?.sent === sent) return;
+    const revision = (last?.revision ?? 0) + 1;
+    this.uploads.set(key, { revision, sent });
+    this.scetBridge.upload({
+      save: scope.save,
+      vessel: `vessel:${scope.vessel}`,
+      plan: scope.plan,
+      revision,
+      steps,
+    });
   }
 
   updateAlarm(
@@ -878,7 +946,9 @@ export class AlarmHostService {
     alarm.matchSinceUT = viewUtSeconds() ?? this.observedUT ?? firedAtUt;
     alarm.eventUT = firedAtUt;
     alarm.firedTimeline = this.statedTimeline();
-    if (alarm.owner) recordPlanStepFired(alarm.owner, firedAtUt);
+    if (alarm.owner) {
+      recordPlanStepFired(alarm.owner, firedAtUt, alarm.firedTimeline);
+    }
     // Any warp-to session is over: the thing it was warping towards has
     // happened and the game is already at zero. Left running it would keep
     // reporting a target for the whole light-time it takes the stop to show up
@@ -998,6 +1068,7 @@ export class AlarmHostService {
 
     if (ut !== null) {
       let changed = false;
+      this.forgetRewoundFires(ut);
       for (const alarm of this.alarms) {
         if (!this.otherSave.has(alarm.id) && this.rearmIfRewound(alarm, ut)) {
           changed = true;
@@ -1141,6 +1212,47 @@ export class AlarmHostService {
   }
 
   /**
+   * Whether a fire made on timeline `fired` at game time `firedUt` has been taken
+   * back: `"rewound"` once the mod states another timeline and the clock shows
+   * it behind the fire, `"stands"` once it shows the fire still behind it, and
+   * `undefined` while there is no other timeline to judge by.
+   */
+  private judgeFire(
+    fired: number | undefined,
+    firedUt: number,
+    ut: number,
+  ): "rewound" | { stands: number } | undefined {
+    const stated = this.statedTimeline();
+    /* 0 is what a screen reads before the mod has said a timeline. */
+    if (!stated || fired === undefined || stated === fired) return undefined;
+    /* The view clock still reads the timeline before until a sample of the new one arrives. */
+    const shown = getActiveTimelineEpoch()?.epoch;
+    if (shown === undefined || shown < stated) return undefined;
+    /* A measured signal delay replacing a stand-in moves the view clock back by
+       up to that delay, which is no timeline change. */
+    const slack = REWIND_TOLERANCE_SECONDS + this.opts.getOwltSeconds();
+    return ut < firedUt - slack ? "rewound" : { stands: stated };
+  }
+
+  /**
+   * Forgets each plan step's fire the active craft has been taken back from, so
+   * the step is armed again whether or not its alarm is still held.
+   */
+  private forgetRewoundFires(ut: number): void {
+    const craft = getVesselIdentity()?.vesselId;
+    if (!craft) return;
+    /* The save the craft's plan was last synced for: another save's copy of the craft shares its id. */
+    const save = this.planSaves.get(craft);
+    if (save === undefined) return;
+    for (const fire of planStepsFiredOn(save, craft)) {
+      const verdict = this.judgeFire(fire.timeline, fire.ut, ut);
+      if (verdict === undefined) continue;
+      if (verdict === "rewound") forgetPlanStepFired(fire);
+      else recordPlanStepFired(fire, fire.ut, verdict.stands);
+    }
+  }
+
+  /**
    * An alarm that fired in a timeline the game has since left goes back to
    * pending, with the mod owed a fresh arm: a quickload or a revert puts the clock
    * behind the instant the alarm was latched, so the fire has not happened yet and
@@ -1153,19 +1265,10 @@ export class AlarmHostService {
    */
   private rearmIfRewound(alarm: Alarm, ut: number): boolean {
     if (!hasFired(alarm.state) || alarm.matchSinceUT == null) return false;
-    const stated = this.statedTimeline();
-    /* 0 is what a screen reads before the mod has said a timeline. */
-    if (!stated || stated === alarm.firedTimeline) return false;
-    if (alarm.firedTimeline === undefined) return false;
-    /* The view clock still reads the timeline before until a sample of the new one arrives. */
-    const shown = getActiveTimelineEpoch()?.epoch;
-    if (shown === undefined || shown < stated) return false;
-    /* A measured signal delay replacing a stand-in moves the view clock back by
-       up to that delay, which is no timeline change. */
-    const slack = REWIND_TOLERANCE_SECONDS + this.opts.getOwltSeconds();
-    if (ut >= alarm.matchSinceUT - slack) {
-      /* The fire stands on the new timeline. */
-      alarm.firedTimeline = stated;
+    const verdict = this.judgeFire(alarm.firedTimeline, alarm.matchSinceUT, ut);
+    if (verdict === undefined) return false;
+    if (verdict !== "rewound") {
+      alarm.firedTimeline = verdict.stands;
       this.persist();
       return false;
     }
@@ -1190,7 +1293,7 @@ export class AlarmHostService {
     if (!before || !alarm || alarm.state !== "pending") return;
     Object.assign(alarm, before);
     if (alarm.owner && alarm.eventUT !== undefined) {
-      recordPlanStepFired(alarm.owner, alarm.eventUT);
+      recordPlanStepFired(alarm.owner, alarm.eventUT, alarm.firedTimeline);
     }
     this.scetBridge.release(id);
     this.persist();

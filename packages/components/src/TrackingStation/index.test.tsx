@@ -446,6 +446,9 @@ describe("TrackingStationComponent", () => {
       await waitFor(() =>
         expect(screen.getAllByText("Kerbin").length).toBeGreaterThanOrEqual(1),
       );
+      await act(async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      });
       expect(visibleText()).not.toMatch(/Next (Ap|Pe)/);
     });
   });

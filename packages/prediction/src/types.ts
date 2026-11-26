@@ -435,6 +435,16 @@ export interface PredictionInput {
    * The draws of a prediction are the same with it as without it.
    */
   ground?: readonly (number | undefined)[];
+  /**
+   * The data rate of the route from the craft to a ground station along the
+   * flight, as a sweep of an earlier flight of the same input found it: each
+   * entry holds from its `t`, in seconds since the run began, to the next
+   * entry's, in megabytes a second, 0 where there is no contact and `null`
+   * where the comms model cannot say. Before the first entry and past the
+   * last the rate is not known. With it, each model that has a `linked`
+   * variant is flown as that variant. Absent flies the models as they are.
+   */
+  linkRate?: readonly { t: number; megabytesPerSecond: number | null }[];
 }
 
 /**

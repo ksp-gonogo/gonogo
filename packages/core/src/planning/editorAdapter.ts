@@ -128,6 +128,37 @@ export function targetVesselsOf(
 }
 
 /**
+ * The other craft a comms model can pass the signal through, from the ids the
+ * model lists and `trackingStation.catalog`: each as the provider is asked
+ * where it will be, under its id, and as the contact sweep reads it. A craft
+ * the catalog does not hold, whose orbit lacks a figure or whose body is not
+ * listed is left out, since it cannot be placed.
+ */
+export function relayCraftOf(
+  catalog: TrackingStationCatalog | undefined,
+  bodies: SystemBodies | undefined,
+  relayIds: readonly string[] | undefined,
+): {
+  vessels: PredictionVessel[];
+  relays: { id: string; name: string; about: string }[];
+} {
+  const vessels: PredictionVessel[] = [];
+  const relays: { id: string; name: string; about: string }[] = [];
+  if (!catalog || !bodies) return { vessels, relays };
+  const bodyNames = new Map(bodies.bodies.map((b) => [b.index, b.name]));
+  for (const id of new Set(relayIds ?? [])) {
+    const entry = catalog.entries.find((e) => `vessel:${e.vesselId}` === id);
+    const about =
+      entry?.bodyIndex == null ? undefined : bodyNames.get(entry.bodyIndex);
+    const orbit = orbitOf(entry?.orbit);
+    if (!entry || !about || !orbit) continue;
+    vessels.push({ name: id, about, orbit });
+    relays.push({ id, name: entry.name, about });
+  }
+  return { vessels, relays };
+}
+
+/**
  * The bodies of `trackingStation.bodies` as the flight model flies among
  * them, at the game time `ut`. A body without a name, radius or
  * gravitational parameter is left out, and so is one whose orbit lacks a

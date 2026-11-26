@@ -598,6 +598,15 @@ export {
   stockLinkStrength,
 } from "./comms-models";
 export {
+  clearFlightSources,
+  type FlightSource,
+  type FlightSourceDefinition,
+  type FlightSourceRun,
+  type FlightSourceSettingsTopics,
+  type FlightSourceState,
+  registerFlightSource,
+} from "./flight-sources";
+export {
   clearPilots,
   type Pilot,
   type PilotAttitude,
@@ -627,6 +636,7 @@ export {
 } from "./planning-resources";
 export {
   clearPredictionModels,
+  PREDICTION_DATA_TO_SEND,
   type PredictionBodyThermal,
   type PredictionCondition,
   type PredictionConsequence,

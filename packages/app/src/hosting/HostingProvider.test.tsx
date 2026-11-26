@@ -130,8 +130,10 @@ describe("the hosting piece's connection", () => {
       createdAt: 0,
     };
 
-    bridge.arm(alarm);
-    bridge.disarm("a1");
+    act(() => {
+      bridge.arm(alarm);
+      bridge.disarm("a1");
+    });
 
     expect(
       jobsTransport.sentCommands.map((c) => [c.command, c.vantage]),
@@ -144,6 +146,7 @@ describe("the hosting piece's connection", () => {
     });
     expect(displayTransport.sentCommands).toEqual([]);
     bridge.dispose();
+    await act(async () => {});
   });
 });
 
@@ -155,33 +158,40 @@ describe("the callers that mean the host's client", () => {
 
     expect(getActiveTelemetryClient()).toBe(display);
     expect(handle).toBeDefined();
-    handle?.dispatch("vessel.control.stage", {});
+    act(() => handle?.dispatch("vessel.control.stage", {}));
 
     expect(jobsTransport.sentCommands).toHaveLength(1);
     expect(displayTransport.sentCommands).toHaveLength(0);
+    await act(async () => {});
   });
 
   it("send a command through the Uplink host handle from the centre the picker chose", async () => {
     const { display, jobsTransport } = await mountHostingScreen();
     act(() => display.setVantage(CENTRE_B));
 
-    buildGonogoHost()
-      .getActiveTelemetryClient()
-      ?.dispatch("vessel.control.stage", {});
+    act(() =>
+      buildGonogoHost()
+        .getActiveTelemetryClient()
+        ?.dispatch("vessel.control.stage", {}),
+    );
     expect(jobsTransport.sentCommands.map((c) => c.vantage)).toEqual([
       CENTRE_B,
     ]);
     expect(jobsTransport.vantagesSet()).toEqual([]);
+    await act(async () => {});
   });
 
   it("leave a command at home while the picker has chosen no centre", async () => {
     const { jobsTransport } = await mountHostingScreen();
 
-    buildGonogoHost()
-      .getActiveTelemetryClient()
-      ?.dispatch("vessel.control.stage", {});
+    act(() =>
+      buildGonogoHost()
+        .getActiveTelemetryClient()
+        ?.dispatch("vessel.control.stage", {}),
+    );
 
     expect(jobsTransport.sentCommands.map((c) => c.vantage)).toEqual([""]);
+    await act(async () => {});
   });
 });
 

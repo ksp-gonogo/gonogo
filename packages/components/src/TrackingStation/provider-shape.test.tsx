@@ -110,6 +110,9 @@ async function mount(horizon: PropagationHorizonLike) {
     fixture.emit("vessel.orbit", orbitWith(horizon));
   });
   await screen.findAllByText(/Kerbin/i);
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+  });
   return container;
 }
 

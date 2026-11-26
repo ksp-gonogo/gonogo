@@ -193,6 +193,8 @@ export interface PilotState {
   parachutesAhead: boolean;
   /** True while a stage still to fire releases a launch clamp that still holds the craft. Absent reads as false. */
   clampsAhead?: boolean;
+  /** True while the next stage to fire separates only engines that have flamed out, lights no engine or parachute itself, and an engine that stays on the craft still burns. Absent reads as false. */
+  spentAhead?: boolean;
   /** Air pressure at the craft, in kPa. */
   pressure: number;
   /** Dynamic pressure on the craft, in kPa. */

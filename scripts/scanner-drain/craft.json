@@ -2696,7 +2696,9 @@
           "ordinal": 0,
           "title": "R-EO-1 Radar Antenna",
           "ecRate": 1.0,
-          "running": false
+          "running": false,
+          "scanDataSize": 150,
+          "scanType": 1
         },
         {
           "partId": "1000008",
@@ -2705,16 +2707,197 @@
           "ordinal": 0,
           "title": "MS-1 Multispectral Scanner",
           "ecRate": 0.75,
-          "running": false
+          "running": false,
+          "scanDataSize": 600,
+          "scanType": 8
         }
       ],
-      "experiments": [],
+      "experiments": [
+        {
+          "partId": "1000000",
+          "ordinal": 0,
+          "title": "Crew Report",
+          "ecRate": 0,
+          "state": "Stopped",
+          "actions": [
+            {
+              "label": "Start: Crew Report",
+              "sets": "on"
+            },
+            {
+              "label": "Stop: Crew Report",
+              "sets": "off"
+            }
+          ],
+          "situations": [
+            "SrfLanded",
+            "SrfSplashed",
+            "FlyingLow",
+            "FlyingHigh",
+            "InSpaceLow",
+            "InSpaceHigh"
+          ],
+          "bodies": ["Kerbin", "Jool", "Sun"],
+          "requirements": [],
+          "dataSize": 5,
+          "fullResultSeconds": 10,
+          "isSample": false,
+          "subjects": [
+            {
+              "body": "Kerbin",
+              "situation": "SrfLanded",
+              "biomeSplit": true,
+              "biomeKind": "map",
+              "biomes": [
+                {
+                  "biome": "Shores",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                },
+                {
+                  "biome": "Grasslands",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                },
+                {
+                  "biome": "Water",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                }
+              ]
+            },
+            {
+              "body": "Kerbin",
+              "situation": "SrfSplashed",
+              "biomeSplit": true,
+              "biomeKind": "map",
+              "biomes": [
+                {
+                  "biome": "Shores",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                },
+                {
+                  "biome": "Grasslands",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                },
+                {
+                  "biome": "Water",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                }
+              ]
+            },
+            {
+              "body": "Kerbin",
+              "situation": "FlyingLow",
+              "biomeSplit": true,
+              "biomeKind": "map",
+              "biomes": [
+                {
+                  "biome": "Shores",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                },
+                {
+                  "biome": "Grasslands",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                },
+                {
+                  "biome": "Water",
+                  "scienceRemaining": 5,
+                  "scienceMax": 5
+                }
+              ]
+            },
+            {
+              "body": "Kerbin",
+              "situation": "FlyingHigh",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Kerbin",
+              "situation": "InSpaceLow",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Kerbin",
+              "situation": "InSpaceHigh",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Jool",
+              "situation": "FlyingLow",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Jool",
+              "situation": "FlyingHigh",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Jool",
+              "situation": "InSpaceLow",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Jool",
+              "situation": "InSpaceHigh",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Sun",
+              "situation": "FlyingLow",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Sun",
+              "situation": "FlyingHigh",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Sun",
+              "situation": "InSpaceLow",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            },
+            {
+              "body": "Sun",
+              "situation": "InSpaceHigh",
+              "biomeSplit": false,
+              "scienceRemaining": 5,
+              "scienceMax": 5
+            }
+          ]
+        }
+      ],
       "antennaSendingDraw": 0,
       "antennaInternalDraw": 0,
       "antennasNotRead": null,
       "realAntennasIdleDraw": 0.0117,
-      "realAntennasSendingDrawLeast": 0.000227,
-      "realAntennasSendingDrawMost": 0.000227,
+      "realAntennasSendingDrawLeast": 2.274278,
+      "realAntennasSendingDrawMost": 2.274278,
       "driveFileCapacity": 0.5,
       "driveFileUnlimited": false,
       "driveSampleCapacity": 1,

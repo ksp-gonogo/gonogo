@@ -9,10 +9,13 @@ import {
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
+import { skipOrbitStatesGap } from "../test/skipOrbitStatesGap";
 import { TrackingStationComponent } from "./index";
 import "./vesselOrbitsContribution";
 
 /** What an operator can press on the diagram itself: the bodies, to pin their almanac, and the active craft, to read its own roster fields. */
+
+skipOrbitStatesGap();
 
 const KERBOL_MU = 1.1723328e18;
 const KERBIN_MU = 3.5316e12;

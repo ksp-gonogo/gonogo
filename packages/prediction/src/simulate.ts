@@ -1,8 +1,14 @@
-import { orbitsBySentence } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type FlightSource,
+  type FlightSourceState,
+  orbitsBySentence,
+  type PilotLink as SourceLink,
+} from "@ksp-gonogo/sitrep-sdk";
 import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { airAt, KPA_PER_ATM, warmed } from "./body";
-import { hasBounds, mergeBounds, modelsAt } from "./bounded";
+import { orbitPeriod } from "./bodyTransfer";
+import { hasBounds, mergeBounds, modelsAt, modelsLinked } from "./bounded";
 import {
   periapsisRadius,
   SolarSystem,
@@ -100,7 +106,16 @@ import { freeFallPerturbation } from "./ullage";
 /** The air pressure above which a crew can breathe it, in kPa. */
 const BREATHABLE_KPA = 25;
 
+/** A flight source as a run is handed it: the loaded source, what its runs begin with and the way to the page for one whose registration has a relay. */
+export interface FlightSourceRule {
+  provider: FlightSource;
+  settings?: unknown;
+  link?: SourceLink;
+}
+
 export interface SimulateOptions {
+  /** The flight sources Uplinks add, each begun afresh for every flight and asked at every step of it. */
+  flightSources?: readonly FlightSourceRule[];
   aero: AeroModel;
   /** What the aero model's registration built for this craft. */
   aeroData?: unknown;
@@ -323,9 +338,13 @@ function closedOrbit(
  * amounts to merge and is flown once.
  */
 export async function simulate(
-  input: PredictionInput,
+  given: PredictionInput,
   options: SimulateOptions,
 ): Promise<PredictionRun> {
+  const input =
+    given.linkRate === undefined
+      ? given
+      : { ...given, models: modelsLinked(given.models) };
   if (options.record === "track" || !hasBounds(input.models))
     return simulateOnce(input, options);
   const at = (end: "nominal" | "least" | "most") =>
@@ -434,7 +453,7 @@ async function simulateOnce(
       if (!to?.orbit || !parent) return most;
       return Math.max(
         most,
-        2 * Math.PI * Math.sqrt(to.orbit.sma ** 3 / parent.mu),
+        orbitPeriod(to.orbit.sma, to.orbit.mu ?? parent.mu),
       );
     }, 0);
   /* A run from flight lasts past its last burn by as long as the pilot coasts on after it. */
@@ -528,10 +547,64 @@ async function simulateOnce(
       (known !== null && biomeKnownAt(known, here.latitude, here.longitude));
     return {
       latitude: here.latitude,
+      longitude: here.longitude,
       ...(map && learnt
         ? { biome: biomeAt(map, here.latitude, here.longitude) }
         : {}),
     };
+  };
+
+  /* The link's rate at a moment of the flight, from the entry that holds then: nothing before the first entry or past the last, where it is not known. */
+  const link = input.linkRate;
+  let linkAt = 0;
+  const linkFacts = (time: number): { linkRate?: number | null } => {
+    if (!link || link.length === 0) return {};
+    if (time < link[0].t || time > link[link.length - 1].t) return {};
+    if (link[linkAt].t > time) linkAt = 0;
+    while (linkAt + 1 < link.length && link[linkAt + 1].t <= time) linkAt++;
+    return { linkRate: link[linkAt].megabytesPerSecond };
+  };
+
+  /* Each flight source is begun for this flight alone, so the three flights of a model's two ends do not share what one has made. */
+  const sourceRuns = (options.flightSources ?? []).map((r) =>
+    r.provider.begin(r.settings, r.link),
+  );
+  let preparedFor: string | undefined;
+  const prepareSources = async () => {
+    if (sourceRuns.length === 0 || preparedFor === body.name) return;
+    preparedFor = body.name;
+    for (const source of sourceRuns) await source.prepare?.(body.name);
+  };
+  /** The step with what the flight's sources make over the `seconds` that end at it. `placed` is false where the craft's place in the step is not where it is. */
+  const sourcedOver = (
+    step: ModelStep,
+    seconds: number,
+    placed: boolean,
+  ): ModelStep => {
+    if (sourceRuns.length === 0) return step;
+    const state: FlightSourceState = {
+      t: step.t,
+      body: step.body,
+      altitude: step.altitude,
+      ...(placed && step.latitude !== undefined && step.longitude !== undefined
+        ? {
+            place: { latitude: step.latitude, longitude: step.longitude },
+            ...(step.up ? { up: step.up } : {}),
+          }
+        : {}),
+      ...(step.star ? { sunDirection: step.star.direction } : {}),
+      on: (id) => models.deviceOn(id),
+    };
+    const sourced: Record<string, number | null> = {};
+    for (const source of sourceRuns)
+      for (const [resource, units] of Object.entries(
+        source.step(state, seconds),
+      ))
+        sourced[resource] =
+          units === null || sourced[resource] === null
+            ? null
+            : (sourced[resource] ?? 0) + units;
+    return { ...step, sourced };
   };
 
   const r0 = body.radius + launch.altitude;
@@ -751,7 +824,10 @@ async function simulateOnce(
   let arrival: Arrival | undefined;
   /* Where each coast in vacuum began, and the one under way with the supplied path it rides, if one was given for it. */
   const coastSeeds: CoastSeed[] = [];
-  let coast: { seed: CoastSeed; path?: SuppliedCoast } | undefined;
+  /* `asked` is how many seconds ahead the coast's last path was asked for. */
+  let coast:
+    | { seed: CoastSeed; path?: SuppliedCoast; asked?: number }
+    | undefined;
   /* Each burn in vacuum, with the window being gathered and the supplied path it rides, if one was given for it. */
   const burnSeeds: BurnSeed[] = [];
   let burnFlown:
@@ -1225,6 +1301,7 @@ async function simulateOnce(
       body: body.name,
       altitude: here.altitude,
       ...(models.any ? placeFacts(here) : {}),
+      ...linkFacts(t),
       star: models.any ? system?.star(body.name, pos, t) : undefined,
       attitude,
       steering:
@@ -1263,7 +1340,12 @@ async function simulateOnce(
     };
     lastModelStep = modelStep;
     if (models.any) {
-      models.advance(live, modelStep, t - modelledTo);
+      await prepareSources();
+      models.advance(
+        live,
+        sourcedOver(modelStep, t - modelledTo, true),
+        t - modelledTo,
+      );
       modelledTo = t;
       effects = models.effects();
       untilCondition = models.untilNextCondition(live, modelStep);
@@ -1339,6 +1421,7 @@ async function simulateOnce(
         enginesAhead: live.enginesAhead,
         parachutesAhead: live.parachutesAhead,
         clampsAhead: live.clampsAhead,
+        spentAhead: live.spentAhead,
         pressure: air.pressure,
         dynamicPressure: q,
         heading: headingNow,
@@ -1941,10 +2024,20 @@ async function simulateOnce(
         break;
       }
       if (!coast.path || (coast.path.states.at(-1)?.t ?? t) < t + wantedStep) {
+        /*
+         * A path is asked as far as the pilot's next look, past which the
+         * craft may burn. A coast that has outlived a path is asked twice as
+         * far as the last, so a pilot that holds a long coast in short looks
+         * costs the provider a request an hour of flight, not one a look.
+         */
         const reach = Math.max(
           wantedStep,
-          Math.min(nextAsk - t, COAST_LOOK_AHEAD),
+          Math.min(
+            Math.max(nextAsk - t, 2 * (coast.asked ?? 0)),
+            COAST_LOOK_AHEAD,
+          ),
         );
+        coast.asked = reach;
         const start = { t, body: body.name, pos, vel };
         const answer = await flightPaths.coast(start, t + reach);
         if (answer.kind === "refused") {
@@ -2323,6 +2416,8 @@ async function simulateOnce(
       ground: boolean,
     ): ModelStep => ({
       ...(ground && lastModelStep ? lastModelStep : {}),
+      /* The link is not swept past the end of the flight, so what follows it is not known from here. */
+      linkRate: undefined,
       t: at,
       body: body.name,
       altitude: length(state.pos) - body.radius,
@@ -2390,7 +2485,13 @@ async function simulateOnce(
         const there = ground
           ? { pos: place, vel: cross(spin, place) }
           : { pos, vel };
-        models.advance(live, coastStep(until + hop, there, ground), hop, true);
+        /* A craft on the ground stays where the body carries it. One held on its orbit with no path asked for is not placed. */
+        models.advance(
+          live,
+          sourcedOver(coastStep(until + hop, there, ground), hop, ground),
+          hop,
+          true,
+        );
         until += hop;
       }
       if (models.failed) coastEnd = "failed";
@@ -2400,7 +2501,10 @@ async function simulateOnce(
      * left not known from there and the rest goes on without the place.
      */
     const handOn = (ground: boolean, differs: boolean) => {
-      const following = models.followingPlace(differs);
+      const following = models.followingPlace(differs, {
+        body: body.name,
+        landed: ground,
+      });
       if (following.length === 0 || models.failed) {
         coastEnd = models.failed ? "failed" : "horizon";
         return;
@@ -2453,7 +2557,12 @@ async function simulateOnce(
           if (!there) break;
           const step = coastStep(next, there, false);
           if (skyRefused) break;
-          models.advance(live, step, next - until, true);
+          models.advance(
+            live,
+            sourcedOver(step, next - until, true),
+            next - until,
+            true,
+          );
           until = next;
         }
         if (models.failed) coastEnd = "failed";
@@ -2510,7 +2619,7 @@ async function simulateOnce(
             coastEnd = "horizon";
             break;
           }
-          models.advance(live, next, hop, true);
+          models.advance(live, sourcedOver(next, hop, true), hop, true);
           until += hop;
         }
         if (models.failed) coastEnd = "failed";

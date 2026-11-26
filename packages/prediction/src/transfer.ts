@@ -1,6 +1,7 @@
 import {
   type EncounterAsk,
   type MoonTransferInput,
+  orbitPeriod,
   planMoonTransferOn,
   type StateLike,
   velocityAfterBurn,
@@ -110,7 +111,7 @@ export async function planTransfer(
     position: state.pos,
     velocity: state.vel,
   });
-  const period = 2 * Math.PI * Math.sqrt(goal.orbit.sma ** 3 / mu);
+  const period = orbitPeriod(goal.orbit.sma, goal.orbit.mu ?? mu);
   const craftPeriod = 2 * Math.PI * Math.sqrt(orbit.sma ** 3 / mu);
   /* The search reads the craft's own path many times, over the moon's whole orbit and a turn of its own either side. */
   const along = await coast(from, s, t, earliest + period + 3 * craftPeriod);

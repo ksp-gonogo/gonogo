@@ -1,8 +1,10 @@
+import { biomeTopic } from "@ksp-gonogo/core";
 import { bodyTextureTopic } from "@ksp-gonogo/data";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   recordBinaryLaneBytes,
   SITREP_BINARY_BYTES_BUDGET,
+  SITREP_BIOME_MAP_BYTES_BUDGET,
   SITREP_BODY_MAP_BYTES_BUDGET,
 } from "./binaryLaneBudgets";
 
@@ -27,9 +29,23 @@ const STOCK_MAPS: Record<string, number> = {
   Eeloo: 5_622_213,
 };
 
+/* Biome map frame sizes of the two bodies of a Mun plan, as the app received them from the Steam Deck. */
+const PLAN_BIOME_MAPS: Record<string, number> = {
+  Kerbin: 275_864,
+  Mun: 91_342,
+};
+
+/** The mod sending the plan's maps once, as it does for each new subscription. */
+function receivePlanBiomeMaps(now: number): void {
+  for (const [body, bytes] of Object.entries(PLAN_BIOME_MAPS)) {
+    recordBinaryLaneBytes({ topic: biomeTopic(body), byteLength: bytes }, now);
+  }
+}
+
 afterEach(() => {
   SITREP_BINARY_BYTES_BUDGET.reset();
   SITREP_BODY_MAP_BYTES_BUDGET.reset();
+  SITREP_BIOME_MAP_BYTES_BUDGET.reset();
 });
 
 describe("binary-lane byte budgets", () => {
@@ -86,5 +102,25 @@ describe("binary-lane byte budgets", () => {
     }
     expect(SITREP_BINARY_BYTES_BUDGET.getExceedanceCount()).toBeGreaterThan(0);
     SITREP_BINARY_BYTES_BUDGET.reset();
+  });
+
+  it("a plan's biome maps count in their own budget and in neither other one", () => {
+    const now = 1_000_000;
+    receivePlanBiomeMaps(now);
+
+    expect(SITREP_BIOME_MAP_BYTES_BUDGET.windowTotal(now)).toBe(367_206);
+    expect(SITREP_BIOME_MAP_BYTES_BUDGET.getExceedanceCount()).toBe(0);
+    expect(SITREP_BINARY_BYTES_BUDGET.windowTotal(now)).toBe(0);
+    expect(SITREP_BODY_MAP_BYTES_BUDGET.windowTotal(now)).toBe(0);
+  });
+
+  it("a plan that resubscribes its biome maps five times in a second goes over the biome-map budget", () => {
+    for (let i = 0; i < 4; i++) receivePlanBiomeMaps(1_000_000 + i * 200);
+    expect(SITREP_BIOME_MAP_BYTES_BUDGET.getExceedanceCount()).toBe(0);
+
+    receivePlanBiomeMaps(1_000_800);
+    expect(SITREP_BIOME_MAP_BYTES_BUDGET.getExceedanceCount()).toBeGreaterThan(
+      0,
+    );
   });
 });

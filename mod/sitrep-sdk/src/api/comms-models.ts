@@ -180,6 +180,14 @@ export interface CommsConfiguration {
    * not read: a route the order would decide is then not known.
    */
   linkOrder?: CommsLinkOrder | null;
+  /**
+   * The ids of the other craft the model holds antennas for, each
+   * `"vessel:<guid>"`: the craft a signal can pass through on its way to a
+   * ground station. A prediction asks the model about no craft it does not
+   * list. Absent or empty where the model holds none, and the craft being
+   * predicted then reaches a station directly or not at all.
+   */
+  relayIds?: readonly string[];
   /** The link between two ends at an instant. The same arguments must always give the same answer. */
   linkAt(
     from: CommsEnd,

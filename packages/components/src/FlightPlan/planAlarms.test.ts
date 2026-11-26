@@ -1,92 +1,50 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { ScetAlarmActionKind, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import type { FlightPlan, PlanStep } from "./plan";
 import { planAlarmRequests } from "./planAlarms";
 
-const group = (inputs: PlanStep["inputs"]): PlanStep => ({
-  id: "g",
-  kind: "action-group",
-  inputs,
-});
+const ctx = { bodyIndex: () => undefined };
 const planOf = (...steps: PlanStep[]): FlightPlan => ({
   id: "p",
   name: "P",
   reserve: 0.1,
   steps,
 });
+const launch: PlanStep = {
+  id: "up",
+  kind: "launch",
+  inputs: { clearAltitude: value("km", 10) },
+};
+const fairing = (armed: "yes" | "no"): PlanStep => ({
+  id: "g",
+  kind: "action-group",
+  inputs: { group: 2, label: "Fairing", armed, when: "none" },
+});
 
-describe("the alarms a plan asks for", () => {
-  it("asks for the published threshold trigger of a step that waits on a reading, at the vantage it chose", () => {
-    const requests = planAlarmRequests(
-      planOf(
-        group({
-          group: 2,
-          label: "Fairing",
-          when: "threshold",
-          reading: "vessel.flight.altitudeAsl",
-          op: ">=",
-          limit: value("m", 55_000),
-          sustain: value("s", 2),
-          vantage: "command",
-        }),
-      ),
-      undefined,
-    );
-    expect(requests).toEqual([
-      {
-        plan: "p",
-        step: "g",
-        name: "Fairing",
-        group: 2,
-        trigger: {
-          kind: "threshold",
-          topic: "vessel.flight",
-          fieldPath: "altitudeAsl",
-          op: ">=",
-          value: 55_000,
-          sustainSeconds: 2,
-          vantage: "command",
-        },
+describe("the plan a craft is sent", () => {
+  it("sends every step up to the last Action group step, the gate before it firing nothing", () => {
+    const requests = planAlarmRequests(planOf(launch, fairing("yes")), ctx);
+    expect(requests.map((r) => r.step)).toEqual(["up", "g"]);
+    expect(requests[0]).toMatchObject({ name: "Step 1" });
+    expect(requests[0].group).toBeUndefined();
+    expect(requests[0].aboard).toMatchObject({ onFire: [], stopsWarp: false });
+    expect(requests[1]).toMatchObject({
+      name: "Fairing",
+      group: 2,
+      aboard: {
+        onFire: [{ kind: ScetAlarmActionKind.ActionGroup, group: 2 }],
+        stopsWarp: true,
       },
-    ]);
-  });
-
-  it("asks for no alarm for a step set to fire at a time that has no time", () => {
-    expect(
-      planAlarmRequests(planOf(group({ group: 1, when: "time" })), 1_000_000),
-    ).toEqual([]);
-  });
-
-  it("asks for a time at the game time it falls at, and for none before the launch is known", () => {
-    const plan = planOf(
-      group({ group: 1, when: "time", after: value("s", 330) }),
-    );
-    expect(planAlarmRequests(plan, undefined)).toEqual([]);
-    expect(planAlarmRequests(plan, 1_000_000)[0]?.trigger).toEqual({
-      kind: "time",
-      ut: 1_000_330,
-      leadSeconds: 0,
     });
   });
 
-  it("asks for none for a step with no condition, or on a reading the prediction does not produce", () => {
-    expect(
-      planAlarmRequests(planOf(group({ group: 1, when: "none" })), 1),
-    ).toEqual([]);
-    expect(
-      planAlarmRequests(
-        planOf(
-          group({
-            group: 1,
-            when: "threshold",
-            reading: "career.status.funds",
-            op: ">=",
-            limit: value("m", 1),
-            vantage: "scet",
-          }),
-        ),
-        1,
-      ),
-    ).toEqual([]);
+  it("sends an Advisory step as a gate, so the plan moves on without firing it aboard", () => {
+    const [, advisory] = planAlarmRequests(planOf(launch, fairing("no")), ctx);
+    expect(advisory.group).toBeUndefined();
+    expect(advisory.aboard.onFire).toEqual([]);
+  });
+
+  it("sends nothing for a plan with no Action group step", () => {
+    expect(planAlarmRequests(planOf(launch), ctx)).toEqual([]);
   });
 });

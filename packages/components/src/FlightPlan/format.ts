@@ -70,7 +70,7 @@ export function signed(v: Value<"m/s"> | undefined): string {
 export const missionClock = (t: Value<"s">): string => `T+${writeQuantity(t)}`;
 
 /** The readings an Action group step can wait on, as the alarms editor names them. */
-const READING_NAME: Readonly<Record<string, string>> = {
+export const READING_NAME: Readonly<Record<string, string>> = {
   "vessel.flight.altitudeAsl": "Altitude (sea level)",
   "vessel.flight.surfaceSpeed": "Surface speed",
   "vessel.flight.verticalSpeed": "Vertical speed",
@@ -94,9 +94,6 @@ export function stepName(step: PlanStep): string {
 
 /** A wait's duration spelled whole when its target writes it short, what is missing from a target that cannot be written, or `undefined` for a step with nothing more to say. */
 export function stepTargetHint(step: PlanStep): string | undefined {
-  const spec = actionGroupOf(step);
-  if (spec?.when === "time" && spec.after === undefined)
-    return "Time not known";
   const duration =
     step.kind === "wait-time" ? quantityOf(step, "duration") : undefined;
   return duration === undefined ? undefined : speakFullDuration(duration);
@@ -127,15 +124,11 @@ export function stepTarget(
       if (!spec) return undefined;
       const unit = ACTION_GROUP_READINGS[spec.reading ?? ""]?.unit ?? "m";
       const when =
-        spec.when === "time"
-          ? spec.after === undefined
-            ? `T+${NULL_DISPLAY}`
-            : missionClock(value("s", spec.after))
-          : spec.when === "threshold" &&
-              spec.reading !== undefined &&
-              spec.limit !== undefined
-            ? `${READING_NAME[spec.reading] ?? spec.reading} ${spec.op} ${writeQuantity({ magnitude: spec.limit, unit })}${spec.vantage === "command" ? " (received)" : ""}`
-            : undefined;
+        spec.when === "threshold" &&
+        spec.reading !== undefined &&
+        spec.limit !== undefined
+          ? `${READING_NAME[spec.reading] ?? spec.reading} ${spec.op} ${writeQuantity({ magnitude: spec.limit, unit })}`
+          : undefined;
       return [`AG${spec.group}`, spec.label, when]
         .filter((x) => x !== undefined && x !== "")
         .join(" \u00b7 ");

@@ -12,7 +12,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/registry";
 
 /** The namespace each body's biome map is published under. */
-const BIOME_TOPIC_PREFIX = "bodies.biomes.";
+export const BIOME_TOPIC_PREFIX = "bodies.biomes.";
 
 const KEPT_AS_IS = /^[A-Za-z0-9_-]$/;
 

@@ -11,7 +11,10 @@ import {
   type StreamFixture,
   setupStreamFixture,
 } from "../test/setupStreamFixture";
+import { skipOrbitStatesGap } from "../test/skipOrbitStatesGap";
 import { TrackingStationComponent } from "./index";
+
+skipOrbitStatesGap();
 
 const KERBIN_MU = 3.5316e12;
 const MUN_MU = 6.5138398e10;

@@ -1,5 +1,8 @@
 import type { PredictionSwitch } from "@ksp-gonogo/sitrep-sdk";
 
+/** How near its capacity a store counts as full, in its own units. */
+const FULL_EDGE = 1e-9;
+
 /**
  * Whether each device of the craft that a model declares as a switch is on, off
  * or not known, through one predicted flight. A device starts as the craft file
@@ -12,8 +15,10 @@ import type { PredictionSwitch } from "@ksp-gonogo/sitrep-sdk";
 export class PartState {
   private readonly now = new Map<string, boolean | undefined>();
   private readonly switches = new Map<string, PredictionSwitch>();
-  /* Devices that are off because they stopped themselves for want of a resource, which are the only ones that start again by that rule. */
+  /* Devices that are off because they stopped themselves for want of a resource, which hear nothing until it recovers and are the only ones that start again by that rule. */
   private readonly held = new Set<string>();
+  /* Devices that are off because they stopped themselves for want of room, which hear nothing until there is room again. */
+  private readonly halted = new Set<string>();
 
   /**
    * Two models may declare the same device, as two Uplinks do for
@@ -101,6 +106,8 @@ export class PartState {
   /** Sets a device. A switch no model declared is left alone and said so. */
   set(id: string, on: boolean): boolean {
     if (!this.switches.has(id)) return false;
+    /* One that stopped itself is already off, so nothing it is told changes it: its own rule starts it again. */
+    if (this.halted.has(id) || this.held.has(id)) return true;
     this.now.set(id, on);
     this.held.delete(id);
     return true;
@@ -119,6 +126,63 @@ export class PartState {
   /** True while a device is off because it stopped itself, and so will start again once its resource recovers. */
   stoppedItself(id: string): boolean {
     return this.held.has(id);
+  }
+
+  /** The devices that stop themselves when the craft has no room left for a resource, each with the resource. */
+  selfHalting(): { id: string; resource: string; owed?: string }[] {
+    return [...this.switches.values()].flatMap((s) =>
+      s.stopsWhenFull ? [{ id: s.id, ...s.stopsWhenFull }] : [],
+    );
+  }
+
+  /** The store a device stopped for want of room still owes into, which a process behind its switch goes on drawing. */
+  owedWhileHalted(id: string | undefined): string | undefined {
+    if (id === undefined || !this.halted.has(id)) return undefined;
+    return this.switches.get(id)?.stopsWhenFull?.owed;
+  }
+
+  /** True while a device is off because it stopped itself for want of room. */
+  haltedItself(id: string): boolean {
+    return this.halted.has(id);
+  }
+
+  /**
+   * Applies a device's own rule for running out of room: one that is on stops
+   * itself once the craft holds all it can of the resource, and one that
+   * stopped itself starts again once there is room. Where the rule names what
+   * the device owes, it stops only with some owed, and starts again once none
+   * is. An `amount`, or an amount `owed`, that is not known leaves a device it
+   * could have stopped or started not known either.
+   */
+  applyFullness(
+    id: string,
+    amount: number | undefined,
+    capacity: number,
+    owed?: number,
+  ): void {
+    const rule = this.switches.get(id)?.stopsWhenFull;
+    const state = this.now.get(id);
+    if (!rule || state === undefined) return;
+    if (state === false && !this.halted.has(id)) return;
+    if (
+      amount === undefined ||
+      (rule.owed !== undefined && owed === undefined)
+    ) {
+      this.now.set(id, undefined);
+      this.halted.delete(id);
+      return;
+    }
+    const full = amount >= capacity - FULL_EDGE;
+    const owes = rule.owed === undefined || (owed ?? 0) > FULL_EDGE;
+    if (state && full && owes) {
+      this.now.set(id, false);
+      this.halted.add(id);
+      return;
+    }
+    if (!state && (rule.owed === undefined ? !full : !owes)) {
+      this.now.set(id, true);
+      this.halted.delete(id);
+    }
   }
 
   /**
@@ -157,6 +221,8 @@ export class PartState {
   /** Flips a device, or leaves it not known if it was: a toggle of a state nobody knows is not known either. */
   toggle(id: string): boolean {
     if (!this.switches.has(id)) return false;
+    /* One that stopped itself is already off, so nothing it is told changes it: its own rule starts it again. */
+    if (this.halted.has(id) || this.held.has(id)) return true;
     const was = this.now.get(id);
     this.now.set(id, was === undefined ? undefined : !was);
     this.held.delete(id);
@@ -168,6 +234,7 @@ export class PartState {
     if (!this.switches.has(id)) return false;
     this.now.set(id, undefined);
     this.held.delete(id);
+    this.halted.delete(id);
     return true;
   }
 
@@ -253,7 +320,9 @@ export class PartState {
         label: s.label,
         ...(on === undefined ? {} : { on }),
         ...(s.actions ? { actions: s.actions } : {}),
-        ...(this.held.has(s.id) ? { stoppedItself: true } : {}),
+        ...(this.held.has(s.id) || this.halted.has(s.id)
+          ? { stoppedItself: true }
+          : {}),
       };
     });
   }

@@ -152,6 +152,22 @@ public class ModeMark
     /// </summary>
     [SitrepUnit(Units.Enumeration)]
     public string? Tone { get; set; }
+
+    /// <summary>
+    /// The latest the moment can arrive, where <see cref="Ut"/> is the earliest
+    /// and the moment is a range rather than one figure. Null for a moment that
+    /// is one figure. A Timeline draws the mark across the range.
+    /// </summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? LatestUt { get; set; }
+
+    /// <summary>
+    /// True for a moment that may never come, such as a condition only some of
+    /// the predicted flights reach. Null or false for one that comes. A Timeline
+    /// draws such a mark apart from one that comes.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Possible { get; set; }
 }
 
 /// <summary>One value a mode's sections set for the mode's source to read, such as the steps of a plan.</summary>

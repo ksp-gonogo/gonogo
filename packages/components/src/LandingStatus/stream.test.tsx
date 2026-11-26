@@ -263,6 +263,18 @@ describe("LandingStatus: full-vector solve genuinely runs off the stream", () =>
   });
 
   describe("the end of a flight in a crash", () => {
+    /** The craft, seen before it crashes: a screen that never saw it takes the report for an old one. */
+    function emitCraft() {
+      stream.emit("vessel.identity", {
+        vesselId: "test-vessel",
+        name: "Muna 1",
+        vesselType: 0,
+        situation: 0,
+        parentBodyIndex: MUN.index,
+        launchUt: null,
+      });
+    }
+
     const crash = {
       ut: 2900,
       vesselId: "test-vessel",
@@ -288,6 +300,7 @@ describe("LandingStatus: full-vector solve genuinely runs off the stream", () =>
 
     it("says the vessel crashed, where and what was lost, instead of falling back to no landing in progress", async () => {
       renderWidget({ w: 12, h: 16 });
+      act(emitCraft);
       act(() => {
         stream.emit("crash.hasRecent", { recent: true });
         stream.emit("crash.lastCrash", crash);
@@ -302,6 +315,7 @@ describe("LandingStatus: full-vector solve genuinely runs off the stream", () =>
 
     it("offers the game's reverts beside the crash report", async () => {
       renderWidget({ w: 12, h: 16 });
+      act(emitCraft);
       act(() => {
         stream.emit("crash.hasRecent", { recent: true });
         stream.emit("crash.lastCrash", crash);

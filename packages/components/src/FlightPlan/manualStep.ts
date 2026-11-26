@@ -33,8 +33,9 @@ export function manualDueAt(
 }
 
 /*
- * The manual steps the operator has marked done, by vessel, plan and step,
- * with the mission time of the press. Kept in this screen's browser so a
+ * The manual steps the operator has marked done, by save and craft, plan, apply
+ * of the plan and step, with the mission time of the press, so applying a plan again
+ * starts every mark clean. Kept in this screen's browser so a
  * reload does not hand a finished step back, since nothing else in the flight
  * says it was.
  */
@@ -57,17 +58,22 @@ function read(): Readonly<Record<string, number>> {
   return cache;
 }
 
-const keyOf = (vesselId: string, planId: string, stepId: string) =>
-  `${vesselId}/${planId}/${stepId}`;
+const keyOf = (
+  craftKey: string,
+  planId: string,
+  apply: number,
+  stepId: string,
+) => `${craftKey}/${planId}/${apply}/${stepId}`;
 
 /** Marks a manual step done at this mission time, in seconds. */
 export function markManualDone(
-  vesselId: string,
+  craftKey: string,
   planId: string,
   stepId: string,
   at: number,
+  apply: number,
 ): void {
-  cache = { ...read(), [keyOf(vesselId, planId, stepId)]: at };
+  cache = { ...read(), [keyOf(craftKey, planId, apply, stepId)]: at };
   try {
     globalThis.localStorage?.setItem(KEY, JSON.stringify(cache));
   } catch {
@@ -81,10 +87,11 @@ export function resetManualDoneCache(): void {
   cache = undefined;
 }
 
-/** The mission times, in seconds, the manual steps of this vessel's plan were marked done at, by step id. */
+/** The mission times, in seconds, the manual steps of this apply of a craft's plan were marked done at, by step id. */
 export function useManualDone(
-  vesselId: string,
+  craftKey: string,
   planId: string,
+  apply: number,
 ): ReadonlyMap<string, number> {
   const all = useSyncExternalStore(
     (cb) => {
@@ -94,7 +101,7 @@ export function useManualDone(
     read,
     read,
   );
-  const prefix = `${vesselId}/${planId}/`;
+  const prefix = keyOf(craftKey, planId, apply, "");
   return new Map(
     Object.entries(all)
       .filter(([k]) => k.startsWith(prefix))

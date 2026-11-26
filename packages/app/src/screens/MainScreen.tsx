@@ -1,4 +1,5 @@
 import {
+  FlightPlanUpkeep,
   ManeuverTriggerProvider,
   WarpIntentProvider,
 } from "@ksp-gonogo/components";
@@ -402,14 +403,19 @@ function MainScreenDisplay({
     };
   }, []);
 
-  /* A screen joined to a host, such as the pilot seat, shows the host's plans read-only; the screen that owns the mesh keeps its own. */
+  /*
+   * A screen joined to a host shows the host's plans, and one at mission
+   * control may change them; the pilot seat only shows them. The screen that
+   * hosts keeps its own.
+   */
   const joinedHost = hosts?.alarmHost ? undefined : (hostLink ?? joinedVia);
+  const writesPlans = screen !== "pilot";
   useEffect(
     () =>
       joinedHost
-        ? followFlightPlans(joinedHost, { writable: false })
+        ? followFlightPlans(joinedHost, { writable: writesPlans })
         : undefined,
-    [joinedHost],
+    [joinedHost, writesPlans],
   );
 
   if (!hosts) return null;
@@ -481,6 +487,8 @@ function MainScreenDisplay({
                             <GoNoGoHostProvider service={goNoGoHost}>
                               <StageCountdownBridge />
                               <PlanAlarmSync service={alarmHost} />
+                              {/* Only the screen that holds the plans changes them by itself. */}
+                              {hosts.alarmHost && <FlightPlanUpkeep />}
                               <PushHostProvider service={pushHost}>
                                 <CoverageMaskCacheProvider>
                                   <SerialDeviceProvider service={serialService}>

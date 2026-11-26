@@ -1,5 +1,6 @@
 import { LiveCraft } from "./liveCraft";
 import { recordedCraft } from "./test/fixtures";
+import type { CraftPart } from "./types";
 
 describe("the craft through a run", () => {
   it("weighs what the game weighed on the pad", () => {
@@ -89,5 +90,93 @@ describe("the craft through a run", () => {
     for (let i = 0; i < 70 * 50; i++) live.consume(live.burns(1, 0), 0.02);
     expect(live.burns(1, 0)).toHaveLength(0);
     expect(live.massProperties().mass).toBeCloseTo(2.3696, 3);
+  });
+
+  describe("a stage that separates only spent engines", () => {
+    const withBooster = () => {
+      const { craft } = recordedCraft();
+      const tank = craft.parts.find((p) => p.id === "3889057004");
+      const core = craft.parts.find((p) => p.id === "768324343");
+      if (!tank || !core)
+        throw new Error("the fixture lost its tank or engine");
+      const parts: CraftPart[] = [
+        ...craft.parts.map((p) => (p.id === core.id ? { ...p, stage: 2 } : p)),
+        {
+          ...craft.parts[0],
+          id: "decoupler",
+          parentId: tank.id,
+          decoupler: true,
+          crossfeed: false,
+          stage: 1,
+          resources: [],
+          stackAttachments: [],
+          parachute: undefined,
+          engine: undefined,
+        },
+        {
+          ...tank,
+          id: "booster-tank",
+          parentId: "decoupler",
+          stage: -1,
+          stackAttachments: [
+            { partId: "booster-engine", direction: [0, -1, 0] },
+          ],
+        },
+        {
+          ...core,
+          id: "booster-engine",
+          parentId: "booster-tank",
+          stage: 2,
+          stackAttachments: [{ partId: "booster-tank", direction: [0, 1, 0] }],
+        },
+      ];
+      return { ...craft, parts };
+    };
+
+    it("is spent once the booster's tank is dry and the core still burns", () => {
+      const live = new LiveCraft(withBooster());
+      live.fireStage();
+      expect(live.spentAhead).toBe(false);
+      live.drain("booster-tank", "LiquidFuel", 360);
+      expect(live.spentAhead).toBe(true);
+    });
+
+    it("is not spent while the booster still has propellant, or once the core is dry too", () => {
+      const live = new LiveCraft(withBooster());
+      live.fireStage();
+      live.drain("booster-tank", "Oxidizer", 440);
+      expect(live.spentAhead).toBe(true);
+      live.drain("3889057004", "LiquidFuel", 360);
+      live.drain("3889057004", "Oxidizer", 440);
+      expect(live.spentAhead).toBe(false);
+    });
+
+    it("never reads an engine whose propellant is not a known amount as flamed out", () => {
+      const craft = withBooster();
+      const live = new LiveCraft({
+        ...craft,
+        parts: craft.parts.map((p) =>
+          p.id === "booster-tank"
+            ? {
+                ...p,
+                resources: p.resources.map((r) => ({
+                  ...r,
+                  amount: Number.NaN,
+                })),
+              }
+            : p,
+        ),
+      });
+      live.fireStage();
+      expect(live.spentAhead).toBe(false);
+    });
+
+    it("is not spent for an engine that was kept from lighting", () => {
+      const live = new LiveCraft(withBooster());
+      live.fireStage();
+      live.held = new Set(["booster-engine"]);
+      live.drain("booster-tank", "LiquidFuel", 360);
+      expect(live.spentAhead).toBe(false);
+    });
   });
 });

@@ -498,10 +498,21 @@ describe("VesselSchematic: part window", () => {
 
   it("closes the window with a line that says the vessel was destroyed", async () => {
     const fixture = await openWindow();
+    act(() => {
+      fixture.emit("vessel.identity", {
+        vesselId: "guid-1",
+        name: "Kerbal X",
+        vesselType: 0,
+        situation: 8,
+        parentBodyIndex: 1,
+        launchUt: 0,
+      });
+    });
 
     act(() => {
       fixture.emit("crash.hasRecent", { recent: true });
       fixture.emit("crash.lastCrash", {
+        vesselId: "guid-1",
         vesselName: "Kerbal X",
         ut: 0,
         partsLost: TOPOLOGY.parts.map((p) => ({

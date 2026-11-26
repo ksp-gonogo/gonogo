@@ -1504,6 +1504,8 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "ModeMark": {
     label: "text",
+    latestUt: "ut",
+    possible: "flag",
     priority: "count",
     tone: "enum",
     ut: "ut",

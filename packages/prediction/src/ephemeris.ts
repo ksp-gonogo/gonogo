@@ -88,7 +88,7 @@ export async function loadBodyPlaces(
         const parent = indexed.find((p) => p.name === b.parent);
         if (!b.orbit || parent?.index === undefined || b.index === undefined)
           return [];
-        const period = orbitPeriod(b.orbit.sma, parent.mu);
+        const period = orbitPeriod(b.orbit.sma, b.orbit.mu ?? parent.mu);
         const count = Math.min(
           MOST_POINTS,
           Math.max(16, Math.ceil((span / period) * POINTS_PER_ORBIT) + 1),

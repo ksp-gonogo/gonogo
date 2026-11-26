@@ -11,15 +11,18 @@ namespace Sitrep.Host
     /// <summary>
     /// A dynamic namespace whose topics each hold one value that never changes
     /// once known, sent to each connection once per subscription from the
-    /// source's own copy. Obtained from <see cref="ChannelEngine.RegisterKeptNamespace"/>.
+    /// source's own copy. A value of a namespace held at home reaches each
+    /// command centre one signal delay after the later of the keep and the
+    /// moment the centre gains a path home. Obtained from <see cref="ChannelEngine.RegisterKeptNamespace"/>.
     /// </summary>
     public interface IKeptChannelSource
     {
         /// <summary>
         /// Keeps <paramref name="payload"/> as the value of <c>prefix +
         /// subTopic</c> and sends it to every connection subscribed to that
-        /// topic now. Call it on the Courier thread, from the off-main-thread
-        /// half of a sampled source.
+        /// topic, at once or, where the namespace is held at home, as it reaches
+        /// each connection's command centre. Call it on the Courier thread, from
+        /// the off-main-thread half of a sampled source.
         /// </summary>
         void Keep(string subTopic, object payload);
 
@@ -35,7 +38,8 @@ namespace Sitrep.Host
         /// Registers <paramref name="callback"/> to run, on the Courier thread,
         /// every time a connection subscribes to a topic under the prefix, with
         /// the full topic. The engine sends that connection the topic's kept
-        /// value itself, after its subscribe is acknowledged.
+        /// value itself, after its subscribe is acknowledged and once the value
+        /// has reached its command centre.
         /// </summary>
         void OnSubscribed(Action<string> callback);
     }
@@ -49,14 +53,17 @@ namespace Sitrep.Host
          * already holding the value marks it cold once the timeline epoch moves
          * on. So the source's own copy is the one every connection is sent: once
          * when it subscribes, once to every subscriber when the value is first
-         * kept, and once to every subscriber after a timeline reset. Nothing is
-         * recorded, so the archive has no copy to replay on top of these.
+         * kept, and once to every subscriber after a timeline reset, each of a
+         * value held at home waiting until it has reached the subscriber's
+         * centre. Nothing is recorded, so the archive has no copy to replay on
+         * top of these.
          */
         private readonly ConcurrentDictionary<string, KeptNamespace> _keptNamespaces = new ConcurrentDictionary<string, KeptNamespace>(StringComparer.Ordinal);
 
         /// <summary>
         /// Declares a dynamic namespace whose values are each kept by the engine
-        /// and sent to each connection once per subscription, rather than
+        /// and sent to each connection once per subscription, after the signal
+        /// delay home where the template is held at home, rather than
         /// recorded and replayed: for values that never change once known and
         /// must reach a late subscriber whatever happened to the timeline. The
         /// template is used as <see cref="RegisterDynamicNamespace"/> uses it, and
@@ -86,7 +93,7 @@ namespace Sitrep.Host
         }
 
         /// <summary>Courier-thread only: the kept value of <paramref name="topic"/>, if it is under a kept namespace and has one.</summary>
-        private bool TryKeptValue(string topic, out object value, out bool opaque)
+        private bool TryKeptValue(string topic, out KeptValue value, out bool opaque)
         {
             foreach (var kept in _keptNamespaces.Values)
             {
@@ -101,6 +108,9 @@ namespace Sitrep.Host
             return false;
         }
 
+        /* The latest game time the engine has reached: a tick under way is ahead of the clock until its advance. */
+        private double KeptNow() => Math.Max(_tickUt, _clock.Now());
+
         /// <summary>Courier-thread only: sends a just-subscribed connection the topic's kept value, when there is one.</summary>
         private void SendKeptOnSubscribe(ClientSession session, string topic)
         {
@@ -111,8 +121,27 @@ namespace Sitrep.Host
         }
 
         /// <summary>Courier-thread only: sends every subscribed connection each kept value it subscribes to, on the timeline now current.</summary>
-        private void SendKeptAfterTimelineReset()
+        private void SendKeptAfterTimelineReset(double resetUt)
         {
+            /* What the new timeline has not reached yet starts again from now: a keep, or a path home gained, later than the moment gone back to. */
+            var now = KeptNow();
+            foreach (var kept in _keptNamespaces.Values)
+            {
+                foreach (var entry in kept.Values)
+                {
+                    if (entry.Value.KeptUt > resetUt)
+                    {
+                        kept.Values[entry.Key] = new KeptValue(entry.Value.Payload, now);
+                    }
+                }
+            }
+            foreach (var centre in new List<string>(_homePathSince.Keys))
+            {
+                if (_homePathSince[centre] > resetUt)
+                {
+                    _homePathSince[centre] = now;
+                }
+            }
             if (_keptNamespaces.IsEmpty)
             {
                 return;
@@ -137,20 +166,21 @@ namespace Sitrep.Host
          * large (a body's map is megabytes), so they go one at a time as the
          * socket writes them rather than all at once into its queue.
          */
-        private void SendKept(ClientSession session, string topic, object value, bool opaque, Staleness staleness = Staleness.Fresh)
+        private void SendKept(ClientSession session, string topic, KeptValue kept, bool opaque, Staleness staleness = Staleness.Fresh)
         {
-            if (!KeptReachesHome(session, topic))
+            if (!KeptHasArrived(session, topic, kept.KeptUt))
             {
                 session.KeptHeldBack.Add(topic);
                 return;
             }
             session.KeptHeldBack.Remove(topic);
-            var now = _clock.Now();
+            var value = kept.Payload;
+            var now = KeptNow();
             var meta = new Meta
             {
                 Source = NodeFor(topic),
                 Vantage = ObservationVantageFor(topic, VantageOf(session)),
-                ValidAt = now,
+                ValidAt = NodeFor(topic) == HomeCommandNode ? kept.KeptUt : now,
                 DeliveredAt = now,
                 Seq = ++_ackSeq,
                 Active = true,
@@ -180,14 +210,13 @@ namespace Sitrep.Host
         }
 
         /*
-         * A kept value on a held-at-home topic is the copy home holds, so it goes
-         * to a command centre only while that centre has a path home now: a row
-         * written by the route pass and a finite delay on it. A centre the pass
-         * did not name is held silent, and one it has not reached yet has no row,
-         * and both are held, never sent as if reachable. A connection standing at
-         * no centre has no path to lose and is always sent.
+         * A kept value on a held-at-home topic is the copy home holds, so it
+         * reaches a command centre one delay home after the later of the keep
+         * and the moment that centre gained its path home, and never a centre
+         * with no path. A connection standing at no centre has no path to wait
+         * on and is sent at once.
          */
-        private bool KeptReachesHome(ClientSession session, string topic)
+        private bool KeptHasArrived(ClientSession session, string topic, double keptUt)
         {
             if (NodeFor(topic) != HomeCommandNode)
             {
@@ -198,16 +227,50 @@ namespace Sitrep.Host
             {
                 return true;
             }
-            return _homeRowCentres.Contains(vantage)
-                && CanHear(vantage, HomeCommandNode)
-                && IsFinite(_network.DelayTo(vantage, HomeCommandNode));
+            return HasPathHome(vantage)
+                && _homePathSince.TryGetValue(vantage, out var since)
+                && KeptNow() >= Math.Max(keptUt, since) + _network.DelayTo(vantage, HomeCommandNode);
         }
+
+        /*
+         * A row written by the route pass and a finite delay on it. A centre the
+         * pass did not name is held silent, and one it has not reached yet has no
+         * row, and neither has a path.
+         */
+        private bool HasPathHome(string centre) =>
+            _homeRowCentres.Contains(centre)
+            && CanHear(centre, HomeCommandNode)
+            && IsFinite(_network.DelayTo(centre, HomeCommandNode));
 
         private static bool IsFinite(double seconds) => !double.IsNaN(seconds) && !double.IsInfinity(seconds);
 
-        /// <summary>Courier-thread only: sends each kept value held back for want of a path home to the connections that have one now.</summary>
-        private void SendKeptHeldBackNowReachable()
+        /* Each command centre with a path home, to the game time it gained it. Courier-thread-only. */
+        private readonly Dictionary<string, double> _homePathSince = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        /*
+         * Courier-thread only, once a tick's routes, connectivity and delays are
+         * all settled: notes which centres have a path home, then sends each
+         * waiting kept value that has now arrived. Reading the paths part way
+         * through a tick would take a half-updated one for a path lost and
+         * start its wait over.
+         */
+        private void DeliverKeptValues()
         {
+            var centres = _activeCentreIds;
+            foreach (var centre in new List<string>(_homePathSince.Keys))
+            {
+                if (!centres.Contains(centre) || !HasPathHome(centre))
+                {
+                    _homePathSince.Remove(centre);
+                }
+            }
+            foreach (var centre in centres)
+            {
+                if (!_homePathSince.ContainsKey(centre) && HasPathHome(centre))
+                {
+                    _homePathSince[centre] = KeptNow();
+                }
+            }
             foreach (var session in _sessions.Values)
             {
                 if (session.KeptHeldBack.Count == 0)
@@ -216,18 +279,30 @@ namespace Sitrep.Host
                 }
                 foreach (var topic in new List<string>(session.KeptHeldBack))
                 {
-                    if (session.Unsubscribers.ContainsKey(topic)
-                        && KeptReachesHome(session, topic)
-                        && TryKeptValue(topic, out var value, out var opaque))
-                    {
-                        SendKept(session, topic, value, opaque);
-                    }
-                    else if (!session.Unsubscribers.ContainsKey(topic))
+                    if (!session.Unsubscribers.ContainsKey(topic))
                     {
                         session.KeptHeldBack.Remove(topic);
                     }
+                    else if (TryKeptValue(topic, out var value, out var opaque))
+                    {
+                        SendKept(session, topic, value, opaque);
+                    }
                 }
             }
+        }
+
+        /// <summary>One kept payload and the game time it was kept at.</summary>
+        private sealed class KeptValue
+        {
+            public KeptValue(object payload, double keptUt)
+            {
+                Payload = payload;
+                KeptUt = keptUt;
+            }
+
+            public object Payload { get; }
+
+            public double KeptUt { get; }
         }
 
         private sealed class KeptNamespace : IKeptChannelSource
@@ -249,17 +324,18 @@ namespace Sitrep.Host
             public bool Opaque { get; }
 
             /* Full topic to kept value. Written and read on the Courier thread. */
-            public ConcurrentDictionary<string, object> Values { get; } = new ConcurrentDictionary<string, object>(StringComparer.Ordinal);
+            public ConcurrentDictionary<string, KeptValue> Values { get; } = new ConcurrentDictionary<string, KeptValue>(StringComparer.Ordinal);
 
             public void Keep(string subTopic, object payload)
             {
                 var topic = Prefix + subTopic;
-                Values[topic] = payload;
+                var kept = new KeptValue(payload, _engine.KeptNow());
+                Values[topic] = kept;
                 foreach (var session in _engine._sessions.Values)
                 {
                     if (session.Unsubscribers.ContainsKey(topic))
                     {
-                        _engine.SendKept(session, topic, payload, Opaque);
+                        _engine.SendKept(session, topic, kept, Opaque);
                     }
                 }
             }

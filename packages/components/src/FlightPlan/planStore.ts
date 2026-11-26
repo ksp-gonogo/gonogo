@@ -2,7 +2,19 @@ import { useTelemetry } from "@ksp-gonogo/core";
 import { hydrate, stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { hydrateInputs } from "./inputs";
+import {
+  readSharedLatches,
+  type StoredLatch,
+  setRemoteLatches,
+  subscribeLatches,
+} from "./latchStore";
 import type { FlightPlan } from "./plan";
+import {
+  type PlanStepFire,
+  readPlanFires,
+  setRemotePlanFires,
+  subscribePlanFires,
+} from "./planFired";
 
 /*
  * Interim store: the saved plans live in this screen's browser until the mod
@@ -38,6 +50,14 @@ export interface FlightPlanSet {
   plans: readonly FlightPlan[];
   /** The plan applied to each craft of each game save, by `appliedKey`. */
   applied: Readonly<Record<string, string>>;
+  /** How many times a plan has been applied to each craft, by vessel id, as {@link useApplyCount} reads it. */
+  applies: Readonly<Record<string, number>>;
+  /** The plan steps whose alarms have fired, by craft, plan and step. */
+  fired: Readonly<Record<string, PlanStepFire>>;
+  /** What each craft has done flying its plan, by craft and plan: when each step ended, so every screen shows the same Done time. Absent from a host that keeps none. */
+  latches?: Readonly<Record<string, StoredLatch>>;
+  /** The plan as last sent to each craft, by `appliedKey`: what the craft is flying, which edits since have not changed. Absent from a host that keeps none. */
+  sent?: Readonly<Record<string, FlightPlan>>;
 }
 
 /** A craft of one game save, which is what a plan is applied to: copied saves share vessel ids. */
@@ -52,15 +72,14 @@ export interface PlanCraft {
 const appliedKey = ({ save, craft }: PlanCraft): string => `${save}/${craft}`;
 
 /*
- * The set a joined screen was told by the main screen, while it is joined.
- * Plans are made and applied on the main screen, in Planning; a joined screen
- * only shows them, so while this is held every read comes from it and every
- * write is refused.
+ * The set a joined screen was told by the host, while it is joined. The host
+ * stores the plans, so while this is held every read comes from it, and a
+ * write goes to the host through the writer or, with none, nowhere.
  */
 let remote: FlightPlanSet | undefined;
 
 /**
- * Where a joined screen's changes go: each is a request to the main screen,
+ * Where a joined screen's changes go: each is a request to the host,
  * which stores it and tells every screen the new set. A joined screen with no
  * writer, the pilot seat, cannot change plans at all.
  */
@@ -68,8 +87,10 @@ export interface FlightPlanWriter {
   save(plan: FlightPlan): void;
   remove(id: string): void;
   apply(target: PlanCraft, planId: string | undefined, atUt?: number): void;
+  /** Sends the craft the plan applied to it as it stands now. */
+  send(target: PlanCraft): void;
   carry(craft: LaunchedCraft): void;
-  /** Why a change cannot reach the main screen now, or `undefined` when it can. */
+  /** Why a change cannot reach the host now, or `undefined` when it can. */
   blocked(): string | undefined;
   /** Calls `cb` when what `blocked` says may have changed; returns the function that stops it. */
   onBlockedChange(cb: () => void): () => void;
@@ -90,10 +111,10 @@ export function setFlightPlanWriter(w: FlightPlanWriter | undefined): void {
   notify();
 }
 
-/** What a station is told when it has a writer but the main screen has not yet told it the plans. */
-export const WAITING_FOR_PLANS = "Waiting for the main screen's plans";
+/** What a station is told when it has a writer but the host has not yet told it the plans. */
+export const WAITING_FOR_PLANS = "Waiting for the host's plans";
 
-/** What a screen is told when it only shows the main screen's plans. */
+/** What a screen is told when it only shows the host's plans. */
 export const PLANS_READ_ONLY = "This screen only shows plans";
 
 function readBlock(): string | undefined {
@@ -105,14 +126,14 @@ function readBlock(): string | undefined {
 /**
  * Why a change to the plans cannot be made from this screen right now, in words
  * for a disabled control's tooltip, or `undefined` when it can: always on the
- * main screen, and on a station once it is linked to the main screen, approved
- * and told the plans. Used by the Flight Plan section's plan controls.
+ * host, and on a station once it is linked to the host, approved and told the
+ * plans. Used by the Flight Plan section's plan controls.
  */
 export function useFlightPlanChangeBlock(): string | undefined {
   return useSyncExternalStore(subscribe, readBlock, readBlock);
 }
 
-/** Whether changes go to the main screen: the screen holds its plans or has a writer for them. */
+/** Whether changes go to the host: the screen holds its plans or has a writer for them. */
 function joined(): boolean {
   return remote !== undefined || writer !== undefined;
 }
@@ -164,7 +185,7 @@ export function setLoadedSave(save: string | undefined): void {
   /*
    * A plan with no save is adopted by the first save seen: it belongs to that
    * save from then on, and no other save lists it. A joined screen leaves this
-   * to the main screen, which holds the plans.
+   * to the host, which holds the plans.
    */
   const plans = read();
   if (plans.some((p) => p.save === undefined)) {
@@ -212,7 +233,7 @@ export function savePlan(plan: FlightPlan): void {
     return;
   }
   const save = plan.save ?? loadedSave;
-  /* A station's plan reaches the main screen through the peer link, which keeps a quantity's figures and drops its methods. */
+  /* A station's plan reaches the host through the peer link, which keeps a quantity's figures and drops its methods. */
   write([
     ...read().filter((p) => p.id !== plan.id),
     hydratePlan(save === undefined ? plan : { ...plan, save }),
@@ -237,31 +258,62 @@ export function removePlan(id: string): void {
 }
 
 /**
- * Holds the set the main screen sent, read-only, in place of this screen's own
- * storage; `undefined` goes back to the storage. Used by a station or pilot
- * screen while it is joined to a host.
+ * Holds the set the host sent in place of this screen's own storage;
+ * `undefined` goes back to the storage. Used by a screen while it is joined to
+ * a host.
  */
 export function setRemoteFlightPlans(set: FlightPlanSet | undefined): void {
   /* The set arrives as JSON over the peer link, so its quantities need their methods back. */
-  remote = set && { ...set, plans: set.plans.map(hydratePlan) };
+  remote = set && {
+    ...set,
+    plans: set.plans.map(hydratePlan),
+    ...(set.sent
+      ? {
+          sent: Object.fromEntries(
+            Object.entries(set.sent).map(([k, p]) => [k, hydratePlan(p)]),
+          ),
+        }
+      : {}),
+  };
+  setRemotePlanFires(set?.fired);
+  setRemoteLatches(set && (set.latches ?? {}));
   for (const l of listeners) l();
 }
 
 let lastSet: FlightPlanSet | undefined;
 
-/** The plans and applied map this screen holds, the same object while neither changed. For the main screen to tell the others. */
+/** The plans and applied map this screen holds, the same object while neither changed. For the host to tell the others. */
 export function readFlightPlanSet(): FlightPlanSet {
   const plans = read();
   const applied = readApplied();
-  if (lastSet && lastSet.plans === plans && lastSet.applied === applied)
+  const applies = readApplies();
+  const fired = readPlanFires();
+  const latches = readSharedLatches();
+  const sent = readSent();
+  if (
+    lastSet &&
+    lastSet.plans === plans &&
+    lastSet.applied === applied &&
+    lastSet.applies === applies &&
+    lastSet.fired === fired &&
+    lastSet.latches === latches &&
+    lastSet.sent === sent
+  )
     return lastSet;
-  lastSet = { plans, applied };
+  lastSet = { plans, applied, applies, fired, latches, sent };
   return lastSet;
 }
 
 /** Calls `cb` when this screen's plans or applied map change. */
 export function subscribeFlightPlanSet(cb: () => void): () => void {
-  return subscribe(cb);
+  const offPlans = subscribe(cb);
+  const offFires = subscribePlanFires(cb);
+  const offLatches = subscribeLatches(cb);
+  return () => {
+    offPlans();
+    offFires();
+    offLatches();
+  };
 }
 
 /** For tests: forget the cached list so the next read comes from storage. */
@@ -270,6 +322,7 @@ export function resetPlanStoreCache(): void {
   loadedSave = undefined;
   appliedCache = undefined;
   appliesCache = undefined;
+  sentCache = undefined;
   editorAppliedAtCache.clear();
   editorCarriedCache.clear();
 }
@@ -349,6 +402,11 @@ export function applyPlan(
     next[appliedKey(target)] = planId;
     countApply(appliedKey(target));
   }
+  /* A craft starts with the plan applied to it. */
+  writeSent(
+    appliedKey(target),
+    read().find((p) => p.id === planId),
+  );
   if (target.craft === EDITOR) {
     writeEditorCarried(target.save, false);
     writeEditorAppliedAt(
@@ -497,6 +555,7 @@ function writeApplied(next: Readonly<Record<string, string>>): void {
 let appliesCache: Readonly<Record<string, number>> | undefined;
 
 function readApplies(): Readonly<Record<string, number>> {
+  if (remote) return remote.applies;
   if (appliesCache) return appliesCache;
   try {
     const raw = globalThis.localStorage?.getItem(APPLIES_KEY);
@@ -525,6 +584,63 @@ function countApply(key: string): void {
 export function useApplyCount(target: PlanCraft | undefined): number {
   const applies = useSyncExternalStore(subscribe, readApplies, readApplies);
   return target === undefined ? 0 : (applies[appliedKey(target)] ?? 0);
+}
+
+const SENT_KEY = "gonogo.flightPlans.sent";
+let sentCache: Readonly<Record<string, FlightPlan>> | undefined;
+
+function readSent(): Readonly<Record<string, FlightPlan>> {
+  if (remote) return remote.sent ?? NO_SENT;
+  if (sentCache) return sentCache;
+  try {
+    const raw = globalThis.localStorage?.getItem(SENT_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    sentCache =
+      parsed && typeof parsed === "object"
+        ? Object.fromEntries(
+            Object.entries(parsed as Record<string, FlightPlan>).map(
+              ([k, p]) => [k, hydratePlan(p)],
+            ),
+          )
+        : {};
+  } catch {
+    sentCache = {};
+  }
+  return sentCache;
+}
+
+const NO_SENT: Readonly<Record<string, FlightPlan>> = {};
+
+function writeSent(key: string, plan: FlightPlan | undefined): void {
+  const { [key]: _, ...rest } = readSent();
+  sentCache = plan === undefined ? rest : { ...rest, [key]: plan };
+  try {
+    globalThis.localStorage?.setItem(SENT_KEY, JSON.stringify(sentCache));
+  } catch {
+    // Sent for this session only.
+  }
+  for (const l of listeners) l();
+}
+
+/** Sends the craft the plan applied to it as it stands now, which then reaches the craft one signal delay later. */
+export function sendPlan(target: PlanCraft): void {
+  if (joined()) {
+    writer?.send(target);
+    return;
+  }
+  const id = readApplied()[appliedKey(target)];
+  writeSent(
+    appliedKey(target),
+    id === undefined ? undefined : read().find((p) => p.id === id),
+  );
+}
+
+/** The plan as last sent to a craft, which is what the craft is flying, or `undefined` when none was. */
+export function useSentPlan(
+  target: PlanCraft | undefined,
+): FlightPlan | undefined {
+  const sent = useSyncExternalStore(subscribe, readSent, readSent);
+  return target === undefined ? undefined : sent[appliedKey(target)];
 }
 
 /** The id of the plan applied to a craft, or `undefined`. */

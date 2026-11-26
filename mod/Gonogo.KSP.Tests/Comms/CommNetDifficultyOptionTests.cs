@@ -235,6 +235,7 @@ namespace Gonogo.KSP.Tests.Comms
             }
         }
 
+#if !KSP_UI_ABSENT
         /// <summary>
         /// A link report is about a craft. With none on screen (an editor)
         /// connectivity and the link say nothing is reported, rather than
@@ -265,6 +266,7 @@ namespace Gonogo.KSP.Tests.Comms
                 CommsCoreUplink.ConfigureActiveVesselProbe(null);
             }
         }
+#endif
 
         /// <summary>
         /// The reveal gate treats a disconnected reading as a blackout and

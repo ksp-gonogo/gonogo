@@ -35,6 +35,7 @@ import { asPeerMessage, HOST_SILENCE_MS } from "./protocol";
 import { RequestTracker } from "./RequestTracker";
 import { RetryPolicy } from "./RetryPolicy";
 import { STUN_SERVERS } from "./relayAddress";
+import { applyRunPatch, isRunPatch, type RunPatch } from "./runPatch";
 import type { StationLink } from "./stationLink";
 import { ArrivalBacklog, PaceMonitor } from "./stationPace";
 import {
@@ -136,6 +137,9 @@ interface HostCandidate {
 export interface HostFlightPlans {
   plans: import("@ksp-gonogo/components").FlightPlan[];
   applied: Record<string, string>;
+  applies: import("@ksp-gonogo/components").FlightPlanSet["applies"];
+  fired: import("@ksp-gonogo/components").FlightPlanSet["fired"];
+  latches?: import("@ksp-gonogo/components").FlightPlanSet["latches"];
 }
 
 /** Re-exported at its historical home so existing importers keep working. */
@@ -1204,6 +1208,14 @@ export class PeerClientService {
       craft: target.craft,
       ...(planId === undefined ? {} : { planId }),
       ...(atUt === undefined ? {} : { atUt }),
+    } satisfies PeerMessage);
+  }
+
+  sendFlightPlanSend(target: import("@ksp-gonogo/components").PlanCraft) {
+    this.conn?.send({
+      type: "flight-plan-send",
+      save: target.save,
+      craft: target.craft,
     } satisfies PeerMessage);
   }
 
@@ -2285,7 +2297,13 @@ export class PeerClientService {
       this.events.emit("hostUplinkFailures", msg.failures);
     },
     "flight-plans": (msg) => {
-      this.flightPlans = { plans: msg.plans, applied: msg.applied };
+      this.flightPlans = {
+        plans: msg.plans,
+        applied: msg.applied,
+        applies: msg.applies,
+        fired: msg.fired,
+        latches: msg.latches,
+      };
       this.events.emit("flightPlans", this.flightPlans);
     },
     "host-uplinks": (msg) => {
@@ -2330,11 +2348,16 @@ export class PeerClientService {
     "live-run": (msg) => {
       this.runQueue = this.runQueue.then(() => this.takeRun(msg.run));
     },
+    "live-run-patch": (msg) => {
+      this.runQueue = this.runQueue.then(() => this.takeRunPatch(msg.patch));
+    },
     "live-run-packed": (msg) => {
       this.runQueue = this.runQueue.then(async () => {
         /* A run sent in pieces is unpacked once the last has arrived. Until then the station reads the run it held. */
         if (msg.part) {
           if (msg.part.index === 0) this.runPieces = [];
+          /* A station that joined part way through a run has no start for these pieces, and is sent the whole after them. */
+          if (msg.part.index !== this.runPieces.length) return;
           this.runPieces.push(msg.gz);
           if (msg.part.index < msg.part.of - 1) return;
         }
@@ -2342,6 +2365,10 @@ export class PeerClientService {
         this.runPieces = [];
         try {
           const run = await unpack(gz);
+          if (isRunPatch(run)) {
+            this.takeRunPatch(run);
+            return;
+          }
           if (!isRelayedRun(run)) {
             logger.warn("The host's packed live run held something else");
             return;
@@ -2431,9 +2458,19 @@ export class PeerClientService {
   private runQueue: Promise<void> = Promise.resolve();
   private runPieces: (ArrayBuffer | Uint8Array)[] = [];
 
+  /* The host's run as this station holds it, which the host's later changes are made to. */
+  private heldRun: RelayedRun | null = null;
+
   /** The station reads the host's run as if it had flown it, or reads none once the host has none. */
   private takeRun(run: RelayedRun | null): void {
+    this.heldRun = run;
     setLiveRun(run ? runFromRelay(run) : undefined);
+  }
+
+  /** A change to a run this station does not hold is left: the whole run is on its way to a station that has just joined. */
+  private takeRunPatch(patch: RunPatch): void {
+    const run = applyRunPatch(this.heldRun, patch);
+    if (run) this.takeRun(run);
   }
 
   private takeLayer(msg: Extract<PeerMessage, { type: "mode-layer" }>): void {

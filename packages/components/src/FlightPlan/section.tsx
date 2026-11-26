@@ -4,6 +4,7 @@ import {
   setPlanningSteps,
   useGameContext,
   usePlanningActive,
+  usePlanningContacts,
   usePlanningControlLoss,
   usePlanningModelGaps,
   usePlanningNeverEnds,
@@ -38,6 +39,7 @@ import {
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef, useState } from "react";
+import { relayNotice } from "./commsSection";
 import {
   controlLossLabel,
   forecastDvDetail,
@@ -60,15 +62,13 @@ import {
   EditPlacedManeuver,
   NewManeuver,
   nodeOf,
-  useManeuversFollowNodes,
 } from "./maneuver";
 import {
   applyPlan,
-  carryEditorPlan,
   EDITOR,
   type PlanCraft,
-  reopenEditorPlan,
   savePlan,
+  sendPlan,
   unusedPlanId,
   updatePlan,
   useAppliedPlanId,
@@ -76,7 +76,9 @@ import {
   useFlightPlanChangeBlock,
   useFlightPlans,
   useLoadedSave,
+  useSentPlan,
 } from "./planStore";
+import { MoveStep, moveStep, StepList } from "./reorder";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
 import { StepCard } from "./steps";
 import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
@@ -104,37 +106,13 @@ export function useCraftKey(): PlanCraft | undefined {
     : { save, craft };
 }
 
-/*
- * Interim: the editor's craft has no id the vessel keeps, so a plan applied in
- * the editor is moved to the craft launched from it, the first vessel in
- * flight that is on the pad or left it after the plan was applied. The launch
- * time covers a craft whose pad frame never reached this screen, such as a
- * script that stages the moment the craft is loaded. Once the plan is copied
- * into the save this goes.
- */
-function useEditorPlanCarry(): void {
-  const { scene } = useGameContext();
-  const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
-  const vesselId = identity?.vesselId ?? undefined;
-  const onPad = identity?.situation === Situation.PreLaunch;
-  const launchUt =
-    identity?.launchUt == null ? undefined : Number(identity.launchUt);
-  const save = useLoadedSave();
-  useEffect(() => {
-    if (scene === "Editor" && save !== undefined) reopenEditorPlan(save);
-  }, [scene, save]);
-  useEffect(() => {
-    if (scene === "Flight" && vesselId && save !== undefined) {
-      carryEditorPlan({ save, vesselId, onPad, launchUt });
-    }
-  }, [scene, save, onPad, vesselId, launchUt]);
-}
-
-/** The id of the plan applied to the craft, carrying a plan applied in the editor onto the craft launched from it. */
+/** The id of the plan applied to the craft. */
 export function useCraftPlanId(): string | undefined {
-  useEditorPlanCarry();
   return useAppliedPlanId(useCraftKey());
 }
+
+/** Why Send to craft does nothing: the craft is already flying the plan as it stands. */
+export const CRAFT_HAS_THIS_PLAN = "The craft has this plan";
 
 /** The game time to stamp a plan applied now with, so it can pass to a craft launched after it. */
 function useApplyUt(): () => number | undefined {
@@ -269,6 +247,7 @@ function FlightPlanSectionBody({
   reportStatus,
 }: Partial<ModeSectionProps> = {}) {
   const craft = useCraftKey();
+  const sent = useSentPlan(craft);
   const plans = useFlightPlans();
   const changeBlock = useFlightPlanChangeBlock();
   const { plan, scored, planning, live } = useAppliedPlan();
@@ -280,9 +259,13 @@ function FlightPlanSectionBody({
   /* Planning says every gap of its models, in flight as in the editor: a gap left out would read as a figure that is known. */
   const gapsOfModels = usePlanningModelGaps();
   /* A provider's refusal is said once, by the Flight Plan widget where the step to fix is, and not again here. */
+  const relays = relayNotice(usePlanningContacts());
   const modelGaps =
     planning || predicting
-      ? gapsOfModels.filter((g) => !g.id.startsWith(PATH_REFUSED))
+      ? [
+          ...gapsOfModels.filter((g) => !g.id.startsWith(PATH_REFUSED)),
+          ...(relays ? [relays] : []),
+        ]
       : [];
   const burns = usePlanningSettleBurns();
   const loss = usePlanningControlLoss();
@@ -296,7 +279,6 @@ function FlightPlanSectionBody({
     noPrediction,
     planning && neverEnds,
   );
-  useManeuversFollowNodes(plan);
   const nodes = useManeuverNodes();
   const { open, close } = useModal();
   const openApply = () => {
@@ -335,6 +317,42 @@ function FlightPlanSectionBody({
       </Stack>
     );
   }
+  const pinned = scored.steps.filter((s) => s.step.pinned !== undefined).length;
+  const movableCount = scored.steps.length - pinned;
+  /* A step's dialog in flight: a Maneuver step's editor, and for every step that can move, the controls that move it. */
+  const openStep = (step: PlanStep) => {
+    const placed = nodes.find((n) => n.id === nodeOf(step));
+    const id: string = open(
+      <Stack gap="related">
+        {step.kind !== MANEUVER ? null : placed ? (
+          <EditPlacedManeuver node={placed} onDone={() => close(id)} />
+        ) : (
+          <EditManeuver
+            plan={plan}
+            step={step}
+            onDone={() => close(id)}
+            onRemove={() => {
+              updatePlan(plan.id, (p) => ({
+                ...p,
+                steps: p.steps.filter((x) => x.id !== step.id),
+              }));
+              close(id);
+            }}
+          />
+        )}
+        <MoveStep planId={plan.id} stepId={step.id} pinned={pinned} />
+      </Stack>,
+      { title: stepName(step) },
+    );
+  };
+  /* The craft flies the plan as it was last sent, so an edit reaches it only when it is sent. */
+  const sendBlock =
+    changeBlock ??
+    (sent !== undefined &&
+    sent.id === plan.id &&
+    JSON.stringify(sent.steps) === JSON.stringify(plan.steps)
+      ? CRAFT_HAS_THIS_PLAN
+      : undefined);
   const openSave = () => {
     const id = open(<SaveSheet plan={plan} onDone={() => close(id)} />, {
       title: "Save plan",
@@ -346,81 +364,66 @@ function FlightPlanSectionBody({
         <PlanEditor plan={plan} scored={scored} live={live} />
       ) : (
         <Stack gap="related-dense">
-          {scored.steps.map((s, i) => {
-            const badge =
-              i === scored.current && noPrediction === undefined
-                ? {
-                    label: s.flagged ? "Off plan" : "On plan",
-                    tone: (s.flagged ? "caution" : "go") as Tone,
+          <StepList
+            steps={scored.steps.map((s) => s.step)}
+            onMove={(id, to) => updatePlan(plan.id, (p) => moveStep(p, id, to))}
+            gap="related-dense"
+            locked={changeBlock !== undefined}
+          >
+            {(i) => {
+              const s = scored.steps[i];
+              const badge =
+                i === scored.current && noPrediction === undefined
+                  ? {
+                      label: s.flagged ? "Off plan" : "On plan",
+                      tone: (s.flagged ? "caution" : "go") as Tone,
+                    }
+                  : stepBadge(s.status);
+              const movable =
+                changeBlock === undefined &&
+                s.step.pinned === undefined &&
+                movableCount > 1;
+              return (
+                <Grid
+                  cols="auto auto 1fr auto auto"
+                  gap="related-compact"
+                  align="center"
+                  data-current={i === scored.current || undefined}
+                  data-failed={
+                    s.status.kind === "short" ||
+                    s.status.kind === "likely-to-fail" ||
+                    s.status.kind === "failed" ||
+                    undefined
                   }
-                : stepBadge(s.status);
-            return (
-              <Grid
-                key={s.step.id}
-                cols="auto auto 1fr auto auto"
-                gap="related-compact"
-                align="center"
-                data-current={i === scored.current || undefined}
-                data-failed={
-                  s.status.kind === "short" ||
-                  s.status.kind === "likely-to-fail" ||
-                  s.status.kind === "failed" ||
-                  undefined
-                }
-              >
-                <span>{i + 1}</span>
-                {s.step.kind === MANEUVER ? (
-                  <Button
-                    variant="text"
-                    disabled={changeBlock !== undefined}
-                    disabledReason={changeBlock}
-                    onClick={() => {
-                      const placed = nodes.find((n) => n.id === nodeOf(s.step));
-                      const id = open(
-                        placed ? (
-                          <EditPlacedManeuver
-                            node={placed}
-                            onDone={() => close(id)}
-                          />
-                        ) : (
-                          <EditManeuver
-                            plan={plan}
-                            step={s.step}
-                            onDone={() => close(id)}
-                            onRemove={() => {
-                              updatePlan(plan.id, (p) => ({
-                                ...p,
-                                steps: p.steps.filter(
-                                  (x) => x.id !== s.step.id,
-                                ),
-                              }));
-                              close(id);
-                            }}
-                          />
-                        ),
-                        { title: stepName(s.step) },
-                      );
-                    }}
-                  >
-                    {stepName(s.step)}
-                  </Button>
-                ) : (
-                  <span>{stepName(s.step)}</span>
-                )}
-                <span>{stepTarget(s.step, burns.get(s.step.id))}</span>
-                <span>
-                  {s.status.kind === "done" ? undefined : badge?.figure}
-                </span>
-                {badge ? (
-                  <Badge size="sm" tone={badge.tone}>
-                    {badge.label}
-                  </Badge>
-                ) : (
-                  <span />
-                )}
-              </Grid>
-            );
-          })}
+                >
+                  <span>{i + 1}</span>
+                  {s.step.kind === MANEUVER || movable ? (
+                    <Button
+                      variant="text"
+                      disabled={changeBlock !== undefined}
+                      disabledReason={changeBlock}
+                      onClick={() => openStep(s.step)}
+                    >
+                      {stepName(s.step)}
+                    </Button>
+                  ) : (
+                    <span>{stepName(s.step)}</span>
+                  )}
+                  <span>{stepTarget(s.step, burns.get(s.step.id))}</span>
+                  <span>
+                    {s.status.kind === "done" ? undefined : badge?.figure}
+                  </span>
+                  {badge ? (
+                    <Badge size="sm" tone={badge.tone}>
+                      {badge.label}
+                    </Badge>
+                  ) : (
+                    <span />
+                  )}
+                </Grid>
+              );
+            }}
+          </StepList>
           <Stack gap="related-dense">
             <span>Add step</span>
             <Inline gap="related-dense" wrap>
@@ -452,6 +455,13 @@ function FlightPlanSectionBody({
           onClick={openApply}
         >
           Apply plan
+        </Button>
+        <Button
+          disabled={sendBlock !== undefined}
+          disabledReason={sendBlock}
+          onClick={() => craft && sendPlan(craft)}
+        >
+          Send to craft
         </Button>
       </Inline>
       <UnsupportedRun />

@@ -182,6 +182,7 @@ export type {
 } from "./types";
 export type {
   AeroRef,
+  FlightSourceRef,
   ProviderModule,
   WaitEndRef,
   WorkerRequest,

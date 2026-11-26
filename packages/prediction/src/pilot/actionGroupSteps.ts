@@ -48,19 +48,17 @@ export interface ActionGroupSpec {
   /** The 1-based action group to fire. */
   group: number;
   label: string;
-  /** What fires it: a time after lift-off, a reading crossing a limit, or, for `"none"`, nothing. */
-  when: "none" | "time" | "threshold";
-  /** Seconds after lift-off, for `when` "time". Absent where it cannot be read, and the step is then never reached. */
-  after?: number;
+  /** Whether the craft fires the group itself once the step is active and its condition holds. An Advisory step fires nothing aboard. */
+  armed: boolean;
+  /** What else it waits for once it is the active step: nothing, or a reading crossing a limit. */
+  when: "none" | "threshold";
   /** The Topic field, as `topic.fieldPath`, for `when` "threshold". */
   reading?: string;
   op: ">=" | "<=";
   /** The limit, in the unit {@link ACTION_GROUP_READINGS} gives for `reading`. */
   limit?: number;
-  /** Seconds the condition must hold before it fires. */
+  /** Seconds the condition must hold, counted from the moment the step is active. */
   sustain: number;
-  /** Where a threshold is judged: at the craft, or as the command centre receives it. */
-  vantage: "scet" | "command";
 }
 
 const finite = (v: number | undefined): number | undefined =>
@@ -70,14 +68,12 @@ const finite = (v: number | undefined): number | undefined =>
 export function actionGroupOf(step: PlanStep): ActionGroupSpec | undefined {
   if (step.kind !== ACTION_GROUP_KIND) return undefined;
   const v = step.inputs;
-  const when =
-    v.when === "time" || v.when === "threshold" ? v.when : ("none" as const);
+  const when = v.when === "threshold" ? v.when : ("none" as const);
   const reading = typeof v.reading === "string" ? v.reading : undefined;
   const limitUnit =
     (reading === undefined
       ? undefined
       : ACTION_GROUP_READINGS[reading]?.unit) ?? "m";
-  const after = finite(quantityIn(v.after, "s"));
   const limit = finite(quantityIn(v.limit, limitUnit));
   return {
     group: Math.max(
@@ -87,23 +83,22 @@ export function actionGroupOf(step: PlanStep): ActionGroupSpec | undefined {
       ),
     ),
     label: typeof v.label === "string" ? v.label : "",
+    armed: v.armed === "yes",
     when,
-    ...(after !== undefined ? { after } : {}),
     ...(reading !== undefined ? { reading } : {}),
     op: v.op === "<=" ? "<=" : ">=",
     ...(limit !== undefined ? { limit } : {}),
     sustain: Math.max(0, finite(quantityIn(v.sustain, "s")) ?? 0),
-    vantage: v.vantage === "command" ? "command" : "scet",
   };
 }
 
 /**
  * The plan's Action group steps taken out of what `pilot` flies, and flown
- * here: each step is reached, and fires its group, the first moment its
- * condition holds after the step before it is reached. A condition already
- * true by then fires at once. A step with no condition has nothing to fire it,
- * so no run covers or reaches it. A step carries on: nothing waits for it, and
- * the steps after it are reached by the flight as they would be without it.
+ * here: each step, armed or Advisory, is reached and fires its group the first
+ * moment it is the active step (the step before it, of any kind, has been
+ * reached) and its condition, if it has one, holds. A condition already true
+ * by then fires at once. The flight carries on: the steps after it are flown
+ * as they would be without it.
  */
 export function withActionGroupSteps(pilot: Pilot): Pilot {
   return {
@@ -136,12 +131,7 @@ class Fires implements PilotRun {
   get covers(): ReadonlySet<string> {
     return new Set([
       ...this.inner.covers,
-      ...this.plan
-        .filter((s) => {
-          const spec = actionGroupOf(s);
-          return spec !== undefined && spec.when !== "none";
-        })
-        .map((s) => s.id),
+      ...this.plan.filter((s) => s.kind === ACTION_GROUP_KIND).map((s) => s.id),
     ]);
   }
 
@@ -170,11 +160,11 @@ class Fires implements PilotRun {
     return declinedCorrectionOf(this.inner);
   }
 
-  /** When the step before the step at `index`, not counting Action group steps, was reached. */
+  /** When the step at `index` became active: when the step before it was reached, or the run's start for the first. */
   private anchor(index: number): number | undefined {
-    let j = index - 1;
-    while (j >= 0 && this.plan[j].kind === ACTION_GROUP_KIND) j -= 1;
-    return j < 0 ? this.started : this.inner.reached.get(this.plan[j].id);
+    if (index === 0) return this.started;
+    const before = this.plan[index - 1].id;
+    return this.at.get(before) ?? this.inner.reached.get(before);
   }
 
   /** The groups whose steps are reached at this moment. */
@@ -199,9 +189,7 @@ class Fires implements PilotRun {
   }
 
   private holds(id: string, spec: ActionGroupSpec, s: PilotState): boolean {
-    if (spec.when === "none") return false;
-    if (spec.when === "time")
-      return spec.after !== undefined && s.t >= spec.after;
+    if (spec.when === "none") return true;
     const key =
       spec.reading === undefined
         ? undefined
@@ -217,19 +205,6 @@ class Fires implements PilotRun {
     const since = this.holding.get(id) ?? s.t;
     this.holding.set(id, since);
     return s.t - since >= spec.sustain;
-  }
-
-  /** Seconds from `s` to the next time a reached step is due, or `undefined` when none is waiting on a time. */
-  private nextDue(s: PilotState): number | undefined {
-    let next: number | undefined;
-    for (const [index, step] of this.plan.entries()) {
-      const spec = actionGroupOf(step);
-      if (spec?.when !== "time" || spec.after === undefined) continue;
-      if (this.at.has(step.id) || this.anchor(index) === undefined) continue;
-      const due = spec.after - s.t;
-      if (due > 0 && (next === undefined || due < next)) next = due;
-    }
-    return next;
   }
 
   /** Whether a reached step is waiting for a reading to meet its limit. */
@@ -253,13 +228,8 @@ class Fires implements PilotRun {
     const add = (c: PilotCommand): WatchingCommand => {
       const after = this.settle(state);
       const groups = [...before, ...after];
-      /* A hold that runs past a due time is cut short there, so the pilot is asked at it. */
-      const due = this.nextDue(state);
       const held: WatchingCommand = {
         ...c,
-        ...(due !== undefined && (c.holdFor ?? 0) > due
-          ? { holdFor: due }
-          : {}),
         ...(this.watching() ? { watching: true as const } : {}),
       };
       return groups.length === 0

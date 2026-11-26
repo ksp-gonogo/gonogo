@@ -41625,6 +41625,10 @@
         "note": "The lowest receiving tech level at which a cost-routing model crosses a relay, beside linkAt, so a router need not name the mod"
       },
       {
+        "key": "sitrep-sdk . CommsConfiguration#relayIds?",
+        "note": "New: the other craft a comms model holds antennas for, which a prediction can route the signal home through"
+      },
+      {
         "key": "sitrep-sdk . CommsConfiguration#routeSearch?",
         "note": "Optional: how the model's game searches links that state a strength, so a router follows a search in link order as stock CommNet makes it"
       },
@@ -41855,6 +41859,94 @@
       {
         "key": "sitrep-sdk . FlightRecord#tags?",
         "note": "New optional: what the recorder labelled a listed flight as, such as a simulation"
+      },
+      {
+        "key": "sitrep-sdk . FlightSource",
+        "note": "Something a mod makes through a predicted flight at a rate that follows where the craft is, worked out by the mod's own module at every step"
+      },
+      {
+        "key": "sitrep-sdk . FlightSource#begin",
+        "note": "Something a mod makes through a predicted flight at a rate that follows where the craft is, worked out by the mod's own module at every step"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition#deps",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition#id",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition#module",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition#owner?",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition#relay?",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition#requires?",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceDefinition#settings",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceRun",
+        "note": "One run of a flight source through one predicted flight: prepared for each body, then asked what it makes over each step"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceRun#prepare?",
+        "note": "One run of a flight source through one predicted flight: prepared for each body, then asked what it makes over each step"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceRun#step",
+        "note": "One run of a flight source through one predicted flight: prepared for each body, then asked what it makes over each step"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceSettingsTopics",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState#altitude",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState#body",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState#on",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState#place?",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState#sunDirection?",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState#t",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
+      },
+      {
+        "key": "sitrep-sdk . FlightSourceState#up?",
+        "note": "What a flight source reads of one step of a predicted flight: the time, the body, where the craft is and which devices are on"
       },
       {
         "key": "sitrep-sdk . FlightTag",
@@ -42251,6 +42343,10 @@
       {
         "key": "sitrep-sdk . OrbitStatesInput",
         "note": "An orbit useOrbitStates places a craft on, a vessel.orbit payload among them"
+      },
+      {
+        "key": "sitrep-sdk . PREDICTION_DATA_TO_SEND",
+        "note": "The resource name, in megabytes, of the data a craft holds that waits to be sent home: any model that records data makes into it and the model that sends draws it down"
       },
       {
         "key": "sitrep-sdk . PathSource",
@@ -42731,6 +42827,10 @@
       {
         "key": "sitrep-sdk . PilotState#rotationPeriod",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#spentAhead?",
+        "note": "Optional flag: the next stage to fire separates only flamed-out engines while another still burns"
       },
       {
         "key": "sitrep-sdk . PilotState#stage",
@@ -43801,6 +43901,10 @@
         "note": "The model id; the prediction's own electric charge model is stock.electric"
       },
       {
+        "key": "sitrep-sdk . PredictionModel#linked?",
+        "note": "Optional variant of a model that the prediction flies in its place once the data rate of the route home is known along the flight"
+      },
+      {
         "key": "sitrep-sdk . PredictionModel#panelFlux?",
         "note": "A model can make every solar panel follow the star's flux rather than its own curve"
       },
@@ -43897,6 +44001,10 @@
         "note": "A rate or process can run only while a gate of its model holds"
       },
       {
+        "key": "sitrep-sdk . PredictionProcess#inContact?",
+        "note": "Optional: the recipe runs only while a route from the craft to a ground station carries data, and is not known where the comms model cannot say"
+      },
+      {
         "key": "sitrep-sdk . PredictionProcess#inputs",
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
@@ -43913,12 +44021,20 @@
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
+        "key": "sitrep-sdk . PredictionProcess#perLinkRate?",
+        "note": "Optional: the inputs a recipe draws for each megabyte a second the route home carries, so a transmitter empties its data at the rate of the link"
+      },
+      {
         "key": "sitrep-sdk . PredictionProcess#scaledBy?",
         "note": "a recipe can run in proportion to the amount of one resource held"
       },
       {
         "key": "sitrep-sdk . PredictionProcess#switch?",
         "note": "New: the switch that gates a rate or process, so it runs only while the device is on"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#whileRateNotKnown?",
+        "note": "Optional: what a recipe that follows the route home does while its data rate is not known, stopped or running in full, so a model can give the draw as a range there"
       },
       {
         "key": "sitrep-sdk . PredictionResourceRate",
@@ -43979,6 +44095,10 @@
       {
         "key": "sitrep-sdk . PredictionSwitch#partId",
         "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#stopsWhenFull?",
+        "note": "Optional: a device's own rule for running out of room, stopping once the craft has none left for a resource and starting again when there is, such as a scanner halted by full drives"
       },
       {
         "key": "sitrep-sdk . PredictionSwitch#stopsWhenShort?",
@@ -44945,6 +45065,10 @@
         "note": "Removes every registered comms model so a test starts with none"
       },
       {
+        "key": "sitrep-sdk . clearFlightSources",
+        "note": "Removes every registered flight source, so a test starts with none"
+      },
+      {
         "key": "sitrep-sdk . clearPilots",
         "note": "New: clears the registered pilots"
       },
@@ -45023,6 +45147,10 @@
       {
         "key": "sitrep-sdk . registerCommsModel",
         "note": "Adds a comms model so a predicted flight knows where the craft is in contact and at what rate"
+      },
+      {
+        "key": "sitrep-sdk . registerFlightSource",
+        "note": "Adds a flight source to the prediction of a flight, so what a mod makes along the craft's path goes into the models' stores at every step"
       },
       {
         "key": "sitrep-sdk . registerFlightTagSource",
@@ -45989,6 +46117,10 @@
         "note": "Lists the registered comms models, for the prediction worker"
       },
       {
+        "key": "sitrep-sdk ./registry getFlightSources",
+        "note": "The registered flight sources and their changes, for the app that hands them to the prediction"
+      },
+      {
         "key": "sitrep-sdk ./registry getPilots",
         "note": "New: lists the registered pilots"
       },
@@ -46011,6 +46143,10 @@
       {
         "key": "sitrep-sdk ./registry onCommsModelsChange",
         "note": "Calls back when a comms model is registered or they are cleared, for the prediction worker"
+      },
+      {
+        "key": "sitrep-sdk ./registry onFlightSourcesChange",
+        "note": "The registered flight sources and their changes, for the app that hands them to the prediction"
       },
       {
         "key": "sitrep-sdk ./registry onPilotsChange",
@@ -46195,6 +46331,42 @@
       {
         "key": "sitrep-sdk ./registry ~FigureEntry#unit?",
         "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#deps",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#id",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#module",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#owner?",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#relay?",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#requires?",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#settings",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~FlightSourceSettingsTopics",
+        "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
       },
       {
         "key": "sitrep-sdk ./registry ~ModeSectionProps",
@@ -47161,6 +47333,10 @@
         "note": "Reached from getPredictionModels on /registry: the model id; the prediction's own electric charge model is stock.electric"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionModel#linked?",
+        "note": "Optional variant of a model that the prediction flies in its place once the data rate of the route home is known along the flight"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel#panelFlux?",
         "note": "A model can make every solar panel follow the star's flux rather than its own curve"
       },
@@ -47269,6 +47445,10 @@
         "note": "A rate or process can run only while a gate of its model holds"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#inContact?",
+        "note": "Optional: the recipe runs only while a route from the craft to a ground station carries data, and is not known where the comms model cannot say"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionProcess#inputs",
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
@@ -47285,12 +47465,20 @@
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#perLinkRate?",
+        "note": "Optional: the inputs a recipe draws for each megabyte a second the route home carries, so a transmitter empties its data at the rate of the link"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionProcess#scaledBy?",
         "note": "a recipe can run in proportion to the amount of one resource held"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess#switch?",
         "note": "New: the switch that gates a rate or process, so it runs only while the device is on"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#whileRateNotKnown?",
+        "note": "Optional: what a recipe that follows the route home does while its data rate is not known, stopped or running in full, so a model can give the draw as a range there"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate",
@@ -47351,6 +47539,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionSwitch#partId",
         "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#stopsWhenFull?",
+        "note": "Optional: a device's own rule for running out of room, stopping once the craft has none left for a resource and starting again when there is, such as a scanner halted by full drives"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionSwitch#stopsWhenShort?",
@@ -51551,6 +51743,38 @@
       {
         "key": "ui-kit . RANGE_MARK",
         "note": "The kit's standard for drawing a range of values against a value at one moment (trial)"
+      },
+      {
+        "key": "ui-kit . ReorderItem",
+        "note": "One entry of a rearrangeable list, with the marker of where a dragged entry would drop"
+      },
+      {
+        "key": "ui-kit . ReorderItemProps",
+        "note": "Props of a rearrangeable list entry"
+      },
+      {
+        "key": "ui-kit . ReorderItemProps#children?",
+        "note": "The entry"
+      },
+      {
+        "key": "ui-kit . ReorderItemProps#drop?",
+        "note": "Which side of the entry the drop marker is drawn on"
+      },
+      {
+        "key": "ui-kit . ReorderItemProps#gap",
+        "note": "The list's gap, which places the marker midway between entries"
+      },
+      {
+        "key": "ui-kit . ReorderItemProps#lifted?",
+        "note": "Raises the entry being dragged"
+      },
+      {
+        "key": "ui-kit . ReorderItemProps#offset?",
+        "note": "How far a lifted entry is drawn from its place, so that it follows the pointer"
+      },
+      {
+        "key": "ui-kit . ReorderItemProps#onPickUp?",
+        "note": "Lets the entry be picked up by a drag or a held press, and is called when it is"
       },
       {
         "key": "ui-kit . ReservedLines",

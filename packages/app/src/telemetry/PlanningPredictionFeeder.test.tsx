@@ -2,8 +2,11 @@ import { TelemetryClient, TelemetryProvider } from "@ksp-gonogo/sitrep-client";
 import { getPathSource } from "@ksp-gonogo/sitrep-sdk/spine";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
-import { describe, expect, it } from "vitest";
-import { PlanningPredictionFeeder } from "./PlanningPredictionFeeder";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  BODY_ASKS_PER_SECOND,
+  PlanningPredictionFeeder,
+} from "./PlanningPredictionFeeder";
 
 describe("the paths the game is asked for", () => {
   it("says an unanswered ask for the bodies is worth asking again", async () => {
@@ -29,5 +32,43 @@ describe("the paths the game is asked for", () => {
     );
 
     expect(answer).toMatchObject({ kind: "refused", stillWorking: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("sends two whole loads of the bodies over two seconds, not in one", async () => {
+    vi.useFakeTimers();
+    const transport = new StubTransport();
+    let asked = 0;
+    transport.setCommandHandler(() => {
+      asked++;
+      return { success: true, payload: { solved: false, refusal: "no" } };
+    });
+    const client = new TelemetryClient(transport);
+    client.setDelaySource(() => 0);
+    render(
+      <TelemetryProvider client={client}>
+        <PlanningPredictionFeeder />
+      </TelemetryProvider>,
+    );
+
+    await act(async () => {
+      for (let i = 0; i < BODY_ASKS_PER_SECOND * 2; i++)
+        void getPathSource()?.bodies({
+          bodyIndex: i,
+          centreBodyIndex: 0,
+          uts: [0],
+          answer: "analytic",
+        });
+      await vi.advanceTimersByTimeAsync(900);
+    });
+    expect(asked).toBe(BODY_ASKS_PER_SECOND);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(asked).toBe(BODY_ASKS_PER_SECOND * 2);
   });
 });

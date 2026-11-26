@@ -7,6 +7,7 @@ import {
   setupStreamFixture,
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
+import { INTERVAL_DASH } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -70,6 +71,56 @@ describe("Timeline", () => {
         ),
       { timeout: 3_000 },
     );
+  });
+
+  it("shades a mark that can arrive over a range to its latest moment, and draws one that may never come apart, each saying so", async () => {
+    const timeline: ModeTimeline = {
+      start: 1_000,
+      end: 30_000,
+      at: 1_000,
+      launchUt: 1_000,
+      seek: vi.fn(),
+      marks: [
+        { ut: 2_793, label: "Out of power", tone: "caution", latestUt: 4_822 },
+        {
+          ut: 17_527,
+          label: "Crew lost",
+          tone: "no-go",
+          possible: true,
+          latestUt: 17_527.57,
+        },
+        { ut: 20_000, label: "Step 6" },
+      ],
+    };
+    const { container } = render(<Timeline timeline={timeline} />);
+    const ranged = screen.getByRole("button", {
+      name: `Out of power, T+29min 53s ${INTERVAL_DASH} T+1h 3min`,
+    });
+    expect(ranged).not.toHaveAttribute("data-possible");
+    const possible = screen.getByRole("button", {
+      name: "Crew lost, possible",
+    });
+    expect(possible).toHaveAttribute("data-possible", "true");
+    expect(
+      screen.getByText("Crew lost", { selector: "label" }),
+    ).toHaveAttribute("data-possible", "true");
+    const spans = container.querySelectorAll("[data-ends]");
+    expect(spans).toHaveLength(1);
+    expect(spans[0]).toHaveAttribute("data-tone", "caution");
+    expect(screen.getByRole("button", { name: "Step 6" })).not.toHaveAttribute(
+      "data-possible",
+    );
+    await userEvent.hover(ranged);
+    await waitFor(
+      () =>
+        expect(document.querySelector("[data-tooltip-tip]")).toHaveTextContent(
+          new RegExp(
+            `^Out of power, T\\+29min 53s ${INTERVAL_DASH} T\\+1h 3min$`,
+          ),
+        ),
+      { timeout: 3_000 },
+    );
+    await expectNoA11yViolations(container);
   });
 
   it("shows the bar under the thumb as a shadow that leaves the press to the thumb", () => {

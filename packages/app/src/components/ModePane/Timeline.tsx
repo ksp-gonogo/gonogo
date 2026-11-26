@@ -3,6 +3,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { useEvents } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   IconButton,
+  INTERVAL_DASH,
   Select,
   Slider,
   SpokenAs,
@@ -131,7 +132,13 @@ export function Timeline({
         <Timeline__Now aria-live="off">{clock(at)}</Timeline__Now>
       </Whole>
       <Timeline__Track data-track>
-        <Events timeline={timeline} span={span} notice={notice} bands={bands} />
+        <Events
+          timeline={timeline}
+          span={span}
+          notice={notice}
+          bands={bands}
+          clock={clock}
+        />
       </Timeline__Track>
       <Whole words={whole(end)} sign={sign(end)}>
         <Timeline__End>{clock(end)}</Timeline__End>
@@ -179,6 +186,21 @@ function toneOf(event: object | undefined): MarkTone | undefined {
     : undefined;
 }
 
+/** The latest moment a ranged mark can arrive, where its `ut` is the earliest; `undefined` for a mark that is one moment. */
+function latestOf(event: { ut: number } | undefined): number | undefined {
+  return event &&
+    "latestUt" in event &&
+    typeof event.latestUt === "number" &&
+    event.latestUt > event.ut
+    ? event.latestUt
+    : undefined;
+}
+
+/** True for a mark that may never come. */
+function possibleOf(event: object | undefined): boolean {
+  return event !== undefined && "possible" in event && event.possible === true;
+}
+
 /** How readily a mark is labelled when the track cannot label them all. */
 function priorityOf(event: object | undefined): number {
   return event && "priority" in event && typeof event.priority === "number"
@@ -200,18 +222,23 @@ const THUMB_PX = 16;
  * label. A mark with room in neither row is counted in a tag beside the marks
  * near it, coloured by the worst of them, whose tip lists them; a mark alone
  * in a tag is labelled cut short to the room it has. The thumb draws over the
- * bar it is on, which shows as a shadow of itself.
+ * bar it is on, which shows as a shadow of itself. A mark that can arrive
+ * over a range is shaded along the track to its latest moment, which carries a
+ * shorter bar, and a mark that may never come is drawn with a dashed bar and
+ * label edge.
  */
 function Events({
   timeline,
   span,
   notice,
   bands,
+  clock,
 }: {
   timeline: ModeTimeline;
   span: number;
   notice?: ReactNode;
   bands?: readonly ModeBand[];
+  clock: (ut: number) => string;
 }) {
   const { start, end, at, marks } = timeline;
   const id = useId();
@@ -289,6 +316,26 @@ function Events({
   const covered = (ut: number) =>
     trackPx > 0 &&
     Math.abs(((ut - at) / span) * (trackPx - THUMB_PX)) <= THUMB_PX / 2 + 1;
+  /* A range whose two ends the clock writes the same is one moment. */
+  const rangeTo = (event: (typeof events)[number]) => {
+    const latest = latestOf(event);
+    return latest !== undefined && clock(latest) !== clock(event.ut)
+      ? latest
+      : undefined;
+  };
+  const along = (ut: number) =>
+    `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(ut - start) / span})`;
+  /* What a mark's bar says it is: its label, with the range it can arrive over or that it may not come. */
+  const spoken = (event: (typeof events)[number]) => {
+    const latest = rangeTo(event);
+    return [
+      event.label,
+      ...(latest !== undefined
+        ? [`${clock(event.ut)} ${INTERVAL_DASH} ${clock(latest)}`]
+        : []),
+      ...(possibleOf(event) ? ["possible"] : []),
+    ].join(", ");
+  };
   const markRow = (aboveTrack: boolean) => (
     <Timeline__Marks ref={aboveTrack ? above : below}>
       {events.map((event, i) => {
@@ -301,6 +348,7 @@ function Events({
             key={`${event.label}-${event.ut}`}
             data-mark={i}
             data-tone={toneOf(events[i])}
+            data-possible={possibleOf(event) ? true : undefined}
             data-cut={spot?.width !== undefined ? true : undefined}
             htmlFor={`${id}-${i}`}
             style={{
@@ -367,6 +415,24 @@ function Events({
             </Tooltip>
           );
         })}
+        {events.map((event, i) => {
+          const latest = rangeTo(event);
+          if (latest === undefined) return null;
+          const to = Math.min(latest, end);
+          return (
+            <Timeline__Span
+              key={`span:${event.ut}:${event.label}`}
+              aria-hidden="true"
+              data-tone={toneOf(events[i])}
+              data-possible={possibleOf(event) ? true : undefined}
+              style={{
+                left: along(event.ut),
+                width: `calc((100% - ${THUMB_PX}px) * ${(to - event.ut) / span})`,
+              }}
+              data-ends={to === latest ? true : undefined}
+            />
+          );
+        })}
         <Slider
           aria-label="Timeline"
           min={start}
@@ -382,19 +448,20 @@ function Events({
         {events.map((event, i) => (
           <Tooltip
             key={`${event.ut}:${event.label}`}
-            text={event.label}
+            text={spoken(event)}
             announce={false}
           >
             <Timeline__Event
               type="button"
               id={`${id}-${i}`}
-              aria-label={event.label}
+              aria-label={spoken(event)}
               data-timeline-event={event.label}
               data-tone={toneOf(events[i])}
+              data-possible={possibleOf(event) ? true : undefined}
               data-covered={covered(event.ut) ? true : undefined}
               style={
                 {
-                  left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(event.ut - start) / span})`,
+                  left: along(event.ut),
                   /* How far the thumb's centre is from this bar's, which the bar's mask follows. */
                   "--dx": `${((at - event.ut) / span) * (trackPx - THUMB_PX)}px`,
                 } as CSSProperties
@@ -485,6 +552,44 @@ const Timeline__Band = styled.span`
   }
 `;
 
+/*
+ * The stretch a ranged mark can arrive over: a shade in the mark's tone
+ * across the slider's track from its earliest moment, with a shorter bar at
+ * its latest where that is inside the Timeline. Never pressed: the mark's own
+ * bar is the control.
+ */
+const Timeline__Span = styled.span`
+  --tick: var(--color-text-primary);
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  background: color-mix(in srgb, var(--tick) 35%, transparent);
+  &[data-tone="caution"] {
+    --tick: var(--color-caution-mark);
+  }
+  &[data-tone="no-go"] {
+    --tick: var(--color-nogo-mark);
+  }
+  &[data-ends="true"]::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    top: -2px;
+    width: 2px;
+    height: 12px;
+    background: var(--tick);
+  }
+  &[data-possible="true"] {
+    background: repeating-linear-gradient(
+      to right,
+      color-mix(in srgb, var(--tick) 35%, transparent) 0 4px,
+      transparent 4px 6px
+    );
+  }
+`;
+
 /* The bar is drawn inside a target wide enough to press, and stands across the slider's track. */
 const Timeline__Event = styled.button`
   --tick: var(--color-text-primary);
@@ -527,6 +632,21 @@ const Timeline__Event = styled.button`
     width: 2px;
     height: ${TICK_PX}px;
     background: var(--shade);
+  }
+  /* A mark that may never come has its bar drawn in dashes. */
+  &[data-possible="true"]::before {
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--tick) 0 3px,
+      transparent 3px 5px
+    );
+  }
+  &[data-possible="true"]::after {
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--shade) 0 3px,
+      transparent 3px 5px
+    );
   }
   &[data-covered="true"] {
     pointer-events: none;
@@ -579,6 +699,9 @@ const Timeline__Mark = styled.label`
   &[data-cut="true"] {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  &[data-possible="true"] {
+    border-style: dashed;
   }
   &[data-tone="caution"] {
     color: var(--color-caution-text);

@@ -25,20 +25,10 @@ const live = (over: Partial<PlanLive> = {}): PlanLive => ({
 });
 
 describe("an Action group step", () => {
-  it("reads on the card as its group, label and when", () => {
+  it("reads on the card as its group, label and what it waits for", () => {
     expect(stepTarget(step({ group: 2, label: "Fairing", when: "none" }))).toBe(
       "AG2 \u00b7 Fairing",
     );
-    expect(
-      stepTarget(
-        step({
-          group: 2,
-          label: "Fairing",
-          when: "time",
-          after: value("s", 330),
-        }),
-      ),
-    ).toMatch(/^AG2 \u00b7 Fairing \u00b7 T\+5\s?min 30\s?s$/);
     expect(
       stepTarget(
         step({
@@ -48,29 +38,20 @@ describe("an Action group step", () => {
           reading: "vessel.flight.altitudeAsl",
           op: ">=",
           limit: value("m", 55_000),
-          vantage: "command",
         }),
       ),
-    ).toMatch(/Altitude \(sea level\) >= 55(\.0)?\s?km \(received\)$/);
+    ).toMatch(
+      /^AG2 \u00b7 Fairing \u00b7 Altitude \(sea level\) >= 55(\.0)?\s?km$/,
+    );
   });
 
-  it("reads its time as not known, never as T+0, when it is set to fire at a time that cannot be read", () => {
-    for (const after of [undefined, "soon"]) {
-      const unread = step({
-        group: 3,
-        label: "Fairing",
-        when: "time",
-        ...(after === undefined ? {} : { after }),
-      });
-      expect(stepTarget(unread)).toBe("AG3 \u00b7 Fairing \u00b7 T+\u2014");
-      expect(stepTargetHint(unread)).toBe("Time not known");
-    }
-    expect(
-      stepTargetHint(step({ group: 3, when: "time", after: value("s", 50) })),
-    ).toBeUndefined();
+  it("reads a step saved to fire at a time after lift-off as waiting for nothing more, with no hint", () => {
+    const saved = step({ group: 3, label: "Fairing", when: "time" });
+    expect(stepTarget(saved)).toBe("AG3 \u00b7 Fairing");
+    expect(stepTargetHint(saved)).toBeUndefined();
   });
 
-  it("is not known to have fired with no when, since no alarm is armed for it", () => {
+  it("is not known to have fired with nothing to wait for until its group is seen fired", () => {
     expect(
       stepReached(step({ group: 2, when: "none" }), live()),
     ).toBeUndefined();
@@ -82,19 +63,7 @@ describe("an Action group step", () => {
     ).toBe(true);
   });
 
-  it("is reached at its time, at its reading, or when its group is seen fired", () => {
-    expect(
-      stepReached(
-        step({ group: 2, when: "time", after: value("s", 300) }),
-        live(),
-      ),
-    ).toBe(false);
-    expect(
-      stepReached(
-        step({ group: 2, when: "time", after: value("s", 60) }),
-        live(),
-      ),
-    ).toBe(true);
+  it("is reached at its reading, or when its group is seen fired", () => {
     const high = step({
       group: 2,
       when: "threshold",
@@ -115,28 +84,5 @@ describe("an Action group step", () => {
         }),
       ),
     ).toBe(true);
-  });
-
-  it("set to fire on what is received, is not reached by its condition holding, only by its group's change being heard", () => {
-    const received = step({
-      group: 2,
-      when: "threshold",
-      reading: "vessel.flight.altitudeAsl",
-      op: ">=",
-      limit: 55_000,
-      vantage: "command",
-    });
-    expect(stepReached(received, live())).toBe(false);
-    expect(
-      stepReached(received, live({ firedAt: new Map([[2, value("s", 90)]]) })),
-    ).toBe(true);
-  });
-  it("is not reached at lift-off when set to fire at a time that has no time", () => {
-    expect(
-      stepReached(
-        step({ group: 2, when: "time" }),
-        live({ missionTime: value("s", 0) }),
-      ),
-    ).toBe(false);
   });
 });

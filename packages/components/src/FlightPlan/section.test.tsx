@@ -34,6 +34,7 @@ import {
 } from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
+import { FlightPlanUpkeep } from "./upkeep";
 
 const plan: FlightPlan = {
   id: "mun-east",
@@ -70,6 +71,7 @@ function renderSection(fixture: ReturnType<typeof setupStreamFixture>) {
   const view = render(
     <fixture.Provider>
       <ModalProvider>
+        <FlightPlanUpkeep />
         <FlightPlanSection />
       </ModalProvider>
     </fixture.Provider>,
@@ -118,18 +120,26 @@ describe("FlightPlanSection", () => {
 
   describe("New plan on a screen joined to the main screen", () => {
     afterEach(() => {
-      setFlightPlanWriter(undefined);
-      setRemoteFlightPlans(undefined);
+      act(() => {
+        setFlightPlanWriter(undefined);
+        setRemoteFlightPlans(undefined);
+      });
     });
 
     function joinedWith(blocked: () => string | undefined) {
       const sent: string[] = [];
       const listeners = new Set<() => void>();
-      setRemoteFlightPlans({ plans: [], applied: {} });
+      setRemoteFlightPlans({
+        plans: [],
+        applied: {},
+        applies: {},
+        fired: {},
+      });
       setFlightPlanWriter({
         save: (p) => sent.push(`save ${p.id}`),
         remove: () => {},
         apply: (craft, id) => sent.push(`apply ${craft} ${id}`),
+        send: () => {},
         carry: () => {},
         blocked,
         onBlockedChange: (cb) => {
@@ -146,7 +156,7 @@ describe("FlightPlanSection", () => {
     }
 
     it("is disabled with the reason as its tooltip while the link is down, and sends nothing when pressed", async () => {
-      const link = joinedWith(() => "Not connected to the main screen");
+      const link = joinedWith(() => "Not connected to the host");
       const fixture = setupStreamFixture({
         pinnedUt: 112,
         suspendFrames: true,
@@ -156,14 +166,14 @@ describe("FlightPlanSection", () => {
       const button = await screen.findByRole("button", { name: "New plan" });
       expect(button).toHaveAttribute("aria-disabled", "true");
       expect(button.getAttribute("data-tooltip")).toBe(
-        "Not connected to the main screen",
+        "Not connected to the host",
       );
       fireEvent.click(button);
       expect(link.sent).toEqual([]);
     });
 
     it("sends the new plan and its apply to the main screen once the link is up", async () => {
-      let reason: string | undefined = "Not connected to the main screen";
+      let reason: string | undefined = "Not connected to the host";
       const link = joinedWith(() => reason);
       const fixture = setupStreamFixture({
         pinnedUt: 112,
@@ -193,7 +203,7 @@ describe("FlightPlanSection", () => {
       act(() => emitCraft(fixture, 5_030));
       const button = await screen.findByRole("button", { name: "New plan" });
       expect(button.getAttribute("data-tooltip")).toBe(
-        "Waiting for the main screen's plans",
+        "Waiting for the host's plans",
       );
     });
 
@@ -201,6 +211,8 @@ describe("FlightPlanSection", () => {
       setRemoteFlightPlans({
         plans: [{ ...plan, save: "Apollo" }],
         applied: { "Apollo/editor": plan.id },
+        applies: {},
+        fired: {},
       });
       const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
       renderSection(fixture);
@@ -222,7 +234,12 @@ describe("FlightPlanSection", () => {
     });
 
     it("says the screen only shows plans when it has no writer", async () => {
-      setRemoteFlightPlans({ plans: [], applied: {} });
+      setRemoteFlightPlans({
+        plans: [],
+        applied: {},
+        applies: {},
+        fired: {},
+      });
       const fixture = setupStreamFixture({
         pinnedUt: 112,
         suspendFrames: true,
@@ -430,7 +447,7 @@ describe("FlightPlanSection in the editor", () => {
     await act(async () => {});
   });
 
-  it("adds an Action group step whose dialog offers a threshold with the alarms editor's controls, and keeps what it was given", async () => {
+  it("adds an Advisory Action group step whose dialog offers a threshold with the alarms editor's controls, and keeps what it was given", async () => {
     savePlan(plan);
     applyHere("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
@@ -445,32 +462,19 @@ describe("FlightPlanSection in the editor", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Action group" }),
     );
-    /* With no "when" the dialog offers nothing else. */
-    expect(screen.queryByText("Fires on")).toBeNull();
-    fireEvent.change(await screen.findByLabelText("When"), {
+    expect(
+      screen
+        .getByRole("button", { name: "Armed" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(screen.queryByLabelText("Operator")).toBeNull();
+    fireEvent.change(await screen.findByLabelText("Also wait for"), {
       target: { value: "threshold" },
     });
-    /* A threshold offers the alarms editor's own words, with SCET chosen. */
-    expect(await screen.findByText("Fires on")).toBeTruthy();
-    expect(
-      screen.getByRole("radio", { name: "SCET" }).getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(screen.getByRole("radio", { name: "Received" })).toBeTruthy();
+    expect(screen.queryByText("Fires on")).toBeNull();
     expect(screen.getByLabelText("Operator")).toBeTruthy();
     expect(screen.getByLabelText("Sustain")).toBeTruthy();
     expect(screen.getByText("0 = fire on first match.")).toBeTruthy();
-    /* The words under Fires on follow the choice. */
-    expect(
-      screen.getByText(
-        "At the craft, the moment its own state meets the condition.",
-      ),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "Received" }));
-    expect(
-      screen.getByText(
-        "Received locally, or as the active vessel receives telemetry.",
-      ),
-    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       const plans: {
@@ -481,59 +485,40 @@ describe("FlightPlanSection in the editor", () => {
         .find((p) => p.id === plan.id)
         ?.steps.find((x) => x.kind === "action-group");
       expect(saved?.inputs).toMatchObject({
+        armed: "no",
         when: "threshold",
-        vantage: "command",
         op: ">=",
       });
+      expect(saved?.inputs).not.toHaveProperty("vantage");
     });
     await act(async () => {});
   });
 
-  it("says nothing of delay on a step set to fire on what is received when the prediction has no comms model", async () => {
-    const received: FlightPlan = {
-      ...plan,
-      steps: [
-        ...plan.steps,
-        {
-          id: "g1",
-          kind: "action-group",
-          inputs: {
-            group: 2,
-            label: "Fairing",
-            when: "threshold",
-            reading: "vessel.flight.altitudeAsl",
-            op: ">=",
-            limit: value("m", 55_000),
-            sustain: 0,
-            vantage: "command",
-          },
-        },
-        {
-          id: "g2",
-          kind: "action-group",
-          inputs: {
-            group: 3,
-            label: "Panels",
-            when: "threshold",
-            reading: "vessel.flight.altitudeAsl",
-            op: ">=",
-            limit: value("m", 70_000),
-            sustain: 0,
-            vantage: "scet",
-          },
-        },
-      ],
-    };
-    savePlan(received);
-    applyHere("editor", received.id);
+  it("sends the craft its plan only when an edit has left the craft with an older one", async () => {
+    savePlan(plan);
+    applyHere("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     renderSection(fixture);
     act(() => {
       fixture.emit("spaceCenter.scene", { scene: "Editor" });
       emitCraft(fixture, 5_030);
     });
-    await waitFor(() => expect(visibleText()).toContain("(received)"));
-    expect(visibleText()).not.toMatch(/delay/i);
+    const send = await screen.findByRole("button", { name: "Send to craft" });
+    expect(send).toHaveAttribute("aria-disabled", "true");
+    expect(send).toHaveAccessibleDescription("The craft has this plan");
+
+    act(() => savePlan({ ...plan, steps: plan.steps.slice(1) }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Send to craft" }),
+      ).not.toHaveAttribute("aria-disabled", "true"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send to craft" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Send to craft" }),
+      ).toHaveAttribute("aria-disabled", "true"),
+    );
     await act(async () => {});
   });
 
@@ -875,8 +860,10 @@ describe("the steps Planning flies while the craft is in flight", () => {
     await act(async () => identify(fixture, "craft-a"));
     await act(async () => {});
     expect(planningStepsNow()).toBe(flying);
-    resetScreenModeForTests();
-    resetPlanningRun();
+    act(() => {
+      resetScreenModeForTests();
+      resetPlanningRun();
+    });
   });
 
   it("does not carry one craft's plan onto another that has none", async () => {
@@ -884,8 +871,10 @@ describe("the steps Planning flies while the craft is in flight", () => {
     await act(async () => identify(fixture, null));
     await act(async () => identify(fixture, "craft-b"));
     await waitFor(() => expect(planningStepsNow()).toBeUndefined());
-    resetScreenModeForTests();
-    resetPlanningRun();
+    act(() => {
+      resetScreenModeForTests();
+      resetPlanningRun();
+    });
   });
 });
 
@@ -947,6 +936,7 @@ describe("a plan applied in the VAB, after launch", () => {
   function renderTile(fixture: ReturnType<typeof setupStreamFixture>) {
     const view = render(
       <fixture.Provider>
+        <FlightPlanUpkeep />
         <DashboardItemContext.Provider value={{ instanceId: "plan-tile" }}>
           <FlightPlanComponent id="plan-tile" h={12} />
         </DashboardItemContext.Provider>

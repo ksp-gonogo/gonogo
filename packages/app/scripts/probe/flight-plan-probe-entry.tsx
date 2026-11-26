@@ -1,5 +1,6 @@
 import {
   applyPlan,
+  savePlan,
   setFlightPlanWriter,
   setRemoteFlightPlans,
 } from "@ksp-gonogo/components";
@@ -91,12 +92,12 @@ const PLAN = {
       inputs: {
         group: 2,
         label: "Jettison fairing",
+        armed: "yes",
         when: "threshold",
         reading: "vessel.flight.altitudeAsl",
         op: ">=",
         limit: value("m", 55_000),
         sustain: value("s", 0),
-        vantage: "scet",
       },
     },
     {
@@ -105,8 +106,7 @@ const PLAN = {
       inputs: {
         group: 4,
         label: "Thermometer report",
-        when: "time",
-        after: value("s", 330),
+        when: "none",
       },
     },
     {
@@ -216,6 +216,12 @@ interface Scene {
   manual?: number | null;
   /** A station or pilot screen: "waiting" has been told no plan, "told" shows the main screen's read-only. */
   peer?: "waiting" | "told" | "station";
+  /** On a screen told the main screen's plan: the mission time, in seconds, the main screen latched each step done at, by step id. */
+  hostDone?: Record<string, number>;
+  /** Once the flight is up, edit the Reach orbit step's periapsis to this many metres, as the vehicle editor does to the applied plan. */
+  editPeriapsis?: number;
+  /** In flight, show the pane in planning mode, under the same planning overlay as the widget. */
+  planningPane?: boolean;
   /** On a station: why the writer says a change cannot reach the main screen. */
   blocked?: string;
   /** On a station: the main screen has not yet told it the plans. */
@@ -604,6 +610,8 @@ async function render(scene: Scene): Promise<void> {
     let held = {
       plans: [plan as never],
       applied: {} as Record<string, string>,
+      applies: {},
+      fired: {},
     };
     if (scene.noRemote) {
       localStorage.removeItem("gonogo.flightPlans");
@@ -613,6 +621,7 @@ async function render(scene: Scene): Promise<void> {
       save: () => {},
       remove: () => {},
       carry: () => {},
+      send: () => {},
       blocked: () => scene.blocked,
       onBlockedChange: () => () => {},
       apply: (target, id) => {
@@ -629,11 +638,32 @@ async function render(scene: Scene): Promise<void> {
   if (!(scene.peer === "station") && scene.peer) {
     localStorage.removeItem("gonogo.flightPlans");
     localStorage.removeItem("gonogo.flightPlans.applied");
-    if (scene.toldEmpty) setRemoteFlightPlans({ plans: [], applied: {} });
+    if (scene.toldEmpty)
+      setRemoteFlightPlans({
+        plans: [],
+        applied: {},
+        applies: {},
+        fired: {},
+      });
     if (scene.peer === "told") {
       setRemoteFlightPlans({
         plans: [plan as never],
         applied: { "Probe/editor": PLAN.id, "Probe/v1": PLAN.id },
+        applies: {},
+        fired: {},
+        ...(scene.hostDone
+          ? {
+              latches: {
+                [`Probe/v1/${PLAN.id}`]: {
+                  apply: 0,
+                  doneAt: scene.hostDone,
+                  failedAt: {},
+                  firedAt: {},
+                  fromPad: true,
+                },
+              },
+            }
+          : {}),
       });
     }
   }
@@ -684,7 +714,7 @@ async function render(scene: Scene): Promise<void> {
       ? scene.series
         ? { ...core("planning"), useTimeline: seriesTimeline }
         : core("planning")
-      : scene.pane && !scene.noCraft
+      : scene.pane && !scene.noCraft && !scene.planningPane
         ? core(scene.replay !== undefined ? "replay" : "default")
         : core("planning");
   const widget = scene.widget ? (
@@ -767,16 +797,20 @@ async function render(scene: Scene): Promise<void> {
               >
                 <div style={{ flex: 1, minHeight: 0, display: "flex", gap: 8 }}>
                   {scene.pane ? (
-                    <ModePane
-                      key={paneMode.id}
-                      mode={paneMode}
-                      title={
-                        scene.title ??
-                        (scene.game === "editor"
-                          ? "Mun Hopper Mk2 rev 3"
-                          : "Mun Hopper Mk2")
-                      }
-                    />
+                    <TelemetryOverlayProvider
+                      overlay={scene.planningPane ? overlay : undefined}
+                    >
+                      <ModePane
+                        key={paneMode.id}
+                        mode={paneMode}
+                        title={
+                          scene.title ??
+                          (scene.game === "editor"
+                            ? "Mun Hopper Mk2 rev 3"
+                            : "Mun Hopper Mk2")
+                        }
+                      />
+                    </TelemetryOverlayProvider>
                   ) : null}
                   <div
                     style={{
@@ -894,6 +928,18 @@ async function render(scene: Scene): Promise<void> {
   }
   if (scene.duna) await flyToDuna(target, { ...scene, duna: scene.duna });
   else emitCraft(target, scene);
+  if (scene.editPeriapsis !== undefined) {
+    await new Promise((r) => setTimeout(r, 200));
+    const edit = scene.editPeriapsis;
+    savePlan({
+      ...plan,
+      steps: plan.steps.map((step) =>
+        step.id === "s2"
+          ? { ...step, inputs: { ...step.inputs, periapsis: value("m", edit) } }
+          : step,
+      ),
+    } as never);
+  }
   if (scene.editorGroups) {
     target.subscribe("editor.craft");
     target.emit("editor.craft", {

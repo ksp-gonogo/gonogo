@@ -55,7 +55,14 @@ describe("the plan a joined screen is told of", () => {
       readFlightPlanSet().plans[0].steps[0].needsDv?.in("m/s").valueOf(),
     ).toBe(3_400);
 
-    act(() => setRemoteFlightPlans({ plans: [received], applied: {} }));
+    act(() =>
+      setRemoteFlightPlans({
+        plans: [received],
+        applied: {},
+        applies: {},
+        fired: {},
+      }),
+    );
     expect(metres(readFlightPlanSet().plans[0])).toBe(80_000);
   });
 
@@ -70,6 +77,8 @@ describe("the plan a joined screen is told of", () => {
       setRemoteFlightPlans({
         plans: [PLAN],
         applied: { "Apollo/craft-1": "p1" },
+        applies: {},
+        fired: {},
       }),
     );
     expect(result.current.applied).toBe("p1");
@@ -83,6 +92,8 @@ describe("the plan a joined screen is told of", () => {
     setRemoteFlightPlans({
       plans: [PLAN],
       applied: { "Apollo/craft-1": "p1" },
+      applies: {},
+      fired: {},
     });
 
     savePlan({ ...PLAN, id: "mine" });
@@ -97,12 +108,13 @@ describe("the plan a joined screen is told of", () => {
   });
 
   it("sends a change to the main screen when it has a writer, and leaves what it shows to the set it is told", () => {
-    setRemoteFlightPlans({ plans: [], applied: {} });
+    setRemoteFlightPlans({ plans: [], applied: {}, applies: {}, fired: {} });
     const calls: unknown[][] = [];
     setFlightPlanWriter({
       save: (p) => calls.push(["save", p.id]),
       remove: (id) => calls.push(["remove", id]),
       apply: (target, id) => calls.push(["apply", target, id]),
+      send: () => {},
       carry: (c) => calls.push(["carry", c.vesselId]),
       blocked: () => undefined,
       onBlockedChange: () => () => {},

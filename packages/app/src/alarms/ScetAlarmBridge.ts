@@ -10,6 +10,7 @@ import {
   CommandErrorCode,
   FaultCode,
   KspParameterState,
+  type PlanUploadArgs,
   type ScetAlarmAction,
   ScetAlarmActionKind,
   ScetAlarmConditionKind,
@@ -64,6 +65,7 @@ export const SCET_ROSTER_TOPIC = "alarm.activeList";
 export const SCET_FIRED_TOPIC = "alarm.scet.fired";
 export const SCET_ARM_COMMAND = "alarm.scet.arm";
 export const SCET_DISARM_COMMAND = "alarm.scet.disarm";
+export const SCET_PLAN_UPLOAD_COMMAND = "alarm.scet.plan.upload";
 
 /**
  * The operator's comparison word as the contract's own member.
@@ -388,6 +390,8 @@ export class ScetAlarmBridge {
       /* A PENDING alarm, or one still owed its arm. An alarm that fired after
          the mod was told must not be re-armed when a timeline reset drops the
          roster: its condition is in the past, so it would fire again at once. */
+      /* A plan's alarms reach the craft whole, in an upload, and are never armed one by one. */
+      if (alarm.owner) continue;
       if (alarm.state === "pending" || this.owed.has(alarm.id)) {
         wanted.set(alarm.id, alarm);
       }
@@ -588,6 +592,27 @@ export class ScetAlarmBridge {
   private askAgainLater(id: string): void {
     this.owed.set(id, this.ctx.nowMs() + TRANSIENT_REARM_INTERVAL_MS);
     this.commandedSinceRoster.delete(id);
+  }
+
+  /**
+   * Sends a plan to the craft. It rides the signal delay and replaces the plan
+   * the craft holds whole when it arrives; a lost upload is not sent again
+   * here, since the next change to the plan sends the whole of it.
+   */
+  upload(args: PlanUploadArgs): void {
+    const outcome = this.dispatch(SCET_PLAN_UPLOAD_COMMAND, args);
+    if (!outcome.routed) {
+      logger.warn("alarm-host: plan upload not routed", { plan: args.plan });
+      return;
+    }
+    void outcome.settled.then((refusal) => {
+      if (refusal === undefined || this.disposed) return;
+      logger.warn("alarm-host: plan upload refused", {
+        plan: args.plan,
+        code: refusal.errorCode,
+        reason: refusal.detail ?? refusal.message,
+      });
+    });
   }
 
   /** Disarm one alarm on the mod. Harmless for an id it does not hold. */

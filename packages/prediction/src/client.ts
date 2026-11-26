@@ -9,6 +9,7 @@ import type {
 } from "./types";
 import type {
   AeroRef,
+  FlightSourceRef,
   ProviderModule,
   WaitEndRef,
   WorkerRequest,
@@ -36,6 +37,8 @@ export interface PredictionRequest {
   relay?: (message: unknown) => Promise<unknown>;
   /** The wait-end rules of the plan's steps. */
   waitEnds?: readonly WaitEndRef[];
+  /** The flight sources Uplinks add. */
+  flightSources?: readonly FlightSourceRef[];
   /** The propagation provider the runs ask at each coast and burn in vacuum. */
   paths?: CoastSource;
   /** How many batches of drawn runs to fly after the main run. Absent flies the worker's own number, and 0 flies the main run alone. */
@@ -214,6 +217,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       pilotSettings,
       relay,
       waitEnds,
+      flightSources,
       paths,
       batches,
       maxTime,
@@ -242,6 +246,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           pilotSettings,
           ...(relay ? { relayed: true } : {}),
           ...(waitEnds?.length ? { waitEnds } : {}),
+          ...(flightSources?.length ? { flightSources } : {}),
           ...(paths ? { pathed: true, orbitsBy: orbitsBy() } : {}),
           ...(batches === undefined ? {} : { batches }),
           ...(maxTime === undefined ? {} : { maxTime }),

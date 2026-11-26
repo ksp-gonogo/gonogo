@@ -177,7 +177,7 @@ export function StationScreen({ code }: { code: string }) {
     DEFAULT_CONFIG,
   );
   const [alarmClient] = useState(() => new AlarmClientService(client));
-  /* The plan on a station is the main screen's: changes go to it and come back. */
+  /* The plan on a station is the host's: changes go to it and come back. */
   useEffect(() => followFlightPlans(client, { writable: true }), [client]);
   const [maneuverTriggerClient] = useState(
     () => new ManeuverTriggerClientService(client),

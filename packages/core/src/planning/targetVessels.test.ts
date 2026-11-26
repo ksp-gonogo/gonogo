@@ -7,7 +7,7 @@ import {
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { targetVesselsOf } from "./editorAdapter";
+import { relayCraftOf, targetVesselsOf } from "./editorAdapter";
 
 const BODIES = wrapTopicPayload<SystemBodies>("trackingStation.bodies", {
   bodies: [
@@ -99,5 +99,29 @@ describe("the craft a plan picks as its target", () => {
       ]),
     ).toEqual([]);
     expect(targetVesselsOf(undefined, BODIES, pick("Station"))).toEqual([]);
+  });
+});
+
+describe("the other craft a comms model can pass the signal through", () => {
+  it("gives each craft the model lists that the catalog places, under its id for the provider and by its name for the sweep", () => {
+    expect(relayCraftOf(CATALOG, BODIES, ["vessel:a", "vessel:b"])).toEqual({
+      vessels: [
+        { name: "vessel:a", about: "Kerbin", orbit },
+        { name: "vessel:b", about: "Mun", orbit },
+      ],
+      relays: [
+        { id: "vessel:a", name: "Station", about: "Kerbin" },
+        { id: "vessel:b", name: "Station", about: "Mun" },
+      ],
+    });
+  });
+
+  it("leaves out a craft the catalog does not hold, one about an unlisted body and one whose orbit lacks a figure, and gives none where the model lists none", () => {
+    const none = { vessels: [], relays: [] };
+    expect(
+      relayCraftOf(CATALOG, BODIES, ["vessel:z", "vessel:c", "vessel:d"]),
+    ).toEqual(none);
+    expect(relayCraftOf(CATALOG, BODIES, undefined)).toEqual(none);
+    expect(relayCraftOf(undefined, BODIES, ["vessel:a"])).toEqual(none);
   });
 });

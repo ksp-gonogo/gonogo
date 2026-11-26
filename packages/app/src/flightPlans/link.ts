@@ -4,6 +4,7 @@ import {
   readFlightPlanSet,
   removePlan,
   savePlan,
+  sendPlan,
   setFlightPlanWriter,
   setRemoteFlightPlans,
   subscribeFlightPlanSet,
@@ -12,7 +13,7 @@ import type { PeerClientService } from "../peer/PeerClientService";
 import type { PeerHostService } from "../peer/PeerHostService";
 
 /**
- * Tells every approved peer the main screen's flight plans and which is applied
+ * Tells every approved peer the host's flight plans and which is applied
  * to which craft, now and whenever either changes. Returns the function that
  * stops it.
  */
@@ -25,7 +26,7 @@ export function publishFlightPlans(
 }
 
 /**
- * Stores what an approved station asks of the flight plans, on the main screen,
+ * Stores what an approved mission control screen asks of the flight plans, on the host,
  * which then tells every screen the new set through `publishFlightPlans`.
  */
 export function acceptFlightPlanWrites(
@@ -42,6 +43,9 @@ export function acceptFlightPlanWrites(
       case "flight-plan-apply":
         applyPlan({ save: msg.save, craft: msg.craft }, msg.planId, msg.atUt);
         break;
+      case "flight-plan-send":
+        sendPlan({ save: msg.save, craft: msg.craft });
+        break;
       case "flight-plan-carry":
         carryEditorPlan({ ...msg.craft, launchUt: msg.craft.launchUt });
         break;
@@ -49,12 +53,11 @@ export function acceptFlightPlanWrites(
   });
 }
 
-/** What a station is told when its link to the main screen is down. */
-export const NOT_LINKED = "Not connected to the main screen";
+/** What a station is told when its link to the host is down. */
+export const NOT_LINKED = "Not connected to the host";
 
-/** What a station is told while the main screen has not approved it, which refuses its changes. */
-export const NOT_APPROVED =
-  "Waiting for the main screen to approve this station";
+/** What a station is told while the host has not approved it, which refuses its changes. */
+export const NOT_APPROVED = "Waiting for the host to approve this screen";
 
 function linkBlock(
   client: Pick<PeerClientService, "getConnStatus" | "getApproval">,
@@ -67,9 +70,9 @@ function linkBlock(
 }
 
 /**
- * Shows the main screen's flight plans on a station or pilot screen, read-only,
- * in place of this screen's own. Returns the function that stops it and goes
- * back to the screen's own.
+ * Shows the host's flight plans on a screen joined to it, in place of this
+ * screen's own, sending its changes to the host where it is `writable`.
+ * Returns the function that stops it and goes back to the screen's own.
  */
 export function followFlightPlans(
   client: Pick<
@@ -78,6 +81,7 @@ export function followFlightPlans(
     | "sendFlightPlanSave"
     | "sendFlightPlanRemove"
     | "sendFlightPlanApply"
+    | "sendFlightPlanSend"
     | "sendFlightPlanCarry"
     | "getConnStatus"
     | "onConnectionStatus"
@@ -93,6 +97,7 @@ export function followFlightPlans(
           remove: (id) => client.sendFlightPlanRemove(id),
           apply: (target, planId, atUt) =>
             client.sendFlightPlanApply(target, planId, atUt),
+          send: (target) => client.sendFlightPlanSend(target),
           carry: (craft) => client.sendFlightPlanCarry(craft),
           blocked: () => linkBlock(client),
           onBlockedChange: (cb) => {

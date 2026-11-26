@@ -33,9 +33,10 @@ const CIRCULAR_ORBIT = (
   referenceBodyIndex: number,
   ut: number,
   mu: number,
+  sma = ORBIT_RADIUS,
 ) => ({
   referenceBodyIndex,
-  sma: ORBIT_RADIUS,
+  sma,
   ecc: 0,
   inc: 0,
   lan: 0,
@@ -144,7 +145,8 @@ export async function transferNodeFor(
 
 /**
  * The upper stage of the two-stage craft a real game sent from the editor,
- * as it would fly in a circular 100 km orbit of Kerbin at `ut`, its lower
+ * as it would fly in a circular orbit at `ut`, 100 km above Kerbin unless
+ * `body` and `altitude` place it elsewhere, its lower
  * stage dropped and its engine lit by the stage that dropped it, with a
  * manoeuvre node for a transfer to the Mun when `node` is one, as
  * {@link transferNodeFor} finds it.
@@ -159,7 +161,17 @@ export function flightWire(
   },
   bodies: WireOf<SystemBodies>,
   ut: number,
-  { node = false }: { node?: TransferNode | false } = {},
+  {
+    node = false,
+    body: about = "Kerbin",
+    altitude,
+  }: {
+    node?: TransferNode | false;
+    /** The body the orbit is about, by name. Absent is Kerbin. */
+    body?: string;
+    /** The orbit's height above the body's datum, in metres. Absent is 100 km about Kerbin. */
+    altitude?: number;
+  } = {},
 ): FlightWire {
   const decoupler = editor.parts.parts.find((p) => p.name === DECOUPLER_NAME);
   const dropped = new Set<string>(decoupler ? [decoupler.id] : []);
@@ -175,15 +187,19 @@ export function flightWire(
   const parts = editor.parts.parts.filter((p) => !dropped.has(p.id));
   const physics = editor.physics.parts.filter((p) => !dropped.has(p.id));
 
-  const kerbin = bodies.bodies.find((b) => b.name === "Kerbin");
+  const kerbin = bodies.bodies.find((b) => b.name === about);
   const mu = Number(kerbin?.gravParameter ?? 0);
-  const orbit = CIRCULAR_ORBIT(kerbin?.index ?? 1, ut, mu);
+  const radius =
+    altitude === undefined
+      ? ORBIT_RADIUS
+      : Number(kerbin?.radius ?? 0) + altitude;
+  const orbit = CIRCULAR_ORBIT(kerbin?.index ?? 1, ut, mu, radius);
 
   const system = systemOf(
     wrapTopicPayload<SystemBodies>("trackingStation.bodies", bodies),
     ut,
   );
-  const home = system.bodies.find((b) => b.name === "Kerbin");
+  const home = system.bodies.find((b) => b.name === about);
   const nodes: FixtureNode[] = [];
   const start = home ? flightState({ ...orbit, mu }, home, ut) : undefined;
   if (node) {
@@ -201,7 +217,7 @@ export function flightWire(
       patches: [],
     });
   }
-  const speed = Math.sqrt(mu / ORBIT_RADIUS);
+  const speed = Math.sqrt(mu / radius);
   return {
     "vessel.orbit": orbit,
     "vessel.parts": { parts, meta: { source: "vessel:fixture" } },
@@ -209,7 +225,7 @@ export function flightWire(
       rootPartId: editor.physics.rootPartId,
       aerodynamics: "stock",
       parts: physics,
-      bodyName: "Kerbin",
+      bodyName: about,
       atmosphere: editor.launch.atmosphere ?? null,
       meta: { source: "vessel:fixture" },
     },
@@ -237,7 +253,7 @@ export function flightWire(
       longitude: start
         ? (Math.atan2(start.position[1], start.position[0]) * 180) / Math.PI
         : 0,
-      altitudeAsl: ORBIT_RADIUS - Number(kerbin?.radius ?? 600_000),
+      altitudeAsl: radius - Number(kerbin?.radius ?? 600_000),
       orbitalSpeed: speed,
     },
   };

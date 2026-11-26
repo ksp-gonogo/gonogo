@@ -1,10 +1,12 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { createPredictionClient, type WorkerLike } from "./client";
-import { predict } from "./predict";
+import { flyRun, predict } from "./predict";
 import type { AeroModel } from "./providers";
-import { recordedCraft } from "./test/fixtures";
-import type { PredictionInput } from "./types";
+import { munCraft, recordedCraft } from "./test/fixtures";
+import { stockSystem } from "./test/system";
+import { keplerSource } from "./testing/keplerPaths";
+import type { PlanStep, PredictionInput } from "./types";
 import {
   createRequestHandler,
   type WorkerRequest,
@@ -356,4 +358,64 @@ describe("the client", () => {
     expect(await pending).toBeUndefined();
     expect(worker.terminated).toBe(true);
   });
+});
+
+describe("a drawn run's track", () => {
+  const toOrbit: PlanStep[] = [
+    {
+      id: "up",
+      kind: "launch",
+      inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
+    },
+    {
+      id: "orbit",
+      kind: "reach-orbit",
+      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+    },
+  ];
+  const flown = async (steps: PlanStep[]) => {
+    const i: PredictionInput = {
+      ...munCraft(),
+      system: stockSystem(77_560),
+      plan: { steps },
+    };
+    const options = { paths: keplerSource, batches: 1 };
+    const prediction = await predict(i, options);
+    if (!prediction) throw new Error("cancelled");
+    const whole = await flyRun(i, 1, options);
+    if (!whole) throw new Error("no drawn run");
+    return { prediction, whole };
+  };
+
+  it("is cut to at most 4,000 points, evenly in time from its first point to its last, on a flight that coasts for days", async () => {
+    const { prediction, whole } = await flown([
+      ...toOrbit,
+      {
+        id: "wait",
+        kind: "wait-time",
+        inputs: { duration: value("s", 259_200) },
+      },
+    ]);
+    const [main, drawn] = prediction.runs;
+    expect(main.track.length).toBeGreaterThan(4_000);
+    expect(whole.track.length).toBeGreaterThan(4_000);
+    expect(drawn.track.length).toBeLessThanOrEqual(4_000);
+    expect(drawn.track[0]).toEqual(whole.track[0]);
+    expect(drawn.track.at(-1)).toEqual(whole.track.at(-1));
+    /* Every point kept is one the run flew, and none is further from the last kept than its share of the flight and one step of the track. */
+    const flownAt = new Set(whole.track.map((p) => p.t));
+    expect(drawn.track.every((p) => flownAt.has(p.t))).toBe(true);
+    const span = (whole.track.at(-1)?.t ?? 0) - whole.track[0].t;
+    const step = Math.max(
+      ...whole.track.slice(1).map((p, i) => p.t - whole.track[i].t),
+    );
+    const gaps = drawn.track.slice(1).map((p, i) => p.t - drawn.track[i].t);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(span / 3_998 + step);
+  }, 120_000);
+
+  it("is the whole track the run flew on a flight short enough", async () => {
+    const { prediction, whole } = await flown(toOrbit);
+    expect(whole.track.length).toBeLessThan(4_000);
+    expect(prediction.runs[1].track).toEqual(whole.track);
+  }, 60_000);
 });

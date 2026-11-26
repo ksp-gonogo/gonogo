@@ -4335,7 +4335,6 @@ namespace Sitrep.Host
                 _network.SetDelay(row.Key, HomeCommandNode, row.Value);
                 _homeRowCentres.Add(row.Key);
             }
-            SendKeptHeldBackNowReachable();
         }
 
         /*
@@ -11817,7 +11816,7 @@ namespace Sitrep.Host
                 BroadcastTimelineReset(resetUt);
                 AnnounceTimelineEpoch();
                 AwaitLoadedWorld();
-                SendKeptAfterTimelineReset();
+                SendKeptAfterTimelineReset(resetUt);
                 TimelineResetChangedSave = folderChanged;
                 NotifyTimelineResetListeners();
             }
@@ -12237,6 +12236,7 @@ namespace Sitrep.Host
                 ReleaseHeldForLoad();
             }
             ReleaseGameStateAfterTick();
+            DeliverKeptValues();
             timing.End(ref timing.StoreAndForward);
             timing.Record();
             if (SampleTiming.Enabled)
@@ -15196,7 +15196,7 @@ namespace Sitrep.Host
             public readonly ChannelOutbox Outbox;
             public readonly Dictionary<string, Action> Unsubscribers = new Dictionary<string, Action>();
 
-            /// <summary>The kept topics whose value was withheld because this connection's centre has no path home. Courier-thread only.</summary>
+            /// <summary>The kept topics whose value has not yet reached this connection's centre. Courier-thread only.</summary>
             public readonly HashSet<string> KeptHeldBack = new HashSet<string>(StringComparer.Ordinal);
 
             /// <summary>

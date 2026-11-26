@@ -9,7 +9,7 @@ import {
   setActiveTimelineStoreForTests,
   setActiveViewClockForTests,
 } from "@ksp-gonogo/sitrep-client";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { act, render } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -28,12 +28,12 @@ const PLAN = {
       kind: "action-group",
       inputs: {
         group: 5,
+        armed: "yes",
         when: "threshold",
         reading: "vessel.flight.altitudeAsl",
         op: ">=",
         limit: value("m", 0),
         sustain: value("s", 0),
-        vantage: "scet",
       },
     },
   ],
@@ -55,18 +55,50 @@ function load(storage: Storage, arms: string[], clockAt: number) {
   let epoch = 1;
   const meta = () => ({ validAt: ut, deliveredAt: ut, timelineEpoch: epoch });
   const publish = () =>
-    fixture.emit("alarm.activeList", [...roster.values()], meta());
+    act(() => fixture.emit("alarm.activeList", [...roster.values()], meta()));
+  const fire = (id: string) =>
+    queueMicrotask(() => {
+      publish();
+      act(() =>
+        fixture.emit(
+          "alarm.scet.fired",
+          { id, firedAtUt: ut, actionsWithheld: false },
+          meta(),
+        ),
+      );
+    });
   fixture.transport.setCommandHandler((command, args) => {
     const id = String(Reflect.get(Object(args), "id"));
+    if (command === "alarm.scet.plan.upload") {
+      /* Every step not sent as already ended is armed, and fires at once. */
+      const steps = Reflect.get(Object(args), "steps") as {
+        id: string;
+        endedAtUt: unknown;
+      }[];
+      for (const step of steps) {
+        if (step.endedAtUt != null) continue;
+        arms.push(step.id);
+        roster.set(step.id, {
+          ...step,
+          program: "p1",
+          state: 1,
+          firedAtUt: ut,
+        });
+        fire(step.id);
+      }
+      return { success: true };
+    }
     if (command === "alarm.scet.arm") {
       arms.push(id);
       roster.set(id, { ...Object(args), id, state: 1, firedAtUt: ut });
       queueMicrotask(() => {
         publish();
-        fixture.emit(
-          "alarm.scet.fired",
-          { id, firedAtUt: ut, actionsWithheld: false },
-          meta(),
+        act(() =>
+          fixture.emit(
+            "alarm.scet.fired",
+            { id, firedAtUt: ut, actionsWithheld: false },
+            meta(),
+          ),
         );
       });
     }
@@ -115,7 +147,8 @@ function load(storage: Storage, arms: string[], clockAt: number) {
             vesselId: CRAFT,
             name: CRAFT,
             vesselType: 0,
-            situation: launchUt === null ? 4 : 3,
+            situation:
+              launchUt === null ? Situation.PreLaunch : Situation.Orbiting,
             parentBodyIndex: 1,
             launchUt,
           },
@@ -194,6 +227,20 @@ describe("a plan's alarm fires its group once per apply", () => {
     await page.craft(385, 37);
     act(() => applyPlan({ save: SAVE, craft: CRAFT }, PLAN.id));
     await page.settle();
+    expect(arms).toHaveLength(2);
+  });
+
+  it("is armed again by a revert, though its alarm is no longer held", async () => {
+    const storage = memoryStorage();
+    const arms: string[] = [];
+    page = load(storage, arms, 385);
+    await page.craft(385, 37);
+    page.close();
+    storage.removeItem("gonogo.alarms.list");
+    page = load(storage, arms, 542);
+    await page.craft(542, 37);
+    expect(arms).toHaveLength(1);
+    await page.revert(200, 37);
     expect(arms).toHaveLength(2);
   });
 

@@ -295,6 +295,29 @@ const vab = {
   screen: tablet,
   manual: 600,
 };
+/* The Done round's scenes: a station showing the main screen's Done times, and the Apply plan sheet in planning mode. */
+const DONE: Record<string, Record<string, unknown>> = {
+  "station-done-times": {
+    ...flying,
+    peer: "told",
+    hostDone: { s1: 58, s2: 232 },
+  },
+  "widget-edited-after-done": { ...flying, editPeriapsis: 100_000 },
+  "apply-sheet-planning-in-flight": {
+    ...base,
+    t: 270,
+    series: RUN,
+    end: 400,
+    game: "flight",
+    dv: 3_920,
+    pane: true,
+    planningPane: true,
+    predicted: true,
+    screen: tablet,
+    click: ["Apply plan"],
+  },
+};
+
 /* The manual step round's scenes: the step in the editor, in a prediction's Timeline, and in flight. */
 const MANUAL: Record<string, Record<string, unknown>> = {
   "vab-plan-card": vab,
@@ -397,18 +420,18 @@ const RECEIVED: Record<string, Record<string, unknown>> = {
   },
 };
 
-/* New plan and the plan controls on a screen joined to the main screen, one scene per reason a change cannot be made. */
+/* New plan and the plan controls on a screen joined to a host, one scene per reason a change cannot be made. */
 const NEWPLAN: Record<string, Record<string, unknown>> = {
   "1-not-connected": {
     ...vab,
     peer: "station",
-    blocked: "Not connected to the main screen",
+    blocked: "Not connected to the host",
     hover: ["New plan"],
   },
   "2-not-approved": {
     ...vab,
     peer: "station",
-    blocked: "Waiting for the main screen to approve this station",
+    blocked: "Waiting for the host to approve this screen",
     hover: ["New plan"],
   },
   "3-waiting-for-plans": {
@@ -436,7 +459,7 @@ const NEWPLAN: Record<string, Record<string, unknown>> = {
   "0-before-link-down": {
     ...vab,
     peer: "station",
-    blocked: "Not connected to the main screen",
+    blocked: "Not connected to the host",
     hover: ["New plan"],
   },
 };
@@ -461,11 +484,18 @@ async function main(): Promise<void> {
           ? CHROME
           : SET === "manual-step"
             ? MANUAL
-            : SET === "agx"
-              ? AGX
-              : SET === "received"
-                ? RECEIVED
-                : SCENES;
+            : SET === "done"
+              ? DONE
+              : SET === "agx"
+                ? AGX
+                : SET === "armed"
+                  ? {
+                      "widget-flight-on-plan": SCENES["widget-flight-on-plan"],
+                      "planning-pane": RECEIVED["received-editor"],
+                    }
+                  : SET === "received"
+                    ? RECEIVED
+                    : SCENES;
   mkdirSync(OUT, { recursive: true });
   const file = await page();
   const browser = await chromium.launch();

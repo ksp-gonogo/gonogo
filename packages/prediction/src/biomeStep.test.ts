@@ -1,6 +1,7 @@
 import { type PredictionModel, value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import type { BiomeMap } from "./biomeMap";
+import { ModelRun } from "./models";
 import { planPilot } from "./pilot/planPilot";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
@@ -151,6 +152,78 @@ describe("a flight over a body whose biome map is known", () => {
     expect(notKnown).toContain("kerbin.West");
     /* Kerbin's biome under the craft names no store of the Mun's experiment. */
     expect(notKnown.filter((r) => r.startsWith("mun."))).toEqual([]);
+  });
+
+  it("names as not known, where the place stops being followed, only held stores a process could fill where the craft is, each by its label", () => {
+    const run = new ModelRun(
+      [
+        {
+          id: "experiments",
+          stores: [
+            {
+              resource: "kerbin.West",
+              capacity: 1e6,
+              label: "Scan data in Kerbin West",
+            },
+            {
+              resource: "mun.Midlands",
+              capacity: 1e6,
+              label: "Scan data in Mun Midlands",
+            },
+            {
+              resource: "ground.West",
+              capacity: 1e6,
+              label: "Soil data in Kerbin West",
+            },
+          ],
+          gates: [
+            { id: "at-kerbin", label: "Scan", anyOf: [{ bodyIn: ["Kerbin"] }] },
+            { id: "at-mun", label: "Scan", anyOf: [{ bodyIn: ["Mun"] }] },
+            {
+              id: "on-kerbin",
+              label: "Soil",
+              anyOf: [{ bodyIn: ["Kerbin"], landed: true }],
+            },
+          ],
+          processes: [
+            {
+              partId: PROBE,
+              inputs: { ElectricCharge: 0.01 },
+              outputs: { "kerbin.{biome}": 1 },
+              gate: "at-kerbin",
+            },
+            {
+              partId: PROBE,
+              inputs: { ElectricCharge: 0.01 },
+              outputs: { "mun.{biome}": 1 },
+              gate: "at-mun",
+            },
+            {
+              partId: PROBE,
+              inputs: { ElectricCharge: 0.01 },
+              outputs: { "ground.{biome}": 1 },
+              gate: "on-kerbin",
+            },
+          ],
+        },
+      ],
+      munCraft().craft.parts,
+      undefined,
+    );
+    const following = run.followingPlace(true, {
+      body: "Kerbin",
+      landed: false,
+    });
+    expect(following.sort()).toEqual(["ElectricCharge", "kerbin.West"]);
+    run.forget(following, 100);
+    expect(run.events.map((e) => e.text).sort()).toEqual([
+      "ElectricCharge not known",
+      "Scan data in Kerbin West not known",
+    ]);
+    /* On the ground the landed store can change too. */
+    expect(
+      run.followingPlace(true, { body: "Kerbin", landed: true }).sort(),
+    ).toEqual(["ElectricCharge", "ground.West", "kerbin.West"]);
   });
 
   it("knows no biome where the body has no map, so nothing is stored and the stores are not known", async () => {

@@ -1,4 +1,8 @@
-import { setOrbitsBy, type WaitEnd } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type FlightSource,
+  setOrbitsBy,
+  type WaitEnd,
+} from "@ksp-gonogo/sitrep-sdk";
 import { resolveAero } from "./aero/resolve";
 import { type Balance, balanceOf } from "./balance";
 import type { CoastAnswer, CoastAsk, CoastSource } from "./flightPaths";
@@ -32,6 +36,16 @@ export interface WaitEndRef {
   relayed?: boolean;
 }
 
+/** A flight source a page hands the worker: where to load it and what its runs begin with. */
+export interface FlightSourceRef {
+  /** The id of the registration, which the source's relay messages carry. */
+  id: string;
+  module: ProviderModule;
+  settings?: unknown;
+  /** True when the registration has a relay, so its runs are given a link to the page. */
+  relayed?: boolean;
+}
+
 /** The aero model a page hands the worker: where to load it, and the data it flies this craft by. */
 export interface AeroRef {
   module: ProviderModule;
@@ -54,6 +68,7 @@ export type WorkerRequest =
       relayed?: boolean;
       /** The wait-end rules of the plan's steps, each with the module that holds it and what its registration built. */
       waitEnds?: readonly WaitEndRef[];
+      flightSources?: readonly FlightSourceRef[];
       /** True when the page has a propagation provider for the runs to ask. */
       pathed?: boolean;
       /** What the runs' sentences call whatever works out where a craft goes. */
@@ -200,6 +215,10 @@ export function createRequestHandler(
   const waitEndLink = (id: number, rule: string): PilotLink => ({
     send: (message) => linkFor(id).send({ waitEnd: rule, message }),
   });
+  /* A flight source's messages are tagged the same way. */
+  const flightSourceLink = (id: number, source: string): PilotLink => ({
+    send: (message) => linkFor(id).send({ flightSource: source, message }),
+  });
   let queue: Promise<void> = Promise.resolve();
   /* The newest request to have started, kept after it ends so that its runs can still be asked for in full. */
   let latest:
@@ -217,6 +236,7 @@ export function createRequestHandler(
           | "batches"
           | "maxTime"
           | "waitEnds"
+          | "flightSources"
         >;
       }
     | undefined;
@@ -263,6 +283,13 @@ export function createRequestHandler(
             provider: await provider<WaitEnd>(ref.module),
             settings: ref.settings,
             ...(ref.relayed ? { link: waitEndLink(id, ref.id) } : {}),
+          })),
+        ),
+        flightSources: await Promise.all(
+          (request.flightSources ?? []).map(async (ref) => ({
+            provider: await provider<FlightSource>(ref.module),
+            settings: ref.settings,
+            ...(ref.relayed ? { link: flightSourceLink(id, ref.id) } : {}),
           })),
         ),
       };

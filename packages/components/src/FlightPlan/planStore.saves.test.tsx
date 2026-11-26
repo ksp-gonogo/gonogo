@@ -121,7 +121,12 @@ describe("the saved plans of each game save", () => {
   });
 
   it("leaves adoption to the main screen on a joined screen", () => {
-    setRemoteFlightPlans({ plans: [plan("old")], applied: {} });
+    setRemoteFlightPlans({
+      plans: [plan("old")],
+      applied: {},
+      applies: {},
+      fired: {},
+    });
     setLoadedSave("Apollo");
     expect(stored()).toEqual([]);
   });
@@ -132,6 +137,7 @@ describe("the saved plans of each game save", () => {
       save: () => {},
       remove: () => {},
       apply: () => {},
+      send: () => {},
       carry: () => {},
       blocked: () => undefined,
       onBlockedChange: () => () => {},

@@ -200,18 +200,24 @@ export interface AlarmOwner {
   plan: string;
   step: string;
   vessel: string;
-  /** The craft's launch time, so a craft launched again from the same plan is a new flight with its own alarms. 0 while it is not known. */
-  flight: number;
+  /** The craft's launch time, so a craft launched again from the same plan is a new flight with its own alarms. Absent while it is not known, as before lift-off. */
+  flight?: number;
   /** Which apply of the plan to the craft, so applying it again arms its alarms again. Absent reads as the first. */
   apply?: number;
 }
 
-/** One alarm a plan asks for: the step it belongs to, the group it fires and what fires it. */
+/** One step of the plan the craft holds: the step it belongs to, the group an armed step fires, and how the craft tells it has ended. */
 export interface PlanAlarmWant {
   step: string;
   name: string;
-  group: number;
+  /** The group an armed Action group step fires. Absent for a step that only moves the plan on. */
+  group?: number;
   trigger: AlarmTrigger;
+  /** The step as the upload sends it, less the alarm id and its end, which the host fills in. */
+  aboard: Omit<
+    import("@ksp-gonogo/sitrep-sdk").PlanUploadStep,
+    "id" | "endedAtUt"
+  >;
 }
 
 /** Where a plan's alarms belong: the plan, the craft it is applied to, and that craft's flight. */
@@ -642,7 +648,10 @@ function parseOwner(raw: unknown): AlarmOwner | undefined {
     plan: r.plan,
     step: r.step,
     vessel: r.vessel,
-    flight: typeof r.flight === "number" ? r.flight : 0,
+    /* A stored launch time of 0 stands for one that was not known. */
+    ...(typeof r.flight === "number" && r.flight !== 0
+      ? { flight: r.flight }
+      : {}),
     ...(typeof r.apply === "number" ? { apply: r.apply } : {}),
   };
 }

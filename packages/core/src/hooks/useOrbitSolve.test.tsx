@@ -25,7 +25,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { useOrbitSolve, useOrbitSolveReading } from "./useOrbitSolve";
 
 /* These cases read the per-branch conic model through the store. */
@@ -403,7 +403,6 @@ const CIRCULAR_RUN: LiveRun = {
 
 describe("useOrbitSolve under signal delay", () => {
   beforeEach(() => setLiveRun(CIRCULAR_RUN));
-  afterEach(() => setLiveRun(undefined));
   const UT_NOW = 10_000;
 
   /** The solve a screen reaches when the elements left the craft `owlt` seconds before the craft's present of `UT_NOW`. */

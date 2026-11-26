@@ -58,7 +58,7 @@
     <Compile Include="..\Gonogo.KSP\LoadedApproach.cs" />
     <Compile Include="..\Gonogo.KSP\PrunedCache.cs" />
     <Compile Include="..\Gonogo.KSP\CommsLinkLaneScope.cs" />
-    <Compile Include="..\Gonogo.KSP\PartActionText.cs" />
+    <Compile Include="..\Gonogo.KSP\PartActionText.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Include="..\Gonogo.KSP\GameWindows\CapturedNode.cs" />
     <Compile Include="..\Gonogo.KSP\GameWindows\WindowAudience.cs" />
     <Compile Include="..\Gonogo.KSP\GameWindows\WindowOwnership.cs" />
@@ -123,7 +123,7 @@
          the live reads of the nodes, the range model and the occluders stay in CommNetBackend.cs. -->
     <Compile Include="..\Gonogo.KSP\CommNetStockModel.cs" />
     <Compile Include="..\Gonogo.KSP\DictionaryPlaces.cs" />
-    <Compile Include="..\Gonogo.KSP\PlanFrame.cs" />
+    <Compile Include="..\Gonogo.KSP\PlanFrame.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Include="..\Gonogo.KSP\PlacementPosition.cs" />
     <Compile Include="..\Gonogo.KSP\CommNetAntennaPower.cs" />
     <Compile Include="..\Gonogo.KSP\CommNetStrength.cs" />
@@ -228,7 +228,7 @@
     <Compile Include="..\Gonogo.KSP\ReusedGroup.cs" />
     <Compile Include="..\Gonogo.KSP\BalanceRounding.cs" />
     <Compile Include="..\Gonogo.KSP\VesselResourceNames.cs" />
-    <Compile Include="..\Gonogo.KSP\VesselResourceTotals.cs" />
+    <Compile Include="..\Gonogo.KSP\VesselResourceTotals.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Include="..\Gonogo.KSP\VariantMeshRule.cs" />
     <Compile Include="..\Gonogo.KSP\MeshReduction.cs" />
     <Compile Include="..\Gonogo.KSP\PartTreeRules.cs" />
@@ -333,11 +333,19 @@
          local_docs reference sets may not. -->
     <PhysicsModuleDll>$(KspManaged)\UnityEngine.PhysicsModule.dll</PhysicsModuleDll>
     <ServoModulesAvailable Condition="'$(KspManagedAvailable)' == 'true' And Exists('$(PhysicsModuleDll)')">true</ServoModulesAvailable>
+    <!-- One comms test captures with no craft on screen, and that path loads
+         a game type that names UnityEngine.UI, so the CLR resolves it at run
+         time. A Managed/ directory copied out of a real install has it; the
+         trimmed local_docs reference sets may not, and without it the capture
+         publishes nothing and the test fails where its neighbours pass. -->
+    <UnityUiDll>$(KspManaged)\UnityEngine.UI.dll</UnityUiDll>
+    <UnityUiAvailable Condition="'$(KspManagedAvailable)' == 'true' And Exists('$(UnityUiDll)')">true</UnityUiAvailable>
     <!-- Compiled into KspReferenceCoverage.cs as a skipped test per dropped
          suite, so a degraded run says so in the same summary line as Passed!
          rather than only in a build warning above it. -->
     <DefineConstants Condition="'$(KspManagedAvailable)' != 'true'">$(DefineConstants);KSP_MANAGED_ABSENT</DefineConstants>
     <DefineConstants Condition="'$(ServoModulesAvailable)' != 'true'">$(DefineConstants);KSP_PHYSICS_ABSENT</DefineConstants>
+    <DefineConstants Condition="'$(UnityUiAvailable)' != 'true'">$(DefineConstants);KSP_UI_ABSENT</DefineConstants>
   </PropertyGroup>
 
   <!-- The SDK auto-globs CurrencyDelay/**, SilenceTracking/**, Comms/**,
@@ -360,6 +368,17 @@
     <Compile Remove="BoundsPathReportTests.cs" />
     <Compile Remove="MeshPiecesTests.cs" />
     <Compile Remove="KspEnumMirrorTests.cs" />
+    <!-- These name the game's own types (Vessel, SpaceCenterFacility, the KSP
+         localisation namespace) and sit in folders the blanket Removes above do
+         not reach, so each is dropped by name and re-added under the gate. -->
+    <Compile Remove="ActiveVessel\DeadActiveVesselTests.cs" />
+    <Compile Remove="Localisation\GameNameTests.cs" />
+    <Compile Remove="Localisation\PartActionTextTests.cs" />
+    <Compile Remove="VesselResourceTotalsTests.cs" />
+    <Compile Remove="OrbitTruthFrameTests.cs" />
+    <Compile Remove="OrbitKnowledgeTests.cs" />
+    <Compile Remove="DevTools\DevCommsOverrideModeTests.cs" />
+    <Compile Remove="CommsLinkLaneScopeTests.cs" />
     <Compile Remove="GameWindowOpenerTests.cs" />
     <!-- The same, for the strategy activation's reflected members and stock's
          Activate() body, both read off Assembly-CSharp. -->
@@ -409,7 +428,7 @@
     <Compile Include="CurrencyDelay\CurrencyDelaySourceText.cs" />
     <Compile Include="CurrencyDelay\CurrencyQueryBasesTests.cs" />
     <Compile Include="CurrencyDelay\LiveOriginDelayTests.cs" />
-    <Compile Include="CurrencyDelay\DerivedCurrencyWithholdingTests.cs" />
+    <Compile Include="CurrencyDelay\DerivedCurrencyWithholdingTests.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Include="CurrencyDelay\DerivedCurrencyArmIsWiredTests.cs" />
   </ItemGroup>
 
@@ -456,6 +475,14 @@
          seam and the only place the kerbal-to-craft relation reaches the save. -->
     <Compile Include="..\Gonogo.KSP\EvaParentagePersistence.cs" />
     <Compile Include="ActiveVessel\EvaParentagePersistenceTests.cs" />
+    <Compile Include="ActiveVessel\DeadActiveVesselTests.cs" />
+    <Compile Include="Localisation\GameNameTests.cs" />
+    <Compile Include="Localisation\PartActionTextTests.cs" />
+    <Compile Include="VesselResourceTotalsTests.cs" />
+    <Compile Include="OrbitTruthFrameTests.cs" />
+    <Compile Include="OrbitKnowledgeTests.cs" />
+    <Compile Include="DevTools\DevCommsOverrideModeTests.cs" />
+    <Compile Include="CommsLinkLaneScopeTests.cs" />
     <!-- CraftLaunchLogPersistence.cs is the same ConfigNode round-trip over the KSP-free
          CraftLaunchLog compiled above. -->
     <Compile Include="..\Gonogo.KSP\CraftLaunchLogPersistence.cs" />
@@ -675,6 +702,10 @@
     <Compile Include="Robotics\**\*.cs" />
   </ItemGroup>
 
+  <Target Name="WarnIfUnityUiMissing" BeforeTargets="Build" Condition="'$(KspManagedAvailable)' == 'true' And '$(UnityUiAvailable)' != 'true'">
+    <Warning Text="UnityEngine.UI.dll not found at $(UnityUiDll): the comms test of a capture with no craft on screen SKIPPED, so nothing is checking what the comms Topics say in an editor." />
+  </Target>
+
   <Target Name="WarnIfServoModulesMissing" BeforeTargets="Build" Condition="'$(ServoModulesAvailable)' != 'true'">
     <Warning Text="UnityEngine.PhysicsModule.dll not found under KspManaged=$(KspManaged): ServoCaptureTests SKIPPED (soft-degrade), so nothing is checking that every Breaking Ground servo kind reaches the wire. Point KspManaged at a full KSP_Data/Managed directory to run them." />
   </Target>
@@ -697,6 +728,7 @@
   </Target>
 
   <Target Name="WarnIfKspManagedMissing" BeforeTargets="Build" Condition="'$(KspManagedAvailable)' != 'true'">
+    <Warning Text="Assembly-CSharp.dll not found under KspManaged=$(KspManaged): these test files name the game's own types and were NOT COMPILED: ActiveVessel\DeadActiveVesselTests.cs, Localisation\GameNameTests.cs, Localisation\PartActionTextTests.cs, CurrencyDelay\DerivedCurrencyWithholdingTests.cs, CommsLinkLaneScopeTests.cs, DevTools\DevCommsOverrideModeTests.cs, OrbitKnowledgeTests.cs, OrbitTruthFrameTests.cs, VesselResourceTotalsTests.cs; nor were the sources they test, ..\Gonogo.KSP\PartActionText.cs, ..\Gonogo.KSP\PlanFrame.cs and ..\Gonogo.KSP\VesselResourceTotals.cs; nor every file under CurrencyDelay (but the ones that need no game type), SilenceTracking, Comms, CommandCentres, Career, Robotics and Settings." />
     <Warning Text="Assembly-CSharp.dll not found under KspManaged=$(KspManaged): PendingCreditLedgerTests and KspEnumMirrorTests SKIPPED (soft-degrade), so nothing is checking that Sitrep.Contract's KSP-enum mirrors still match KSP's own declarations - a member KSP appended would reach the wire as an ordinal no client can name. Pass /p:KspManaged=&lt;dir containing Assembly-CSharp.dll&gt; to compile and run them." />
   </Target>
 

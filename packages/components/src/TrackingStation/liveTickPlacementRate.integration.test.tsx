@@ -6,7 +6,10 @@ import {
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
+import { skipOrbitStatesGap } from "../test/skipOrbitStatesGap";
 import { TrackingStationComponent } from "./index";
+
+skipOrbitStatesGap();
 
 const KERBOL_INDEX = 0;
 const KERBIN_INDEX = 1;

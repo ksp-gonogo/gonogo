@@ -511,9 +511,11 @@ describe("contactBands with stretches not known", () => {
     state: "ready" as const,
     body: "Kerbin",
     stations: [],
+    relays: [],
     trace: [],
     uncertain: [],
     delay: [],
+    linkRate: [],
     coveredSeconds: 0,
     contactSeconds: 0,
     lossCount: 0,
@@ -632,6 +634,20 @@ describe("sweepContacts decided by a comms model", () => {
       ...(link ? { link } : {}),
     });
 
+  it("asks the comms model of each station once a sample, every figure of the sample read from that answer", () => {
+    let asked = 0;
+    const counted = model(() => {
+      asked += 1;
+      return "known";
+    });
+    const contacts = sweepContacts(worldWith(counted), overStation, 0);
+    expect(contacts.spans).toHaveLength(1);
+    expect(contacts.trace).toHaveLength(overStation.length);
+    expect(contacts.linkRate).toHaveLength(overStation.length);
+    /* One station, in contact throughout, so no edge is sought between samples. */
+    expect(asked).toBe(overStation.length);
+  });
+
   it("names the station whose link the model states the greatest strength for as the carrier, though another is nearer", () => {
     const strengths = (nearer: number, farther: number) => ({
       linkAt: (_from: unknown, to: { id: string }) => ({
@@ -664,6 +680,69 @@ describe("sweepContacts decided by a comms model", () => {
     expect(carrierWith(strengths(0.9, 0.5))).toBe(0);
     /* Equal strengths go to the station listed first, as the game keeps the first it finds. */
     expect(carrierWith(strengths(0.7, 0.7))).toBe(0);
+  });
+
+  describe("the data rate of the route home along the flight", () => {
+    const rated = (
+      rate: (to: string, ut: number) => number | null | "out" | "unknown",
+    ) => ({
+      linkAt: (_from: unknown, to: { id: string }, ut: number) => {
+        const r = rate(to.id, ut);
+        return {
+          known: r !== "unknown",
+          connected: r !== "out" && r !== "unknown",
+          rateBitsPerSecond: typeof r === "number" ? r : null,
+          strength: null,
+        };
+      },
+    });
+    const twoStations = (link: ReturnType<typeof rated>) => ({
+      ...worldWith(undefined),
+      link,
+      stations: [
+        { id: "KSC", name: "KSC", latitude: 0, longitude: 0, altitude: 0 },
+        { id: "East", name: "East", latitude: 0, longitude: 20, altitude: 0 },
+      ],
+    });
+    const ratesOf = (link: ReturnType<typeof rated>) =>
+      sweepContacts(twoStations(link), overStation, 0).linkRate;
+
+    it("is the greatest rate any station's link carries, in megabytes a second, from the flight's start to its end", () => {
+      const rates = ratesOf(
+        rated((to) => (to === "ground:KSC" ? 8_000_000 : 16_000_000)),
+      );
+      expect(rates[0]).toEqual({ t: 0, megabytesPerSecond: 2 });
+      expect(rates.at(-1)).toEqual({ t: 3600, megabytesPerSecond: 2 });
+      expect(rates.every((r) => r.megabytesPerSecond === 2)).toBe(true);
+    });
+
+    it("is 0 where no station's link carries", () => {
+      const rates = ratesOf(rated((_, ut) => (ut < 1800 ? 8_000_000 : "out")));
+      expect(rates.find((r) => r.t === 600)?.megabytesPerSecond).toBe(1);
+      expect(rates.find((r) => r.t === 2400)?.megabytesPerSecond).toBe(0);
+    });
+
+    it("is not known where a link that carries has no rate, as stock CommNet has none", () => {
+      const rates = ratesOf(rated(() => null));
+      expect(rates.every((r) => r.megabytesPerSecond === null)).toBe(true);
+    });
+
+    it("is not known where the model cannot say of a station and no other carries", () => {
+      const rates = ratesOf(
+        rated((to) => (to === "ground:KSC" ? "unknown" : "out")),
+      );
+      expect(rates.every((r) => r.megabytesPerSecond === null)).toBe(true);
+    });
+
+    it("is not known where no comms model decides", () => {
+      const rates = sweepContacts(
+        worldWith(undefined),
+        overStation,
+        0,
+      ).linkRate;
+      expect(rates.length).toBeGreaterThan(0);
+      expect(rates.every((r) => r.megabytesPerSecond === null)).toBe(true);
+    });
   });
 
   it("is in contact where the model says the link carries, whatever the station's stated reach", () => {
@@ -808,7 +887,8 @@ describe("sweepContacts decided by a comms model", () => {
     );
     expect(c.spans.map((s) => s.inContact)).toEqual([true]);
     expect(c.lossCount).toBe(0);
-    expect(link.heights.length).toBeGreaterThan(200);
+    /* Asked at every sample of the flight. */
+    expect(link.heights.length).toBeGreaterThanOrEqual(onThePad.length);
     for (const height of link.heights) expect(height).toBeCloseTo(75, 3);
   });
 
@@ -980,5 +1060,202 @@ describe("sweepContacts decided by a comms model", () => {
       (m) => m.label,
     );
     expect(labels).toContain("Loss of signal: behind Kerbin");
+  });
+});
+
+describe("sweepContacts through another craft that passes the signal on", () => {
+  const PERIOD = 21_549.425;
+  const MU = 3.5316e12;
+  const RELAY = "vessel:relay";
+  const bodies = [
+    { name: "Sun", index: 0, radius: 2.616e8, mu: 1.17e18 },
+    {
+      name: "Kerbin",
+      index: 1,
+      parent: "Sun",
+      radius: KERBIN,
+      mu: MU,
+      soi: 8.4e7,
+      rotationPeriod: PERIOD,
+      initialRotation: 0,
+      orbit: {
+        sma: 1.36e10,
+        ecc: 0,
+        inc: 0,
+        lan: 0,
+        argPe: 0,
+        meanAnomalyAtEpoch: 0,
+        epoch: 0,
+      },
+    },
+  ];
+  const turn = (ut: number) => {
+    const half = (Math.PI * ut) / PERIOD;
+    return [0, 0, Math.sin(half), Math.cos(half)] as const;
+  };
+  /* A circular equatorial orbit 5,000 km from Kerbin's centre, as the provider's table holds it. */
+  const R = 5e6;
+  const speed = Math.sqrt(MU / R);
+  const table = Array.from({ length: 121 }, (_, i) => {
+    const angle = (speed / R) * i * 60;
+    return {
+      ut: i * 60,
+      pos: [R * Math.cos(angle), R * Math.sin(angle), 0] as const,
+      vel: [-speed * Math.sin(angle), speed * Math.cos(angle), 0] as const,
+    };
+  });
+  const systemWith = (placed: boolean) =>
+    new SolarSystem("Kerbin", bodies, 0, {
+      bodies: {},
+      analyticBodies: {},
+      vessels: placed ? { [RELAY]: table } : {},
+      orientations: {
+        Kerbin: Array.from({ length: 121 }, (_, i) => ({
+          ut: i * 60,
+          q: turn(i * 60),
+        })),
+      },
+    });
+  const flight: TrackPoint[] = Array.from({ length: 61 }, (_, i) => ({
+    t: i * 60,
+    latitude: 0,
+    longitude: 0,
+    altitude: 100_000,
+  }));
+  type Answer = {
+    rate?: number;
+    cost?: number;
+    level?: number;
+    state?: "out" | "blocked" | "unknown";
+  };
+  /** A comms model that answers each pair of ends from `links`, by `from>to` with either end first, and says a pair it does not list does not carry. */
+  const model = (
+    links: Record<string, Answer>,
+    minRelayTechLevel?: number | null,
+  ) => ({
+    ...(minRelayTechLevel === undefined ? {} : { minRelayTechLevel }),
+    linkAt: (from: { id: string }, to: { id: string }) => {
+      const a = links[`${from.id}>${to.id}`] ??
+        links[`${to.id}>${from.id}`] ?? { state: "out" as const };
+      return {
+        known: a.state !== "unknown",
+        connected: a.state === undefined,
+        ...(a.state === "blocked" ? { reason: "blocked" as const } : {}),
+        rateBitsPerSecond: a.state === undefined ? (a.rate ?? null) : null,
+        ...(a.cost === undefined ? {} : { routeCost: a.cost }),
+        ...(a.level === undefined ? {} : { receiverTechLevel: a.level }),
+      };
+    },
+  });
+  const sweep = (link: ReturnType<typeof model>, placed = true, relay = true) =>
+    sweepContacts(
+      world({
+        system: systemWith(placed),
+        occluders: [
+          {
+            name: "Kerbin",
+            index: 1,
+            radius: KERBIN,
+            occludingRadius: KERBIN * 0.75,
+          },
+        ],
+        stations: [
+          { id: "KSC", name: "KSC", latitude: 0, longitude: 0, altitude: 0 },
+        ],
+        link,
+        ...(relay
+          ? { relays: [{ id: RELAY, name: "Mun Probe", about: "Kerbin" }] }
+          : {}),
+      }),
+      flight,
+      0,
+    );
+  const whole = [{ startUt: 0, endUt: 3600, inContact: true }];
+
+  it("is in contact through a craft that reaches both the craft and a station, at the least of the two links' rates, and names that craft as carrying it", () => {
+    const got = sweep(
+      model({
+        [`craft>${RELAY}`]: { rate: 16_000_000 },
+        [`${RELAY}>ground:KSC`]: { rate: 4_000_000 },
+      }),
+    );
+    expect(got.spans).toEqual(whole);
+    expect(got.relays).toEqual([{ name: "Mun Probe", spans: whole }]);
+    expect(got.stations[0].spans.every((s) => !s.inContact)).toBe(true);
+    expect(got.linkRate[0]).toEqual({ t: 0, megabytesPerSecond: 0.5 });
+    expect(got.lossCount).toBe(0);
+    expect(got.notKnown).toBeUndefined();
+  });
+
+  it("is out of contact where the other craft does not reach a station, and reads no craft the world does not list", () => {
+    const blocked = sweep(
+      model({
+        [`craft>${RELAY}`]: { rate: 1 },
+        [`${RELAY}>ground:KSC`]: { state: "blocked" },
+      }),
+    );
+    expect(blocked.spans.every((s) => !s.inContact)).toBe(true);
+    expect(blocked.relays[0].spans.every((s) => !s.inContact)).toBe(true);
+    expect(blocked.notKnown).toBeUndefined();
+    const unlisted = sweep(
+      model({
+        [`craft>${RELAY}`]: { rate: 1 },
+        [`${RELAY}>ground:KSC`]: { rate: 1 },
+      }),
+      true,
+      false,
+    );
+    expect(unlisted.spans.every((s) => !s.inContact)).toBe(true);
+    expect(unlisted.relays).toEqual([]);
+  });
+
+  it("is not known where a link of the only route cannot be answered for, or the other craft has no place", () => {
+    const unanswered = sweep(
+      model({
+        [`craft>${RELAY}`]: { rate: 1 },
+        [`${RELAY}>ground:KSC`]: { state: "unknown" },
+      }),
+    );
+    expect(unanswered.notKnown).toEqual([{ from: 0, to: 3600 }]);
+    expect(unanswered.linkRate[0].megabytesPerSecond).toBeNull();
+    const unplaced = sweep(
+      model({
+        [`craft>${RELAY}`]: { rate: 1 },
+        [`${RELAY}>ground:KSC`]: { rate: 1 },
+      }),
+      false,
+    );
+    expect(unplaced.notKnown).toEqual([{ from: 0, to: 3600 }]);
+  });
+
+  it("stays in contact, with the rate not known, where a station is reached directly and a link that cannot be answered for could better the route", () => {
+    const got = sweep(
+      model({
+        "craft>ground:KSC": { rate: 8_000_000, cost: 10 },
+        [`craft>${RELAY}`]: { state: "unknown" },
+        [`${RELAY}>ground:KSC`]: { rate: 8_000_000, cost: 2 },
+      }),
+    );
+    expect(got.spans).toEqual(whole);
+    expect(got.notKnown).toBeUndefined();
+    expect(got.linkRate[0].megabytesPerSecond).toBeNull();
+  });
+
+  it("takes the route of least cost where the links state one, through the other craft though a station is reached directly", () => {
+    const links = {
+      "craft>ground:KSC": { rate: 800_000, cost: 10 },
+      [`craft>${RELAY}`]: { rate: 16_000_000, cost: 1, level: 5 },
+      [`${RELAY}>ground:KSC`]: { rate: 8_000_000, cost: 2, level: 5 },
+    };
+    const through = sweep(model(links, 5));
+    expect(through.relays[0].spans).toEqual(whole);
+    expect(through.linkRate[0].megabytesPerSecond).toBe(1);
+    /* An antenna below the least level a craft passes a signal on at is not crossed toward that craft. */
+    const gated = sweep(model(links, 6));
+    expect(gated.relays[0].spans.every((s) => !s.inContact)).toBe(true);
+    expect(gated.stations[0].spans).toEqual(whole);
+    expect(gated.linkRate[0].megabytesPerSecond).toBe(0.1);
+    /* With levels stated and the least level not read, a route through the other craft cannot be checked. */
+    expect(sweep(model(links)).linkRate[0].megabytesPerSecond).toBeNull();
   });
 });

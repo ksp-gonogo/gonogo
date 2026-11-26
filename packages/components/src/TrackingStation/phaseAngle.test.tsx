@@ -304,6 +304,9 @@ describe("phase angles under signal delay", () => {
       fixture.emitFrame();
     });
     await waitFor(() => expect(result.current.observed.get(1)).toBeDefined());
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    });
     return result.current;
   }
 

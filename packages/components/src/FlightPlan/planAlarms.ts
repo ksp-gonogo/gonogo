@@ -1,81 +1,63 @@
-import { ACTION_GROUP_READINGS, actionGroupOf } from "@ksp-gonogo/core";
-import type { TopicId, UplinkAlarmTrigger } from "@ksp-gonogo/sitrep-sdk";
+import type { PlanUploadStep } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type AboardContext,
+  aboardProgram,
+  uploadStepOf,
+} from "./aboardProgram";
 import type { FlightPlan } from "./plan";
-import { useFlightPlan } from "./planStore";
-import { useCraftPlanId } from "./section";
+import { useFlightPlan, useSentPlan } from "./planStore";
+import { useCraftKey, useCraftPlanId } from "./section";
 
-/** The alarm one Action group step asks for: the group to fire, and the published alarm trigger that fires it. */
+/** One step of the plan as the craft holds it: the step, the group an armed step fires, and how the craft tells it has ended. */
 export interface PlanAlarmRequest {
   plan: string;
   step: string;
   name: string;
-  group: number;
-  trigger: UplinkAlarmTrigger;
+  /** The group an armed Action group step fires. Absent for a step that only moves the plan on. */
+  group?: number;
+  /** The step as the upload sends it, less the alarm id and its end. */
+  aboard: Omit<PlanUploadStep, "id" | "endedAtUt">;
 }
 
 /**
- * The alarms a plan asks for, one per Action group step that has a condition:
- * the alarm's own trigger shapes, so the craft judges and fires it as it does
- * any alarm. A step with no condition asks for none: it has nothing for an
- * alarm to watch. A time after lift-off is turned into the game time it falls
- * at, so it asks for none before `launchUt` is known. A step on a reading the
- * prediction does not produce asks for none.
+ * The steps of a plan as the craft holds it, in order: every step up to the
+ * last Action group step the craft can reach, each ended by the condition the
+ * craft judges aboard, and an armed step firing its group as it ends. A plan
+ * with no Action group step asks for none.
  */
 export function planAlarmRequests(
   plan: FlightPlan | undefined,
-  launchUt: number | undefined,
+  ctx: AboardContext,
 ): PlanAlarmRequest[] {
   if (!plan) return [];
-  return plan.steps.flatMap((step): PlanAlarmRequest[] => {
-    const spec = actionGroupOf(step);
-    if (!spec) return [];
-    const base = {
+  return aboardProgram(plan, ctx).steps.map((s) => {
+    const { id: _, endedAtUt: __, ...aboard } = uploadStepOf(s, "");
+    return {
       plan: plan.id,
-      step: step.id,
-      name: spec.label === "" ? `Action group ${spec.group}` : spec.label,
-      group: spec.group,
+      step: s.step,
+      name: s.name,
+      ...(s.group === undefined ? {} : { group: s.group }),
+      aboard,
     };
-    if (spec.when === "time") {
-      if (launchUt === undefined || spec.after === undefined) return [];
-      return [
-        {
-          ...base,
-          /* No lead: nothing is to be warned of, and a lead would slow the warp the operator is flying. */
-          trigger: {
-            kind: "time",
-            ut: launchUt + spec.after,
-            leadSeconds: 0,
-          },
-        },
-      ];
-    }
-    if (spec.when !== "threshold") return [];
-    const reading = spec.reading;
-    if (
-      reading === undefined ||
-      !(reading in ACTION_GROUP_READINGS) ||
-      spec.limit === undefined
-    )
-      return [];
-    const cut = reading.lastIndexOf(".");
-    return [
-      {
-        ...base,
-        trigger: {
-          kind: "threshold",
-          topic: reading.slice(0, cut) as TopicId,
-          fieldPath: reading.slice(cut + 1),
-          op: spec.op,
-          value: spec.limit,
-          sustainSeconds: spec.sustain,
-          vantage: spec.vantage,
-        },
-      },
-    ];
   });
 }
 
 /** The plan applied to the craft being looked at, with no plan when none is. */
 export function useAppliedFlightPlan(): FlightPlan | undefined {
   return useFlightPlan(useCraftPlanId());
+}
+
+/**
+ * The plan the craft being looked at is flying: the applied plan as it was
+ * last sent, which edits since have not changed. A plan carried to the craft
+ * from the editor, never sent from here, is flown as it stands.
+ */
+export function useFlownFlightPlan(): FlightPlan | undefined {
+  const applied = useAppliedFlightPlan();
+  const sent = useSentPlan(useCraftKey());
+  return applied === undefined
+    ? undefined
+    : sent?.id === applied.id
+      ? sent
+      : applied;
 }

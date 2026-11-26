@@ -4,7 +4,7 @@ import { predict } from "../predict";
 import { simulate } from "../simulate";
 import { recordedCraft } from "../test/fixtures";
 import { keplerPaths } from "../testing/keplerPaths";
-import type { PredictionInput, PredictionPlan } from "../types";
+import type { CraftPart, PredictionInput, PredictionPlan } from "../types";
 import { planPilot } from "./planPilot";
 
 const toOrbit: PredictionPlan = {
@@ -170,6 +170,86 @@ describe("the plan pilot", () => {
     expect(run.apex?.altitude).toBeGreaterThan(100);
   }, 60_000);
 
+  it("drops the radial boosters once they are spent while the core engine still burns", async () => {
+    const base = recordedCraft();
+    const parts = base.craft.parts;
+    const tank = parts.find((p) => p.id === "3889057004");
+    const core = parts.find((p) => p.id === "768324343");
+    const root = parts[0];
+    if (!tank || !core) throw new Error("the fixture lost its tank or engine");
+    const booster = (side: "left" | "right"): CraftPart[] => {
+      const x = side === "left" ? -1.5 : 1.5;
+      const [px, py, pz] = tank.position;
+      return [
+        {
+          ...root,
+          id: `decoupler-${side}`,
+          parentId: tank.id,
+          decoupler: true,
+          crossfeed: false,
+          stage: 1,
+          resources: [],
+          position: [px + x, py, pz],
+          stackAttachments: [],
+          parachute: undefined,
+          engine: undefined,
+        },
+        {
+          ...tank,
+          id: `tank-${side}`,
+          parentId: `decoupler-${side}`,
+          stage: -1,
+          position: [px + x, py, pz],
+          stackAttachments: [
+            { partId: `engine-${side}`, direction: [0, -1, 0] },
+          ],
+          resources: tank.resources.map((r) => ({
+            ...r,
+            amount: r.amount / 12,
+            maxAmount: r.maxAmount / 12,
+          })),
+        },
+        {
+          ...core,
+          id: `engine-${side}`,
+          parentId: `tank-${side}`,
+          stage: 2,
+          position: [px + x, py - 2, pz],
+          stackAttachments: [{ partId: `tank-${side}`, direction: [0, 1, 0] }],
+        },
+      ];
+    };
+    const input = {
+      ...base,
+      craft: {
+        ...base.craft,
+        parts: [
+          ...parts.map((p) => (p.id === core.id ? { ...p, stage: 2 } : p)),
+          ...booster("left"),
+          ...booster("right"),
+        ],
+      },
+      plan: { steps: [toOrbit.steps[0]] },
+    };
+    const run = await simulate(input, {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: planPilot(input.body),
+    });
+    const drop = run.stages.find((s) => s.dropped.includes("tank-left"));
+    expect(drop?.dropped).toEqual(
+      expect.arrayContaining(["decoupler-left", "tank-left", "engine-left"]),
+    );
+    expect(drop?.dropped).toEqual(
+      expect.arrayContaining(["decoupler-right", "tank-right", "engine-right"]),
+    );
+    expect(drop?.dropped).not.toContain(core.id);
+    const before = run.samples.filter((s) => s.t < (drop?.t ?? 0)).at(-1);
+    expect(before?.propulsion.currentThrust).toBeGreaterThan(0);
+    const after = run.samples.find((s) => s.t > (drop?.t ?? 0) + 1);
+    expect(after?.propulsion.currentThrust).toBeGreaterThan(0);
+  }, 60_000);
+
   it("stops asking anything of the craft once a plan that ends at its launch is flown", async () => {
     const input = {
       ...recordedCraft(),
@@ -235,15 +315,15 @@ describe("the plan pilot", () => {
     ).toBeCloseTo(fired?.t ?? Number.NaN, 5);
   });
 
-  it("never reaches an Action group step with no when, which nothing fires, and reaches one at its time after lift-off", async () => {
+  it("fires an Action group step with nothing more to wait for the moment the step before it is reached, Advisory or armed alike", async () => {
     const plan: PredictionPlan = {
       steps: [
         toOrbit.steps[0],
         { id: "now", kind: "action-group", inputs: { group: 2, when: "none" } },
         {
-          id: "later",
+          id: "next",
           kind: "action-group",
-          inputs: { group: 3, when: "time", after: value("s", 50) },
+          inputs: { group: 3, armed: "yes", when: "none" },
         },
       ],
     };
@@ -255,30 +335,23 @@ describe("the plan pilot", () => {
     const reached = (id: string) =>
       run?.steps.find((s) => s.stepId === id)?.reachedAt;
     expect(reached("up")).toBeDefined();
-    expect(reached("now")).toBeUndefined();
-    expect(run?.steps.find((s) => s.stepId === "now")?.covered).toBe(false);
-    expect(prediction?.feasibility.map((f) => f.stepId)).not.toContain("now");
+    expect(reached("now")).toBe(reached("up"));
+    expect(reached("next")).toBe(reached("now"));
     expect(
       run?.events.filter((e) => e.kind === "action").map((e) => e.text),
-    ).toEqual(["Action group 3"]);
-    expect(reached("later")).toBeGreaterThanOrEqual(50);
-    expect(reached("later")).toBeLessThan(51);
+    ).toEqual(["Action group 2", "Action group 3"]);
   });
 
-  it("fires an Action group step at its time while the craft is held in a wait, not when the wait ends", async () => {
+  it("holds an Action group step after a wait until the wait has ended", async () => {
     const plan: PredictionPlan = {
       steps: [
         ...toOrbit.steps.slice(0, 2),
-        {
-          id: "later",
-          kind: "action-group",
-          inputs: { group: 3, when: "time", after: value("s", 1_500) },
-        },
         {
           id: "wait",
           kind: "wait-time",
           inputs: { duration: value("s", 3_000) },
         },
+        { id: "after", kind: "action-group", inputs: { group: 3 } },
       ],
     };
     const prediction = await predict(
@@ -288,9 +361,9 @@ describe("the plan pilot", () => {
     const run = prediction?.runs[0];
     const reached = (id: string) =>
       run?.steps.find((s) => s.stepId === id)?.reachedAt ?? Number.NaN;
-    expect(reached("orbit")).toBeLessThan(1_500);
-    expect(reached("later")).toBeCloseTo(1_500, 0);
     expect(reached("wait")).toBeCloseTo(reached("orbit") + 3_000, 0);
+    expect(reached("after")).toBeGreaterThanOrEqual(reached("wait"));
+    expect(reached("after")).toBeLessThan(reached("wait") + 15);
   });
 
   it("fires an Action group step at its reading while the craft is held in a wait, at the first sample that meets it", async () => {
@@ -335,32 +408,25 @@ describe("the plan pilot", () => {
     );
   });
 
-  it("never reaches an Action group step at a time after lift-off that cannot be read, rather than firing it at lift-off", async () => {
-    for (const after of [undefined, "soon"]) {
-      const plan: PredictionPlan = {
-        steps: [
-          toOrbit.steps[0],
-          {
-            id: "unread",
-            kind: "action-group",
-            inputs: {
-              group: 3,
-              when: "time",
-              ...(after === undefined ? {} : { after }),
-            },
-          },
-        ],
-      };
-      const prediction = await predict(
-        { ...recordedCraft(), plan },
-        { paths: keplerPaths, batches: 0 },
-      );
-      const run = prediction?.runs[0];
-      expect(
-        run?.steps.find((s) => s.stepId === "unread")?.reachedAt,
-      ).toBeUndefined();
-      expect(run?.events.some((e) => e.kind === "action")).toBe(false);
-    }
+  it("reads a step saved to fire at a time after lift-off as waiting for nothing more", async () => {
+    const plan: PredictionPlan = {
+      steps: [
+        toOrbit.steps[0],
+        {
+          id: "old",
+          kind: "action-group",
+          inputs: { group: 3, when: "time", after: value("s", 50) },
+        },
+      ],
+    };
+    const prediction = await predict(
+      { ...recordedCraft(), plan },
+      { paths: keplerPaths, batches: 0 },
+    );
+    const run = prediction?.runs[0];
+    const reached = (id: string) =>
+      run?.steps.find((s) => s.stepId === id)?.reachedAt;
+    expect(reached("old")).toBe(reached("up"));
   });
 
   it("stages on to the parachute on the way down from a plan that ends at its launch, and comes down under it", async () => {

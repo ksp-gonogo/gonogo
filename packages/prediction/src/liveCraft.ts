@@ -229,6 +229,43 @@ export class LiveCraft {
     );
   }
 
+  /**
+   * True while the next stage to fire separates engines that have all flamed
+   * out, lights no engine or parachute of its own, and an engine that stays on
+   * the craft still burns. An engine whose propellant is not a finite amount,
+   * one that was kept from lighting, and one with no propellant named are
+   * never read as flamed out.
+   */
+  get spentAhead(): boolean {
+    const next = this.stage - 1;
+    if (next < 0) return false;
+    const leaving = this.parts.filter(
+      (l) => l.attached && l.dropStage === next,
+    );
+    const engines = leaving.filter((l) => l.part.engine);
+    if (engines.length === 0 || !engines.every((l) => this.flamedOut(l)))
+      return false;
+    const lights = this.parts.some(
+      (l) =>
+        l.attached &&
+        l.dropStage !== next &&
+        l.part.stage === next &&
+        (!!l.part.engine || !!l.spec),
+    );
+    if (lights) return false;
+    return this.parts.some((l) => l.dropStage !== next && this.canBurn(l));
+  }
+
+  private flamedOut(l: LivePart): boolean {
+    const e = l.part.engine;
+    if (!e || !l.lit || this.held.has(l.part.id)) return false;
+    return e.propellants.some((p) => {
+      if (p.name === INTAKE_AIR) return false;
+      const reach = this.reach(l, p.name);
+      return Number.isFinite(reach) && reach <= 1e-9;
+    });
+  }
+
   /** True while a stage still to fire holds a launch clamp that is still on the craft. */
   get clampsAhead(): boolean {
     return this.parts.some(

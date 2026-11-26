@@ -7605,6 +7605,18 @@ export interface ModeMark
 	* mark with another.
 	*/
 	tone?: string | null;
+	/**
+	* The latest the moment can arrive, where `ModeMark.ut` is the earliest and
+	* the moment is a range rather than one figure. Null for a moment that is one
+	* figure. A Timeline draws the mark across the range.
+	*/
+	latestUt?: Value<"ut"> | null;
+	/**
+	* True for a moment that may never come, such as a condition only some of the
+	* predicted flights reach. Null or false for one that comes. A Timeline draws
+	* such a mark apart from one that comes.
+	*/
+	possible?: boolean | null;
 }
 /**
 * One value a mode's sections set for the mode's source to read, such as the

@@ -10,12 +10,16 @@ import {
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   clearAeroModels,
+  clearCommsModels,
+  clearFlightSources,
   clearPilots,
   clearPredictionModels,
   getModeSource,
   ManeuverFrame,
   type ModeSourceOutput,
   registerAeroModel,
+  registerCommsModel,
+  registerFlightSource,
   registerPilot,
   registerPredictionModel,
   Situation,
@@ -33,7 +37,6 @@ import {
   transferNodeFor,
 } from "./flightFixture";
 import {
-  delayLookup,
   deviceSpans,
   drawnAsRange,
   endedBeforeAStep,
@@ -328,6 +331,27 @@ describe("the planning mode's source", () => {
     expect(framesOf(last, "vessel.flight")).toHaveLength(0);
   });
 
+  it("predicts again when the plan's steps change order", async () => {
+    host = started();
+    const client = inThread();
+    const asked: string[][] = [];
+    setPredictionClient({
+      ...client,
+      predict: (request) => {
+        asked.push(request.input.plan.steps.map((s) => s.id));
+        return client.predict(request);
+      },
+    });
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    await flown(client, () => editorOpen(host as never));
+    await flown(client, () => setPlanningSteps([...plan].reverse()));
+    expect(asked).toEqual([
+      ["up", "orbit"],
+      ["orbit", "up"],
+    ]);
+  });
+
   it("predicts once the craft, its figures, the body and a plan are all there, and publishes the flight and then its runs", async () => {
     host = started();
     const client = inThread();
@@ -419,14 +443,14 @@ describe("the planning mode's source", () => {
         </output>
       );
     }
-    render(<Devices />);
+    const view = render(<Devices />);
     expect(screen.getByTestId("devices").textContent).toBe("none");
     await flown(client, () => editorOpen(host as never));
     expect(screen.getByTestId("devices").textContent).toBe(
       `device:1:Lamp:0 from ${PAD_UT}`,
     );
+    view.unmount();
     clearPredictionModels();
-    await act(async () => {});
   });
 
   it("flies nothing while the game time the craft was read at is not known", async () => {
@@ -1689,7 +1713,7 @@ describe("the planning mode's source in flight", () => {
       module: { url: "blob:test-far", export: "far" },
       data: { tables: "the vessel's" },
     });
-    clearAeroModels();
+    await act(async () => clearAeroModels());
   });
 
   it("says no aero model flies the craft when none is registered for its aerodynamics", async () => {
@@ -1737,7 +1761,7 @@ describe("the planning mode's source in flight", () => {
       host?.say("vessel.control", { throttle: value("ratio", 0.4) });
     });
     expect(requests.at(-1)?.input.start?.throttle).toBe(0.4);
-    clearPredictionModels();
+    await act(async () => clearPredictionModels());
   });
 
   it("hands the prediction the pilot an Uplink registered for the plan's steps", async () => {
@@ -1762,7 +1786,7 @@ describe("the planning mode's source in flight", () => {
       export: "ascent",
     });
     expect(requests.at(-1)?.pilotSettings).toEqual({ fromThe: "vessel" });
-    clearPilots();
+    await act(async () => clearPilots());
   });
 
   it("watches the craft as it flies, and nothing of the editor", () => {
@@ -2008,13 +2032,16 @@ describe("the planning mode's source in flight", () => {
       },
     };
     for (const listed of [false, true]) {
-      host?.stop();
-      resetPlanningRun();
-      host = started("Flight");
       const client = inThread();
-      setPredictionClient(client);
-      setPathSource(keplerSource);
-      setPlanningSteps([done]);
+      await act(async () => {
+        host?.stop();
+        resetPlanningRun();
+        host = started("Flight");
+        setPredictionClient(client);
+        setPathSource(keplerSource);
+        setPlanningSteps([done]);
+      });
+      if (host === undefined) throw new Error("no host started");
       const wire = craftInOrbit(false);
       const flight = listed
         ? {
@@ -2390,7 +2417,7 @@ describe("the tone and rank of the Timeline's marks", () => {
 });
 
 describe("the Timeline's mark for an Action group step", () => {
-  const group = (vantage: "scet" | "command") => ({
+  const group = {
     id: "fairing",
     kind: "action-group",
     inputs: {
@@ -2401,9 +2428,8 @@ describe("the Timeline's mark for an Action group step", () => {
       op: ">=",
       limit: 55_000,
       sustain: 0,
-      vantage,
     },
-  });
+  };
   const run = {
     stages: [],
     events: [{ t: 100, kind: "action" as const, text: "Fairing" }],
@@ -2411,30 +2437,9 @@ describe("the Timeline's mark for an Action group step", () => {
   };
 
   it("marks it once, by its label, where its condition holds at the craft", () => {
-    expect(marksOf(run, 1_000, [group("scet")])).toEqual([
+    expect(marksOf(run, 1_000, [group])).toEqual([
       { ut: 1_100, label: "Fairing" },
     ]);
-  });
-
-  it("marks one set to fire on what is received twice the one-way delay later, from the comms model", () => {
-    const delay = delayLookup({
-      delay: [
-        { ut: 1_000, seconds: 4 },
-        { ut: 1_090, seconds: 10 },
-      ],
-    });
-    expect(marksOf(run, 1_000, [group("command")], delay)).toEqual([
-      { ut: 1_120, label: "Fairing" },
-    ]);
-  });
-
-  it("marks one set to fire on what is received where it holds, with its plain label, with no delay model", () => {
-    expect(marksOf(run, 1_000, [group("command")])).toEqual([
-      { ut: 1_100, label: "Fairing" },
-    ]);
-    expect(
-      marksOf(run, 1_000, [group("command")], delayLookup({ delay: [] })),
-    ).toEqual([{ ut: 1_100, label: "Fairing" }]);
   });
 });
 
@@ -2465,14 +2470,14 @@ describe("a run that ended before a step", () => {
     expect(endedBeforeAStep({ steps, error: "x" } as never, plan)).toBe(false);
   });
 
-  it("does not count an Action group step with no condition, which nothing fires", () => {
+  it("counts an Action group step with nothing more to wait for, which the run fires once the step before it is reached", () => {
     const run = { steps: [step("a", true, 10), step("g", false)] } as never;
     const group = {
       id: "g",
       kind: "action-group",
       inputs: { group: 2, when: "none" },
     };
-    expect(endedBeforeAStep(run, [plan[0], group])).toBe(false);
+    expect(endedBeforeAStep(run, [plan[0], group])).toBe(true);
   });
 
   it("does not count a step done by hand, which no run flies", () => {
@@ -2513,5 +2518,169 @@ describe("a run's devices on the game's clock", () => {
       },
       { id: "device:8:Light:0", label: "Light", on: [] },
     ]);
+  });
+});
+
+describe("a model that waits for the data rate of the route home", () => {
+  beforeEach(() => {
+    host?.stop();
+    host = undefined;
+    resetPlanningRun();
+    clearPredictionModels();
+    clearCommsModels();
+  });
+  let host: ReturnType<typeof started> | undefined;
+
+  /* A comms model whose every link carries 8,000,000 bits a second, as a module the app can import. */
+  const RATED = `data:text/javascript,${encodeURIComponent(
+    "export const model={id:'test.rated',configure:()=>({linkAt:()=>({known:true,connected:true,rateBitsPerSecond:8000000})})};",
+  )}`;
+  const rated = () =>
+    registerCommsModel({
+      id: "test.rated",
+      module: { url: RATED, export: "model" },
+      deps: [],
+      data: () => ({ value: {} }),
+    });
+  const sender = (linked: boolean) =>
+    registerPredictionModel({
+      id: "test.sender",
+      deps: ["editor.parts"],
+      build: () => ({
+        id: "test.sender",
+        ...(linked ? { linked: { id: "test.sender" } } : {}),
+      }),
+    });
+  /** The editor open on a craft with an antenna, beside one ground station. */
+  const flownWithStation = async () => {
+    host = started();
+    const client = inThread();
+    const inputs: PredictionInput[] = [];
+    const predict = client.predict.bind(client);
+    client.predict = (ask) => {
+      inputs.push(ask.input);
+      return predict(ask);
+    };
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    const wire = editorWire();
+    wire.parts.parts[0].modules = [
+      ...wire.parts.parts[0].modules,
+      "ModuleDataTransmitter",
+    ];
+    const radius = Number(kerbin().bodies[0].radius);
+    await flownToGround(client, () => {
+      host?.say("comms.occlusion", {
+        modelId: "commnet",
+        modelName: "CommNet",
+        bodies: [
+          {
+            index: 1,
+            name: "Kerbin",
+            radiusMeters: radius,
+            hasAtmosphere: true,
+            occludingRadiusMeters: radius * 0.75,
+          },
+        ],
+      });
+      host?.say("comms.groundStations", {
+        stations: [
+          {
+            id: "ksc",
+            name: "KSC",
+            bodyName: wire.launch.bodyName,
+            latitude: -0.1,
+            longitude: -74.5,
+            altitude: 0,
+          },
+        ],
+      });
+      host?.say("trackingStation.bodies", kerbinAboutTheSun());
+      host?.say("editor.craft", wire.craft);
+      host?.say("editor.parts", wire.parts);
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", wire.physics);
+    });
+    return inputs;
+  };
+
+  it("flies the plan again, once, with the rate the contact sweep found along the first flight", async () => {
+    rated();
+    sender(true);
+    const inputs = await flownWithStation();
+    expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].linkRate).toBeUndefined();
+    expect(inputs[1].linkRate?.[0]).toEqual({ t: 0, megabytesPerSecond: 1 });
+    expect(inputs[1].linkRate?.length).toBeGreaterThan(1);
+  });
+
+  it("flies the plan once where no model has a variant for the rate", async () => {
+    rated();
+    sender(false);
+    expect(await flownWithStation()).toHaveLength(1);
+  });
+
+  it("flies the plan once where the comms model gives no rate, as stock CommNet gives none", async () => {
+    sender(true);
+    expect(await flownWithStation()).toHaveLength(1);
+  });
+});
+
+describe("an Uplink's flight source", () => {
+  beforeEach(() => {
+    resetPlanningRun();
+    clearFlightSources();
+  });
+
+  it("is handed to the prediction with what its settings read, once its Domain is present", async () => {
+    const asked: Parameters<PredictionClient["predict"]>[0][] = [];
+    const client: PredictionClient = {
+      predict: (ask) => {
+        asked.push(ask);
+        return new Promise(() => {});
+      },
+      balance: () => Promise.resolve(undefined),
+      full: () => Promise.resolve(undefined),
+      cancel: () => {},
+      dispose: () => {},
+    };
+    const relay = async (message: unknown) => ({ heard: message });
+    registerFlightSource({
+      id: "test.source",
+      requires: "test",
+      module: { url: "about:blank#source", export: "source" },
+      deps: ["editor.parts"],
+      settings: (topics) => ({ parts: topics["editor.parts"]?.parts.length }),
+      relay,
+    });
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    const host = started();
+    editorOpen(host);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(asked.at(-1)?.flightSources).toBeUndefined();
+    host.say("test.available", true);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(asked.at(-1)?.flightSources).toEqual([
+      {
+        id: "test.source",
+        module: { url: "about:blank#source", export: "source" },
+        settings: { parts: editorWire().parts.parts.length },
+        relayed: true,
+      },
+    ]);
+    /* What a run of the source sends reaches its own relay. */
+    expect(
+      await asked.at(-1)?.relay?.({ flightSource: "test.source", message: 7 }),
+    ).toEqual({ heard: 7 });
+    host.stop();
   });
 });

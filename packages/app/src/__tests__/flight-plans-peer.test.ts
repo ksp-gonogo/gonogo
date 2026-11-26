@@ -2,13 +2,20 @@ import {
   applyPlan,
   type FlightPlan,
   readFlightPlanSet,
+  recordPlanStepFired,
   resetPlanStoreCache,
   savePlan,
   setRemoteFlightPlans,
   useFlightPlanChangeBlock,
 } from "@ksp-gonogo/components";
+import { value } from "@ksp-gonogo/sitrep-sdk";
+import { render } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook } from "@ksp-gonogo/test-utils";
+import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NO_ALARM_SERVICE } from "../alarms/AlarmHostContext";
+import { PlanAlarmSync } from "../alarms/PlanAlarmSync";
+import type { PlanAlarmWant } from "../alarms/types";
 import {
   acceptFlightPlanWrites,
   followFlightPlans,
@@ -21,6 +28,7 @@ import { PeerHostService } from "../peer/PeerHostService";
 import { asPeerMessage, type PeerMessage } from "../peer/protocol";
 import type { StationLink } from "../peer/stationLink";
 import { approveConnection } from "../test/approveStation";
+import { setupStreamFixture } from "../test/setupStreamFixture";
 
 type Listener = (...args: unknown[]) => void;
 
@@ -198,6 +206,69 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
     stopFollowing();
   });
 
+  it("carries to a joined screen when each step ended, so it shows the main screen's Done times", async () => {
+    await start();
+    localStorage.setItem(
+      "gonogo.flightPlans.latch",
+      JSON.stringify({
+        "Apollo/craft-1/p1": {
+          apply: 1,
+          doneAt: { s1: 30 },
+          failedAt: {},
+          firedAt: {},
+          padAlt: 71.2,
+        },
+      }),
+    );
+    savePlan(PLAN);
+    applyPlan(CRAFT_1, "p1");
+    const { peer, pump } = join(undefined);
+    pump();
+    localStorage.clear();
+    resetPlanStoreCache();
+    const stopFollowing = followFlightPlans(peer, { writable: false });
+
+    expect(readFlightPlanSet().latches).toEqual({
+      "Apollo/craft-1/p1": {
+        apply: 1,
+        doneAt: { s1: 30 },
+        failedAt: {},
+        firedAt: {},
+      },
+    });
+    stopFollowing();
+  });
+
+  it("carries to a joined screen which apply is flown and which steps have fired", async () => {
+    await start();
+    savePlan(PLAN);
+    applyPlan(CRAFT_1, "p1");
+    const { peer, pump } = join(undefined);
+    recordPlanStepFired(
+      {
+        save: "Apollo",
+        vessel: "craft-1",
+        plan: "p1",
+        step: "s2",
+        apply: 1,
+        flight: 40,
+      },
+      386,
+    );
+    pump();
+    /* The joined screen shares this process's storage, so its own record is emptied before it follows. */
+    localStorage.clear();
+    resetPlanStoreCache();
+    const stopFollowing = followFlightPlans(peer, { writable: false });
+
+    expect(readFlightPlanSet().applies).toEqual({ "Apollo/craft-1": 1 });
+    expect(Object.values(readFlightPlanSet().fired)).toEqual([
+      expect.objectContaining({ step: "s2", ut: 386 }),
+    ]);
+    stopFollowing();
+    expect(readFlightPlanSet().fired).toEqual({});
+  });
+
   it("is told to a peer only once the main screen has approved it, the gate alarms have", async () => {
     await start();
     savePlan(PLAN);
@@ -235,6 +306,66 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
 
     first.peer.sendFlightPlanRemove("p1");
     expect(readFlightPlanSet().plans).toEqual([]);
+  });
+
+  it("takes a station's plan when a pilot hosts, stores it and arms its alarm", async () => {
+    const main = await start();
+    main.setHostSeat("pilot");
+    const station = join(undefined);
+    station.pump();
+    const armed: PlanAlarmWant[] = [];
+    const fixture = setupStreamFixture({ pinnedUt: 100, suspendFrames: true });
+    const view = render(
+      createElement(
+        fixture.Provider,
+        null,
+        createElement(PlanAlarmSync, {
+          service: {
+            ...NO_ALARM_SERVICE,
+            syncPlanAlarms: (_scope, wanted) => armed.push(...wanted),
+          },
+        }),
+      ),
+    );
+
+    act(() => {
+      station.peer.sendFlightPlanSave({
+        ...PLAN,
+        save: "Apollo",
+        steps: [
+          {
+            id: "chutes",
+            kind: "action-group",
+            inputs: {
+              group: 5,
+              armed: "yes",
+              when: "time",
+              after: value("s", 30),
+            },
+          },
+        ],
+      });
+      station.peer.sendFlightPlanApply(CRAFT_1, "p1");
+    });
+    act(() => {
+      fixture.emit("ksp.saves", {
+        save: "Apollo",
+        quicksave: null,
+        previousQuicksave: null,
+      });
+      fixture.emit("vessel.identity", {
+        vesselId: "craft-1",
+        name: "craft-1",
+        vesselType: 0,
+        situation: 3,
+        parentBodyIndex: 1,
+        launchUt: 40,
+      });
+    });
+
+    expect(readFlightPlanSet().applied).toEqual({ "Apollo/craft-1": "p1" });
+    expect(armed.map((w) => [w.step, w.group])).toContainEqual(["chutes", 5]);
+    view.unmount();
   });
 
   it("refuses a pilot seat's change, which only shows plans", async () => {

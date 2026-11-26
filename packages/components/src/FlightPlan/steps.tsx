@@ -1,4 +1,5 @@
 import {
+  actionGroupOf,
   usePlanningEngineRefusals,
   usePlanningPilotFacts,
   usePlanningSettleBurns,
@@ -39,6 +40,7 @@ import {
 import { quantityOf } from "./inputs";
 import { MANUAL_KIND } from "./manualStep";
 import type { ObjectiveRow as CheckedObjective } from "./objectiveChecks";
+import type { PlanStep } from "./plan";
 import type { PlanLive, ScoredStep } from "./scoring";
 import { stepKind } from "./stepKinds";
 
@@ -57,6 +59,21 @@ const LONG_TARGET = 24;
  * current step also shows its progress. A step that is late is drawn with a
  * caution edge, and one that fails with a nogo edge.
  */
+/** Whether the craft fires an Action group step itself, as a badge: red for Armed, neutral for Advisory. Nothing for a step of another kind. */
+function armedBadge(step: PlanStep) {
+  const spec = actionGroupOf(step);
+  if (!spec) return null;
+  return spec.armed ? (
+    <Badge size="sm" tone="nogo">
+      Armed
+    </Badge>
+  ) : (
+    <Badge size="sm" tone="neutral">
+      Advisory
+    </Badge>
+  );
+}
+
 export function StepCard({
   index,
   scored,
@@ -197,6 +214,7 @@ export function StepCard({
               ) : current && step.script ? (
                 <Tag label={step.script.name} name />
               ) : null}
+              {armedBadge(step)}
             </Inline>
             {trail || badge ? (
               <Cluster

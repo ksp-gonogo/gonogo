@@ -22,14 +22,18 @@ import {
   type TimelineStore,
   useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useBodyName } from "../shared/useBodyName";
 import {
   emptyLatch,
   hasHistory,
   type Latch,
+  latchesFromHost,
   latchKey,
-  readLatch,
+  readLatches,
+  type StoredLatch,
+  subscribeLatches,
+  toLatch,
   writeLatch,
 } from "./latchStore";
 import {
@@ -45,6 +49,7 @@ import { useApplyCount, useLoadedSave } from "./planStore";
 import {
   type PlanLive,
   type PlanProgress,
+  planStart,
   stepReached,
   stepStartedAt,
 } from "./scoring";
@@ -99,7 +104,6 @@ export function usePlanLive(
   const atmosphereTop =
     bodyAtIndex(known, identity?.parentBodyIndex)?.figures.atmosphereDepth ??
     undefined;
-  const manual = useManualDone(identity?.vesselId ?? "", plan?.id ?? "");
   const objectives = useContractObjectives();
   const live: PlanLive = {
     missionTime,
@@ -119,15 +123,6 @@ export function usePlanLive(
     firedAt: new Map(),
   };
 
-  const markDone = (stepId: string) => {
-    if (plan && flown && missionTime !== undefined)
-      markManualDone(
-        identity?.vesselId ?? "",
-        plan.id,
-        stepId,
-        Number(missionTime),
-      );
-  };
   const epoch = useTimelineEpoch();
   const vesselId = identity?.vesselId ?? "";
   /* Copied saves share vessel ids, so everything kept for a craft is kept per save. */
@@ -137,17 +132,81 @@ export function usePlanLive(
       ? undefined
       : { save, craft: vesselId },
   );
-  const key = latchKey(`${save}/${vesselId}`, plan?.id ?? "");
+  const craftKey = `${save}/${vesselId}`;
+  const key = latchKey(craftKey, plan?.id ?? "");
+  const manual = useManualDone(craftKey, plan?.id ?? "", apply);
+  const markDone = (stepId: string) => {
+    if (
+      plan &&
+      flown &&
+      save !== undefined &&
+      vesselId !== "" &&
+      missionTime !== undefined
+    )
+      markManualDone(craftKey, plan.id, stepId, Number(missionTime), apply);
+  };
   /* A craft that is not known yet has no latch to read, and neither does a preview; nothing is kept for either. */
   const kept = flown && vesselId !== "" && save !== undefined;
   const held = `${key}/${apply}/${kept}`;
-  const latch = useRef<{ held: string; latch: Latch } | undefined>(undefined);
-  if (latch.current?.held !== held) {
-    const read = kept ? readLatch(key) : undefined;
+  /*
+   * Every reader of a craft's plan shares one kept latch: what one reader
+   * latched, another takes up as soon as it is kept, so each step has one Done
+   * time on a screen. A joined screen holds the main screen's latches, so its
+   * Done times are the main screen's.
+   */
+  const latches = useSyncExternalStore(
+    subscribeLatches,
+    readLatches,
+    readLatches,
+  );
+  const fromHost = useSyncExternalStore(
+    subscribeLatches,
+    latchesFromHost,
+    latchesFromHost,
+  );
+  const stored = kept ? latches[key] : undefined;
+  const latch = useRef<
+    | {
+        held: string;
+        seen: StoredLatch | undefined;
+        latch: Latch;
+        /** Whether the latch is the main screen's record, which a joined screen shows and judges nothing into. */
+        hosts: boolean;
+      }
+    | undefined
+  >(undefined);
+  const backOnPad = identity?.situation === Situation.PreLaunch;
+  /* The main screen's record of this apply, unless it is from before a revert this screen has already seen. */
+  const hostRecord =
+    fromHost &&
+    stored !== undefined &&
+    (stored.apply ?? 0) === apply &&
+    !(
+      epoch !== undefined &&
+      stored.epoch !== undefined &&
+      epoch > stored.epoch
+    ) &&
+    !(
+      backOnPad &&
+      [stored.doneAt, stored.failedAt, stored.firedAt].some(
+        (m) => Object.keys(m).length > 0,
+      )
+    );
+  if (
+    latch.current?.held !== held ||
+    latch.current.seen !== stored ||
+    (hostRecord && !latch.current.hosts)
+  ) {
+    const read = toLatch(stored);
+    const current = read.apply === apply;
+    const pad = latch.current?.latch.padAltitude;
     latch.current = {
       held,
-      latch: read?.apply === apply ? read : emptyLatch(undefined, apply),
+      seen: stored,
+      latch: current ? read : emptyLatch(undefined, apply),
+      hosts: fromHost && stored !== undefined && current,
     };
+    if (fromHost) latch.current.latch.padAltitude ??= pad;
   }
   let l = latch.current.latch;
   const fired = usePlanStepsFired(
@@ -156,7 +215,7 @@ export function usePlanLive(
       vessel: vesselId,
       plan: plan?.id ?? "",
       apply,
-      flight: launchUt === undefined ? 0 : Number(launchUt),
+      flight: launchUt === undefined ? undefined : Number(launchUt),
     },
     plan?.steps ?? NO_STEPS,
   );
@@ -164,17 +223,23 @@ export function usePlanLive(
   /* A timeline newer than the one the latch was kept under is a revert or a load, and what it recorded no longer happened. The craft on the pad is a revert to launch. */
   const rewound =
     epoch !== undefined && l.epoch !== undefined && epoch > l.epoch;
-  const backOnPad = identity?.situation === Situation.PreLaunch;
   if ((rewound || (backOnPad && hasHistory(l))) && vesselId !== "") {
     l = emptyLatch(epoch, apply);
     latch.current.latch = l;
+    latch.current.hosts = false;
   }
+  /* A screen showing the main screen's record takes each step's end from it, and judges none itself. */
+  const judges = !latch.current.hosts;
   if (epoch !== undefined && vesselId !== "") l.epoch = epoch;
 
   const planning = overlay?.mode === "planning";
-  if (!planning && kept) {
+  if (!planning && kept && judges) {
     latchGroups(l, control?.actionGroups ?? undefined, missionTime);
   }
+  /* A step is kept as it stood when it ended, so an edit made since shows only from the next apply. */
+  const ended = (step: FlightPlan["steps"][number]) => {
+    if (!l.judged.has(step.id)) l.judged.set(step.id, step);
+  };
   /* A step whose alarm the craft fired is done at that moment, whatever this screen was reading then. */
   if (plan && kept && !planning && launchUt !== undefined) {
     for (const step of plan.steps) {
@@ -184,6 +249,7 @@ export function usePlanLive(
       const at = value("s", Math.max(0, ut - Number(launchUt)));
       l.doneAt.set(step.id, at);
       l.firedAt.set(spec.group, at);
+      ended(step);
     }
   }
   live.firedAt = l.firedAt;
@@ -194,6 +260,19 @@ export function usePlanLive(
   if (onPad && !planning && kept) {
     l.fromPad = true;
     l.padAltitude = live.altitude ?? l.padAltitude;
+  }
+  /* A plan first seen on a craft already flying is active from that moment, which is when the craft took it. */
+  if (
+    plan &&
+    !onPad &&
+    !l.fromPad &&
+    l.activeFrom === undefined &&
+    !planning &&
+    kept &&
+    judges &&
+    missionTime !== undefined
+  ) {
+    l.activeFrom = missionTime;
   }
   live.padAltitude = l.padAltitude;
 
@@ -206,35 +285,40 @@ export function usePlanLive(
         step.objective === undefined
           ? undefined
           : objectives.find((o) => o.key === step.objective);
-      if (tracked?.state === "complete") {
-        l.doneAt.set(step.id, missionTime);
-        continue;
-      }
-      if (tracked?.state === "failed") {
-        l.failedAt.set(step.id, missionTime);
+      if (tracked?.state === "complete" || tracked?.state === "failed") {
+        if (!judges) break;
+        (tracked.state === "complete" ? l.doneAt : l.failedAt).set(
+          step.id,
+          missionTime,
+        );
+        ended(step);
         continue;
       }
       if (step.kind === MANUAL_KIND) {
         const pressed = manual.get(step.id);
         if (pressed === undefined) break;
         l.doneAt.set(step.id, value("s", pressed));
+        ended(step);
         continue;
+      }
+      /* An Action group step is done when its group fires, by the craft's alarm or from the ground, and the steps after it wait for that: the condition holding on this screen is not the group firing. */
+      const spec = actionGroupOf(step);
+      if (spec && spec.when !== "none" && !live.firedAt.has(spec.group)) {
+        break;
       }
       const reached = stepReached(
         step,
         live,
-        stepStartedAt(plan, l, index, l.fromPad),
+        stepStartedAt(plan, l, index, planStart(l)),
       );
       if (reached === undefined) {
         notKnown.add(step.id);
         continue;
       }
-      if (!reached) {
-        /* An Action group step carries on: the steps after it are still judged. */
-        if (step.kind === ACTION_GROUP_KIND) continue;
-        break;
-      }
+      if (!reached) break;
+      if (!judges) break;
       l.doneAt.set(step.id, missionTime);
+      ended(step);
     }
   }
 
@@ -248,18 +332,22 @@ export function usePlanLive(
     [...l.firedAt],
     l.vacuumDvAtLaunch?.valueOf(),
     l.fromPad,
+    l.activeFrom?.valueOf(),
     l.padAltitude?.valueOf(),
     l.groupsAtApply ? [...l.groupsAtApply] : null,
+    [...l.judged.keys()],
   ]);
+  const shown = latch.current;
   useEffect(() => {
     if (!kept || planning || saved.current === stamp) return;
     saved.current = stamp;
-    writeLatch(key, l);
+    shown.seen = writeLatch(key, l);
   });
 
   // A predicted run is known whole, so what has happened by the cursor is read from the run, not from where the cursor has been.
   if (
     plan &&
+    flown &&
     overlay?.mode === "planning" &&
     launchUt !== undefined &&
     viewUt !== undefined
@@ -271,6 +359,8 @@ export function usePlanLive(
       markDone,
       progress: {
         doneAt: read.doneAt,
+        /* A predicted run starts on the pad. */
+        fromPad: true,
         notKnown: read.notKnown,
         vacuumDvAtLaunch: read.vacuumDvAtLaunch,
       },
@@ -283,7 +373,10 @@ export function usePlanLive(
     progress: {
       doneAt: l.doneAt,
       failedAt: l.failedAt,
+      judged: l.judged,
       notKnown,
+      fromPad: l.fromPad,
+      ...(l.activeFrom === undefined ? {} : { activeFrom: l.activeFrom }),
       vacuumDvAtLaunch: l.vacuumDvAtLaunch,
     },
   };
@@ -404,7 +497,7 @@ function seriesProgress(
     while (next < plan.steps.length) {
       const step = plan.steps[next];
       if (!step) break;
-      const started = stepStartedAt(plan, { doneAt }, next, true);
+      const started = stepStartedAt(plan, { doneAt }, next, value("s", 0));
       if (step.kind === MANUAL_KIND) {
         /* A predicted run passes a manual step at its target time, or the moment it starts when it has none. */
         const due = manualDueAt(step, started?.valueOf(), lift);
@@ -422,25 +515,9 @@ function seriesProgress(
         next += 1;
         continue;
       }
-      if (!reached) {
-        if (step.kind === ACTION_GROUP_KIND) {
-          next += 1;
-          continue;
-        }
-        break;
-      }
+      if (!reached) break;
       doneAt.set(step.id, since);
       next += 1;
-    }
-    /* An Action group step the walk has passed can still be met later in the run. */
-    for (const step of plan.steps.slice(0, next)) {
-      if (
-        step.kind === ACTION_GROUP_KIND &&
-        !doneAt.has(step.id) &&
-        stepReached(step, sample)
-      ) {
-        doneAt.set(step.id, since);
-      }
     }
   }
   return {

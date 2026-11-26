@@ -8,7 +8,7 @@ import type {
   PredictionProcess,
   PredictionUllageSettings,
 } from "@ksp-gonogo/sitrep-sdk";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { PREDICTION_DATA_TO_SEND, value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { SolarSystem } from "./conic";
 import { LiveCraft } from "./liveCraft";
@@ -158,7 +158,8 @@ describe("a model's resource rates and conditions", () => {
     const flat = marks(run, "condition").find((e) => e.text === "Out of power");
     /* A twentieth of a unit a second from the start runs out at twenty times the charge, on the coast's ten-second steps. */
     expect(Math.abs((flat?.t ?? 0) - 20 * CHARGE)).toBeLessThan(10);
-    expect(run.resources?.at(-1)?.t).toBe(flat?.t);
+    /* The amounts end at the mark, or one least hop of a millisecond past it where rounding left a trace of charge there. */
+    expect(run.resources?.at(-1)?.t).toBeCloseTo(flat?.t ?? 0, 2);
     expect(run.resources?.at(-1)?.amounts.ElectricCharge.current).toBe(0);
   }, 30_000);
 
@@ -2294,6 +2295,26 @@ describe("a device that stops itself when the craft runs short", () => {
     expect(run.unknown()).toEqual([]);
   });
 
+  it("does not hear a stop while it is stopped for want of charge, and starts again when the charge is back, as the game's own scanner does", () => {
+    const { states } = fly(model(), 400, (run, t) => {
+      /* The scanner stops itself at about 100 s and would start again at about 150 s. */
+      if (t === 120) run.devices.set("scanner", false);
+    });
+    const changes = switches(states);
+    expect(changes[0].on).toBe(false);
+    expect(changes[1].on).toBe(true);
+    expect(changes[1].t - changes[0].t).toBeGreaterThanOrEqual(49);
+    expect(changes[1].t - changes[0].t).toBeLessThanOrEqual(51);
+  });
+
+  it("stays off after a stop that came while it was running", () => {
+    const { states } = fly(model(), 400, (run, t) => {
+      if (t === 50) run.devices.set("scanner", false);
+    });
+    expect(states.find((s) => s.t === 51)?.on).toBe(false);
+    expect(states.every((s) => s.t <= 50 || s.on === false)).toBe(true);
+  });
+
   it("records the stretches it was on, with the stop for want of charge ending one and the restart beginning the next", () => {
     const { run, states } = fly(model(), 400);
     const changes = switches(states);
@@ -2336,22 +2357,12 @@ describe("a device that stops itself when the craft runs short", () => {
       expect(span.to).toBeLessThanOrEqual(scanner?.unknownFrom ?? 0);
   });
 
-  it("stays off once the plan turns it off, however much charge comes back", () => {
+  it("does not start on a start that comes while it is stopped for want of charge, before the charge is back", () => {
     const { states } = fly(model(), 400, (run, t) => {
-      if (t === 120) run.devices.set("scanner", false);
+      if (t === 110) run.devices.set("scanner", true);
     });
-    expect(states.filter((s) => s.t > 120).every((s) => s.on === false)).toBe(
-      true,
-    );
-  });
-
-  it("starts again when the plan turns it on while it is stopped for want of charge, and stops again when short", () => {
-    const { states } = fly(model(), 400, (run, t) => {
-      if (t === 120) run.devices.set("scanner", false);
-      if (t === 300) run.devices.set("scanner", true);
-    });
-    const after = switches(states.filter((s) => s.t >= 300));
-    expect(after[0]?.on).toBe(false);
+    expect(states.find((s) => s.t === 111)?.on).toBe(false);
+    expect(states.find((s) => s.t === 140)?.on).toBe(false);
   });
 
   it("is not known once the charge it watches is not known", () => {
@@ -3055,5 +3066,609 @@ describe("whether the rates the models run at follow the place", () => {
     });
     expect(sunny.run.followsLight).toBe(true);
     expect(started(gatedOnAltitude(1)).run.followsLight).toBe(false);
+  });
+});
+
+describe("a recipe that sends data home at the link's rate", () => {
+  const SENDING_DRAW = 2;
+  const sender = (waiting: number, makes = 0): PredictionModel => ({
+    id: "sender",
+    stores: [
+      { resource: PREDICTION_DATA_TO_SEND, capacity: 1_000, amount: waiting },
+    ],
+    processes: [
+      ...(makes > 0
+        ? [
+            {
+              partId: PROBE,
+              inputs: {},
+              outputs: { [PREDICTION_DATA_TO_SEND]: makes },
+            },
+          ]
+        : []),
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: SENDING_DRAW, [PREDICTION_DATA_TO_SEND]: 1 },
+        outputs: { "data.sent": 1 },
+        dumps: ["data.sent"],
+        inContact: true,
+        perLinkRate: [PREDICTION_DATA_TO_SEND],
+      },
+    ],
+  });
+  const fly = (
+    m: PredictionModel,
+    seconds: number,
+    linkRate: (t: number) => number | null | undefined,
+  ) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const before = live.amountOf("ElectricCharge");
+    for (let t = 0; t <= seconds; t++) {
+      const rate = linkRate(t);
+      run.advance(
+        live,
+        step({ t, ...(rate === undefined ? {} : { linkRate: rate }) }),
+        t === 0 ? 0 : 1,
+      );
+    }
+    return {
+      waiting: live.amountOf(PREDICTION_DATA_TO_SEND),
+      charge: before - live.amountOf("ElectricCharge"),
+      unknown: run.unknown().map((u) => u.resource),
+    };
+  };
+
+  it("drains what waits at the link's rate and draws the whole sending draw while it does", () => {
+    const { waiting, charge } = fly(sender(10), 10, () => 0.5);
+    expect(waiting).toBeCloseTo(5, 6);
+    expect(charge).toBeCloseTo(10 * SENDING_DRAW, 6);
+  });
+
+  it("stops drawing once nothing waits", () => {
+    const { waiting, charge } = fly(sender(10), 60, () => 0.5);
+    expect(waiting).toBeCloseTo(0, 6);
+    /* 10 MB at 0.5 MB/s is 20 s of sending. */
+    expect(charge).toBeCloseTo(20 * SENDING_DRAW, 6);
+  });
+
+  it("draws the share of the sending draw that the data made takes of the link", () => {
+    const { waiting, charge } = fly(sender(0, 0.1), 100, () => 100);
+    expect(waiting).toBeCloseTo(0, 6);
+    /* 0.1 MB/s over a link of 100 MB/s is a thousandth of the link. */
+    expect(charge).toBeCloseTo(100 * SENDING_DRAW * 0.001, 6);
+  });
+
+  it("sends and draws nothing while there is no contact, and what is made waits", () => {
+    const { waiting, charge } = fly(sender(0, 0.1), 100, () => 0);
+    expect(waiting).toBeCloseTo(10, 6);
+    expect(charge).toBeCloseTo(0, 6);
+  });
+
+  it("sends what waited once contact returns", () => {
+    const { waiting, charge } = fly(sender(0, 0.1), 200, (t) =>
+      t <= 100 ? 0 : 100,
+    );
+    expect(waiting).toBeCloseTo(0, 6);
+    /* 20 MB in all crossed a link of 100 MB/s: 0.2 s of the whole draw. */
+    expect(charge).toBeCloseTo(0.2 * SENDING_DRAW, 6);
+  });
+
+  it.each([
+    ["the comms model cannot say", null],
+    ["the flight was given no link rate", undefined],
+  ])("leaves the charge and the data not known where %s", (_, rate) => {
+    const { unknown } = fly(sender(10), 10, () => rate);
+    expect(unknown).toContain("ElectricCharge");
+    expect(unknown).toContain(PREDICTION_DATA_TO_SEND);
+  });
+
+  const withRule = (rule: "stopped" | "full"): PredictionModel => {
+    const m = sender(10);
+    return {
+      ...m,
+      processes: (m.processes ?? []).map((p) => ({
+        ...p,
+        whileRateNotKnown: rule,
+      })),
+    };
+  };
+
+  it.each([
+    [null],
+    [undefined],
+  ])("sends and draws nothing where the rate is not known (%s) and the recipe says it is stopped then", (rate) => {
+    const { waiting, charge, unknown } = fly(
+      withRule("stopped"),
+      10,
+      () => rate,
+    );
+    expect(waiting).toBeCloseTo(10, 6);
+    expect(charge).toBeCloseTo(0, 6);
+    expect(unknown).toEqual([]);
+  });
+
+  it.each([
+    [null],
+    [undefined],
+  ])("draws the whole sending draw and leaves the data where the rate is not known (%s) and the recipe says it runs in full then", (rate) => {
+    const { waiting, charge, unknown } = fly(withRule("full"), 10, () => rate);
+    expect(waiting).toBeCloseTo(10, 6);
+    expect(charge).toBeCloseTo(10 * SENDING_DRAW, 6);
+    expect(unknown).toEqual([]);
+  });
+
+  it("follows the rate where it is known, whatever the recipe says of a rate not known", () => {
+    const { waiting, charge } = fly(withRule("full"), 60, () => 0.5);
+    expect(waiting).toBeCloseTo(0, 6);
+    expect(charge).toBeCloseTo(20 * SENDING_DRAW, 6);
+  });
+});
+
+describe("a flight given the link's rate along it", () => {
+  const draws = (perSecond: number): PredictionModel => ({
+    id: "sender",
+    resources: [{ partId: PROBE, resource: "ElectricCharge", perSecond }],
+  });
+  const whileInContact: PredictionModel = {
+    id: "sender",
+    processes: [
+      {
+        partId: PROBE,
+        inputs: { ElectricCharge: 0.01 },
+        outputs: { "data.sent": 1 },
+        dumps: ["data.sent"],
+        inContact: true,
+      },
+    ],
+  };
+  const model: PredictionModel = { ...draws(-0.02), linked: whileInContact };
+  const chargeAt = (run: PredictionRun, t: number) =>
+    run.resources?.find((r) => r.t >= t)?.amounts.ElectricCharge.current;
+
+  it("flies the model itself while it is given no link rate", async () => {
+    const run = await fly(input(model));
+    expect(chargeAt(run, 100)).toBeCloseTo(CHARGE - 2, 1);
+    expect(run.unknown).toBeUndefined();
+  });
+
+  it("flies the linked model in its place, at the rate of each stretch", async () => {
+    const run = await fly({
+      ...input(model),
+      linkRate: [
+        { t: 0, megabytesPerSecond: 1 },
+        { t: 50, megabytesPerSecond: 0 },
+        { t: 100_000, megabytesPerSecond: 0 },
+      ],
+    });
+    /* In contact for the first 50 s at 0.01 a second, then not at all. */
+    expect(chargeAt(run, 100)).toBeCloseTo(CHARGE - 0.5, 1);
+    expect(chargeAt(run, 200)).toBeCloseTo(CHARGE - 0.5, 1);
+  });
+
+  it("carries the charge on as a range past the last moment the rate is given for, where the linked model gives its two ends", async () => {
+    const ended = (rule: "stopped" | "full"): PredictionModel => ({
+      id: "sender",
+      processes: (whileInContact.processes ?? []).map((p) => ({
+        ...p,
+        whileRateNotKnown: rule,
+      })),
+    });
+    const run = await fly({
+      ...input({
+        ...draws(-0.02),
+        linked: {
+          ...ended("stopped"),
+          bounds: { least: ended("stopped"), most: ended("full") },
+        },
+      }),
+      linkRate: [
+        { t: 0, megabytesPerSecond: 0 },
+        { t: 60, megabytesPerSecond: 0 },
+      ],
+    });
+    expect(run.unknown).toBeUndefined();
+    const at = (t: number) =>
+      run.resources?.find((r) => r.t >= t)?.amounts.ElectricCharge;
+    /* No contact while the rate is given, so nothing is drawn at either end. */
+    expect(at(50)?.low ?? at(50)?.current).toBeCloseTo(CHARGE, 1);
+    /* Past it the least end draws nothing and the most end 0.01 a second. */
+    expect(at(160)?.high).toBeCloseTo(CHARGE, 1);
+    expect(at(160)?.low).toBeCloseTo(CHARGE - 1, 1);
+  });
+
+  it("lists what the linked model leaves out, in place of what the model itself does", async () => {
+    const noted: PredictionModel = {
+      ...model,
+      gaps: [{ id: "as-range", label: "Sending is a range" }],
+      linked: {
+        ...whileInContact,
+        gaps: [{ id: "relays", label: "Relays are not counted" }],
+      },
+    };
+    const ids = async (i: PredictionInput) =>
+      (await predict(i, { paths: keplerPaths, batches: 1 }))?.modelGaps?.map(
+        (g) => g.id,
+      );
+    expect(await ids(input(noted))).toEqual(["as-range"]);
+    expect(
+      await ids({
+        ...input(noted),
+        linkRate: [
+          { t: 0, megabytesPerSecond: 1 },
+          { t: 100_000, megabytesPerSecond: 1 },
+        ],
+      }),
+    ).toEqual(["relays"]);
+  });
+
+  it("leaves what follows the link not known past the last moment the rate is given for", async () => {
+    const run = await fly({
+      ...input(model),
+      linkRate: [
+        { t: 0, megabytesPerSecond: 1 },
+        { t: 60, megabytesPerSecond: 1 },
+      ],
+    });
+    const lost = run.unknown?.find((u) => u.resource === "ElectricCharge");
+    expect(lost?.from).toBeGreaterThanOrEqual(60);
+    expect(lost?.from).toBeLessThan(62);
+  });
+});
+
+describe("a flight source", () => {
+  const counted: PredictionModel = {
+    id: "counter",
+    stores: [{ resource: "probe.count", capacity: 1_000_000 }],
+    resources: [
+      { partId: PROBE, resource: "ElectricCharge", perSecond: -0.001 },
+    ],
+    switches: [
+      { id: "counter.on", partId: PROBE, label: "Counter", initially: true },
+    ],
+  };
+
+  it("makes what a step was given into the models' stores, at the units a second it gives", () => {
+    const run = new ModelRun([counted], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 10; t++)
+      run.advance(
+        live,
+        step({ t, sourced: { "probe.count": 2 } }),
+        t === 0 ? 0 : 1,
+      );
+    expect(live.amountOf("probe.count")).toBeCloseTo(20, 6);
+    expect(run.unknown()).toEqual([]);
+  });
+
+  it("leaves a resource not known from the step it is given as not known", () => {
+    const run = new ModelRun([counted], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    run.advance(live, step({ t: 0 }), 0);
+    run.advance(live, step({ t: 1, sourced: { "probe.count": 2 } }), 1);
+    run.advance(live, step({ t: 2, sourced: { "probe.count": null } }), 1);
+    expect(run.unknown()).toContainEqual({ resource: "probe.count", from: 2 });
+  });
+
+  it("says whether a device is on, and not known for one no model declares", () => {
+    const run = new ModelRun([counted], munCraft().craft.parts, undefined);
+    expect(run.deviceOn("counter.on")).toBe(true);
+    expect(run.deviceOn("nothing")).toBeUndefined();
+  });
+
+  it("is asked at every step of a flight, after being prepared for the body, and past the plan with no place", async () => {
+    const prepared: string[] = [];
+    const seen: {
+      t: number;
+      seconds: number;
+      placed: boolean;
+      on: boolean | undefined;
+    }[] = [];
+    const i = input(counted);
+    const flown = await simulate(i, {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: planPilot(i.body, i.system),
+      flightSources: [
+        {
+          settings: { perSecond: 2 },
+          provider: {
+            begin: (settings) => {
+              const perSecond =
+                typeof settings === "object" &&
+                settings !== null &&
+                "perSecond" in settings
+                  ? Number(settings.perSecond)
+                  : Number.NaN;
+              return {
+                prepare: async (body) => {
+                  await Promise.resolve();
+                  prepared.push(body);
+                },
+                step: (state, seconds) => {
+                  seen.push({
+                    t: state.t,
+                    seconds,
+                    placed: state.place !== undefined,
+                    on: state.on("counter.on"),
+                  });
+                  return {
+                    "probe.count": state.place ? perSecond : null,
+                  };
+                },
+              };
+            },
+          },
+        },
+      ],
+    });
+    expect(prepared[0]).toBe("Kerbin");
+    expect(seen.length).toBeGreaterThan(10);
+    expect(seen[0].on).toBe(true);
+    const placed = seen.filter((s) => s.placed);
+    const covered = placed.reduce((sum, s) => sum + s.seconds, 0);
+    const lost = flown.unknown?.find((u) => u.resource === "probe.count");
+    const at = [...(flown.resources ?? [])]
+      .reverse()
+      .find((r) => lost === undefined || r.t < lost.from);
+    expect(at?.amounts["probe.count"].current).toBeCloseTo(2 * (at?.t ?? 0), 0);
+    console.info(
+      `longest step ${Math.max(...placed.map((p) => p.seconds))} s over ${placed.length} placed steps`,
+    );
+    expect(covered).toBeGreaterThan(100);
+    /* Past the plan the craft is not placed, and the source says it does not know. */
+    expect(seen.some((s) => !s.placed)).toBe(true);
+    expect(lost).toBeDefined();
+  });
+
+  it("is begun afresh for each flight of a model's two ends", async () => {
+    let begun = 0;
+    const i = input({
+      ...counted,
+      bounds: { least: counted, most: counted },
+    });
+    await simulate(i, {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: planPilot(i.body, i.system),
+      flightSources: [
+        {
+          provider: {
+            begin: () => {
+              begun += 1;
+              return { step: () => ({}) };
+            },
+          },
+        },
+      ],
+    });
+    expect(begun).toBe(3);
+  });
+});
+
+describe("a recipe that says what it does while the rate is not known", () => {
+  it("does not lose the charge when the data it would send is not known, since it draws none of it then", () => {
+    const m: PredictionModel = {
+      id: "sender",
+      stores: [{ resource: PREDICTION_DATA_TO_SEND, capacity: 1_000 }],
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { ElectricCharge: 2, [PREDICTION_DATA_TO_SEND]: 1 },
+          outputs: { ElectricCharge: 0 },
+          inContact: true,
+          perLinkRate: [PREDICTION_DATA_TO_SEND],
+          whileRateNotKnown: "full",
+        },
+      ],
+    };
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const before = live.amountOf("ElectricCharge");
+    run.advance(live, step({ t: 0 }), 0);
+    for (let t = 1; t <= 10; t++)
+      run.advance(
+        live,
+        step({ t, sourced: { [PREDICTION_DATA_TO_SEND]: null } }),
+        1,
+      );
+    expect(run.unknown().map((u) => u.resource)).toEqual([
+      PREDICTION_DATA_TO_SEND,
+    ]);
+    expect(before - live.amountOf("ElectricCharge")).toBeCloseTo(20, 6);
+  });
+});
+
+describe("a device that stops itself when the craft has no room left", () => {
+  /** A scanner that fills a drive of 10 in 10 s and draws half a unit of charge a second, beside a sender that empties the drive at 2 a second while it is on. */
+  const model = (initially = true): PredictionModel => ({
+    id: "scanner",
+    stores: [{ resource: "drive", capacity: 10 }],
+    switches: [
+      {
+        id: "scanner",
+        partId: PROBE,
+        label: "Scanner",
+        initially,
+        actions: [
+          { label: "Stop", sets: "off" },
+          { label: "Start", sets: "on" },
+        ],
+        stopsWhenFull: { resource: "drive" },
+      },
+      { id: "sender", partId: PROBE, label: "Sender", initially: false },
+    ],
+    resources: [
+      { partId: PROBE, resource: "drive", perSecond: 1, switch: "scanner" },
+      {
+        partId: PROBE,
+        resource: "ElectricCharge",
+        perSecond: -0.5,
+        switch: "scanner",
+      },
+      { partId: PROBE, resource: "drive", perSecond: -2, switch: "sender" },
+    ],
+  });
+  const fly = (
+    m: PredictionModel,
+    until: number,
+    at?: (run: ModelRun, t: number) => void,
+  ) => {
+    const run = new ModelRun([m], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const before = live.amountOf("ElectricCharge");
+    const states: (boolean | undefined)[] = [];
+    for (let t = 0; t <= until; t++) {
+      at?.(run, t);
+      run.advance(live, step({ t }), t === 0 ? 0 : 1);
+      states.push(run.devices.state("scanner"));
+    }
+    return {
+      run,
+      states,
+      drive: live.amountOf("drive"),
+      charge: before - live.amountOf("ElectricCharge"),
+    };
+  };
+
+  it("stops once the store is full, and draws and makes nothing while it is stopped", () => {
+    const { states, drive, charge, run } = fly(model(), 60);
+    expect(states[5]).toBe(true);
+    expect(states[12]).toBe(false);
+    expect(states[60]).toBe(false);
+    expect(drive).toBeCloseTo(10, 6);
+    /* Ten seconds of scanning at half a unit a second, and no more. */
+    expect(charge).toBeGreaterThanOrEqual(5 - 1e-6);
+    expect(charge).toBeLessThanOrEqual(5.5 + 1e-6);
+    expect(run.unknown()).toEqual([]);
+  });
+
+  it("starts again once there is room", () => {
+    const { states } = fly(model(), 40, (run, t) => {
+      if (t === 20) run.devices.set("sender", true);
+    });
+    expect(states[19]).toBe(false);
+    expect(states[23]).toBe(true);
+  });
+
+  it("does not hear a stop while it is stopped for room, and starts again when there is room, as the game's own scanner does", () => {
+    const { states } = fly(model(), 40, (run, t) => {
+      if (t === 15) run.devices.act(PROBE, "Stop");
+      if (t === 20) run.devices.set("sender", true);
+    });
+    expect(states[16]).toBe(false);
+    expect(states[23]).toBe(true);
+  });
+
+  it("stays off after a stop that came while it was running", () => {
+    const { states, drive } = fly(model(), 40, (run, t) => {
+      if (t === 5) run.devices.act(PROBE, "Stop");
+    });
+    expect(states[6]).toBe(false);
+    expect(states[40]).toBe(false);
+    expect(drive).toBeLessThan(6);
+  });
+
+  describe("with what it made still owed to the store", () => {
+    /** A scanner that makes 3 units a second, owed to a drive of 10 that a sender empties at 1 a second. */
+    const owing: PredictionModel = {
+      id: "scanner",
+      stores: [
+        { resource: "drive", capacity: 10 },
+        { resource: "owed", capacity: 1e6 },
+      ],
+      switches: [
+        {
+          id: "scanner",
+          partId: PROBE,
+          label: "Scanner",
+          initially: true,
+          actions: [{ label: "Stop", sets: "off" }],
+          stopsWhenFull: { resource: "drive", owed: "owed" },
+        },
+      ],
+      resources: [
+        { partId: PROBE, resource: "owed", perSecond: 3, switch: "scanner" },
+        { partId: PROBE, resource: "drive", perSecond: -1 },
+      ],
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { owed: 100 },
+          outputs: { drive: 100 },
+          switch: "scanner",
+        },
+      ],
+    };
+    const flown = (
+      seconds: number,
+      dt: number,
+      at?: (run: ModelRun, t: number) => void,
+    ) => {
+      const run = new ModelRun([owing], munCraft().craft.parts, undefined);
+      const live = new LiveCraft(munCraft().craft);
+      let off = 0;
+      let counted = 0;
+      const steps = Math.round(seconds / dt);
+      for (let i = 0; i <= steps; i++) {
+        const t = i * dt;
+        at?.(run, t);
+        run.advance(live, step({ t }), i === 0 ? 0 : dt);
+        if (t < 100) continue;
+        counted += dt;
+        if (run.devices.state("scanner") === false) off += dt;
+      }
+      return { run, live, halted: off / counted };
+    };
+
+    it("stays stopped until all it owes is stored, so it is off the same share of the time whatever the step", () => {
+      /* Making 3 a second against 1 a second sent leaves it off two seconds in three. */
+      expect(flown(1300, 1).halted).toBeCloseTo(2 / 3, 1);
+      expect(flown(1300, 0.1).halted).toBeCloseTo(2 / 3, 1);
+    });
+
+    it("stores what it owes while it is stopped, so the drive stays full and little is left owed", () => {
+      const { live } = flown(400, 1);
+      expect(live.amountOf("drive")).toBeCloseTo(10, 6);
+      expect(live.amountOf("owed")).toBeLessThan(3 + 1e-6);
+    });
+
+    it("does not hear a stop while it is stopped, and scans on once what it owes is stored", () => {
+      let stoppedAt: number | undefined;
+      let onAgain = false;
+      flown(130, 1, (run, t) => {
+        if (
+          stoppedAt === undefined &&
+          t > 100 &&
+          run.devices.haltedItself("scanner")
+        ) {
+          run.devices.act(PROBE, "Stop");
+          stoppedAt = t;
+        }
+        if (stoppedAt !== undefined && run.devices.state("scanner"))
+          onAgain = true;
+      });
+      expect(stoppedAt).toBeDefined();
+      expect(onAgain).toBe(true);
+    });
+  });
+
+  it("is not known while the store's amount is not known", () => {
+    const m = model();
+    const { states } = fly(
+      {
+        ...m,
+        processes: [
+          {
+            partId: PROBE,
+            inputs: {},
+            outputs: { drive: 0.1 },
+            notKnownWhile: [],
+          },
+        ],
+      },
+      5,
+    );
+    expect(states[5]).toBeUndefined();
   });
 });

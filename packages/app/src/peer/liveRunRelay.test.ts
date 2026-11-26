@@ -144,4 +144,98 @@ describe("the host sending the live run to a station", () => {
     host["admit"](connection);
     await vi.waitFor(() => expect(liveRunNow()?.endUt).toBe(50_215));
   });
+
+  it("sends only the parts that changed when the flown samples stand", async () => {
+    const { host, sent } = joinedUp();
+    host.setLiveRun(descent());
+    await vi.waitFor(() => expect(liveRunNow()).toBeDefined());
+    const whole = sent.reduce((n, s) => n + s.bytes, 0);
+    sent.length = 0;
+    const spread = {
+      ...descent(2),
+      steps: { "air\0altitudeAsl": [{ lead: 30, residual: 99 }] },
+      delay: { notKnown: "no contact plan" },
+    };
+    host.setLiveRun(spread);
+    await vi.waitFor(() =>
+      expect(liveRunNow()?.spreadAt(50_100)).toEqual({ altitudeAsl: 99 }),
+    );
+    expect(liveRunNow()?.delayAt?.(50_100)).toEqual({
+      notKnown: "no contact plan",
+    });
+    expect(liveRunNow()?.stateAt(50_010)?.referenceBodyIndex).toBe(1);
+    expect(sent.reduce((n, s) => n + s.bytes, 0)).toBeLessThan(whole / 10);
+
+    /* A part the next run no longer has goes from the station's too. */
+    const { delay: _delay, ...bare } = spread;
+    host.setLiveRun({ ...bare, generation: 3 });
+    await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeUndefined());
+  });
+
+  it("sends nothing when the run says what the last one said", async () => {
+    const { host, sent } = joinedUp();
+    host.setLiveRun(descent());
+    await vi.waitFor(() => expect(liveRunNow()).toBeDefined());
+    const before = sent.length;
+    host.setLiveRun(descent());
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sent.length).toBe(before);
+  });
+
+  it("holds a burst of new flights inside its budget and leaves the station with the last", async () => {
+    const host = new PeerHostService();
+    const station = new PeerClientService();
+    const sent: { at: number; bytes: number }[] = [];
+    const connection: StationLink = {
+      peer: "station-a",
+      open: true,
+      close: () => {},
+      on: () => undefined,
+      send: (message: PeerMessage) => {
+        if (message.type === "live-run-packed")
+          sent.push({ at: performance.now(), bytes: message.gz.byteLength });
+        // biome-ignore lint/complexity/useLiteralKeys: the station's intake is private, and a string key is how a test reaches it
+        station["handleMessage"](message);
+      },
+    };
+    // biome-ignore lint/complexity/useLiteralKeys: the host's connections are private, and a string key is how a test reaches them
+    host["connections"].add(connection);
+    /* Samples that do not pack away, so each flight is some tens of kilobytes. */
+    const flight = (generation: number): RelayedRun => {
+      const run = descent(generation);
+      const noisy = (seed: number) =>
+        run.columns.t.map((_, i) => Math.sin(i * 12.9898 + seed) * 43758.5453);
+      return {
+        ...run,
+        endUt: 50_215 + generation,
+        columns: {
+          ...run.columns,
+          altitudeAsl: noisy(generation),
+          orbitalSpeed: noisy(generation + 1),
+          sma: noisy(generation + 2),
+          ecc: noisy(generation + 3),
+          inc: noisy(generation + 4),
+          lan: noisy(generation + 5),
+          argPe: noisy(generation + 6),
+          meanAnomalyAtEpoch: noisy(generation + 7),
+        },
+      };
+    };
+    expect((await pack(flight(1))).byteLength).toBeGreaterThan(20_000);
+    for (let generation = 1; generation <= 8; generation++) {
+      host.setLiveRun(flight(generation));
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    await vi.waitFor(() => expect(liveRunNow()?.endUt).toBe(50_223), {
+      timeout: 8_000,
+    });
+    const busiest = Math.max(
+      ...sent.map((first) =>
+        sent
+          .filter((s) => s.at >= first.at && s.at < first.at + 1_000)
+          .reduce((n, s) => n + s.bytes, 0),
+      ),
+    );
+    expect(busiest).toBeLessThanOrEqual(60_000);
+  }, 15_000);
 });

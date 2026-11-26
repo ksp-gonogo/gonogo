@@ -228,6 +228,55 @@ describe("a manual step's target time", () => {
     expect(scorePlan(p, live(161), progress).steps[1].late).toBe(true);
   });
 
+  it("counts a first step's duration from lift-off only for a flight seen from the pad", () => {
+    const first: FlightPlan = {
+      ...plan(manual({})),
+      steps: [manual({ duration: value("s", 60) })],
+    };
+    const live: PlanLive = {
+      missionTime: value("s", 500),
+      launchUt: 0,
+      altitude: undefined,
+      apoapsis: undefined,
+      periapsis: undefined,
+      body: undefined,
+      landed: undefined,
+      dvLeft: undefined,
+      dvVacuum: undefined,
+      firedAt: new Map(),
+    };
+    const progress = { doneAt: new Map(), vacuumDvAtLaunch: undefined };
+    expect(scorePlan(first, live, progress).steps[0].late).toBe(false);
+    expect(
+      scorePlan(first, live, { ...progress, fromPad: true }).steps[0].late,
+    ).toBe(true);
+  });
+
+  it("is not late after a step the flight never saw reached", () => {
+    const p = plan(manual({ duration: value("s", 60) }));
+    const live: PlanLive = {
+      missionTime: value("s", 500),
+      launchUt: 0,
+      altitude: undefined,
+      apoapsis: undefined,
+      periapsis: undefined,
+      body: undefined,
+      landed: undefined,
+      dvLeft: undefined,
+      dvVacuum: undefined,
+      firedAt: new Map(),
+    };
+    const progress = {
+      doneAt: new Map(),
+      notKnown: new Set(["up"]),
+      fromPad: true,
+      vacuumDvAtLaunch: undefined,
+    };
+    const scored = scorePlan(p, live, progress);
+    expect(scored.current).toBe(1);
+    expect(scored.steps[1].late).toBe(false);
+  });
+
   it("reads on the card as its label and the time it asks", () => {
     expect(stepTarget(manual({ duration: value("s", 600) }))).toMatch(
       /^Check antenna · 10.?min$/,

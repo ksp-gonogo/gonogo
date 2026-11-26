@@ -20,10 +20,19 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useMemo, useRef } from "react";
 import { answeredRead, bodyStatesReply, statePathsReply } from "./answeredRead";
+import { askPacer } from "./askPacer";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
 
 const warn = (message: string, context: Record<string, unknown>) =>
   logger.warn(message, context);
+
+/**
+ * The most asks for a body's places sent in one second. Where every body of the
+ * stock system will be is one ask for each of 16 bodies, accurate and
+ * analytic, so one whole load goes at once and a second waits its turn, which
+ * leaves the command client's budget of 60 a second room for everything else.
+ */
+export const BODY_ASKS_PER_SECOND = 32;
 
 /** The most places the game gives heights for in one call. */
 const PLACES_PER_CALL = 256;
@@ -92,6 +101,7 @@ function useGamePaths(): void {
   const bodiesNow = useRef(bodies);
   bodiesNow.current = bodies;
   useEffect(() => {
+    const bodyTurn = askPacer(BODY_ASKS_PER_SECOND);
     /* One request carries one certification, so the asks that accept the analytic answer travel apart from those that do not. */
     const askGroup = async (
       asks: readonly CoastAsk[],
@@ -185,6 +195,7 @@ function useGamePaths(): void {
         );
       },
       bodies: async ({ bodyIndex, centreBodyIndex, uts, answer }) => {
+        await bodyTurn();
         const reply = await answeredRead(
           (args) => bodiesNow.current.dangerouslySendWithoutInput(args),
           () => bodiesNow.current,

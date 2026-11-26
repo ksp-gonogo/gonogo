@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.10.0
+  version: 52.11.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 100 commands it sends, each with its payload and what it
@@ -20551,14 +20551,12 @@ components:
           x-sitrep-sentence: too many commands are waiting for the link
         - const: peerDisconnected
           title: PeerDisconnected
-          description: A station's link to the main screen dropped while the command was on it.
-          x-sitrep-sentence: the link to the main screen dropped
+          description: A station's link to the host dropped while the command was on it.
+          x-sitrep-sentence: the link to the host dropped
         - const: noClient
           title: NoClient
-          description: |-
-            The main screen had no connection to the mod to relay a station's command
-            over.
-          x-sitrep-sentence: the main screen is not connected to the game
+          description: The host had no connection to the mod to relay a station's command over.
+          x-sitrep-sentence: the host is not connected to the game
         - const: unclassified
           title: Unclassified
           description: |-
@@ -23887,6 +23885,24 @@ components:
             for a failure, such as a step the plan cannot carry out. Omitted for an
             ordinary mark. A Timeline colours the mark by it and never merges a `no-go`
             mark with another.
+        latestUt:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ut
+          description: |-
+            The latest the moment can arrive, where `ModeMark.ut` is the earliest and
+            the moment is a range rather than one figure. Null for a moment that is one
+            figure. A Timeline draws the mark across the range.
+        possible:
+          type:
+            - boolean
+            - "null"
+          x-sitrep-unit: flag
+          description: |-
+            True for a moment that may never come, such as a condition only some of the
+            predicted flights reach. Null or false for one that comes. A Timeline draws
+            such a mark apart from one that comes.
     ModePauseArgs:
       type: object
       description: |-

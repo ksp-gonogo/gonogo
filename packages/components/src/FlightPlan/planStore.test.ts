@@ -1,9 +1,16 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
-import { renderHook } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, renderHook } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { quantityOf } from "./inputs";
 import type { FlightPlan } from "./plan";
-import { resetPlanStoreCache, savePlan, useFlightPlans } from "./planStore";
+import {
+  applyPlan,
+  resetPlanStoreCache,
+  savePlan,
+  sendPlan,
+  useFlightPlans,
+  useSentPlan,
+} from "./planStore";
 
 const plan: FlightPlan = {
   id: "p",
@@ -44,5 +51,41 @@ describe("the saved plans", () => {
     resetPlanStoreCache();
     const { result } = renderHook(() => useFlightPlans());
     expect(result.current.map((p) => p.id)).toEqual(["p", "q"]);
+  });
+});
+
+describe("the plan a craft is sent", () => {
+  const craft = { save: "Apollo", craft: "v1" };
+  const plan = (label: string): FlightPlan => ({
+    id: "p",
+    name: "Plan",
+    reserve: 0.1,
+    steps: [{ id: "g", kind: "action-group", inputs: { group: 1, label } }],
+  });
+  beforeEach(() => {
+    localStorage.clear();
+    resetPlanStoreCache();
+  });
+
+  it("is the plan as applied, and an edit since does not reach the craft until it is sent", () => {
+    savePlan(plan("Fairing"));
+    applyPlan(craft, "p");
+    const sent = renderHook(() => useSentPlan(craft));
+    expect(sent.result.current?.steps[0].inputs.label).toBe("Fairing");
+
+    act(() => savePlan(plan("Chutes")));
+    sent.rerender();
+    expect(sent.result.current?.steps[0].inputs.label).toBe("Fairing");
+
+    act(() => sendPlan(craft));
+    sent.rerender();
+    expect(sent.result.current?.steps[0].inputs.label).toBe("Chutes");
+  });
+
+  it("is nothing once the plan is taken off the craft", () => {
+    savePlan(plan("Fairing"));
+    applyPlan(craft, "p");
+    applyPlan(craft, undefined);
+    expect(renderHook(() => useSentPlan(craft)).result.current).toBeUndefined();
   });
 });

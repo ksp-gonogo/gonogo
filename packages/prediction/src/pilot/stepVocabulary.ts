@@ -58,13 +58,12 @@ export const CORE_STEPS = {
     inputs: {
       group: 1,
       label: "Action group",
+      armed: "no",
       when: "none",
-      after: value("s", 0),
       reading: "vessel.flight.altitudeAsl",
       op: ">=",
       limit: value("m", 0),
       sustain: value("s", 0),
-      vantage: "scet",
     },
   },
   maneuver: {

@@ -1,15 +1,17 @@
 import type { PlanningContacts } from "@ksp-gonogo/core";
 import { describe, expect, it } from "vitest";
-import { contactsReason, outOfContactLabel } from "./commsSection";
+import { contactsReason, outOfContactLabel, relayNotice } from "./commsSection";
 
 const contacts = (state: PlanningContacts["state"]): PlanningContacts => ({
   state,
   body: "Kerbin",
   spans: [],
   stations: [],
+  relays: [],
   trace: [],
   uncertain: [],
   delay: [],
+  linkRate: [],
   coveredSeconds: 0,
   contactSeconds: 0,
   lossCount: 0,
@@ -18,6 +20,24 @@ const contacts = (state: PlanningContacts["state"]): PlanningContacts => ({
 });
 
 describe("the Planning Comms section", () => {
+  it("says other craft are assumed to keep their charge only where one carries the signal somewhere in the flight", () => {
+    const span = (inContact: boolean) => ({ startUt: 0, endUt: 60, inContact });
+    expect(relayNotice(undefined)).toBeUndefined();
+    expect(relayNotice(contacts("ready"))).toBeUndefined();
+    expect(
+      relayNotice({
+        ...contacts("ready"),
+        relays: [{ name: "Mun Probe", spans: [span(false)] }],
+      }),
+    ).toBeUndefined();
+    expect(
+      relayNotice({
+        ...contacts("ready"),
+        relays: [{ name: "Mun Probe", spans: [span(false), span(true)] }],
+      })?.label,
+    ).toBe("Other craft are assumed to keep their charge");
+  });
+
   it("names why it has no figures", () => {
     expect(contactsReason(undefined)).toBe("No predicted run");
     expect(contactsReason(contacts("no-antenna"))).toBe("No antenna");

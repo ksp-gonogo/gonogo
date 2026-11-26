@@ -275,8 +275,10 @@ export interface PredictionSwitch {
    * The device's own rule for running short of a resource: while on, it stops
    * itself once the craft holds `stopsAtOrBelow` units of `resource` or
    * fewer, and it starts again once the craft holds `restartsAtShare` of its
-   * capacity. A device the plan, an action group or a pilot turned off does
-   * not start again by this rule. While the amount of `resource` is not
+   * capacity. A device the plan, an action group or a pilot turned off while
+   * it ran does not start again by this rule. While it is stopped by the
+   * rule it does not hear them, and starts again when the resource recovers
+   * whatever they asked. While the amount of `resource` is not
    * known, a device on or stopped by the rule is not known either. Absent for
    * a device that runs whatever the craft holds.
    */
@@ -287,6 +289,31 @@ export interface PredictionSwitch {
     stopsAtOrBelow: number;
     /** The share of the resource's capacity, from 0 to 1. */
     restartsAtShare: number;
+  };
+  /**
+   * The device's own rule for running out of room: while on, it stops itself
+   * once the craft has no room left for `resource`, and it starts again once
+   * there is room, such as a scanner that halts when the drives are full.
+   * While it is stopped by this rule it does not hear a plan step, an action
+   * group or a pilot, and starts again when there is room whatever they
+   * asked. While the amount of `resource` is not known, a device on or
+   * stopped by the rule is not known either. Absent for a device that runs
+   * however full the craft is.
+   */
+  stopsWhenFull?: {
+    /** The resource, by the game's name for it or a model's own store. */
+    resource: string;
+    /**
+     * A store holding what the device has made that has yet to go into
+     * `resource`, such as the megabytes a scanner owes its drives. With it,
+     * the device stops only while some is owed and `resource` is full, a
+     * process behind its switch that draws `owed` keeps running while the
+     * device is stopped by this rule, and the device starts again once none is
+     * owed. While the amount owed is not known, a device on or stopped by the
+     * rule is not known either. Absent for a device that starts again as soon
+     * as there is room.
+     */
+    owed?: string;
   };
   /**
    * What the device draws or makes while it moves between off and on, such
@@ -565,6 +592,20 @@ export interface PredictionFactor {
 }
 
 /**
+ * The resource name of the data a craft holds that waits to be sent home, in
+ * megabytes, 1 megabyte being 8,000,000 bits. A recipe of any model that
+ * records data to be sent names it in its `outputs`, in megabytes a second,
+ * and the model that sends it declares the store, with the space the craft has
+ * for it as its capacity, and draws it down. Several models naming it share
+ * the one store, so a full store holds back every recipe that makes into it.
+ * Useful for predicting the charge a craft spends sending home what its
+ * experiments and scanners record. Used in {@link PredictionProcess}.
+ *
+ * @category Prediction
+ */
+export const PREDICTION_DATA_TO_SEND = "data.toSend";
+
+/**
  * A recipe a part of the craft runs in a predicted flight, such as a life
  * support scrubber, a crew member's need for food or a fuel cell: each of
  * `inputs` it draws and each of `outputs` it makes, in units a second, while
@@ -602,6 +643,35 @@ export interface PredictionProcess {
   dumps?: readonly string[];
   /** Conditions it runs under, all of which must hold. Absent runs it everywhere. */
   factors?: readonly PredictionFactor[];
+  /**
+   * True runs the recipe only while a route from the craft to a ground
+   * station carries data. While the comms model cannot say, or the flight has
+   * not been given the route's data rate, what the recipe draws and makes is
+   * not known. Absent runs it whatever the route does.
+   */
+  inContact?: boolean;
+  /**
+   * The inputs, by resource name as in `inputs`, whose figures are for each
+   * megabyte a second the route from the craft to a ground station carries, 1
+   * megabyte being 8,000,000 bits: the recipe draws that many units a second
+   * of them at full rate, and nothing else of it changes with the rate. Such
+   * as a transmitter that draws its whole charge while it sends and takes
+   * data out of a store as fast as the link carries it: the data is named
+   * here and the charge is not. While the comms model cannot say, or gives no
+   * data rate, as stock CommNet gives none, what the recipe draws and makes
+   * is not known. Absent draws every input as given.
+   */
+  perLinkRate?: readonly string[];
+  /**
+   * What a recipe that sets `inContact` or `perLinkRate` does while the
+   * route's data rate is not known: `"stopped"` does not run, and `"full"`
+   * runs at full rate, drawing none of the `perLinkRate` inputs and every
+   * other input as given. Useful for giving a draw as a range where the rate
+   * is not known, with `"stopped"` in the `least` of a model's `bounds` and
+   * `"full"` in its `most`. Absent leaves what the recipe draws and makes
+   * not known then.
+   */
+  whileRateNotKnown?: "stopped" | "full";
   /** The id of the {@link PredictionSwitch} that gates it: it runs while the switch is on and not while it is off or not known. Absent runs it whatever any switch says. */
   switch?: string;
   /** The id of a {@link PredictionGate} of the model: it runs only while the gate holds, and what it draws and makes is not known while the gate is not known. Absent runs it wherever the craft is. */
@@ -805,6 +875,18 @@ export interface PredictionModel {
    * between them. Absent flies the model alone.
    */
   bounds?: PredictionModelBounds;
+  /**
+   * The model to fly in place of this one once the flight has been given the
+   * data rate of the route home along it, with the same id and no `linked` of
+   * its own. The prediction first flies the model itself, then works out where
+   * the craft is in contact and at what rate along that flight, and where the
+   * comms model gives a rate for all of it flies the flight again with
+   * `linked`, whose recipes may set `inContact` and `perLinkRate`. Where the comms model gives no rate, as stock CommNet gives
+   * none, the model itself stays. Useful for a model that gives a draw as a
+   * range, by `bounds`, until the link's rate is known. Absent flies the
+   * model once.
+   */
+  linked?: PredictionModel;
   /** Rules that the craft is controlled only while the units on it cover its mass. */
   controlRules?: readonly PredictionControlRule[];
   /** The devices of the craft that are on or off, which the rates and processes name by `switch`. */

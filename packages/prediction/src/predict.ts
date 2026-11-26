@@ -1,4 +1,5 @@
 import { chutesOf, resolveAero } from "./aero/resolve";
+import { modelsLinked } from "./bounded";
 import {
   drawRuns,
   ERROR_SOURCES,
@@ -19,7 +20,7 @@ import { planPilot, type WaitEndRule } from "./pilot/planPilot";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
 import { judgedRuns } from "./runsFlown";
 import { settleGaps } from "./settle";
-import { simulate } from "./simulate";
+import { type FlightSourceRule, simulate } from "./simulate";
 import type {
   ModelGap,
   Prediction,
@@ -27,12 +28,45 @@ import type {
   PredictionRun,
   RunStep,
   StepFeasibility,
+  TrackPoint,
 } from "./types";
 
 /** How many drawn runs a prediction flies between two publishes. */
 export const RUNS_PER_BATCH = 8;
 /** How many batches of drawn runs a prediction flies after its main run. */
 export const BATCHES = 12;
+
+/** Most points a drawn run's track keeps, so a flight that coasts for days hands the screen a line of bounded length for each run it draws. */
+export const DRAWN_TRACK_POINTS = 4_000;
+
+/**
+ * A drawn run's track of more than `most` points, cut to points evenly in
+ * time: its first and last point, and the points either side of every change
+ * of body, are always kept. A track of `most` points or fewer is handed back
+ * as it is.
+ */
+export function cutTrack(
+  track: readonly TrackPoint[],
+  most = DRAWN_TRACK_POINTS,
+): readonly TrackPoint[] {
+  if (track.length <= most) return track;
+  const first = track[0];
+  const last = track[track.length - 1];
+  const every = (last.t - first.t) / (most - 2);
+  const kept: TrackPoint[] = [first];
+  let at = first.t;
+  for (let i = 1; i < track.length - 1; i++) {
+    const p = track[i];
+    const crossing =
+      p.body !== track[i - 1].body || p.body !== track[i + 1].body;
+    if (crossing || p.t - at >= every) {
+      kept.push(p);
+      at = p.t;
+    }
+  }
+  kept.push(last);
+  return kept;
+}
 
 export interface PredictOptions {
   /** The aero model for a craft the game flies with a mod's aerodynamics, flown when its id is the craft's `aerodynamics`. Stock flies a `"stock"` craft without it. */
@@ -49,6 +83,8 @@ export interface PredictOptions {
   pilotSettings?: unknown;
   /** The end rules of the wait steps an Uplink adds, which core's own pilot asks while the craft coasts through such a step. */
   waitEnds?: readonly WaitEndRule[];
+  /** The flight sources Uplinks add, asked at every step of every run. */
+  flightSources?: readonly FlightSourceRule[];
   /**
    * The way to the page for a pilot whose registration has a relay. Given
    * one, the runs of each batch fly together, so the pilot's requests overlap.
@@ -102,7 +138,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
     : input.plan.steps.length === 0
       ? options.pilot
       : handOver(options.pilot, core);
-  const { pilotSettings, link } = options;
+  const { pilotSettings, link, flightSources } = options;
   const paths = options.paths && batchedPaths(options.paths);
   const sources = ERROR_SOURCES.filter(
     (s) => s.applies === "every-run" || pilot.flownByHand,
@@ -164,6 +200,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
         pilotSettings,
         link,
         waitKinds,
+        flightSources,
         record,
         ground: ground?.[0],
         paths,
@@ -178,6 +215,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       pilotSettings,
       link,
       waitKinds,
+      flightSources,
       record,
       paths,
       maxTime: options.maxTime,
@@ -198,7 +236,13 @@ function flights(input: PredictionInput, options: PredictOptions) {
           }
         : undefined,
     });
-    return { ...flown, run, weight: 1, draws };
+    return {
+      ...flown,
+      ...(record === "track" ? { track: cutTrack(flown.track) } : {}),
+      run,
+      weight: 1,
+      draws,
+    };
   };
   return { aero, aeroData, pilot, planned: 1 + drawn.length, fly };
 }
@@ -258,7 +302,11 @@ export async function predict(
     feasibility: feasibilityOf(input, runs),
     gaps,
     modelGaps: [
-      ...modelGaps(input.models ?? []),
+      ...modelGaps(
+        input.linkRate === undefined
+          ? (input.models ?? [])
+          : modelsLinked(input.models),
+      ),
       ...settleGaps(input.craft.parts, input.plan.steps),
     ],
     aeroGaps: aero.gaps?.(input.craft.parts, aeroData) ?? [],
@@ -311,6 +359,7 @@ export async function flyRun(
     | "link"
     | "paths"
     | "batches"
+    | "flightSources"
   > = {},
 ): Promise<PredictionRun | undefined> {
   const { planned, fly } = flights(input, options);

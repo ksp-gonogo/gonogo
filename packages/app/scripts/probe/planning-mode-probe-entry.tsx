@@ -342,7 +342,14 @@ interface Scene {
    * manoeuvre node for a transfer to the Mun. The cursor is then counted from
    * the node when `cursorFromNode` is set.
    */
-  flight?: { planning: boolean; node: boolean };
+  flight?: {
+    planning: boolean;
+    node: boolean;
+    /** The body the orbit is about, by name, in place of Kerbin. */
+    body?: string;
+    /** The orbit's height above that body, in metres, in place of 100 km. */
+    altitude?: number;
+  };
   /** Other screens planning by themselves, by name, as the host would list them. */
   others?: string[];
   /** Applies a Flight Plan to the flying craft that waits for the Mun's phase angle and then transfers to it. */
@@ -400,6 +407,10 @@ interface Scene {
    * answer. Absent gives planning mode nothing to ask.
    */
   terrain?: "terrain" | "sea" | "unanswered";
+  /** How many batches of drawn runs follow the main run, such as 0 for a long plan the page would otherwise be busy flying for minutes. Absent flies the prediction's own number. */
+  batches?: number;
+  /** Seconds to wait, at most, for the Timeline's slider once the runs are in, for a long plan whose timeline is published a while after its runs. */
+  timelineWait?: number;
 }
 
 /* The prediction models the extra modules registered as they loaded, put back after each scene clears the registry. */
@@ -1416,6 +1427,8 @@ function planeWith(
 let flownByScript = false;
 let wanted = 0;
 let newest: PredictionInput | undefined;
+/* The scene's number of drawn batches, when it gives one. */
+let sceneBatches: number | undefined;
 let waitingScript = false;
 const pilotNow = () =>
   waitingScript ? waitingPilot : flownByScript ? twoStagePilot : undefined;
@@ -1512,6 +1525,7 @@ const inThread: PredictionClient = {
       predict(input, {
         paths,
         ...(await registered(asked)),
+        ...(sceneBatches !== undefined ? { batches: sceneBatches } : {}),
         onPartial,
         cancelled: () => mine !== wanted,
       }))();
@@ -1755,6 +1769,7 @@ function storeScenePlan(
 }
 
 async function render(scene: Scene): Promise<void> {
+  sceneBatches = scene.batches;
   const now = scene.now ?? NOW_UT;
   const host = document.getElementById("root");
   if (!host) throw new Error("#root missing");
@@ -1983,6 +1998,10 @@ async function render(scene: Scene): Promise<void> {
                     now,
                   )) ?? false)
                 : false,
+              ...(scene.flight.body ? { body: scene.flight.body } : {}),
+              ...(scene.flight.altitude !== undefined
+                ? { altitude: scene.flight.altitude }
+                : {}),
             },
           ),
           scene.integratedPlanner,
@@ -2485,6 +2504,12 @@ async function render(scene: Scene): Promise<void> {
     if (asked === flying) break;
   }
   await new Promise((r) => setTimeout(r, 300));
+  const timelineBy = Date.now() + (scene.timelineWait ?? 0) * 1_000;
+  while (
+    !document.querySelector('input[aria-label="Timeline"]') &&
+    Date.now() < timelineBy
+  )
+    await new Promise((r) => setTimeout(r, 200));
   const slider = document.querySelector<HTMLInputElement>(
     'input[aria-label="Timeline"]',
   );

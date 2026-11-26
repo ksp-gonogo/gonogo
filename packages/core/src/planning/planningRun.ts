@@ -5,6 +5,7 @@ import {
   type Balance,
   balanceOf,
   carryStart,
+  type FlightSourceRef,
   flownDrawnRuns,
   judgedRuns,
   loadEphemeris,
@@ -64,10 +65,12 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   getAeroModels,
+  getFlightSources,
   getPilots,
   getPredictionModels,
   getWaitEnds,
   onAeroModelsChange,
+  onFlightSourcesChange,
   onPilotsChange,
   onPredictionModelsChange,
   onWaitEndsChange,
@@ -86,6 +89,7 @@ import {
   watchBiomes,
 } from "./biomeMaps";
 import {
+  type ContactRelay,
   type ContactWorld,
   contactBands,
   contactInstants,
@@ -104,6 +108,7 @@ import {
   type NoPrediction,
   num,
   predictionInput,
+  relayCraftOf,
   systemOf,
   targetVesselsOf,
 } from "./editorAdapter";
@@ -900,11 +905,9 @@ const NOT_FLOWN_BY_THE_PILOT: ReadonlySet<string> = new Set([
   "settle-propellant",
 ]);
 
-/** Whether a step is one no run covers: of a kind no pilot flies, or an Action group step with nothing to fire it. */
+/** Whether a step is one no run covers: of a kind no pilot flies. */
 const notFlownByAnyPilot = (step: PlanStep | undefined): boolean =>
-  step !== undefined &&
-  (NOT_FLOWN_BY_THE_PILOT.has(step.kind) ||
-    actionGroupOf(step)?.when === "none");
+  step !== undefined && NOT_FLOWN_BY_THE_PILOT.has(step.kind);
 
 /** The steps a flight waits for. An Action group step carries on, so the step after it starts when the one before it ends. */
 const awaitedSteps = (steps: readonly PlanStep[]): readonly PlanStep[] =>
@@ -1049,48 +1052,11 @@ export function markLabel(event: PilotEvent): string | undefined {
   return event.text;
 }
 
-/** The one-way signal delay along a predicted flight, as far as the comms model says it. */
-export interface MarkDelay {
-  /** The one-way delay in seconds at a game time, or `undefined` where the model does not say. */
-  at: (ut: number) => number | undefined;
-}
-
-/** The delay of a sweep's own series: the last figure at or before a time, `undefined` before the first or where there was none. */
-export function delayLookup(
-  contacts: Pick<PlanningContacts, "delay"> | undefined,
-): MarkDelay | undefined {
-  const series = contacts?.delay ?? [];
-  if (series.length === 0) return undefined;
-  return {
-    at: (ut) => {
-      let found: number | null | undefined;
-      for (const d of series) {
-        if (d.ut > ut) break;
-        found = d.seconds;
-      }
-      return found ?? undefined;
-    },
-  };
-}
-
-/** The label an Action group step is marked by, and the one its event carries. */
-const actionGroupLabel = (step: PlanStep): string | undefined => {
-  const spec = actionGroupOf(step);
-  if (!spec) return undefined;
-  return spec.label.trim() === "" ? `Action group ${spec.group}` : spec.label;
-};
-
-/**
- * The moments of a run an operator can jump to: each stage, each plan step
- * reached and each thing the pilot did. An Action group step set to fire on
- * what the command centre receives is marked twice the one-way delay after its
- * condition holds, from `delay`, and where the condition holds with no delay.
- */
+/** The moments of a run an operator can jump to: each stage, each plan step reached and each thing the pilot did. */
 export function marksOf(
   run: Pick<PredictionRun, "stages" | "steps" | "events">,
   baseUt: number,
   steps: readonly PlanStep[] | undefined,
-  delay?: MarkDelay,
 ): PlanningResourceMark[] {
   /* A manual step is marked by the label the operator gave it. */
   const stepName = new Map(
@@ -1107,17 +1073,6 @@ export function marksOf(
   /* An Action group step is marked by the pilot's event for the group it fired, so its step mark is left out. */
   const grouped = new Set(
     (steps ?? []).filter((s) => actionGroupOf(s)).map((s) => s.id),
-  );
-  const received = new Set(
-    (steps ?? []).flatMap((s) => {
-      const spec = actionGroupOf(s);
-      const label = actionGroupLabel(s);
-      return spec?.when === "threshold" &&
-        spec.vantage === "command" &&
-        label !== undefined
-        ? [label]
-        : [];
-    }),
   );
   return [
     ...run.stages.map((m) => ({ t: m.t, label: `Stage ${m.stage}` })),
@@ -1156,9 +1111,7 @@ export function marksOf(
           ? { priority: 1 }
           : {}),
       };
-      if (e.kind !== "action" || !received.has(e.text)) return [mark];
-      const wait = delay?.at(baseUt + e.t);
-      return [{ ...mark, t: e.t + 2 * (wait ?? 0) }];
+      return [mark];
     }),
   ]
     .sort((a, b) => a.t - b.t)
@@ -1208,10 +1161,7 @@ interface RoundOf {
   gapsOf: (prediction: Prediction) => readonly ModelGap[];
   /** The game time the Timeline counts T+0 from, for the run the tiles read. */
   launchUtOf: (reading: PredictionRun | undefined) => number | undefined;
-  marksOf: (
-    reading: PredictionRun,
-    delay?: MarkDelay,
-  ) => PlanningResourceMark[];
+  marksOf: (reading: PredictionRun) => PlanningResourceMark[];
   /** The control rules of the models in force, for the bands a run's stretches without control are shown as. */
   controlRulesOf?: () => readonly PredictionControlRule[];
   /** Set for a craft in the vehicle editor: each ready prediction is kept for the recorder, under this craft name. */
@@ -1286,6 +1236,7 @@ function commsMemo(
     stations: CommsGroundStations | undefined;
     links: CommsEditorLinks | undefined;
     link?: CommsConfiguration | undefined;
+    relays?: readonly ContactRelay[] | undefined;
   },
 ): NonNullable<RoundOf["commsOf"]> {
   let last:
@@ -1303,7 +1254,9 @@ function commsMemo(
       last.args.occlusion === args.occlusion &&
       last.args.stations === args.stations &&
       last.args.links === args.links &&
-      last.args.link === args.link
+      last.args.link === args.link &&
+      JSON.stringify(last.args.relays ?? []) ===
+        JSON.stringify(args.relays ?? [])
     )
       return last.out;
     const out = {
@@ -1314,6 +1267,7 @@ function commsMemo(
         stations: args.stations,
         links: args.links,
         link: args.link,
+        relays: args.relays,
         antenna: hasAntenna(args.parts),
       }),
     };
@@ -1636,6 +1590,10 @@ function newRound(of: RoundOf) {
     | undefined;
   /* The run whose resources are published, so a batch of drawn runs does not map the series again. */
   let published: PredictionRun | undefined;
+  /* Told each sweep of the run the tiles read, so the flight in hand can be flown again with the link's rate. */
+  let onSwept:
+    | ((reading: PredictionRun, contacts: PlanningContacts) => void)
+    | undefined;
   const say = (run: PlanningRun, reading?: PredictionRun) => {
     const prediction = run.status === "ready" ? run.prediction : undefined;
     const drawn = flownDrawnRuns(prediction?.runs ?? []);
@@ -1666,6 +1624,7 @@ function newRound(of: RoundOf) {
       heard && reading && comms && world
         ? sweepOnce(comms.world, world, comms.body, reading)
         : undefined;
+    if (swept && reading) onSwept?.(reading, swept);
     const others = drawn.filter((r) => r !== reading);
     const agreeing =
       heard && placed
@@ -1690,7 +1649,6 @@ function newRound(of: RoundOf) {
           }
         : swept;
     if (state.contacts !== contacts) set({ contacts });
-    const markDelay = delayLookup(contacts);
     const shown =
       reading && of.controlRulesOf
         ? controlBands(reading, of.baseUt, of.controlRulesOf())
@@ -1707,7 +1665,7 @@ function newRound(of: RoundOf) {
             ut: of.baseUt + r.t,
             amounts: r.amounts,
           })),
-          marks: of.marksOf(reading, markDelay),
+          marks: of.marksOf(reading),
           ...(launch !== undefined ? { launchUt: launch } : {}),
         });
       }
@@ -1740,7 +1698,7 @@ function newRound(of: RoundOf) {
             ),
           ),
         })),
-        marks: of.marksOf(reading, markDelay).map((m) => ({
+        marks: of.marksOf(reading).map((m) => ({
           t: m.ut - liftoff,
           label: m.label,
         })),
@@ -1794,7 +1752,7 @@ function newRound(of: RoundOf) {
       ...(reading
         ? {
             marks: [
-              ...of.marksOf(reading, markDelay),
+              ...of.marksOf(reading),
               ...(contacts ? contactMarks(contacts) : []),
             ].sort((a, b) => a.ut - b.ut),
             ...(bands.length > 0 ? { bands } : {}),
@@ -1926,12 +1884,67 @@ function newRound(of: RoundOf) {
       regrounding = false;
       if (!second) return settled("assumed");
       ground = found;
+      groundHeights = found.heights;
       latest = second;
       reading = second.runs[second.centre];
       wanted = reading.run;
       say({ status: "ready", prediction: second }, reading);
       if (asked !== undefined) pick(asked);
     };
+    /*
+     * A model with a variant for the link's rate is flown as that variant once
+     * the rate is known along the flight: the contact sweep of the first
+     * flight gives it, and the runs are flown again with it, once for each
+     * flight swept. The first flight stays on the tiles until the second is
+     * whole. Where the sweep cannot give a rate for all of the flight, as
+     * under a comms model that states none, the first flight stands.
+     */
+    let settled = false;
+    let groundHeights: readonly (number | undefined)[] | undefined;
+    const relinked = new WeakSet<Prediction>();
+    /* The last sweep told of, kept for when the first flight has settled on its ground. */
+    let lastSwept: [PredictionRun, PlanningContacts] | undefined;
+    const relink: NonNullable<typeof onSwept> = (swept, contacts) => {
+      lastSwept = [swept, contacts];
+      const from = latest;
+      if (stale || !settled || regrounding || !from || relinked.has(from))
+        return;
+      if (swept !== from.runs[from.centre]) return;
+      if (!(placed.models ?? []).some((m) => m.linked !== undefined)) return;
+      const linkRate = contacts.linkRate;
+      if (
+        contacts.state !== "ready" ||
+        linkRate.length < 2 ||
+        linkRate.some((r) => r.megabytesPerSecond === null)
+      )
+        return;
+      relinked.add(from);
+      regrounding = true;
+      flying
+        .predict({
+          input: {
+            ...placed,
+            ...(groundHeights ? { ground: groundHeights } : {}),
+            linkRate,
+          },
+          ...pilot,
+          paths,
+        })
+        .catch(() => undefined)
+        .then((second) => {
+          if (stale) return;
+          regrounding = false;
+          if (second) {
+            relinked.add(second);
+            latest = second;
+            reading = second.runs[second.centre];
+            wanted = reading.run;
+            say({ status: "ready", prediction: second }, reading);
+          }
+          if (asked !== undefined) pick(asked);
+        });
+    };
+    onSwept = relink;
     /* The provider carries a flying craft to the run's start and places the bodies before the flight starts, and the flight reads them from what it said. */
     let placed = input;
     carryStart(input, paths)
@@ -1959,7 +1972,11 @@ function newRound(of: RoundOf) {
         (prediction) => {
           take(prediction);
           if (!prediction || stale) return;
-          void reground(latest ?? prediction);
+          void reground(latest ?? prediction).then(() => {
+            if (stale) return;
+            settled = true;
+            if (lastSwept) relink(...lastSwept);
+          });
         },
         (e: unknown) => {
           if (stale) return;
@@ -1979,6 +1996,7 @@ function newRound(of: RoundOf) {
       );
     return () => {
       stale = true;
+      if (onSwept === relink) onSwept = undefined;
       flying.cancel();
     };
   };
@@ -1993,6 +2011,8 @@ interface ChosenPilot {
   relay?: (message: unknown) => Promise<unknown>;
   /** The end rules of the plan's wait steps, which core's own pilot asks. */
   waitEnds?: WaitEndRef[];
+  /** The flight sources Uplinks add, which every run asks at each step. */
+  flightSources?: FlightSourceRef[];
   /** The aero model that flies a craft the game flies with a mod's aerodynamics, and the data it flies this craft by. */
   aero?: AeroRef;
 }
@@ -2030,6 +2050,7 @@ export function watchModels(
       ...getPredictionModels(),
       ...getPilots(),
       ...getWaitEnds(),
+      ...getFlightSources(),
       ...getAeroModels(),
     ]) {
       const wanted = [
@@ -2166,16 +2187,65 @@ export function watchModels(
     }
     return { refs, relays };
   };
+  /* A flight source whose settings cannot be read is left out and said once. */
+  const sourced = (): {
+    refs: FlightSourceRef[];
+    relays: Map<string, (m: unknown) => Promise<unknown>>;
+  } => {
+    const refs: FlightSourceRef[] = [];
+    const relays = new Map<string, (m: unknown) => Promise<unknown>>();
+    for (const def of getFlightSources()) {
+      if (def.requires && topics.get(`${def.requires}.available`) !== true)
+        continue;
+      try {
+        const settings = def.settings(
+          Object.fromEntries(
+            def.deps.map((topic) => [topic, topics.get(topic)]),
+          ) as never,
+        );
+        if (settings === null) continue;
+        refs.push({
+          id: def.id,
+          module: def.module,
+          settings,
+          ...(def.relay ? { relayed: true } : {}),
+        });
+        if (def.relay) relays.set(def.id, def.relay);
+      } catch (e) {
+        if (!pilotFailed.has(def.id))
+          warn?.("A flight source could not be set up", {
+            flightSource: def.id,
+            ...(def.owner ? { uplink: def.owner.name } : {}),
+            error: e instanceof Error ? e.message : String(e),
+          });
+        pilotFailed.add(def.id);
+      }
+    }
+    return { refs, relays };
+  };
   const pilot = (
     steps: readonly PlanStep[] | undefined,
   ): ChosenPilot | undefined => {
     const first = lead(steps);
     const { refs, relays } = ruled(steps);
-    if (!first && refs.length === 0) return undefined;
+    const sources = sourced();
+    if (!first && refs.length === 0 && sources.refs.length === 0)
+      return undefined;
     const own = first?.relay;
     const relay =
-      own || relays.size > 0
+      own || relays.size > 0 || sources.relays.size > 0
         ? (message: unknown): Promise<unknown> => {
+            if (
+              typeof message === "object" &&
+              message !== null &&
+              "flightSource" in message &&
+              typeof message.flightSource === "string"
+            ) {
+              const answer = sources.relays.get(message.flightSource);
+              return answer
+                ? answer("message" in message ? message.message : undefined)
+                : Promise.reject(new Error("the flight source has no relay"));
+            }
             if (
               typeof message === "object" &&
               message !== null &&
@@ -2198,6 +2268,7 @@ export function watchModels(
         : {}),
       ...(relay ? { relay } : {}),
       ...(refs.length > 0 ? { waitEnds: refs } : {}),
+      ...(sources.refs.length > 0 ? { flightSources: sources.refs } : {}),
     };
   };
   /* A model whose data cannot be built is left out and said once. */
@@ -2251,11 +2322,13 @@ export function watchModels(
       const stopModels = onPredictionModelsChange(onRegistry);
       const stopPilots = onPilotsChange(onRegistry);
       const stopWaitEnds = onWaitEndsChange(onRegistry);
+      const stopSources = onFlightSourcesChange(onRegistry);
       const stopAero = onAeroModelsChange(onRegistry);
       stopRegistry = () => {
         stopModels();
         stopPilots();
         stopWaitEnds();
+        stopSources();
         stopAero();
       };
       watchTopics();
@@ -2281,9 +2354,23 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
   const biomes = watchBiomes(watch, () => look());
   const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
   /* The comms model in force, the stock one unless a mod's is registered, which says where the craft is in contact. */
-  const comms = followCommsModel(watch, () => resay?.(), undefined, [
-    stockEditorBuiltin,
-  ]);
+  /* The other craft the comms model last listed to pass the signal through, which are placed along the flight: the craft is looked at again only when they change. */
+  let relaysListed = "";
+  let commsNow: (() => CommsConfiguration | undefined) | undefined;
+  const comms = followCommsModel(
+    watch,
+    () => {
+      const listed = (commsNow?.()?.relayIds ?? []).join("|");
+      if (listed !== relaysListed) {
+        relaysListed = listed;
+        look();
+      }
+      resay?.();
+    },
+    undefined,
+    [stockEditorBuiltin],
+  );
+  commsNow = comms.current;
   /* Ends whatever the craft and plan as they were had in flight. */
   let endRound: (() => void) | undefined;
 
@@ -2326,7 +2413,16 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       aeroChoice.kind === "ready"
         ? { ...pilotChosen, aero: aeroChoice.aero }
         : pilotChosen;
-    const vessels = targetVesselsOf(heard.catalog, heard.bodies, steps);
+    /* The other craft the comms model can pass the signal through are placed along the flight with the plan's targets. */
+    const relayCraft = relayCraftOf(
+      heard.catalog,
+      heard.bodies,
+      comms.current()?.relayIds,
+    );
+    const vessels = [
+      ...targetVesselsOf(heard.catalog, heard.bodies, steps),
+      ...relayCraft.vessels,
+    ];
     const wanted = modelsNameBiomes(flown)
       ? bodiesOfPlan(
           steps,
@@ -2387,7 +2483,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       framesOf,
       gapsOf: (prediction) => gapsFor(prediction, craft, steps),
       launchUtOf: (reading) => baseUt + (reading?.stages[0]?.t ?? 0),
-      marksOf: (reading, delay) => marksOf(reading, baseUt, steps, delay),
+      marksOf: (reading) => marksOf(reading, baseUt, steps),
       controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       keepFor: craft.name,
       ...(launch
@@ -2399,6 +2495,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
               stations: heard.stations,
               links: heard.links,
               link: comms.current(),
+              relays: relayCraft.relays,
             })),
           }
         : {}),
@@ -2793,9 +2890,9 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
         gapsFor(prediction, flightBoundGroups(parts, heard.control), steps),
       launchUtOf: () => launchUt,
       controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
-      marksOf: (reading, delay) =>
+      marksOf: (reading) =>
         [
-          ...marksOf(reading, baseUt, state.steps, delay),
+          ...marksOf(reading, baseUt, state.steps),
           ...(from !== undefined ? [{ ut: from, label: "Plan from" }] : []),
         ].sort((a, b) => a.ut - b.ut),
     });

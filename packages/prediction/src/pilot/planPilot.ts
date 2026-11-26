@@ -268,6 +268,8 @@ class PlanRun implements PilotRun {
   private circularising = false;
   /** When the lit engines were first seen dry, the apoapsis first seen at its target, and the orbit first seen made. */
   private dryAt: number | undefined;
+  /** When the stage to fire next was first seen to separate only spent engines while another still burns. */
+  private spentAt: number | undefined;
   private cutDueAt: number | undefined;
   private madeAt: number | undefined;
   /** True once a plan that ends at its launch has cut its engines. */
@@ -979,16 +981,22 @@ class PlanRun implements PilotRun {
       const held = s.status === "prelaunch" && s.t > 1;
       if (s.availableThrust > 0) this.dryAt = undefined;
       else this.dryAt ??= s.t;
+      if (s.spentAhead === true) this.spentAt ??= s.t;
+      else this.spentAt = undefined;
+      if (stage > 0 || s.stage <= 0 || s.t - this.lastStaged < STAGING_COOLDOWN)
+        return stage;
+      const dropSpent =
+        this.spentAt !== undefined &&
+        s.t - this.spentAt >= this.hand.stageDelay;
       if (
-        stage > 0 ||
-        s.stage <= 0 ||
-        !(s.enginesAhead || (held && s.clampsAhead)) ||
-        s.t - this.lastStaged < STAGING_COOLDOWN ||
-        (s.availableThrust > 0 && !held) ||
-        (!held && s.t - (this.dryAt ?? s.t) < this.hand.stageDelay)
+        !dropSpent &&
+        (!(s.enginesAhead || (held && s.clampsAhead)) ||
+          (s.availableThrust > 0 && !held) ||
+          (!held && s.t - (this.dryAt ?? s.t) < this.hand.stageDelay))
       )
         return stage;
       this.dryAt = undefined;
+      this.spentAt = undefined;
       this.lastStaged = s.t;
       this.note(s.t, "stage", "Stage");
       return 1;

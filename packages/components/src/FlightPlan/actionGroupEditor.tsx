@@ -13,35 +13,27 @@ import {
   Inline,
   Select,
   Stack,
+  Text,
   TextField,
   ToggleButton,
   UnitInput,
+  writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useId, useMemo, useState } from "react";
-import { FIRES_ON_HINT } from "../shared/firesOn";
+import { READING_NAME } from "./format";
 import type { IntentGroup } from "./intentGroups";
 import type { PlanStep } from "./plan";
 
-/** The "when" choices as the dialog words them. */
+/** What an active step can wait for besides, as the dialog words them. */
 const WHEN_LABELS: Readonly<Record<ActionGroupSpec["when"], string>> = {
-  none: "When the plan reaches it",
-  time: "At a time after lift-off",
-  threshold: "At telemetry",
+  none: "Nothing",
+  threshold: "Telemetry",
 };
 
 /** The operators an Action group step offers, in the alarms editor's own spelling. */
 const OPERATORS: readonly { op: ActionGroupSpec["op"]; label: string }[] = [
   { op: ">=", label: ">=" },
   { op: "<=", label: "<=" },
-];
-
-/** The two places a threshold can be judged, with the alarms editor's words. */
-const VANTAGES: readonly {
-  vantage: ActionGroupSpec["vantage"];
-  label: string;
-}[] = [
-  { vantage: "command", label: "Received" },
-  { vantage: "scet", label: "SCET" },
 ];
 
 /** A step's inputs as a plain record of what the dialog holds. */
@@ -53,29 +45,37 @@ function inputsOf(draft: Draft): PlanStep["inputs"] {
   return {
     group: draft.group,
     label: draft.label,
+    armed: draft.armed ? "yes" : "no",
     when: draft.when,
-    ...(draft.when === "time" && draft.after !== undefined
-      ? { after: value("s", draft.after) }
-      : {}),
     ...(draft.when === "threshold"
       ? {
           reading: draft.reading ?? "",
           op: draft.op,
           limit: value(unit, draft.limit ?? 0),
           sustain: value("s", draft.sustain),
-          vantage: draft.vantage,
         }
       : {}),
   };
 }
 
+/** What the step waits for once the step before it has ended, as the Fires when row reads it. */
+export function firesWhen(spec: ActionGroupSpec): string {
+  const unit = ACTION_GROUP_READINGS[spec.reading ?? ""]?.unit ?? "m";
+  if (
+    spec.when !== "threshold" ||
+    spec.reading === undefined ||
+    spec.limit === undefined
+  )
+    return "The step before ends";
+  return `The step before ends and ${READING_NAME[spec.reading] ?? spec.reading} ${spec.op} ${writeQuantity({ magnitude: spec.limit, unit })}`;
+}
+
 /**
- * The dialog of an Action group step: the group and a label, then when it
- * fires. With no "when" nothing fires it. At a time it is
- * seconds after lift-off. At telemetry it is the alarm editor's own controls: a
- * reading that the prediction produces, an operator, a value, how long it is
- * held, and where it is judged. Used by the Flight Plan editor for a step of
- * the kind.
+ * The dialog of an Action group step: the group and a label, whether the craft
+ * fires it itself (Armed) or the operator does (Advisory), and what it waits
+ * for once it is the active step. Telemetry is the alarm editor's own
+ * controls: a reading that the prediction produces, an operator, a value and
+ * how long it is held. Used by the Flight Plan editor for a step of the kind.
  */
 export function EditActionGroup({
   groups,
@@ -98,10 +98,10 @@ export function EditActionGroup({
       actionGroupOf(step) ?? {
         group: 1,
         label: "",
+        armed: false,
         when: "none",
         op: ">=",
         sustain: 0,
-        vantage: "scet",
       },
   );
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -117,7 +117,6 @@ export function EditActionGroup({
   const thresholdInvalid =
     draft.when === "threshold" &&
     (draft.reading === undefined || draft.limit === undefined);
-  const timeInvalid = draft.when === "time" && draft.after === undefined;
   return (
     <Stack gap="related">
       <Field>
@@ -140,7 +139,22 @@ export function EditActionGroup({
         onChange={(label) => set({ label })}
       />
       <Field>
-        <FieldLabel htmlFor={`${idBase}-when`}>When</FieldLabel>
+        <FieldLabel as="span" id={`${idBase}-armed`}>
+          Armed
+        </FieldLabel>
+        <Inline gap="related-compact">
+          <ToggleButton
+            size="sm"
+            aria-labelledby={`${idBase}-armed`}
+            pressed={draft.armed}
+            onClick={() => set({ armed: !draft.armed })}
+          >
+            {draft.armed ? "Armed" : "Advisory"}
+          </ToggleButton>
+        </Inline>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${idBase}-when`}>Also wait for</FieldLabel>
         <Select
           id={`${idBase}-when`}
           value={draft.when}
@@ -165,43 +179,8 @@ export function EditActionGroup({
           ))}
         </Select>
       </Field>
-      {draft.when === "time" ? (
-        <UnitInput
-          label="Time after lift-off"
-          unit="s"
-          rungs={["h", "min", "s"]}
-          value={
-            draft.after === undefined ? null : dynamicValue("s", draft.after)
-          }
-          onChange={(v) => set({ after: v.in("s").valueOf() })}
-        />
-      ) : null}
       {draft.when === "threshold" ? (
         <>
-          <Field>
-            <FieldLabel as="span" id={`${idBase}-vantage`}>
-              Fires on
-            </FieldLabel>
-            <Inline
-              gap="related-compact"
-              role="radiogroup"
-              aria-labelledby={`${idBase}-vantage`}
-            >
-              {VANTAGES.map((o) => (
-                <ToggleButton
-                  key={o.vantage}
-                  size="sm"
-                  role="radio"
-                  aria-checked={draft.vantage === o.vantage}
-                  pressed={draft.vantage === o.vantage}
-                  onClick={() => set({ vantage: o.vantage })}
-                >
-                  {o.label}
-                </ToggleButton>
-              ))}
-            </Inline>
-            <FieldHint>{FIRES_ON_HINT[draft.vantage]}</FieldHint>
-          </Field>
           <Field>
             <FieldLabel htmlFor={`${idBase}-reading`}>Telemetry key</FieldLabel>
             <Select
@@ -253,6 +232,14 @@ export function EditActionGroup({
           </Stack>
         </>
       ) : null}
+      <Field>
+        <FieldLabel as="span" id={`${idBase}-fires`}>
+          Fires when
+        </FieldLabel>
+        <Text size="sm" aria-labelledby={`${idBase}-fires`}>
+          {firesWhen(draft)}
+        </Text>
+      </Field>
       <Inline gap="related-compact">
         <Button variant="ghost" onClick={onRemove}>
           Remove step
@@ -262,13 +249,11 @@ export function EditActionGroup({
         </Button>
         <Button
           variant="primary"
-          disabled={thresholdInvalid || timeInvalid}
+          disabled={thresholdInvalid}
           disabledReason={
             thresholdInvalid
               ? "A threshold needs a reading and a value"
-              : timeInvalid
-                ? "A time after lift-off needs a time"
-                : undefined
+              : undefined
           }
           onClick={() => onSave({ ...step, inputs: inputsOf(draft) })}
         >

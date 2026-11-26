@@ -134,6 +134,40 @@ describe("a step ended by a registered rule", () => {
       true,
     );
   });
+
+  it("asks the provider for a path about once an hour of the coast, however often the rule looks", async () => {
+    const often: WaitEnd = {
+      begin: () => ({ step: () => ({ done: false, holdFor: 15 }) }),
+    };
+    const input = inOrbit([
+      { id: "s", kind: "scan", inputs: {} },
+      { id: "after", kind: "scan", inputs: {} },
+    ]);
+    let requests = 0;
+    const run = await simulate(input, {
+      paths: {
+        paths: (asks) => {
+          requests += 1;
+          return keplerPaths.paths(asks);
+        },
+      },
+      aero: stockAero,
+      pilot: planPilot(input.body, input.system, [
+        { steps: new Set(["scan"]), provider: often },
+      ]),
+      waitKinds: new Set(["scan"]),
+    });
+    expect(run.steps.find((s) => s.stepId === "s")?.reachedAt).toBeUndefined();
+    expect(
+      run.steps.find((s) => s.stepId === "after")?.reachedAt,
+    ).toBeUndefined();
+    expect(run.events.at(-1)).toMatchObject({
+      text: "The wait does not end",
+      step: "s",
+    });
+    /* The step is given up 72 hours after it began. */
+    expect(requests).toBeLessThan(100);
+  });
 });
 
 describe("a scanner that draws charge only through the scan step", () => {

@@ -1,9 +1,14 @@
+import {
+  planStepFiredAt,
+  planStepsFiredOn,
+  recordPlanStepFired,
+} from "@ksp-gonogo/components";
 import { memoryStorage } from "@ksp-gonogo/core/test";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PeerHostService } from "../peer/PeerHostService";
 import type { PeerMessage } from "../peer/protocol";
 import { AlarmHostService } from "./AlarmHostService";
-import type { Alarm, AlarmTrigger } from "./types";
+import type { Alarm, AlarmTrigger, PlanAlarmWant } from "./types";
 
 const noPeers = {
   onPeerConnect: (() => () => {}) as PeerHostService["onPeerConnect"],
@@ -30,11 +35,21 @@ const above = (value: number): AlarmTrigger => ({
   vantage: "scet",
 });
 
+const aboardAbove = (limit: number) =>
+  ({
+    name: "",
+    condition: { kind: 1, topic: "vessel.flight", threshold: limit },
+    afterSeconds: 0,
+    onFire: [{ kind: 0, group: 2 }],
+    stopsWarp: true,
+  }) as unknown as PlanAlarmWant["aboard"];
+
 const want = (step: string, value: number) => ({
   step,
   name: `Group ${step}`,
   group: 2,
   trigger: above(value),
+  aboard: aboardAbove(value),
 });
 
 const scope = (vessel: string, plan = "p1", flight = 1_000) => ({
@@ -44,8 +59,34 @@ const scope = (vessel: string, plan = "p1", flight = 1_000) => ({
   flight,
 });
 
+const onPad = (vessel: string, plan = "p1") => ({
+  save: "Apollo",
+  vessel,
+  plan,
+});
+
+const step = {
+  save: "Apollo",
+  vessel: "craft-1",
+  plan: "p1",
+  step: "a",
+};
+
+const firedAlarm = (flight?: number): Alarm => ({
+  id: "f",
+  name: "Group a",
+  trigger: above(55_000),
+  state: "fired",
+  createdBy: "main",
+  createdAt: 0,
+  matchSinceUT: 5,
+  owner: { ...step, ...(flight === undefined ? {} : { flight }) },
+  onFire: [{ kind: "action-group", action: "AG2" }],
+});
+
 describe("the alarms a plan's Action group steps arm", () => {
   let service: AlarmHostService | null = null;
+  beforeEach(() => localStorage.clear());
   afterEach(() => service?.dispose());
 
   function start(stored: Alarm[] = []) {
@@ -74,6 +115,55 @@ describe("the alarms a plan's Action group steps arm", () => {
       state: "pending",
       onFire: [{ kind: "action-group", action: "AG2" }],
     });
+  });
+
+  it("sends the craft the plan whole, once while it is unchanged and again with the next revision when it changes", () => {
+    const s = start();
+    const upload = vi.fn();
+    (
+      s as unknown as { scetBridge: { upload: typeof upload } }
+    ).scetBridge.upload = upload;
+    s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000), want("b", 70_000)]);
+    s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000), want("b", 70_000)]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    const first = upload.mock.calls[0][0];
+    expect(first).toMatchObject({
+      save: "Apollo",
+      vessel: "vessel:craft-1",
+      plan: "p1",
+      revision: 1,
+    });
+    const ids = s.plannedAlarms().map((x) => x.id);
+    expect(first.steps.map((x: { id: string }) => x.id)).toEqual(ids);
+    expect(first.steps[0].endedAtUt).toBeNull();
+    s.syncPlanAlarms(scope("craft-1"), [want("a", 60_000)]);
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls[1][0]).toMatchObject({ revision: 2 });
+    expect(upload.mock.calls[1][0].steps).toHaveLength(1);
+  });
+
+  it("sends a step that has fired with the instant it fired at, so the craft does not arm it again", () => {
+    const s = start();
+    const upload = vi.fn();
+    (
+      s as unknown as { scetBridge: { upload: typeof upload } }
+    ).scetBridge.upload = upload;
+    recordPlanStepFired({ ...step, flight: 1_000 }, 1_234);
+    s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000), want("b", 70_000)]);
+    const steps = upload.mock.calls[0][0].steps;
+    expect(Number(steps[0].endedAtUt)).toBe(1_234);
+    expect(steps[1].endedAtUt).toBeNull();
+  });
+
+  it("tells a fired armed step as any fired alarm is told, and never a step that only moves the plan on", () => {
+    const gate: Alarm = {
+      ...firedAlarm(),
+      id: "gate",
+      owner: { ...step, step: "up" },
+      onFire: [],
+    };
+    const s = start([firedAlarm(), gate]);
+    expect(s.snapshot().alarms.map((a) => a.id)).toEqual(["f"]);
   });
 
   it("retargets a step whose condition changed, and removes one the plan no longer has", () => {
@@ -173,5 +263,70 @@ describe("the alarms a plan's Action group steps arm", () => {
       state: "pending",
       owner: { flight: 9_000 },
     });
+  });
+
+  it("hands an alarm armed before lift-off to the flight that follows, which then has its launch time", () => {
+    const s = start();
+    s.syncPlanAlarms(onPad("craft-1"), [want("a", 55_000)]);
+    const id = s.plannedAlarms()[0].id;
+    expect(s.plannedAlarms()[0].owner?.flight).toBeUndefined();
+
+    s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000)]);
+
+    expect(s.plannedAlarms().map((x) => x.id)).toEqual([id]);
+    expect(s.plannedAlarms()[0].owner?.flight).toBe(1_000);
+  });
+
+  it("hands a fire made before lift-off to the flight that follows, so it is not armed again, and the flight after that arms it", () => {
+    recordPlanStepFired(step, 5);
+    const s = start();
+    s.syncPlanAlarms(onPad("craft-1"), [want("a", 55_000)]);
+    expect(s.plannedAlarms()).toEqual([]);
+
+    s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000)]);
+
+    expect(s.plannedAlarms()).toEqual([]);
+    expect(planStepsFiredOn("Apollo", "craft-1")).toEqual([
+      expect.objectContaining({ flight: 1_000, ut: 5 }),
+    ]);
+    expect(planStepFiredAt({ ...step, flight: 9_000 })).toBeUndefined();
+    s.syncPlanAlarms(scope("craft-1", "p1", 9_000), [want("a", 55_000)]);
+    expect(s.plannedAlarms()).toHaveLength(1);
+  });
+
+  it("keeps a flown craft's alarm while the craft stands on the pad with no flight begun", () => {
+    const s = start([firedAlarm(1_000)]);
+    s.syncPlanAlarms(onPad("craft-1"), [want("a", 55_000)]);
+    expect(s.plannedAlarms()).toEqual([
+      expect.objectContaining({
+        id: "f",
+        owner: expect.objectContaining({ flight: 1_000 }),
+      }),
+    ]);
+  });
+
+  it("reads a stored alarm and a stored fire with a launch time of 0 as of a flight not known", () => {
+    localStorage.setItem(
+      "gonogo.flightPlans.fired",
+      JSON.stringify({
+        "Apollo/craft-1/p1/a": { ...step, flight: 0, apply: 0, ut: 5 },
+      }),
+    );
+    const s = start([firedAlarm(0)]);
+    expect(s.plannedAlarms()[0].owner).not.toHaveProperty("flight");
+    expect(planStepsFiredOn("Apollo", "craft-1")[0]).not.toHaveProperty(
+      "flight",
+    );
+
+    s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000)]);
+
+    expect(s.plannedAlarms()).toEqual([
+      expect.objectContaining({
+        id: "f",
+        state: "fired",
+        owner: expect.objectContaining({ flight: 1_000 }),
+      }),
+    ]);
+    expect(planStepFiredAt({ ...step, flight: 1_000 })).toBe(5);
   });
 });

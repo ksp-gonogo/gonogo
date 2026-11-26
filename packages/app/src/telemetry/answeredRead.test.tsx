@@ -57,23 +57,35 @@ const ARGS = {
 describe("a read the game answers after the client gave up on it", () => {
   it("is answered by the late reply, without being sent again", async () => {
     const game = lateGame();
-    const read = answeredRead(
-      game.send,
-      game.late,
-      bodyStatesReply,
-      { ...ARGS },
-      10_000,
-      50,
-    );
+    let read: ReturnType<typeof answeredRead> | undefined;
+    act(() => {
+      read = answeredRead(
+        game.send,
+        game.late,
+        bodyStatesReply,
+        { ...ARGS },
+        10_000,
+        50,
+      );
+    });
     await game.answerAfterTheMargin();
+    await act(async () => {
+      await read;
+    });
     expect(await read).toMatchObject({ solved: true });
     expect(game.transport.sentCommands).toHaveLength(1);
   }, 20_000);
 
   it("is lost when sent on its own", async () => {
     const game = lateGame();
-    const sent = game.send({ ...ARGS }).catch((e: { code?: string }) => e.code);
+    let sent: Promise<unknown> | undefined;
+    act(() => {
+      sent = game.send({ ...ARGS }).catch((e: { code?: string }) => e.code);
+    });
     await game.answerAfterTheMargin();
+    await act(async () => {
+      await sent;
+    });
     expect(await sent).toBe("E_LOST");
   }, 20_000);
 });

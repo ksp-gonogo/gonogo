@@ -29,7 +29,6 @@ import {
   wholeFigure,
 } from "./format";
 import "./commsSection";
-import { useManeuversFollowNodes } from "./maneuver";
 import { usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan } from "./plan";
 import { useFlightPlan } from "./planStore";
@@ -62,8 +61,6 @@ function FlightPlanComponent({
   const pinned = usePinnedSteps();
   /* Pinned steps follow the craft, so only the plan applied to it carries them. */
   const plan = stored?.id === applied ? withPinned(stored, pinned) : stored;
-  /* The steps are scored from their nodes' times, so the applied plan follows its nodes wherever it is shown. */
-  useManeuversFollowNodes(stored?.id === applied ? stored : undefined);
   const { live, scored, planning, markDone } = usePlanScore(
     plan,
     plan?.id === applied,
@@ -242,8 +239,9 @@ registerComponent<FlightPlanConfig>({
   description:
     "Your vessel's flight against the plan applied to it: the current step, and the Δv the remaining steps need.",
   tags: ["telemetry", "stages"],
-  defaultSize: { w: 6, h: 10 },
-  minSize: { w: 4, h: 4 },
+  defaultSize: { w: 9, h: 10 },
+  /* Narrower than this the header cuts the title short on a 900 px screen. */
+  minSize: { w: 9, h: 4 },
   component: FlightPlanComponent,
   channels: [
     "vessel.identity",
@@ -252,24 +250,36 @@ registerComponent<FlightPlanConfig>({
     "vessel.orbit",
   ],
   ...read,
+  // The nodes are read through a hook in the data package, which the scan does not follow into.
+  optionalChannels: [...read.optionalChannels, "vessel.maneuver"],
   defaultConfig: {},
   actions: [],
   pushable: true,
 });
 
+export {
+  type AboardContext,
+  type AboardProgram,
+  aboardProgram,
+} from "./aboardProgram";
 export type { FlightPlan } from "./plan";
 export {
   type PlanAlarmRequest,
   planAlarmRequests,
   useAppliedFlightPlan,
+  useFlownFlightPlan,
 } from "./planAlarms";
 export { PlanFiguresTab, usePlanFigureCategories } from "./planFigures";
 export {
+  anotherFlight,
   type FiredStepOwner,
   forgetPlanStepFired,
+  handOverPlanFires,
+  type PlanStepFire,
   planStepFiredAt,
+  planStepsFiredOn,
   recordPlanStepFired,
-  sameFlight,
+  usePlanStepsFired,
 } from "./planFired";
 export {
   applyPlan,
@@ -280,12 +290,15 @@ export {
   removePlan,
   resetPlanStoreCache,
   savePlan,
+  sendPlan,
   setFlightPlanWriter,
   setRemoteFlightPlans,
   subscribeFlightPlanSet,
   useApplyCount,
   useFlightPlanChangeBlock,
   useLoadedSave,
+  useSentPlan,
 } from "./planStore";
 export { useCraftPlanId } from "./section";
+export { FlightPlanUpkeep } from "./upkeep";
 export { FlightPlanComponent };

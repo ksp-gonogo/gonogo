@@ -122,6 +122,12 @@ export interface ModelStep {
   atmosphereDepth?: number;
   /** The craft's speed through the body's air, or over its surface where it has none, in m/s. Absent when not known. */
   airSpeed?: number;
+  /** The megabytes a second the route from the craft to a ground station carries, 0 where there is no contact and `null` where the comms model cannot say or gives no rate. Absent when the flight was given no link rate, which is not known either. */
+  linkRate?: number | null;
+  /** What the flight's sources make over the step, in units a second by resource name, `null` for a resource that is not known from this step on. Absent when no source answered for the step. */
+  sourced?: Readonly<Record<string, number | null>>;
+  /** The craft's longitude about its body, in degrees east. Absent when the step has no position. */
+  longitude?: number;
   /** The craft's speed straight up from the body, in m/s. Absent when not known. */
   verticalSpeed?: number;
   /** The air's pressure on the craft from its motion, in kPa. Absent when not known. */
@@ -823,6 +829,13 @@ export class ModelRun {
       part[rate.resource] = (part[rate.resource] ?? 0) + units;
       byPart[rate.partId] = part;
     }
+    for (const [resource, units] of Object.entries(step.sourced ?? {})) {
+      if (units === null) {
+        this.loseTrack(resource, step.t);
+        continue;
+      }
+      if (units > 0) made.set(resource, (made.get(resource) ?? 0) + units);
+    }
     for (const s of this.changers) {
       const change = s.whileChanging;
       if (!change) continue;
@@ -861,6 +874,15 @@ export class ModelRun {
           ? undefined
           : live.amountOf(rule.resource),
         live.capacityOf(rule.resource),
+      );
+    for (const { id, resource, owed } of this.devices.selfHalting())
+      this.devices.applyFullness(
+        id,
+        this.unknownSince.has(resource) ? undefined : live.amountOf(resource),
+        live.capacityOf(resource),
+        owed === undefined || this.unknownSince.has(owed)
+          ? undefined
+          : live.amountOf(owed),
       );
     for (const c of this.conditions) {
       /* A condition on a resource whose amount is not known neither begins nor ends: nothing it would take from the craft is known to be taken. */
@@ -1183,11 +1205,16 @@ export class ModelRun {
           this.biomeUnknown(p, step, live) ||
           (this.couldRun(p, step, live) &&
             Object.keys(p.inputs)
+              .filter((k) => !ignoresInput(p, k, step))
               .flatMap((k) => this.storesFor(k, step.biome))
               .some((r) => this.unknownSince.has(r))) ||
           (this.switchesGate(p) > 0 &&
             live.has(p.partId) &&
             this.gateHolds(p, step, live) === undefined) ||
+          (followsLink(p) &&
+            p.whileRateNotKnown === undefined &&
+            typeof step.linkRate !== "number" &&
+            this.couldRun(p, step, live)) ||
           (p.notKnownWhile !== undefined &&
             live.has(p.partId) &&
             this.switchesGate(p) > 0 &&
@@ -1206,6 +1233,11 @@ export class ModelRun {
           }
       }
     }
+  }
+
+  /** Whether the device with this switch id is on: `undefined` where its state is not known or no model declares it. */
+  deviceOn(id: string): boolean | undefined {
+    return this.devices.state(id);
   }
 
   /** Whether a process can be running at the step: its part is on the craft, every device it is gated by is on, and its gate is not known to fail. One that cannot makes nothing, whatever is known of what it draws on. */
@@ -1267,7 +1299,10 @@ export class ModelRun {
       !this.stores.some((s) => s.resource === resource) ||
       this.conditions.some((c) => c.resource === resource) ||
       this.controlRules.some((r) => r.needs === resource) ||
-      this.devices.selfStopping().some((d) => d.rule.resource === resource)
+      this.devices.selfStopping().some((d) => d.rule.resource === resource) ||
+      this.devices
+        .selfHalting()
+        .some((d) => d.resource === resource || d.owed === resource)
     );
   }
 
@@ -1307,6 +1342,7 @@ export class ModelRun {
         : (p.factors ?? []).reduce(
             (share, f) => share * this.factorShare(f, step),
             this.switchesGate(p) *
+              linkShare(p, step) *
               (p.scaledBy === undefined ? 1 : live.amountOf(p.scaledBy)),
           ),
     );
@@ -1314,7 +1350,14 @@ export class ModelRun {
       let progressed = false;
       this.processes.forEach((p, i) => {
         if (!live.has(p.partId) || left[i] <= SHARE_EPSILON) return;
-        const inputs = resolved(p.inputs, step.biome);
+        const named = resolved(p.inputs, step.biome);
+        const inputs = Object.keys(p.inputs).map((key, n): [string, number] => [
+          named[n][0],
+          named[n][1] *
+            (p.perLinkRate?.includes(key)
+              ? Math.max(step.linkRate ?? 0, 0)
+              : 1),
+        ]);
         const outputs = resolved(p.outputs, step.biome);
         let share = left[i];
         if (outputs.length > 0)
@@ -1543,11 +1586,13 @@ export class ModelRun {
     );
   }
 
-  /** 1 while every device a process is gated by is on, else 0. */
+  /** 1 while every device a process is gated by is on, else 0. One that stores what its device owes runs on while the device is stopped for want of room. */
   private switchesGate(p: PredictionProcess): number {
+    const owed = this.devices.owedWhileHalted(p.switch);
+    const storing = owed !== undefined && p.inputs[owed] !== undefined;
     return (p.alsoSwitches ?? []).reduce(
       (gate, id) => gate * this.devices.gate(id),
-      this.devices.gate(p.switch),
+      storing ? 1 : this.devices.gate(p.switch),
     );
   }
 
@@ -1682,6 +1727,16 @@ export class ModelRun {
           : undefined;
       if (toGo !== undefined) soonest = Math.min(soonest, Math.max(toGo, 0));
     }
+    for (const { id, resource, owed } of this.devices.selfHalting()) {
+      const on = this.devices.state(id);
+      const rate = net(resource);
+      const room = live.capacityOf(resource) - live.amountOf(resource);
+      if (on === true && rate > 0 && Number.isFinite(room))
+        soonest = Math.min(soonest, Math.max(room / rate, 0));
+      /* One stopped for room starts again as soon as any is made, unless it owes: then the store of what it owes emptying is what starts it. */
+      if (owed === undefined && this.devices.haltedItself(id) && rate < 0)
+        soonest = 0;
+    }
     return soonest;
   }
 
@@ -1742,20 +1797,41 @@ export class ModelRun {
    * what a sunlit rate changes, what a process under a temperature factor
    * draws and makes, and, where the rates differ between places, what a gated
    * rate or process changes. Nothing else follows the place, directly or
-   * through the stores those draw from, once those are not known.
+   * through the stores those draw from, once those are not known. A key that
+   * names the biome stands for every store held under it. A rate or process
+   * whose gate cannot hold `where` the craft goes on, on another body or
+   * landed while the craft is not, changes nothing and is left out.
    */
-  followingPlace(differs: boolean): string[] {
+  followingPlace(
+    differs: boolean,
+    where: { body: string; landed: boolean },
+  ): string[] {
     const named = new Set<string>();
+    const couldHold = (x: object) => {
+      const gate = this.gateOf.get(x);
+      return (
+        !gate ||
+        gate.anyOf.some(
+          (term) =>
+            (term.bodyIn === undefined || term.bodyIn.includes(where.body)) &&
+            !(term.bodyNotIn ?? []).includes(where.body) &&
+            (term.landed === undefined || term.landed === where.landed),
+        )
+      );
+    };
     for (const r of this.rates)
-      if (r.when?.kind === "sunlit" || (differs && r.gate !== undefined))
+      if (
+        (r.when?.kind === "sunlit" || (differs && r.gate !== undefined)) &&
+        couldHold(r)
+      )
         named.add(r.resource);
     for (const p of this.processes) {
       const follows =
         (p.factors ?? []).some((f) => f.kind === "temperature-difference") ||
         (differs && p.gate !== undefined);
-      if (!follows) continue;
+      if (!follows || !couldHold(p)) continue;
       for (const k of [...Object.keys(p.inputs), ...Object.keys(p.outputs)])
-        named.add(k);
+        for (const r of this.storesFor(k, undefined)) named.add(r);
     }
     return [...named];
   }
@@ -1826,6 +1902,32 @@ function resolvable(p: PredictionProcess, biome: string | undefined): boolean {
       k.includes(BIOME_KEY),
     )
   );
+}
+
+/** Whether what a process draws and makes depends on the route home: it runs only in contact, or draws an input at the link's rate. */
+function followsLink(p: PredictionProcess): boolean {
+  return p.inContact === true || (p.perLinkRate ?? []).length > 0;
+}
+
+/** Whether a process draws none of an input at the step whatever the input holds: one it draws at the link's rate, while that rate is not known and the process says what it does then. */
+function ignoresInput(
+  p: PredictionProcess,
+  key: string,
+  step: ModelStep,
+): boolean {
+  return (
+    p.whileRateNotKnown !== undefined &&
+    typeof step.linkRate !== "number" &&
+    (p.perLinkRate ?? []).includes(key)
+  );
+}
+
+/** The share of its rate the route home lets a process run at: all of it unless it follows the link and there is no contact, or the rate is not known and the process says it is stopped then. */
+function linkShare(p: PredictionProcess, step: ModelStep): number {
+  if (!followsLink(p)) return 1;
+  if (typeof step.linkRate !== "number")
+    return p.whileRateNotKnown === "full" ? 1 : 0;
+  return p.inContact === true && !(step.linkRate > 0) ? 0 : 1;
 }
 
 /** A process's rates by resource, with the biome put in the keys that name it. */

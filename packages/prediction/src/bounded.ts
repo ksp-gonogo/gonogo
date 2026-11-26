@@ -5,6 +5,13 @@ import type { PredictionRun, ResourceSample } from "./types";
 export const hasBounds = (models: readonly PredictionModel[] | undefined) =>
   models?.some((m) => m.bounds !== undefined) ?? false;
 
+/** The models of a flight that was given the link's rate along it: each model's `linked` variant where it has one, and the model itself where it has none. */
+export function modelsLinked(
+  models: readonly PredictionModel[] | undefined,
+): PredictionModel[] {
+  return (models ?? []).map((m) => m.linked ?? m);
+}
+
 /** The models of one flight at one end of their bounds: each model's own variant where it has one, and the model itself where it has none. */
 export function modelsAt(
   models: readonly PredictionModel[] | undefined,

@@ -104,6 +104,10 @@ export interface ModeTimeline {
     label: string;
     priority?: number;
     tone?: "caution" | "no-go";
+    /** The latest the moment can arrive, where `ut` is the earliest and the moment is a range. Absent for a moment that is one figure. */
+    latestUt?: number;
+    /** True for a moment that may never come, such as a condition only some predicted flights reach. */
+    possible?: boolean;
   }[];
   /** The first moment counts as T+0 when set, so times read as mission time; otherwise they read from `start`. */
   launchUt?: number;
@@ -931,6 +935,10 @@ export interface ModeSourceOutput {
     label: string;
     priority?: number;
     tone?: "caution" | "no-go";
+    /** The latest the moment can arrive, where `ut` is the earliest and the moment is a range. Absent for a moment that is one figure. */
+    latestUt?: number;
+    /** True for a moment that may never come, such as a condition only some predicted flights reach. */
+    possible?: boolean;
   }[];
   /** Stretches of the timeline the Timeline shades, such as the time the craft is out of contact. */
   bands?: readonly ModeBand[];

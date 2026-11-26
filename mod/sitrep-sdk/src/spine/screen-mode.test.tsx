@@ -42,6 +42,8 @@ let seen: {
     label: string;
     priority?: number;
     tone?: string;
+    latestUt?: number;
+    possible?: boolean;
   }[];
   seek?: (ut: number) => void;
   exit?: (mode: string) => void;
@@ -245,7 +247,13 @@ describe("a mode one screen is in by itself", () => {
         priority: 2,
         tone: "no-go" as const,
       },
-      { ut: 140, label: "Out of power", tone: "caution" as const },
+      {
+        ut: 140,
+        label: "Out of power",
+        tone: "caution" as const,
+        latestUt: 180,
+      },
+      { ut: 150, label: "Crew lost", tone: "no-go" as const, possible: true },
     ];
     const host = mount();
     act(() =>
@@ -294,7 +302,20 @@ describe("a mode one screen is in by itself", () => {
                 priority: 2,
                 tone: "no-go",
               },
-              { ut: 140, label: "Out of power", tone: "caution" },
+              {
+                ut: 140,
+                label: "Out of power",
+                tone: "caution",
+                latestUt: 180,
+                possible: null,
+              },
+              {
+                ut: 150,
+                label: "Crew lost",
+                tone: "no-go",
+                latestUt: null,
+                possible: true,
+              },
             ],
             launchUt: null,
           },

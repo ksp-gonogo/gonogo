@@ -62,10 +62,11 @@ import {
   LAYER_CEILING_BYTES,
   LAYER_LONGEST_WAIT_MS,
   LAYER_PIECE_BYTES,
+  LIVE_RUN_CEILING_BYTES,
   PACING_LOOK_MS,
-  PACING_WINDOW_MS,
   pack,
   pieces,
+  SentWindow,
 } from "./packLayer";
 import { peerBrokerOptions } from "./peerOptions";
 import { traceBrokerSocket } from "./peerSocketTrace";
@@ -77,6 +78,7 @@ import {
   STUN_SERVERS,
   stationsSocketUrl,
 } from "./relayAddress";
+import { runPatch } from "./runPatch";
 import { SentOnChange } from "./sentOnChange";
 import type { StationLink } from "./stationLink";
 import { StationPacer } from "./stationPace";
@@ -249,10 +251,10 @@ const PEER_BROADCAST_BYTES_BUDGET = new PerfBudget({
 });
 
 /**
- * What the host sends its stations of the live run, per second. A run is about
- * a tenth of a megabyte as JSON and a few kilobytes packed, sent when it
- * changes and to each station as it joins, so the steady rate is a few
- * kilobytes and a descent re-flown for each of three stations is the burst.
+ * What the host sends its stations of the live run, per second, summed across
+ * stations. A run is some tens of kilobytes packed, sent whole to a station as
+ * it joins and as each new flight is flown, and only its changed parts in
+ * between, paced under {@link LIVE_RUN_CEILING_BYTES}.
  */
 const LIVE_RUN_BYTES_BUDGET = new PerfBudget({
   name: "PeerHostService.liveRun bytes/sec",
@@ -367,6 +369,7 @@ type FlightPlanWriteListener = (
         | "flight-plan-save"
         | "flight-plan-remove"
         | "flight-plan-apply"
+        | "flight-plan-send"
         | "flight-plan-carry";
     }
   >,
@@ -482,6 +485,7 @@ const STATION_WRITES: ReadonlySet<PeerMessage["type"]> = new Set([
   "flight-plan-save",
   "flight-plan-remove",
   "flight-plan-apply",
+  "flight-plan-send",
   "flight-plan-carry",
   "alarm-update",
   "alarm-delete",
@@ -678,10 +682,8 @@ export class PeerHostService {
   private readonly connPlanner = new Map<string, string>();
   private runningUplinks: RunningUplink[] | null = null;
   /** The main screen's flight plans and applied map, told to every approved peer. Absent until the screen has said. */
-  private flightPlans: {
-    plans: import("@ksp-gonogo/components").FlightPlan[];
-    applied: Record<string, string>;
-  } | null = null;
+  private flightPlans: import("./PeerClientService").HostFlightPlans | null =
+    null;
   private uplinkFailures: HostUplinkFailure[] = [];
   // peerId → stationKey, populated from incoming station-info. Used to
   // evict the ghost connection when a refreshed station rejoins with a
@@ -1404,13 +1406,7 @@ export class PeerHostService {
         ...this.flightPlans,
       } satisfies PeerMessage);
     }
-    if (this.liveRun)
-      this.sendRun(
-        this.liveRun,
-        (msg) => conn.send(msg),
-        () => 1,
-        false,
-      );
+    this.sendHeldRun(conn);
     // Missions have no live "currently recording" concept: a mission only
     // exists once StreamRecorder finishes and saveMission is called, so
     // there is never an in-progress flight to report. Send a
@@ -2049,60 +2045,100 @@ export class PeerHostService {
    */
   setLiveRun(run: RelayedRun | null): void {
     this.liveRun = run;
-    this.sendRun(
-      run,
+    /* One send waits at a time and takes whatever is latest when its turn comes, so runs set faster than they can go out are merged. */
+    if (this.runDue) return;
+    this.runDue = true;
+    this.runQueue = this.runQueue.then(() => this.sendLatestRun());
+  }
+
+  /* The run every station holds, or is being sent ahead of anything sent after it. */
+  private sentRun: RelayedRun | null = null;
+  private runDue = false;
+  private runQueue: Promise<void> = Promise.resolve();
+  private readonly runsSentLately = new SentWindow();
+
+  private async sendLatestRun(): Promise<void> {
+    this.runDue = false;
+    const held = this.sentRun;
+    const run = this.liveRun;
+    this.sentRun = run;
+    if (this.connections.size === 0) return;
+    const patch = held && run ? runPatch(held, run) : undefined;
+    if (held && run && !patch) return;
+    await this.sendRunMessage(
+      patch ?? run,
+      patch ? { type: "live-run-patch", patch } : { type: "live-run", run },
       (msg) => this.broadcast(msg),
       () => this.connections.size,
       true,
     );
   }
 
-  /** A run goes out in the order it was set, packed where this browser can and counted against its own budget. */
-  private sendRun(
-    run: RelayedRun | null,
+  /** The whole run, to a station that has just joined, in its turn among the runs going out. */
+  private sendHeldRun(conn: StationLink): void {
+    this.runQueue = this.runQueue.then(async () => {
+      const run = this.sentRun;
+      if (!run) return;
+      await this.sendRunMessage(
+        run,
+        { type: "live-run", run },
+        (msg) => conn.send(msg),
+        () => 1,
+        false,
+      );
+    });
+  }
+
+  /** Sends `content` packed where this browser can, as `plain` where it cannot, each piece once the run's own budget has room for it. */
+  private async sendRunMessage(
+    content: unknown,
+    plain: PeerMessage,
     send: (msg: PeerMessage) => void,
     recipients: () => number,
+    /** True when `send` is the broadcast, which counts what it sends itself. */
     counted: boolean,
-  ): void {
-    this.layerQueue = this.layerQueue.then(async () => {
-      const to = recipients();
-      if (!run || to === 0 || !canPack()) {
-        if (to > 0)
-          LIVE_RUN_BYTES_BUDGET.record(JSON.stringify(run).length * to);
-        send({ type: "live-run", run });
-        return;
-      }
-      let gz: Uint8Array;
+  ): Promise<void> {
+    let gz: Uint8Array | undefined;
+    if (content !== null && canPack()) {
       try {
-        gz = await pack(run);
+        gz = await pack(content);
       } catch {
-        send({ type: "live-run", run });
-        return;
+        gz = undefined;
       }
-      const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
-      for (const [index, piece] of cut.entries()) {
-        const bytes = piece.byteLength * to;
-        let waited = 0;
-        while (
-          this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
-          waited < LAYER_LONGEST_WAIT_MS
-        ) {
-          await this.layerPause(PACING_LOOK_MS);
-          waited += PACING_LOOK_MS;
-        }
-        LIVE_RUN_BYTES_BUDGET.record(bytes);
-        send(
-          cut.length === 1
-            ? { type: "live-run-packed", gz: piece }
-            : {
-                type: "live-run-packed",
-                gz: piece,
-                part: { index, of: cut.length },
-              },
-        );
-        if (!counted) this.noteSent(bytes);
+    }
+    const to = recipients();
+    if (to === 0) return;
+    if (!gz) {
+      LIVE_RUN_BYTES_BUDGET.record(JSON.stringify(plain).length * to);
+      send(plain);
+      return;
+    }
+    const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
+    for (const [index, piece] of cut.entries()) {
+      const bytes = piece.byteLength * to;
+      let waited = 0;
+      while (
+        this.runsSentLately.total(this.layerNow()) + bytes >
+          LIVE_RUN_CEILING_BYTES ||
+        (this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
+          waited < LAYER_LONGEST_WAIT_MS)
+      ) {
+        await this.layerPause(PACING_LOOK_MS);
+        waited += PACING_LOOK_MS;
       }
-    });
+      LIVE_RUN_BYTES_BUDGET.record(bytes);
+      this.runsSentLately.note(bytes, this.layerNow());
+      send(
+        cut.length === 1
+          ? { type: "live-run-packed", gz: piece }
+          : {
+              type: "live-run-packed",
+              gz: piece,
+              part: { index, of: cut.length },
+            },
+      );
+      if (!counted) this.noteSent(bytes);
+    }
   }
 
   /**
@@ -2153,26 +2189,15 @@ export class PeerHostService {
   /** The clock the pacing reads, in milliseconds. Replaced in a test. */
   layerNow: () => number = () => performance.now();
 
-  /* What this host sent its stations lately, each with when, for the pacing to add up. */
-  private sentLately: { at: number; bytes: number }[] = [];
+  /* What this host sent its stations lately, for the pacing to add up. */
+  private readonly sentLately = new SentWindow();
 
   private noteSent(bytes: number): void {
-    if (bytes <= 0) return;
-    const now = this.layerNow();
-    this.sentLately.push({ at: now, bytes });
-    while (
-      this.sentLately.length > 0 &&
-      now - this.sentLately[0].at > PACING_WINDOW_MS
-    )
-      this.sentLately.shift();
+    this.sentLately.note(bytes, this.layerNow());
   }
 
   private sentInTheWindow(): number {
-    const now = this.layerNow();
-    let bytes = 0;
-    for (const sent of this.sentLately)
-      if (now - sent.at <= PACING_WINDOW_MS) bytes += sent.bytes;
-    return bytes;
+    return this.sentLately.total(this.layerNow());
   }
 
   private sendLayer(
@@ -2282,11 +2307,14 @@ export class PeerHostService {
    * and tell every approved peer when either changes. A peer waiting for
    * approval is told nothing, as it is of the alarms.
    */
-  setFlightPlans(set: {
-    plans: readonly import("@ksp-gonogo/components").FlightPlan[];
-    applied: Readonly<Record<string, string>>;
-  }): void {
-    const next = { plans: [...set.plans], applied: { ...set.applied } };
+  setFlightPlans(set: import("@ksp-gonogo/components").FlightPlanSet): void {
+    const next = {
+      plans: [...set.plans],
+      applied: { ...set.applied },
+      applies: { ...set.applies },
+      fired: { ...set.fired },
+      latches: { ...set.latches },
+    };
     if (JSON.stringify(this.flightPlans) === JSON.stringify(next)) return;
     this.flightPlans = next;
     this.broadcast({ type: "flight-plans", ...next });
@@ -2802,6 +2830,7 @@ export class PeerHostService {
     "flight-plan-save": (msg, conn) => this.flightPlanWrite(msg, conn),
     "flight-plan-remove": (msg, conn) => this.flightPlanWrite(msg, conn),
     "flight-plan-apply": (msg, conn) => this.flightPlanWrite(msg, conn),
+    "flight-plan-send": (msg, conn) => this.flightPlanWrite(msg, conn),
     "flight-plan-carry": (msg, conn) => this.flightPlanWrite(msg, conn),
     "alarm-update": (msg, conn) => {
       this.events.emit("alarmUpdate", conn.peer, msg);

@@ -25,6 +25,10 @@ export {
   onBiomeKnowledgeChange,
 } from "../api/biome-knowledge";
 export { getCommsModels, onCommsModelsChange } from "../api/comms-models";
+export {
+  getFlightSources,
+  onFlightSourcesChange,
+} from "../api/flight-sources";
 /**
  * The planning source's half of `registerPredictionModel`: the read that builds
  * each model into a prediction, for the same reason as the reads above.

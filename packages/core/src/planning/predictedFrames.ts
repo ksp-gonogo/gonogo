@@ -43,6 +43,8 @@ const PAD_ALTITUDE_SLACK = 1_000;
 const PARTS_EVERY = 5;
 /** Seconds between two sendings of the craft's parts while it coasts past the end of the flight. */
 const COAST_PARTS_EVERY = 60;
+/** Most samples a flight is sent whole with; a longer one has its coasts in vacuum sent this many times at most. */
+const COAST_FRAMES = 4_000;
 
 /*
  * The model flies the craft around one body with no other pulling on it, so
@@ -424,9 +426,24 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
   const atmosphereOf = new Map(
     (input.bodies ?? []).map((b) => [b.name, b.atmosphereDepth] as const),
   );
+  const end = run.samples[run.samples.length - 1];
+  /*
+   * A flight of more samples than this has its coasts in vacuum sent no
+   * closer than its length over that count, so a run that waits for days is
+   * not tens of thousands of frames, all of which the screen builds and
+   * holds. Every other sample is still sent: a burn, the air, a stage, a
+   * change of situation or body, an event and the flight's last moment. The
+   * Timeline's marks and the planning resources come from the run, not from
+   * these frames.
+   */
+  const coastEvery =
+    run.samples.length > COAST_FRAMES ? (end?.t ?? 0) / COAST_FRAMES : 0;
+  const eventTimes = run.events.map((e) => e.t).sort((a, b) => a - b);
+  let eventsSeen = 0;
+  let stagesSeen = 0;
+  let framedAt = Number.NEGATIVE_INFINITY;
   let last: string | undefined;
   for (const s of run.samples) {
-    if (s.t > 0) partsNow(s);
     const home = body === undefined || s.body === body.name;
     const bodyIndex = home
       ? (body?.index ?? null)
@@ -448,6 +465,24 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
                 ? Situation.SubOrbital
                 : Situation.Orbiting;
     const said = `${situation}:${bodyIndex}`;
+    const stages = run.stages.filter((m) => m.t <= s.t).length;
+    let marked = false;
+    while (eventsSeen < eventTimes.length && eventTimes[eventsSeen] <= s.t) {
+      marked = true;
+      eventsSeen += 1;
+    }
+    const coasting =
+      s.t > 0 &&
+      s !== end &&
+      !inAir &&
+      s.propulsion.currentThrust === 0 &&
+      said === last &&
+      stages === stagesSeen &&
+      !marked;
+    stagesSeen = stages;
+    const thinned = coasting && s.t - framedAt < coastEvery;
+    if (s.t > 0 && !thinned)
+      partsNow(s, coasting ? Math.max(PARTS_EVERY, coastEvery) : PARTS_EVERY);
     if (said !== last) identity(s.t, situation, bodyIndex);
     last = said;
     if (flying) {
@@ -459,6 +494,8 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
         maneuver(s.t);
       }
     }
+    if (thinned) continue;
+    framedAt = s.t;
     emit("vessel.flight", s.t, s.flight);
     emit("vessel.orbit", s.t, {
       ...(bodyIndex === null ? {} : { referenceBodyIndex: bodyIndex }),
@@ -498,7 +535,6 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     emit("dv.summary", s.t, s.dv.summary);
   }
   /* A flight that came down ends with a sample on the surface, where it came down. */
-  const end = run.samples[run.samples.length - 1];
   /*
    * The models' resources go on along the orbit the flight ended in, past its
    * last sample, where the other readings are the orbit's own. Each part holds

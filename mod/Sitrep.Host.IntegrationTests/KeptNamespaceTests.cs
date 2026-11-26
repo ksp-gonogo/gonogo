@@ -264,8 +264,16 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        private static void TickThrough(ChannelEngine engine, int from, int to)
+        {
+            for (var ut = from; ut <= to; ut++)
+            {
+                engine.TickAndWait(ut, At(ut), Timeout);
+            }
+        }
+
         [Fact]
-        public async Task AHeldAtHomeValueIsSentToACentreWithAPathHomeAndToOneThatGainsIt()
+        public async Task AHeldAtHomeValueReachesACentreOneDelayAfterTheKeepOrAfterItGainsAPathHome()
         {
             var uplink = new KeptTestUplink();
             using var engine = StartedAtCentres(uplink);
@@ -274,18 +282,103 @@ namespace Sitrep.Host.IntegrationTests
                 engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0, [FarCentre] = 4.0 });
                 uplink.KeepOnNextTick("body", "map");
                 await using var far = await ConnectedAtAsync(engine, FarCentre);
-                engine.TickAndWait(1.0, At(1.0), Timeout);
-                engine.TickAndWait(2.0, At(2.0), Timeout);
-                Assert.Equal("map", Assert.Single(await HeldCopiesAsync(far)).Payload?.ToString());
+                TickThrough(engine, 1, 4);
+                Assert.Empty(await HeldCopiesAsync(far));
+
+                TickThrough(engine, 5, 5);
+                var copy = Assert.Single(await HeldCopiesAsync(far));
+                Assert.Equal("map", copy.Payload?.ToString());
+                Assert.Equal(1.0, copy.Meta.ValidAt);
+                Assert.Equal(5.0, copy.Meta.DeliveredAt);
 
                 engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0 });
                 await using var lost = await ConnectedAtAsync(engine, FarCentre);
-                engine.TickAndWait(3.0, At(3.0), Timeout);
+                TickThrough(engine, 6, 12);
                 Assert.Empty(await HeldCopiesAsync(lost));
 
                 engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0, [FarCentre] = 4.0 });
-                engine.TickAndWait(4.0, At(4.0), Timeout);
-                Assert.Single(await HeldCopiesAsync(lost));
+                TickThrough(engine, 13, 16);
+                Assert.Empty(await HeldCopiesAsync(lost));
+
+                TickThrough(engine, 17, 17);
+                var regained = Assert.Single(await HeldCopiesAsync(lost));
+                Assert.Equal(1.0, regained.Meta.ValidAt);
+                Assert.Equal(17.0, regained.Meta.DeliveredAt);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task ALateSubscriberAtACentreTheValueHasReachedIsSentItAtOnce()
+        {
+            var uplink = new KeptTestUplink();
+            using var engine = StartedAtCentres(uplink);
+            try
+            {
+                engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0, [FarCentre] = 4.0 });
+                uplink.KeepOnNextTick("body", "map");
+                TickThrough(engine, 1, 10);
+
+                await using var late = await ConnectedAtAsync(engine, FarCentre);
+                var copy = Assert.Single(await HeldCopiesAsync(late));
+                Assert.Equal(1.0, copy.Meta.ValidAt);
+                Assert.Equal(10.0, copy.Meta.DeliveredAt);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task ACentreThatNeverHasAPathHomeIsNeverSentAHeldAtHomeValue()
+        {
+            var uplink = new KeptTestUplink();
+            using var engine = StartedAtCentres(uplink);
+            try
+            {
+                engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0 });
+                uplink.KeepOnNextTick("body", "map");
+                await using var far = await ConnectedAtAsync(engine, FarCentre);
+                await using var home = await ConnectedAtAsync(engine, HomeCentre);
+                TickThrough(engine, 1, 3);
+                engine.TickAndWait(100_000.0, At(100_000.0), Timeout);
+                engine.TickAndWait(100_001.0, At(100_001.0), Timeout);
+
+                Assert.Single(await HeldCopiesAsync(home));
+                Assert.Empty(await HeldCopiesAsync(far));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task AfterAQuickloadToBeforeTheKeepACentreWaitsItsDelayAgain()
+        {
+            var uplink = new KeptTestUplink();
+            using var engine = StartedAtCentres(uplink);
+            try
+            {
+                engine.SetHomeCommandDelays(new Dictionary<string, double> { [HomeCentre] = 0.0, [FarCentre] = 4.0 });
+                await using var far = await ConnectedAtAsync(engine, FarCentre);
+                TickThrough(engine, 1, 19);
+                uplink.KeepOnNextTick("body", "map");
+                TickThrough(engine, 20, 24);
+                Assert.Single(await HeldCopiesAsync(far));
+
+                TickThrough(engine, 10, 13);
+                Assert.Empty(await HeldCopiesAsync(far));
+
+                TickThrough(engine, 14, 14);
+                var again = Assert.Single(await HeldCopiesAsync(far));
+                Assert.Equal(10.0, again.Meta.ValidAt);
+                Assert.Equal(14.0, again.Meta.DeliveredAt);
+                Assert.Equal(1, again.Meta.TimelineEpoch);
             }
             finally
             {

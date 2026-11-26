@@ -346,7 +346,7 @@ namespace Sitrep.Host.Modes
                     Rate = rate,
                     Rates = rates,
                     Marks = range.Marks
-                        .Select(m => new ModeMark { Ut = m.Ut, Label = m.Label, Priority = m.Priority, Tone = m.Tone })
+                        .Select(m => new ModeMark { Ut = m.Ut, Label = m.Label, Priority = m.Priority, Tone = m.Tone, LatestUt = m.LatestUt, Possible = m.Possible })
                         .OrderBy(m => m.Ut)
                         .ToList(),
                     LaunchUt = range.LaunchUt,

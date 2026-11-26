@@ -1,4 +1,6 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { render, screen } from "@ksp-gonogo/test-utils";
+import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { EditActionGroup } from "./actionGroupEditor";
@@ -10,56 +12,70 @@ const step = (inputs: PlanStep["inputs"]): PlanStep => ({
   inputs,
 });
 
-const timedStep = () => step({ group: 2, label: "Decouple", when: "time" });
+const dialog = (s: PlanStep, onSave = vi.fn()) =>
+  render(
+    <EditActionGroup
+      groups={[{ index: 2, name: "AG2" }]}
+      step={s}
+      onSave={onSave}
+      onRemove={() => {}}
+      onCancel={() => {}}
+    />,
+  );
 
 describe("the Action group step dialog", () => {
-  it("refuses to save a step set to fire at a time before a time is typed, and says why", async () => {
+  it("starts a new step Advisory, and saves it armed once Armed is pressed", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();
-    render(
-      <EditActionGroup
-        groups={[{ index: 2, name: "AG2" }]}
-        step={timedStep()}
-        onSave={onSave}
-        onRemove={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    const save = screen.getByRole("button", { name: "Save" });
-    expect(save).toHaveAttribute("aria-disabled", "true");
-    expect(save).toHaveAccessibleDescription(
-      "A time after lift-off needs a time",
-    );
-    await user.click(save);
-    expect(onSave).not.toHaveBeenCalled();
+    const { container } = dialog(step({ group: 2, label: "Decouple" }), onSave);
+    const toggle = screen.getByRole("button", { name: "Armed" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveTextContent("Advisory");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveTextContent("Armed");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave.mock.calls[0][0].inputs).toMatchObject({
+      armed: "yes",
+      when: "none",
+    });
+    await expectNoA11yViolations(container);
   });
 
-  it("saves a typed time of 0 s as a time", async () => {
-    const user = userEvent.setup();
-    const onSave = vi.fn();
-    render(
-      <EditActionGroup
-        groups={[{ index: 2, name: "AG2" }]}
-        step={timedStep()}
-        onSave={onSave}
-        onRemove={() => {}}
-        onCancel={() => {}}
-      />,
+  it("offers nothing more or telemetry to wait for, and no time after lift-off or Fires on", () => {
+    dialog(step({ group: 2 }));
+    const wait = screen.getByRole("combobox", { name: "Also wait for" });
+    expect(
+      [...wait.querySelectorAll("option")].map((o) => o.textContent),
+    ).toEqual(["Nothing", "Telemetry"]);
+    expect(screen.queryByText("Fires on")).toBeNull();
+    expect(screen.queryByText(/lift-off/)).toBeNull();
+  });
+
+  it("says what it fires on once the step before ends", () => {
+    dialog(
+      step({
+        group: 2,
+        armed: "yes",
+        when: "threshold",
+        reading: "vessel.flight.altitudeAsl",
+        op: ">=",
+        limit: value("m", 55_000),
+      }),
     );
-    await user.type(
-      screen.getByRole("spinbutton", { name: "Time after lift-off s" }),
-      "0",
+    expect(screen.getByText("Fires when")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /^The step before ends and Altitude \(sea level\) >= 55/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("reads a step saved to fire at a time after lift-off as waiting for nothing more", () => {
+    dialog(step({ group: 2, when: "time", after: 30 }));
+    expect(screen.getByRole("combobox", { name: "Also wait for" })).toHaveValue(
+      "none",
     );
-    const save = screen.getByRole("button", { name: "Save" });
-    expect(save).not.toHaveAttribute("aria-disabled", "true");
-    expect(save).not.toHaveAccessibleDescription(
-      "A time after lift-off needs a time",
-    );
-    await user.click(save);
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.calls[0][0].inputs.after).toMatchObject({
-      unit: "s",
-    });
-    expect(onSave.mock.calls[0][0].inputs.after.valueOf()).toBe(0);
+    expect(screen.getByText("The step before ends")).toBeInTheDocument();
   });
 });

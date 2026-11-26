@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   restore();
-  setPlanningResources(undefined);
+  act(() => setPlanningResources(undefined));
 });
 
 describe("a figure of a resource the prediction draws as a range", () => {

@@ -1,10 +1,10 @@
-import { PerfBudget } from "@ksp-gonogo/core";
+import { BIOME_TOPIC_PREFIX, PerfBudget } from "@ksp-gonogo/core";
 import { BODY_TEXTURE_TOPIC_PREFIX } from "@ksp-gonogo/data";
 import type { BinaryFrameInfo } from "@ksp-gonogo/sitrep-client";
 
 /**
  * Payload bytes arriving on the binary lane, per second, summed across every
- * segment of every frame, body maps excepted.
+ * segment of every frame, body maps and biome maps excepted.
  *
  * A real byte count, unlike `StreamFrameInfo.byteLength` next door, which is a
  * UTF-16 string length. Sized identically to the shipped `RADIO_BYTES_BUDGET`
@@ -41,13 +41,37 @@ export const SITREP_BODY_MAP_BYTES_BUDGET = new PerfBudget({
   unit: "bytes",
 });
 
+/**
+ * Biome map bytes arriving on the binary lane, per second.
+ *
+ * The mod sends each map a plan needs once per subscription, so a plan's maps
+ * arrive together after a reconnect or a reload: 367,206 bytes for Kerbin and
+ * the Mun as measured on the Steam Deck. The threshold is about four times
+ * that, so a client resubscribing those two maps five times in a second goes
+ * over it. A plan naming nearly every stock body, about 2 MB at once, goes over
+ * it too.
+ */
+export const SITREP_BIOME_MAP_BYTES_BUDGET = new PerfBudget({
+  name: "Telemetry biome-map bytes/sec",
+  threshold: 1_500_000,
+  windowMs: 1000,
+  unit: "bytes",
+});
+
+function budgetFor(topic: string): PerfBudget {
+  if (topic.startsWith(BODY_TEXTURE_TOPIC_PREFIX)) {
+    return SITREP_BODY_MAP_BYTES_BUDGET;
+  }
+  if (topic.startsWith(BIOME_TOPIC_PREFIX)) {
+    return SITREP_BIOME_MAP_BYTES_BUDGET;
+  }
+  return SITREP_BINARY_BYTES_BUDGET;
+}
+
 /** Counts one binary-lane frame's bytes against the budget its traffic was sized for. */
 export function recordBinaryLaneBytes(
   info: Pick<BinaryFrameInfo, "topic" | "byteLength">,
   now?: number,
 ): void {
-  const budget = info.topic.startsWith(BODY_TEXTURE_TOPIC_PREFIX)
-    ? SITREP_BODY_MAP_BYTES_BUDGET
-    : SITREP_BINARY_BYTES_BUDGET;
-  budget.record(info.byteLength, now);
+  budgetFor(info.topic).record(info.byteLength, now);
 }

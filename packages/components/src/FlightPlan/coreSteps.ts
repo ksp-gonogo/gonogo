@@ -165,13 +165,12 @@ const CORE_KINDS: readonly PlanStepKind[] = [
     inputs: {
       group: { label: "Group" },
       label: { label: "Label" },
-      when: { label: "When", options: ["none", "time", "threshold"] },
-      after: { label: "Time after lift-off" },
+      armed: { label: "Armed", options: ["no", "yes"] },
+      when: { label: "Also wait for", options: ["none", "threshold"] },
       reading: { label: "Telemetry key" },
       op: { label: "Operator", options: [">=", "<="] },
       limit: { label: "Value" },
       sustain: { label: "Sustain" },
-      vantage: { label: "Fires on", options: ["scet", "command"] },
     },
   }),
   /* Waits hold a craft already flying on its path until a time or a moment of its orbit, so a plan can start in the future. */

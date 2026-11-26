@@ -27,6 +27,7 @@ export {
   stringInput,
   timedHold,
 } from "@ksp-gonogo/prediction";
+export { BIOME_TOPIC_PREFIX, biomeTopic } from "./biomeMaps";
 export type {
   ContactSpan,
   ContactState,

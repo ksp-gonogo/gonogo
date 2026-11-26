@@ -5,6 +5,7 @@ import type {
   CommsEnd,
   CommsFrames,
   CommsGroundStations,
+  CommsLinkState,
   CommsOcclusion,
   EditorParts,
   ModeBand,
@@ -57,6 +58,24 @@ export interface ContactWorld {
    * is not known and never in reach. Absent, the sweep goes by reach and line of sight.
    */
   link?: CommsConfiguration;
+  /**
+   * The other craft that may pass the signal on, each by the id the comms
+   * model names it with and the name the system's tables place it by. Read only
+   * where the comms model decides contact. Each is taken to keep its charge for
+   * the whole flight. Absent or empty, the craft reaches a station directly or
+   * not at all.
+   */
+  relays?: readonly ContactRelay[];
+}
+
+/** Another craft of the save that may pass the craft's signal on to a station. */
+export interface ContactRelay {
+  /** The id the comms model names the craft by, `vessel:<guid>`, which is also the name the system's tables hold its path under. */
+  id: string;
+  /** The craft's name, as the Comms tab's chart labels its row. */
+  name: string;
+  /** The body it orbits, by name. */
+  about: string;
 }
 
 /**
@@ -89,6 +108,8 @@ export interface PlanningContacts {
   body: string;
   /** The stretches each station's link carries the signal, the nearest station that reaches the craft, over the same flight and in the same order as `spans`. */
   stations: readonly { name: string; spans: readonly ContactSpan[] }[];
+  /** The stretches each other craft is the first the craft's signal passes through on its way to a station, over the same flight and in the same order as `spans`. Empty where no other craft can pass it on. */
+  relays: readonly { name: string; spans: readonly ContactSpan[] }[];
   /** The stretches the sweep covers, in order and without gaps, from the start of the flight to the last moment the craft is about the launch body. */
   spans: readonly ContactSpan[];
   /** Seconds of the flight the sweep covers. */
@@ -103,7 +124,7 @@ export interface PlanningContacts {
   trace: readonly {
     ut: number;
     distance: number;
-    /** The index in `stations` of the station whose link carries the signal, absent out of contact. */
+    /** The index in `stations` of the station whose link carries the signal, or the number of stations plus the index in `relays` of the other craft the signal first passes through, absent out of contact. */
     carrier?: number;
   }[];
   /** The stretches in which some of the drawn runs are in contact and some are not, so the prediction cannot say which. Empty when the runs agree, and before any drawn run has flown. */
@@ -112,6 +133,16 @@ export interface PlanningContacts {
   notKnown?: readonly { from: number; to: number }[];
   /** The one-way delay in seconds along the flight, to the nearest station that reaches the craft, `null` where none does. Empty when signal delay is off. */
   delay: readonly { ut: number; seconds: number | null }[];
+  /**
+   * The data rate of the route from the craft to a ground station along the
+   * flight: each entry holds from its `t`, in seconds since the run began, to
+   * the next entry's, in megabytes a second, 1 megabyte being 8,000,000 bits.
+   * It is the greatest rate any station's own link to the craft carries, 0
+   * where none carries, and `null` where it is not known: no comms model
+   * decides, the model cannot say, or a link that carries is given no rate.
+   * Empty where the sweep covers nothing.
+   */
+  linkRate: readonly { t: number; megabytesPerSecond: number | null }[];
   /** The longest one-way delay in seconds to a station that reaches the craft, when signal delay is on. Absent with delay off or no contact. */
   maxDelaySeconds?: number;
   /** True when the flight goes on past the last moment the sweep covers, into a place it cannot place the craft. */
@@ -141,6 +172,8 @@ export function contactWorld(input: {
   antenna: boolean;
   /** The comms model in force, when one has an input for the craft. */
   link?: CommsConfiguration | undefined;
+  /** The other craft that may pass the signal on. */
+  relays?: readonly ContactRelay[] | undefined;
 }): ContactWorld | "no-model" | "no-stations" {
   const body = input.occlusion?.bodies.find((b) => b.name === input.bodyName);
   const radius = num(body?.radiusMeters);
@@ -195,6 +228,9 @@ export function contactWorld(input: {
     hasAntenna: input.antenna,
     ...(signalSpeed === undefined ? {} : { signalSpeed }),
     ...(input.link === undefined ? {} : { link: input.link }),
+    ...(input.relays && input.relays.length > 0
+      ? { relays: input.relays }
+      : {}),
   };
 }
 
@@ -261,6 +297,27 @@ interface Scene {
   answers?: readonly StationAnswer[];
   /** The strength the comms model states for each station's link to the craft, in the stations' order, `undefined` where it states none or the link does not carry. */
   strengths?: readonly (number | undefined)[];
+  /** The data rate in bits a second the comms model gives each station's link to the craft, in the stations' order: `null` where the link carries and the model gives no rate, `undefined` where the link does not carry. */
+  rates?: readonly (number | null | undefined)[];
+  /**
+   * The route home through other craft, where the world has any that may pass
+   * the signal on: the route the comms model's game takes, `undefined` where
+   * no route reaches a station, and `null` where a link that could make or
+   * better the route cannot be answered for. Absent where the world has none.
+   */
+  route?: RelayRoute | null;
+}
+
+/** A route from the craft to a ground station, direct or through other craft. */
+interface RelayRoute {
+  /** The index in the world's relays of the first craft the signal passes through, absent for a route straight to a station. */
+  relay?: number;
+  /** The index of the station the route ends at. */
+  station: number;
+  /** The length of the route, in metres. */
+  metres: number;
+  /** The data rate the route carries in bits a second, the least of its links' rates toward the station, or `null` where a link gives none. */
+  rate: number | null;
 }
 
 /** The craft's track as the axes it is swept on see it: a place for each sample, and the scene at a moment. */
@@ -393,7 +450,9 @@ function modelAnswers(
   t: number,
   craft: Vec3,
   stations: readonly (Vec3 | undefined)[],
-): Required<Pick<Scene, "answers" | "strengths">> {
+  relays: readonly (Vec3 | undefined)[],
+): Required<Pick<Scene, "answers" | "strengths" | "rates">> &
+  Pick<Scene, "route"> {
   const byIndex = new Map<number, ContactWorld["occluders"][number]>();
   for (const o of world.occluders)
     if (o.index !== undefined) byIndex.set(o.index, o);
@@ -401,6 +460,8 @@ function modelAnswers(
     nodePosition: (id, ut) => {
       if (Math.abs(ut - baseUt - t) > 1e-6) return undefined;
       if (id === CRAFT_ID) return craft;
+      const relay = (world.relays ?? []).findIndex((r) => r.id === id);
+      if (relay >= 0) return relays[relay];
       const i = world.stations.findIndex((s) => `ground:${s.id}` === id);
       return i < 0 ? undefined : stations[i];
     },
@@ -423,24 +484,320 @@ function modelAnswers(
     ...(launchIndex === undefined ? {} : { bodyIndex: launchIndex }),
   };
   const strengths: (number | undefined)[] = world.stations.map(() => undefined);
-  const answers = world.stations.map((s, i) => {
+  const rates: (number | null | undefined)[] = world.stations.map(
+    () => undefined,
+  );
+  const stationEnds = world.stations.map((s, i): CommsEnd | undefined => {
     const at = stations[i];
-    if (s.id === undefined || at === undefined) return null;
-    const there: CommsEnd = {
-      id: `ground:${s.id}`,
-      position: at,
-      isGroundStation: true,
-      ...(launchIndex === undefined ? {} : { bodyIndex: launchIndex }),
-    };
+    return s.id === undefined || at === undefined
+      ? undefined
+      : {
+          id: `ground:${s.id}`,
+          position: at,
+          isGroundStation: true,
+          ...(launchIndex === undefined ? {} : { bodyIndex: launchIndex }),
+        };
+  });
+  const direct: (CommsLinkState | undefined)[] = [];
+  const answers = world.stations.map((_, i) => {
+    const at = stations[i];
+    const there = stationEnds[i];
+    if (there === undefined || at === undefined) return null;
     const answer = link.linkAt(own, there, baseUt + t, frames);
+    direct[i] = answer;
     if (!answer.known) return null;
     if (!answer.connected) return answer.reason ?? "none";
     if (typeof answer.strength === "number" && answer.strength > 0)
       strengths[i] = answer.strength;
+    rates[i] =
+      typeof answer.rateBitsPerSecond === "number" &&
+      Number.isFinite(answer.rateBitsPerSecond)
+        ? answer.rateBitsPerSecond
+        : null;
     const [dx, dy, dz] = sub(craft, at);
     return Math.hypot(dx, dy, dz);
   });
-  return { answers, strengths };
+  /* A game that searches in link order is not routed through other craft here, since the order its links formed in is not predicted. */
+  if (!world.relays?.length || link.routeSearch === "linkOrder")
+    return { answers, strengths, rates };
+  const relayEnds = world.relays.map((r, i): CommsEnd | undefined => {
+    const at = relays[i];
+    const index = world.occluders.find((o) => o.name === r.about)?.index;
+    return at === undefined
+      ? undefined
+      : {
+          id: r.id,
+          position: at,
+          isGroundStation: false,
+          ...(index === undefined ? {} : { bodyIndex: index }),
+        };
+  });
+  return {
+    answers,
+    strengths,
+    rates,
+    route: routeHome(
+      own,
+      relayEnds,
+      stationEnds,
+      direct,
+      link.minRelayTechLevel,
+      (from, to) => link.linkAt(from, to, baseUt + t, frames),
+    ),
+  };
+}
+
+/** One direction of a link, as the route search reads the comms model's answer for it. */
+interface Way {
+  rate: number | null;
+  strength?: number;
+  routeCost?: number;
+  techLevel?: number;
+}
+
+/** A link of the route search between two nodes: 0 is the craft, then the other craft in the world's order, then the stations in theirs. */
+interface Hop {
+  a: number;
+  b: number;
+  /** The distance between the two nodes in metres. */
+  length: number;
+  /** False for a link the comms model cannot answer for, which may or may not carry. */
+  sure: boolean;
+  /** The link from `a` to `b`, absent where it is not sure. */
+  fwd?: Way;
+  /** The link from `b` to `a`, absent where it is not sure. */
+  back?: Way;
+}
+
+const finiteOr = (v: number | null | undefined): number | undefined =>
+  v !== undefined && v !== null && Number.isFinite(v) ? v : undefined;
+
+const wayOf = (state: CommsLinkState): Way => {
+  const strength = finiteOr(state.strength);
+  const routeCost = finiteOr(state.routeCost);
+  const techLevel = finiteOr(state.receiverTechLevel);
+  return {
+    rate: finiteOr(state.rateBitsPerSecond) ?? null,
+    ...(strength === undefined ? {} : { strength }),
+    ...(routeCost === undefined ? {} : { routeCost }),
+    ...(techLevel === undefined ? {} : { techLevel }),
+  };
+};
+
+/**
+ * The route from the craft to a ground station, straight or through the other
+ * craft, as the comms model's game chooses it: by the least total route cost
+ * where the open links state one, crossing toward another craft only at the
+ * model's minimum receiver level, by the greatest product of strengths where
+ * every open link states a strength, and otherwise the shortest. A link
+ * between two craft, or a craft and a station, is open where the model says it
+ * carries both ways. `undefined` where no route reaches a station, and `null`
+ * where a link the model cannot answer for could make a route or better the
+ * one found, or where the minimum receiver level is needed and not read.
+ */
+function routeHome(
+  own: CommsEnd,
+  relays: readonly (CommsEnd | undefined)[],
+  stations: readonly (CommsEnd | undefined)[],
+  direct: readonly (CommsLinkState | undefined)[],
+  minRelayStated: number | null | undefined,
+  ask: (from: CommsEnd, to: CommsEnd) => CommsLinkState,
+): RelayRoute | null | undefined {
+  const firstStation = 1 + relays.length;
+  const isStation = (n: number) => n >= firstStation;
+  const endOf = (n: number): CommsEnd | undefined =>
+    n === 0 ? own : isStation(n) ? stations[n - firstStation] : relays[n - 1];
+  const between = (a: CommsEnd, b: CommsEnd) =>
+    Math.hypot(
+      a.position[0] - b.position[0],
+      a.position[1] - b.position[1],
+      a.position[2] - b.position[2],
+    );
+  const hops: Hop[] = [];
+  for (const [i, state] of direct.entries()) {
+    const there = stations[i];
+    if (!state || !there) {
+      /* A station that cannot be placed is one the craft may or may not reach. */
+      hops.push({ a: 0, b: firstStation + i, length: 0, sure: false });
+      continue;
+    }
+    if (!state.known)
+      hops.push({ a: 0, b: firstStation + i, length: 0, sure: false });
+    else if (state.connected)
+      hops.push({
+        a: 0,
+        b: firstStation + i,
+        length: between(own, there),
+        sure: true,
+        fwd: wayOf(state),
+      });
+  }
+  /* The other craft are asked about outward from the craft, so one nothing reaches costs no answers. */
+  const reached = new Set<number>();
+  const pending: number[] = [0];
+  const link = (a: number, b: number): boolean => {
+    const from = endOf(a);
+    const to = endOf(b);
+    if (!from || !to) {
+      hops.push({ a, b, length: 0, sure: false });
+      return true;
+    }
+    const fwd = ask(from, to);
+    const back = ask(to, from);
+    if (!fwd.known || !back.known) {
+      hops.push({ a, b, length: 0, sure: false });
+      return true;
+    }
+    if (!fwd.connected || !back.connected) return false;
+    hops.push({
+      a,
+      b,
+      length: between(from, to),
+      sure: true,
+      fwd: wayOf(fwd),
+      back: wayOf(back),
+    });
+    return true;
+  };
+  for (let from = pending.shift(); from !== undefined; from = pending.shift()) {
+    for (let r = 1; r < firstStation; r++) {
+      if (r === from || reached.has(r)) continue;
+      if (link(from, r)) {
+        reached.add(r);
+        pending.push(r);
+      }
+    }
+    if (from === 0) continue;
+    for (let s = firstStation; s < firstStation + stations.length; s++)
+      link(from, s);
+  }
+  const open = hops.filter((h) => h.sure);
+  const toward = (h: Hop, from: number) => (h.a === from ? h.fwd : h.back);
+  const byCost = open.some(
+    (h) => h.fwd?.routeCost !== undefined || h.back?.routeCost !== undefined,
+  );
+  const byStrength =
+    !byCost &&
+    open.length > 0 &&
+    open.every((h) => h.fwd?.strength !== undefined);
+  const minRelay =
+    minRelayStated === undefined
+      ? undefined
+      : minRelayStated !== null && minRelayStated > 0
+        ? minRelayStated
+        : 0;
+  /* A link that is not sure costs nothing in the bound, so a route through it that beats the sure one cannot be ruled out. */
+  const step = (h: Hop, from: number, to: number): number | undefined => {
+    if (!h.sure) return 0;
+    const way = toward(h, from);
+    if (byCost) {
+      if (way?.routeCost === undefined) return undefined;
+      if (!isStation(to) && minRelay !== undefined) {
+        if (way.techLevel === undefined || way.techLevel < minRelay)
+          return undefined;
+      }
+      return way.routeCost;
+    }
+    if (byStrength) {
+      const strength = h.fwd?.strength;
+      return strength === undefined || strength <= 0
+        ? undefined
+        : -Math.log(strength);
+    }
+    return h.length;
+  };
+  const sure = leastRoute(open, isStation, step);
+  const bound = leastRoute(hops, isStation, step);
+  if (bound && (!sure || bound.cost < sure.cost - 1e-9)) return null;
+  if (!sure) return undefined;
+  let metres = 0;
+  let rate: number | null = Number.POSITIVE_INFINITY;
+  let levelled = false;
+  for (const [i, n] of sure.route.entries()) {
+    const next = sure.route[i + 1];
+    if (next === undefined) break;
+    const h = open.find(
+      (x) => (x.a === n && x.b === next) || (x.b === n && x.a === next),
+    );
+    const way = h && toward(h, n);
+    metres += h?.length ?? 0;
+    rate =
+      rate === null || way === undefined || way.rate === null
+        ? null
+        : Math.min(rate, way.rate);
+    if (!isStation(next) && way?.techLevel !== undefined) levelled = true;
+  }
+  if (byCost && minRelay === undefined && levelled) return null;
+  const first = sure.route[1];
+  const last = sure.route[sure.route.length - 1];
+  return {
+    ...(first !== undefined && !isStation(first) ? { relay: first - 1 } : {}),
+    station: last - firstStation,
+    metres,
+    rate,
+  };
+}
+
+/** The cheapest route from the craft, node 0, to any station over `hops`, with its cost and the nodes it passes, or `undefined` where none reaches one. `step` is what crossing a link from one node to the next costs, or `undefined` where it is not crossed that way. */
+function leastRoute(
+  hops: readonly Hop[],
+  isStation: (n: number) => boolean,
+  step: (h: Hop, from: number, to: number) => number | undefined,
+): { cost: number; route: number[] } | undefined {
+  const dist = new Map<number, number>([[0, 0]]);
+  const via = new Map<number, number>();
+  const done = new Set<number>();
+  for (;;) {
+    let here: number | undefined;
+    for (const [n, d] of dist)
+      if (!done.has(n) && (here === undefined || d < (dist.get(here) ?? 0)))
+        here = n;
+    if (here === undefined) return undefined;
+    if (isStation(here)) {
+      const route = [here];
+      for (let n = via.get(here); n !== undefined; n = via.get(n))
+        route.unshift(n);
+      return { cost: dist.get(here) ?? 0, route };
+    }
+    done.add(here);
+    for (const h of hops) {
+      const next = h.a === here ? h.b : h.b === here ? h.a : undefined;
+      if (next === undefined || done.has(next)) continue;
+      const c = step(h, here, next);
+      if (c === undefined) continue;
+      const d = (dist.get(here) ?? 0) + c;
+      if (d < (dist.get(next) ?? Number.POSITIVE_INFINITY)) {
+        dist.set(next, d);
+        via.set(next, here);
+      }
+    }
+  }
+}
+
+/** Bits in a megabyte, as the game's data rates are turned into megabytes. */
+const BITS_IN_A_MEGABYTE = 8_000_000;
+
+/**
+ * The megabytes a second the route home carries in `scene`: the greatest rate
+ * of the stations' links that carry, 0 where none carries, and `null` where
+ * nothing can be said of contact, no comms model decides, or a link that
+ * carries is given no rate.
+ */
+function linkRateAt(world: ContactWorld, scene: Scene): number | null {
+  if (!scene.rates || notKnownAt(world, scene)) return null;
+  if (scene.route === null) return null;
+  if (scene.route)
+    return scene.route.rate === null
+      ? null
+      : scene.route.rate / BITS_IN_A_MEGABYTE;
+  let best = 0;
+  for (const [i, s] of world.stations.entries()) {
+    if (reachedAt(scene, i, s.reach) === undefined) continue;
+    const rate = scene.rates[i];
+    if (rate === null || rate === undefined) return null;
+    best = Math.max(best, rate);
+  }
+  return best / BITS_IN_A_MEGABYTE;
 }
 
 /**
@@ -474,12 +831,32 @@ function systemFrame(
     },
     scene: (t, craft) => {
       const stations = stationsAt(world, system, t);
+      const relays = (world.relays ?? []).map((r): Vec3 | undefined => {
+        /* A craft the tables do not hold at `t` has no place, and a link to it is not known. */
+        try {
+          const about = system.craftAbout(r.about, t, r.id);
+          return about
+            ? add(system.relativeToLaunch(r.about, t).pos, about.pos)
+            : undefined;
+        } catch {
+          return undefined;
+        }
+      });
       return {
         t,
         known: stations !== undefined,
         craft,
         ...(stations && world.link
-          ? modelAnswers(world, world.link, system, baseUt, t, craft, stations)
+          ? modelAnswers(
+              world,
+              world.link,
+              system,
+              baseUt,
+              t,
+              craft,
+              stations,
+              relays,
+            )
           : {}),
         stations: stations ?? world.stations.map(() => undefined),
         blockers: blocking.map((o) => ({
@@ -514,6 +891,7 @@ function reachedAt(
 
 /** Whether a station, or any station when `only` is not given, reaches the craft in `scene`. */
 function seen(world: ContactWorld, scene: Scene, only?: number): boolean {
+  if (only === undefined && scene.known && scene.route) return true;
   const indices = only === undefined ? world.stations.map((_, i) => i) : [only];
   return indices.some(
     (i) => reachedAt(scene, i, world.stations[i].reach) !== undefined,
@@ -528,6 +906,9 @@ function seen(world: ContactWorld, scene: Scene, only?: number): boolean {
  * a craft with only direct links to. Otherwise it is the nearest.
  */
 function carrierOf(world: ContactWorld, scene: Scene): number | undefined {
+  /* Where the route home is through another craft, that craft carries the signal and no station does. */
+  if (scene.route?.relay !== undefined) return undefined;
+  if (scene.route) return scene.route.station;
   const reaching = world.stations.flatMap((s, i) => {
     const d = reachedAt(scene, i, s.reach);
     return d === undefined ? [] : [{ i, d, strength: scene.strengths?.[i] }];
@@ -557,6 +938,7 @@ function nearestStation(scene: Scene): number | undefined {
 
 /** The distance in metres to the station whose link carries the signal in `scene`, or `undefined` when none reaches the craft. */
 function nearest(world: ContactWorld, scene: Scene): number | undefined {
+  if (scene.known && scene.route) return scene.route.metres;
   const carrier = carrierOf(world, scene);
   return carrier === undefined
     ? undefined
@@ -640,17 +1022,23 @@ function edgeBetween(
   return lerp(a.t, b.t, (lo + hi) / 2);
 }
 
-/** The stretches of the flight, from its first sample to its last, over which `test` holds and fails in turn. */
+/**
+ * The stretches of the flight, from its first sample to its last, over which
+ * `test` holds and fails in turn. `at` gives what `test` says at each sample,
+ * where that is already worked out, and `test` is then asked only between two
+ * samples that differ.
+ */
 function spansOf(
   test: (t: number, craft: Vec3) => boolean,
   home: readonly Placed[],
   baseUt: number,
+  at: (i: number) => boolean = (i) => test(home[i].t, home[i].craft),
 ): ContactSpan[] {
   const spans: ContactSpan[] = [];
   let start = home[0].t;
-  let now = test(home[0].t, home[0].craft);
+  let now = at(0);
   for (let i = 1; i < home.length; i++) {
-    const next = test(home[i].t, home[i].craft);
+    const next = at(i);
     if (next === now) continue;
     const edge = edgeBetween(test, home[i - 1], home[i], now);
     spans.push({
@@ -676,7 +1064,10 @@ function spansOf(
  */
 function notKnownAt(world: ContactWorld, scene: Scene): boolean {
   if (!scene.known) return true;
+  if (scene.route) return false;
   const answers = scene.answers;
+  if (scene.route === null && !answers?.some((a) => typeof a === "number"))
+    return true;
   if (!answers)
     return scene.stations.some((s) => s === undefined) && !seen(world, scene);
   return (
@@ -717,11 +1108,13 @@ function notKnownOf(
   frame: Frame,
   home: readonly Placed[],
   baseUt: number,
+  at: (i: number) => boolean,
 ): { notKnown?: { from: number; to: number }[] } {
   const spans = spansOf(
     (t, craft) => notKnownAt(world, frame.scene(t, craft)),
     home,
     baseUt,
+    at,
   )
     .filter((s) => s.inContact)
     .map((s) => ({ from: s.startUt, to: s.endUt }));
@@ -774,9 +1167,11 @@ export function sweepContacts(
     body: world.body,
     spans: [],
     stations: [],
+    relays: [],
     trace: [],
     uncertain: [],
     delay: [],
+    linkRate: [],
     coveredSeconds: 0,
     contactSeconds: 0,
     lossCount: 0,
@@ -785,14 +1180,42 @@ export function sweepContacts(
   });
   if (!world.hasAntenna) return none("no-antenna");
   if (home.length < 2) return none("ready");
-  const spans = spansOf(test(), home, baseUt).map((span) => {
-    if (span.inContact || !world.link) return span;
-    const t = (span.startUt + span.endUt) / 2 - baseUt;
-    const cause = causeAt(frame.scene(t, craftAtTime(home, t)));
-    return cause === undefined ? span : { ...span, cause };
+  const speed = world.signalSpeed;
+  const delayed = speed !== undefined && speed > 0;
+  /*
+   * Each sample's scene is worked out once and every figure of the sample read
+   * from it. A scene places every station and asks the comms model of each, so
+   * working it out again for each figure cost as many times the sweep.
+   */
+  const facts = home.map((p) => {
+    const scene = frame.scene(p.t, p.craft);
+    return {
+      seen: seen(world, scene),
+      notKnown: notKnownAt(world, scene),
+      carrier: carrierOf(world, scene),
+      /* The other craft the signal first passes through, where the route home is through one. */
+      relay: scene.known ? scene.route?.relay : undefined,
+      distance: nearestStation(scene),
+      nearest: delayed ? nearest(world, scene) : undefined,
+      rate: linkRateAt(world, scene),
+    };
   });
+  const spans = spansOf(test(), home, baseUt, (i) => facts[i].seen).map(
+    (span) => {
+      if (span.inContact || !world.link) return span;
+      const t = (span.startUt + span.endUt) / 2 - baseUt;
+      const cause = causeAt(frame.scene(t, craftAtTime(home, t)));
+      return cause === undefined ? span : { ...span, cause };
+    },
+  );
   const last = home[home.length - 1].t;
-  const unknown = notKnownOf(world, frame, home, baseUt);
+  const unknown = notKnownOf(
+    world,
+    frame,
+    home,
+    baseUt,
+    (i) => facts[i].notKnown,
+  );
   /* A stretch not known is neither a gap nor time in contact, so the figures count only what the sweep can say. */
   const gaps = knownGaps({ spans, notKnown: unknown.notKnown });
   const notKnownSeconds = (unknown.notKnown ?? []).reduce(
@@ -801,11 +1224,10 @@ export function sweepContacts(
   );
   let maxDelay: number | undefined;
   const delay: { ut: number; seconds: number | null }[] = [];
-  const speed = world.signalSpeed;
-  if (speed !== undefined && speed > 0) {
-    for (const p of home) {
-      const d = nearest(world, frame.scene(p.t, p.craft));
-      const seconds = d === undefined ? null : d / speed;
+  if (delayed) {
+    for (const [i, p] of home.entries()) {
+      const d = facts[i].nearest;
+      const seconds = d === undefined ? null : d / (speed as number);
       delay.push({ ut: baseUt + p.t, seconds });
       if (seconds !== null && (maxDelay === undefined || seconds > maxDelay))
         maxDelay = seconds;
@@ -821,13 +1243,26 @@ export function sweepContacts(
         (t, craft) => carrierOf(world, frame.scene(t, craft)) === i,
         home,
         baseUt,
+        (k) => facts[k].carrier === i,
       ),
     })),
-    trace: home.flatMap((p) => {
-      const scene = frame.scene(p.t, p.craft);
-      const distance = nearestStation(scene);
+    relays: (world.relays ?? []).map((r, i) => ({
+      name: r.name,
+      spans: spansOf(
+        (t, craft) => {
+          const scene = frame.scene(t, craft);
+          return scene.known && scene.route?.relay === i;
+        },
+        home,
+        baseUt,
+        (k) => facts[k].relay === i,
+      ),
+    })),
+    trace: home.flatMap((p, i) => {
+      const { distance, relay } = facts[i];
       if (distance === undefined) return [];
-      const carrier = carrierOf(world, scene);
+      const carrier =
+        relay === undefined ? facts[i].carrier : world.stations.length + relay;
       return [
         {
           ut: baseUt + p.t,
@@ -839,6 +1274,10 @@ export function sweepContacts(
     uncertain: [],
     ...unknown,
     delay,
+    linkRate: home.map((p, i) => ({
+      t: p.t,
+      megabytesPerSecond: facts[i].rate,
+    })),
     coveredSeconds: last - home[0].t - notKnownSeconds,
     lossCount: gaps.length,
     contactSeconds: spans
@@ -985,9 +1424,11 @@ export function contactsFor(
       body: bodyName,
       spans: [],
       stations: [],
+      relays: [],
       trace: [],
       uncertain: [],
       delay: [],
+      linkRate: [],
       coveredSeconds: 0,
       contactSeconds: 0,
       lossCount: 0,
@@ -1114,7 +1555,7 @@ export interface ContactSeries {
   notKnown: BandPoints;
   /** The stretches the drawn runs disagree on, as bands the height of the distance axis. */
   uncertain: BandPoints;
-  /** One row for each station, in the order of the sweep, with the stretches its link carries the signal. */
+  /** One row for each station and then each other craft that can pass the signal on, in the order of the sweep, with the stretches it carries the signal. */
   rows: { label: string; band: BandPoints }[];
 }
 
@@ -1194,7 +1635,9 @@ export function contactSeries(
   if (first === undefined || last === undefined || contacts.trace.length < 2)
     return undefined;
   const top = Math.max(...contacts.trace.map((p) => p.distance)) * 1.05 || 1;
-  const rowCount = contacts.stations.length;
+  /* The other craft that pass the signal on are rows under the stations', and the line counts them after the stations. */
+  const carriers = [...contacts.stations, ...contacts.relays];
+  const rowCount = carriers.length;
   return {
     start: (first - origin) / SECONDS_PER_MINUTE,
     end: (last - origin) / SECONDS_PER_MINUTE,
@@ -1227,7 +1670,7 @@ export function contactSeries(
       },
       origin,
     ),
-    rows: contacts.stations.map((st, i) => ({
+    rows: carriers.map((st, i) => ({
       label: st.name,
       /* The first station is at the top, so it has the highest band. */
       band: inMinutes(

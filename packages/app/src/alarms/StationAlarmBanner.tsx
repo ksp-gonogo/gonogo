@@ -74,7 +74,9 @@ export function StationAlarmBanner({
                 {individuals[0].state === "firing" ? "Firing" : "Fired"}
               </Label>
               <AlarmName>{individuals[0].name}</AlarmName>
-              <FiredHint>{describe(individuals[0])}</FiredHint>
+              {individuals[0].owner ? null : (
+                <FiredHint>{describe(individuals[0])}</FiredHint>
+              )}
               <ScreenFiredFacts
                 alarm={individuals[0]}
                 warpRate={snap.warp.rate}

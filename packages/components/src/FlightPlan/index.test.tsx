@@ -167,9 +167,9 @@ describe("FlightPlanComponent", () => {
   });
 
   it.each([
-    { cursor: 150, done: 1 },
+    { cursor: 150, done: 2 },
     { cursor: 250, done: 2 },
-  ])("holds a received step in a predicted run until its group changes, at the cursor $cursor", async ({
+  ])("reads an Action group step done in a predicted run where its condition holds, at the cursor $cursor", async ({
     cursor,
     done,
   }) => {
@@ -190,13 +190,13 @@ describe("FlightPlanComponent", () => {
             op: ">=",
             limit: value("m", 50_000),
             sustain: 0,
-            vantage: "command",
           },
         },
         { id: "s2", kind: "land", inputs: { on: "Mun" } },
       ],
     };
     savePlan(received);
+    applyHere("v1", received.id);
     const live = setupStreamFixture({
       pinnedUt: cursor,
       suspendFrames: true,
@@ -221,11 +221,7 @@ describe("FlightPlanComponent", () => {
           <DashboardItemContext.Provider
             value={{ instanceId: "plan-received" }}
           >
-            <FlightPlanComponent
-              config={{ planId: received.id }}
-              id="plan-received"
-              h={12}
-            />
+            <FlightPlanComponent config={{}} id="plan-received" h={12} />
           </DashboardItemContext.Provider>
         </TelemetryOverlayProvider>
       </live.Provider>,
@@ -241,6 +237,7 @@ describe("FlightPlanComponent", () => {
         at(validAt),
       );
     act(() => {
+      loadSave(live.emit);
       planning.emit(
         "vessel.identity",
         { vesselId: "v1", situation: 6, parentBodyIndex: 1, launchUt: 10 },
@@ -253,10 +250,14 @@ describe("FlightPlanComponent", () => {
     await waitFor(() =>
       expect(visibleText().match(/Done/gi)).toHaveLength(done),
     );
+    /* A step the craft does not fire itself says so on its row. */
+    expect(visibleText()).toContain("Advisory");
+    expect(visibleText()).not.toContain("Armed");
   });
 
   it("keeps the orbit of the launch body done once a predicted flight is at the Mun", async () => {
     savePlan(plan);
+    applyHere("v1", plan.id);
     const live = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
     const planning = setupStreamFixture({ pinnedUt: 300, suspendFrames: true });
     render(
@@ -273,11 +274,7 @@ describe("FlightPlanComponent", () => {
           }}
         >
           <DashboardItemContext.Provider value={{ instanceId: "plan-mun" }}>
-            <FlightPlanComponent
-              config={{ planId: plan.id }}
-              id="plan-mun"
-              h={12}
-            />
+            <FlightPlanComponent config={{}} id="plan-mun" h={12} />
           </DashboardItemContext.Provider>
         </TelemetryOverlayProvider>
       </live.Provider>,
@@ -292,6 +289,7 @@ describe("FlightPlanComponent", () => {
     const flight = (altitudeAsl: number, validAt: number) =>
       planning.emit("vessel.flight", { altitudeAsl }, at(validAt));
     act(() => {
+      loadSave(live.emit);
       emitAt(live, KERBIN);
       /* Around Kerbin with a 90 km periapsis at 100 s, and at the Mun on an open path from 200 s. */
       emitAt(planning, KERBIN, undefined, 0);

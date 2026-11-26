@@ -38,6 +38,22 @@ describe("StationAlarmBanner", () => {
     expect(container.textContent).toContain("Warp stopped.");
   });
 
+  it("says a plan step fired by its name alone, never what it waited for", () => {
+    const step: Alarm = {
+      ...fired("Fairing"),
+      owner: { save: "Apollo", vessel: "v1", plan: "p1", step: "g" },
+      onFire: [{ kind: "action-group", action: "AG2" }],
+    };
+    const { container } = render(
+      <StationAlarmBanner
+        useSnapshot={() => snapshotOf([step])}
+        onAcknowledge={() => {}}
+      />,
+    );
+    expect(container.textContent).toContain("Fairing");
+    expect(container.textContent).not.toContain("scheduled time reached");
+  });
+
   it("acknowledges several fired alarms together, each still listed", async () => {
     const onAcknowledge = vi.fn();
     const { container } = render(

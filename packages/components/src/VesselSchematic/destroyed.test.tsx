@@ -19,8 +19,21 @@ function mount() {
   return fixture;
 }
 
+const VESSEL = "guid-1";
+
+/** The craft being flown, which a crash is only the ending of once a screen has seen it. */
+const IDENTITY = {
+  vesselId: VESSEL,
+  name: "Kerbal X",
+  vesselType: 0,
+  situation: 8,
+  parentBodyIndex: 1,
+  launchUt: 0,
+};
+
 function crashReport(lostIds: number[]) {
   return {
+    vesselId: VESSEL,
     vesselName: "Kerbal X",
     ut: 0,
     partsLost: lostIds.map((partId) => ({
@@ -38,6 +51,7 @@ function impactMarks(container: HTMLElement): number {
 async function drawThenDestroy(report: Record<string, unknown>) {
   const fixture = mount();
   act(() => {
+    fixture.emit("vessel.identity", IDENTITY);
     fixture.emit("vessel.parts", PARTS);
   });
   await waitFor(() =>
@@ -46,6 +60,7 @@ async function drawThenDestroy(report: Record<string, unknown>) {
   act(() => {
     fixture.emit("crash.hasRecent", { recent: true });
     fixture.emit("crash.lastCrash", report);
+    fixture.emit("vessel.identity", null);
     fixture.emit("vessel.parts", null);
   });
   await waitFor(() => expect(screen.getByText("Destroyed")).toBeTruthy());
@@ -92,8 +107,12 @@ describe("VesselSchematic: the craft it shows was destroyed", () => {
   it("says what was lost when the craft was never drawn here", async () => {
     const fixture = mount();
     act(() => {
+      fixture.emit("vessel.identity", IDENTITY);
+    });
+    act(() => {
       fixture.emit("crash.hasRecent", { recent: true });
       fixture.emit("crash.lastCrash", crashReport([1, 2]));
+      fixture.emit("vessel.identity", null);
     });
 
     await waitFor(() => expect(screen.getByText("Destroyed")).toBeTruthy());

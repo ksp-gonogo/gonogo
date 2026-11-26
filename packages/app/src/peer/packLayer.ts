@@ -68,6 +68,31 @@ export const PACING_LOOK_MS = 50;
 /** The longest a piece waits for room before it is sent anyway. */
 export const LAYER_LONGEST_WAIT_MS = 5_000;
 
+/**
+ * The most of the live run the host lets itself have sent in any one second,
+ * across every station. Its budget for a second is 60,000 bytes.
+ */
+export const LIVE_RUN_CEILING_BYTES = 50_000;
+
+/** The bytes sent over the last {@link PACING_WINDOW_MS}, for pacing to add up. */
+export class SentWindow {
+  private sent: { at: number; bytes: number }[] = [];
+
+  note(bytes: number, now: number): void {
+    if (bytes <= 0) return;
+    this.sent.push({ at: now, bytes });
+    while (this.sent.length > 0 && now - this.sent[0].at > PACING_WINDOW_MS)
+      this.sent.shift();
+  }
+
+  total(now: number): number {
+    let bytes = 0;
+    for (const sent of this.sent)
+      if (now - sent.at <= PACING_WINDOW_MS) bytes += sent.bytes;
+    return bytes;
+  }
+}
+
 /** `bytes` as pieces of at most `size` bytes each, in order. */
 export function pieces(bytes: Uint8Array, size: number): Uint8Array[] {
   const out: Uint8Array[] = [];

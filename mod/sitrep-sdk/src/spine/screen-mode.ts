@@ -80,6 +80,8 @@ export function setScreenModeRange(range: {
     label: string;
     priority?: number;
     tone?: "caution" | "no-go";
+    latestUt?: number;
+    possible?: boolean;
   }[];
   noTimeline: string;
 }): void {
@@ -116,6 +118,10 @@ export function setScreenModeRange(range: {
             ? { priority: value("count", m.priority) }
             : {}),
           ...(m.tone !== undefined ? { tone: m.tone } : {}),
+          ...(m.latestUt !== undefined
+            ? { latestUt: value("ut", m.latestUt) }
+            : {}),
+          ...(m.possible ? { possible: true } : {}),
         }),
       ),
       launchUt: range.launchUt === null ? null : value("ut", range.launchUt),

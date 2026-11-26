@@ -14,7 +14,6 @@ export default {
     "spaceCenter.state",
     "trackingStation.bodies",
     "trackingStation.catalog",
-    "vessel.maneuver",
     "vessel.structure",
   ],
   optionalChannelFamilies: [],

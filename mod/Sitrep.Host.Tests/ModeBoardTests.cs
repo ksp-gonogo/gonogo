@@ -227,6 +227,30 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void ATimelineMarksRangeAndPossibilityArePublishedWithTheMark_AndAMarkWithNeitherHasNeither()
+        {
+            var board = Board();
+            board.SetScene("FLIGHT");
+            board.Enter("preview");
+            var range = Range(100, 200);
+            range.Marks = new List<ModeMark>
+            {
+                new ModeMark { Ut = 120, Label = "Out of power", Tone = "caution", LatestUt = 180 },
+                new ModeMark { Ut = 150, Label = "Crew lost", Tone = "no-go", Possible = true },
+                new ModeMark { Ut = 160, Label = "Later" },
+            };
+            Assert.Null(board.SetRange(range));
+
+            var marks = board.State().Timeline!.Marks;
+            Assert.Equal(180.0, ModeWire.BuildModeMark(marks[0])["latestUt"]);
+            Assert.Null(ModeWire.BuildModeMark(marks[0])["possible"]);
+            Assert.Equal(true, ModeWire.BuildModeMark(marks[1])["possible"]);
+            Assert.Null(ModeWire.BuildModeMark(marks[1])["latestUt"]);
+            Assert.Null(ModeWire.BuildModeMark(marks[2])["latestUt"]);
+            Assert.Null(ModeWire.BuildModeMark(marks[2])["possible"]);
+        }
+
+        [Fact]
         public void SeekIsHeldInsideTheRange()
         {
             var board = Board();

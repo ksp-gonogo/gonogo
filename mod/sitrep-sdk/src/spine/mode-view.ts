@@ -377,6 +377,8 @@ export function useModeTimeline(): ModeTimeline | undefined {
           label: m.label,
           ...(m.priority != null ? { priority: Number(m.priority) } : {}),
           ...(tone ? { tone } : {}),
+          ...(m.latestUt != null ? { latestUt: Number(m.latestUt) } : {}),
+          ...(m.possible === true ? { possible: true } : {}),
         };
       }),
     [timeline],

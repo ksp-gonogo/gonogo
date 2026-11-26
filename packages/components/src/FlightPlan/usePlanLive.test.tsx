@@ -1,12 +1,17 @@
 import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, renderHook } from "@ksp-gonogo/test-utils";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { resetManualDoneCache } from "./manualStep";
 import type { FlightPlan, PlanStep } from "./plan";
 import { recordPlanStepFired } from "./planFired";
-import { applyPlan, resetPlanStoreCache, useApplyCount } from "./planStore";
+import {
+  applyPlan,
+  resetPlanStoreCache,
+  setRemoteFlightPlans,
+  useApplyCount,
+} from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { currentStepIndex, scorePlan } from "./scoring";
 import { usePlanLive } from "./usePlanLive";
@@ -199,6 +204,17 @@ describe("the plan's live flight", () => {
       return { fixture, hook, pad, at, done, current };
     }
 
+    it("starts a plan first seen on a craft already flying at that moment, so a first wait is done that long after", () => {
+      const flight = mount(
+        of(wait("hold", "wait-time", { duration: value("s", 30) })),
+      );
+      flight.at(100);
+      flight.at(129);
+      expect(flight.done()).toEqual([]);
+      flight.at(130);
+      expect(flight.done()).toEqual(["hold"]);
+    });
+
     it("is done once its time has passed since the step before it, and the plan moves on", () => {
       const flight = mount(of(climb, minute, burn));
       flight.pad();
@@ -232,11 +248,13 @@ describe("the plan's live flight", () => {
       expect(second.done()).toEqual(["hold"]);
     });
 
-    it("is not known with no start time read, and holds back no later step", () => {
+    it("holds the steps after a first wait on a craft first seen flying until the wait is done", () => {
       const flight = mount(of(minute, burn));
       flight.at(500);
-      expect(flight.done()).toEqual(["burn"]);
+      expect(flight.done()).toEqual([]);
       expect(flight.current()).toBe(0);
+      flight.at(560);
+      expect(flight.done()).toEqual(["hold", "burn"]);
     });
 
     it.each([
@@ -294,6 +312,34 @@ describe("the plan's live flight", () => {
         }),
       );
       expect(flight.done()).toEqual(["up", "burn", "fairing"]);
+    });
+
+    it("holds the steps after an Action group step that waits for telemetry until its group fires", () => {
+      const fairing = wait("fairing", "action-group", {
+        group: 1,
+        armed: "yes",
+        when: "threshold",
+        reading: "vessel.flight.altitudeAsl",
+        op: ">=",
+        limit: value("m", 50_000),
+      });
+      const flight = mount(of(climb, fairing, burn));
+      flight.pad();
+      act(() =>
+        flight.fixture.emit("vessel.control", {
+          actionGroups: [{ index: 1, state: false }],
+        }),
+      );
+      flight.at(500);
+      expect(flight.done()).toEqual(["up"]);
+      expect(flight.current()).toBe(1);
+      act(() =>
+        flight.fixture.emit("vessel.control", {
+          actionGroups: [{ index: 1, state: true }],
+        }),
+      );
+      flight.at(510);
+      expect(flight.done()).toEqual(["up", "fairing", "burn"]);
     });
 
     it("is the current step while nothing after it is left to fly", () => {
@@ -444,7 +490,7 @@ describe("the plan's live flight", () => {
     it.each([
       "target",
       "settle-propellant",
-      "mechjeb.ascent",
+      "demo.ascent",
     ])("passes over a %s step as not known, never done", (kind) => {
       const flight = fly([{ id: "x", kind, inputs: {} }, burn]);
       flight.at(500, 3_000);
@@ -457,7 +503,7 @@ describe("the plan's live flight", () => {
     it("gives no Δv verdict past a step that needs Δv and is not known to have flown", () => {
       const ascent: PlanStep = {
         id: "x",
-        kind: "mechjeb.ascent",
+        kind: "demo.ascent",
         inputs: {},
         needsDv: value("m/s", 3_400),
       };
@@ -515,6 +561,50 @@ describe("the plan's live flight", () => {
       expect(localStorage.getItem("gonogo.flightPlans.manualDone")).toBeNull();
     });
 
+    it("is never a preview of a plan the craft is not flying, along a predicted run", () => {
+      const live = setupStreamFixture({ pinnedUt: 200, suspendFrames: true });
+      const run = setupStreamFixture({ pinnedUt: 200, suspendFrames: true });
+      const { result } = renderHook(() => usePlanLive(plan, false), {
+        wrapper: ({ children }) => (
+          <live.Provider>
+            <run.Provider>
+              <span />
+            </run.Provider>
+            <TelemetryOverlayProvider
+              overlay={{
+                mode: "planning",
+                topics: ["vessel", "dv"],
+                client: run.client,
+                store: run.store,
+              }}
+            >
+              {children}
+            </TelemetryOverlayProvider>
+          </live.Provider>
+        ),
+      });
+      const when = (validAt: number) => ({
+        validAt,
+        deliveredAt: validAt * 1000,
+      });
+      act(() => {
+        run.emit(
+          "vessel.identity",
+          { vesselId: "v1", situation: 6, parentBodyIndex: 1, launchUt: 0 },
+          when(1),
+        );
+        for (const t of [1, 30, 90, 150])
+          run.emit("vessel.flight", { altitudeAsl: 20_000 }, when(t));
+        live.emit("vessel.identity", {
+          vesselId: "v1",
+          situation: 6,
+          parentBodyIndex: 1,
+          launchUt: 0,
+        });
+      });
+      expect(result.current.progress.doneAt.size).toBe(0);
+    });
+
     it("counts each save's applies apart, though copied saves share vessel ids", () => {
       applyPlan({ save: "Apollo", craft: "v1" }, plan.id);
       applyPlan({ save: "Apollo", craft: "v1" }, plan.id);
@@ -524,6 +614,26 @@ describe("the plan's live flight", () => {
         useApplyCount({ save: "Gemini", craft: "v1" }),
       ]);
       expect(result.current).toEqual([2, 1]);
+    });
+
+    it("forgets a manual step's Done mark when the plan is applied again", () => {
+      const hand: FlightPlan = {
+        ...plan,
+        steps: [{ id: "hand", kind: "manual", inputs: {} }],
+      };
+      applyHere("v1", hand.id);
+      const fixture = setupStreamFixture({
+        pinnedUt: 112,
+        suspendFrames: true,
+      });
+      const { result } = renderHook(() => usePlanLive(hand, true), {
+        wrapper: fixture.Provider,
+      });
+      act(() => emitCraft(fixture, Situation.Flying, 0, 4_000));
+      act(() => result.current.markDone("hand"));
+      expect(result.current.progress.doneAt.has("hand")).toBe(true);
+      act(() => applyHere("v1", hand.id));
+      expect(result.current.progress.doneAt.size).toBe(0);
     });
 
     it("starts again when the plan is applied again", () => {
@@ -541,6 +651,256 @@ describe("the plan's live flight", () => {
       });
       act(() => emitCraft(fixture, Situation.Flying, 0, 4_000));
       expect(second.result.current.progress.doneAt.size).toBe(0);
+    });
+
+    const chutes: PlanStep = {
+      id: "g",
+      kind: "action-group",
+      inputs: {
+        group: 5,
+        armed: "yes",
+        when: "threshold",
+        reading: "vessel.flight.altitudeAsl",
+        op: ">=",
+        limit: value("m", 0),
+      },
+    };
+
+    function join(fired: boolean) {
+      const flown: FlightPlan = { ...plan, steps: [chutes] };
+      setRemoteFlightPlans({
+        plans: [flown],
+        applied: { "Apollo/v1": flown.id },
+        applies: { "Apollo/v1": 2 },
+        fired: fired
+          ? {
+              [`Apollo/v1/${flown.id}/g`]: {
+                save: "Apollo",
+                vessel: "v1",
+                plan: flown.id,
+                step: "g",
+                apply: 2,
+                flight: 40,
+                ut: 386,
+              },
+            }
+          : {},
+      });
+      const fixture = setupStreamFixture({
+        pinnedUt: 500,
+        suspendFrames: true,
+      });
+      const hook = renderHook(() => usePlanLive(flown, true), {
+        wrapper: fixture.Provider,
+      });
+      act(() => {
+        fixture.emit("vessel.flight", { altitudeAsl: 20_000 });
+        emitCraft(fixture, Situation.Flying, 40, 4_000);
+      });
+      return hook;
+    }
+
+    it("never reads a step with a condition as fired because the condition holds", () => {
+      expect(join(false).result.current.progress.doneAt.size).toBe(0);
+      act(() => setRemoteFlightPlans(undefined));
+    });
+
+    it("reads on a joined screen as the main screen says it fired", () => {
+      const hook = join(true);
+      expect(Number(hook.result.current.progress.doneAt.get("g"))).toBe(346);
+      hook.unmount();
+      act(() => setRemoteFlightPlans(undefined));
+    });
+
+    describe("on a screen joined to the main screen", () => {
+      afterEach(() => {
+        act(() => setRemoteFlightPlans(undefined));
+      });
+
+      /* The main screen judged the launch done 30 s after lift-off, under the second apply of the plan. */
+      const hostLatch = (epoch?: number) => ({
+        "Apollo/v1/p": {
+          ...(epoch === undefined ? {} : { epoch }),
+          apply: 2,
+          doneAt: { up: 30 },
+          failedAt: {},
+          firedAt: {},
+        },
+      });
+
+      function joinedFlight(latches?: ReturnType<typeof hostLatch>) {
+        setRemoteFlightPlans({
+          plans: [plan],
+          applied: { "Apollo/v1": plan.id },
+          applies: { "Apollo/v1": 2 },
+          fired: {},
+          ...(latches ? { latches } : {}),
+        });
+        const fixture = setupStreamFixture({
+          pinnedUt: 500,
+          suspendFrames: true,
+        });
+        const hook = renderHook(() => usePlanLive(plan, true), {
+          wrapper: fixture.Provider,
+        });
+        act(() => {
+          fixture.emit("vessel.flight", { altitudeAsl: 20_000 });
+          emitCraft(fixture, Situation.Flying, 40, 4_000);
+        });
+        return hook;
+      }
+
+      it("shows each step done at the time the main screen judged it, not when this screen first saw it", () => {
+        const { result } = joinedFlight(hostLatch());
+        expect(Number(result.current.progress.doneAt.get("up"))).toBe(30);
+      });
+
+      it("takes the main screen's time when it arrives after this screen judged the step itself", () => {
+        const { result } = joinedFlight();
+        expect(Number(result.current.progress.doneAt.get("up"))).toBe(460);
+        act(() =>
+          setRemoteFlightPlans({
+            plans: [plan],
+            applied: { "Apollo/v1": plan.id },
+            applies: { "Apollo/v1": 2 },
+            fired: {},
+            latches: hostLatch(),
+          }),
+        );
+        expect(Number(result.current.progress.doneAt.get("up"))).toBe(30);
+      });
+
+      it("judges the steps itself while the main screen keeps no record of this apply", () => {
+        const { result } = joinedFlight({
+          "Apollo/v1/p": { ...hostLatch()["Apollo/v1/p"], apply: 1 },
+        });
+        expect(Number(result.current.progress.doneAt.get("up"))).toBe(460);
+      });
+
+      it("goes back to the main screen's record once the craft it saw on the pad has lifted off", () => {
+        setRemoteFlightPlans({
+          plans: [plan],
+          applied: { "Apollo/v1": plan.id },
+          applies: { "Apollo/v1": 2 },
+          fired: {},
+          latches: hostLatch(),
+        });
+        const fixture = setupStreamFixture({
+          pinnedUt: 500,
+          suspendFrames: true,
+        });
+        const { result } = renderHook(() => usePlanLive(plan, true), {
+          wrapper: fixture.Provider,
+        });
+        act(() => emitCraft(fixture, Situation.PreLaunch, null, 5_000));
+        expect(result.current.progress.doneAt.size).toBe(0);
+        act(() => {
+          fixture.emit("vessel.flight", { altitudeAsl: 20_000 });
+          emitCraft(fixture, Situation.Flying, 40, 4_000);
+        });
+        expect(Number(result.current.progress.doneAt.get("up"))).toBe(30);
+      });
+
+      it("keeps nothing of its own", () => {
+        joinedFlight();
+        expect(localStorage.getItem("gonogo.flightPlans.latch")).toBeNull();
+      });
+    });
+
+    describe("a step edited after it ended", () => {
+      const fired = (after: number): PlanStep => ({
+        id: "g",
+        kind: "action-group",
+        inputs: { group: 5, when: "time", after: value("s", after) },
+      });
+
+      function flyEdited(first: PlanStep, applied = false) {
+        if (!applied) applyHere("v1", "p");
+        const fixture = setupStreamFixture({
+          pinnedUt: 500,
+          suspendFrames: true,
+        });
+        const hook = renderHook(
+          ({ flown }: { flown: FlightPlan }) => {
+            const { live, progress } = usePlanLive(flown, true);
+            return scorePlan(flown, live, progress);
+          },
+          {
+            wrapper: fixture.Provider,
+            initialProps: { flown: { ...plan, steps: [first] } },
+          },
+        );
+        act(() => {
+          fixture.emit("vessel.flight", { altitudeAsl: 20_000 });
+          emitCraft(fixture, Situation.Flying, 40, 4_000);
+        });
+        return hook;
+      }
+
+      it("shows its Done time beside the condition it was judged against, not the edited one", () => {
+        const hook = flyEdited(fired(300));
+        act(() =>
+          recordPlanStepFired(
+            {
+              save: "Apollo",
+              vessel: "v1",
+              plan: "p",
+              step: "g",
+              apply: 1,
+              flight: 40,
+            },
+            346,
+          ),
+        );
+        hook.rerender({ flown: { ...plan, steps: [fired(4_200)] } });
+        const [step] = hook.result.current.steps;
+        expect(step?.status).toEqual({ kind: "done", at: value("s", 306) });
+        expect(Number(step?.step.inputs.after)).toBe(300);
+      });
+
+      it("keeps the step as it was judged across a reload", () => {
+        const first = flyEdited({
+          id: "up",
+          kind: "launch",
+          inputs: { clearAltitude: value("m", 10_000) },
+        });
+        first.unmount();
+        const second = flyEdited(
+          {
+            id: "up",
+            kind: "launch",
+            inputs: { clearAltitude: value("m", 15_000) },
+          },
+          true,
+        );
+        const [step] = second.result.current.steps;
+        expect(step?.status.kind).toBe("done");
+        expect(Number(step?.step.inputs.clearAltitude)).toBe(10_000);
+      });
+
+      it("is judged as edited once the plan is applied again", () => {
+        const hook = flyEdited({
+          id: "up",
+          kind: "launch",
+          inputs: { clearAltitude: value("m", 10_000) },
+        });
+        hook.rerender({
+          flown: {
+            ...plan,
+            steps: [
+              {
+                id: "up",
+                kind: "launch",
+                inputs: { clearAltitude: value("m", 30_000) },
+              },
+            ],
+          },
+        });
+        act(() => applyHere("v1", "p"));
+        const [step] = hook.result.current.steps;
+        expect(step?.status.kind).not.toBe("done");
+        expect(Number(step?.step.inputs.clearAltitude)).toBe(30_000);
+      });
     });
 
     it("is done at the moment its alarm fired, for the apply that fired it", () => {

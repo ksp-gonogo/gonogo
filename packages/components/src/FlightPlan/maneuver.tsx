@@ -137,7 +137,11 @@ export function EditManeuver({
         <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        {flying && launchUt !== undefined ? (
+        {!flying || launchUt === undefined ? undefined : nodeOf(step) ? (
+          <Button disabled disabledReason="This step's node is already placed">
+            Place node
+          </Button>
+        ) : (
           <Button
             command={add.with(
               dehydrateArgs({
@@ -164,7 +168,7 @@ export function EditManeuver({
           >
             Place node
           </Button>
-        ) : undefined}
+        )}
         <Button
           variant="primary"
           onClick={() => {

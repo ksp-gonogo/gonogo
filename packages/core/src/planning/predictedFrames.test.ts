@@ -17,6 +17,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { predictionInput, systemOf } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
+import { marksOf } from "./planningRun";
 import { planningFrames } from "./predictedFrames";
 
 const steps: PlanStep[] = [
@@ -445,6 +446,127 @@ describe("a predicted transfer as Topic frames", () => {
     /* The same flight under a plan with no step to land is not called landed: coming down is all the model says of it. */
     const unplanned = framesFor(plan.slice(0, -1)).at(-1);
     expect(unplanned?.payload.situation).not.toBe(Situation.Landed);
+  }, 60_000);
+});
+
+describe("a long coast as Topic frames", () => {
+  it("is given a bounded number of frames however long it runs, keeping every burn and stage", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const days = (n: number) => [
+      ...steps,
+      {
+        id: "wait",
+        kind: "wait-time",
+        inputs: { duration: value("s", n * 86_400) },
+      },
+    ];
+    const framesOf = async (n: number) => {
+      const made = predictionInput(
+        craft,
+        parts,
+        physics,
+        launch,
+        body,
+        days(n),
+      );
+      if (typeof made === "string") throw new Error(made);
+      const input = { ...toTheMun(made), system: placedSystem() };
+      const prediction = await predict(input, {
+        paths: keplerSource,
+        batches: 0,
+      });
+      if (!prediction) throw new Error("cancelled");
+      const run = prediction.runs[prediction.centre];
+      const untouched = structuredClone(run);
+      const framed = planningFrames({
+        baseUt: 1_000,
+        craft,
+        parts,
+        body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+        run,
+        steps: days(n),
+      }).frames;
+      return {
+        run,
+        untouched,
+        made: framed,
+        frames: framed.map((f): Frame => JSON.parse(f)),
+      };
+    };
+    const short = await framesOf(1);
+    const long = await framesOf(3);
+    expect(long.run.steps.at(-1)?.reachedAt).toBeGreaterThan(3 * 86_400);
+    const bytes = (made: readonly string[]) =>
+      made.reduce((n, f) => n + f.length, 0);
+    /* Three days of coast cost no more than one, give or take the ascent. */
+    expect(long.made.length).toBeLessThan(short.made.length * 1.2);
+    expect(bytes(long.made)).toBeLessThan(bytes(short.made) * 1.2);
+
+    /* The Timeline's marks and the planning resources Supplies reads are the run's, which the frames leave as they were. */
+    expect(long.run).toEqual(long.untouched);
+    expect(marksOf(long.run, 1_000, days(3))).toEqual(
+      marksOf(long.untouched, 1_000, days(3)),
+    );
+
+    const at = (f: Frame) => f.meta.validAt - 1_000;
+    const flight = long.frames.filter((f) => f.topic === "vessel.flight");
+    /* Every event of the flight still has a frame at or just after it. */
+    for (const e of long.run.events) {
+      const next = long.run.samples.find((x) => x.t >= e.t);
+      if (next)
+        expect(flight.some((f) => Math.abs(at(f) - next.t) < 1e-6)).toBe(true);
+    }
+    /* Every sample with the engines lit is still a frame. */
+    const lit = long.run.samples.filter((s) => s.propulsion.currentThrust > 0);
+    expect(lit.length).toBeGreaterThan(0);
+    for (const s of lit)
+      expect(flight.some((f) => Math.abs(at(f) - s.t) < 1e-6)).toBe(true);
+    /* The frames run to the end of the flight, with no gap on the coast longer than a fraction of an orbit. */
+    expect(at(flight[flight.length - 1])).toBeCloseTo(
+      long.run.samples[long.run.samples.length - 1].t,
+      6,
+    );
+    const gaps = flight.slice(1).map((f, i) => at(f) - at(flight[i]));
+    expect(Math.max(...gaps)).toBeLessThan(200);
+    /* The first parts frame after a stage fires still arrives with it. */
+    const staged = long.run.stages[1];
+    const partsAfter = long.frames.filter(
+      (f) => f.topic === "vessel.parts" && at(f) >= staged.t,
+    );
+    expect(at(partsAfter[0]) - staged.t).toBeLessThan(0.6);
+  }, 120_000);
+
+  it("sends every sample of a flight that ends in orbit within minutes", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const made = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof made === "string") throw new Error(made);
+    const prediction = await predict(
+      { ...toTheMun(made), system: placedSystem() },
+      { paths: keplerSource, batches: 0 },
+    );
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    expect(run.outcome.kind).toBe("orbit");
+    const frames: Frame[] = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run,
+      steps,
+    }).frames.map((f) => JSON.parse(f));
+    const sent = (topic: string) =>
+      frames
+        .filter((f) => f.topic === topic)
+        .map((f) => f.meta.validAt - 1_000);
+    for (const topic of ["vessel.flight", "vessel.resources"]) {
+      const times = sent(topic).slice(0, run.samples.length);
+      expect(times.length).toBe(run.samples.length);
+      for (const [i, t] of times.entries())
+        expect(t).toBeCloseTo(run.samples[i].t, 6);
+    }
   }, 60_000);
 });
 

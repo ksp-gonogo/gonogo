@@ -626,6 +626,7 @@ export {
   type ReadoutProps,
   type ReadoutSize,
 } from "./Readout";
+export { ReorderItem, type ReorderItemProps } from "./Reorder";
 export { ReservedLines, type ReservedLinesProps } from "./ReservedLines";
 export { ReservedText, type ReservedTextProps } from "./ReservedText";
 export {

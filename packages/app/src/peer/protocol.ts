@@ -199,10 +199,11 @@ export type PeerMessage =
     }
   // Host -> peer: the live run the main screen flies, so a station reads the
   // same modelled figures of the craft. `null` while the host has none. Sent
-  // on connect and whenever the run, or what has been measured of how far it
-  // misses, changes.
+  // whole on connect, and to a station that holds no run.
   | { type: "live-run"; run: RelayedRun | null }
-  // The same, gzipped as a layer is, in pieces when it is too large to send at once.
+  /* Host -> peer: the parts of the run that changed since the one the station holds. */
+  | { type: "live-run-patch"; patch: import("./runPatch").RunPatch }
+  /* Either of the two above, gzipped as a layer is, in pieces when it is too large to send at once. */
   | {
       type: "live-run-packed";
       gz: Uint8Array | ArrayBuffer;
@@ -236,6 +237,12 @@ export type PeerMessage =
       atUt?: number;
     }
   | {
+      type: "flight-plan-send";
+      /** The game save the craft is in, by its folder name. */
+      save: string;
+      craft: string;
+    }
+  | {
       type: "flight-plan-carry";
       craft: {
         save: string;
@@ -248,6 +255,9 @@ export type PeerMessage =
       type: "flight-plans";
       plans: import("@ksp-gonogo/components").FlightPlan[];
       applied: Record<string, string>;
+      applies: import("@ksp-gonogo/components").FlightPlanSet["applies"];
+      fired: import("@ksp-gonogo/components").FlightPlanSet["fired"];
+      latches?: import("@ksp-gonogo/components").FlightPlanSet["latches"];
     }
   // Station → host on connect and whenever the user renames the station.
   // Host keys peer id → name for grid attribution and abort reporting.

@@ -1,4 +1,6 @@
-import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { hydrate, type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { hydrateInputs } from "./inputs";
+import type { PlanStep } from "./plan";
 
 /**
  * What a flown plan has already done, for one craft and one plan: when each
@@ -15,13 +17,18 @@ export interface Latch {
   vacuumDvAtLaunch: Value<"m/s"> | undefined;
   /** True once the craft has been seen on the pad with the plan, so its first step is known to start at lift-off. */
   fromPad: boolean;
+  /** The mission time the plan became active on a craft first seen already flying. */
+  activeFrom: Value<"s"> | undefined;
   /** The craft's height above the datum when it was last seen on the pad. */
   padAltitude: Value<"m"> | undefined;
   groupsAtApply: Map<number, boolean | null> | undefined;
   firedAt: Map<number, Value<"s">>;
+  /** Each ended step as it stood when it was judged, by step id: an edit made since does not change what it ended against. */
+  judged: Map<string, PlanStep>;
 }
 
-interface StoredLatch {
+/** A latch as it is kept, and as the main screen tells it to a joined screen. */
+export interface StoredLatch {
   epoch?: number;
   apply?: number;
   doneAt: Record<string, number>;
@@ -29,8 +36,10 @@ interface StoredLatch {
   firedAt: Record<string, number>;
   padDv?: number;
   fromPad?: true;
+  activeFrom?: number;
   padAlt?: number;
   groupsAtApply?: Record<string, boolean | null>;
+  judged?: Record<string, PlanStep>;
 }
 
 /*
@@ -40,17 +49,85 @@ interface StoredLatch {
  * only once the craft is known.
  */
 const KEY = "gonogo.flightPlans.latch";
+const listeners = new Set<() => void>();
+let cache:
+  | { raw: string; all: Readonly<Record<string, StoredLatch>> }
+  | undefined;
 
-function readAll(): Record<string, StoredLatch> {
+/** The latches the main screen sent, while this screen is joined to it. */
+let remote: Readonly<Record<string, StoredLatch>> | undefined;
+
+function readAll(): Readonly<Record<string, StoredLatch>> {
+  if (remote) return remote;
+  let raw = "{}";
   try {
-    const raw = globalThis.localStorage?.getItem(KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === "object"
-      ? (parsed as Record<string, StoredLatch>)
-      : {};
+    raw = globalThis.localStorage?.getItem(KEY) ?? "{}";
   } catch {
-    return {};
+    // Unreadable storage holds nothing.
   }
+  if (cache?.raw === raw) return cache.all;
+  let all: Record<string, StoredLatch> = {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      all = parsed as Record<string, StoredLatch>;
+    }
+  } catch {
+    // A latch record that cannot be read holds nothing.
+  }
+  cache = { raw, all };
+  return all;
+}
+
+/** Every latch this screen holds, by craft and plan: the same object while nothing changed. */
+export function readLatches(): Readonly<Record<string, StoredLatch>> {
+  return readAll();
+}
+
+let shared:
+  | {
+      from: Readonly<Record<string, StoredLatch>>;
+      latches: Readonly<Record<string, StoredLatch>>;
+    }
+  | undefined;
+
+/**
+ * The latches as the main screen tells them to a joined screen: the same object
+ * while nothing it carries changed. The height on the pad is left out, since
+ * it moves with every frame the craft sits there and a joined screen reads the
+ * pad for itself.
+ */
+export function readSharedLatches(): Readonly<Record<string, StoredLatch>> {
+  const all = readAll();
+  if (shared?.from === all) return shared.latches;
+  const latches = Object.fromEntries(
+    Object.entries(all).map(([k, { padAlt: _, ...rest }]) => [k, rest]),
+  );
+  if (shared && JSON.stringify(shared.latches) === JSON.stringify(latches)) {
+    shared = { from: all, latches: shared.latches };
+  } else {
+    shared = { from: all, latches };
+  }
+  return shared.latches;
+}
+
+/** Whether the latches this screen holds are the main screen's, which a joined screen shows and does not write. */
+export function latchesFromHost(): boolean {
+  return remote !== undefined;
+}
+
+/** Holds the latches the main screen sent in place of this screen's own; `undefined` goes back to them. */
+export function setRemoteLatches(
+  latches: Readonly<Record<string, StoredLatch>> | undefined,
+): void {
+  remote = latches;
+  for (const l of listeners) l();
+}
+
+/** Calls `cb` when the latches this screen holds change. */
+export function subscribeLatches(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
 }
 
 /** The key a craft's latch for a plan is kept under. */
@@ -66,9 +143,11 @@ export function emptyLatch(epoch?: number, apply = 0): Latch {
     failedAt: new Map(),
     vacuumDvAtLaunch: undefined,
     fromPad: false,
+    activeFrom: undefined,
     padAltitude: undefined,
     groupsAtApply: undefined,
     firedAt: new Map(),
+    judged: new Map(),
   };
 }
 
@@ -82,7 +161,20 @@ const seconds = (r: Record<string, number> | undefined) =>
 
 /** The latch kept for this craft and plan, or an empty one when none was written. */
 export function readLatch(key: string): Latch {
-  const s = readAll()[key];
+  return toLatch(readAll()[key]);
+}
+
+/** A step read back from JSON, with each quantity in it given its methods again. */
+function hydrateStep(step: PlanStep): PlanStep {
+  return {
+    ...step,
+    inputs: hydrateInputs(step.inputs),
+    ...(step.needsDv ? { needsDv: hydrate(step.needsDv) } : {}),
+  };
+}
+
+/** A kept latch as the plan reads it, or an empty one for none. */
+export function toLatch(s: StoredLatch | undefined): Latch {
   if (!s) return emptyLatch();
   return {
     epoch: s.epoch,
@@ -91,6 +183,8 @@ export function readLatch(key: string): Latch {
     failedAt: new Map(seconds(s.failedAt)),
     vacuumDvAtLaunch: s.padDv === undefined ? undefined : value("m/s", s.padDv),
     fromPad: s.fromPad === true,
+    activeFrom:
+      s.activeFrom === undefined ? undefined : value("s", s.activeFrom),
     padAltitude: s.padAlt === undefined ? undefined : value("m", s.padAlt),
     groupsAtApply: s.groupsAtApply
       ? new Map(Object.entries(s.groupsAtApply).map(([k, v]) => [Number(k), v]))
@@ -98,19 +192,28 @@ export function readLatch(key: string): Latch {
     firedAt: new Map(
       seconds(s.firedAt).map(([k, v]) => [Number(k), v] as const),
     ),
+    judged: new Map(
+      Object.entries(s.judged ?? {}).map(([k, step]) => [k, hydrateStep(step)]),
+    ),
   };
 }
 
 const plain = <K extends string | number>(m: ReadonlyMap<K, Value<"s">>) =>
   Object.fromEntries([...m].map(([k, v]) => [String(k), Number(v)]));
 
-/** Keeps the latch for this craft and plan; a latch with nothing in it removes the entry. */
-export function writeLatch(key: string, l: Latch): void {
-  const next = { ...readAll() };
+/**
+ * Keeps the latch for this craft and plan; a latch with nothing in it removes
+ * the entry. Returns the entry as now kept. A joined screen keeps nothing of
+ * its own, and is returned what it holds.
+ */
+export function writeLatch(key: string, l: Latch): StoredLatch | undefined {
+  if (remote) return remote[key];
+  const next: Record<string, StoredLatch> = { ...readAll() };
   if (
     !hasHistory(l) &&
     l.vacuumDvAtLaunch === undefined &&
     !l.fromPad &&
+    l.activeFrom === undefined &&
     l.groupsAtApply === undefined
   ) {
     delete next[key];
@@ -125,15 +228,23 @@ export function writeLatch(key: string, l: Latch): void {
         ? {}
         : { padDv: Number(l.vacuumDvAtLaunch) }),
       ...(l.fromPad ? { fromPad: true } : {}),
+      ...(l.activeFrom === undefined
+        ? {}
+        : { activeFrom: Number(l.activeFrom) }),
       ...(l.padAltitude === undefined ? {} : { padAlt: Number(l.padAltitude) }),
       ...(l.groupsAtApply
         ? { groupsAtApply: Object.fromEntries(l.groupsAtApply) }
         : {}),
+      ...(l.judged.size > 0 ? { judged: Object.fromEntries(l.judged) } : {}),
     };
   }
+  const raw = JSON.stringify(next);
+  cache = { raw, all: next };
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(next));
+    globalThis.localStorage?.setItem(KEY, raw);
   } catch {
     // A refused write keeps the latch for this session.
   }
+  for (const cb of listeners) cb();
+  return next[key];
 }
