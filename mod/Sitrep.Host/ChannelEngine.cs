@@ -7806,6 +7806,126 @@ namespace Sitrep.Host
             }
         }
 
+        /// <summary>An undelayed command that has run, answered to the screen that sent it.</summary>
+        private void Carry(DispatchCommandJob job, object? result)
+        {
+            job.Carried = true;
+            Deliver(job, result);
+            job.Done?.Set();
+        }
+
+        /// <summary>
+        /// Hands an undelayed command to the game's main thread without waiting
+        /// for it, and answers <paramref name="complete"/> on the Courier thread
+        /// once the main thread has run it. False where the command does not run
+        /// on the main thread, or cannot be handed off, and then the caller runs
+        /// it through <see cref="InvokeCommandHandler"/> as before.
+        ///
+        /// <para>The answer is the one <see cref="InvokeCommandHandler"/> gives:
+        /// a throw is refused and counted toward suspending the command, a
+        /// <see cref="CommandFaultException"/> is refused with its own code, and
+        /// the two main-thread timeouts of <see cref="RunOnMainThread"/> are kept,
+        /// timed from the hand-off. Commands handed off run on the main thread in
+        /// the order they were handed off, so one screen's answers come back in
+        /// the order it asked.</para>
+        /// </summary>
+        private bool HandToMainThread(string command, object? args, string vantage, Action<object?> complete)
+        {
+            /*
+             * The Courier runs every job in turn, telemetry ticks among them, so
+             * waiting here for the game's next frame held the whole stream, and a
+             * burst of commands took one frame each.
+             */
+            if (!_executeCommandsOnMainThread || _engineStopping || !IsCommandAvailable(command))
+            {
+                return false;
+            }
+            Func<object?, object?> handler;
+            if (_vantageCommandHandlers.TryGetValue(command, out var vantageHandler))
+            {
+                handler = a => vantageHandler(a, vantage);
+            }
+            else if (_commandHandlers.TryGetValue(command, out var plain))
+            {
+                handler = plain;
+            }
+            else
+            {
+                return false;
+            }
+
+            var job = new MainThreadCommand(handler, args);
+            var answered = 0;
+            Timer? started = null;
+            Timer? running = null;
+            void Reply(Func<object?> outcome)
+            {
+                if (Interlocked.Exchange(ref answered, 1) != 0)
+                {
+                    return;
+                }
+                started?.Dispose();
+                running?.Dispose();
+                EnqueueJob(new CourierActionJob(() => complete(outcome())));
+            }
+            job.Finished = () => Reply(() => Settle(command, job));
+            _mainThreadCommands.Enqueue(job);
+            if (_engineStopping && job.TryAbandon())
+            {
+                Reply(() => Fault(command, new InvalidOperationException("ChannelEngine stopped before the command executed on the main thread.")));
+                return true;
+            }
+            started = new Timer(_ =>
+            {
+                if (job.TryAbandon())
+                {
+                    Reply(() => new HandlerFault(
+                        FaultCode.MainThreadTimeout,
+                        "the game's main thread did not run the command within " + _mainThreadCommandTimeout.TotalSeconds + "s"));
+                    return;
+                }
+                running = new Timer(__ =>
+                {
+                    if (job.Done.IsSet)
+                    {
+                        return;
+                    }
+                    job.Orphan();
+                    Reply(() => new HandlerFault(
+                        FaultCode.MainThreadTimeout,
+                        "the game's main thread started the command and had not finished it after "
+                        + (_mainThreadCommandTimeout.TotalSeconds + MainThreadStartedTimeoutSeconds).ToString("F0", CultureInfo.InvariantCulture)
+                        + " s, so whether it ran is not known"));
+                }, null, TimeSpan.FromSeconds(MainThreadStartedTimeoutSeconds), System.Threading.Timeout.InfiniteTimeSpan);
+            }, null, _mainThreadCommandTimeout, System.Threading.Timeout.InfiniteTimeSpan);
+            return true;
+        }
+
+        /// <summary>What a handed-off command answers once the main thread has run it, as <see cref="InvokeCommandHandler"/> would have. Runs on the Courier thread.</summary>
+        private object? Settle(string command, MainThreadCommand job)
+        {
+            if (job.Captured != null)
+            {
+                return Fault(command, job.Captured.SourceException);
+            }
+            try
+            {
+                var result = GuardRefinement(command, job.Result);
+                ClearCommandFailureCount(command);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                return Fault(command, ex);
+            }
+        }
+
+        /// <summary>The refusal <see cref="InvokeCommandHandler"/> gives a handler that threw <paramref name="ex"/>.</summary>
+        private HandlerFault Fault(string command, Exception ex) =>
+            ex is CommandFaultException fault
+                ? new HandlerFault(fault.Code, fault.Message)
+                : new HandlerFault(FaultCode.CommandUnavailable, FailSoftCommand(command, "its handler threw", ex));
+
         /// <summary>
         /// Marshals one command handler invocation onto the main-thread queue
         /// and blocks the calling (Courier) thread until
@@ -7974,6 +8094,7 @@ namespace Sitrep.Host
                     {
                         job.Done.Dispose();
                     }
+                    job.Finished?.Invoke();
                 }
             }
         }
@@ -8007,6 +8128,7 @@ namespace Sitrep.Host
                 job.Captured = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(
                     new InvalidOperationException("ChannelEngine stopped before the command executed on the main thread."));
                 job.Done.Set();
+                job.Finished?.Invoke();
             }
         }
 
@@ -12717,10 +12839,11 @@ namespace Sitrep.Host
                 // Courier.SetCommandHandler) so a throwing handler is
                 // refused, and takes down only itself, instead of killing
                 // the Courier thread.
-                var result = InvokeCommandHandler(job.Command, job.Args, job.Vantage);
-                job.Carried = true;
-                Deliver(job, result);
-                job.Done?.Set();
+                if (HandToMainThread(job.Command, job.Args, job.Vantage, handed => Carry(job, handed)))
+                {
+                    return;
+                }
+                Carry(job, InvokeCommandHandler(job.Command, job.Args, job.Vantage));
                 return;
             }
 
@@ -12740,10 +12863,11 @@ namespace Sitrep.Host
             // The seat of the craft itself is no distance from it: a continuous input from there runs at once, with or without a link.
             if (IsOwnSeat(job.Vantage, node) && IsContinuousInput(job))
             {
-                var seated = InvokeCommandHandler(job.Command, job.Args, job.Vantage);
-                job.Carried = true;
-                Deliver(job, seated);
-                job.Done?.Set();
+                if (HandToMainThread(job.Command, job.Args, job.Vantage, handed => Carry(job, handed)))
+                {
+                    return;
+                }
+                Carry(job, InvokeCommandHandler(job.Command, job.Args, job.Vantage));
                 return;
             }
 
@@ -15046,6 +15170,9 @@ namespace Sitrep.Host
 
             /// <summary>The waiter stops waiting for a handler that is running.</summary>
             public void Orphan() => _orphaned = true;
+
+            /// <summary>Called by the pump once the job has run or been failed, for a job the Courier handed off rather than waited on.</summary>
+            public Action? Finished;
 
             public MainThreadCommand(Func<object?, object?> handler, object? args)
             {
