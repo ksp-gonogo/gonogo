@@ -4160,6 +4160,8 @@ export class TimelineStore {
    *    catch-up/late-joiner mark is authoritative, no client inference
    *    needed for it, and it out-ranks a live transport-down reading too:
    *    it's a stronger, already-settled claim about this specific point).
+   *    A blackout mark stands until `comms.link` reports the link up at a
+   *    later game time than the point; a recorded mark always stands.
    * 4. Transport-down short-circuit: when
    *    `setTransportConnected(false)` is in effect, every topic with
    *    confirmed, non-tombstoned, non-server-stamped data reads
@@ -4248,11 +4250,13 @@ export class TimelineStore {
      * is why the reading is held, and it outranks the stamp.
      */
     if (this.gameShown.state === "loading") return "loading";
-    if (point.meta.staleness === Staleness.LastBeforeBlackout) {
-      return "last-before-blackout";
-    }
     if (point.meta.staleness === Staleness.Recorded) return "recorded";
-    if (point.meta.staleness === Staleness.Held) return "held";
+    if (!this.linkReportedBackSince(point.validAt, token)) {
+      if (point.meta.staleness === Staleness.LastBeforeBlackout) {
+        return "last-before-blackout";
+      }
+      if (point.meta.staleness === Staleness.Held) return "held";
+    }
     if (!this.transportConnected) return "disconnected";
     if (this.gameShown.state === "no-game") return "no-game";
     if (this.predatesLossOfLink(topic, point.validAt, token)) {
@@ -4303,6 +4307,23 @@ export class TimelineStore {
       token,
     );
     return link?.payload?.connected === false && validAt < link.validAt;
+  }
+
+  /**
+   * Whether the active vessel's link home has been reported up at a game time
+   * after `validAt`. The mark the mod puts on a value it sends to a screen that
+   * subscribes during a blackout describes that blackout, and a Topic that sends
+   * only on change may send nothing more for a long while after the link
+   * returns, so the mark stands only until the link is reported back. Judged by
+   * the game time of the report, since a report can arrive in any order beside
+   * the values recorded during the blackout.
+   */
+  private linkReportedBackSince(validAt: number, token: FrameToken): boolean {
+    const link = this.sample<{ connected?: boolean | null }>(
+      "comms.link",
+      token,
+    );
+    return link?.payload?.connected === true && link.validAt > validAt;
   }
 
   /**

@@ -1189,6 +1189,90 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>
+        /// A reading taken at the ground crosses no craft link, so a screen that
+        /// subscribes to it while the craft is out of contact is given it fresh.
+        /// The craft's own reading, subscribed to in the same moment, is still
+        /// marked as the last one out before the blackout.
+        /// </summary>
+        [Fact]
+        public async Task ALateSubscriberToAGroundTopicDuringALossIsHandedItFresh()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new ConnectivityHorizonTestUplink());
+            engine.RegisterUplink(new GroundFactTestUplink());
+            engine.Start();
+            try
+            {
+                await using var early = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(early, GroundFactTestUplink.Topic, Timeout);
+                await SubscribeAsync(early, ConnectivityHorizonTestUplink.DelayedTopic, Timeout);
+                foreach (var ut in new[] { 0.0, 1.0, 2.0, 3.0, 4.0 })
+                {
+                    engine.TickAndWait(ut, AtTheGround(ut, connected: true), Timeout);
+                }
+                foreach (var ut in new[] { 5.0, 6.0, 7.0 })
+                {
+                    engine.TickAndWait(ut, AtTheGround(ut, connected: false), Timeout);
+                }
+
+                await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = GroundFactTestUplink.Topic }));
+                await late.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ConnectivityHorizonTestUplink.DelayedTopic }));
+                var frames = await DrainAllStreamDataAsync(late, Quiet);
+
+                var ground = frames.LastOrDefault(f => f.Topic == GroundFactTestUplink.Topic);
+                Assert.NotNull(ground);
+                Assert.Equal(Staleness.Fresh, ground!.Meta.Staleness);
+                var craft = frames.LastOrDefault(f => f.Topic == ConnectivityHorizonTestUplink.DelayedTopic);
+                Assert.NotNull(craft);
+                Assert.Equal(Staleness.LastBeforeBlackout, craft!.Meta.Staleness);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        private static KspSnapshot AtTheGround(double ut, bool connected)
+        {
+            var snapshot = ConnectivityHorizonTestUplink.Snapshot(ut, connected: connected, delay: connected ? 1.0 : 0.0, delayed: 5.0);
+            snapshot.Values[GroundFactTestUplink.SnapshotKey] = 7.0;
+            return snapshot;
+        }
+
+        /// <summary>One Topic read where the ground is, so no craft link carries it.</summary>
+        private sealed class GroundFactTestUplink : ISitrepUplink
+        {
+            public const string Topic = "ground.fact";
+            public const string SnapshotKey = "groundFact";
+
+            public UplinkHealth Health() => UplinkHealth.Healthy;
+
+            public UplinkManifest Manifest { get; } = new UplinkManifest
+            {
+                Id = "ground-fact-test",
+                Version = "1.0.0",
+                Channels = new List<ChannelDeclaration>
+                {
+                    new ChannelDeclaration
+                    {
+                        Kind = SampleKind.Discrete,
+                        Topic = Topic,
+                        Delivery = Delivery.LossyLatest,
+                        Emission = new EmissionPolicy(keyframeIntervalUt: 1000, quantum: EmissionQuantum.Absolute(0)),
+                        Delay = DelayRole.TrueNow,
+                    },
+                },
+            };
+
+            public void Register(IUplinkHost host)
+            {
+                host.AddChannelSource(Topic, snapshot =>
+                    snapshot != null && snapshot.Values.TryGetValue(SnapshotKey, out var value) ? value : null);
+            }
+        }
+
+        /// <summary>
         /// In clear signal nothing extra is sent to a comms.delay subscriber.
         /// </summary>
         [Fact]

@@ -1,3 +1,4 @@
+import { Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
@@ -129,5 +130,74 @@ describe("readings of a craft whose link is lost behind a signal delay", () => {
     s.beginFrame();
 
     expect(s.sampleReading("vessel.crew").state).toBe("held");
+  });
+});
+
+/**
+ * A screen that loads during a blackout is sent each Topic's last value marked as
+ * the last one out before it. A Topic that sends only on change may then send
+ * nothing for a long while after the link returns.
+ */
+describe("a value marked as the last before a blackout", () => {
+  const marked = (validAt: number, staleness: Staleness) => ({
+    validAt,
+    payload: CREW,
+    meta: makeMeta({ validAt, deliveredAt: validAt, staleness }),
+    epoch: 0,
+  });
+
+  it("keeps its mark while the link is down", () => {
+    const s = store();
+    s.ingest("vessel.crew", marked(493, Staleness.LastBeforeBlackout));
+    s.ingest("comms.link", point(495, LOST));
+    s.beginFrame();
+
+    expect(s.sampleStatus("vessel.crew")).toBe("last-before-blackout");
+  });
+
+  it("keeps its mark while nothing has said whether the link stands", () => {
+    const s = store();
+    s.ingest("vessel.crew", marked(493, Staleness.LastBeforeBlackout));
+    s.beginFrame();
+
+    expect(s.sampleStatus("vessel.crew")).toBe("last-before-blackout");
+  });
+
+  it("loses its mark once the link is reported back at a later game time", () => {
+    const s = store();
+    s.ingest("vessel.crew", marked(493, Staleness.LastBeforeBlackout));
+    s.ingest("comms.link", point(495, LOST));
+    s.ingest("comms.link", point(496, LINKED));
+    s.beginFrame();
+
+    expect(s.sampleStatus("vessel.crew")).toBe("live");
+  });
+
+  it("is judged by the game time of the link report, whatever order the frames arrive in", () => {
+    const s = store();
+    s.ingest("comms.link", point(480, LINKED));
+    s.ingest("comms.link", point(495, LOST));
+    s.ingest("vessel.crew", marked(493, Staleness.LastBeforeBlackout));
+    s.beginFrame();
+
+    expect(s.sampleStatus("vessel.crew")).toBe("last-before-blackout");
+  });
+
+  it("loses a held mark the same way", () => {
+    const s = store();
+    s.ingest("vessel.crew", marked(495.5, Staleness.Held));
+    s.ingest("comms.link", point(496, LINKED));
+    s.beginFrame();
+
+    expect(s.sampleStatus("vessel.crew")).toBe("live");
+  });
+
+  it("stays recorded after the link is back", () => {
+    const s = store();
+    s.ingest("vessel.crew", marked(493, Staleness.Recorded));
+    s.ingest("comms.link", point(496, LINKED));
+    s.beginFrame();
+
+    expect(s.sampleStatus("vessel.crew")).toBe("recorded");
   });
 });

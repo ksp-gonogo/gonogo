@@ -819,6 +819,15 @@ namespace Sitrep.Host
             || IsPerVesselField(topic, CraftStatePrefix, CraftLinkSuffix);
 
         /// <summary>
+        /// Whether a craft's blackout leaves <paramref name="topic"/> flowing: a
+        /// report of the blackout, or a reading taken where the ground is, which
+        /// the freeze never holds.
+        /// </summary>
+        private bool CrossesBlackout(string topic) =>
+            IsFreezeExempt(topic)
+            || (_channelDeclarations.TryGetValue(topic, out var declared) && declared.Delay == DelayRole.TrueNow);
+
+        /// <summary>
         /// Whether a sample is the news that a craft was recovered: the end of a
         /// flight by recovery, or the recovery summary and its flag. A crash or
         /// any other end of a flight is not.
@@ -1944,7 +1953,7 @@ namespace Sitrep.Host
             stubNetwork.SetNodeDelay(HomeCommandNode, 0.0);
             _network = stubNetwork;
             _ledger = stubNetwork;
-            _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, ReportsBlackout = IsFreezeExempt, KeepFrom = LaneKeptFrom };
+            _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, CrossesBlackout = CrossesBlackout, KeepFrom = LaneKeptFrom };
             _courier.ReissueSkipped = skips => LogHost("reset: nothing re-sent for " + skips.Describe());
             // A break in a craft's route catches the light the craft sent. A
             // TrueNow channel is the ground's own state, and a freeze-exempt

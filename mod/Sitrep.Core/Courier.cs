@@ -248,12 +248,13 @@ namespace Sitrep.Core
         public Func<string, bool>? NewestWins { get; set; }
 
         /// <summary>
-        /// Which topics report the blackout itself, such as a craft's link: a
-        /// catch-up of one is the newest report that has reached the vantage, so it
-        /// is served as fresh, never as held or as the last thing out before the
-        /// blackout it describes.
+        /// Which topics a craft's blackout does not withhold: a report of the
+        /// blackout itself, such as the craft's link, and a reading taken at the
+        /// ground, which crosses no craft link. A catch-up of one is the newest
+        /// value that has reached the vantage, so it is served as fresh, never as
+        /// held or as the last thing out before the blackout.
         /// </summary>
-        public Func<string, bool>? ReportsBlackout { get; set; }
+        public Func<string, bool>? CrossesBlackout { get; set; }
 
         /// <summary>
         /// The UT from which a topic on a node is kept whatever the vantages reading
@@ -1394,7 +1395,7 @@ namespace Sitrep.Core
 
         private StreamData StreamDataFor(string node, string topic, Subscriber subscriber, ArchiveSample sample, double deliveredAt, bool isCatchUp)
         {
-            var staleness = isCatchUp && ReportsBlackout?.Invoke(topic) != true
+            var staleness = isCatchUp && CrossesBlackout?.Invoke(topic) != true
                 ? ResolveStaleness(node, subscriber.Vantage, sample)
                 : Staleness.Fresh;
             return StreamDataFor(node, topic, subscriber.Vantage, sample, deliveredAt, staleness, GapFor(node, topic, sample.ValidAt, subscriber));
