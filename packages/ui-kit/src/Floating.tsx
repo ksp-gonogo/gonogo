@@ -2,6 +2,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
   useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import {
   type AnchorPoint,
   anchoredPosition,
 } from "./anchoredPosition";
+import { FloatingHostContext } from "./floatingHost";
 
 /**
  * The props of {@link Floating}.
@@ -36,8 +38,9 @@ export interface FloatingProps extends HTMLAttributes<HTMLDivElement> {
  * A layer drawn over the whole page rather than inside its widget: a hover
  * card, a tooltip, an anchored menu. Useful for showing the operator detail
  * that no panel or scroll box should clip. Used by {@link HoverCard} and the
- * vessel schematic's part tooltip. It is portalled to the document body and placed
- * against the viewport by {@link anchoredPosition}. It is measured before paint
+ * vessel schematic's part tooltip. It is portalled to the document body, or into
+ * the dialog's own layer when opened from inside a modal dialog so the dialog
+ * never covers it, and placed against the viewport by {@link anchoredPosition}. It is measured before paint
  * (and stays hidden until then), and re-placed on every render, on resize and
  * on any scroll. The layer has no surface of its own: style what you put inside
  * it. Any other `div` attribute passes through to the layer.
@@ -72,6 +75,7 @@ export interface FloatingProps extends HTMLAttributes<HTMLDivElement> {
  * and anchored menus, placed against the viewport so no panel clips them.
  */
 export function Floating({ anchor, style, children, ...rest }: FloatingProps) {
+  const portalHost = useContext(FloatingHostContext);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<AnchoredPosition | null>(null);
   const anchorRef = useRef(anchor);
@@ -128,7 +132,7 @@ export function Floating({ anchor, style, children, ...rest }: FloatingProps) {
     >
       {children}
     </Floating__Root>,
-    document.body,
+    portalHost ?? document.body,
   );
 }
 

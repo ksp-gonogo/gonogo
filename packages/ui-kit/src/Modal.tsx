@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import styled from "styled-components";
 import { Button, IconButton } from "./Button";
 import { DelayRailProvider } from "./CommandDelay/DelayRailContext";
+import { FloatingHostContext } from "./floatingHost";
 import { FOCUS_RESTORE_ATTRIBUTE } from "./focusRestore";
 import { CloseIcon } from "./Icons";
 import { ModalChromeContext, type ModalChromeValue } from "./ModalSaveBar";
@@ -176,6 +177,7 @@ const FOCUSABLE =
 
 function ModalDialog({ entry, isTop, onClose }: Readonly<ModalDialogProps>) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const isTopRef = useRef(isTop);
   isTopRef.current = isTop;
 
@@ -297,6 +299,7 @@ function ModalDialog({ entry, isTop, onClose }: Readonly<ModalDialogProps>) {
       {createPortal(
         // Interactive, so it cannot also be role="presentation"; keyboard users close with Escape.
         <Backdrop
+          ref={setLayer}
           onMouseDown={(e) => {
             downOnBackdropRef.current = e.target === e.currentTarget;
           }}
@@ -346,7 +349,9 @@ function ModalDialog({ entry, isTop, onClose }: Readonly<ModalDialogProps>) {
               {/* Content opened here sits outside every widget tile, so it needs its own command rail */}
               <DelayRailProvider>
                 <ModalChromeContext.Provider value={chrome}>
-                  {entry.content}
+                  <FloatingHostContext.Provider value={layer}>
+                    {entry.content}
+                  </FloatingHostContext.Provider>
                 </ModalChromeContext.Provider>
               </DelayRailProvider>
             </DialogBody>
