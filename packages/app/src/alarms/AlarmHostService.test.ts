@@ -12,6 +12,7 @@ import { WarpMode } from "@ksp-gonogo/sitrep-sdk";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PeerMessage } from "../peer/protocol";
+import { reportSitrepHello } from "../telemetry/sitrepRuntime";
 import { modFireNotice } from "../test/modFire";
 import { AlarmHostService } from "./AlarmHostService";
 
@@ -26,7 +27,7 @@ interface FakeTelemetry {
    * Topic goes through the store's field walk into a wrapped payload instead,
    * and that is a different read. This is how a test asks for that one.
    */
-  publishTopic(topic: string, record: unknown): void;
+  publishTopic(topic: string, record: unknown, meta?: object): void;
   /**
    * Make the game obey `time.setWarpIndex`: the observed rate and index become
    * what was commanded, as a real session's do.
@@ -122,9 +123,9 @@ function fakeTelemetry(): FakeTelemetry {
     subscribed.add(topic);
     client.subscribe(topic, () => {});
   }
-  function publish(topic: string, value: unknown): void {
+  function publish(topic: string, value: unknown, meta?: object): void {
     ensureSubscribed(topic);
-    transport.emit(topic, value);
+    transport.emit(topic, value, meta);
     store.beginFrame();
   }
 
@@ -1506,6 +1507,70 @@ describe("AlarmHostService", () => {
       await vi.advanceTimersByTimeAsync(1100);
       expect(svc.snapshot().alarms[0].state).toBe("pending");
       expect(svc.snapshot().alarms[0].matchSinceUT).toBeNull();
+    });
+
+    describe("a fire latched in a run of the game that has ended", () => {
+      /* Timelines count from the start of each run, so the run before and the run after both say timeline 1. */
+      const restarted = (alarmSave: string | undefined, loadedSave: string) => {
+        const storage = memoryStorage();
+        storage.setItem(
+          "gonogo.alarms.list",
+          JSON.stringify([
+            {
+              id: "kept",
+              name: "Action group 2",
+              createdBy: "main",
+              createdAt: 0,
+              trigger: { kind: "time", ut: 1242, leadSeconds: 0 },
+              state: "fired",
+              matchSinceUT: 1242,
+              eventUT: 1242,
+              firedTimeline: 1,
+              firedBoot: "run-before",
+              save: alarmSave,
+            },
+          ]),
+        );
+        const telemetry = fakeTelemetry();
+        telemetry.set("t.universalTime", 60);
+        telemetry.set("t.currentRateIndex", 0);
+        telemetry.set("t.currentRate", 1);
+        reportSitrepHello({ bootId: "run-after" });
+        telemetry.startTimeline(1);
+        telemetry.publishTopic(
+          "ksp.saves",
+          { save: loadedSave },
+          { validAt: 500, deliveredAt: 500, timelineEpoch: 1 },
+        );
+        const svc = new AlarmHostService(null, {
+          nowMs: () => nowMs,
+          tickIntervalMs: 1000,
+          storage,
+          getOwltSeconds: () => 0,
+        });
+        return { svc, telemetry };
+      };
+
+      afterEach(() => reportSitrepHello(undefined));
+
+      it("is not shown as a fire, and is not armed again, in another save", async () => {
+        const { svc, telemetry } = restarted("rig-flight", "stock-game");
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(svc.snapshot().alarms).toEqual([]);
+        expect(telemetry.calls.filter((c) => c.includes("arm"))).toEqual([]);
+      });
+
+      it("goes back to pending in the same save, as a game taken back to before it", async () => {
+        const { svc } = restarted("rig-flight", "rig-flight");
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(svc.snapshot().alarms[0].state).toBe("pending");
+      });
+
+      it("is left as it is where the alarm does not say which save it was in", async () => {
+        const { svc } = restarted(undefined, "stock-game");
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(svc.snapshot().alarms).toHaveLength(1);
+      });
     });
   });
 

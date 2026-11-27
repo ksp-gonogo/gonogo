@@ -33,6 +33,7 @@ import {
 import { dispatchActionGroup } from "../dispatchActionGroup";
 import type { HostJobs } from "../hosting/HostJobs";
 import type { PeerHostService } from "../peer/PeerHostService";
+import { getSitrepHello } from "../telemetry/sitrepRuntime";
 import { viewUtSeconds } from "../telemetry/viewUtSeconds";
 import { AlarmPeerBridge } from "./AlarmPeerBridge";
 import { AlarmWarpPlanner } from "./AlarmWarpPlanner";
@@ -946,8 +947,14 @@ export class AlarmHostService {
     alarm.matchSinceUT = viewUtSeconds() ?? this.observedUT ?? firedAtUt;
     alarm.eventUT = firedAtUt;
     alarm.firedTimeline = this.statedTimeline();
+    alarm.firedBoot = this.statedBoot();
     if (alarm.owner) {
-      recordPlanStepFired(alarm.owner, firedAtUt, alarm.firedTimeline);
+      recordPlanStepFired(
+        alarm.owner,
+        firedAtUt,
+        alarm.firedTimeline,
+        alarm.firedBoot,
+      );
     }
     // Any warp-to session is over: the thing it was warping towards has
     // happened and the game is already at zero. Left running it would keep
@@ -1070,6 +1077,10 @@ export class AlarmHostService {
       let changed = false;
       this.forgetRewoundFires(ut);
       for (const alarm of this.alarms) {
+        if (!this.otherSave.has(alarm.id) && this.firedInOtherSave(alarm)) {
+          this.otherSave.add(alarm.id);
+          changed = true;
+        }
         if (!this.otherSave.has(alarm.id) && this.rearmIfRewound(alarm, ut)) {
           changed = true;
         }
@@ -1211,20 +1222,60 @@ export class AlarmHostService {
     return client?.wireEpoch;
   }
 
+  /** The run of the game the mod states it is in, which changes with every start of the game, or `undefined` before it has said one. */
+  private statedBoot(): string | undefined {
+    return getSitrepHello()?.bootId;
+  }
+
+  /** The save the game has loaded, or `undefined` while it is not known. */
+  private loadedSave(): string | undefined {
+    const reading = sampleActiveReading<{ save?: string | null }>("ksp.saves");
+    if (reading.state !== "observed" && reading.state !== "held") {
+      return undefined;
+    }
+    return reading.value.save ?? undefined;
+  }
+
   /**
-   * Whether a fire made on timeline `fired` at game time `firedUt` has been taken
-   * back: `"rewound"` once the mod states another timeline and the clock shows
-   * it behind the fire, `"stands"` once it shows the fire still behind it, and
-   * `undefined` while there is no other timeline to judge by.
+   * Whether a fired alarm was latched in a run of the game that has ended, in
+   * a save other than the one now loaded. Such a fire says nothing of this
+   * game, and arming the alarm again would put it into a save it does not
+   * belong to, so it is hidden and left alone. Where the alarm does not say
+   * which save it was in, or the game does not say which is loaded, it cannot
+   * be told and is left as it is.
+   */
+  private firedInOtherSave(alarm: Alarm): boolean {
+    if (!hasFired(alarm.state) || !alarm.firedBoot) return false;
+    const boot = this.statedBoot();
+    if (!boot || boot === alarm.firedBoot) return false;
+    const loaded = this.loadedSave();
+    if (loaded === undefined || !alarm.save) return false;
+    return alarm.save !== loaded;
+  }
+
+  /**
+   * Whether a fire made on timeline `fired`, in the run of the game `firedBoot`,
+   * at game time `firedUt` has been taken back: `"rewound"` once the mod states
+   * another timeline, or a timeline of another run, and the clock shows it
+   * behind the fire, `"stands"` once it shows the fire still behind it, and
+   * `undefined` while there is no other timeline to judge by. A new run counts
+   * its timelines from the start again, so the same number in another run is
+   * another timeline.
    */
   private judgeFire(
     fired: number | undefined,
+    firedBoot: string | undefined,
     firedUt: number,
     ut: number,
   ): "rewound" | { stands: number } | undefined {
     const stated = this.statedTimeline();
+    const boot = this.statedBoot();
+    const otherRun =
+      firedBoot !== undefined && boot !== undefined && firedBoot !== boot;
     /* 0 is what a screen reads before the mod has said a timeline. */
-    if (!stated || fired === undefined || stated === fired) return undefined;
+    if (!stated || fired === undefined || (stated === fired && !otherRun)) {
+      return undefined;
+    }
     /* The view clock still reads the timeline before until a sample of the new one arrives. */
     const shown = getActiveTimelineEpoch()?.epoch;
     if (shown === undefined || shown < stated) return undefined;
@@ -1245,10 +1296,10 @@ export class AlarmHostService {
     const save = this.planSaves.get(craft);
     if (save === undefined) return;
     for (const fire of planStepsFiredOn(save, craft)) {
-      const verdict = this.judgeFire(fire.timeline, fire.ut, ut);
+      const verdict = this.judgeFire(fire.timeline, fire.boot, fire.ut, ut);
       if (verdict === undefined) continue;
       if (verdict === "rewound") forgetPlanStepFired(fire);
-      else recordPlanStepFired(fire, fire.ut, verdict.stands);
+      else recordPlanStepFired(fire, fire.ut, verdict.stands, fire.boot);
     }
   }
 
@@ -1265,7 +1316,12 @@ export class AlarmHostService {
    */
   private rearmIfRewound(alarm: Alarm, ut: number): boolean {
     if (!hasFired(alarm.state) || alarm.matchSinceUT == null) return false;
-    const verdict = this.judgeFire(alarm.firedTimeline, alarm.matchSinceUT, ut);
+    const verdict = this.judgeFire(
+      alarm.firedTimeline,
+      alarm.firedBoot,
+      alarm.matchSinceUT,
+      ut,
+    );
     if (verdict === undefined) return false;
     if (verdict !== "rewound") {
       alarm.firedTimeline = verdict.stands;
@@ -1293,7 +1349,12 @@ export class AlarmHostService {
     if (!before || !alarm || alarm.state !== "pending") return;
     Object.assign(alarm, before);
     if (alarm.owner && alarm.eventUT !== undefined) {
-      recordPlanStepFired(alarm.owner, alarm.eventUT, alarm.firedTimeline);
+      recordPlanStepFired(
+        alarm.owner,
+        alarm.eventUT,
+        alarm.firedTimeline,
+        alarm.firedBoot,
+      );
     }
     this.scetBridge.release(id);
     this.persist();

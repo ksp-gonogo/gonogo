@@ -20,6 +20,8 @@ export interface PlanStepFire extends FiredStepOwner {
   ut: number;
   /** The timeline the mod stated at the fire, absent when none was known. */
   timeline?: number;
+  /** The run of the game the mod stated at the fire, absent when none was known. */
+  boot?: string;
 }
 
 /*
@@ -102,11 +104,12 @@ const keyOf = (o: Pick<FiredStepOwner, "save" | "vessel" | "plan" | "step">) =>
 export const anotherFlight = (a?: number, b?: number): boolean =>
   a !== undefined && b !== undefined && a !== b;
 
-/** Records that the craft fired a plan step's alarm at game time `ut`, on the timeline the mod stated. */
+/** Records that the craft fired a plan step's alarm at game time `ut`, on the timeline and in the run of the game the mod stated. */
 export function recordPlanStepFired(
   owner: FiredStepOwner,
   ut: number,
   timeline?: number,
+  boot?: string,
 ): void {
   const { save, vessel, plan, step, flight, apply = 0 } = owner;
   write({
@@ -120,6 +123,7 @@ export function recordPlanStepFired(
       apply,
       ut,
       ...(timeline === undefined ? {} : { timeline }),
+      ...(boot === undefined ? {} : { boot }),
     },
   });
 }

@@ -270,6 +270,8 @@ export interface Alarm {
   eventUT?: number;
   /** The timeline the mod stated when the alarm fired, which only another one takes it back from. */
   firedTimeline?: number;
+  /** The run of the game the mod stated when the alarm fired. Timelines count from the start of each run, so a fire is only comparable with a timeline of the same run. */
+  firedBoot?: string;
   /**
    * For a trigger that follows a Topic's instant: the instant the simulation
    * last read, which is what the alarm is waiting for now. Undefined for every
@@ -520,6 +522,9 @@ export function parseAlarm(raw: unknown): Alarm | null {
     eventUT: typeof r.eventUT === "number" ? r.eventUT : undefined,
     ...(typeof r.firedTimeline === "number"
       ? { firedTimeline: r.firedTimeline }
+      : {}),
+    ...(typeof r.firedBoot === "string" && r.firedBoot !== ""
+      ? { firedBoot: r.firedBoot }
       : {}),
     onFire: parseOnFire(r.onFire),
     ...(r.actionsWithheld === true ? { actionsWithheld: true } : {}),
