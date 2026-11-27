@@ -144,6 +144,32 @@ describe("Dashboard with no widgets", () => {
     expect(svc.getCurrentId()).not.toBeNull();
   });
 
+  it("offers no default layouts once the screen has a layout, empty or not", async () => {
+    const svc = new MissionProfilesService("main", memoryStorage());
+    const blank = svc.save("Blank", [], []);
+    svc.setCurrent(blank.id);
+    const controller = new ProfileDashboard(svc, () => {}, {
+      items: [],
+      layout: [],
+    });
+    render(
+      <ProfileDashboardProvider value={controller}>
+        {dashboard([])}
+      </ProfileDashboardProvider>,
+    );
+
+    expect(screen.getByText("No widgets on this dashboard")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Add default layouts" }),
+    ).toBeNull();
+
+    await act(async () => svc.remove(blank.id));
+
+    expect(
+      screen.getByRole("button", { name: "Add default layouts" }),
+    ).toBeVisible();
+  });
+
   it("offers no default layouts where no screen keeps layouts", () => {
     renderDashboard([]);
 

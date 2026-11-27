@@ -1,9 +1,11 @@
 import { useGameContext, useScreen } from "@ksp-gonogo/core";
 import { Button, EmptyState, Stack, Switch } from "@ksp-gonogo/ui-kit";
+import { useCallback, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import { useAnalyticsConsent } from "../../analytics/useAnalyticsConsent";
 import { DEFAULT_TEMPLATES } from "../../missionProfiles/layoutTemplates";
 import { BINDABLE_SCENES } from "../../missionProfiles/MissionProfilesService";
+import type { ProfileDashboard } from "../../missionProfiles/ProfileDashboard";
 import { useProfileDashboardController } from "../../missionProfiles/ProfileDashboardContext";
 import { useOpenComponentPicker } from "../ComponentOverlay";
 
@@ -11,7 +13,8 @@ import { useOpenComponentPicker } from "../ComponentOverlay";
  * What a dashboard with no widgets shows, with a button that opens the same
  * picker as the Add widget button in the corner. Outside a screen that
  * mounts the picker there is nothing for it to open, so it shows no button.
- * On a screen that keeps layouts it also offers "Add default layouts": one
+ * On a screen that keeps layouts but has none saved yet, it also offers
+ * "Add default layouts": one
  * layout for flight, one for planning in the editor and one for the space
  * centre and tracking station, switching automatically when the game changes
  * scene.
@@ -23,6 +26,7 @@ export function EmptyDashboardNotice() {
   const openPicker = useOpenComponentPicker();
   const screen = useScreen();
   const layouts = useProfileDashboardController();
+  const offerDefaults = useNoLayoutsYet(layouts);
   const { scene } = useGameContext();
   const [analytics, setAnalytics] = useAnalyticsConsent();
   return (
@@ -35,7 +39,7 @@ export function EmptyDashboardNotice() {
               Add a widget
             </Button>
           )}
-          {layouts && (
+          {layouts && offerDefaults && (
             <Button
               type="button"
               onClick={() =>
@@ -58,6 +62,18 @@ export function EmptyDashboardNotice() {
         </Stack>
       </EmptyState>
     </EmptyDashboardNotice__Frame>
+  );
+}
+
+/** Whether `layouts` keeps no saved layout at all, live; false where there is no controller. */
+function useNoLayoutsYet(layouts: ProfileDashboard | null): boolean {
+  const subscribe = useCallback(
+    (cb: () => void) => (layouts ? layouts.subscribeLayouts(cb) : () => {}),
+    [layouts],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => layouts !== null && !layouts.hasLayouts(),
   );
 }
 

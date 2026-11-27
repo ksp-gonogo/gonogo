@@ -116,6 +116,16 @@ export class ProfileDashboard {
     return () => this.listeners.delete(cb);
   }
 
+  /** Whether the screen has any saved layout, the current one included. */
+  hasLayouts(): boolean {
+    return this.service.list().length > 0;
+  }
+
+  /** Tells the listener whenever a layout is added, changed or removed. */
+  subscribeLayouts(cb: () => void): () => void {
+    return this.service.subscribe(cb);
+  }
+
   /** Tells the listener about every switch, whatever caused it. */
   onSwitch(cb: (event: SwitchEvent) => void): () => void {
     this.switchListeners.add(cb);
