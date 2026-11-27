@@ -8,16 +8,18 @@ import {
   ULLAGE_SOURCE,
 } from "./errorSources";
 import { batchedPaths, type CoastSource } from "./flightPaths";
-import { modelGaps, modelsInForce } from "./models";
+import { modelGaps, settlesPropellant } from "./models";
 import {
   ACTION_GROUP_KIND,
   withActionGroupSteps,
 } from "./pilot/actionGroupSteps";
+import { withDeviceSteps } from "./pilot/deviceSteps";
 import { handOver } from "./pilot/handOver";
 import { holdPilot } from "./pilot/holdPilot";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot, type WaitEndRule } from "./pilot/planPilot";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
+import { keepTurns } from "./resourceTurns";
 import { judgedRuns } from "./runsFlown";
 import { settleGaps } from "./settle";
 import { type FlightSourceRule, simulate } from "./simulate";
@@ -35,6 +37,10 @@ import type {
 export const RUNS_PER_BATCH = 8;
 /** How many batches of drawn runs a prediction flies after its main run. */
 export const BATCHES = 12;
+
+/** A flown run with its resource series kept to its turns, the entries where some rate changes. */
+const turned = (run: PredictionRun): PredictionRun =>
+  run.resources ? { ...run, resources: keepTurns(run.resources) } : run;
 
 /** Most points a drawn run's track keeps, so a flight that coasts for days hands the screen a line of bounded length for each run it draws. */
 export const DRAWN_TRACK_POINTS = 4_000;
@@ -127,9 +133,11 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const core =
     held && input.plan.steps.length === 0
       ? holdPilot(held, input.start?.throttle ?? 0)
-      : withActionGroupSteps(
-          withInstantSteps(
-            planPilot(input.body, input.system, options.waitEnds),
+      : withDeviceSteps(
+          withActionGroupSteps(
+            withInstantSteps(
+              planPilot(input.body, input.system, options.waitEnds),
+            ),
           ),
         );
   /* A plan with no steps has nothing to hand over, so a given pilot flies the whole flight. */
@@ -143,9 +151,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const sources = ERROR_SOURCES.filter(
     (s) => s.applies === "every-run" || pilot.flownByHand,
   );
-  const settling = modelsInForce(input.models ?? []).some((m) =>
-    (m.engines ?? []).some((e) => e.ullage),
-  );
+  const settling = settlesPropellant(input.models ?? []);
   const { ground } = input;
   /* The ground, the provider's places, the game's numbering of the bodies and their air are left out of the seed, so the runs draw the same values with them as without them. */
   const seed = seedOf(
@@ -192,20 +198,22 @@ function flights(input: PredictionInput, options: PredictOptions) {
     record: "full" | "track",
   ): Promise<PredictionRun> => {
     if (run === 0)
-      return simulate(input, {
-        aero,
-        aeroData,
-        chutes,
-        pilot,
-        pilotSettings,
-        link,
-        waitKinds,
-        flightSources,
-        record,
-        ground: ground?.[0],
-        paths,
-        maxTime: options.maxTime,
-      });
+      return turned(
+        await simulate(input, {
+          aero,
+          aeroData,
+          chutes,
+          pilot,
+          pilotSettings,
+          link,
+          waitKinds,
+          flightSources,
+          record,
+          ground: ground?.[0],
+          paths,
+          maxTime: options.maxTime,
+        }),
+      );
     const draws = drawn[run - 1];
     const flown = await simulate(input, {
       aero,
@@ -237,7 +245,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
         : undefined,
     });
     return {
-      ...flown,
+      ...turned(flown),
       ...(record === "track" ? { track: cutTrack(flown.track) } : {}),
       run,
       weight: 1,

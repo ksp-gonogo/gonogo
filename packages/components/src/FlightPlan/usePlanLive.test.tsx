@@ -1,3 +1,4 @@
+import { setModeLayer } from "@ksp-gonogo/sitrep-client";
 import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, renderHook } from "@ksp-gonogo/test-utils";
@@ -47,7 +48,81 @@ function emitCraft(
   });
 }
 
+const span = (id: string, fromUt: number, toUt: number) => ({
+  id,
+  kind: "step",
+  fromUt,
+  toUt,
+});
+
+/** The plan's progress along a predicted run that lifted off at 0, read at the cursor, with the step spans Planning states and a sample of the flight at each time given. */
+function predicted(
+  flown: FlightPlan,
+  {
+    cursor,
+    spans,
+    sampledAt,
+    flown: applied = true,
+  }: {
+    cursor: number;
+    spans?: (ReturnType<typeof span> & { unmet?: boolean })[];
+    sampledAt: number[];
+    flown?: boolean;
+  },
+) {
+  act(() =>
+    setModeLayer({
+      mode: "planning",
+      entry: 1,
+      modelled: true,
+      frames: [],
+      ...(spans ? { steps: spans } : {}),
+    }),
+  );
+  const live = setupStreamFixture({ pinnedUt: cursor, suspendFrames: true });
+  const run = setupStreamFixture({ pinnedUt: cursor, suspendFrames: true });
+  const hook = renderHook(() => usePlanLive(flown, applied), {
+    wrapper: ({ children }) => (
+      <live.Provider>
+        <run.Provider>
+          <span />
+        </run.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel", "dv"],
+            client: run.client,
+            store: run.store,
+          }}
+        >
+          {children}
+        </TelemetryOverlayProvider>
+      </live.Provider>
+    ),
+  });
+  const identity = {
+    vesselId: "v1",
+    situation: 6,
+    parentBodyIndex: 1,
+    launchUt: 0,
+  };
+  act(() => {
+    loadSave(live.emit);
+    live.emit("vessel.identity", identity);
+    for (const t of sampledAt) {
+      const when = { validAt: t, deliveredAt: t * 1000 };
+      run.emit("vessel.identity", identity, when);
+      run.emit("vessel.flight", { altitudeAsl: 20_000 }, when);
+    }
+  });
+  return hook;
+}
+
 describe("the plan's live flight", () => {
+  afterEach(() => {
+    act(() => setModeLayer(undefined));
+  });
+
   it("keeps the Δv held on the pad when the mission time stops being known in flight", () => {
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     const { result } = renderHook(() => usePlanLive(plan), {
@@ -350,71 +425,151 @@ describe("the plan's live flight", () => {
       expect(flight.current()).toBe(1);
     });
 
-    it.each([
-      { cursor: 50, expected: ["up"] },
-      { cursor: 200, expected: ["up", "hold", "burn"] },
-    ])("is judged the same way along a predicted run, at the cursor $cursor", ({
-      cursor,
-      expected,
-    }) => {
-      const fairing = wait("fairing", "action-group", {
-        group: 2,
-        when: "none",
+    it("keeps the steps the craft has done at their own times along a run predicted in flight, and takes the rest from the run", () => {
+      const rest = wait("rest", "wait-time", { duration: value("s", 60) });
+      const flown = of(climb, minute, rest);
+      const flight = mount(flown);
+      flight.pad();
+      flight.at(30);
+      flight.at(90);
+      expect(flight.done()).toEqual(["up", "hold"]);
+      const held = new Map(flight.hook.result.current.progress.doneAt);
+      flight.hook.unmount();
+
+      /* The run is predicted from now, 120 s into the flight, and holds only what is left to do. */
+      const { result } = predicted(flown, {
+        cursor: 200,
+        spans: [span("rest", 120, 180)],
+        sampledAt: [120, 195],
       });
-      const flown = of(
-        climb,
-        minute,
-        wait("node", "wait-node", {}),
-        fairing,
-        burn,
+      const doneAt = result.current.progress.doneAt;
+      expect([...doneAt.keys()]).toEqual(["up", "hold", "rest"]);
+      expect(doneAt.get("up")).toEqual(held.get("up"));
+      expect(doneAt.get("hold")).toEqual(held.get("hold"));
+      expect(Number(doneAt.get("rest"))).toBe(180);
+    });
+  });
+
+  describe("a plan along a predicted run", () => {
+    beforeEach(() => {
+      localStorage.clear();
+    });
+
+    const climb: PlanStep = { id: "up", kind: "launch", inputs: {} };
+    const wait = (id: string, seconds: number): PlanStep => ({
+      id,
+      kind: "wait-time",
+      inputs: { duration: value("s", seconds) },
+    });
+    const of = (...steps: PlanStep[]): FlightPlan => ({ ...plan, steps });
+    const waits = of(climb, wait("hold", 300), wait("rest", 600));
+    const spans = [
+      span("up", 0, 760.2),
+      span("hold", 760.2, 1_060.2),
+      span("rest", 1_060.2, 1_660.2),
+    ];
+    /* Coasting samples further apart than the gap between a step's end and the one after it. */
+    const sampledAt = [1, 760.9, 1_060.2, 1_073.4, 1_665, 1_676.1];
+    const times = (
+      doneAt: ReturnType<typeof usePlanLive>["progress"]["doneAt"],
+    ) => [...doneAt].map(([id, at]) => [id, Number(at)]);
+
+    it("is done at the run's own step ends, however far apart its samples are", () => {
+      const { result } = predicted(waits, {
+        cursor: 2_000,
+        spans,
+        sampledAt,
+      });
+      expect(times(result.current.progress.doneAt)).toEqual([
+        ["up", 760.2],
+        ["hold", 1_060.2],
+        ["rest", 1_660.2],
+      ]);
+    });
+
+    it("is done only as far as the cursor has come, with no sample at the step's end", () => {
+      const { result } = predicted(waits, {
+        cursor: 1_061,
+        spans,
+        sampledAt: [1, 700, 1_500],
+      });
+      expect(times(result.current.progress.doneAt)).toEqual([
+        ["up", 760.2],
+        ["hold", 1_060.2],
+      ]);
+    });
+
+    it("is not done with a step the run ended while still in", () => {
+      const { result } = predicted(waits, {
+        cursor: 2_000,
+        spans: [spans[0], { ...span("hold", 760.2, 900), unmet: true }],
+        sampledAt,
+      });
+      expect(times(result.current.progress.doneAt)).toEqual([["up", 760.2]]);
+      expect([...(result.current.progress.notKnown ?? [])]).toEqual([]);
+    });
+
+    it("does not know a step the run did not fly, and takes the one after it from the run", () => {
+      const burn: PlanStep = {
+        id: "burn",
+        kind: "maneuver",
+        inputs: { at: value("s", 100) },
+      };
+      const { result } = predicted(of(climb, burn, wait("rest", 600)), {
+        cursor: 2_000,
+        spans: [spans[0], span("rest", 760.2, 1_360.2)],
+        sampledAt,
+      });
+      expect(times(result.current.progress.doneAt)).toEqual([
+        ["up", 760.2],
+        ["rest", 1_360.2],
+      ]);
+      expect([...(result.current.progress.notKnown ?? [])]).toEqual(["burn"]);
+    });
+
+    it("says nothing of a step the run did not fly until the cursor reaches it", () => {
+      const { result } = predicted(of(climb, wait("hold", 300)), {
+        cursor: 500,
+        spans: [spans[0]],
+        sampledAt,
+      });
+      expect(result.current.progress.doneAt.size).toBe(0);
+      expect([...(result.current.progress.notKnown ?? [])]).toEqual([]);
+    });
+
+    it("fires an Action group at the end of its step, and goes on past one the run never met", () => {
+      const group = (id: string, n: number): PlanStep => ({
+        id,
+        kind: "action-group",
+        inputs: { group: n, when: "none" },
+      });
+      const { result } = predicted(
+        of(climb, group("never", 1), group("fairing", 2), wait("rest", 600)),
+        {
+          cursor: 2_000,
+          spans: [
+            spans[0],
+            { ...span("never", 760.2, 1_900), unmet: true },
+            span("fairing", 760.2, 760.2),
+            span("rest", 760.2, 1_360.2),
+          ],
+          sampledAt,
+        },
       );
-      const live = setupStreamFixture({
-        pinnedUt: cursor,
-        suspendFrames: true,
-      });
-      const run = setupStreamFixture({
-        pinnedUt: cursor,
-        suspendFrames: true,
-      });
-      const { result } = renderHook(() => usePlanLive(flown), {
-        wrapper: ({ children }) => (
-          <live.Provider>
-            <run.Provider>
-              <span />
-            </run.Provider>
-            <TelemetryOverlayProvider
-              overlay={{
-                mode: "planning",
-                topics: ["vessel", "dv"],
-                client: run.client,
-                store: run.store,
-              }}
-            >
-              {children}
-            </TelemetryOverlayProvider>
-          </live.Provider>
-        ),
-      });
-      const when = (validAt: number) => ({
-        validAt,
-        deliveredAt: validAt * 1000,
-      });
-      act(() => {
-        run.emit(
-          "vessel.identity",
-          { vesselId: "v1", situation: 6, parentBodyIndex: 1, launchUt: 0 },
-          when(1),
-        );
-        for (const t of [1, 30, 90, 150])
-          run.emit("vessel.flight", { altitudeAsl: 20_000 }, when(t));
-        live.emit("vessel.identity", {
-          vesselId: "v1",
-          situation: 6,
-          parentBodyIndex: 1,
-          launchUt: 0,
-        });
-      });
-      expect([...result.current.progress.doneAt.keys()]).toEqual(expected);
+      expect(times(result.current.progress.doneAt)).toEqual([
+        ["up", 760.2],
+        ["fairing", 760.2],
+        ["rest", 1_360.2],
+      ]);
+      expect(
+        [...result.current.live.firedAt].map(([n, at]) => [n, Number(at)]),
+      ).toEqual([[2, 760.2]]);
+    });
+
+    it("has nothing done before the run has stated its steps", () => {
+      const { result } = predicted(waits, { cursor: 2_000, sampledAt });
+      expect(result.current.progress.doneAt.size).toBe(0);
+      expect([...(result.current.progress.notKnown ?? [])]).toEqual([]);
     });
   });
 
@@ -562,45 +717,11 @@ describe("the plan's live flight", () => {
     });
 
     it("is never a preview of a plan the craft is not flying, along a predicted run", () => {
-      const live = setupStreamFixture({ pinnedUt: 200, suspendFrames: true });
-      const run = setupStreamFixture({ pinnedUt: 200, suspendFrames: true });
-      const { result } = renderHook(() => usePlanLive(plan, false), {
-        wrapper: ({ children }) => (
-          <live.Provider>
-            <run.Provider>
-              <span />
-            </run.Provider>
-            <TelemetryOverlayProvider
-              overlay={{
-                mode: "planning",
-                topics: ["vessel", "dv"],
-                client: run.client,
-                store: run.store,
-              }}
-            >
-              {children}
-            </TelemetryOverlayProvider>
-          </live.Provider>
-        ),
-      });
-      const when = (validAt: number) => ({
-        validAt,
-        deliveredAt: validAt * 1000,
-      });
-      act(() => {
-        run.emit(
-          "vessel.identity",
-          { vesselId: "v1", situation: 6, parentBodyIndex: 1, launchUt: 0 },
-          when(1),
-        );
-        for (const t of [1, 30, 90, 150])
-          run.emit("vessel.flight", { altitudeAsl: 20_000 }, when(t));
-        live.emit("vessel.identity", {
-          vesselId: "v1",
-          situation: 6,
-          parentBodyIndex: 1,
-          launchUt: 0,
-        });
+      const { result } = predicted(plan, {
+        cursor: 200,
+        spans: [span("up", 0, 90)],
+        sampledAt: [1, 90, 150],
+        flown: false,
       });
       expect(result.current.progress.doneAt.size).toBe(0);
     });

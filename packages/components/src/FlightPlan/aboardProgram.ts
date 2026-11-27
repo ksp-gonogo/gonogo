@@ -19,6 +19,7 @@ import {
 import { quantityOf, textOf } from "./inputs";
 import { MANUAL_KIND } from "./manualStep";
 import type { FlightPlan, PlanStep } from "./plan";
+import { stepKind } from "./stepKinds";
 
 /** How the craft tells a step has ended, judged aboard on its own clock once the step is active. */
 export type AboardEnd =
@@ -46,7 +47,7 @@ export type StepAboard = { end: AboardEnd } | { blind: string };
 /** What the derivation needs from outside the plan. */
 export interface AboardContext {
   /** The index the game gives a body, by its name, or `undefined` for one it does not know. */
-  bodyIndex: (name: string) => number | undefined;
+  indexOfBody: (name: string) => number | undefined;
 }
 
 const reading = (
@@ -93,6 +94,8 @@ export function aboardEndOf(
   const step = steps[index];
   const n = index + 1;
   const notFlown = { blind: `Step ${n} is not reached in the prediction` };
+  /* A step that only reminds the operator to switch a device sends the craft nothing, so it is over at once. */
+  if (stepKind(step.kind)?.setsDevice) return { end: { kind: "now" } };
   switch (step.kind) {
     case "target":
     case "settle-propellant":
@@ -117,7 +120,7 @@ export function aboardEndOf(
     }
     case "transfer": {
       const to = textOf(step, "to");
-      const body = to === undefined ? undefined : ctx.bodyIndex(to);
+      const body = to === undefined ? undefined : ctx.indexOfBody(to);
       return body === undefined
         ? notFlown
         : reading("vessel.orbit", "referenceBodyIndex", "==", body);
@@ -180,6 +183,15 @@ export function aboardEndOf(
       );
     }
     default: {
+      const own = stepKind(step.kind)?.aboardEnd?.(step.inputs);
+      if (own)
+        return reading(
+          own.topic,
+          own.field,
+          own.op,
+          own.value,
+          own.sustain?.in("s").valueOf() ?? 0,
+        );
       const hold = timedHold(step);
       if (hold && "duration" in hold)
         return { end: { kind: "delay", seconds: hold.duration } };

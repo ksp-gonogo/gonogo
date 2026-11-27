@@ -4,11 +4,11 @@ import {
   middleLanding,
 } from "@ksp-gonogo/components";
 import { setPlanningCentre, usePlanningRun } from "@ksp-gonogo/core";
-import { flownDrawnRuns, type PredictionRun } from "@ksp-gonogo/prediction";
+import { type FramedRun, flownDrawnRuns } from "@ksp-gonogo/prediction";
 import { useEffect, useRef } from "react";
 
 /** Whether a run ends on the ground of the body it started from. A run that comes down on another body comes down off this map. */
-function comesDown(run: PredictionRun): boolean {
+function comesDown(run: FramedRun): boolean {
   return run.outcome.kind === "impact" && run.outcome.body === undefined;
 }
 
@@ -24,7 +24,7 @@ export function usePlanningCentreOnLandings(): void {
   const planning = usePlanningRun();
   const prediction =
     planning.status === "ready" ? planning.prediction : undefined;
-  const kept = useRef<PredictionRun | undefined>(undefined);
+  const kept = useRef<FramedRun | undefined>(undefined);
   useEffect(() => {
     if (!prediction) return;
     const main = prediction.runs[prediction.centre];

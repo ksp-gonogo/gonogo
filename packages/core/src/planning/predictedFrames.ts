@@ -18,7 +18,8 @@ import {
   VesselType,
   type WireOf,
 } from "@ksp-gonogo/sitrep-sdk";
-import { STOCK_CUSTOM_GROUP_COUNT } from "../actionGroups";
+import { isDashboardTopic } from "@ksp-gonogo/sitrep-sdk/spine";
+import { STOCK_CUSTOM_GROUP_COUNT } from "../stockActionGroups";
 import { num } from "./editorAdapter";
 
 /** The vessel Topics planning mode answers in place of the live stream. */
@@ -139,6 +140,12 @@ export interface FlyingCraft {
 }
 
 export interface PlanningFramesInput {
+  /**
+   * The mode the frames are shown in. Given, each frame is built as a mode's
+   * layer holds it: its meta stamped with the mode last, and no frame of one
+   * of the dashboard's own Topics.
+   */
+  mode?: string;
   /** The game's own display name of each resource, by the resource's name, where the game gave one. */
   resourceNames?: Readonly<Record<string, string>>;
   /** The game time the run starts at: the craft stands on the pad then, or flies as `flying` says. */
@@ -177,6 +184,17 @@ export interface PlanningFramesInput {
   steps?: readonly PlanStep[];
 }
 
+/** What a run's frames are built from besides the run: everything {@link planningFrames} takes but the run itself. It survives a structured clone once its values are restored. */
+export type PlanningFrameAsk = Omit<PlanningFramesInput, "run">;
+
+/** The frames of `run` flown from `ask`'s craft, as {@link planningFrames} builds them. The prediction worker's frame builder. */
+export function runFrames(
+  ask: PlanningFrameAsk,
+  run: PredictionRun,
+): readonly string[] {
+  return planningFrames({ ...ask, run }).frames;
+}
+
 /**
  * The editor's craft, and its predicted flight when there is one, as the
  * frames a recorded flight is made of. Each Topic carries the fields the
@@ -188,7 +206,7 @@ export interface PlanningFramesInput {
  * `vessel.identity`'s parent body and `vessel.orbit`'s reference body.
  */
 export function planningFrames(input: PlanningFramesInput): ReplayFixture {
-  const { baseUt, craft, parts, body, run, flying } = input;
+  const { baseUt, craft, parts, body, run, flying, mode } = input;
   const resourceNames = input.resourceNames ?? {};
   const frames: string[] = [];
   let seq = 0;
@@ -211,6 +229,7 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     t: number,
     payload: FramePayload<Topic, Payload>,
   ) => {
+    if (mode !== undefined && isDashboardTopic(topic)) return;
     seq += 1;
     const at = baseUt + t;
     frames.push(
@@ -228,6 +247,7 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
           active: true,
           staleness: 0,
           timelineEpoch: 0,
+          ...(mode === undefined ? {} : { mode }),
         },
       }),
     );

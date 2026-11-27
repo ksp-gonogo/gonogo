@@ -28,12 +28,14 @@ import {
   stepTarget,
   wholeFigure,
 } from "./format";
+/* Before the Comms section, so the pane lists Flight Plan first. */
+import "./section";
 import "./commsSection";
+import { useCraftPlanId } from "./craftPlan";
 import { usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan } from "./plan";
 import { useFlightPlan } from "./planStore";
 import type { ScoredPlan } from "./scoring";
-import { useCraftPlanId } from "./section";
 import { StepCard } from "./steps";
 import {
   isAeroReason,
@@ -262,6 +264,7 @@ export {
   type AboardProgram,
   aboardProgram,
 } from "./aboardProgram";
+export { useCraftPlanId } from "./craftPlan";
 export type { FlightPlan } from "./plan";
 export {
   type PlanAlarmRequest,
@@ -299,6 +302,5 @@ export {
   useLoadedSave,
   useSentPlan,
 } from "./planStore";
-export { useCraftPlanId } from "./section";
 export { FlightPlanUpkeep } from "./upkeep";
 export { FlightPlanComponent };

@@ -14,6 +14,7 @@ import {
 import {
   type CSSProperties,
   cloneElement,
+  type PointerEvent,
   type ReactElement,
   type ReactNode,
   useId,
@@ -113,6 +114,9 @@ export function Timeline({
   /* A clock is written as its largest unit and the one below it, so the pointer's tip and what a screen reader reads carry it whole. */
   const whole = (ut: number) =>
     speakFullDuration(value("s", Math.abs(ut - zero)));
+  /* A band's two ends can be seconds apart, so each is written down to the second. */
+  const moment = (ut: number) =>
+    `${sign(ut)}${writeQuantity(value("s", Math.abs(ut - zero)), { durationUnits: 4 })}`;
   const span = Math.max(end - start, 1);
   return (
     <Timeline__Bar data-compact={compact}>
@@ -138,6 +142,7 @@ export function Timeline({
           notice={notice}
           bands={bands}
           clock={clock}
+          moment={moment}
         />
       </Timeline__Track>
       <Whole words={whole(end)} sign={sign(end)}>
@@ -174,6 +179,26 @@ export function Timeline({
 
 /** The height of a row of labels above or below the bar. */
 const ROW_PX = 18;
+/** Which of two overlapping bands is drawn in front, the higher: a routine stretch, then one not known, then caution, then one the operator cannot work in. */
+const bandRank = (band: ModeBand) =>
+  band.routine ? 0 : band.notKnown ? 1 : band.tone === "caution" ? 2 : 3;
+
+/** The stretches more than one band covers, each with its bands, the front one first. */
+function overlaps(
+  drawn: readonly { from: number; to: number; band: ModeBand }[],
+) {
+  const edges = [...new Set(drawn.flatMap((d) => [d.from, d.to]))].sort(
+    (a, b) => a - b,
+  );
+  return edges.slice(1).flatMap((to, i) => {
+    const from = edges[i] as number;
+    const over = drawn
+      .filter((d) => d.from <= from && d.to >= to)
+      .map((d) => d.band)
+      .sort((a, b) => bandRank(b) - bandRank(a));
+    return over.length > 1 ? [{ from, to, bands: over }] : [];
+  });
+}
 /** How far an event may fall from a mark of the same name and still be that mark's event, in seconds. */
 const SAME_EVENT_SECONDS = 5;
 
@@ -186,19 +211,15 @@ function toneOf(event: object | undefined): MarkTone | undefined {
     : undefined;
 }
 
-/** The latest moment a ranged mark can arrive, where its `ut` is the earliest; `undefined` for a mark that is one moment. */
+/** The latest moment a ranged mark can arrive, where its `ut` is the earliest; `undefined` for a mark that is one moment, and for one that may never come, which has no latest. */
 function latestOf(event: { ut: number } | undefined): number | undefined {
   return event &&
+    !("possible" in event && event.possible === true) &&
     "latestUt" in event &&
     typeof event.latestUt === "number" &&
     event.latestUt > event.ut
     ? event.latestUt
     : undefined;
-}
-
-/** True for a mark that may never come. */
-function possibleOf(event: object | undefined): boolean {
-  return event !== undefined && "possible" in event && event.possible === true;
 }
 
 /** How readily a mark is labelled when the track cannot label them all. */
@@ -209,6 +230,8 @@ function priorityOf(event: object | undefined): number {
 }
 /** The height of a mark's bar, which stands this far across the slider: taller than the thumb, so its ends show above and below it. */
 const TICK_PX = 20;
+/** The height of the slider's track line inside its outline, which a band on the track shades. */
+const TRACK_LINE_PX = 6;
 /** The width of the slider's thumb, whose centre is the moment the slider shows: it travels the track less half of this at each end. */
 const THUMB_PX = 16;
 
@@ -224,8 +247,8 @@ const THUMB_PX = 16;
  * in a tag is labelled cut short to the room it has. The thumb draws over the
  * bar it is on, which shows as a shadow of itself. A mark that can arrive
  * over a range is shaded along the track to its latest moment, which carries a
- * shorter bar, and a mark that may never come is drawn with a dashed bar and
- * label edge.
+ * shorter bar. A mark that may never come is drawn at its earliest moment like
+ * any other, with no range.
  */
 function Events({
   timeline,
@@ -233,12 +256,14 @@ function Events({
   notice,
   bands,
   clock,
+  moment,
 }: {
   timeline: ModeTimeline;
   span: number;
   notice?: ReactNode;
   bands?: readonly ModeBand[];
   clock: (ut: number) => string;
+  moment: (ut: number) => string;
 }) {
   const { start, end, at, marks } = timeline;
   const id = useId();
@@ -325,16 +350,50 @@ function Events({
   };
   const along = (ut: number) =>
     `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(ut - start) / span})`;
-  /* What a mark's bar says it is: its label, with the range it can arrive over or that it may not come. */
+  /* What a band says: its label, or each of its ends with its time. */
+  const said = (band: ModeBand) =>
+    band.endLabel === undefined
+      ? [band.label]
+      : [
+          `${band.label}, ${moment(band.startUt)}`,
+          band.open ? band.endLabel : `${band.endLabel}, ${moment(band.endUt)}`,
+        ];
+  /* The bands on this Timeline, back to front, each over the part of it that is inside. An open one runs to the end. */
+  const drawn = [...(bands ?? [])]
+    .sort((a, b) => bandRank(a) - bandRank(b))
+    .flatMap((band) => {
+      const from = Math.max(band.startUt, start);
+      const to = band.open ? end : Math.min(band.endUt, end);
+      return to > from ? [{ from, to, band }] : [];
+    });
+  /* A band lies over the slider, so a press or drag on it moves the Timeline as one on the track does. */
+  const scrub = (e: PointerEvent<HTMLSpanElement>) => {
+    const track = e.currentTarget.parentElement?.getBoundingClientRect();
+    const travel = (track?.width ?? 0) - THUMB_PX;
+    if (!track || travel <= 0) return;
+    const share = (e.clientX - track.left - THUMB_PX / 2) / travel;
+    timeline.seek(start + Math.min(1, Math.max(0, share)) * (end - start));
+  };
+  const scrubbing = {
+    onPointerDown: (e: PointerEvent<HTMLSpanElement>) => {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      scrub(e);
+    },
+    onPointerMove: (e: PointerEvent<HTMLSpanElement>) => {
+      if (e.buttons === 1) scrub(e);
+    },
+  };
+  /* The thumb's centre from the left end of a band starting at `from`, which the band's mask follows. */
+  const clearOfThumb = (from: number) =>
+    (trackPx > 0
+      ? { "--thumb": `${((at - from) / span) * (trackPx - THUMB_PX)}px` }
+      : {}) as CSSProperties;
+  /* What a mark's bar says it is: its label, with the range it can arrive over. */
   const spoken = (event: (typeof events)[number]) => {
     const latest = rangeTo(event);
-    return [
-      event.label,
-      ...(latest !== undefined
-        ? [`${clock(event.ut)} ${INTERVAL_DASH} ${clock(latest)}`]
-        : []),
-      ...(possibleOf(event) ? ["possible"] : []),
-    ].join(", ");
+    return latest === undefined
+      ? event.label
+      : `${event.label}, ${clock(event.ut)} ${INTERVAL_DASH} ${clock(latest)}`;
   };
   const markRow = (aboveTrack: boolean) => (
     <Timeline__Marks ref={aboveTrack ? above : below}>
@@ -348,7 +407,6 @@ function Events({
             key={`${event.label}-${event.ut}`}
             data-mark={i}
             data-tone={toneOf(events[i])}
-            data-possible={possibleOf(event) ? true : undefined}
             data-cut={spot?.width !== undefined ? true : undefined}
             htmlFor={`${id}-${i}`}
             style={{
@@ -393,28 +451,54 @@ function Events({
     <>
       {markRow(true)}
       <Timeline__Slider>
-        {(bands ?? []).map((band) => {
-          const from = Math.max(band.startUt, start);
-          const to = Math.min(band.endUt, end);
-          if (to <= from) return null;
+        {drawn.map(({ from, to, band }) => {
+          const lines = said(band);
           return (
             <Tooltip
               key={`${band.startUt}:${band.endUt}:${band.label}`}
-              text={band.label}
+              text={lines.join("\n")}
               announce={false}
             >
               <Timeline__Band
                 role="img"
-                aria-label={band.label}
+                aria-label={lines.join(". ")}
                 data-tone={band.tone}
+                data-routine={band.routine ? true : undefined}
+                data-not-known={band.notKnown ? true : undefined}
+                data-open={band.open ? true : undefined}
+                {...scrubbing}
                 style={{
-                  left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(from - start) / span})`,
-                  width: `calc((100% - ${THUMB_PX}px) * ${(to - from) / span})`,
+                  ...clearOfThumb(from),
+                  left: along(from),
+                  /* An open stretch runs past the last moment the thumb can show, to the end of the track. */
+                  ...(band.open
+                    ? { right: 0 }
+                    : {
+                        width: `calc((100% - ${THUMB_PX}px) * ${(to - from) / span})`,
+                      }),
                 }}
               />
             </Tooltip>
           );
         })}
+        {/* Over a stretch two or more bands cover, one tip names them all, so none is lost behind the front one. */}
+        {overlaps(drawn).map(({ from, to, bands: over }) => (
+          <Tooltip
+            key={`over:${from}:${to}`}
+            text={over.map((band) => said(band).join("\n")).join("\n")}
+            announce={false}
+          >
+            <Timeline__Overlap
+              aria-hidden="true"
+              data-overlap={over.length}
+              {...scrubbing}
+              style={{
+                left: along(from),
+                width: `calc((100% - ${THUMB_PX}px) * ${(to - from) / span})`,
+              }}
+            />
+          </Tooltip>
+        ))}
         {events.map((event, i) => {
           const latest = rangeTo(event);
           if (latest === undefined) return null;
@@ -424,7 +508,6 @@ function Events({
               key={`span:${event.ut}:${event.label}`}
               aria-hidden="true"
               data-tone={toneOf(events[i])}
-              data-possible={possibleOf(event) ? true : undefined}
               style={{
                 left: along(event.ut),
                 width: `calc((100% - ${THUMB_PX}px) * ${(to - event.ut) / span})`,
@@ -457,7 +540,6 @@ function Events({
               aria-label={spoken(event)}
               data-timeline-event={event.label}
               data-tone={toneOf(events[i])}
-              data-possible={possibleOf(event) ? true : undefined}
               data-covered={covered(event.ut) ? true : undefined}
               style={
                 {
@@ -533,23 +615,66 @@ const Timeline__Slider = styled.div`
   display: flex;
 `;
 
-/* A stretch of the track the mode shades, drawn along the foot of the slider. Never pressed, it says what it is on hover through a taller hit area than its own thin bar. */
+/*
+ * A stretch the mode shades: the track line in its tone, or darker for a
+ * routine one, under the thumb and every mark. It says what it is on hover
+ * through a hit area taller than what is drawn.
+ */
 const Timeline__Band = styled.span`
+  --band: var(--color-nogo-mark);
   position: absolute;
-  bottom: 0;
-  height: 4px;
-  border-radius: var(--radius-regular);
+  top: 50%;
+  height: ${TRACK_LINE_PX}px;
+  transform: translateY(-50%);
+  /* A stretch too short for the track's scale is still seen and hovered. */
+  min-width: 1px;
+  background: var(--band);
+  cursor: pointer;
+  touch-action: none;
+  /* The thumb is drawn by the slider underneath, so the shade leaves its circle clear. */
+  mask-image: radial-gradient(
+    circle at var(--thumb, -${THUMB_PX}px) 50%,
+    transparent ${THUMB_PX / 2 - 0.5}px,
+    #000 ${THUMB_PX / 2}px
+  );
   &::before {
     content: "";
     position: absolute;
-    inset: -8px 0 -4px;
-  }
-  &[data-tone="no-go"] {
-    background: var(--color-nogo-mark);
+    inset: -4px 0;
   }
   &[data-tone="caution"] {
-    background: var(--color-caution-mark);
+    --band: var(--color-caution-mark);
   }
+  &[data-routine="true"] {
+    --band: rgb(0 0 0 / 0.65);
+  }
+  /* Hatched in neither tone: a gap in what is predicted. */
+  &[data-not-known="true"] {
+    background: repeating-linear-gradient(
+      45deg,
+      rgb(0 0 0 / 0.65) 0 2px,
+      rgb(255 255 255 / 0.55) 2px 4px
+    );
+  }
+  /* Broken into dashes to the edge of the track: nothing closes it. */
+  &[data-open="true"] {
+    background: repeating-linear-gradient(
+      to left,
+      var(--band) 0 5px,
+      transparent 5px 8px
+    );
+  }
+`;
+
+/* The hit area over a stretch more than one band covers: it draws nothing of its own. */
+const Timeline__Overlap = styled.span`
+  position: absolute;
+  top: 50%;
+  height: ${TRACK_LINE_PX + 8}px;
+  transform: translateY(-50%);
+  min-width: 1px;
+  cursor: pointer;
+  touch-action: none;
 `;
 
 /*
@@ -580,13 +705,6 @@ const Timeline__Span = styled.span`
     width: 2px;
     height: 12px;
     background: var(--tick);
-  }
-  &[data-possible="true"] {
-    background: repeating-linear-gradient(
-      to right,
-      color-mix(in srgb, var(--tick) 35%, transparent) 0 4px,
-      transparent 4px 6px
-    );
   }
 `;
 
@@ -633,21 +751,6 @@ const Timeline__Event = styled.button`
     height: ${TICK_PX}px;
     background: var(--shade);
   }
-  /* A mark that may never come has its bar drawn in dashes. */
-  &[data-possible="true"]::before {
-    background: repeating-linear-gradient(
-      to bottom,
-      var(--tick) 0 3px,
-      transparent 3px 5px
-    );
-  }
-  &[data-possible="true"]::after {
-    background: repeating-linear-gradient(
-      to bottom,
-      var(--shade) 0 3px,
-      transparent 3px 5px
-    );
-  }
   &[data-covered="true"] {
     pointer-events: none;
   }
@@ -655,7 +758,7 @@ const Timeline__Event = styled.button`
     mask-image: radial-gradient(
       circle at calc(1px + var(--dx)) ${TICK_PX / 2}px,
       transparent ${THUMB_PX / 2 - 0.5}px,
-      #000 ${THUMB_PX / 2}px
+      black ${THUMB_PX / 2}px
     );
   }
   &[data-covered="true"]::after {
@@ -699,9 +802,6 @@ const Timeline__Mark = styled.label`
   &[data-cut="true"] {
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  &[data-possible="true"] {
-    border-style: dashed;
   }
   &[data-tone="caution"] {
     color: var(--color-caution-text);

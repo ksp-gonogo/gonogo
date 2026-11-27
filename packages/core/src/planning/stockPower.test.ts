@@ -472,5 +472,12 @@ describe("a plan of waits alone on a craft that runs out of power", () => {
     const marks = run.events.map((e) => e.text);
     expect(marks).toContain("Out of power");
     expect(marks).toContain("Servos unpowered");
+    /* Out of power is the cause the Timeline marks: the servos stopping follows from it. */
+    expect(run.events.find((e) => e.text === "Servos unpowered")).toMatchObject(
+      { passing: true },
+    );
+    expect(
+      run.events.find((e) => e.text === "Out of power"),
+    ).not.toHaveProperty("passing");
   }, 120_000);
 });

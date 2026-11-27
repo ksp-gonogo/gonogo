@@ -11,6 +11,7 @@ import {
 } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
+  ChartMarks,
   type ChartSeries,
   DataLine,
   DataLineGroup,
@@ -26,6 +27,7 @@ import { useRef } from "react";
 import { dataColor } from "../shared/dataPalette";
 import { FigureLegend, StepStrip, stepBands, usePlotInsets } from "./figures";
 import { PlanFiguresTab, usePlanAxis } from "./planFigures";
+import { chartMarksAt, usePlanStepMarks } from "./stepMarks";
 
 /**
  * Why the section has no contact figures, in the words its empty body gives.
@@ -48,23 +50,6 @@ export function contactsReason(
     default:
       return undefined;
   }
-}
-
-/**
- * What Planning says of the other craft a predicted flight's signal passes
- * through, among what its models leave out: each is taken to keep its charge
- * for the whole flight. `undefined` where no other craft carries the signal
- * anywhere in the flight.
- */
-export function relayNotice(
-  contacts: PlanningContacts | undefined,
-): { id: string; label: string } | undefined {
-  return contacts?.relays.some((r) => r.spans.some((s) => s.inContact))
-    ? {
-        id: "comms.relays-keep-charge",
-        label: "Other craft are assumed to keep their charge",
-      }
-    : undefined;
 }
 
 /** The one-way delay above which the section shows it, in seconds. */
@@ -125,7 +110,12 @@ function ContactCharts({
   const { origin: startUt, phases, to } = usePlanAxis();
   const container = useRef<HTMLDivElement>(null);
   const insets = usePlotInsets(container);
+  const stepMarks = usePlanStepMarks();
   if (to === undefined) return null;
+  const marks = chartMarksAt(
+    stepMarks,
+    (ut) => (ut - startUt) / SECONDS_PER_MINUTE,
+  );
   const { top, rows } = series;
   const domain: [number, number] = [0, (to - startUt) / SECONDS_PER_MINUTE];
   const lines: ChartSeries[] = series.line.map((piece) => ({
@@ -199,46 +189,48 @@ function ContactCharts({
         startUt={startUt}
         insets={insets}
       />
-      <div
-        ref={container}
-        style={{ height: DISTANCE_HEIGHT_PX, width: "100%" }}
-      >
-        <UnframedGraph
-          series={[...stepBands(phases, lines, startUt), ...shaded, ...lines]}
-          xKind="value"
-          xDomain={domain}
-          xUnit="min"
-          yDomainPrimary={[0, top]}
-          yUnit="m"
-          yAxisLabel="m"
-          chrome="bare"
-          legend="none"
-          crosshair={false}
-          yGutter={gutter}
-          height={DISTANCE_HEIGHT_PX}
-          aria-label="Distance to the nearest station along the flight"
-        />
-      </div>
-      <div style={{ height: rows.length * ROW_PX + AXIS_PX, width: "100%" }}>
-        <UnframedGraph
-          series={bars}
-          xKind="value"
-          xDomain={domain}
-          hideXAxis
-          yDomainPrimary={[0, rows.length]}
-          yTickValues={centres}
-          yTickFormat={(v) => {
-            const i = centres.findIndex((c) => Math.abs(c - v) < 1e-6);
-            return i < 0 ? "" : rows[i].label;
-          }}
-          chrome="bare"
-          legend="none"
-          crosshair={false}
-          yGutter={gutter}
-          height={rows.length * ROW_PX + AXIS_PX}
-          aria-label="Which link carries the signal along the flight"
-        />
-      </div>
+      <ChartMarks marks={marks}>
+        <div
+          ref={container}
+          style={{ height: DISTANCE_HEIGHT_PX, width: "100%" }}
+        >
+          <UnframedGraph
+            series={[...stepBands(phases, lines, startUt), ...shaded, ...lines]}
+            xKind="value"
+            xDomain={domain}
+            xUnit="min"
+            yDomainPrimary={[0, top]}
+            yUnit="m"
+            yAxisLabel="m"
+            chrome="bare"
+            legend="none"
+            crosshair={false}
+            yGutter={gutter}
+            height={DISTANCE_HEIGHT_PX}
+            aria-label="Distance to the nearest station along the flight"
+          />
+        </div>
+        <div style={{ height: rows.length * ROW_PX + AXIS_PX, width: "100%" }}>
+          <UnframedGraph
+            series={bars}
+            xKind="value"
+            xDomain={domain}
+            hideXAxis
+            yDomainPrimary={[0, rows.length]}
+            yTickValues={centres}
+            yTickFormat={(v) => {
+              const i = centres.findIndex((c) => Math.abs(c - v) < 1e-6);
+              return i < 0 ? "" : rows[i].label;
+            }}
+            chrome="bare"
+            legend="none"
+            crosshair={false}
+            yGutter={gutter}
+            height={rows.length * ROW_PX + AXIS_PX}
+            aria-label="Which link carries the signal along the flight"
+          />
+        </div>
+      </ChartMarks>
     </Stack>
   );
 }

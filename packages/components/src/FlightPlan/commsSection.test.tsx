@@ -1,6 +1,7 @@
 import type { PlanningContacts } from "@ksp-gonogo/core";
 import { describe, expect, it } from "vitest";
-import { contactsReason, outOfContactLabel, relayNotice } from "./commsSection";
+import { contactsReason, outOfContactLabel } from "./commsSection";
+import { relayNotice } from "./relayNotice";
 
 const contacts = (state: PlanningContacts["state"]): PlanningContacts => ({
   state,

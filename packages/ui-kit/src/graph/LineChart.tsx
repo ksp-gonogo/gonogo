@@ -21,7 +21,10 @@ import { resolveCurrency, type UnitValue } from "../readingCurrency";
 import { reckoningBasisPhrase } from "../reckoningBasisPhrase";
 import { ReckoningMarkSvg } from "../reckoningMarkDraw";
 import { VisuallyHidden } from "../VisuallyHidden";
+import { ChartMarkLines } from "./ChartMarkLines";
+import { useChartMarks } from "./ChartMarksProvider";
 import { boxAsTrace, type PixelBox, placeCard } from "./cardPlacement";
+import { clusterMarks } from "./chartMarks";
 import {
   orderedByX,
   sampleNearest,
@@ -619,6 +622,7 @@ export function LineChart({
   height,
 }: Readonly<LineChartProps>) {
   const uid = useId();
+  const marks = useChartMarks();
   const compact = density === "compact";
   const legend = compact ? "none" : legendProp;
   const spatial = spatialProp;
@@ -1663,6 +1667,9 @@ export function LineChart({
   const layerClipId = `plot-layer-clip-${uid}`;
   const traceClipId = `plot-trace-clip-${uid}`;
 
+  const markClusters =
+    marks && !spatial ? clusterMarks(marks, scaleX, xDomain, plotX1) : [];
+
   // Negative rect dimensions spam the console.
   if (plotW <= 0 || plotH <= 0) {
     return (
@@ -1683,7 +1690,11 @@ export function LineChart({
       width={w}
       height={h}
       // An image has no parts a reader can reach, so a chart carrying marks that each say something is a group.
-      role={crossingMarks.length > 0 || crosshairOn ? "group" : "img"}
+      role={
+        crossingMarks.length > 0 || markClusters.length > 0 || crosshairOn
+          ? "group"
+          : "img"
+      }
       aria-label={chartLabel}
       aria-describedby={crosshairOn ? `${uid}-crosshair-hint` : undefined}
       {...crosshairProps}
@@ -2151,6 +2162,8 @@ export function LineChart({
             )}
         </React.Fragment>
       ))}
+
+      <ChartMarkLines clusters={markClusters} plotY0={plotY0} plotY1={plotY1} />
 
       {crossingMarks.map((mark) => (
         <LimitCrossingMark

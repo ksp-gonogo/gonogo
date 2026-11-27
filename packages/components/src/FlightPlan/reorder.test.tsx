@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -279,7 +280,7 @@ describe("reordering the Flight Plan's steps", () => {
     const { container } = await open();
     layOut();
     wordsAt(200, 300);
-    const word = screen.getByText("3");
+    const word = within(card("Step 3: Transfer")).getByText("Mun");
     pointer("pointermove", word, 250);
     expect(card("Step 3: Transfer")).toHaveAttribute("data-over-text");
     vi.useFakeTimers();
@@ -302,7 +303,11 @@ describe("reordering the Flight Plan's steps", () => {
     layOut();
     wordsAt(200, 300);
     vi.useFakeTimers();
-    pointer("pointerdown", screen.getByText("3"), 250);
+    pointer(
+      "pointerdown",
+      within(card("Step 3: Transfer")).getByText("Mun"),
+      250,
+    );
     pointer("pointermove", window, 253);
     expect(container.querySelector("[data-lifted]")).toBeNull();
     hold();

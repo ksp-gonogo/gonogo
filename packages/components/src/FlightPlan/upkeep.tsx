@@ -2,6 +2,7 @@ import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
 import { Situation, stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import { ContributionsProvider } from "@ksp-gonogo/ui-kit";
 import { useEffect } from "react";
+import { useCraftPlanId } from "./craftPlan";
 import { useManeuversFollowNodes } from "./maneuver";
 import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import {
@@ -10,7 +11,6 @@ import {
   useFlightPlan,
   useLoadedSave,
 } from "./planStore";
-import { useCraftPlanId } from "./section";
 import { usePlanLive } from "./usePlanLive";
 
 /*

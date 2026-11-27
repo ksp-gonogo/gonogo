@@ -32,7 +32,7 @@ export function PlanAlarmSync({ service }: { service: AlarmService }) {
   const facts = useProcessor(CELESTIAL_FACTS);
   const ctx = useMemo(
     () => ({
-      bodyIndex: (name: string) =>
+      indexOfBody: (name: string) =>
         facts?.state === "observed" || facts?.state === "held"
           ? facts.value?.bodies.find((b) => b.name === name)?.index
           : undefined,

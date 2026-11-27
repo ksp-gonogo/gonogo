@@ -3468,6 +3468,7 @@
       "meta": "PayloadMeta"
     },
     "CommsEditorLinks": {
+      "craft": "CommsEditorLinkNode[]",
       "nodes": "CommsEditorLinkNode[]",
       "relayCurve": "CommsStockCurveKey[]",
       "transmitCurve": "CommsStockCurveKey[]"
@@ -3983,6 +3984,7 @@
       "meta": "PayloadMeta"
     },
     "comms.editorLinks": {
+      "craft": "CommsEditorLinkNode[]",
       "nodes": "CommsEditorLinkNode[]",
       "relayCurve": "CommsStockCurveKey[]",
       "transmitCurve": "CommsStockCurveKey[]"

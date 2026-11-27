@@ -56,7 +56,34 @@ describe("the stretch each step covers", () => {
     ).toEqual([
       { id: "a", kind: "launch", fromUt: 0, toUt: 100 },
       { id: "b", kind: "wait-time", fromUt: 100, toUt: 400 },
-      { id: "c", kind: "survey.scan-altimetry-low", fromUt: 400, toUt: 900 },
+      {
+        id: "c",
+        kind: "survey.scan-altimetry-low",
+        fromUt: 400,
+        toUt: 900,
+        unmet: true,
+      },
+    ]);
+  });
+
+  it("says a step was not met only where the run ended still in it, not where it met one as it ended", () => {
+    const ends = (reachedAt: number | undefined) =>
+      stepSpans(
+        steps.slice(0, 2),
+        run([
+          { stepId: "a", reachedAt: 100 },
+          { stepId: "b", reachedAt },
+        ]),
+        0,
+        900,
+      ).map((s) => [s.id, s.toUt, s.unmet]);
+    expect(ends(900)).toEqual([
+      ["a", 100, undefined],
+      ["b", 900, undefined],
+    ]);
+    expect(ends(undefined)).toEqual([
+      ["a", 100, undefined],
+      ["b", 900, true],
     ]);
   });
 

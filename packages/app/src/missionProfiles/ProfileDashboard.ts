@@ -250,7 +250,7 @@ export class ProfileDashboard {
 
   /**
    * Creates one profile per template, each following its scenes with
-   * automatic switching on, and shows the one for `scene` (the first
+   * automatic switching on and entering the template's mode, and shows the one for `scene` (the first
    * template when no template follows it). One undo step covers all of it.
    */
   addTemplates(
@@ -266,6 +266,7 @@ export class ProfileDashboard {
         content.layout,
         [...t.scenes],
         true,
+        t.entersMode,
       );
     });
     const shown =

@@ -4,10 +4,18 @@ import {
   recordPlanStepFired,
 } from "@ksp-gonogo/components";
 import { memoryStorage } from "@ksp-gonogo/core/test";
+import {
+  KspParameterState,
+  ScetAlarmActionKind,
+  ScetAlarmConditionKind,
+  ScetAlarmThresholdOp,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PeerHostService } from "../peer/PeerHostService";
 import type { PeerMessage } from "../peer/protocol";
 import { AlarmHostService } from "./AlarmHostService";
+import { ScetAlarmBridge } from "./ScetAlarmBridge";
 import type { Alarm, AlarmTrigger, PlanAlarmWant } from "./types";
 
 const noPeers = {
@@ -35,14 +43,25 @@ const above = (value: number): AlarmTrigger => ({
   vantage: "scet",
 });
 
-const aboardAbove = (limit: number) =>
-  ({
-    name: "",
-    condition: { kind: 1, topic: "vessel.flight", threshold: limit },
-    afterSeconds: 0,
-    onFire: [{ kind: 0, group: 2 }],
-    stopsWarp: true,
-  }) as unknown as PlanAlarmWant["aboard"];
+const aboardAbove = (limit: number): PlanAlarmWant["aboard"] => ({
+  name: "",
+  condition: {
+    kind: ScetAlarmConditionKind.Threshold,
+    ut: value("ut", 0),
+    leadSeconds: value("s", 0),
+    topic: "vessel.flight",
+    fieldPath: "altitudeAsl",
+    op: ScetAlarmThresholdOp.GreaterThanOrEqual,
+    threshold: limit,
+    sustainSeconds: value("s", 0),
+    contractId: "",
+    parameterTitle: "",
+    targetState: KspParameterState.Complete,
+  },
+  afterSeconds: value("s", 0),
+  onFire: [{ kind: ScetAlarmActionKind.ActionGroup, group: 2 }],
+  stopsWarp: true,
+});
 
 const want = (step: string, value: number) => ({
   step,
@@ -120,9 +139,7 @@ describe("the alarms a plan's Action group steps arm", () => {
   it("sends the craft the plan whole, once while it is unchanged and again with the next revision when it changes", () => {
     const s = start();
     const upload = vi.fn();
-    (
-      s as unknown as { scetBridge: { upload: typeof upload } }
-    ).scetBridge.upload = upload;
+    vi.spyOn(ScetAlarmBridge.prototype, "upload").mockImplementation(upload);
     s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000), want("b", 70_000)]);
     s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000), want("b", 70_000)]);
     expect(upload).toHaveBeenCalledTimes(1);
@@ -145,9 +162,7 @@ describe("the alarms a plan's Action group steps arm", () => {
   it("sends a step that has fired with the instant it fired at, so the craft does not arm it again", () => {
     const s = start();
     const upload = vi.fn();
-    (
-      s as unknown as { scetBridge: { upload: typeof upload } }
-    ).scetBridge.upload = upload;
+    vi.spyOn(ScetAlarmBridge.prototype, "upload").mockImplementation(upload);
     recordPlanStepFired({ ...step, flight: 1_000 }, 1_234);
     s.syncPlanAlarms(scope("craft-1"), [want("a", 55_000), want("b", 70_000)]);
     const steps = upload.mock.calls[0][0].steps;

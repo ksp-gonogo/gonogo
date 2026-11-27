@@ -133,8 +133,9 @@ export const EDITOR_CRAFT_ID = "craft";
 
 /**
  * The stock comms model's input with the craft in the vehicle editor added as a node:
- * its relay and transmit curves from the editor links, and for each station the three
- * ranges the game's range model gives that pair. A station the stock model did not describe,
+ * its relay and transmit curves from the editor links, and for each station, and each
+ * other craft of the save the links list, the three ranges the game's range model gives
+ * that pair. A station the stock model did not describe,
  * or one the editor links gave no ranges for, has no pair and so is not known.
  * Without editor links the input is the network's alone and the craft is not known.
  */
@@ -148,6 +149,17 @@ export function stockEditorInput(
   const pairs: Record<string, StockPairFacts> = { ...data.pairs };
   for (const node of links.nodes) {
     pairs[stockPairKey(EDITOR_CRAFT_ID, `ground:${node.id}`)] = {
+      relayRelayRange: num(node.relayRelayRange) ?? null,
+      firstRelaySecondTransmitRange:
+        num(node.craftRelayStationTransmitRange) ?? null,
+      secondRelayFirstTransmitRange:
+        num(node.stationRelayCraftTransmitRange) ?? null,
+      signalMultiplier: 1,
+    };
+  }
+  /* The save's other craft carry their own id, and the editor craft's is the first of the two in a pair's key, as it is before a station's. */
+  for (const node of links.craft ?? []) {
+    pairs[stockPairKey(EDITOR_CRAFT_ID, node.id)] = {
       relayRelayRange: num(node.relayRelayRange) ?? null,
       firstRelaySecondTransmitRange:
         num(node.craftRelayStationTransmitRange) ?? null,

@@ -66,6 +66,11 @@ export const CORE_STEPS = {
       sustain: value("s", 0),
     },
   },
+  /** A step an Uplink's device kind is flown as: the operator's own switch of one device. Never offered under Add step. */
+  switchDevice: {
+    id: "switch-device",
+    inputs: { device: "", state: "Off" },
+  },
   maneuver: {
     id: "maneuver",
     inputs: {

@@ -316,6 +316,20 @@ export interface PredictionSwitch {
     owed?: string;
   };
   /**
+   * The words a Flight Plan note gives for why this device stopped itself, in
+   * parentheses after its name, such as `"drives full"` for a device that
+   * stops for want of room and `"not enough charge"` for one that stops for
+   * want of a resource. Absent says only that it stopped. Used where an
+   * action group's action reaches a device that has stopped itself and so is
+   * not heard.
+   */
+  stopsBecause?: {
+    /** For the stop `stopsWhenFull` describes. */
+    full?: string;
+    /** For the stop `stopsWhenShort` describes. */
+    short?: string;
+  };
+  /**
    * What the device draws or makes while it moves between off and on, such
    * as landing gear that draws charge while it deploys or retracts: `perSecond`
    * units of `resource`, positive for what it makes and negative for what it

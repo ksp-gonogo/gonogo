@@ -30,6 +30,7 @@ import {
 } from "./math";
 import { PartState } from "./partState";
 import { amount, count as numberOf, text as textOf } from "./pilot/inputs";
+import { TurnKeeper } from "./resourceTurns";
 import { settleSource } from "./settle";
 import type {
   ControlBand,
@@ -222,6 +223,13 @@ export function modelsInForce(
   return models.filter((m) => !replaced.has(m.id));
 }
 
+/** Whether a model in force settles propellant: one of its engine rules says how an engine's propellant settles, so a relight can fail unsettled. */
+export function settlesPropellant(models: readonly PredictionModel[]): boolean {
+  return modelsInForce(models).some((m) =>
+    (m.engines ?? []).some((e) => e.ullage),
+  );
+}
+
 /** Every gap the models in force list, each once, less those another model in force settles. */
 export function modelGaps(models: readonly PredictionModel[]): PredictionGap[] {
   const seen = new Map<string, PredictionGap>();
@@ -259,6 +267,13 @@ interface SettleReason {
   unknown?: true;
 }
 
+/** A device an action group reached while it had stopped itself, which did not hear the action, with the model's words for why it stopped. */
+export interface UnheardDevice {
+  id: string;
+  label: string;
+  because?: string;
+}
+
 export class ModelRun {
   private readonly rates: PredictionResourceRate[];
   /** The craft's switchable devices, which a rate or process names by `switch`. */
@@ -285,8 +300,13 @@ export class ModelRun {
   private readonly kept = new Set<string>();
   /** The resources whose amount is not known, and the moment each stopped being: a device that a rate or process on it depends on has no known state. */
   private readonly unknownSince = new Map<string, number>();
-  /** The models' resources through the run, when it records them. */
-  readonly series: ResourceSample[] = [];
+  /* The series as recorded: kept to its turns, or whole for a test that needs every second of it. */
+  private readonly turns = new TurnKeeper();
+  private readonly whole: ResourceSample[] = [];
+  /** The models' resources through the run, when it records them, kept to its turns as {@link keepTurns} keeps them. */
+  get series(): readonly ResourceSample[] {
+    return this.recording === "whole" ? this.whole : this.turns.kept;
+  }
   private readonly rules = new Map<string, PredictionEngineRule>();
   private readonly conditions: PredictionCondition[];
   private readonly ignitionsLeft = new Map<string, number>();
@@ -341,8 +361,8 @@ export class ModelRun {
     parts: readonly CraftPart[],
     /** The run's draw of the ullage error source, or `undefined` for the main run, which takes the middle. */
     private readonly ullageDraw: number | undefined,
-    /** True records the resource series, as a run flown for its samples does. */
-    private readonly recording = false,
+    /** True records the resource series, as a run flown for its samples does, and `"whole"` records every entry of it. */
+    private readonly recording: boolean | "whole" = false,
     /** The plan's steps, for the ones that settle the propellant. */
     plan: readonly PlanStep[] = [],
     /** The game's display name of each resource, by its name. */
@@ -597,6 +617,7 @@ export class ModelRun {
       quantity: { magnitude: Math.round(burn), unit: "s" },
       step: settle.id,
       seconds: burn,
+      passing: true,
     });
     if (burn < settle.duration)
       return {
@@ -704,7 +725,13 @@ export class ModelRun {
         const chance = chanceNow();
         if (chance > 0 && this.nextRoll() < chance) {
           for (const why of [settled?.why ?? settled?.weak, settled?.drag])
-            if (why) this.events.push({ t: step.t, kind: "ignition", ...why });
+            if (why)
+              this.events.push({
+                t: step.t,
+                kind: "ignition",
+                ...why,
+                passing: true,
+              });
           refuse(`Propellants floating: ${part.title}`);
           continue;
         }
@@ -935,6 +962,7 @@ export class ModelRun {
             kind: "condition",
             text: c.mark,
             condition: c.id,
+            ...(this.followsAnother(c) ? { passing: true as const } : {}),
           });
       } else {
         this.active.delete(c.id);
@@ -945,6 +973,7 @@ export class ModelRun {
             t: step.t,
             kind: "condition",
             text: c.restoredMark,
+            passing: true,
           });
       }
     }
@@ -963,7 +992,7 @@ export class ModelRun {
         step.t - noted.t >= SERIES_EVERY ||
         (force && noted.t < step.t))
     )
-      this.series.push({
+      (this.recording === "whole" ? this.whole : this.turns).push({
         t: step.t,
         amounts: Object.fromEntries(
           this.tracked.map((r) => [
@@ -983,10 +1012,11 @@ export class ModelRun {
    * effect on them is not established. A group past the ten in the game's mask
    * has no bindings the craft file gives, so it leaves every device not known.
    */
-  fireGroup(group: number): void {
+  fireGroup(group: number): UnheardDevice[] {
     const now = !(this.groupsOn.get(group) ?? false);
     this.groupsOn.set(group, now);
-    if (!this.devices.any) return;
+    if (!this.devices.any) return [];
+    const reached = new Set<string>();
     /* The part actions a model names for this group stand beside the craft's own bindings, and a group a model names actions for is not left unknown for lack of bindings. */
     const named = this.groupActions.filter((a) => a.group === group);
     for (const action of named) {
@@ -997,34 +1027,73 @@ export class ModelRun {
         : action.activated;
       const after = before === undefined ? undefined : !before;
       this.activated.set(key, after);
-      if (
-        this.devices.actNamed(action.partId, action.label, after).length === 0
-      )
-        this.devices.forgetPart(action.partId);
+      const set = this.devices.actNamed(action.partId, action.label, after);
+      for (const id of set) reached.add(id);
+      if (set.length === 0) this.devices.forgetPart(action.partId);
     }
     if (!Number.isInteger(group) || group < 1 || group > 10) {
       if (named.length === 0) this.devices.forgetAll();
-      return;
+      return this.unheard(reached);
     }
     const bit = 128 * 2 ** (group - 1);
     for (const part of this.parts)
       for (const action of part.actions ?? []) {
         if (Math.floor(action.mask / bit) % 2 !== 1) continue;
-        if (this.devices.act(part.id, action.label, now).length === 0)
-          this.devices.forgetPart(part.id);
+        const set = this.devices.act(part.id, action.label, now);
+        for (const id of set) reached.add(id);
+        if (set.length === 0) this.devices.forgetPart(part.id);
       }
+    return this.unheard(reached);
+  }
+
+  /** The devices among `reached` that have stopped themselves, so did not hear the action that reached them. */
+  private unheard(reached: ReadonlySet<string>): UnheardDevice[] {
+    const out: UnheardDevice[] = [];
+    for (const d of this.devices.snapshot()) {
+      if (!reached.has(d.id)) continue;
+      const why = this.devices.stopReason(d.id);
+      if (why === undefined) continue;
+      const because = this.devices.stopWords(d.id, why);
+      out.push({
+        id: d.id,
+        label: d.label,
+        ...(because === undefined ? {} : { because }),
+      });
+    }
+    return out;
   }
 
   /** Sets an action group to a state: one already in that state does not fire, and one that is not fires once, which is the flip the group takes. */
-  setGroup(group: number, on: boolean): void {
-    if ((this.groupsOn.get(group) ?? false) === on) return;
-    this.fireGroup(group);
+  setGroup(group: number, on: boolean): UnheardDevice[] {
+    if ((this.groupsOn.get(group) ?? false) === on) return [];
+    return this.fireGroup(group);
   }
 
   /** The numbers of the action groups that are on, or `undefined` while no group has been fired and no device is declared, when nothing is tracked. */
   groupsNowOn(): number[] | undefined {
     if (this.groupsOn.size === 0 && !this.devices.any) return undefined;
     return [...this.groupsOn].filter(([, on]) => on).map(([group]) => group);
+  }
+
+  /**
+   * True for a condition that only stops one consumer of a resource, such as a
+   * processor, where another condition marks that resource running short by the
+   * time this one holds: it costs nothing of its own and nothing follows it.
+   */
+  private followsAnother(c: PredictionCondition): boolean {
+    return (
+      c.effects.length === 0 &&
+      !c.followedBy &&
+      this.conditions.some(
+        (o) =>
+          o !== c &&
+          o.mark !== undefined &&
+          o.effects.length > 0 &&
+          o.resource === c.resource &&
+          o.atOrBelow >= c.atOrBelow &&
+          (o.supplyBelow ?? 0) >= (c.supplyBelow ?? 0),
+      )
+    );
   }
 
   /**
@@ -1153,6 +1222,8 @@ export class ModelRun {
     const crossed = this.crossed.get(c.id) ?? new Set<number>();
     this.crossed.set(c.id, crossed);
     const before = now - rose;
+    /* The highest level on the way is the one to act on; the levels under it say only that the amount is rising. */
+    const highest = Math.max(...after.marks.map((m) => m.at));
     for (const m of after.marks) {
       if (now < m.at) {
         crossed.delete(m.at);
@@ -1168,6 +1239,7 @@ export class ModelRun {
         condition: c.id,
         consequence: true,
         tone: m.tone ?? "caution",
+        ...(m.at < highest ? { passing: true as const } : {}),
       });
     }
   }

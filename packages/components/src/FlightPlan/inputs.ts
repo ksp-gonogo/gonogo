@@ -35,3 +35,13 @@ export function hydrateInputs(
     Object.entries(inputs).map(([k, v]) => [k, hydrate(v)]),
   );
 }
+
+/**
+ * A step's Δv need read back from JSON, with its methods restored. Throws when
+ * what was kept is not a quantity, so the plan holding it is dropped as
+ * unreadable rather than scored with it.
+ */
+export function hydrateDv(raw: unknown): Value<"m/s"> {
+  if (!isValue(raw)) throw new TypeError("a step's Δv need is not a quantity");
+  return hydrate(raw) as Value<"m/s">;
+}

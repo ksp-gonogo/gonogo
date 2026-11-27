@@ -5,7 +5,7 @@ import {
   usePlanningUnflown,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import { stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
 import type { FlightPlan } from "./plan";
 import {
   type PlanLive,
@@ -37,9 +37,12 @@ export interface PlanScore {
   /**
    * The plan at the moment on screen: the steps done and the step being
    * flown. While planning its state, and each step still ahead, are the
-   * forecast's. `undefined` without a plan.
+   * forecast's, except that a step reached and not known leaves a state that
+   * is not known in place of on plan or marginal. `undefined` without a plan.
    */
   scored: ScoredPlan | undefined;
+  /** When each step the craft itself has done finished: empty in the editor. */
+  latched: ReadonlyMap<string, Value<"s">>;
   /** Marks a manual step of the plan done now. */
   markDone: (stepId: string) => void;
 }
@@ -54,7 +57,7 @@ export function usePlanScore(
   predicted: boolean,
 ): PlanScore {
   const planning = useGameContext().scene === "Editor";
-  const { live, progress, markDone } = usePlanLive(plan, predicted);
+  const { live, progress, latched, markDone } = usePlanLive(plan, predicted);
   const runs = usePlanningFeasibility();
   const unflown = usePlanningUnflown();
   const reachedBeforeRefusal = usePlanningRefusedMainRun();
@@ -67,6 +70,7 @@ export function usePlanScore(
       basis: { live, progress },
       forecast: undefined,
       scored: plan ? scorePlan(plan, live, progress) : undefined,
+      latched,
       markDone,
     };
   }
@@ -93,6 +97,7 @@ export function usePlanScore(
       basis,
       forecast: undefined,
       scored: undefined,
+      latched,
       markDone,
     };
   }
@@ -108,19 +113,25 @@ export function usePlanScore(
   const now = scorePlan(plan, live, progress);
   const scored: ScoredPlan = {
     ...now,
-    state: forecast.state,
+    /* The forecast says nothing of where the moment on screen has got to: a step reached there and not known takes away a verdict that would have read as flown to plan. */
+    state:
+      now.state.kind === "unknown" &&
+      (forecast.state.kind === "on-plan" || forecast.state.kind === "marginal")
+        ? now.state
+        : forecast.state,
     steps: now.steps.map((step, i) => {
       const ahead = forecast.steps[i];
       if (
         ahead === undefined ||
         step.status.kind === "done" ||
         step.status.kind === "failed" ||
-        step.status.kind === "current"
+        step.status.kind === "current" ||
+        step.notFlown
       ) {
         return step;
       }
       return { ...ahead, flagged: step.flagged };
     }),
   };
-  return { planning, live, basis, forecast, scored, markDone };
+  return { planning, live, basis, forecast, scored, latched, markDone };
 }

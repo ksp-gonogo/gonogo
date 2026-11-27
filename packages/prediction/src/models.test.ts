@@ -1796,6 +1796,34 @@ describe("an action group fired in a flight", () => {
     expect(run.devices.state("lamp")).toBe(true);
   });
 
+  it("reports each device a group reaches that has stopped itself, with the words for why", () => {
+    const scanner: PredictionModel = {
+      id: "scanner-model",
+      stores: [{ resource: "drive", capacity: 10 }],
+      switches: [
+        {
+          id: "scanner",
+          partId: PROBE,
+          label: "Radar scanner",
+          initially: true,
+          actions: [{ label: "Stop", sets: "off" }],
+          stopsWhenFull: { resource: "drive" },
+          stopsBecause: { full: "drives full" },
+        },
+      ],
+    };
+    const parts = munCraft().craft.parts.map((p) =>
+      p.id === PROBE ? { ...p, actions: [{ label: "Stop", mask: 128 }] } : p,
+    );
+    expect(new ModelRun([scanner], parts, undefined).fireGroup(1)).toEqual([]);
+    const run = new ModelRun([scanner], parts, undefined);
+    run.devices.applyFullness("scanner", 10, 10);
+    expect(run.fireGroup(2)).toEqual([]);
+    expect(run.fireGroup(1)).toEqual([
+      { id: "scanner", label: "Radar scanner", because: "drives full" },
+    ]);
+  });
+
   it("reads the bit of the group in the mask, and leaves a group the part is not bound to alone", () => {
     const run = withActions([{ label: "Turn Light Off", mask: 256 }]);
     run.fireGroup(1);
@@ -3223,8 +3251,26 @@ describe("a flight given the link's rate along it", () => {
     ],
   };
   const model: PredictionModel = { ...draws(-0.02), linked: whileInContact };
-  const chargeAt = (run: PredictionRun, t: number) =>
-    run.resources?.find((r) => r.t >= t)?.amounts.ElectricCharge.current;
+  /* The charge at `t`, its series read as straight lines between its entries, as Supplies reads it. */
+  const chargeOf = (run: PredictionRun, t: number) => {
+    const series = run.resources ?? [];
+    const after = series.findIndex((r) => r.t >= t);
+    if (after < 0) return undefined;
+    const b = series[after].amounts.ElectricCharge;
+    if (after === 0 || series[after].t === t) return b;
+    const a = series[after - 1].amounts.ElectricCharge;
+    const share =
+      (t - series[after - 1].t) / (series[after].t - series[after - 1].t);
+    const between = (x: number | undefined, y: number | undefined) =>
+      x === undefined || y === undefined ? undefined : x + (y - x) * share;
+    return {
+      ...b,
+      current: between(a.current, b.current) ?? b.current,
+      low: between(a.low, b.low),
+      high: between(a.high, b.high),
+    };
+  };
+  const chargeAt = (run: PredictionRun, t: number) => chargeOf(run, t)?.current;
 
   it("flies the model itself while it is given no link rate", async () => {
     const run = await fly(input(model));
@@ -3268,8 +3314,7 @@ describe("a flight given the link's rate along it", () => {
       ],
     });
     expect(run.unknown).toBeUndefined();
-    const at = (t: number) =>
-      run.resources?.find((r) => r.t >= t)?.amounts.ElectricCharge;
+    const at = (t: number) => chargeOf(run, t);
     /* No contact while the rate is given, so nothing is drawn at either end. */
     expect(at(50)?.low ?? at(50)?.current).toBeCloseTo(CHARGE, 1);
     /* Past it the least end draws nothing and the most end 0.01 a second. */

@@ -42005,12 +42005,28 @@
         "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
       },
       {
+        "key": "sitrep-sdk . ModeBand#endLabel?",
+        "note": "ModeBand gains endLabel, how a stretch ends, which the Timeline writes with its time"
+      },
+      {
         "key": "sitrep-sdk . ModeBand#endUt",
         "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
       },
       {
         "key": "sitrep-sdk . ModeBand#label",
         "note": "New: a labelled stretch of a mode timeline, shaded in a tone"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand#notKnown?",
+        "note": "ModeBand gains notKnown, for a stretch the source can say nothing of, which the Timeline hatches"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand#open?",
+        "note": "ModeBand gains open, for a stretch with no end in what the source covers, drawn to the end of the track"
+      },
+      {
+        "key": "sitrep-sdk . ModeBand#routine?",
+        "note": "ModeBand gains routine, for an ordinary stretch the Timeline shades darker, behind every other stretch"
       },
       {
         "key": "sitrep-sdk . ModeBand#startUt",
@@ -42431,6 +42447,10 @@
       {
         "key": "sitrep-sdk . PilotCommand#leaves?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotCommand#ownSwitches?",
+        "note": "Optional: devices set through their own control, which ends a stop a device made itself"
       },
       {
         "key": "sitrep-sdk . PilotCommand#parachutes?",
@@ -43209,6 +43229,30 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk . PlanStepAboardEnd",
+        "note": "a reading that ends a Flight Plan step aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepAboardEnd#field",
+        "note": "the path to the reading, empty for a Topic that publishes one number"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepAboardEnd#op",
+        "note": "how the reading is compared with the value"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepAboardEnd#sustain?",
+        "note": "how long the comparison must hold"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepAboardEnd#topic",
+        "note": "the Topic the reading is on"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepAboardEnd#value",
+        "note": "the value, in the field's own unit"
+      },
+      {
         "key": "sitrep-sdk . PlanStepConcept",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
       },
@@ -43237,8 +43281,16 @@
         "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
       },
       {
+        "key": "sitrep-sdk . PlanStepInput#optionsFromDevices?",
+        "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
         "key": "sitrep-sdk . PlanStepKind",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepKind#aboardEnd?",
+        "note": "a step kind may declare the reading that ends it aboard"
       },
       {
         "key": "sitrep-sdk . PlanStepKind#covers?",
@@ -43271,6 +43323,10 @@
       {
         "key": "sitrep-sdk . PlanStepKind#represents?",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepKind#setsDevice?",
+        "note": "Optional flag: a step kind that reminds the operator to switch a named device, flown by the prediction and sent nothing aboard"
       },
       {
         "key": "sitrep-sdk . PlanStepKind#target?",
@@ -43379,6 +43435,10 @@
       {
         "key": "sitrep-sdk . PlanningResources#marks",
         "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . PlanningResources#planEndUt?",
+        "note": "New: the game time the plan's last step is reached, so a section can say what is left at the end of the plan"
       },
       {
         "key": "sitrep-sdk . PlanningResources#samples",
@@ -44095,6 +44155,10 @@
       {
         "key": "sitrep-sdk . PredictionSwitch#partId",
         "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk . PredictionSwitch#stopsBecause?",
+        "note": "Optional words a model gives for why a device stopped itself, for a note when an action group does not reach it"
       },
       {
         "key": "sitrep-sdk . PredictionSwitch#stopsWhenFull?",
@@ -46665,6 +46729,30 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanStepAboardEnd",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepAboardEnd#field",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepAboardEnd#op",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepAboardEnd#sustain?",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepAboardEnd#topic",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepAboardEnd#value",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanStepConcept",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
       },
@@ -46693,8 +46781,16 @@
         "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanStepInput#optionsFromDevices?",
+        "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanStepKind",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepKind#aboardEnd?",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepKind#covers?",
@@ -46727,6 +46823,10 @@
       {
         "key": "sitrep-sdk ./registry ~PlanStepKind#represents?",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepKind#setsDevice?",
+        "note": "Optional flag: a step kind that reminds the operator to switch a named device, flown by the prediction and sent nothing aboard"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepKind#target?",
@@ -46799,6 +46899,10 @@
       {
         "key": "sitrep-sdk ./registry ~PlanningResources#marks",
         "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningResources#planEndUt?",
+        "note": "New: the game time the plan's last step is reached, so a section can say what is left at the end of the plan"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanningResources#samples",
@@ -47539,6 +47643,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionSwitch#partId",
         "note": "New: a device on a part that is on or off through a predicted flight, which a rate or process names by its switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionSwitch#stopsBecause?",
+        "note": "Optional words a model gives for why a device stopped itself, for a note when an action group does not reach it"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionSwitch#stopsWhenFull?",
@@ -49993,6 +50101,30 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepAboardEnd",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepAboardEnd#field",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepAboardEnd#op",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepAboardEnd#sustain?",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepAboardEnd#topic",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepAboardEnd#value",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepConcept",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
       },
@@ -50021,8 +50153,16 @@
         "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepInput#optionsFromDevices?",
+        "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepKind",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepKind#aboardEnd?",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepKind#covers?",
@@ -50055,6 +50195,10 @@
       {
         "key": "sitrep-sdk ./spine ~PlanStepKind#represents?",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepKind#setsDevice?",
+        "note": "Optional flag: a step kind that reminds the operator to switch a named device, flown by the prediction and sent nothing aboard"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepKind#target?",
@@ -51033,6 +51177,30 @@
         "note": "New: part of the plan condition API for contract objectives"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanStepAboardEnd",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepAboardEnd#field",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepAboardEnd#op",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepAboardEnd#sustain?",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepAboardEnd#topic",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepAboardEnd#value",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanStepConcept",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
       },
@@ -51061,8 +51229,16 @@
         "note": "Names a step input takes from the craft after its fixed options: the title of each engine part"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanStepInput#optionsFromDevices?",
+        "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanStepKind",
         "note": "A Flight Plan step kind, the entry of the flight-plan.steps contribution slot"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepKind#aboardEnd?",
+        "note": "a step kind may declare the reading that ends it aboard the craft"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepKind#covers?",
@@ -51095,6 +51271,10 @@
       {
         "key": "sitrep-sdk ./testing ~PlanStepKind#represents?",
         "note": "What a Flight Plan step is a plan of: a concept and its owning widget, or no owning widget and why"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepKind#setsDevice?",
+        "note": "Optional flag: a step kind that reminds the operator to switch a named device, flown by the prediction and sent nothing aboard"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepKind#target?",
@@ -51481,6 +51661,42 @@
         "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
       },
       {
+        "key": "ui-kit . ChartMark",
+        "note": "New: a labelled vertical mark along a graph's x axis"
+      },
+      {
+        "key": "ui-kit . ChartMark#id",
+        "note": "New: tells one mark from another"
+      },
+      {
+        "key": "ui-kit . ChartMark#label",
+        "note": "New: the short text drawn beside the mark"
+      },
+      {
+        "key": "ui-kit . ChartMark#name",
+        "note": "New: the mark in full, its accessible name and tip"
+      },
+      {
+        "key": "ui-kit . ChartMark#x",
+        "note": "New: where the mark stands on the x axis"
+      },
+      {
+        "key": "ui-kit . ChartMarks",
+        "note": "New: draws vertical marks on the graph inside it"
+      },
+      {
+        "key": "ui-kit . ChartMarksProps",
+        "note": "New: the props of ChartMarks"
+      },
+      {
+        "key": "ui-kit . ChartMarksProps#children",
+        "note": "New: the graph the marks are drawn on"
+      },
+      {
+        "key": "ui-kit . ChartMarksProps#marks",
+        "note": "New: the marks to draw"
+      },
+      {
         "key": "ui-kit . ChartSeriesData#spread?",
         "note": "New: a chart line can carry the spread across predicted runs, shaded behind it"
       },
@@ -51613,6 +51829,10 @@
         "note": "The row's content"
       },
       {
+        "key": "ui-kit . HoverActionProps#resting?",
+        "note": "What stands in a hover control's place while it is hidden, such as a row's number"
+      },
+      {
         "key": "ui-kit . IconButtonMark",
         "note": "A small mark on an IconButton's glyph, with its meaning for assistive technology"
       },
@@ -51671,6 +51891,18 @@
       {
         "key": "ui-kit . MoreIcon",
         "note": "Three dots, for the button that opens a record's less-used actions in a menu"
+      },
+      {
+        "key": "ui-kit . NoHoverOnly",
+        "note": "New: a run of content drawn only where there is no pointer to hover with"
+      },
+      {
+        "key": "ui-kit . NoHoverOnlyProps",
+        "note": "Props for the run drawn only where there is no pointer to hover with"
+      },
+      {
+        "key": "ui-kit . NoHoverOnlyProps#children?",
+        "note": "What is drawn where there is no pointer to hover with"
       },
       {
         "key": "ui-kit . ObjectiveGlyph",
@@ -51735,6 +51967,54 @@
       {
         "key": "ui-kit . PREDICTED_LAYER_OPACITY",
         "note": "The strength predicted coverage is drawn at under the predicted path and zone"
+      },
+      {
+        "key": "ui-kit . Paddle",
+        "note": "a two-position switch with both settings written on it and the chosen one lit"
+      },
+      {
+        "key": "ui-kit . PaddleOption",
+        "note": "one side of a Paddle: its value, word and tone"
+      },
+      {
+        "key": "ui-kit . PaddleOption#label",
+        "note": "one side of a Paddle: its value, word and tone"
+      },
+      {
+        "key": "ui-kit . PaddleOption#tone?",
+        "note": "one side of a Paddle: its value, word and tone"
+      },
+      {
+        "key": "ui-kit . PaddleOption#value",
+        "note": "one side of a Paddle: its value, word and tone"
+      },
+      {
+        "key": "ui-kit . PaddleProps",
+        "note": "the props a Paddle takes"
+      },
+      {
+        "key": "ui-kit . PaddleProps#\"aria-label\"?",
+        "note": "the props a Paddle takes"
+      },
+      {
+        "key": "ui-kit . PaddleProps#\"aria-labelledby\"?",
+        "note": "the props a Paddle takes"
+      },
+      {
+        "key": "ui-kit . PaddleProps#disabledReason?",
+        "note": "the props a Paddle takes"
+      },
+      {
+        "key": "ui-kit . PaddleProps#onChange",
+        "note": "the props a Paddle takes"
+      },
+      {
+        "key": "ui-kit . PaddleProps#options",
+        "note": "the props a Paddle takes"
+      },
+      {
+        "key": "ui-kit . PaddleProps#value",
+        "note": "the props a Paddle takes"
       },
       {
         "key": "ui-kit . PlanIcon",

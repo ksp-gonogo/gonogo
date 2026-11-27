@@ -24,22 +24,37 @@ const dialog = (s: PlanStep, onSave = vi.fn()) =>
   );
 
 describe("the Action group step dialog", () => {
-  it("starts a new step Advisory, and saves it armed once Armed is pressed", async () => {
+  it("starts a new step Advisory, and saves it armed once the paddle is thrown to Armed", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();
     const { container } = dialog(step({ group: 2, label: "Decouple" }), onSave);
-    const toggle = screen.getByRole("button", { name: "Armed" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(toggle).toHaveTextContent("Advisory");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(toggle).toHaveTextContent("Armed");
+    const paddle = screen.getByRole("radiogroup", { name: "Armed" });
+    expect(paddle).toHaveTextContent("Advisory");
+    expect(paddle).toHaveTextContent("Armed");
+    expect(screen.getByRole("radio", { name: "Advisory" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await user.click(screen.getByRole("radio", { name: "Armed" }));
+    expect(screen.getByRole("radio", { name: "Armed" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave.mock.calls[0][0].inputs).toMatchObject({
       armed: "yes",
       when: "none",
     });
     await expectNoA11yViolations(container);
+  });
+
+  it("says beside Also wait for that the step watches it only once it is active", () => {
+    dialog(step({ group: 2 }));
+    expect(
+      screen.getByRole("img", { name: "When this is watched" }),
+    ).toHaveAccessibleDescription(
+      "The step waits until it is active, when the step before it ends. Only then does it watch this condition.",
+    );
   });
 
   it("offers nothing more or telemetry to wait for, and no time after lift-off or Fires on", () => {
@@ -77,5 +92,27 @@ describe("the Action group step dialog", () => {
       "none",
     );
     expect(screen.getByText("The step before ends")).toBeInTheDocument();
+  });
+
+  it("leaves a step the craft cannot follow Advisory, with the reason on the paddle it cannot move", () => {
+    render(
+      <EditActionGroup
+        groups={[{ index: 2, name: "AG2" }]}
+        step={step({ group: 2, armed: "yes" })}
+        blind="Follows step 2, which the craft cannot see"
+        onSave={() => {}}
+        onRemove={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const paddle = screen.getByRole("radiogroup", { name: "Armed" });
+    expect(paddle).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("radio", { name: "Advisory" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(paddle).toHaveAccessibleDescription(
+      "Follows step 2, which the craft cannot see",
+    );
   });
 });

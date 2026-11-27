@@ -2,6 +2,7 @@ import type { VesselControl, VesselStructure } from "@ksp-gonogo/sitrep-sdk";
 import type { ActionGroupStatePayload } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useMemo } from "react";
 import { useTelemetry } from "./hooks/useTelemetry";
+import { STOCK_CUSTOM_GROUP_COUNT } from "./stockActionGroups";
 import type { ActionGroup } from "./types";
 
 /**
@@ -178,9 +179,6 @@ export function actionGroupsFrom(
     ...(named ?? []).map((g) => customActionGroup(g.index, g.name, "reported")),
   ];
 }
-
-/** How many custom action groups a stock craft has: AG1 to AG10. */
-export const STOCK_CUSTOM_GROUP_COUNT = 10;
 
 /**
  * Every group an operator can pick for a control: `groups` (the registry, as

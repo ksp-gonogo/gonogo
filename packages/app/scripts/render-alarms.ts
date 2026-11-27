@@ -41,6 +41,8 @@ interface Scene {
   delaySeconds: number;
   pxW: number;
   pxH: number;
+  /** The radios to press after the modal settles, such as "At telemetry" to show Fires on. */
+  press?: string[];
 }
 
 const SCENES: Scene[] = [
@@ -62,6 +64,29 @@ const SCENES: Scene[] = [
     delaySeconds: 240,
     pxW: 900,
     pxH: 620,
+  },
+  {
+    // The form as it opens, on "At UT", with nothing pressed.
+    name: "alarms-at-ut",
+    delaySeconds: 240,
+    pxW: 900,
+    pxH: 620,
+    press: [],
+  },
+  {
+    // A telemetry alarm at the same delay, with its Fires on choice on each of its two sides.
+    name: "alarms-fires-on-received",
+    delaySeconds: 240,
+    pxW: 900,
+    pxH: 620,
+    press: ["At telemetry"],
+  },
+  {
+    name: "alarms-fires-on-scet",
+    delaySeconds: 240,
+    pxW: 900,
+    pxH: 620,
+    press: ["At telemetry", "SCET"],
   },
 ];
 
@@ -159,7 +184,11 @@ async function main(): Promise<void> {
       { timeout: 15_000 },
     );
 
-    for (const { name, delaySeconds, pxW, pxH } of SCENES) {
+    /* ALARMS_RENDER_ONLY names prefixes, comma-separated, to render only the scenes they start. */
+    const only = process.env.ALARMS_RENDER_ONLY?.split(",");
+    for (const { name, delaySeconds, pxW, pxH, press } of SCENES.filter(
+      (s) => only === undefined || only.some((p) => s.name.startsWith(p)),
+    )) {
       await page.evaluate(
         (s) =>
           (
@@ -178,10 +207,18 @@ async function main(): Promise<void> {
        * scenes then differed by something other than the light-time, which is
        * the one thing the pair exists to isolate.
        */
-      const recommended = page.getByRole("button", { name: /recommended/i });
-      await recommended.first().waitFor({ state: "visible", timeout: 10_000 });
-      await recommended.first().click();
-      await page.waitForTimeout(150);
+      if (press === undefined) {
+        const recommended = page.getByRole("button", { name: /recommended/i });
+        await recommended
+          .first()
+          .waitFor({ state: "visible", timeout: 10_000 });
+        await recommended.first().click();
+        await page.waitForTimeout(150);
+      }
+      for (const radio of press ?? []) {
+        await page.getByRole("radio", { name: radio, exact: true }).click();
+        await page.waitForTimeout(150);
+      }
       const root = await page.$("#root");
       if (!root) throw new Error("#root missing after render");
       const out = join(OUT_DIR, `${name}.png`);

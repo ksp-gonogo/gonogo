@@ -298,6 +298,10 @@ export const stockCommsModel: CommsModel = {
        */
       routeSearch: "linkOrder",
       linkOrder: input.linkOrder ?? null,
+      /* The other craft the game's data gives an antenna curve for, which are the ones a signal can pass through. */
+      relayIds: Object.keys(input.curves ?? {}).filter((id) =>
+        id.startsWith("vessel:"),
+      ),
       linkAt(
         from: CommsEnd,
         to: CommsEnd,

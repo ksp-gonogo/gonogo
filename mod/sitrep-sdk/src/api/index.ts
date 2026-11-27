@@ -535,6 +535,7 @@ export {
   type PlanLandedCondition,
   type PlanOrbitCondition,
   type PlanSpeedCondition,
+  type PlanStepAboardEnd,
   type PlanStepConcept,
   type PlanStepInput,
   type PlanStepKind,

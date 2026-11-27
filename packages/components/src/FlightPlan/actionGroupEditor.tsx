@@ -7,15 +7,18 @@ import { useNumericFields } from "@ksp-gonogo/data";
 import { dynamicValue, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
+  Cluster,
   Field,
   FieldHint,
   FieldLabel,
+  InfoIcon,
   Inline,
+  Paddle,
   Select,
   Stack,
   Text,
   TextField,
-  ToggleButton,
+  Tooltip,
   UnitInput,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
@@ -29,6 +32,16 @@ const WHEN_LABELS: Readonly<Record<ActionGroupSpec["when"], string>> = {
   none: "Nothing",
   threshold: "Telemetry",
 };
+
+/** The two settings of the Armed paddle: the operator fires the group, or the craft does. */
+const FIRES = [
+  { value: "advisory", label: "Advisory" },
+  { value: "armed", label: "Armed", tone: "nogo" },
+] as const;
+
+/** What the info beside Also wait for says. */
+export const WAITS_FOR_ACTIVE =
+  "The step waits until it is active, when the step before it ends. Only then does it watch this condition.";
 
 /** The operators an Action group step offers, in the alarms editor's own spelling. */
 const OPERATORS: readonly { op: ActionGroupSpec["op"]; label: string }[] = [
@@ -80,6 +93,7 @@ export function firesWhen(spec: ActionGroupSpec): string {
 export function EditActionGroup({
   groups,
   step,
+  blind,
   onSave,
   onRemove,
   onCancel,
@@ -87,6 +101,8 @@ export function EditActionGroup({
   /** The groups the craft lists, read where a telemetry provider is mounted, since a dialog is drawn outside one. */
   groups: readonly IntentGroup[];
   step: PlanStep;
+  /** Why the craft cannot follow the plan as far as this step, which leaves it Advisory; absent when it can. */
+  blind?: string;
   onSave: (step: PlanStep) => void;
   onRemove: () => void;
   onCancel: () => void;
@@ -143,18 +159,30 @@ export function EditActionGroup({
           Armed
         </FieldLabel>
         <Inline gap="related-compact">
-          <ToggleButton
-            size="sm"
+          <Paddle
             aria-labelledby={`${idBase}-armed`}
-            pressed={draft.armed}
-            onClick={() => set({ armed: !draft.armed })}
-          >
-            {draft.armed ? "Armed" : "Advisory"}
-          </ToggleButton>
+            options={FIRES}
+            value={draft.armed && blind === undefined ? "armed" : "advisory"}
+            disabledReason={blind}
+            onChange={(v) => set({ armed: v === "armed" })}
+          />
         </Inline>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${idBase}-when`}>Also wait for</FieldLabel>
+        <Cluster gap="related-dense" justify="start">
+          <FieldLabel htmlFor={`${idBase}-when`}>Also wait for</FieldLabel>
+          <Tooltip focusable text={WAITS_FOR_ACTIVE}>
+            <Text
+              level="muted"
+              role="img"
+              aria-label="When this is watched"
+              /* Centred on the label's capitals, which sit a pixel above the middle of its line box. */
+              style={{ display: "inline-flex", transform: "translateY(-1px)" }}
+            >
+              <InfoIcon size={13} />
+            </Text>
+          </Tooltip>
+        </Cluster>
         <Select
           id={`${idBase}-when`}
           value={draft.when}

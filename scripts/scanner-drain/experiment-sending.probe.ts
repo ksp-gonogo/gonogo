@@ -2,8 +2,9 @@
  * A craft whose experiment records data pays for sending it home by the share
  * of the link the data takes, once the flight is given the link's rate. Flown
  * by the app's prediction with the Kerbalism Uplink's own model, on the craft
- * of `craft.json` with its scanners left off the plan and one experiment
- * added that records 0.001 MB a second in low space over Kerbin.
+ * of `craft.json` with its scanner left off the plan, its own experiments
+ * replaced by one that records 0.001 MB a second in low space over Kerbin,
+ * and drives of half a megabyte.
  *
  *     pnpm build
  *     GONOGO_UPLINKS=<gonogo-uplinks checkout, installed> \
@@ -27,6 +28,8 @@ const RECORDS = 0.001;
 /* A stretch of the wait in orbit, well after the craft is in low space. */
 const FROM = 1_500;
 const TO = 2_500;
+/* Drives small enough to fill inside the stretch with no contact, in megabytes. */
+const DRIVES = 0.5;
 
 const checkout = process.env.GONOGO_UPLINKS;
 const fixture = JSON.parse(
@@ -56,6 +59,7 @@ beforeAll(async () => {
     },
     "kerbalism.editorPlan": {
       ...fixture.kerbalism.editorPlan,
+      driveFileCapacity: DRIVES,
       devices: [],
       experiments: [
         {
@@ -169,9 +173,8 @@ describe("an experiment's data sent home at the link's rate", () => {
       SENDING_DRAW * RECORDS,
       3,
     );
-    const capacity = fixture.kerbalism.editorPlan.driveFileCapacity;
     expect(amountAt(none, PREDICTION_DATA_TO_SEND, TO)?.current).toBeCloseTo(
-      capacity,
+      DRIVES,
       3,
     );
   });

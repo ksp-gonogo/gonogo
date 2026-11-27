@@ -261,6 +261,9 @@ export function stepBadge(
   }
 }
 
+/** The badge for a plan, or a step of one, that there is no verdict on. */
+export const NOT_KNOWN_BADGE = { label: "Not known", tone: "neutral" } as const;
+
 /* A failing verdict is a forecast from Δv or from predicted runs, so it is worded as one. */
 const FAIL_LABEL = "Exp. fail at step";
 
@@ -275,7 +278,7 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
     case "fails-at":
       return { label: `${FAIL_LABEL} ${state.step}`, tone: "nogo" };
     case "unknown":
-      return { label: "Not known", tone: "neutral" };
+      return NOT_KNOWN_BADGE;
   }
 }
 

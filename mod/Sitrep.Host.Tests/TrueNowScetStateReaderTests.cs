@@ -46,12 +46,12 @@ namespace Sitrep.Host.Tests
         [Fact]
         public void A_topic_that_publishes_one_number_is_read_with_an_empty_path_and_a_null_is_not_observed()
         {
-            var lit = Reading(61.25).Read("vessel:abc", "scansat.coverage.Kerbin.8", "");
+            var lit = Reading(61.25).Read("vessel:abc", "example.coverage.Kerbin", "");
             Assert.Equal(ScetReadingStatus.Observed, lit.Status);
             Assert.Equal(61.25, lit.Value);
             Assert.Equal(
                 ScetReadingStatus.NotObservable,
-                Reading(null).Read("vessel:abc", "scansat.coverage.Kerbin.8", "").Status);
+                Reading(null).Read("vessel:abc", "example.coverage.Kerbin", "").Status);
             Assert.Equal(
                 ScetReadingStatus.NotObservable,
                 Reading(Coverage("game")).Read("vessel:abc", "t", "").Status);

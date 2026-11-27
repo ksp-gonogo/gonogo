@@ -2,6 +2,7 @@ import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
 import type { Balance } from "./balance";
 import type { CoastSource } from "./flightPaths";
 import type {
+  FramedRun,
   Prediction,
   PredictionCraft,
   PredictionInput,
@@ -50,6 +51,12 @@ export interface PredictionRequest {
   onPartial?: (prediction: Prediction) => void;
 }
 
+/** A {@link PredictionRequest} answered with {@link FramedRun}s: `frames` is what the worker's frame builder builds each run's frames from, and must survive a structured clone. */
+export interface FramedRequest extends Omit<PredictionRequest, "onPartial"> {
+  frames: unknown;
+  onPartial?: (prediction: Prediction<FramedRun>) => void;
+}
+
 /** What {@link PredictionClient.balance} asks. */
 export interface BalanceRequest {
   craft: PredictionCraft;
@@ -59,6 +66,8 @@ export interface BalanceRequest {
   aero?: AeroRef;
 }
 
+type AnyRun = PredictionRun | FramedRun;
+
 /** A prediction worker as a page holds it. Made by {@link createPredictionClient}. */
 export interface PredictionClient {
   /**
@@ -66,6 +75,8 @@ export interface PredictionClient {
    * older prediction is cancelled and its promise answers `undefined`.
    */
   predict(request: PredictionRequest): Promise<Prediction | undefined>;
+  /** As {@link PredictionClient.predict}, with each run handed on as frames in place of its samples. */
+  predict(request: FramedRequest): Promise<Prediction<FramedRun> | undefined>;
   /**
    * Flies one run of the newest prediction again with full samples: `run` is
    * the run's own number, 0 for the main run. Asking for the same run of the
@@ -74,7 +85,7 @@ export interface PredictionClient {
    * cancelled before the answer came. It can be asked while the prediction
    * is still gaining runs, and is answered between two of them.
    */
-  full(run: number): Promise<PredictionRun | undefined>;
+  full(run: number): Promise<PredictionRun | FramedRun | undefined>;
   /**
    * The craft's balance under the aero model that flies it, worked out in the
    * worker because a mod's model loads only there. Answers `undefined` when
@@ -99,19 +110,19 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         id: number;
         /** Absent once the prediction has been answered. */
         settle?: {
-          resolve: (prediction: Prediction | undefined) => void;
+          resolve: (prediction: Prediction<AnyRun> | undefined) => void;
           reject: (error: Error) => void;
         };
         onProgress?: (done: number, of: number) => void;
-        onPartial?: (prediction: Prediction) => void;
+        onPartial?: (prediction: Prediction<AnyRun>) => void;
         relay?: (message: unknown) => Promise<unknown>;
         paths?: CoastSource;
-        latest: Prediction | undefined;
+        latest: Prediction<AnyRun> | undefined;
         fulls: Map<
           number,
           {
-            promise: Promise<PredictionRun | undefined>;
-            resolve: (run: PredictionRun | undefined) => void;
+            promise: Promise<AnyRun | undefined>;
+            resolve: (run: AnyRun | undefined) => void;
           }
         >;
       }
@@ -209,56 +220,62 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     drop();
   };
 
-  return {
-    predict({
-      input,
-      aero,
-      pilot,
-      pilotSettings,
-      relay,
-      waitEnds,
-      flightSources,
-      paths,
-      batches,
-      maxTime,
-      onProgress,
-      onPartial,
-    }) {
-      cancel();
-      const id = nextId++;
-      return new Promise((resolve, reject) => {
-        current = {
-          id,
-          settle: { resolve, reject },
-          onProgress,
-          onPartial,
-          relay,
-          paths,
-          latest: undefined,
-          fulls: new Map(),
-        };
-        worker.postMessage({
-          type: "predict",
-          id,
-          input,
-          aero,
-          pilot,
-          pilotSettings,
-          ...(relay ? { relayed: true } : {}),
-          ...(waitEnds?.length ? { waitEnds } : {}),
-          ...(flightSources?.length ? { flightSources } : {}),
-          ...(paths ? { pathed: true, orbitsBy: orbitsBy() } : {}),
-          ...(batches === undefined ? {} : { batches }),
-          ...(maxTime === undefined ? {} : { maxTime }),
-        });
+  const predict = ({
+    input,
+    aero,
+    pilot,
+    pilotSettings,
+    relay,
+    waitEnds,
+    flightSources,
+    paths,
+    batches,
+    maxTime,
+    onProgress,
+    onPartial,
+    ...rest
+  }: PredictionRequest | FramedRequest): Promise<
+    Prediction<AnyRun> | undefined
+  > => {
+    cancel();
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      current = {
+        id,
+        settle: { resolve, reject },
+        onProgress,
+        onPartial: onPartial as (prediction: Prediction<AnyRun>) => void,
+        relay,
+        paths,
+        latest: undefined,
+        fulls: new Map(),
+      };
+      worker.postMessage({
+        type: "predict",
+        id,
+        input,
+        aero,
+        pilot,
+        pilotSettings,
+        ...(relay ? { relayed: true } : {}),
+        ...(waitEnds?.length ? { waitEnds } : {}),
+        ...(flightSources?.length ? { flightSources } : {}),
+        ...(paths ? { pathed: true, orbitsBy: orbitsBy() } : {}),
+        ...(batches === undefined ? {} : { batches }),
+        ...(maxTime === undefined ? {} : { maxTime }),
+        ...("frames" in rest ? { frames: rest.frames } : {}),
       });
-    },
+    });
+  };
+
+  return {
+    predict: predict as PredictionClient["predict"],
     full(run) {
       if (!current) return Promise.resolve(undefined);
       const asked = current.fulls.get(run);
       if (asked) return asked.promise;
-      let resolve: (run: PredictionRun | undefined) => void = () => {};
-      const promise = new Promise<PredictionRun | undefined>((r) => {
+      let resolve: (run: AnyRun | undefined) => void = () => {};
+      const promise = new Promise<AnyRun | undefined>((r) => {
         resolve = r;
       });
       current.fulls.set(run, { promise, resolve });

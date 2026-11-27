@@ -3806,6 +3806,24 @@ namespace Sitrep.Contract.Serialization
             }
             sb.Append(']');
             sb.Append(',');
+            AppendString(sb, "craft");
+            sb.Append(':');
+            sb.Append('[');
+            if (l.Craft != null)
+            {
+                var first = true;
+                foreach (var craft in l.Craft)
+                {
+                    if (!first)
+                    {
+                        sb.Append(',');
+                    }
+                    first = false;
+                    AppendCommsEditorLinkNode(sb, craft);
+                }
+            }
+            sb.Append(']');
+            sb.Append(',');
             AppendCommsStockCurve(sb, "relayCurve", l.RelayCurve);
             sb.Append(',');
             AppendCommsStockCurve(sb, "transmitCurve", l.TransmitCurve);

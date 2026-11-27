@@ -139,7 +139,7 @@ describe("Dashboard with no widgets", () => {
         .list()
         .map((p) => p.name)
         .sort(),
-    ).toEqual(["Flight", "Space Center"]);
+    ).toEqual(["Flight", "Planning", "Space Center"]);
     expect(svc.list().every((p) => p.autoSwitch)).toBe(true);
     expect(svc.getCurrentId()).not.toBeNull();
   });

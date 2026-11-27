@@ -163,6 +163,14 @@ async function page(): Promise<string> {
         HERE,
         `../../components/${SRC}/index.ts`,
       ),
+      "@ksp-gonogo/core/test": resolve(
+        HERE,
+        `../../core/${SRC}/test/helpers.ts`,
+      ),
+      "@ksp-gonogo/core/planning-frames": resolve(
+        HERE,
+        `../../core/${SRC}/planning/predictedFrames.ts`,
+      ),
       "@ksp-gonogo/core": resolve(HERE, `../../core/${SRC}/index.ts`),
       "@ksp-gonogo/prediction/testing": resolve(
         HERE,
@@ -1428,7 +1436,7 @@ const workerFile = process.env.RENDER_REAL_WORKER
 if (workerFile) {
   const out = await build({
     stdin: {
-      contents: 'import "@ksp-gonogo/prediction/worker";',
+      contents: 'import "../src/telemetry/predictionWorker";',
       resolveDir: HERE,
       loader: "ts",
     },

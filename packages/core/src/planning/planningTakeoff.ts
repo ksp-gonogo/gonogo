@@ -1,6 +1,6 @@
 import type {
+  FramedRun,
   Prediction,
-  PredictionRun,
   Takeoff,
   TakeoffPoint,
 } from "@ksp-gonogo/prediction";
@@ -90,14 +90,13 @@ function band(
  * Before any drawn run has flown the main run stands for all of them.
  */
 export function summariseTakeoff(
-  prediction: Pick<Prediction, "runs">,
+  prediction: Pick<Prediction<FramedRun>, "runs">,
 ): PlanningTakeoff | undefined {
   const main = prediction.runs.find((r) => r.weight === 0)?.takeoff;
   if (!main) return undefined;
-  const drawn: PredictionRun[] = flownDrawnRuns(prediction.runs);
+  const drawn: FramedRun[] = flownDrawnRuns(prediction.runs);
   const judged = judgedRuns(prediction.runs);
-  const count = (pick: (r: PredictionRun) => boolean) =>
-    judged.filter(pick).length;
+  const count = (pick: (r: FramedRun) => boolean) => judged.filter(pick).length;
   const profiles = drawn.map((r) => r.takeoff?.profile ?? []);
   const cause =
     main.liftOffAt !== undefined

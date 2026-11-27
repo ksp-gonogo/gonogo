@@ -322,9 +322,14 @@ describe("ProfileDashboard new layouts", () => {
 
     const made = dashboard.addTemplates(DEFAULT_TEMPLATES, "Flight");
 
-    expect(made.map((p) => p.name)).toEqual(["Flight", "Space Center"]);
+    expect(made.map((p) => p.name)).toEqual([
+      "Flight",
+      "Planning",
+      "Space Center",
+    ]);
     expect(made.every((p) => p.autoSwitch)).toBe(true);
-    expect(svc.findForScene("Editor")?.name).toBe("Space Center");
+    expect(svc.findForScene("Editor")?.name).toBe("Planning");
+    expect(svc.findForScene("SpaceCenter")?.name).toBe("Space Center");
     expect(svc.findForScene("TrackingStation")?.name).toBe("Space Center");
     expect(svc.findForScene("Flight")?.name).toBe("Flight");
     expect(svc.getCurrent()?.name).toBe("Flight");
@@ -333,6 +338,18 @@ describe("ProfileDashboard new layouts", () => {
     dashboard.undo();
 
     expect(ids(shown())).toEqual([]);
+  });
+
+  it("makes the editor's layout enter planning, and no other", () => {
+    const { dashboard } = setup(snap());
+
+    const made = dashboard.addTemplates(DEFAULT_TEMPLATES, "Editor");
+
+    expect(made.map((p) => [p.name, p.entersMode])).toEqual([
+      ["Flight", undefined],
+      ["Planning", "planning"],
+      ["Space Center", undefined],
+    ]);
   });
 
   it("opens the layout for the scene the game is in", () => {

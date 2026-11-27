@@ -1,3 +1,4 @@
+import { CORE_UPLINK_CLIENT } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -85,5 +86,38 @@ describe("a wait written short", () => {
       screen.getByText("1 day 0 hours 17 minutes 25 seconds"),
     ).toBeInTheDocument();
     expect(document.querySelectorAll("span[tabindex]")).toHaveLength(0);
+  });
+});
+
+CORE_UPLINK_CLIENT.registerContribution({
+  id: "test-card-device",
+  contributes: "flight-plan.steps",
+  compute: () => [
+    {
+      id: "test.device",
+      name: "Switch a device",
+      inputs: {
+        device: { label: "Device", default: "" },
+        state: { label: "State", default: "Off", options: ["On", "Off"] },
+      },
+      setsDevice: true,
+    },
+  ],
+});
+
+describe("a step that only reminds the operator to switch a device", () => {
+  it("is badged Advisory, as an Action group step the operator fires is", () => {
+    const reminder: PlanStep = {
+      id: "d1",
+      kind: "test.device",
+      inputs: { device: "Radar scanner", state: "Off" },
+    };
+    card({ scored: { ...scored, step: reminder } });
+    expect(screen.getByText("Advisory")).toBeTruthy();
+  });
+
+  it("carries no badge on a step of another kind", () => {
+    card();
+    expect(screen.queryByText("Advisory")).toBeNull();
   });
 });

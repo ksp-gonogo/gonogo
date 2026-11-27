@@ -52,6 +52,24 @@ describe("the saved plans", () => {
     const { result } = renderHook(() => useFlightPlans());
     expect(result.current.map((p) => p.id)).toEqual(["p", "q"]);
   });
+
+  it("drop a stored plan whose step keeps its Δv need as a bare number, keeping the rest", () => {
+    const bare = {
+      ...plan,
+      id: "bare",
+      steps: [{ ...plan.steps[0], needsDv: 3_400 }],
+    };
+    localStorage.setItem("gonogo.flightPlans", JSON.stringify([bare, plan]));
+    resetPlanStoreCache();
+    const { result } = renderHook(() => useFlightPlans());
+    expect(result.current.map((p) => p.id)).toEqual(["p"]);
+    expect(
+      result.current[0].steps[0].needsDv
+        ?.min(value("m/s", 1))
+        .in("m/s")
+        .valueOf(),
+    ).toBe(1);
+  });
 });
 
 describe("the plan a craft is sent", () => {

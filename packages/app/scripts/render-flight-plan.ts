@@ -492,6 +492,16 @@ async function main(): Promise<void> {
                   ? {
                       "widget-flight-on-plan": SCENES["widget-flight-on-plan"],
                       "planning-pane": RECEIVED["received-editor"],
+                      "dialog-new-step": {
+                        ...RECEIVED["received-editor"],
+                        addStep: "Action group",
+                        openStep: "Action group@last",
+                      },
+                      "dialog-telemetry": {
+                        ...RECEIVED["received-editor"],
+                        openStep: "Action group@0",
+                        hoverLabel: "When this is watched",
+                      },
                     }
                   : SET === "received"
                     ? RECEIVED
@@ -553,6 +563,31 @@ async function main(): Promise<void> {
           /* The old text field has no choices to open. */
         });
       await p.waitForTimeout(200);
+    }
+    if (scene.addStep) {
+      await p.getByPlaceholder("Filter steps...").fill(scene.addStep as string);
+      await p
+        .getByRole("button", {
+          name: `+ ${scene.addStep as string}`,
+          exact: true,
+        })
+        .first()
+        .click();
+      await p.waitForTimeout(300);
+    }
+    if (scene.openStep) {
+      const [name, nth] = (scene.openStep as string).split("@");
+      const steps = p.getByRole("button", { name, exact: true });
+      await (nth === "last" ? steps.last() : steps.nth(Number(nth))).click();
+      await p.getByRole("dialog").waitFor();
+      await p.waitForTimeout(300);
+    }
+    if (scene.hoverLabel) {
+      const mark = p.getByRole("img", { name: scene.hoverLabel as string });
+      if ((await mark.count()) > 0) {
+        await mark.first().hover();
+        await p.waitForTimeout(1100);
+      }
     }
     if (scene.chrome) {
       await p.getByRole("button", { name: "Menu", exact: true }).click();

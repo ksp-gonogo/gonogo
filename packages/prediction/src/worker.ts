@@ -1,14 +1,17 @@
 import {
   type FlightSource,
+  hydratePayload,
   setOrbitsBy,
   type WaitEnd,
 } from "@ksp-gonogo/sitrep-sdk";
 import { resolveAero } from "./aero/resolve";
 import { type Balance, balanceOf } from "./balance";
 import type { CoastAnswer, CoastAsk, CoastSource } from "./flightPaths";
+import { framedRun } from "./framedRun";
 import { flyRun, type PredictOptions, predict } from "./predict";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
 import type {
+  FramedRun,
   Prediction,
   PredictionCraft,
   PredictionInput,
@@ -77,6 +80,8 @@ export type WorkerRequest =
       batches?: number;
       /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
       maxTime?: number;
+      /** What the worker's frame builder builds each run's frames from, for a page that holds frames in place of samples. Absent hands on every run whole. */
+      frames?: unknown;
     }
   | { type: "cancel"; id: number }
   | {
@@ -124,11 +129,16 @@ export type WorkerResponse =
   | {
       type: "partial";
       id: number;
-      runs: readonly PredictionRun[];
+      runs: readonly (PredictionRun | FramedRun)[];
       prediction: Omit<Prediction, "runs">;
     }
   | { type: "result"; id: number }
-  | { type: "run"; id: number; number: number; run: PredictionRun | undefined }
+  | {
+      type: "run";
+      id: number;
+      number: number;
+      run: PredictionRun | FramedRun | undefined;
+    }
   | { type: "error"; id: number; message: string }
   | { type: "balance"; id: number; balance: Balance | undefined }
   | {
@@ -153,6 +163,23 @@ async function provider<T>(ref: ProviderModule): Promise<T> {
   const found = loaded[ref.export];
   if (!found) throw new Error(`${ref.url} has no export ${ref.export}`);
   return found;
+}
+
+/** Builds the frames of a run flown with full samples, from what the page's request gave in `frames`. */
+export type RunFramer = (ask: unknown, run: PredictionRun) => readonly string[];
+
+let framer: RunFramer | undefined;
+
+/** Sets what builds the frames of a run for a request that asks for them. The app's worker entry sets it, since the frames are the app's. */
+export function setRunFramer(build: RunFramer | undefined): void {
+  framer = build;
+}
+
+/* Each sample cut to what a page reads of it, and a run with full samples given its frames. */
+function framed(run: PredictionRun, ask: unknown): FramedRun {
+  const build = framer;
+  if (!build) throw new Error("no frame builder is set in this worker");
+  return framedRun(run, (whole) => build(ask, whole));
 }
 
 /**
@@ -225,6 +252,8 @@ export function createRequestHandler(
     | {
         id: number;
         input: PredictionInput;
+        /** The request's frame ask, its values restored, when it asked for frames. */
+        frames?: { ask: unknown };
         options: Pick<
           PredictOptions,
           | "aero"
@@ -249,7 +278,13 @@ export function createRequestHandler(
     }
     try {
       const run = await flyRun(latest.input, number, latest.options);
-      post({ type: "run", id, number, run });
+      const frames = latest.frames;
+      post({
+        type: "run",
+        id,
+        number,
+        run: run && frames ? framed(run, frames.ask) : run,
+      });
     } catch {
       post({ type: "run", id, number, run: undefined });
     }
@@ -293,13 +328,29 @@ export function createRequestHandler(
           })),
         ),
       };
-      latest = { id, input: request.input, options: loaded };
+      /* The ask crossed a structured clone, which strips each value of its methods. */
+      const frames =
+        request.frames === undefined
+          ? undefined
+          : { ask: hydratePayload(request.frames) };
+      latest = {
+        id,
+        input: request.input,
+        ...(frames ? { frames } : {}),
+        options: loaded,
+      };
       const options: PredictOptions = {
         ...loaded,
         cancelled: () => cancelled.has(id),
         onProgress: (done, of) => post({ type: "progress", id, done, of }),
         onPartial: ({ runs, ...prediction }) => {
-          post({ type: "partial", id, runs: runs.slice(sent), prediction });
+          const fresh = runs.slice(sent);
+          post({
+            type: "partial",
+            id,
+            runs: frames ? fresh.map((r) => framed(r, frames.ask)) : fresh,
+            prediction,
+          });
           sent = runs.length;
         },
       };

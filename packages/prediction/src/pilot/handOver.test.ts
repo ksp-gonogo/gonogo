@@ -199,6 +199,7 @@ describe("handOver", () => {
           throttle: 0,
           leaves: ["throttle", "attitude"],
           switches: [{ id: "lamp", on: true }],
+          ownSwitches: [{ id: "scanner", on: false }],
           groups: [{ group: 15, on: true }],
           partActions: [{ partId: "41", label: "Start RADAR Scan" }],
           unknown: ["panel"],
@@ -210,6 +211,7 @@ describe("handOver", () => {
         run("a", {
           throttle: 1,
           switches: [{ id: "heater", on: false }],
+          ownSwitches: [{ id: "drill", on: false }],
           groups: [{ group: 2, on: false }],
           partActions: [{ partId: "42", label: "Lamp Off", on: false }],
           unknown: ["drill"],
@@ -223,6 +225,10 @@ describe("handOver", () => {
       switches: [
         { id: "lamp", on: true },
         { id: "heater", on: false },
+      ],
+      ownSwitches: [
+        { id: "scanner", on: false },
+        { id: "drill", on: false },
       ],
       groups: [
         { group: 15, on: true },

@@ -83,6 +83,15 @@ public class CommsEditorLinks
     /// <summary>The craft's reach to every ground station, in a stable order. Empty when the model reads none, never null.</summary>
     public IReadOnlyList<CommsEditorLinkNode> Nodes { get; set; } = new List<CommsEditorLinkNode>();
 
+    /// <summary>
+    /// The craft's ranges to every other craft of the save that carries an
+    /// antenna the game links through, in a stable order: each <c>Id</c> is that
+    /// craft's <c>"vessel:&lt;guid&gt;"</c>, and the three ranges read the way a
+    /// station's do, with the other craft in the station's place. Empty where
+    /// the save holds none or the model reads none, never null.
+    /// </summary>
+    public IReadOnlyList<CommsEditorLinkNode> Craft { get; set; } = new List<CommsEditorLinkNode>();
+
     /// <summary>The range curve of the antenna that sets the craft's relay range. Null where there is none.</summary>
     public IReadOnlyList<CommsStockCurveKey>? RelayCurve { get; set; }
 

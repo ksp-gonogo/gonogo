@@ -301,6 +301,11 @@
     "reason": "Ambiguous where it matters: only `verticalSpeed` bears on an altitude, and the rule offers the two horizontal speeds beside it with no way to choose. Integrating an altitude by a speed is also first-order on a curved path, which an orbit always is.",
     "verdict": "coincidence"
   },
+  "VesselFlight.altitudeAslCentreOfMass": {
+    "rates": ["orbitalSpeed", "surfaceSpeed", "verticalSpeed"],
+    "reason": "Ambiguous where it matters: only `verticalSpeed` bears on an altitude, and the rule offers the two horizontal speeds beside it with no way to choose. Integrating an altitude by a speed is also first-order on a curved path, which an orbit always is.",
+    "verdict": "coincidence"
+  },
   "VesselFlight.altitudeTerrain": {
     "rates": ["orbitalSpeed", "surfaceSpeed", "verticalSpeed"],
     "reason": "Ambiguous where it matters: only `verticalSpeed` bears on an altitude, and the rule offers the two horizontal speeds beside it with no way to choose. Integrating an altitude by a speed is also first-order on a curved path, which an orbit always is.",
@@ -560,6 +565,11 @@
     "verdict": "real-but-unmodelled"
   },
   "vessel.flight.altitudeAsl": {
+    "rates": ["orbitalSpeed", "surfaceSpeed", "verticalSpeed"],
+    "reason": "Ambiguous where it matters: only `verticalSpeed` bears on an altitude, and the rule offers the two horizontal speeds beside it with no way to choose. Integrating an altitude by a speed is also first-order on a curved path, which an orbit always is.",
+    "verdict": "coincidence"
+  },
+  "vessel.flight.altitudeAslCentreOfMass": {
     "rates": ["orbitalSpeed", "surfaceSpeed", "verticalSpeed"],
     "reason": "Ambiguous where it matters: only `verticalSpeed` bears on an altitude, and the rule offers the two horizontal speeds beside it with no way to choose. Integrating an altitude by a speed is also first-order on a curved path, which an orbit always is.",
     "verdict": "coincidence"

@@ -4,7 +4,7 @@ import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  BODY_ASKS_PER_SECOND,
+  GAME_ASKS_PER_SECOND,
   PlanningPredictionFeeder,
 } from "./PlanningPredictionFeeder";
 
@@ -40,6 +40,8 @@ describe("the paths the game is asked for", () => {
 
   it("sends two whole loads of the bodies over two seconds, not in one", async () => {
     vi.useFakeTimers();
+    /* Past the second the ask above was sent in, which counts against the same rate. */
+    vi.setSystemTime(Date.now() + 60_000);
     const transport = new StubTransport();
     let asked = 0;
     transport.setCommandHandler(() => {
@@ -55,7 +57,7 @@ describe("the paths the game is asked for", () => {
     );
 
     await act(async () => {
-      for (let i = 0; i < BODY_ASKS_PER_SECOND * 2; i++)
+      for (let i = 0; i < GAME_ASKS_PER_SECOND * 2; i++)
         void getPathSource()?.bodies({
           bodyIndex: i,
           centreBodyIndex: 0,
@@ -64,11 +66,11 @@ describe("the paths the game is asked for", () => {
         });
       await vi.advanceTimersByTimeAsync(900);
     });
-    expect(asked).toBe(BODY_ASKS_PER_SECOND);
+    expect(asked).toBe(GAME_ASKS_PER_SECOND);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });
-    expect(asked).toBe(BODY_ASKS_PER_SECOND * 2);
+    expect(asked).toBe(GAME_ASKS_PER_SECOND * 2);
   });
 });

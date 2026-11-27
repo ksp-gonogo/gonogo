@@ -6,6 +6,7 @@ import {
   setPathSource,
   setPredictionClient,
 } from "@ksp-gonogo/core";
+import type { FramedRequest } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   clearAeroModels,
@@ -26,11 +27,15 @@ import { resetPlanStoreCache, savePlan } from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
+type Predict = NonNullable<
+  Parameters<typeof setPredictionClient>[0]
+>["predict"];
+
 const UT = 50_000;
 
 /** A client that is asked and never answers: the craft the model cannot fly never reaches it. */
 const silent: NonNullable<Parameters<typeof setPredictionClient>[0]> = {
-  predict: () => new Promise(() => undefined),
+  predict: (() => new Promise(() => undefined)) as Predict,
   balance: () => Promise.resolve(undefined),
   full: () => Promise.resolve(undefined),
   cancel: () => undefined,
@@ -102,10 +107,10 @@ const sayEditor = (say: Say, w: Wire) => {
 
 const asked: Array<{ aero?: unknown }> = [];
 const recording: NonNullable<Parameters<typeof setPredictionClient>[0]> = {
-  predict: (request) => {
+  predict: ((request: FramedRequest) => {
     asked.push({ aero: request.aero });
     return new Promise(() => undefined);
-  },
+  }) as Predict,
   balance: () => Promise.resolve(undefined),
   full: () => Promise.resolve(undefined),
   cancel: () => undefined,

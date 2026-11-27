@@ -383,6 +383,8 @@ export {
   GroupedFilterList,
   type GroupedFilterListProps,
 } from "./GroupedFilterList";
+export { ChartMarks, type ChartMarksProps } from "./graph/ChartMarksProvider";
+export type { ChartMark } from "./graph/chartMarks";
 export {
   Graph,
   type GraphProps,
@@ -410,7 +412,12 @@ export {
   ROW_HEIGHT,
 } from "./gridUnits";
 export { HeldFigure, type HeldFigureProps, ReckoningMark } from "./HeldMark";
-export { HoverAction, type HoverActionProps } from "./HoverAction";
+export {
+  HoverAction,
+  type HoverActionProps,
+  NoHoverOnly,
+  type NoHoverOnlyProps,
+} from "./HoverAction";
 export { HoverCard, type HoverCardProps } from "./HoverCard";
 export {
   ArrowDownIcon,
@@ -577,6 +584,7 @@ export { Notice, type NoticeProps } from "./Notice";
 export { NULL_DISPLAY, NullValue } from "./NullValue";
 export { ObjectiveGlyph, type ObjectiveGlyphState } from "./ObjectiveGlyph";
 export { ObjectiveRow, type ObjectiveRowProps } from "./ObjectiveRow";
+export { Paddle, type PaddleOption, type PaddleProps } from "./Paddle";
 /*
  * `Panel` is the only door to its parts (`Panel.Context`, `.Delay`,
  * `.Container`, `.Header`, `.Toolbar`, `.Footer`, `.Title`, `.Glow`, `.Body`,

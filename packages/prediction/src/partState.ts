@@ -113,6 +113,32 @@ export class PartState {
     return true;
   }
 
+  /**
+   * Sets a device through its own control, as an operator does from the
+   * device's own panel: unlike {@link PartState.set} it reaches a device that
+   * has stopped itself, ends that stop, and leaves the device as told. A switch
+   * no model declared is left alone and said so.
+   */
+  setOwn(id: string, on: boolean): boolean {
+    if (!this.switches.has(id)) return false;
+    this.now.set(id, on);
+    this.held.delete(id);
+    this.halted.delete(id);
+    return true;
+  }
+
+  /** Which rule has a device stopped for the moment: `"full"` for want of room, `"short"` for want of a resource, or `undefined` while it has not stopped itself. */
+  stopReason(id: string): "full" | "short" | undefined {
+    if (this.halted.has(id)) return "full";
+    if (this.held.has(id)) return "short";
+    return undefined;
+  }
+
+  /** The words the device's model gives for why it stops itself by `reason`, if it gives any. */
+  stopWords(id: string, reason: "full" | "short"): string | undefined {
+    return this.switches.get(id)?.stopsBecause?.[reason];
+  }
+
   /** The devices that stop themselves when a resource runs short, each with its rule. */
   selfStopping(): {
     id: string;

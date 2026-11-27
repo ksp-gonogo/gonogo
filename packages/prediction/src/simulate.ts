@@ -26,6 +26,7 @@ import {
   PathReader,
   PathRefused,
   type PathStart,
+  rememberedPaths,
 } from "./flightPaths";
 import { type RollGeometry, rollGeometry } from "./ground";
 import { lastMomentBeforeLightChanges } from "./lightChange";
@@ -55,10 +56,11 @@ import {
   type Vec3,
   ZERO,
 } from "./math";
-import { ModelRun, type ModelStep } from "./models";
+import { ModelRun, type ModelStep, type UnheardDevice } from "./models";
 import { orbitOf } from "./orbit";
 import {
   ACTION_GROUP_KIND,
+  actionGroupOf,
   type WatchingCommand,
 } from "./pilot/actionGroupSteps";
 import { amount, text } from "./pilot/inputs";
@@ -134,6 +136,8 @@ export interface SimulateOptions {
   hand?: HandSlack;
   /** `"track"` leaves the run's samples empty and records its track alone. Absent records both. */
   record?: "full" | "track";
+  /** True records every entry of the resource series, not only its turns, for a test that compares the two. */
+  wholeSeries?: boolean;
   /** Seconds per step while the craft is under thrust or in air. */
   dt?: number;
   /** Seconds of flight after which a run that has neither come down nor settled into orbit ends as still flying. */
@@ -347,8 +351,13 @@ export async function simulate(
       : { ...given, models: modelsLinked(given.models) };
   if (options.record === "track" || !hasBounds(input.models))
     return simulateOnce(input, options);
+  /* The three flights start from the same state, so they ask the provider the same paths. */
+  const paths = options.paths && rememberedPaths(options.paths);
   const at = (end: "nominal" | "least" | "most") =>
-    simulateOnce({ ...input, models: modelsAt(input.models, end) }, options);
+    simulateOnce(
+      { ...input, models: modelsAt(input.models, end) },
+      { ...options, paths },
+    );
   const nominal = await at("nominal");
   const least = await at("least");
   const most = await at("most");
@@ -430,7 +439,7 @@ async function simulateOnce(
     input.models ?? [],
     craft.parts,
     options.ullage,
-    full,
+    full && options.wholeSeries ? "whole" : full,
     plan.steps,
     input.resourceNames,
   );
@@ -1445,31 +1454,77 @@ async function simulateOnce(
               ? "orbiting"
               : "sub-orbital",
       };
-      const answer = run.step(state);
-      command = answer instanceof Promise ? await answer : answer;
-      noteReached();
-      const stopped = run.cannotFollow ?? refusal;
-      if (stopped !== undefined) {
-        refused(refusal ?? stopped);
-        break;
+      /*
+       * A group the pilot fires in this look can be reached by a step that began
+       * in the same look, whose rule has then read the devices as they stood
+       * before the group. The pilot is asked once more at the same moment, with
+       * the devices as the group left them, so a rule that keeps the state it
+       * began from keeps the right one.
+       */
+      let flightStopped = false;
+      let looksTaken = 0;
+      let stagedFirst = 0;
+      for (;;) {
+        const answer = run.step(state);
+        command = answer instanceof Promise ? await answer : answer;
+        noteReached();
+        const stopped = run.cannotFollow ?? refusal;
+        if (stopped !== undefined) {
+          refused(refusal ?? stopped);
+          flightStopped = true;
+          break;
+        }
+        nextAsk = t + (command.holdFor ?? 0);
+        /* A pilot watching a reading is asked at each sample the run would take on a coast, so a hold never carries past one. */
+        if ((command as WatchingCommand).watching)
+          nextAsk = Math.min(
+            nextAsk,
+            t + (onPad ? COAST_SAMPLE_LIMIT : coastSpacing(here.altitude, vel)),
+          );
+        for (const change of command.switches ?? [])
+          models.devices.set(change.id, change.on);
+        for (const change of command.ownSwitches ?? [])
+          models.devices.setOwn(change.id, change.on);
+        /* A device that had stopped itself did not hear the group: the step that fired it says so. */
+        const unheard = (group: number, devices: readonly UnheardDevice[]) => {
+          const stepId = plan.steps.find(
+            (s) =>
+              actionGroupOf(s)?.group === group && run.reached.get(s.id) === t,
+          )?.id;
+          for (const d of devices)
+            models.events.push({
+              t,
+              kind: "note",
+              tone: "caution",
+              text: `Action group ${group} is not heard by ${d.label}: halted${d.because === undefined ? "" : ` (${d.because})`}`,
+              ...(stepId === undefined ? {} : { step: stepId }),
+            });
+        };
+        for (const group of command.actionGroups ?? [])
+          unheard(group, models.fireGroup(group));
+        for (const set of command.groups ?? [])
+          unheard(set.group, models.setGroup(set.group, set.on));
+        for (const action of command.partActions ?? [])
+          models.devices.act(action.partId, action.label, action.on);
+        for (const id of command.unknown ?? []) models.devices.forgetDevice(id);
+        if (window) window.asks++;
+        flownAhead = run.review ? (command.ahead ?? 0) : 0;
+        if (looksTaken++ > 0) {
+          command = { ...command, stage: stagedFirst };
+          break;
+        }
+        if (
+          (command.actionGroups?.length ?? 0) === 0 ||
+          !models.devices.any ||
+          run.finished ||
+          run.error
+        )
+          break;
+        stagedFirst = command.stage ?? 0;
+        state.devices = models.devices.snapshot();
+        state.actionGroups = models.groupsNowOn();
       }
-      nextAsk = t + (command.holdFor ?? 0);
-      /* A pilot watching a reading is asked at each sample the run would take on a coast, so a hold never carries past one. */
-      if ((command as WatchingCommand).watching)
-        nextAsk = Math.min(
-          nextAsk,
-          t + (onPad ? COAST_SAMPLE_LIMIT : coastSpacing(here.altitude, vel)),
-        );
-      for (const change of command.switches ?? [])
-        models.devices.set(change.id, change.on);
-      for (const group of command.actionGroups ?? []) models.fireGroup(group);
-      for (const set of command.groups ?? [])
-        models.setGroup(set.group, set.on);
-      for (const action of command.partActions ?? [])
-        models.devices.act(action.partId, action.label, action.on);
-      for (const id of command.unknown ?? []) models.devices.forgetDevice(id);
-      if (window) window.asks++;
-      flownAhead = run.review ? (command.ahead ?? 0) : 0;
+      if (flightStopped) break;
       const staging = effects.has("no-staging") ? 0 : (command.stage ?? 0);
       for (let i = 0; i < staging; i++) {
         const fired = live.fireStage();
@@ -1867,7 +1922,12 @@ async function simulateOnce(
         liftedAt = t;
         liftedSpeed = airSpeed;
         travelled = along;
-        groundEvents.push({ t, kind: "condition", text: "Lift-off" });
+        groundEvents.push({
+          t,
+          kind: "condition",
+          text: "Lift-off",
+          passing: true,
+        });
       } else {
         const lateral = rotate(attitude, roll.lateral);
         const arm = sub(pos, pivot);
@@ -2345,7 +2405,7 @@ async function simulateOnce(
     }
   }
 
-  /* The arrival is marked where the craft would pass its periapsis on the path it came in on, if the run got that far. */
+  /* The arrival's event is where the craft would pass its periapsis on the path it came in on, if the run got that far. The Timeline leaves it unmarked: entering the sphere is the change it marks. */
   const impacted = outcome?.kind === "impact";
   if (impacted) burnFlown = undefined;
   if (!impacted && burnFlown) await endBurn(t);
@@ -2355,6 +2415,7 @@ async function simulateOnce(
       kind: "encounter",
       text: `${arrival.body} periapsis`,
       height: arrival.periapsis,
+      passing: true,
     });
   const willNotRotate =
     !!roll &&
@@ -2694,7 +2755,7 @@ async function simulateOnce(
     ].sort((a, b) => a.t - b.t),
     ...(arrival ? { arrival } : {}),
     ...(declined ? { declinedCorrection: declined } : {}),
-    ...(models.series.length > 0 ? { resources: models.series } : {}),
+    ...(models.series.length > 0 ? { resources: [...models.series] } : {}),
     ...(models.controlBands.length > 0
       ? { controlBands: models.controlBands }
       : {}),

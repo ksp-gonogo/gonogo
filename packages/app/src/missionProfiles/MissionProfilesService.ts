@@ -245,6 +245,7 @@ export class MissionProfilesService {
     layout: Layout,
     sceneBindings: BindableScene[] = [],
     autoSwitch = false,
+    entersMode?: string,
   ): MissionProfile {
     const trimmed = name.trim() || "Untitled profile";
     const profile: MissionProfile = {
@@ -255,6 +256,7 @@ export class MissionProfilesService {
       layout,
       sceneBindings: sceneBindings.length > 0 ? [...sceneBindings] : undefined,
       autoSwitch: autoSwitch || undefined,
+      entersMode: entersMode || undefined,
       updatedAt: Date.now(),
     };
     this.profiles.push(profile);

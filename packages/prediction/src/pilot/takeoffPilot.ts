@@ -66,7 +66,12 @@ class TakeoffRun implements PilotRun {
 
     if (!this.rotating && s.surfaceSpeed >= rotate) {
       this.rotating = true;
-      this.events.push({ t: s.t, kind: "steer", text: "Nose up" });
+      this.events.push({
+        t: s.t,
+        kind: "steer",
+        text: "Nose up",
+        passing: true,
+      });
     }
 
     if (s.altitude - this.startAltitude >= height) {

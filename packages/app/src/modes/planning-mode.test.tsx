@@ -8,10 +8,13 @@ import {
   usePlanningCentre,
   usePlanningFeasibility,
 } from "@ksp-gonogo/core";
+import { asTheWorkerHandsOn } from "@ksp-gonogo/core/test";
 import {
+  type FramedRequest,
   flyRun,
   type PredictionClient,
   type PredictionInput,
+  type PredictionRequest,
   predict,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
@@ -49,24 +52,28 @@ function inThread(
 ): PredictionClient & { idle: () => Promise<unknown> } {
   let wanted = 0;
   let newest: PredictionInput | undefined;
+  let handOn = asTheWorkerHandsOn({});
   let flying: Promise<unknown> = Promise.resolve();
   return {
-    predict({ input, onPartial, paths }) {
+    predict: ((request: PredictionRequest | FramedRequest) => {
+      const { input, onPartial, paths } = request;
       const mine = ++wanted;
       newest = input;
+      const hand = asTheWorkerHandsOn(request);
+      handOn = hand;
       const flown = predict(input, {
         paths,
         batches,
-        onPartial,
+        onPartial: onPartial && ((p) => onPartial(hand.each(p) as never)),
         cancelled: () => mine !== wanted,
-      });
+      }).then(hand.each);
       flying = flown;
       return flown;
-    },
+    }) as PredictionClient["predict"],
     balance: () => Promise.resolve(undefined),
     full: (run) =>
       newest
-        ? flyRun(newest, run, { batches, paths: keplerSource })
+        ? flyRun(newest, run, { batches, paths: keplerSource }).then(handOn.run)
         : Promise.resolve(undefined),
     cancel() {
       wanted += 1;
@@ -243,7 +250,6 @@ describe("planning mode in the vehicle editor", () => {
     expect(range?.marks.map((m) => m.label)).toEqual([
       "Stage 1",
       "Step 1",
-      "Engines cut at the end of the plan",
       "Stage 0",
     ]);
     /* Each batch of runs is sent to the stations, and the range is told once. */

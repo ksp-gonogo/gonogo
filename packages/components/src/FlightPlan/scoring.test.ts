@@ -289,6 +289,32 @@ describe("scorePlan", () => {
     expect(scored.steps[1]?.runs).toMatchObject({ met: 1, of: 1 });
   });
 
+  describe("a plan with a step the flight has got to and cannot tell the end of", () => {
+    const watched: FlightPlan = {
+      ...plan,
+      steps: [
+        { id: "hand", kind: "manual", inputs: {} },
+        { id: "rest", kind: "wait-time", inputs: {} },
+      ],
+    };
+    const state = (done: string[], notKnown: string[]) =>
+      scorePlan(watched, live(), {
+        doneAt: new Map(done.map((id) => [id, value("s", 60)])),
+        notKnown: new Set(notKnown),
+        vacuumDvAtLaunch: undefined,
+      }).state;
+
+    it("reads not known, though the step needs no Δv", () => {
+      expect(state([], ["hand"])).toEqual({ kind: "unknown" });
+      expect(state(["rest"], ["hand"])).toEqual({ kind: "unknown" });
+    });
+
+    it("reads on plan with every such step done since, or none", () => {
+      expect(state(["hand"], ["hand"])).toEqual({ kind: "on-plan" });
+      expect(state([], [])).toEqual({ kind: "on-plan" });
+    });
+  });
+
   describe("a step with no Δv of its own", () => {
     const launch: FlightPlan = {
       id: "launch",

@@ -6,6 +6,7 @@ import {
   balanceOf,
   carryStart,
   type FlightSourceRef,
+  type FramedRun,
   flownDrawnRuns,
   judgedRuns,
   loadEphemeris,
@@ -18,15 +19,16 @@ import {
   type Prediction,
   type PredictionClient,
   type PredictionInput,
-  type PredictionRun,
   type ProviderModule,
   type RunDevice,
   refusedBeforeLastStep,
   SolarSystem,
   type StepFeasibility,
+  settlesPropellant,
   type TrackPoint,
   type WaitEndRef,
 } from "@ksp-gonogo/prediction";
+import { stampedModeFrames } from "@ksp-gonogo/sitrep-client";
 import {
   type CommsConfiguration,
   type CommsEditorLinks,
@@ -78,8 +80,8 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
-import { STOCK_CUSTOM_GROUP_COUNT } from "../actionGroups";
 import { followCommsModel } from "../liveRun/commsModel";
+import { STOCK_CUSTOM_GROUP_COUNT } from "../stockActionGroups";
 import {
   bodiesOfPlan,
   knownKey,
@@ -89,11 +91,12 @@ import {
   watchBiomes,
 } from "./biomeMaps";
 import {
+  type ContactFrame,
   type ContactRelay,
   type ContactWorld,
   contactBands,
+  contactFrame,
   contactInstants,
-  contactMarks,
   contactsFor,
   contactWorld,
   hasAntenna,
@@ -124,7 +127,11 @@ import {
   summariseLanding,
 } from "./planningLanding";
 import { type PlanningTakeoff, summariseTakeoff } from "./planningTakeoff";
-import { type ManeuverNodeWire, planningFrames } from "./predictedFrames";
+import {
+  type ManeuverNodeWire,
+  type PlanningFrameAsk,
+  planningFrames,
+} from "./predictedFrames";
 import {
   closePrediction,
   rememberPrediction,
@@ -147,7 +154,7 @@ export type PlanningRun =
   | { status: "none" }
   | { status: "unsupported"; why: NoPrediction | NoFlightPrediction }
   | { status: "running" }
-  | { status: "ready"; prediction: Prediction }
+  | { status: "ready"; prediction: Prediction<FramedRun> }
   | { status: "refused"; refusal: string }
   | { status: "failed"; message: string };
 
@@ -177,6 +184,8 @@ const NO_PATHS: PathSource = {
 interface State {
   run: PlanningRun;
   steps: readonly PlanStep[] | undefined;
+  /** The number of the first of `steps` in the plan they come from, which is past 1 in flight once the craft has done the steps before it. */
+  firstStep?: number;
   gaps: readonly ModelGap[];
   /** The number of the prediction's run the tiles read. */
   centre: number;
@@ -194,8 +203,12 @@ interface State {
   balance: Balance | undefined;
   /** The names a "Pick target" step can be given, as the planning source last heard them. */
   targetNames: PlanningTargetNames;
+  /** The names of the craft's switchable devices the prediction models declare, each once. */
+  devices: readonly string[];
   /** The titles of the engine parts on the editor craft, each once. */
   engines: readonly string[];
+  /** Whether a prediction model in force settles propellant, so a plan's relights can fail unsettled. */
+  settles: boolean;
 }
 
 /** The bodies and the craft the tracking station lists, by name, for a "Pick target" step. */
@@ -232,6 +245,12 @@ function noteTargetNames(
   set({ targetNames: next });
 }
 
+/* Set only when it changes, so the pane does not draw again for nothing. */
+function noteSettles(models: Parameters<typeof settlesPropellant>[0]): void {
+  const settles = settlesPropellant(models);
+  if (settles !== state.settles) set({ settles });
+}
+
 const START: State = {
   run: { status: "none" },
   steps: undefined,
@@ -244,7 +263,9 @@ const START: State = {
   contacts: undefined,
   balance: undefined,
   targetNames: NO_TARGET_NAMES,
+  devices: [],
   engines: [],
+  settles: false,
 };
 let state: State = START;
 let client: PredictionClient | undefined;
@@ -347,10 +368,21 @@ export function setPathSource(next: PathSource | undefined): void {
 
 export { getPathSource, subscribePathSource };
 
-/** Sets the Flight Plan steps planning mode predicts the craft through, or `undefined` for no plan. */
-export function setPlanningSteps(steps: readonly PlanStep[] | undefined): void {
-  if (JSON.stringify(steps) === JSON.stringify(state.steps)) return;
-  set({ steps });
+/**
+ * Sets the Flight Plan steps planning mode predicts the craft through, or
+ * `undefined` for no plan. `firstStep` is the number of the first of them in
+ * the plan, so a mark names each step by its number there.
+ */
+export function setPlanningSteps(
+  steps: readonly PlanStep[] | undefined,
+  firstStep = 1,
+): void {
+  if (
+    JSON.stringify(steps) === JSON.stringify(state.steps) &&
+    firstStep === (state.firstStep ?? 1)
+  )
+    return;
+  set({ steps, firstStep });
   refresh?.();
 }
 
@@ -515,7 +547,7 @@ export interface PilotWaiting {
 const NODE_STEPS: ReadonlySet<string> = new Set(["burn", "maneuver"]);
 
 export function pilotFacts(
-  run: Pick<PredictionRun, "events" | "steps" | "outcome">,
+  run: Pick<FramedRun, "events" | "steps" | "outcome">,
   steps: readonly PlanStep[],
   flownBy: ReadonlySet<string>,
 ): {
@@ -621,7 +653,7 @@ export interface EngineRefusal {
  * or the run's start, until it is reached itself, or the run's end.
  */
 export function engineRefusals(
-  run: Pick<PredictionRun, "events" | "steps" | "outcome">,
+  run: Pick<FramedRun, "events" | "steps" | "outcome">,
   steps: readonly PlanStep[],
 ): EngineRefusal[] {
   const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
@@ -640,7 +672,7 @@ export function engineRefusals(
 
 /** The seconds each settling step burns for in the run, by step id, which is the time its source burns and not always the time the step was given. */
 export function settleBurns(
-  run: Pick<PredictionRun, "events">,
+  run: Pick<FramedRun, "events">,
 ): ReadonlyMap<string, number> {
   return new Map(
     run.events.flatMap((e) =>
@@ -676,7 +708,7 @@ const isStepReason = (e: PilotEvent): boolean =>
  * than one has the first.
  */
 export function stepReasons(
-  run: Pick<PredictionRun, "events">,
+  run: Pick<FramedRun, "events">,
 ): ReadonlyMap<string, string> {
   const reasons = new Map<string, string>();
   for (const e of run.events)
@@ -715,16 +747,35 @@ const NO_REFUSALS: readonly EngineRefusal[] = [];
 
 /** {@link pilotFacts}'s conflicts alone. */
 export function pilotConflicts(
-  run: Pick<PredictionRun, "events" | "steps" | "outcome">,
+  run: Pick<FramedRun, "events" | "steps" | "outcome">,
   steps: readonly PlanStep[],
   flownBy: ReadonlySet<string>,
 ): PilotConflict[] {
   return pilotFacts(run, steps, flownBy).conflicts;
 }
 
+/** The name of each switchable device the models declare, each once and in the order the models give them. */
+export function deviceNamesOf(
+  models: readonly Pick<PredictionModel, "switches">[],
+): readonly string[] {
+  return [
+    ...new Set(models.flatMap((m) => (m.switches ?? []).map((d) => d.label))),
+  ];
+}
+
+/** The names of the craft's switchable devices the prediction models declare, each once, for a step that names a device. */
+export function usePlanningDeviceNames(): readonly string[] {
+  return usePlanningState().devices;
+}
+
 /** The titles of the engine parts on the editor craft, each once, for a step that names an engine. */
 export function usePlanningEngineTitles(): readonly string[] {
   return usePlanningState().engines;
+}
+
+/** Whether a prediction model in force settles propellant, which only then makes a step that settles it worth adding. False until the planning source has built its models. */
+export function usePlanningSettles(): boolean {
+  return usePlanningState().settles;
 }
 
 /** The {@link pilotFacts} of the run the planning tiles read, for the steps planning mode predicts through. Empty without a ready prediction. */
@@ -785,7 +836,7 @@ export const RANGE_GAP = "range.";
 
 /** True when the prediction's main run draws a moment or an amount as a range, its two ends flown apart. */
 export function drawnAsRange(
-  prediction: Pick<Prediction, "runs" | "centre">,
+  prediction: Pick<Prediction<FramedRun>, "runs" | "centre">,
 ): boolean {
   const run = prediction.runs[prediction.centre];
   if (!run) return false;
@@ -800,7 +851,7 @@ export function drawnAsRange(
 
 /** The gaps of the models, without a range notice where no figure is drawn as a range. */
 export function rangeGapsKept(
-  prediction: Pick<Prediction, "runs" | "centre" | "modelGaps">,
+  prediction: Pick<Prediction<FramedRun>, "runs" | "centre" | "modelGaps">,
 ): readonly PredictionGap[] {
   const gaps = prediction.modelGaps ?? NO_MODEL_GAPS;
   if (!gaps.some((g) => g.id.startsWith(RANGE_GAP))) return gaps;
@@ -819,7 +870,7 @@ export const COAST_ENDS = "coast-ends";
  * nothing left to change says nothing, since everything it holds is stated.
  */
 export function coastEndGap(
-  coast: PredictionRun["coast"],
+  coast: FramedRun["coast"],
 ): PredictionGap | undefined {
   if (!coast) return undefined;
   if (coast.end === "none")
@@ -841,7 +892,7 @@ const NO_STEPS_REACHED: ReadonlySet<string> = new Set();
  * plan that can never end: it is flown to the limit of the flight and stops
  * there, with no fault of the run's own.
  */
-export function neverEnds(run: PredictionRun): boolean {
+export function neverEnds(run: FramedRun): boolean {
   return (
     run.outcome.kind === "flying" &&
     run.error === undefined &&
@@ -880,7 +931,7 @@ const NO_UNKNOWN: readonly {
  * be met.
  */
 export function endedBeforeAStep(
-  run: PredictionRun,
+  run: FramedRun,
   steps: readonly PlanStep[],
 ): boolean {
   if (run.error !== undefined || run.departedAt !== undefined) return false;
@@ -894,7 +945,6 @@ export function endedBeforeAStep(
       i > lastFlown &&
       s.covered === false &&
       s.reachedAt === undefined &&
-      !s.unknown &&
       !notFlownByAnyPilot(byId.get(s.stepId)),
   );
 }
@@ -977,7 +1027,7 @@ export function usePlanningGaps(): readonly ModelGap[] {
  * cannot name one.
  */
 export function gapsFor(
-  prediction: Pick<Prediction, "gaps">,
+  prediction: Pick<Prediction<FramedRun>, "gaps">,
   craft: Pick<EditorCraft, "actionGroups" | "customGroups">,
   steps: readonly PlanStep[] | undefined,
 ): readonly ModelGap[] {
@@ -1032,9 +1082,9 @@ const MARK_DECIMALS: Readonly<Record<string, number>> = { "m/s²": 3 };
 export function markLabel(event: PilotEvent): string | undefined {
   /* Each stage is marked from the run's own stage list, by number. */
   if (event.kind === "stage") return undefined;
-  /* A note is a mark only when it is for a plan step, such as the reason a step could not be carried out. */
+  /* A note is a mark only when it is for a plan step, such as the reason a step could not be carried out, or when it stops the plan. */
   if (event.kind === "note")
-    return event.step !== undefined ? event.text : undefined;
+    return event.step !== undefined || event.critical ? event.text : undefined;
   if (event.kind === "error") return event.text || "Pilot stopped";
   if (event.height !== undefined)
     return `${event.text} ${writeQuantity(value("m", event.height), { decimals: 1 })}`;
@@ -1052,12 +1102,19 @@ export function markLabel(event: PilotEvent): string | undefined {
   return event.text;
 }
 
+/** A mark as a run gives it, before the Timeline's own are picked from among them. */
+type RunMark = PlanningResourceMark & {
+  /** True for something under way, which the Timeline does not mark. */
+  passing?: true;
+};
+
 /** The moments of a run an operator can jump to: each stage, each plan step reached and each thing the pilot did. */
 export function marksOf(
-  run: Pick<PredictionRun, "stages" | "steps" | "events">,
+  run: Pick<FramedRun, "stages" | "steps" | "events">,
   baseUt: number,
   steps: readonly PlanStep[] | undefined,
-): PlanningResourceMark[] {
+  firstStep = 1,
+): RunMark[] {
   /* A manual step is marked by the label the operator gave it. */
   const stepName = new Map(
     (steps ?? []).map((s, i) => {
@@ -1066,7 +1123,7 @@ export function marksOf(
         s.id,
         typeof label === "string" && label.trim() !== ""
           ? label.trim()
-          : `Step ${i + 1}`,
+          : `Step ${i + firstStep}`,
       ];
     }),
   );
@@ -1096,8 +1153,20 @@ export function marksOf(
         ...(e.projected ? { projected: true } : {}),
         ...(e.latestT !== undefined ? { latestUt: baseUt + e.latestT } : {}),
         ...(e.possible ? { possible: true } : {}),
-        /* The reason a plan step could not be carried out is a failure, and it is never left unlabelled for a crowd. */
-        ...(isStepReason(e) ? { priority: 2, tone: "no-go" as const } : {}),
+        /* A script taking or letting go of a control is under way too, whichever pilot reports it. */
+        ...(e.passing ||
+        (e.holds && (e.kind === "throttle" || e.kind === "steer"))
+          ? { passing: true as const }
+          : {}),
+        ...(e.critical ? { priority: 2, tone: "no-go" as const } : {}),
+        /* A script waiting for something the operator has to give it stalls the plan. */
+        ...(e.waits !== undefined
+          ? { priority: 2, tone: e.tone ?? ("caution" as const) }
+          : {}),
+        /* The reason a plan step could not be carried out is a failure unless it says otherwise, and it is never left unlabelled for a crowd. */
+        ...(isStepReason(e)
+          ? { priority: 2, tone: e.tone ?? ("no-go" as const) }
+          : {}),
         /* A condition the plan runs into is a caution; what follows from one, such as crew lost, is a failure. */
         ...(e.kind === "condition"
           ? {
@@ -1117,6 +1186,65 @@ export function marksOf(
     .sort((a, b) => a.t - b.t)
     .map(({ t, ...mark }) => ({ ut: baseUt + t, ...mark }));
 }
+
+/** The seconds within which two marks are of one moment. */
+const ONE_MOMENT_SECONDS = 1;
+
+/** A consequence's mark that names who it is about, as `"<who>: <what>"`. */
+const ABOUT_ONE = /^[^:]+: (.+)$/;
+
+/**
+ * One mark for each thing that happens to several at one moment, such as the
+ * same loss for three crew: the words without who they are about, with the
+ * count after them.
+ */
+function counted(marks: readonly RunMark[]): PlanningResourceMark[] {
+  const groups: {
+    what: string;
+    mark: RunMark;
+    count: number;
+  }[] = [];
+  const out: (RunMark | (typeof groups)[number])[] = [];
+  for (const mark of marks) {
+    const what = mark.consequence ? ABOUT_ONE.exec(mark.label)?.[1] : undefined;
+    if (what === undefined) {
+      out.push(mark);
+      continue;
+    }
+    const group = groups.find(
+      (g) =>
+        g.what === what &&
+        g.mark.tone === mark.tone &&
+        Math.abs(g.mark.ut - mark.ut) <= ONE_MOMENT_SECONDS,
+    );
+    if (group) group.count += 1;
+    else {
+      const first = { what, mark, count: 1 };
+      groups.push(first);
+      out.push(first);
+    }
+  }
+  return out.map((entry) => {
+    if (!("count" in entry)) return entry;
+    const { what, mark, count } = entry;
+    return count === 1
+      ? mark
+      : {
+          ...mark,
+          label: `${what.charAt(0).toUpperCase()}${what.slice(1)} (${count})`,
+        };
+  });
+}
+
+/**
+ * The marks the Timeline draws: the plan's steps and the states the flight is
+ * really in. Left out are what is only under way, and the moments a figure
+ * stops being known, which the sections of the pane say beside the figure.
+ */
+export const drawnMarks = (marks: readonly RunMark[]) =>
+  counted(
+    marks.filter((m) => !m.passing && !m.condition?.startsWith("unknown.")),
+  );
 
 /** Mass or centre-of-mass disagreement with the game above which the craft's figures are reported as not adding up. */
 const MASS_TOLERANCE = 0.01;
@@ -1151,17 +1279,20 @@ interface Heard {
   catalog?: TrackingStationCatalog;
 }
 
+/** The mode Planning is shown in, which its frames are stamped with. */
+const PLANNING_MODE = "planning";
+
 /** How one round of predictions for a craft and plan is published. */
 interface RoundOf {
   /** The game time the run's start stands for. */
   baseUt: number;
   publish: ModeSourceContext["publish"];
-  /** The frames a run is shown from, or the craft alone with no run. */
-  framesOf: (run: PredictionRun | undefined) => readonly string[];
-  gapsOf: (prediction: Prediction) => readonly ModelGap[];
+  /** What the frames a run is shown from are built from, by the worker for each run and here for the craft alone. */
+  frameAsk: PlanningFrameAsk;
+  gapsOf: (prediction: Prediction<FramedRun>) => readonly ModelGap[];
   /** The game time the Timeline counts T+0 from, for the run the tiles read. */
-  launchUtOf: (reading: PredictionRun | undefined) => number | undefined;
-  marksOf: (reading: PredictionRun) => PlanningResourceMark[];
+  launchUtOf: (reading: FramedRun | undefined) => number | undefined;
+  marksOf: (reading: FramedRun) => PlanningResourceMark[];
   /** The control rules of the models in force, for the bands a run's stretches without control are shown as. */
   controlRulesOf?: () => readonly PredictionControlRule[];
   /** Set for a craft in the vehicle editor: each ready prediction is kept for the recorder, under this craft name. */
@@ -1170,20 +1301,6 @@ interface RoundOf {
   commsOf?: () => {
     body: string;
     world: Parameters<typeof contactsFor>[0];
-  };
-}
-
-/** Wraps a frame builder so each run's frames are built once and published as the same array every time. */
-function framesOnce(
-  build: (run: PredictionRun | undefined) => { frames: readonly string[] },
-): (run: PredictionRun | undefined) => readonly string[] {
-  const built = new Map<PredictionRun | undefined, readonly string[]>();
-  return (run) => {
-    const had = built.get(run);
-    if (had) return had;
-    const { frames } = build(run);
-    built.set(run, frames);
-    return frames;
   };
 }
 
@@ -1198,29 +1315,6 @@ function withSystem(world: ContactWorld, system: SolarSystem): ContactWorld {
   const made = { ...world, system };
   systemWorlds.set(world, { system, world: made });
   return made;
-}
-
-/*
- * A drawn run's contact spans, swept once for the comms world as it was heard
- * and kept. A run is swept only once the provider has turned the launch body
- * for its own track, so what the provider says later for another run's track
- * changes nothing in it.
- */
-const runSweeps = new WeakMap<
-  PredictionRun,
-  { heard: ContactWorld; baseUt: number; spans: ReturnType<typeof runSpans> }
->();
-function spansOfRun(
-  heard: ContactWorld,
-  world: ContactWorld,
-  run: PredictionRun,
-  baseUt: number,
-) {
-  const had = runSweeps.get(run);
-  if (had && had.heard === heard && had.baseUt === baseUt) return had.spans;
-  const spans = runSpans(world, run.track, baseUt);
-  runSweeps.set(run, { heard, baseUt, spans });
-  return spans;
 }
 
 /**
@@ -1338,7 +1432,7 @@ export function deviceSpans(
 /** The stretch of the plan each of its steps covers in a run that ends when its own outcome or last resource sample does. */
 export function runStepSpans(
   steps: readonly { id: string; kind: string }[],
-  run: Pick<PredictionRun, "steps" | "outcome" | "resources">,
+  run: Pick<FramedRun, "steps" | "outcome" | "resources">,
   baseUt: number,
 ):
   | {
@@ -1347,6 +1441,7 @@ export function runStepSpans(
       fromUt: number;
       toUt: number;
       unknown?: boolean;
+      unmet?: boolean;
     }[]
   | undefined {
   if (steps.length > 0 && run.steps.length === 0) return undefined;
@@ -1357,7 +1452,7 @@ export function runStepSpans(
 /** The stretch of the plan each of its steps covers in a run, as `ModeSourceOutput.steps` states them. */
 export function stepSpans(
   steps: readonly { id: string; kind: string }[],
-  run: Pick<PredictionRun, "steps">,
+  run: Pick<FramedRun, "steps">,
   baseUt: number,
   endUt: number,
 ): {
@@ -1366,6 +1461,7 @@ export function stepSpans(
   fromUt: number;
   toUt: number;
   unknown?: boolean;
+  unmet?: boolean;
 }[] {
   const reached = new Map(run.steps.map((r) => [r.stepId, r] as const));
   const spans: {
@@ -1374,6 +1470,7 @@ export function stepSpans(
     fromUt: number;
     toUt: number;
     unknown?: boolean;
+    unmet?: boolean;
   }[] = [];
   let from = baseUt;
   for (const step of steps) {
@@ -1389,6 +1486,7 @@ export function stepSpans(
           kind: step.kind,
           fromUt: from,
           toUt: endUt,
+          unmet: true,
           ...(flown.unknown ? { unknown: true } : {}),
         });
       if (alongside) continue;
@@ -1408,8 +1506,15 @@ export function stepSpans(
 }
 
 function newRound(of: RoundOf) {
-  const tracks = new WeakMap<PredictionRun, ModeRun["samples"]>();
-  const trackOf = (run: PredictionRun) => {
+  /* The craft alone is built here once; a run's frames come built from the worker. */
+  let alone: readonly string[] | undefined;
+  const framesOf = (run: FramedRun | undefined) => {
+    if (run?.frames) return run.frames;
+    alone ??= planningFrames(of.frameAsk).frames;
+    return alone;
+  };
+  const tracks = new WeakMap<FramedRun, ModeRun["samples"]>();
+  const trackOf = (run: FramedRun) => {
     const had = tracks.get(run);
     if (had) return had;
     /* A run's path is drawn over the body it starts about alone: the stretch about another body is on another map. */
@@ -1431,25 +1536,124 @@ function newRound(of: RoundOf) {
     tracks.set(run, samples);
     return samples;
   };
-  /* A reading's sweep, made once for the comms world as it was heard and kept, so the same contacts are handed back while nothing they came from changed. */
-  const sweeps = new WeakMap<
-    PredictionRun,
-    {
-      heard: ContactWorld | "no-model" | "no-stations";
-      contacts: PlanningContacts;
-    }
-  >();
+  /*
+   * What the sweeps of one run made, for the comms world as it was heard, so
+   * the same contacts, spans and samples are handed back while nothing they
+   * came from changed. A run is swept only once the provider has turned the
+   * launch body for its own track, so what the provider says later for
+   * another run's track changes nothing in its contacts or its spans.
+   */
+  interface RunSweeps {
+    heard: ContactWorld | "no-model" | "no-stations";
+    contacts?: PlanningContacts;
+    spans?: ReturnType<typeof runSpans>;
+    /* The run's samples with its delay, the world they were made in, and whether the provider's orientation was held for every moment the delay reads, which is when a later orientation changes nothing in them. */
+    delay?: {
+      world: ContactWorld;
+      settled: boolean;
+      samples: ModeRun["samples"];
+    };
+  }
+  const runSweeps = new WeakMap<FramedRun, RunSweeps>();
+  const sweepsOf = (
+    run: FramedRun,
+    heard: ContactWorld | "no-model" | "no-stations",
+  ) => {
+    const had = runSweeps.get(run);
+    if (had && had.heard === heard) return had;
+    const made: RunSweeps = { heard };
+    runSweeps.set(run, made);
+    return made;
+  };
+  /* A run's samples: its path and, for a world that states a signal speed, its delay, read on `frame`. */
+  const delayedSamples = (
+    run: FramedRun,
+    world: ContactWorld,
+    frame: ContactFrame,
+  ) => {
+    const delay = runDelay(
+      world,
+      run.track,
+      of.baseUt,
+      DRAWN_DELAY_SECONDS,
+      frame,
+    );
+    const from = system;
+    const wanted =
+      from && launchBody
+        ? contactInstants(
+            launchBody,
+            [run.track],
+            of.baseUt,
+            DRAWN_DELAY_SECONDS,
+          )
+        : undefined;
+    return {
+      world,
+      settled:
+        from !== undefined &&
+        wanted !== undefined &&
+        Object.entries(wanted).every(([body, uts]) =>
+          uts.every((ut) => from.hasOrientationAt(body, ut)),
+        ),
+      samples:
+        delay.length === 0
+          ? trackOf(run)
+          : [
+              ...trackOf(run),
+              ...delay.map((d) => ({
+                topic: "comms.delay",
+                validAt: d.ut,
+                payload: { oneWaySeconds: d.seconds },
+              })),
+            ],
+    };
+  };
+  /* Whether a run's kept samples stand in `world`: they were made in it, or no later orientation changes them. */
+  const delayHolds = (kept: RunSweeps, world: ContactWorld) =>
+    kept.delay && (kept.delay.world === world || kept.delay.settled);
+  /* A run's delay is stated at moments its sweep tests, so each sweep makes the run's samples on its own frame. */
   const sweepOnce = (
     heard: ContactWorld | "no-model" | "no-stations",
     world: ContactWorld | "no-model" | "no-stations",
     body: string,
-    reading: PredictionRun,
+    reading: FramedRun,
   ) => {
-    const had = sweeps.get(reading);
-    if (had && had.heard === heard) return had.contacts;
-    const contacts = contactsFor(world, body, reading.track, of.baseUt);
-    sweeps.set(reading, { heard, contacts });
-    return contacts;
+    const kept = sweepsOf(reading, heard);
+    if (kept.contacts) return kept.contacts;
+    if (typeof world === "string") {
+      kept.contacts = contactsFor(world, body, reading.track, of.baseUt);
+      return kept.contacts;
+    }
+    const frame = contactFrame(world, of.baseUt);
+    kept.contacts = contactsFor(world, body, reading.track, of.baseUt, frame);
+    if (!delayHolds(kept, world))
+      kept.delay = delayedSamples(reading, world, frame);
+    return kept.contacts;
+  };
+  const spansOfRun = (
+    heard: ContactWorld,
+    world: ContactWorld,
+    run: FramedRun,
+  ) => {
+    const kept = sweepsOf(run, heard);
+    if (kept.spans) return kept.spans;
+    const frame = contactFrame(world, of.baseUt);
+    kept.spans = runSpans(world, run.track, of.baseUt, frame);
+    if (!delayHolds(kept, world))
+      kept.delay = delayedSamples(run, world, frame);
+    return kept.spans;
+  };
+  const runSamples = (
+    run: FramedRun,
+    heard: ContactWorld | "no-model" | "no-stations",
+    world: ContactWorld | "no-model" | "no-stations",
+  ): ModeRun["samples"] => {
+    if (typeof world === "string") return trackOf(run);
+    const kept = sweepsOf(run, heard);
+    if (!delayHolds(kept, world))
+      kept.delay = delayedSamples(run, world, contactFrame(world, of.baseUt));
+    return kept.delay?.samples ?? trackOf(run);
   };
   /* The predicted delay of a sweep as the samples of the Topic, one array a sweep. */
   const delaySamples = new WeakMap<PlanningContacts, ModeSample[]>();
@@ -1469,40 +1673,13 @@ function newRound(of: RoundOf) {
     delaySamples.set(contacts, made);
     return made;
   };
-  /* A drawn run's samples: its path and, for a world that states a signal speed, its delay. */
-  const withDelay = new WeakMap<
-    PredictionRun,
-    { world: ContactWorld; samples: ModeRun["samples"] }
-  >();
-  const runSamples = (
-    run: PredictionRun,
-    world: ContactWorld | "no-model" | "no-stations",
-  ): ModeRun["samples"] => {
-    if (typeof world === "string") return trackOf(run);
-    const had = withDelay.get(run);
-    if (had && had.world === world) return had.samples;
-    const delay = runDelay(world, run.track, of.baseUt, DRAWN_DELAY_SECONDS);
-    const samples =
-      delay.length === 0
-        ? trackOf(run)
-        : [
-            ...trackOf(run),
-            ...delay.map((d) => ({
-              topic: "comms.delay",
-              validAt: d.ut,
-              payload: { oneWaySeconds: d.seconds },
-            })),
-          ];
-    withDelay.set(run, { world, samples });
-    return samples;
-  };
   let chuteCount: number | undefined;
   /* The ground under each run by its number, once asked for: `"assumed"` when nothing answered, and absent while the answer is awaited. */
   let ground:
     | { label: string; heights: readonly (number | undefined)[] }
     | "assumed"
     | undefined;
-  const groundOf = (run: PredictionRun): LandingGround | undefined => {
+  const groundOf = (run: FramedRun): LandingGround | undefined => {
     if (!ground) return undefined;
     const height = ground === "assumed" ? undefined : ground.heights[run.run];
     if (ground === "assumed" || height === undefined)
@@ -1589,12 +1766,12 @@ function newRound(of: RoundOf) {
     | { system: SolarSystem; span: number; points: readonly SubsolarPoint[] }
     | undefined;
   /* The run whose resources are published, so a batch of drawn runs does not map the series again. */
-  let published: PredictionRun | undefined;
+  let published: FramedRun | undefined;
   /* Told each sweep of the run the tiles read, so the flight in hand can be flown again with the link's rate. */
   let onSwept:
-    | ((reading: PredictionRun, contacts: PlanningContacts) => void)
+    | ((reading: FramedRun, contacts: PlanningContacts) => void)
     | undefined;
-  const say = (run: PlanningRun, reading?: PredictionRun) => {
+  const say = (run: PlanningRun, reading?: FramedRun) => {
     const prediction = run.status === "ready" ? run.prediction : undefined;
     const drawn = flownDrawnRuns(prediction?.runs ?? []);
     set({
@@ -1644,7 +1821,7 @@ function newRound(of: RoundOf) {
             ...swept,
             uncertain: uncertainSpans([
               swept.spans,
-              ...agreeing.map((r) => spansOfRun(asHeard, world, r, of.baseUt)),
+              ...agreeing.map((r) => spansOfRun(asHeard, world, r)),
             ]),
           }
         : swept;
@@ -1660,6 +1837,10 @@ function newRound(of: RoundOf) {
       if (published !== reading) {
         published = reading;
         const launch = of.launchUtOf(reading);
+        const lastStep = planSteps.at(-1)?.id;
+        const planEnd = reading.steps.find(
+          (s) => s.stepId === lastStep,
+        )?.reachedAt;
         setPlanningResources({
           samples: reading.resources.map((r) => ({
             ut: of.baseUt + r.t,
@@ -1667,6 +1848,7 @@ function newRound(of: RoundOf) {
           })),
           marks: of.marksOf(reading),
           ...(launch !== undefined ? { launchUt: launch } : {}),
+          ...(planEnd !== undefined ? { planEndUt: of.baseUt + planEnd } : {}),
         });
       }
     } else {
@@ -1698,7 +1880,7 @@ function newRound(of: RoundOf) {
             ),
           ),
         })),
-        marks: of.marksOf(reading).map((m) => ({
+        marks: drawnMarks(of.marksOf(reading)).map((m) => ({
           t: m.ut - liftoff,
           label: m.label,
         })),
@@ -1722,7 +1904,7 @@ function newRound(of: RoundOf) {
         };
       }
     } else sun = undefined;
-    const stepsOf = (r: PredictionRun) => {
+    const stepsOf = (r: FramedRun) => {
       const steps = runStepSpans(planSteps, r, of.baseUt);
       return steps ? { steps } : {};
     };
@@ -1734,7 +1916,7 @@ function newRound(of: RoundOf) {
       ...(reading && planSteps.length > 0
         ? { steps: stepSpans(planSteps, reading, of.baseUt, endUt) }
         : {}),
-      frames: of.framesOf(reading),
+      frames: stampedModeFrames(PLANNING_MODE, framesOf(reading)),
       ...(drawn.length > 0
         ? {
             runs: drawn.map((r) => ({
@@ -1745,16 +1927,14 @@ function newRound(of: RoundOf) {
               ...stepsOf(r),
               landed:
                 r.outcome.kind === "impact" && r.outcome.body === undefined,
-              samples: world ? runSamples(r, world) : trackOf(r),
+              samples:
+                comms && world ? runSamples(r, comms.world, world) : trackOf(r),
             })),
           }
         : {}),
       ...(reading
         ? {
-            marks: [
-              ...of.marksOf(reading),
-              ...(contacts ? contactMarks(contacts) : []),
-            ].sort((a, b) => a.ut - b.ut),
+            marks: drawnMarks(of.marksOf(reading)),
             ...(bands.length > 0 ? { bands } : {}),
             ...(launchUt !== undefined ? { launchUt } : {}),
             ...(stoppedBy ? { noTimeline: stoppedBy.label } : {}),
@@ -1781,13 +1961,13 @@ function newRound(of: RoundOf) {
     planSteps = input.plan.steps;
     say({ status: "running" });
     let stale = false;
-    let latest: Prediction | undefined;
+    let latest: Prediction<FramedRun> | undefined;
     /* The run the tiles read, and the number last asked for. */
-    let reading: PredictionRun | undefined;
+    let reading: FramedRun | undefined;
     let wanted = 0;
     const paths = pathSource ?? NO_PATHS;
     /* A flight a provider refused ended there, and the Flight Plan says why in the provider's words. */
-    const noteRefusals = (prediction: Prediction) => {
+    const noteRefusals = (prediction: Prediction<FramedRun>) => {
       const added = [
         ...new Set(prediction.runs.flatMap((r) => r.refused ?? [])),
       ].filter((label) => !state.coastGaps.some((g) => g.label === label));
@@ -1802,7 +1982,7 @@ function newRound(of: RoundOf) {
           ],
         });
     };
-    const take = (prediction: Prediction | undefined) => {
+    const take = (prediction: Prediction<FramedRun> | undefined) => {
       if (stale || !prediction || prediction === latest) return;
       reading ??= prediction.runs[prediction.centre];
       latest = prediction;
@@ -1824,7 +2004,7 @@ function newRound(of: RoundOf) {
         number === (latest?.centre ?? 0)
           ? Promise.resolve(latest?.runs[number])
           : flying.full(number);
-      const settle = (full: PredictionRun | undefined) => {
+      const settle = (full: FramedRun | undefined) => {
         if (stale || wanted !== number || !latest) return;
         /* A run that could not be flown leaves the tiles where they are, and free to be asked again. */
         if (!full) {
@@ -1851,7 +2031,7 @@ function newRound(of: RoundOf) {
      * each down to the ground at the place it came down the first time. The
      * first flight stays on the tiles until the second is whole.
      */
-    const reground = async (first: Prediction) => {
+    const reground = async (first: Prediction<FramedRun>) => {
       if (!source) return;
       const places = first.runs.map((r) =>
         r.outcome.kind === "impact" && r.outcome.body === undefined
@@ -1878,7 +2058,12 @@ function newRound(of: RoundOf) {
       if (!heights.some((h) => (h ?? 0) > 0)) return settled(found);
       regrounding = true;
       const second = await flying
-        .predict({ input: { ...placed, ground: heights }, ...pilot, paths })
+        .predict({
+          input: { ...placed, ground: heights },
+          ...pilot,
+          paths,
+          frames: of.frameAsk,
+        })
         .catch(() => undefined);
       if (stale) return;
       regrounding = false;
@@ -1896,14 +2081,14 @@ function newRound(of: RoundOf) {
      * the rate is known along the flight: the contact sweep of the first
      * flight gives it, and the runs are flown again with it, once for each
      * flight swept. The first flight stays on the tiles until the second is
-     * whole. Where the sweep cannot give a rate for all of the flight, as
-     * under a comms model that states none, the first flight stands.
+     * whole. Where the sweep gives no rate for any of the flight, as under a
+     * comms model that states none, the first flight stands.
      */
     let settled = false;
     let groundHeights: readonly (number | undefined)[] | undefined;
-    const relinked = new WeakSet<Prediction>();
+    const relinked = new WeakSet<Prediction<FramedRun>>();
     /* The last sweep told of, kept for when the first flight has settled on its ground. */
-    let lastSwept: [PredictionRun, PlanningContacts] | undefined;
+    let lastSwept: [FramedRun, PlanningContacts] | undefined;
     const relink: NonNullable<typeof onSwept> = (swept, contacts) => {
       lastSwept = [swept, contacts];
       const from = latest;
@@ -1912,10 +2097,11 @@ function newRound(of: RoundOf) {
       if (swept !== from.runs[from.centre]) return;
       if (!(placed.models ?? []).some((m) => m.linked !== undefined)) return;
       const linkRate = contacts.linkRate;
+      /* A stretch the sweep gives no rate for is flown as the models say for a rate not known, so only that stretch is a range. A sweep with no rate anywhere has nothing to fly again with. */
       if (
         contacts.state !== "ready" ||
         linkRate.length < 2 ||
-        linkRate.some((r) => r.megabytesPerSecond === null)
+        linkRate.every((r) => r.megabytesPerSecond === null)
       )
         return;
       relinked.add(from);
@@ -1929,6 +2115,7 @@ function newRound(of: RoundOf) {
           },
           ...pilot,
           paths,
+          frames: of.frameAsk,
         })
         .catch(() => undefined)
         .then((second) => {
@@ -1966,6 +2153,7 @@ function newRound(of: RoundOf) {
           onPartial: take,
           ...pilot,
           paths,
+          frames: of.frameAsk,
         });
       })
       .then(
@@ -2405,6 +2593,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       ? stockPowerModel(parts, physics, heard.bodies !== undefined)
       : undefined;
     const flown = [...(stock ? [stock] : []), ...models.build()];
+    noteSettles(flown);
     const aeroChoice = physics
       ? models.aero(physics.aerodynamics, num(craft.revision))
       : ({ kind: "stock" } as const);
@@ -2465,22 +2654,20 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       for (const r of p.resources)
         if (typeof r.displayName === "string" && r.displayName !== "")
           resourceNames[r.name] = r.displayName;
-    const framesOf = framesOnce((run) =>
-      planningFrames({
-        baseUt,
-        craft,
-        parts,
-        body,
-        bodies: others,
-        run,
-        steps,
-        resourceNames,
-      }),
-    );
+    const frameAsk: PlanningFrameAsk = {
+      mode: PLANNING_MODE,
+      baseUt,
+      craft,
+      parts,
+      body,
+      bodies: others,
+      steps,
+      resourceNames,
+    };
     const round = newRound({
       baseUt,
       publish,
-      framesOf,
+      frameAsk,
       gapsOf: (prediction) => gapsFor(prediction, craft, steps),
       launchUtOf: (reading) => baseUt + (reading?.stages[0]?.t ?? 0),
       marksOf: (reading) => marksOf(reading, baseUt, steps),
@@ -2573,6 +2760,11 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
 
     const hangar = craft.facility === KspEditorFacility.SPH;
     set({
+      devices: [
+        ...new Set(
+          flown.flatMap((m) => (m.switches ?? []).map((d) => d.label)),
+        ),
+      ],
       engines: [
         ...new Set(
           input.craft.parts.filter((p) => p.engine).map((p) => p.title),
@@ -2636,6 +2828,26 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       }
       look();
     };
+  /*
+   * The contact sweeps are kept against the reading they were made from, so a
+   * message that says what the last one said leaves that reading in place and
+   * nothing is swept again. The stream sends every Topic again when it
+   * reconnects.
+   */
+  const commsSaid = new Map<string, string>();
+  const hearComms =
+    <K extends "occlusion" | "links" | "stations">(topic: string, field: K) =>
+    (payload: unknown, _validAt: number | undefined, current: boolean) => {
+      if (!current) return;
+      const said = JSON.stringify(payload ?? null);
+      if (commsSaid.get(topic) === said) return;
+      commsSaid.set(topic, said);
+      heard[field] =
+        payload == null
+          ? undefined
+          : (wrapTopicPayload(topic as never, payload as never) as Heard[K]);
+      resay?.();
+    };
   models.start();
   const releases = [
     watch("editor.craft", hear("editor.craft", "craft")),
@@ -2643,30 +2855,12 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     watch("editor.physics", hear("editor.physics", "physics")),
     watch("editor.launch", hear("editor.launch", "launch")),
     watch("trackingStation.bodies", hear("trackingStation.bodies", "bodies")),
-    watch("comms.occlusion", (payload, _validAt, current) => {
-      if (!current) return;
-      heard.occlusion =
-        payload == null
-          ? undefined
-          : wrapTopicPayload("comms.occlusion", payload as never);
-      resay?.();
-    }),
-    watch("comms.editorLinks", (payload, _validAt, current) => {
-      if (!current) return;
-      heard.links =
-        payload == null
-          ? undefined
-          : wrapTopicPayload("comms.editorLinks", payload as never);
-      resay?.();
-    }),
-    watch("comms.groundStations", (payload, _validAt, current) => {
-      if (!current) return;
-      heard.stations =
-        payload == null
-          ? undefined
-          : wrapTopicPayload("comms.groundStations", payload as never);
-      resay?.();
-    }),
+    watch("comms.occlusion", hearComms("comms.occlusion", "occlusion")),
+    watch("comms.editorLinks", hearComms("comms.editorLinks", "links")),
+    watch(
+      "comms.groundStations",
+      hearComms("comms.groundStations", "stations"),
+    ),
     watch(
       "trackingStation.catalog",
       hear("trackingStation.catalog", "catalog"),
@@ -2774,6 +2968,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     /* The craft's identity names it in the predicted frames, and a plan applied to it is found by that name. */
     if (!bodies || !identity) return;
     const vessels = targetVesselsOf(heard.catalog, bodies, steps);
+    noteSettles(models.build());
     const named = modelsNameBiomes(models.build())
       ? bodiesOfPlan(
           steps,
@@ -2847,52 +3042,49 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     const wireNodes = Array.isArray(heard.maneuverWire?.nodes)
       ? heard.maneuverWire.nodes
       : [];
-    const framesOf = framesOnce((run) =>
-      planningFrames({
-        baseUt,
-        craft: {
-          name: identity?.name ?? "",
-          mass: value("t", mass),
-          dryMass: value("t", dryMass),
-          dvReady: false,
-          stages: [],
-        },
-        parts,
-        body: about?.name
-          ? {
-              name: about.name,
-              index: about.index,
-              atmosphereDepth: num(model.atmosphere?.depth) ?? 0,
-            }
-          : undefined,
-        bodies: others,
-        run,
-        steps,
-        flying: {
-          vesselId: identity?.vesselId ?? "",
-          launchUt: num(identity?.launchUt) ?? null,
-          situation: identity?.situation ?? Situation.Orbiting,
-          nodes: wireNodes.map((wire, i) => ({
-            burn:
-              ownerOf(steps, wireNodeId(wire)) ?? burnId(wireNodeId(wire), i),
-            wire,
-          })),
-          planner: heard.maneuverWire?.planner ?? null,
-        },
-      }),
-    );
+    const frameAsk: PlanningFrameAsk = {
+      mode: PLANNING_MODE,
+      baseUt,
+      craft: {
+        name: identity?.name ?? "",
+        mass: value("t", mass),
+        dryMass: value("t", dryMass),
+        dvReady: false,
+        stages: [],
+      },
+      parts,
+      body: about?.name
+        ? {
+            name: about.name,
+            index: about.index,
+            atmosphereDepth: num(model.atmosphere?.depth) ?? 0,
+          }
+        : undefined,
+      bodies: others,
+      steps,
+      flying: {
+        vesselId: identity?.vesselId ?? "",
+        launchUt: num(identity?.launchUt) ?? null,
+        situation: identity?.situation ?? Situation.Orbiting,
+        nodes: wireNodes.map((wire, i) => ({
+          burn: ownerOf(steps, wireNodeId(wire)) ?? burnId(wireNodeId(wire), i),
+          wire,
+        })),
+        planner: heard.maneuverWire?.planner ?? null,
+      },
+    };
     const launchUt = num(identity?.launchUt);
     const round = newRound({
       baseUt,
       publish,
-      framesOf,
+      frameAsk,
       gapsOf: (prediction) =>
         gapsFor(prediction, flightBoundGroups(parts, heard.control), steps),
       launchUtOf: () => launchUt,
       controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       marksOf: (reading) =>
         [
-          ...marksOf(reading, baseUt, state.steps),
+          ...marksOf(reading, baseUt, state.steps, state.firstStep),
           ...(from !== undefined ? [{ ut: from, label: "Plan from" }] : []),
         ].sort((a, b) => a.ut - b.ut),
     });
@@ -3036,7 +3228,7 @@ function start(context: ModeSourceContext): () => void {
   };
 }
 
-registerModeSource("planning", { start });
+registerModeSource(PLANNING_MODE, { start });
 
 /** Puts planning mode back as it starts, for a test. */
 export function resetPlanningRun(): void {

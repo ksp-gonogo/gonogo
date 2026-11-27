@@ -87,3 +87,43 @@ describe("the pilot that holds a craft's controls", () => {
     );
   });
 });
+
+describe("a coast flown at both ends of a figure a model cannot read", () => {
+  it("asks the provider each path once between its flights", async () => {
+    const coasting = inOrbit(
+      { attitude: { kind: "prograde", frame: "orbit" }, changes: [] },
+      0,
+    );
+    const draws = (perSecond: number) => ({
+      id: "test.draw",
+      resources: [
+        {
+          partId: coasting.craft.parts[0].id,
+          resource: "ElectricCharge",
+          perSecond: -perSecond,
+        },
+      ],
+    });
+    const input: PredictionInput = {
+      ...coasting,
+      models: [
+        { ...draws(1), bounds: { least: draws(0.9), most: draws(1.1) } },
+      ],
+    };
+    const asked: string[] = [];
+    await simulate(input, {
+      paths: {
+        paths: (asks) => {
+          asked.push(...asks.map((ask) => JSON.stringify(ask)));
+          return keplerPaths.paths(asks);
+        },
+      },
+      aero: stockAero,
+      pilot: holdPilot(input.start?.hold ?? { changes: [] }, 0),
+      maxTime: 3_600,
+      record: "full",
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+});

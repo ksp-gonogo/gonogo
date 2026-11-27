@@ -2,8 +2,10 @@
 
 import {
   balanceOf,
+  type FramedRequest,
   type PredictionClient,
   type PredictionInput,
+  type PredictionRequest,
   predict,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
@@ -16,6 +18,7 @@ import {
 import { act, render } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { tableAero } from "../../../prediction/src/test/tableAero";
+import { asTheWorkerHandsOn } from "../test/helpers";
 import tables from "./__fixtures__/aeris4a-far-tables.json";
 import editor from "./__fixtures__/editor-aeris4a.json";
 import {
@@ -98,17 +101,19 @@ function inThread() {
   const balances: Array<{ aero: boolean }> = [];
   let settled: Promise<unknown> = Promise.resolve();
   const client: PredictionClient = {
-    predict: ({ input, aero, onPartial, paths }) => {
+    predict: ((request: PredictionRequest | FramedRequest) => {
+      const { input, aero, onPartial, paths } = request;
       asked.push({ input, aero: aero as Asked["aero"] });
+      const hand = asTheWorkerHandsOn(request);
       const flown = predict(input, {
         ...(aero ? { aero: tableAero, aeroData: aero.data } : {}),
         batches: 1,
         paths,
-        onPartial,
-      });
+        onPartial: onPartial && ((p) => onPartial(hand.each(p) as never)),
+      }).then(hand.each);
       settled = flown;
       return flown;
-    },
+    }) as PredictionClient["predict"],
     balance: ({ craft, hangar, aero }) => {
       balances.push({ aero: aero !== undefined });
       return Promise.resolve(

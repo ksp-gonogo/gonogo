@@ -6,6 +6,7 @@ import type {
 import { plotColumnsOf, useTopicFieldCatalog } from "@ksp-gonogo/data";
 import { type PlotLayer, seriesKeyOf } from "@ksp-gonogo/sitrep-sdk";
 import {
+  ChartMarks,
   type ChartSeries,
   Graph,
   type GraphThreshold,
@@ -24,6 +25,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { chartMarksAt, NO_MARKS } from "../FlightPlan/stepMarks";
+import { usePlanStepSpans } from "../FlightPlan/stepSpans";
 import {
   computeXDomain,
   constantRatioDomain,
@@ -40,6 +43,7 @@ import {
   resolvePanelTitle,
 } from "./header";
 import { buildLiveSeries } from "./liveSeries";
+import { PlanStepFeed } from "./PlanStepFeed";
 import { formatNumericTick } from "./ticks";
 import type { ComputedSeries, GraphVariant, GraphViewConfig } from "./types";
 
@@ -169,6 +173,8 @@ export function GraphView({
     [computedSeries],
   );
   const [xData, setXData] = useState<SeriesRange<number>>({ t: [], v: [] });
+  const planning = usePlanStepSpans() !== undefined;
+  const [stepMarks, setStepMarks] = useState(NO_MARKS);
 
   // Clear stale X buffer when the X key changes; otherwise the first frame after reconfigure pairs new Y against the previous key's values.
   // biome-ignore lint/correctness/useExhaustiveDependencies: xKey is a trigger, not a read inside the body
@@ -335,50 +341,61 @@ export function GraphView({
   }
 
   return (
-    <Graph
-      chrome={chrome}
-      title={resolvePanelTitle(title, units, fullTitle)}
-      headerActions={headerActions}
-      series={liveSeries}
-      xDomain={xDomain}
-      xTickFormat={xTickFormat}
-      xReadFormat={xReadFormat}
-      xUnit={xPinned && !xIsTime ? config?.xUnit : undefined}
-      yUnit={config?.yUnit}
-      yDomainPrimary={config?.yDomainPrimary ?? ratioDomainOn("primary")}
-      yDomainSecondary={config?.yDomainSecondary ?? ratioDomainOn("secondary")}
-      yScalePrimary={config?.yScalePrimary}
-      yScaleSecondary={config?.yScaleSecondary}
-      thresholds={thresholds}
-      referenceCurves={referenceCurves}
-      layers={ownLayers}
-      xKind={xIsTime ? "time" : "value"}
-      xAxisLabel={xAxisTitle}
-      yAxisLabel={yAxisLabel}
-      ySecondaryAxisLabel={ySecondaryAxisLabel}
-      aria-label={ariaLabel}
-      hideXAxis={config?.hideXAxis}
-      spatial={config?.spatial}
-      gridScale={config?.gridScale}
-      notice={awaitingData ? "Waiting for data..." : notice}
-      emptyState={emptyState}
-      footer={
-        hasThirdUnit ? (
-          <Text tone="warn">Add explicit axes to plot 3+ units</Text>
-        ) : undefined
+    <ChartMarks
+      marks={
+        planning && xIsTime && timeBasis === "ut-seconds"
+          ? chartMarksAt(stepMarks, (ut) => ut)
+          : undefined
       }
-      plotReadout={plotReadout}
     >
-      <GraphFetchers
-        series={series.filter(
-          (cfg) => !computedKeys.has(seriesKeyOf(cfg.source)),
-        )}
-        extraFetches={extraFetches}
-        xFetch={xPinned ? undefined : xSource}
-        windowSec={windowSec}
-        onData={handleData}
-        onXData={handleXData}
-      />
-    </Graph>
+      <Graph
+        chrome={chrome}
+        title={resolvePanelTitle(title, units, fullTitle)}
+        headerActions={headerActions}
+        series={liveSeries}
+        xDomain={xDomain}
+        xTickFormat={xTickFormat}
+        xReadFormat={xReadFormat}
+        xUnit={xPinned && !xIsTime ? config?.xUnit : undefined}
+        yUnit={config?.yUnit}
+        yDomainPrimary={config?.yDomainPrimary ?? ratioDomainOn("primary")}
+        yDomainSecondary={
+          config?.yDomainSecondary ?? ratioDomainOn("secondary")
+        }
+        yScalePrimary={config?.yScalePrimary}
+        yScaleSecondary={config?.yScaleSecondary}
+        thresholds={thresholds}
+        referenceCurves={referenceCurves}
+        layers={ownLayers}
+        xKind={xIsTime ? "time" : "value"}
+        xAxisLabel={xAxisTitle}
+        yAxisLabel={yAxisLabel}
+        ySecondaryAxisLabel={ySecondaryAxisLabel}
+        aria-label={ariaLabel}
+        hideXAxis={config?.hideXAxis}
+        spatial={config?.spatial}
+        gridScale={config?.gridScale}
+        notice={awaitingData ? "Waiting for data..." : notice}
+        emptyState={emptyState}
+        footer={
+          hasThirdUnit ? (
+            <Text tone="warn">Add explicit axes to plot 3+ units</Text>
+          ) : undefined
+        }
+        plotReadout={plotReadout}
+      >
+        {planning && xIsTime ? <PlanStepFeed onMarks={setStepMarks} /> : null}
+        <GraphFetchers
+          series={series.filter(
+            (cfg) => !computedKeys.has(seriesKeyOf(cfg.source)),
+          )}
+          extraFetches={extraFetches}
+          xFetch={xPinned ? undefined : xSource}
+          windowSec={windowSec}
+          onData={handleData}
+          onXData={handleXData}
+        />
+      </Graph>
+    </ChartMarks>
   );
 }

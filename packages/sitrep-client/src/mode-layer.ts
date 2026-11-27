@@ -45,6 +45,7 @@ export interface ModeLayer {
     fromUt: number;
     toUt: number;
     unknown?: boolean;
+    unmet?: boolean;
   }[];
 }
 
@@ -59,6 +60,7 @@ export interface LayerRun {
     fromUt: number;
     toUt: number;
     unknown?: boolean;
+    unmet?: boolean;
   }[];
   samples: readonly { topic: string; validAt: number; payload: unknown }[];
 }
@@ -240,6 +242,23 @@ function frameOf<T extends object>(raw: string): T {
   return value as T;
 }
 
+/* Frame lists a source built already stamped, by the mode they were stamped for. */
+const stamped = new WeakMap<readonly string[], string>();
+
+/**
+ * Marks `frames` as already a layer's frames for `mode`: each one's meta
+ * stamped with the mode last, and no frame of one of the dashboard's own
+ * Topics, so {@link recordedModeFrames} hands the same list on without
+ * reading it again. Returns `frames`.
+ */
+export function stampedModeFrames(
+  mode: string,
+  frames: readonly string[],
+): readonly string[] {
+  stamped.set(frames, mode);
+  return frames;
+}
+
 /**
  * Frames recorded off the stream as a layer's frames: each stamped with the
  * mode's id, and the dashboard's own Topics left out, since a screen reads
@@ -249,7 +268,8 @@ function frameOf<T extends object>(raw: string): T {
 export function recordedModeFrames(
   mode: string,
   frames: readonly string[],
-): string[] {
+): readonly string[] {
+  if (stamped.get(frames) === mode) return frames;
   const kept: string[] = [];
   for (const raw of frames) {
     const message = frameOf<{

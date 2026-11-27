@@ -155,6 +155,35 @@ export function batchedPaths(source: CoastSource): CoastSource {
   };
 }
 
+/**
+ * Answers a question the source has already answered with that answer, so
+ * flights that start alike cost the game one command between them. A refusal
+ * and a question that got no answer are asked again.
+ */
+export function rememberedPaths(source: CoastSource): CoastSource {
+  const held = new Map<string, Promise<CoastAnswer | undefined>>();
+  return {
+    paths: async (asks) => {
+      const keys = asks.map((ask) => JSON.stringify(ask));
+      const fresh = [...new Set(keys)].filter((key) => !held.has(key));
+      if (fresh.length > 0) {
+        const sent = source.paths(fresh.map((key) => asks[keys.indexOf(key)]));
+        for (const [n, key] of fresh.entries()) {
+          const answer = sent.then((replies) => replies?.[n]);
+          held.set(key, answer);
+          const forget = () => {
+            if (held.get(key) === answer) held.delete(key);
+          };
+          answer.then((reply) => {
+            if (!reply || reply.kind === "refused") forget();
+          }, forget);
+        }
+      }
+      return Promise.all(keys.map((key) => held.get(key)));
+    },
+  };
+}
+
 /** The flight's questions to the provider, on the run's axes and clock. */
 export class FlightPaths {
   constructor(

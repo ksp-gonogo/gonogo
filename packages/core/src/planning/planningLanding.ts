@@ -1,4 +1,4 @@
-import type { ParachuteMark, PredictionRun } from "@ksp-gonogo/prediction";
+import type { FramedRun, ParachuteMark } from "@ksp-gonogo/prediction";
 
 /** One moment of a run's descent, in seconds from lift-off and metres above the datum. */
 export interface DescentMoment {
@@ -70,13 +70,9 @@ export interface PlanningLanding {
 }
 
 /** Seconds from the run's first stage firing, or from the pad when none has fired. */
-const sinceLiftOff = (run: PredictionRun, t: number) =>
-  t - (run.stages[0]?.t ?? 0);
+const sinceLiftOff = (run: FramedRun, t: number) => t - (run.stages[0]?.t ?? 0);
 
-function chuteEvents(
-  run: PredictionRun,
-  count: number,
-): ChuteEvents | undefined {
+function chuteEvents(run: FramedRun, count: number): ChuteEvents | undefined {
   if (count === 0) return undefined;
   const first = (state: ParachuteMark["state"]) => {
     const mark = run.parachutes?.find((m) => m.state === state);
@@ -111,8 +107,8 @@ function spread(values: readonly number[]): Spread | undefined {
  * settled.
  */
 export function summariseLanding(
-  reading: PredictionRun,
-  drawn: readonly PredictionRun[],
+  reading: FramedRun,
+  drawn: readonly FramedRun[],
   chuteCount: number,
   ground?: LandingGround,
 ): PlanningLanding {

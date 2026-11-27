@@ -284,7 +284,6 @@ export const COMMENT_STACK_DEBT: Record<string, number> = {
   "packages/sitrep-client/src/currency-events.test.tsx": 2,
   "packages/sitrep-client/src/delayed-integration.test.tsx": 1,
   "packages/sitrep-client/src/full-history-replay.test.ts": 2,
-  "packages/sitrep-client/src/full-history-replay.ts": 1,
   "packages/sitrep-client/src/index.ts": 2,
   "packages/sitrep-client/src/kepler.test.ts": 2,
   "packages/sitrep-client/src/map-topic.test.ts": 1,
@@ -349,5 +348,5 @@ export const COMMENT_STACK_DEBT: Record<string, number> = {
  * it exists to produce; the census is printed beside the verdict instead.
  */
 export const SCAN_FLOORS = {
-  files: 2433,
+  files: 2590,
 } as const;

@@ -112,4 +112,40 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
     );
     await act(async () => {});
   });
+
+  it("is listed at the head of the Save and Apply sheets, marked with its group, and never saved", async () => {
+    savePlan(plan);
+    applyHere("editor", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <ModalProvider>
+          <FlightPlanSection />
+        </ModalProvider>
+      </fixture.Provider>,
+    );
+    act(() => loadSave(fixture.emit));
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture);
+    });
+    await screen.findByRole("button", { name: "Boot files" });
+
+    for (const [open, confirm] of [
+      ["Save plan", "Save"],
+      ["Apply plan", "Apply"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: open }));
+      const dialog = await screen.findByRole("dialog");
+      const text = visibleText(dialog);
+      expect(text).toMatch(/1\s*Boot files\s*flight · boot\.ks\s*Pin test/);
+      expect(text).toMatch(/2\s*Launch/);
+      fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    expect(localStorage.getItem("gonogo.flightPlans")).not.toContain(
+      "pin-test",
+    );
+    await act(async () => {});
+  });
 });

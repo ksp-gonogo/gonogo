@@ -1,5 +1,5 @@
-import { hydrate, type Value, value } from "@ksp-gonogo/sitrep-sdk";
-import { hydrateInputs } from "./inputs";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { hydrateDv, hydrateInputs } from "./inputs";
 import type { PlanStep } from "./plan";
 
 /**
@@ -166,10 +166,18 @@ export function readLatch(key: string): Latch {
 
 /** A step read back from JSON, with each quantity in it given its methods again. */
 function hydrateStep(step: PlanStep): PlanStep {
+  /* A judged step has ended, so its Δv need is never scored again: one that cannot be read is left off rather than costing the latch. */
+  const { needsDv, ...rest } = step;
+  let dv: Value<"m/s"> | undefined;
+  try {
+    dv = needsDv ? hydrateDv(needsDv) : undefined;
+  } catch {
+    dv = undefined;
+  }
   return {
-    ...step,
+    ...rest,
     inputs: hydrateInputs(step.inputs),
-    ...(step.needsDv ? { needsDv: hydrate(step.needsDv) } : {}),
+    ...(dv ? { needsDv: dv } : {}),
   };
 }
 

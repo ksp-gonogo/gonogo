@@ -13,7 +13,12 @@ import {
   seriesKeyOf,
   usePlanningResources,
 } from "@ksp-gonogo/sitrep-sdk";
-import { type ChartSeries, Stack, UnframedGraph } from "@ksp-gonogo/ui-kit";
+import {
+  ChartMarks,
+  type ChartSeries,
+  Stack,
+  UnframedGraph,
+} from "@ksp-gonogo/ui-kit";
 import {
   type CSSProperties,
   useCallback,
@@ -25,6 +30,7 @@ import {
 } from "react";
 import { paletteColor } from "../Graph/palette";
 import type { PlanPhase } from "./phases";
+import { chartMarksAt, usePlanStepMarks } from "./stepMarks";
 
 /** Every entry of one subject drawn as one chart: their lines together, on the axes the first entry that names a unit gives. */
 export interface MergedFigure {
@@ -205,14 +211,36 @@ export function rangeBandOf(
   const x: number[] = [];
   const y: number[] = [];
   const y2: number[] = [];
+  /* The series is straight lines between its entries, so where a line crosses an edge of the window the band is read there too, and a window between two entries still has its band. */
+  let before: { minutes: number; low: number; high: number } | undefined;
+  const edge = (
+    a: { minutes: number; low: number; high: number },
+    b: { minutes: number; low: number; high: number },
+    at: number,
+  ) => {
+    const share = (at - a.minutes) / (b.minutes - a.minutes);
+    x.push(at);
+    y.push(a.low + (b.low - a.low) * share);
+    y2.push(a.high + (b.high - a.high) * share);
+  };
   for (const sample of resources?.samples ?? []) {
     const held = sample.amounts[name];
     const minutes = (sample.ut - startUt) / SECONDS_PER_MINUTE;
-    if (held?.low === undefined || held.high === undefined) continue;
-    if (minutes < window[0] || minutes > window[1]) continue;
-    x.push(minutes);
-    y.push(held.low);
-    y2.push(held.high);
+    if (held?.low === undefined || held.high === undefined) {
+      before = undefined;
+      continue;
+    }
+    const here = { minutes, low: held.low, high: held.high };
+    if (before && before.minutes < window[0] && minutes > window[0])
+      edge(before, here, window[0]);
+    if (minutes >= window[0] && minutes <= window[1]) {
+      x.push(minutes);
+      y.push(held.low);
+      y2.push(held.high);
+    }
+    if (before && before.minutes < window[1] && minutes > window[1])
+      edge(before, here, window[1]);
+    before = here;
   }
   return x.some((_, i) => y[i] !== y2[i]) ? { x, y, y2 } : undefined;
 }
@@ -499,6 +527,7 @@ export function FigureChart({
   const container = useRef<HTMLDivElement>(null);
   const insets = usePlotInsets(container);
   const resources = usePlanningResources();
+  const stepMarks = usePlanStepMarks();
 
   const lines = figure.series.flatMap((s, i): ChartSeries[] => {
     const samples = samplesOf(s, data, startUt);
@@ -551,18 +580,25 @@ export function FigureChart({
         />
       ) : null}
       <div ref={container} style={{ height, width: "100%" }}>
-        <UnframedGraph
-          series={[...bands, ...ranges, ...lines]}
-          xKind="value"
-          xDomain={domain}
-          xUnit="min"
-          yAxisLabel={figure.unit}
-          ySecondaryAxisLabel={figure.secondaryUnit}
-          chrome="bare"
-          legend="none"
-          yGutter={yGutter}
-          height={height}
-        />
+        <ChartMarks
+          marks={chartMarksAt(
+            stepMarks,
+            (ut) => (ut - startUt) / SECONDS_PER_MINUTE,
+          )}
+        >
+          <UnframedGraph
+            series={[...bands, ...ranges, ...lines]}
+            xKind="value"
+            xDomain={domain}
+            xUnit="min"
+            yAxisLabel={figure.unit}
+            ySecondaryAxisLabel={figure.secondaryUnit}
+            chrome="bare"
+            legend="none"
+            yGutter={yGutter}
+            height={height}
+          />
+        </ChartMarks>
       </div>
     </Stack>
   );

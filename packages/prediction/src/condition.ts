@@ -6,16 +6,11 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { satisfies } from "./math";
-import type { PredictionRun } from "./types";
+import type { MomentSample, PredictionRun } from "./types";
 
 /** What a condition reads of a run: the part of a {@link PredictionRun} that holds its path, samples, end and steps. */
 export interface ConditionRun {
-  samples: ReadonlyArray<{
-    t: number;
-    body: string;
-    flight: { altitudeAsl: number; surfaceSpeed: number; orbitalSpeed: number };
-    orbit: { apoapsis: number; periapsis: number };
-  }>;
+  samples: readonly MomentSample[];
   track: PredictionRun["track"];
   outcome: PredictionRun["outcome"];
   error?: string;

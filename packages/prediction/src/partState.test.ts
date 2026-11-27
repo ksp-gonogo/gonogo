@@ -224,4 +224,45 @@ describe("the state of the craft's devices", () => {
       expect(held.get("g")?.whileChanging).toEqual(other.whileChanging);
     }
   });
+
+  describe("a device that has stopped itself", () => {
+    const scanner = {
+      id: "scanner",
+      partId: "9",
+      label: "Radar scanner",
+      initially: true,
+      stopsWhenFull: { resource: "drive" },
+      stopsWhenShort: {
+        resource: "ElectricCharge",
+        stopsAtOrBelow: 1,
+        restartsAtShare: 0.5,
+      },
+    };
+
+    it("says which rule stopped it, so a note can give the right reason", () => {
+      const room = new PartState([scanner]);
+      room.applyFullness("scanner", 10, 10);
+      expect(room.stopReason("scanner")).toBe("full");
+      const charge = new PartState([scanner]);
+      charge.applyShortage("scanner", 0, 100);
+      expect(charge.stopReason("scanner")).toBe("short");
+      expect(new PartState([scanner]).stopReason("scanner")).toBeUndefined();
+    });
+
+    it("hears nothing from set, but its own control ends the stop and leaves it off", () => {
+      const state = new PartState([scanner]);
+      state.applyFullness("scanner", 10, 10);
+      state.set("scanner", false);
+      expect(state.haltedItself("scanner")).toBe(true);
+      state.setOwn("scanner", false);
+      expect(state.haltedItself("scanner")).toBe(false);
+      expect(state.state("scanner")).toBe(false);
+      state.applyFullness("scanner", 0, 10);
+      expect(state.state("scanner")).toBe(false);
+    });
+
+    it("says so for an id nothing declared", () => {
+      expect(new PartState([scanner]).setOwn("nothing", false)).toBe(false);
+    });
+  });
 });

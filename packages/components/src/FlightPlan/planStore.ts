@@ -1,7 +1,7 @@
 import { useTelemetry } from "@ksp-gonogo/core";
-import { hydrate, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { hydrateInputs } from "./inputs";
+import { hydrateDv, hydrateInputs } from "./inputs";
 import {
   readSharedLatches,
   type StoredLatch,
@@ -37,9 +37,28 @@ function hydratePlan(plan: FlightPlan): FlightPlan {
     steps: plan.steps.map((s) => ({
       ...s,
       inputs: hydrateInputs(s.inputs),
-      ...(s.needsDv ? { needsDv: hydrate(s.needsDv) } : {}),
+      ...(s.needsDv ? { needsDv: hydrateDv(s.needsDv) } : {}),
     })),
   };
+}
+
+/* Each plan is read on its own, so one unreadable entry costs only itself. */
+function readable(plan: FlightPlan): FlightPlan[] {
+  try {
+    return [hydratePlan(plan)];
+  } catch {
+    return [];
+  }
+}
+
+function readableSent(
+  sent: Readonly<Record<string, FlightPlan>>,
+): Record<string, FlightPlan> {
+  return Object.fromEntries(
+    Object.entries(sent).flatMap(([k, p]) =>
+      readable(p).map((h) => [k, h] as const),
+    ),
+  );
 }
 
 /**
@@ -144,15 +163,8 @@ function read(): readonly FlightPlan[] {
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    /* Each plan is read on its own, so one unreadable entry costs only itself. */
     cache = Array.isArray(parsed)
-      ? (parsed as FlightPlan[]).flatMap((p) => {
-          try {
-            return [hydratePlan(p)];
-          } catch {
-            return [];
-          }
-        })
+      ? (parsed as FlightPlan[]).flatMap(readable)
       : [];
   } catch {
     cache = [];
@@ -266,14 +278,8 @@ export function setRemoteFlightPlans(set: FlightPlanSet | undefined): void {
   /* The set arrives as JSON over the peer link, so its quantities need their methods back. */
   remote = set && {
     ...set,
-    plans: set.plans.map(hydratePlan),
-    ...(set.sent
-      ? {
-          sent: Object.fromEntries(
-            Object.entries(set.sent).map(([k, p]) => [k, hydratePlan(p)]),
-          ),
-        }
-      : {}),
+    plans: set.plans.flatMap(readable),
+    ...(set.sent ? { sent: readableSent(set.sent) } : {}),
   };
   setRemotePlanFires(set?.fired);
   setRemoteLatches(set && (set.latches ?? {}));
@@ -597,11 +603,7 @@ function readSent(): Readonly<Record<string, FlightPlan>> {
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     sentCache =
       parsed && typeof parsed === "object"
-        ? Object.fromEntries(
-            Object.entries(parsed as Record<string, FlightPlan>).map(
-              ([k, p]) => [k, hydratePlan(p)],
-            ),
-          )
+        ? readableSent(parsed as Record<string, FlightPlan>)
         : {};
   } catch {
     sentCache = {};

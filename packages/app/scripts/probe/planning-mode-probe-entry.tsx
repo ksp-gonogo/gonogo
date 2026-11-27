@@ -15,11 +15,13 @@ import {
   setTerrainSource,
   transferNodeFor,
 } from "@ksp-gonogo/core";
+import { asTheWorkerHandsOn } from "@ksp-gonogo/core/test";
 import { CoverageMaskCacheProvider } from "@ksp-gonogo/data";
 import {
   type AeroModel,
   balanceOf,
   createPredictionClient,
+  type FramedRequest,
   flyRun,
   type Pilot,
   type PilotLink,
@@ -217,7 +219,7 @@ interface Scene {
   signalSpeed?: number;
   /** The comms Topics the game sends: ground stations and occlusion with an antenna on the craft, with no antenna, or with no ground station. Absent sends none. */
   comms?: "ksc" | "no-antenna" | "no-station" | "two-stations";
-  /** A mark on the Timeline to press, by its label, in place of moving the cursor to a time. `cursor` is then seconds past that mark. */
+  /** A mark to move to by its label, pressed where the Timeline draws it, in place of moving the cursor to a time. `cursor` is then seconds past that mark. */
   mark?: string;
   /**
    * In a flight scene, the to-orbit-and-a-maneuver plan's Maneuver step is
@@ -382,6 +384,8 @@ interface Scene {
   standInMode?: boolean;
   /** How far up a phone's sheet is lifted. */
   detent?: "peek" | "half" | "full";
+  /** This screen's stored values by key, each written as JSON once the scene's plan is stored, such as the progress the Flight Plan widget kept for a craft. */
+  storage?: Record<string, unknown>;
   /** Steps for the plan applied to the craft, in place of the named one, such as an Uplink's own step kind. */
   steps?: {
     id: string;
@@ -1507,31 +1511,35 @@ async function registered(
     ...(relay ? { link: { send: relay } } : {}),
   };
 }
+let handOn = asTheWorkerHandsOn({});
 const inThread: PredictionClient = {
-  predict: ({
-    input,
-    onPartial,
-    pilot,
-    pilotSettings,
-    relay,
-    aero,
-    waitEnds,
-    paths,
-  }) => {
+  predict: ((request: PredictionRequest | FramedRequest) => {
+    const {
+      input,
+      onPartial,
+      pilot,
+      pilotSettings,
+      relay,
+      aero,
+      waitEnds,
+      paths,
+    } = request;
     const mine = ++wanted;
     newest = input;
     asked = { pilot, pilotSettings, relay, aero, waitEnds };
+    const hand = asTheWorkerHandsOn(request);
+    handOn = hand;
     const flight = (async () =>
       predict(input, {
         paths,
         ...(await registered(asked)),
         ...(sceneBatches !== undefined ? { batches: sceneBatches } : {}),
-        onPartial,
+        onPartial: onPartial && ((p) => onPartial(hand.each(p) as never)),
         cancelled: () => mine !== wanted,
-      }))();
+      }).then(hand.each))();
     flying = flight;
     return flight;
-  },
+  }) as PredictionClient["predict"],
   balance: async ({ craft, attack, hangar, aero }) => {
     const { aero: model, aeroData } = await aeroOf(aero);
     const found = resolveAero(craft.aerodynamics, model);
@@ -1541,10 +1549,12 @@ const inThread: PredictionClient = {
   },
   full: async (run) =>
     newest
-      ? flyRun(newest, run, {
-          ...(await registered(asked)),
-          paths: keplerSource,
-        })
+      ? handOn.run(
+          await flyRun(newest, run, {
+            ...(await registered(asked)),
+            paths: keplerSource,
+          }),
+        )
       : undefined,
   cancel: () => {
     wanted += 1;
@@ -1569,11 +1579,11 @@ function predictionClient(): PredictionClient {
     );
     workerClient = {
       ...real,
-      predict: (request) => {
+      predict: ((request: FramedRequest) => {
         const flight = real.predict(request);
         flying = flight;
         return flight;
-      },
+      }) as PredictionClient["predict"],
     };
   }
   return workerClient;
@@ -2008,6 +2018,8 @@ async function render(scene: Scene): Promise<void> {
         )
     : undefined;
   storeScenePlan(scene, aloftWire);
+  for (const [key, stored] of Object.entries(scene.storage ?? {}))
+    localStorage.setItem(key, JSON.stringify(stored));
   if (!getModes().some((m) => m.id === "planning")) {
     throw new Error("planning mode is not registered");
   }
@@ -2525,10 +2537,24 @@ async function render(scene: Scene): Promise<void> {
         b.textContent?.trim() === scene.mark ||
         b.getAttribute("aria-label") === scene.mark,
     );
-    if (!mark) throw new Error(`the Timeline has no mark "${scene.mark}"`);
-    mark.click();
-    await new Promise((r) => setTimeout(r, 200));
-    from = Number(slider?.value ?? from);
+    if (mark) {
+      mark.click();
+      await new Promise((r) => setTimeout(r, 200));
+      from = Number(slider?.value ?? from);
+    } else {
+      /* A moment the Timeline does not mark is still one of the run's own. */
+      const own = (
+        globalThis as typeof globalThis & {
+          __GONOGO_PLANNING_RESOURCES__?: {
+            value?: { marks?: { ut: number; label: string }[] };
+          };
+        }
+      ).__GONOGO_PLANNING_RESOURCES__?.value?.marks?.find(
+        (m) => m.label === scene.mark,
+      );
+      if (!own) throw new Error(`the run has no mark "${scene.mark}"`);
+      from = own.ut;
+    }
   }
   const cursor =
     scene.cursorFromNode !== undefined && nodeAt !== undefined

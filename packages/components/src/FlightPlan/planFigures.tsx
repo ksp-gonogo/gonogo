@@ -5,11 +5,11 @@ import {
 } from "@ksp-gonogo/core";
 import { Stack, Text } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
+import { useCraftPlanId } from "./craftPlan";
 import { useFigureSlot } from "./figureSlots";
 import { FigureChart, mergeFigures } from "./figures";
 import { type PlanPhase, planAxis, runEndUt, usePlanPhases } from "./phases";
 import { useFlightPlan } from "./planStore";
-import { useCraftPlanId } from "./section";
 
 /** The categories whole-plan figures are contributed to, in the order each first appears. Empty while nothing contributes. */
 export function usePlanFigureCategories(): readonly string[] {

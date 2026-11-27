@@ -6,7 +6,12 @@ import {
   setPathSource,
   setPredictionClient,
 } from "@ksp-gonogo/core";
-import { predict } from "@ksp-gonogo/prediction";
+import { asTheWorkerHandsOn } from "@ksp-gonogo/core/test";
+import {
+  type FramedRequest,
+  type Prediction,
+  predict,
+} from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { getModeSource, value } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -36,7 +41,7 @@ const UT = 50_000;
 
 /** A client that is asked and never answers: the craft the model cannot fly never reaches it. */
 const silent: NonNullable<Parameters<typeof setPredictionClient>[0]> = {
-  predict: () => new Promise(() => undefined),
+  predict: (() => new Promise(() => undefined)) as Predict,
   balance: () => Promise.resolve(undefined),
   full: () => Promise.resolve(undefined),
   cancel: () => undefined,
@@ -71,7 +76,15 @@ const launch: FlightPlan = {
 
 type Wire = typeof plane;
 type Say = (topic: string, payload: unknown) => void;
-type Fly = NonNullable<Parameters<typeof setPredictionClient>[0]>["predict"];
+type Predict = NonNullable<
+  Parameters<typeof setPredictionClient>[0]
+>["predict"];
+/** A flight of the craft as the test makes it. */
+type Fly = (request: FramedRequest) => Promise<Prediction | undefined>;
+/** `fly` as a client's predict, its flight handed on to Planning as the worker hands one on. */
+const handedOn = (fly: Fly) =>
+  ((request: FramedRequest) =>
+    fly(request).then(asTheWorkerHandsOn(request).each)) as Predict;
 
 const kerbin = (body: Wire["body"]) => ({
   bodies: [
@@ -465,7 +478,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       plan,
       "Flight",
       (say) => {
-        setPredictionClient({ ...silent, predict: fly });
+        setPredictionClient({ ...silent, predict: handedOn(fly) });
         stream.emit("vessel.identity", flying["vessel.identity"]);
         say("trackingStation.bodies", kerbin(twoStage.body));
         for (const [topic, payload] of Object.entries(flying))
@@ -638,7 +651,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     };
     const openInEditor = (fly: Fly) =>
       open(twoSteps, "Editor", (say) => {
-        setPredictionClient({ ...silent, predict: fly });
+        setPredictionClient({ ...silent, predict: handedOn(fly) });
         sayEditor(say, structuredClone(twoStage) as never);
       });
 

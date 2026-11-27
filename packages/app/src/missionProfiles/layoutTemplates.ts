@@ -21,6 +21,8 @@ export interface LayoutTemplate {
   /** What the starter is for, in a few words, shown beside its button. */
   summary: string;
   scenes: readonly BindableScene[];
+  /** The mode the layout enters by itself in a scene that mode can be entered in. */
+  entersMode?: string;
   tiles: readonly TemplateTile[];
 }
 
@@ -48,6 +50,8 @@ const altitudeGraph = () => ({
   thresholds: [],
   variant: "auto",
 });
+
+const groundTrack = () => ({ trajectoryLength: 2000, showPrediction: true });
 
 /**
  * Flight: attitude, orbit, ground track, landing, fuel, science and the
@@ -79,7 +83,7 @@ export const FLIGHT_TEMPLATE: LayoutTemplate = {
       y: 0,
       w: 16,
       h: 14,
-      config: () => ({ trajectoryLength: 2000, showPrediction: true }),
+      config: groundTrack,
     },
     {
       componentId: "graph",
@@ -125,14 +129,56 @@ export const FLIGHT_TEMPLATE: LayoutTemplate = {
 };
 
 /**
+ * Planning: the craft in the editor, flown ahead by the Flight Plan. It enters
+ * planning mode, so the ground track, the ascent and atmosphere plots, the
+ * graph and the schematic all show the planned run.
+ */
+export const PLANNING_TEMPLATE: LayoutTemplate = {
+  name: "Planning",
+  summary: "Flight Plan, ground track, ascent, TWR and the craft's schematic",
+  scenes: ["Editor"],
+  entersMode: "planning",
+  tiles: [
+    {
+      componentId: "ground-track",
+      x: 0,
+      y: 0,
+      w: 13,
+      h: 14,
+      config: groundTrack,
+    },
+    { componentId: "flight-plan", x: 13, y: 0, w: 9, h: 14 },
+    { componentId: "twr", x: 22, y: 0, w: 5, h: 14 },
+    { componentId: "orbital-ascent", x: 27, y: 0, w: 9, h: 7 },
+    { componentId: "atmosphere-profile", x: 27, y: 7, w: 9, h: 7 },
+    {
+      componentId: "graph",
+      x: 0,
+      y: 14,
+      w: 12,
+      h: 12,
+      config: altitudeGraph,
+    },
+    {
+      componentId: "vessel-schematic",
+      x: 12,
+      y: 14,
+      w: 24,
+      h: 12,
+      config: () => ({}),
+    },
+  ],
+};
+
+/**
  * Space Center: contracts, the buildings of the base, the fleet in the
- * tracking station, research and science. One layout serves all three scenes
- * because none of them has a vessel to fly.
+ * tracking station, research and science. One layout serves both scenes
+ * because neither has a vessel to fly.
  */
 export const SPACE_CENTRE_TEMPLATE: LayoutTemplate = {
   name: "Space Center",
   summary: "Base status, buildings, tracking, research and contracts",
-  scenes: ["SpaceCenter", "TrackingStation", "Editor"],
+  scenes: ["SpaceCenter", "TrackingStation"],
   tiles: [
     { componentId: "space-center-status", x: 18, y: 27, w: 18, h: 17 },
     { componentId: "contract-manager", x: 0, y: 0, w: 8, h: 12 },
@@ -180,9 +226,10 @@ export const SPACE_CENTRE_TEMPLATE: LayoutTemplate = {
   ],
 };
 
-/** The two layouts "Add default layouts" creates. */
+/** The layouts "Add default layouts" creates. */
 export const DEFAULT_TEMPLATES: readonly LayoutTemplate[] = [
   FLIGHT_TEMPLATE,
+  PLANNING_TEMPLATE,
   SPACE_CENTRE_TEMPLATE,
 ];
 

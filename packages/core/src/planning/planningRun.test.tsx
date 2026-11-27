@@ -1,4 +1,7 @@
 import {
+  createPredictionClient,
+  type FramedRequest,
+  type FramedRun,
   flyRun,
   type PlanStep,
   type PredictionClient,
@@ -8,6 +11,12 @@ import {
   predict,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import {
+  createRequestHandler,
+  setRunFramer,
+  type WorkerResponse,
+} from "@ksp-gonogo/prediction/worker";
+import { recordedModeFrames } from "@ksp-gonogo/sitrep-client";
 import {
   clearAeroModels,
   clearCommsModels,
@@ -29,6 +38,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { asTheWorkerHandsOn } from "../test/helpers";
 import { editorWire } from "./editorFixture";
 import { flightPredictionInput } from "./flightAdapter";
 import {
@@ -63,6 +73,11 @@ import {
   usePlanningRun,
   usePlanningTargetNames,
 } from "./planningRun";
+import {
+  type PlanningFrameAsk,
+  planningFrames,
+  runFrames,
+} from "./predictedFrames";
 
 const PAD_UT = 50_000;
 
@@ -77,25 +92,32 @@ function inThread(): PredictionClient & {
   let wanted = 0;
   let flying: Promise<unknown> = Promise.resolve();
   let newest: PredictionInput | undefined;
-  const fulls = new Map<number, Promise<PredictionRun | undefined>>();
+  let handOn = asTheWorkerHandsOn({});
+  const fulls = new Map<number, Promise<FramedRun | undefined>>();
   return {
     asked: 0,
     cancels: 0,
     flownAgain: [],
-    predict({ input, onPartial, paths }) {
+    predict: function (
+      this: { asked: number },
+      request: PredictionRequest | FramedRequest,
+    ) {
+      const { input, onPartial, paths } = request;
       this.asked += 1;
       const mine = ++wanted;
       newest = input;
       fulls.clear();
+      const hand = asTheWorkerHandsOn(request);
+      handOn = hand;
       const flown = predict(input, {
         batches: 2,
         paths,
-        onPartial,
+        onPartial: onPartial && ((p) => onPartial(hand.each(p) as never)),
         cancelled: () => mine !== wanted,
-      });
+      }).then(hand.each);
       flying = flown;
       return flown;
-    },
+    } as PredictionClient["predict"],
     /* The bodies are placed before a flight starts, so a turn of the event loop lets the flight begin. */
     idle: async () => {
       await new Promise((tick) => setTimeout(tick, 0));
@@ -107,7 +129,10 @@ function inThread(): PredictionClient & {
       const asked = fulls.get(run);
       if (asked) return asked;
       this.flownAgain.push(run);
-      const flown = flyRun(newest, run, { batches: 2, paths: keplerSource });
+      const flown = flyRun(newest, run, {
+        batches: 2,
+        paths: keplerSource,
+      }).then(handOn.run);
       fulls.set(run, flown);
       return flown;
     },
@@ -1152,10 +1177,10 @@ describe("an Uplink's prediction model", () => {
   it("is built from its Topics once its Domain is present, and flown with the craft", async () => {
     const asked: PredictionInput[] = [];
     const client: PredictionClient = {
-      predict: ({ input }) => {
+      predict: (({ input }) => {
         asked.push(input);
         return new Promise(() => {});
-      },
+      }) as PredictionClient["predict"],
       balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
@@ -1198,10 +1223,10 @@ describe("an Uplink's prediction model", () => {
   it("is named as a gap when its Domain is here but none of its Topics are published in this scene", async () => {
     const asked: PredictionInput[] = [];
     const client: PredictionClient = {
-      predict: ({ input }) => {
+      predict: (({ input }) => {
         asked.push(input);
         return new Promise(() => {});
-      },
+      }) as PredictionClient["predict"],
       balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
@@ -1302,13 +1327,100 @@ describe("an Uplink's prediction model", () => {
     const host = started();
     await flown(client, () => editorOpen(host));
     const series = seen.at(-1);
-    expect(series?.samples.length).toBeGreaterThan(10);
+    /* The series is the run's turns, with its first and last moments among them. */
+    expect(series?.samples.length).toBeGreaterThan(1);
     expect(Object.keys(series?.samples[0].amounts ?? {})).toEqual([
       "ElectricCharge",
     ]);
     expect(series?.marks.map((m) => m.label)).toContain("Charge low");
+    /* The run falls short of the plan's last step, so the series names no end of the plan. */
+    expect(series?.planEndUt).toBeUndefined();
     await act(async () => resetPlanningRun());
     expect(seen.at(-1)).toBeUndefined();
+    host.stop();
+  });
+
+  it("keeps the moment a figure stops being known for the sections of the pane and leaves it off the Timeline", async () => {
+    registerPredictionModel({
+      id: "test.unread",
+      deps: ["editor.parts"],
+      build: (topics) => {
+        const part = topics["editor.parts"]?.parts?.[0];
+        return {
+          id: "test.unread",
+          switches: part
+            ? [{ id: "lamp", partId: part.id, label: "Lamp" }]
+            : [],
+          resources: part
+            ? [
+                {
+                  partId: part.id,
+                  resource: "ElectricCharge",
+                  perSecond: -1,
+                  switch: "lamp",
+                },
+              ]
+            : [],
+        };
+      },
+    });
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    const seen: (ReturnType<typeof usePlanningResources> | undefined)[] = [];
+    function Reader() {
+      seen.push(usePlanningResources());
+      return null;
+    }
+    render(<Reader />);
+    const host = started();
+    await flown(client, () => editorOpen(host));
+    expect(seen.at(-1)?.marks.map((m) => m.condition)).toContain(
+      "unknown.ElectricCharge",
+    );
+    const drawn = host.published.at(-1)?.marks ?? [];
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn.map((m) => m.label)).not.toContain("ElectricCharge not known");
+    await act(async () => resetPlanningRun());
+    host.stop();
+  });
+
+  it("says where the plan ends, the moment its last step is reached, while the series runs on past it", async () => {
+    registerPredictionModel({
+      id: "test.charge",
+      deps: ["editor.parts"],
+      build: (topics) => ({
+        id: "test.charge",
+        resources: (topics["editor.parts"]?.parts ?? [])
+          .slice(0, 1)
+          .map((p) => ({
+            partId: p.id,
+            resource: "ElectricCharge",
+            perSecond: -1,
+          })),
+      }),
+    });
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan.slice(0, 1));
+    const seen: (ReturnType<typeof usePlanningResources> | undefined)[] = [];
+    function Reader() {
+      seen.push(usePlanningResources());
+      return null;
+    }
+    render(<Reader />);
+    const host = started();
+    await flown(client, () => editorOpen(host));
+    const series = seen.at(-1);
+    const reached = series?.marks.find((m) => m.label === "Step 1");
+    expect(reached).toBeDefined();
+    expect(series?.planEndUt).toBe(reached?.ut);
+    expect(series?.planEndUt).toBeLessThan(
+      series?.samples.at(-1)?.ut as number,
+    );
+    await act(async () => resetPlanningRun());
     host.stop();
   });
 
@@ -1316,10 +1428,10 @@ describe("an Uplink's prediction model", () => {
     const asked: PredictionInput[] = [];
     setPathSource(keplerSource);
     setPredictionClient({
-      predict: ({ input }) => {
+      predict: (({ input }) => {
         asked.push(input);
         return new Promise(() => {});
-      },
+      }) as PredictionClient["predict"],
       balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
@@ -1608,10 +1720,10 @@ describe("a model Topic that answers as soon as it is watched", () => {
     const asked: PredictionInput[] = [];
     setPathSource(keplerSource);
     setPredictionClient({
-      predict: ({ input }) => {
+      predict: (({ input }) => {
         asked.push(input);
         return new Promise(() => {});
-      },
+      }) as PredictionClient["predict"],
       balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
@@ -2015,7 +2127,10 @@ describe("the planning mode's source in flight", () => {
     const lit = last?.marks?.find((m) => m.label === "Fixed Δv burn 1");
     expect(lit?.ut).toBeGreaterThanOrEqual(PAD_UT + 600);
     expect(lit?.ut).toBeLessThan(PAD_UT + 602);
-    expect(last?.marks?.map((m) => m.label)).toContain("Fixed Δv burn 1 done");
+    /* A burn ending is under way, not a state to act on, so it has no mark. */
+    expect(last?.marks?.map((m) => m.label)).not.toContain(
+      "Fixed Δv burn 1 done",
+    );
   });
 
   it("does not fly a step's burn again once its time has passed, whether its node was removed or is still listed", async () => {
@@ -2087,11 +2202,12 @@ describe("the planning mode's source in flight", () => {
     /* T+ counts from the craft's own launch, not from where the prediction starts. */
     expect(last?.launchUt).toBe(PAD_UT - 1_800);
     expect(last?.marks?.map((m) => m.label)).toEqual(
-      expect.arrayContaining([
-        "Fixed Δv burn 1",
-        "Fixed Δv burn 1 done",
-        "Enter Mun SOI",
-      ]),
+      expect.arrayContaining(["Fixed Δv burn 1", "Enter Mun SOI"]),
+    );
+    /* Passing a periapsis is no mark: entering and leaving the sphere are. */
+    expect(last?.marks?.map((m) => m.label)).toContain("Leave Mun SOI");
+    expect(last?.marks?.some((m) => m.label.startsWith("Mun periapsis"))).toBe(
+      false,
     );
     const [identity] = framesOf(last, "vessel.identity");
     expect(identity.payload).toMatchObject({
@@ -2401,6 +2517,14 @@ describe("the tone and rank of the Timeline's marks", () => {
     steps: [{ stepId: "up", covered: true, reachedAt: 5 }],
   };
 
+  it("names a step reached by its number in the plan, when the steps flown start part way through it", () => {
+    const reached = marksOf(run as never, 1_000, steps, 4);
+    expect(reached.find((m) => m.ut === 1_005)?.label).toBe("Step 4");
+    expect(
+      marksOf(run as never, 1_000, steps).find((m) => m.ut === 1_005)?.label,
+    ).toBe("Step 1");
+  });
+
   it("makes a condition a caution, what follows from one and a failed step's reason a failure, and a step reached a ranked mark with no tone", () => {
     const marks = marksOf(run as never, 1_000, steps);
     const by = (label: string) => marks.find((m) => m.label === label);
@@ -2458,6 +2582,13 @@ describe("a run that ended before a step", () => {
   it("is one with a flown step never reached and nothing gone wrong before it", () => {
     const run = {
       steps: [step("a", true, 10), step("b", false)],
+    } as never;
+    expect(endedBeforeAStep(run, plan)).toBe(true);
+  });
+
+  it("is one where the step it never flew rests on a resource that is not known, which nothing else says of it", () => {
+    const run = {
+      steps: [step("a", true, 10), { ...step("b", false), unknown: true }],
     } as never;
     expect(endedBeforeAStep(run, plan)).toBe(true);
   });
@@ -2617,6 +2748,140 @@ describe("a model that waits for the data rate of the route home", () => {
     expect(inputs[1].linkRate?.length).toBeGreaterThan(1);
   });
 
+  it("solves no link again for a comms message that says what the last one said, and solves again for one that says otherwise", async () => {
+    const counter = globalThis as { planningRunSolves?: number };
+    counter.planningRunSolves = 0;
+    registerCommsModel({
+      id: "test.counted",
+      module: {
+        url: `data:text/javascript,${encodeURIComponent(
+          "export const model={id:'test.counted',configure:()=>({linkAt:()=>{globalThis.planningRunSolves++;return{known:true,connected:true,rateBitsPerSecond:8000000}}})};",
+        )}`,
+        export: "model",
+      },
+      deps: [],
+      data: () => ({ value: {} }),
+    });
+    const wire = editorWire();
+    const radius = Number(kerbin().bodies[0].radius);
+    const occlusion = () => ({
+      modelId: "commnet",
+      modelName: "CommNet",
+      bodies: [
+        {
+          index: 1,
+          name: "Kerbin",
+          radiusMeters: radius,
+          hasAtmosphere: true,
+          occludingRadiusMeters: radius * 0.75,
+        },
+      ],
+    });
+    const stations = (name: string) => ({
+      stations: [
+        {
+          id: "ksc",
+          name,
+          bodyName: wire.launch.bodyName,
+          latitude: -0.1,
+          longitude: -74.5,
+          altitude: 0,
+        },
+      ],
+    });
+    await flownWithStation();
+    expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
+    const solved = counter.planningRunSolves;
+    expect(solved).toBeGreaterThan(0);
+
+    await act(async () => {
+      host?.say("comms.occlusion", occlusion());
+      host?.say("comms.groundStations", stations("KSC"));
+    });
+    expect(counter.planningRunSolves).toBe(solved);
+
+    await act(async () => {
+      host?.say("comms.groundStations", stations("Space Centre"));
+    });
+    expect(counter.planningRunSolves).toBeGreaterThan(solved);
+    delete counter.planningRunSolves;
+  });
+
+  it("flies the plan again at the rate where it is known, and leaves a minute with no rate as a range", async () => {
+    /* A comms model that cannot say for one minute of the flight, from 120 s to 180 s after it starts. */
+    registerCommsModel({
+      id: "test.gapped",
+      module: {
+        url: `data:text/javascript,${encodeURIComponent(
+          "let t0;export const model={id:'test.gapped',configure:()=>({linkAt:(a,b,ut)=>{t0??=ut;const k=!(ut-t0>=120&&ut-t0<180);return{known:k,connected:k,rateBitsPerSecond:k?8000000:null}}})};",
+        )}`,
+        export: "model",
+      },
+      deps: [],
+      data: () => ({ value: {} }),
+    });
+    /* A sender that draws a hundredth of a unit of charge a second while in contact, stopped at the least end and running at the most while the rate is not known. */
+    registerPredictionModel({
+      id: "test.sender",
+      deps: ["editor.parts"],
+      build: (topics) => {
+        const partId = topics["editor.parts"]?.parts?.[0]?.id ?? "";
+        const sends = (whileRateNotKnown: "stopped" | "full") => ({
+          id: "test.sender",
+          processes: [
+            {
+              partId,
+              inputs: { ElectricCharge: 0.01 },
+              outputs: {},
+              inContact: true,
+              whileRateNotKnown,
+            },
+          ],
+        });
+        return {
+          id: "test.sender",
+          linked: {
+            ...sends("stopped"),
+            bounds: { least: sends("stopped"), most: sends("full") },
+          },
+        };
+      },
+    });
+    const seen: (ReturnType<typeof usePlanningResources> | undefined)[] = [];
+    function Reader() {
+      seen.push(usePlanningResources());
+      return null;
+    }
+    render(<Reader />);
+    const inputs = await flownWithStation();
+    expect(inputs).toHaveLength(2);
+    const rates = inputs[1].linkRate ?? [];
+    const unrated = rates.filter((r) => r.megabytesPerSecond === null);
+    expect(unrated.length).toBeGreaterThan(0);
+    expect(unrated.every((r) => r.t >= 115 && r.t < 185)).toBe(true);
+    expect(rates.some((r) => r.megabytesPerSecond === 1)).toBe(true);
+    const series = seen.at(-1);
+    const start = series?.samples[0];
+    const chargeAt = (t: number) =>
+      series?.samples.find((x) => x.ut - (start?.ut ?? 0) >= t)?.amounts
+        .ElectricCharge;
+    const full = start?.amounts.ElectricCharge.current ?? 0;
+    /* Before the minute the charge is the second flight's own figure, drawn down a hundredth of a unit a second, with no range. */
+    const before = chargeAt(100);
+    expect(before?.current).toBeLessThan(full - 0.9);
+    expect(before?.current).toBeGreaterThan(full - 1.5);
+    expect(
+      (before?.high ?? before?.current ?? 0) -
+        (before?.low ?? before?.current ?? 0),
+    ).toBeLessThan(1e-6);
+    /* After it the two ends are apart by what the minute may have drawn, and no further apart later. */
+    const after = chargeAt(200);
+    expect((after?.high ?? 0) - (after?.low ?? 0)).toBeGreaterThan(0.5);
+    expect((after?.high ?? 0) - (after?.low ?? 0)).toBeLessThan(0.7);
+    const later = chargeAt(400);
+    expect((later?.high ?? 0) - (later?.low ?? 0)).toBeLessThan(0.7);
+  });
+
   it("flies the plan once where no model has a variant for the rate", async () => {
     rated();
     sender(false);
@@ -2636,12 +2901,12 @@ describe("an Uplink's flight source", () => {
   });
 
   it("is handed to the prediction with what its settings read, once its Domain is present", async () => {
-    const asked: Parameters<PredictionClient["predict"]>[0][] = [];
+    const asked: (PredictionRequest | FramedRequest)[] = [];
     const client: PredictionClient = {
-      predict: (ask) => {
+      predict: ((ask) => {
         asked.push(ask);
         return new Promise(() => {});
-      },
+      }) as PredictionClient["predict"],
       balance: () => Promise.resolve(undefined),
       full: () => Promise.resolve(undefined),
       cancel: () => {},
@@ -2682,5 +2947,137 @@ describe("an Uplink's flight source", () => {
       await asked.at(-1)?.relay?.({ flightSource: "test.source", message: 7 }),
     ).toEqual({ heard: 7 });
     host.stop();
+  });
+});
+
+describe("a run's frames built in the prediction worker", () => {
+  let host: ReturnType<typeof started> | undefined;
+  beforeEach(() => {
+    host?.stop();
+    host = undefined;
+    resetPlanningRun();
+  });
+
+  /** Renders what the Flight Plan reads of the run, and waits until the main run has been handed on and published, which is when its frames are first built. */
+  const firstRun = async (open: () => void) => {
+    let reading: ReturnType<typeof usePlanningRun> | undefined;
+    function Reading() {
+      reading = usePlanningRun();
+      return null;
+    }
+    render(<Reading />);
+    await act(async () => open());
+    await waitFor(() => expect(reading?.status).toBe("ready"), {
+      timeout: 60_000,
+    });
+    return reading?.status === "ready" ? reading.prediction : undefined;
+  };
+
+  /** A client over the worker's own request handler, every message crossing a structured clone as `postMessage` makes it, with each request it posts kept. */
+  const overTheWorker = () => {
+    setRunFramer((ask, run) => runFrames(ask as PlanningFrameAsk, run));
+    const asked: (PredictionRequest | FramedRequest)[] = [];
+    let listener: ((event: { data: WorkerResponse }) => void) | undefined;
+    const handle = createRequestHandler((response) =>
+      queueMicrotask(() => listener?.({ data: structuredClone(response) })),
+    );
+    const real = createPredictionClient({
+      postMessage: (message) => handle(structuredClone(message)),
+      addEventListener: (_type, l) => {
+        listener = l;
+      },
+      terminate: () => {},
+    });
+    const client: PredictionClient = {
+      ...real,
+      predict: ((request: FramedRequest) => {
+        asked.push(request);
+        return real.predict(request);
+      }) as PredictionClient["predict"],
+    };
+    return { client, asked };
+  };
+
+  /** What the page published last, against the frames it built before the worker built them: from the run flown whole in this thread, and the ask before it crossed a clone. */
+  const pageAndWorker = async (
+    asked: readonly (PredictionRequest | FramedRequest)[],
+  ) => {
+    const last = asked.at(-1);
+    if (!last || !("frames" in last)) throw new Error("no frames were asked");
+    const whole = await predict(last.input, {
+      batches: 0,
+      ...(last.paths ? { paths: last.paths } : {}),
+    });
+    const run = whole?.runs[whole.centre];
+    if (!run) throw new Error("the run did not fly");
+    const { mode, ...ask } = last.frames as PlanningFrameAsk;
+    const published = host?.published.at(-1)?.frames ?? [];
+    const passedOn = recordedModeFrames("planning", published);
+    /* The host passes the list on as it is, without reading it again. */
+    expect(mode).toBe("planning");
+    expect(passedOn).toBe(published);
+    return {
+      page: recordedModeFrames(
+        "planning",
+        planningFrames({ ...ask, run }).frames,
+      ),
+      worker: passedOn,
+      samples: run.samples.map((s) => ({
+        t: s.t,
+        body: s.body,
+        flight: {
+          altitudeAsl: s.flight.altitudeAsl,
+          surfaceSpeed: s.flight.surfaceSpeed,
+          orbitalSpeed: s.flight.orbitalSpeed,
+        },
+        orbit: { apoapsis: s.orbit.apoapsis, periapsis: s.orbit.periapsis },
+      })),
+    };
+  };
+
+  it("are the frames the page built from the run whole and the host stamped, for the craft in the editor", async () => {
+    const { client, asked } = overTheWorker();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    host = started("Editor");
+    const held = await firstRun(() => {
+      if (host) editorOpen(host);
+    });
+    client.cancel();
+    const { page, worker, samples } = await pageAndWorker(asked);
+    expect(page.length).toBeGreaterThan(100);
+    expect(worker).toEqual(page);
+    expect(held?.runs[held.centre].samples).toEqual(samples);
+    setPredictionClient(undefined);
+    setRunFramer(undefined);
+  });
+
+  it("are the frames the page built from the run whole and the host stamped, for a craft in orbit with a manoeuvre node", async () => {
+    const { client, asked } = overTheWorker();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    host = started("Flight");
+    const node = await transferNodeFor(kerbinAndMun() as never, PAD_UT);
+    await firstRun(() => {
+      host?.say("trackingStation.bodies", kerbinAndMun());
+      for (const [topic, payload] of Object.entries(
+        flightWire(
+          editorWire("editor-two-stage"),
+          kerbinAndMun() as never,
+          PAD_UT,
+          { node: node ?? false },
+        ),
+      ))
+        host?.say(topic, payload);
+    });
+    client.cancel();
+    const { page, worker } = await pageAndWorker(asked);
+    expect(page.length).toBeGreaterThan(100);
+    expect(page.some((f) => f.includes('"vessel.maneuver"'))).toBe(true);
+    expect(worker).toEqual(page);
+    setPredictionClient(undefined);
+    setRunFramer(undefined);
   });
 });

@@ -73,7 +73,7 @@ describe("Timeline", () => {
     );
   });
 
-  it("shades a mark that can arrive over a range to its latest moment, and draws one that may never come apart, each saying so", async () => {
+  it("shades a mark that can arrive over a range to its latest moment, and draws one that may never come at its earliest like any other", async () => {
     const timeline: ModeTimeline = {
       start: 1_000,
       end: 30_000,
@@ -87,7 +87,7 @@ describe("Timeline", () => {
           label: "Crew lost",
           tone: "no-go",
           possible: true,
-          latestUt: 17_527.57,
+          latestUt: 25_000,
         },
         { ut: 20_000, label: "Step 6" },
       ],
@@ -96,20 +96,14 @@ describe("Timeline", () => {
     const ranged = screen.getByRole("button", {
       name: `Out of power, T+29min 53s ${INTERVAL_DASH} T+1h 3min`,
     });
-    expect(ranged).not.toHaveAttribute("data-possible");
-    const possible = screen.getByRole("button", {
-      name: "Crew lost, possible",
-    });
-    expect(possible).toHaveAttribute("data-possible", "true");
+    /* Its name is the event's own, and its latest moment is neither said nor shaded. */
     expect(
-      screen.getByText("Crew lost", { selector: "label" }),
-    ).toHaveAttribute("data-possible", "true");
+      screen.getByRole("button", { name: "Crew lost" }),
+    ).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/possible/i);
     const spans = container.querySelectorAll("[data-ends]");
     expect(spans).toHaveLength(1);
     expect(spans[0]).toHaveAttribute("data-tone", "caution");
-    expect(screen.getByRole("button", { name: "Step 6" })).not.toHaveAttribute(
-      "data-possible",
-    );
     await userEvent.hover(ranged);
     await waitFor(
       () =>
@@ -117,6 +111,15 @@ describe("Timeline", () => {
           new RegExp(
             `^Out of power, T\\+29min 53s ${INTERVAL_DASH} T\\+1h 3min$`,
           ),
+        ),
+      { timeout: 3_000 },
+    );
+    await userEvent.unhover(ranged);
+    await userEvent.hover(screen.getByRole("button", { name: "Crew lost" }));
+    await waitFor(
+      () =>
+        expect(document.querySelector("[data-tooltip-tip]")).toHaveTextContent(
+          /^Crew lost$/,
         ),
       { timeout: 3_000 },
     );
@@ -214,6 +217,122 @@ describe("Timeline", () => {
         ),
       { timeout: 3_000 },
     );
+  });
+
+  it("says both times of a band that ends, and none after one still open, which runs to the end of the track", async () => {
+    const { container } = render(
+      <Timeline
+        timeline={{
+          start: 1_000,
+          end: 30_000,
+          at: 1_000,
+          launchUt: 1_000,
+          seek: vi.fn(),
+        }}
+        bands={[
+          {
+            startUt: 19_603,
+            endUt: 19_642,
+            label: "Loss of signal: behind Kerbin",
+            endLabel: "Acquisition of signal",
+            tone: "no-go",
+          },
+          {
+            startUt: 29_000,
+            endUt: 29_500,
+            label: "Loss of signal: out of range",
+            endLabel: "No acquisition in the plan",
+            open: true,
+            tone: "no-go",
+          },
+        ]}
+      />,
+    );
+    const closed = screen.getByRole("img", {
+      name: "Loss of signal: behind Kerbin, T+5h 10min 3s. Acquisition of signal, T+5h 10min 42s",
+    });
+    expect(closed).not.toHaveAttribute("data-open");
+    const open = screen.getByRole("img", {
+      name: "Loss of signal: out of range, T+1d 1h 46min 40s. No acquisition in the plan",
+    });
+    expect(open).toHaveAttribute("data-open", "true");
+    expect(open.style.right).toBe("0px");
+    await userEvent.hover(closed);
+    await waitFor(
+      () =>
+        expect(document.querySelector("[data-tooltip-tip]")?.textContent).toBe(
+          "Loss of signal: behind Kerbin, T+5h 10min 3s\nAcquisition of signal, T+5h 10min 42s",
+        ),
+      { timeout: 3_000 },
+    );
+    await expectNoA11yViolations(container);
+  });
+
+  it("draws overlapping bands with the more critical in front, and names every one where they overlap", async () => {
+    render(
+      <Timeline
+        timeline={{ start: 1_000, end: 1_400, at: 1_000, seek: vi.fn() }}
+        bands={[
+          { startUt: 1_100, endUt: 1_300, label: "No control", tone: "no-go" },
+          {
+            startUt: 1_050,
+            endUt: 1_200,
+            label: "Out of contact",
+            tone: "no-go",
+            routine: true,
+          },
+          {
+            startUt: 1_150,
+            endUt: 1_250,
+            label: "Contact not known",
+            tone: "caution",
+            notKnown: true,
+          },
+          { startUt: 1_160, endUt: 1_170, label: "Held", tone: "caution" },
+        ]}
+      />,
+    );
+    // The later of two positioned siblings is drawn over the earlier.
+    expect(
+      screen.getAllByRole("img").map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Out of contact", "Contact not known", "Held", "No control"]);
+    const all = document.querySelector('[data-overlap="4"]') as HTMLElement;
+    await userEvent.hover(all);
+    await waitFor(
+      () =>
+        expect(document.querySelector("[data-tooltip-tip]")?.textContent).toBe(
+          "No control\nHeld\nContact not known\nOut of contact",
+        ),
+      { timeout: 3_000 },
+    );
+  });
+
+  it("moves the Timeline to where a band is pressed, as the track under it would", () => {
+    const seek = vi.fn();
+    render(
+      <Timeline
+        timeline={{ start: 1_000, end: 1_400, at: 1_000, seek }}
+        bands={[
+          {
+            startUt: 1_100,
+            endUt: 1_300,
+            label: "Loss of signal: behind Kerbin",
+            endLabel: "Acquisition of signal",
+            tone: "no-go",
+            routine: true,
+          },
+        ]}
+      />,
+    );
+    const band = screen.getByRole("img", { name: /^Loss of signal/ });
+    expect(band).toHaveAttribute("data-routine", "true");
+    const track = band.parentElement as HTMLElement;
+    vi.spyOn(track, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      width: 416,
+    } as DOMRect);
+    fireEvent.pointerDown(band, { clientX: 208, pointerId: 1 });
+    expect(seek).toHaveBeenLastCalledWith(1_200);
   });
 
   it("reaches the end when dragged to the slider's last step, which can fall short of it", () => {

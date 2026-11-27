@@ -32,6 +32,8 @@ import {
   Cluster,
   IconButton,
   MissionDate,
+  Paddle,
+  type PaddleOption,
   SectionTitle,
   Select,
   Stack,
@@ -195,7 +197,6 @@ export function AlarmsModal({
     return () => clearTimeout(t);
   }, [justAddedName]);
   const [kind, setKind] = useState<DraftKind>("time");
-  const kindRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [name, setName] = useState(prefill?.name ?? "");
   // Time-trigger fields
   const [offsetSeconds, setOffsetSeconds] = useState("60");
@@ -385,39 +386,12 @@ export function AlarmsModal({
     <Wrap>
       <Stack as="section" gap="related-comfortable">
         <SectionTitle as="h3">Add alarm</SectionTitle>
-        <KindRow role="radiogroup" aria-label="Trigger kind">
-          {KIND_OPTIONS.map((option, index) => (
-            <KindButton
-              key={option.kind}
-              ref={(el) => {
-                kindRefs.current[index] = el;
-              }}
-              type="button"
-              role="radio"
-              aria-checked={kind === option.kind}
-              // Roving tabindex: a chosen-one-of-many control offers the tab order its selection, and the arrow keys the rest.
-              tabIndex={kind === option.kind ? 0 : -1}
-              $active={kind === option.kind}
-              onClick={() => setKind(option.kind)}
-              onKeyDown={(e) => {
-                const step =
-                  e.key === "ArrowRight" || e.key === "ArrowDown"
-                    ? 1
-                    : e.key === "ArrowLeft" || e.key === "ArrowUp"
-                      ? -1
-                      : 0;
-                if (step === 0) return;
-                e.preventDefault();
-                const next =
-                  (index + step + KIND_OPTIONS.length) % KIND_OPTIONS.length;
-                setKind(KIND_OPTIONS[next].kind);
-                kindRefs.current[next]?.focus();
-              }}
-            >
-              {option.label}
-            </KindButton>
-          ))}
-        </KindRow>
+        <Paddle
+          aria-label="Trigger kind"
+          options={KIND_OPTIONS}
+          value={kind}
+          onChange={setKind}
+        />
 
         <Field>
           <FieldLabel htmlFor="alarm-name">Name</FieldLabel>
@@ -444,38 +418,12 @@ export function AlarmsModal({
             <FieldLabel as="span" id="alarm-vantage-label">
               Fires on
             </FieldLabel>
-            <KindRow role="radiogroup" aria-labelledby="alarm-vantage-label">
-              {VANTAGE_OPTIONS.map((option) => (
-                <KindButton
-                  key={option.vantage}
-                  type="button"
-                  role="radio"
-                  aria-checked={vantage === option.vantage}
-                  tabIndex={vantage === option.vantage ? 0 : -1}
-                  $active={vantage === option.vantage}
-                  onClick={() => setVantage(option.vantage)}
-                  onKeyDown={(e) => {
-                    const step =
-                      e.key === "ArrowRight" || e.key === "ArrowDown"
-                        ? 1
-                        : e.key === "ArrowLeft" || e.key === "ArrowUp"
-                          ? -1
-                          : 0;
-                    if (step === 0) return;
-                    e.preventDefault();
-                    const index = VANTAGE_OPTIONS.findIndex(
-                      (o) => o.vantage === vantage,
-                    );
-                    const next =
-                      (index + step + VANTAGE_OPTIONS.length) %
-                      VANTAGE_OPTIONS.length;
-                    setVantage(VANTAGE_OPTIONS[next].vantage);
-                  }}
-                >
-                  {option.label}
-                </KindButton>
-              ))}
-            </KindRow>
+            <Paddle
+              aria-labelledby="alarm-vantage-label"
+              options={VANTAGE_OPTIONS}
+              value={vantage}
+              onChange={setVantage}
+            />
             <FieldHint>{FIRES_ON_HINT[vantage]}</FieldHint>
             {/* The reading, not a ruling: the alarm is for whenever it comes due,
               and the craft may be much further out by then. */}
@@ -1532,13 +1480,13 @@ const Wrap = styled.div`
   max-width: 640px;
 `;
 
-/**
- * The two trigger kinds, in the order they are offered. Ordered rather than
- * mapped because the arrow keys step through this list.
- */
-const KIND_OPTIONS: readonly { kind: DraftKind; label: string }[] = [
-  { kind: "time", label: "At UT" },
-  { kind: "threshold", label: "At telemetry" },
+/** The two trigger kinds, in the order the paddle draws them. */
+const KIND_OPTIONS: readonly [
+  PaddleOption<DraftKind>,
+  PaddleOption<DraftKind>,
+] = [
+  { value: "time", label: "At UT", tone: "go" },
+  { value: "threshold", label: "At telemetry", tone: "go" },
 ];
 
 /**
@@ -1547,47 +1495,13 @@ const KIND_OPTIONS: readonly { kind: DraftKind; label: string }[] = [
  * own clock and `AT <vantage>` for the arrival clock, so these labels are the
  * badges the operator will see on the resulting row.
  */
-const VANTAGE_OPTIONS: readonly { vantage: AlarmVantage; label: string }[] = [
-  { vantage: "command", label: "Received" },
-  { vantage: "scet", label: "SCET" },
+const VANTAGE_OPTIONS: readonly [
+  PaddleOption<AlarmVantage>,
+  PaddleOption<AlarmVantage>,
+] = [
+  { value: "command", label: "Received", tone: "go" },
+  { value: "scet", label: "SCET", tone: "go" },
 ];
-
-const KindRow = styled.div`
-  display: flex;
-  gap: var(--gap-related);
-  border: var(--border-width-hairline) solid var(--color-border-subtle);
-  border-radius: var(--radius-regular);
-  padding: var(--inset-segment-track);
-  background: var(--color-surface-sunken);
-  width: fit-content;
-`;
-
-const KindButton = styled.button<{ $active: boolean }>`
-  background: ${(p) => (p.$active ? "var(--color-go-status)" : "transparent")};
-  color: ${(p) => (p.$active ? "var(--color-go-text)" : "var(--color-text-muted)")};
-  border: none;
-  padding: var(--inset-control);
-  border-radius: var(--radius-regular);
-  font-size: var(--font-size-compact);
-  cursor: pointer;
-  &:hover {
-    color: var(--color-go-text);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--color-accent-fg);
-    outline-offset: 2px;
-  }
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  &:disabled:hover {
-    color: var(--color-text-muted);
-  }
-  @media (pointer: coarse) {
-    min-height: 44px;
-  }
-`;
 
 const SideBySide = styled.div`
   display: flex;

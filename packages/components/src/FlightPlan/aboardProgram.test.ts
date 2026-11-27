@@ -1,3 +1,4 @@
+import { CORE_UPLINK_CLIENT } from "@ksp-gonogo/core";
 import {
   ScetAlarmActionKind,
   ScetAlarmConditionKind,
@@ -13,9 +14,47 @@ import {
 } from "./aboardProgram";
 import type { FlightPlan, PlanStep } from "./plan";
 
+CORE_UPLINK_CLIENT.registerContribution({
+  id: "test-aboard-scan",
+  contributes: "flight-plan.steps",
+  compute: () => [
+    {
+      id: "test.scan",
+      name: "Scan",
+      inputs: {},
+      covers: ["wait"],
+      aboardEnd: (inputs: Readonly<Record<string, unknown>>) =>
+        typeof inputs.body === "string"
+          ? {
+              topic: `example.coverage.${inputs.body}`,
+              field: "",
+              op: ">=" as const,
+              value: 50,
+            }
+          : undefined,
+    },
+  ],
+});
+
+CORE_UPLINK_CLIENT.registerContribution({
+  id: "test-aboard-device",
+  contributes: "flight-plan.steps",
+  compute: () => [
+    {
+      id: "test.device",
+      name: "Switch a device",
+      inputs: {
+        device: { label: "Device", default: "" },
+        state: { label: "State", default: "Off", options: ["On", "Off"] },
+      },
+      setsDevice: true,
+    },
+  ],
+});
+
 const BODIES = ["Sun", "Kerbin", "Mun"];
 const ctx = {
-  bodyIndex: (name: string) => {
+  indexOfBody: (name: string) => {
     const i = BODIES.indexOf(name);
     return i < 0 ? undefined : i;
   },
@@ -33,6 +72,14 @@ const group = (id: string, inputs: PlanStep["inputs"] = {}): PlanStep =>
 const endOf = (s: PlanStep) => aboardEndOf([s], 0, ctx);
 
 describe("the aboard end of each step", () => {
+  it("ends a step that switches a device at once, since the craft is sent nothing for it", () => {
+    expect(
+      endOf(
+        step("d", "test.device", { device: "Radar scanner", state: "Off" }),
+      ),
+    ).toEqual({ end: { kind: "now" } });
+  });
+
   it("ends a launch at its clear altitude", () => {
     expect(
       endOf(step("l", "launch", { clearAltitude: value("km", 10) })),
@@ -195,6 +242,22 @@ describe("the aboard end of each step", () => {
     });
   });
 
+  it("ends a step of an Uplink's kind at the reading its kind declares, and cannot end one whose inputs give none", () => {
+    expect(endOf(step("s", "test.scan", { body: "Mun" }))).toEqual({
+      end: {
+        kind: "reading",
+        topic: "example.coverage.Mun",
+        field: "",
+        op: ">=",
+        value: 50,
+        sustain: 0,
+      },
+    });
+    expect(endOf(step("s", "test.scan", {}))).toEqual({
+      blind: "Step 1 is not reached in the prediction",
+    });
+  });
+
   it("cannot end a maneuver, whose end only the prediction knows", () => {
     expect(endOf(step("b", "maneuver"))).toEqual({
       blind: "Step 1 is not reached in the prediction",
@@ -203,8 +266,12 @@ describe("the aboard end of each step", () => {
 });
 
 describe("the plan the craft holds", () => {
-  const plan = (steps: PlanStep[]): FlightPlan =>
-    ({ id: "p", name: "Plan", steps }) as unknown as FlightPlan;
+  const plan = (steps: PlanStep[]): FlightPlan => ({
+    id: "p",
+    name: "Plan",
+    reserve: 0.1,
+    steps,
+  });
 
   it("runs to the last Action group step and no further", () => {
     const program = aboardProgram(

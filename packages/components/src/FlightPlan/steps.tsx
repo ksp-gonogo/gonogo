@@ -17,6 +17,7 @@ import {
   IconButton,
   Inline,
   Meter,
+  NoHoverOnly,
   ObjectiveRow,
   SpokenAs,
   Stack,
@@ -30,6 +31,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { DvLine, stepUsesDv } from "./dvLine";
 import {
   missionClock,
+  NOT_KNOWN_BADGE,
   stepBadge,
   stepName,
   stepTarget,
@@ -54,16 +56,11 @@ function conflictLabel(): string {
 /** Characters past which a step's target goes on its own line under the name. */
 const LONG_TARGET = 24;
 
-/**
- * One step of a plan as a card: its number, name, target and state. The
- * current step also shows its progress. A step that is late is drawn with a
- * caution edge, and one that fails with a nogo edge.
- */
-/** Whether the craft fires an Action group step itself, as a badge: red for Armed, neutral for Advisory. Nothing for a step of another kind. */
+/** Whether the craft fires an Action group step itself, as a badge: red for Armed, neutral for Advisory. A step that only reminds the operator to switch a device is always Advisory. Nothing for a step of another kind. */
 function armedBadge(step: PlanStep) {
   const spec = actionGroupOf(step);
-  if (!spec) return null;
-  return spec.armed ? (
+  if (!spec && !stepKind(step.kind)?.setsDevice) return null;
+  return spec?.armed ? (
     <Badge size="sm" tone="nogo">
       Armed
     </Badge>
@@ -74,6 +71,11 @@ function armedBadge(step: PlanStep) {
   );
 }
 
+/**
+ * One step of a plan as a card: its number, name, target and state. The
+ * current step also shows its progress. A step that is late is drawn with a
+ * caution edge, and one that fails with a nogo edge.
+ */
 export function StepCard({
   index,
   scored,
@@ -82,6 +84,7 @@ export function StepCard({
   onEdit,
   onDone,
   planning = false,
+  gutterNumber,
   detail,
   trail,
   objective,
@@ -93,6 +96,8 @@ export function StepCard({
   detail?: ReactNode;
   /** A compact figure at the end of the step's row, shown opened or not. */
   trail?: ReactNode;
+  /** Set where the list draws the step's number in the gutter beside the card, which the card then draws only where there is no pointer to hover with. `named` says the row's own name already gives the number. */
+  gutterNumber?: { named: boolean };
   /** Before flight: an intent shows no live value, since there is no flight to measure. */
   planning?: boolean;
   /** Makes the step's name a control that opens its editor. */
@@ -132,16 +137,19 @@ export function StepCard({
     ? facts.waiting.filter((w) => w.stepId === step.id)
     : [];
   const flagged = scored.flagged || conflicts.length > 0;
+  const armed = armedBadge(step);
   const badge =
     conflicts.length > 0
       ? { tone: "caution" as const, label: conflictLabel(), figure: undefined }
-      : scored.late
-        ? { tone: "caution" as const, label: "Late", figure: undefined }
-        : stepBadge(status, scored.runs);
+      : scored.notFlown
+        ? { ...NOT_KNOWN_BADGE, figure: undefined }
+        : scored.late
+          ? { tone: "caution" as const, label: "Late", figure: undefined }
+          : stepBadge(status, scored.runs);
   const target = stepTarget(step, burns.get(step.id));
   const hint = stepTargetHint(step);
-  /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. */
-  const long = (target?.length ?? 0) > LONG_TARGET;
+  /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. So does the target of a step carrying the Armed or Advisory badge, whose name and badge already fill the row. */
+  const long = (target?.length ?? 0) > LONG_TARGET || armed !== null;
   const failed =
     status.kind === "short" ||
     status.kind === "likely-to-fail" ||
@@ -179,7 +187,13 @@ export function StepCard({
                       {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
                     </IconButton>
                   ) : null}
-                  <span>{index + 1}</span>
+                  {gutterNumber ? (
+                    <NoHoverOnly aria-hidden={gutterNumber.named || undefined}>
+                      {index + 1}
+                    </NoHoverOnly>
+                  ) : (
+                    <span>{index + 1}</span>
+                  )}
                 </Grid>
               </Inline>
             </Inline>
@@ -214,9 +228,8 @@ export function StepCard({
               ) : current && step.script ? (
                 <Tag label={step.script.name} name />
               ) : null}
-              {armedBadge(step)}
             </Inline>
-            {trail || badge ? (
+            {trail || badge || armed ? (
               <Cluster
                 wrap
                 justify="end"
@@ -224,6 +237,7 @@ export function StepCard({
                 style={{ marginLeft: "auto" }}
               >
                 {trail}
+                {armed}
                 {badge?.figure !== undefined ? (
                   <span>{badge.figure}</span>
                 ) : null}

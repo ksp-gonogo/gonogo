@@ -1,4 +1,4 @@
-import type { PredictionRun } from "@ksp-gonogo/prediction";
+import type { FramedRun } from "@ksp-gonogo/prediction";
 import {
   type ModeBand,
   type PredictionControlRule,
@@ -21,12 +21,13 @@ const throttleWords = (
  * The Timeline's bands for the stretches of a run a control rule finds the
  * craft not controlled: each reads the rule's own words for the state and the
  * cause, with the craft's mass and the most mass the working units control
- * written in tonnes where the cause asks for them. A stretch where nothing
- * steers or rolls the craft is `no-go`, one where it can still be rolled is
- * `caution`. A band whose rule is no longer given is left out.
+ * written in tonnes where the cause asks for them. Every such stretch is
+ * `no-go`, one where the craft can still move forward and reverse included,
+ * since nothing steers or rolls it. A band whose rule is no longer given is
+ * left out.
  */
 export function controlBands(
-  run: PredictionRun,
+  run: FramedRun,
   baseUt: number,
   rules: readonly PredictionControlRule[],
 ): ModeBand[] {
@@ -70,7 +71,7 @@ export function controlBands(
  * A run that stopped with a reason while a band was still open ended on it.
  */
 export function runStoppedBy(
-  run: PredictionRun,
+  run: FramedRun,
   baseUt: number,
   shown: readonly ModeBand[],
 ): ModeBand | undefined {

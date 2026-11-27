@@ -4,7 +4,7 @@ import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { MergedFigure } from "./figures";
-import { FigureChart } from "./figures";
+import { FigureChart, rangeBandOf } from "./figures";
 
 const START = 1_000;
 
@@ -78,5 +78,21 @@ describe("a figure of a resource the prediction draws as a range", () => {
       .filter(Number.isFinite);
     expect(Math.min(...ticks)).toBeLessThanOrEqual(0);
     expect(Math.max(...ticks)).toBeGreaterThanOrEqual(750);
+  });
+
+  it("reads the range inside a window that falls between two entries of the series, as the straight line between them", () => {
+    const band = rangeBandOf(
+      charge.series[0],
+      {
+        samples: [sample(0, 815, 815), sample(600, 0, 815)],
+        marks: [],
+      },
+      START,
+      [2, 3],
+    );
+    expect(band?.x).toEqual([2, 3]);
+    expect(band?.y[0]).toBeCloseTo(652, 6);
+    expect(band?.y[1]).toBeCloseTo(570.5, 6);
+    expect(band?.y2).toEqual([815, 815]);
   });
 });

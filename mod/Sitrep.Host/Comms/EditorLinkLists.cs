@@ -10,7 +10,7 @@ namespace Sitrep.Host.Comms
     /// </summary>
     public static class EditorLinkLists
     {
-        /// <summary>Whether both state the same signal speed and name the same nodes with the same reach, in the same order.</summary>
+        /// <summary>Whether both state the same signal speed and name the same stations and the same other craft with the same reach, in the same order.</summary>
         public static bool Same(CommsEditorLinks a, CommsEditorLinks b)
         {
             if (a.SignalSpeed != b.SignalSpeed || a.Nodes.Count != b.Nodes.Count
@@ -19,10 +19,20 @@ namespace Sitrep.Host.Comms
                 return false;
             }
 
-            for (var i = 0; i < a.Nodes.Count; i++)
+            return SameNodes(a.Nodes, b.Nodes) && SameNodes(a.Craft, b.Craft);
+        }
+
+        private static bool SameNodes(IReadOnlyList<CommsEditorLinkNode> a, IReadOnlyList<CommsEditorLinkNode> b)
+        {
+            if (a.Count != b.Count)
             {
-                var x = a.Nodes[i];
-                var y = b.Nodes[i];
+                return false;
+            }
+
+            for (var i = 0; i < a.Count; i++)
+            {
+                var x = a[i];
+                var y = b[i];
                 if (x.Id != y.Id || x.Name != y.Name || x.ReachMeters != y.ReachMeters || x.RelayRelayRange != y.RelayRelayRange
                     || x.CraftRelayStationTransmitRange != y.CraftRelayStationTransmitRange || x.StationRelayCraftTransmitRange != y.StationRelayCraftTransmitRange)
                 {

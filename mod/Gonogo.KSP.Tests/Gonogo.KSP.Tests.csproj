@@ -122,6 +122,7 @@
     <!-- CommNetStockModel.cs builds the comms.stockModel payload from node facts, KSP-free;
          the live reads of the nodes, the range model and the occluders stay in CommNetBackend.cs. -->
     <Compile Include="..\Gonogo.KSP\CommNetStockModel.cs" />
+    <Compile Include="..\Gonogo.KSP\CommNetSavedCraft.cs" />
     <Compile Include="..\Gonogo.KSP\DictionaryPlaces.cs" />
     <Compile Include="..\Gonogo.KSP\PlanFrame.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Include="..\Gonogo.KSP\PlacementPosition.cs" />

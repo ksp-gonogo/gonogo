@@ -36,12 +36,7 @@ import {
   toLatch,
   writeLatch,
 } from "./latchStore";
-import {
-  MANUAL_KIND,
-  manualDueAt,
-  markManualDone,
-  useManualDone,
-} from "./manualStep";
+import { MANUAL_KIND, markManualDone, useManualDone } from "./manualStep";
 import { useContractObjectives } from "./objectiveChecks";
 import type { FlightPlan } from "./plan";
 import { usePlanStepsFired } from "./planFired";
@@ -53,6 +48,7 @@ import {
   stepReached,
   stepStartedAt,
 } from "./scoring";
+import { type StepSpans, usePlanStepSpans } from "./stepSpans";
 
 const NO_STEPS: FlightPlan["steps"] = [];
 
@@ -72,6 +68,8 @@ export function usePlanLive(
 ): {
   live: PlanLive;
   progress: PlanProgress;
+  /** When each step the craft itself has done finished, as kept for this craft and plan: empty in the editor and for a preview. */
+  latched: ReadonlyMap<string, Value<"s">>;
   /** Marks a manual step of the plan done at the mission time now. */
   markDone: (stepId: string) => void;
 } {
@@ -82,6 +80,7 @@ export function usePlanLive(
   const budget = useProcessor(DELTA_V_BUDGET);
   const viewUt = useViewUt();
   const overlay = useTelemetryOverlay();
+  const spans = usePlanStepSpans();
   const facts = useProcessor(CELESTIAL_FACTS);
   const body = useBodyName(identity?.parentBodyIndex) ?? undefined;
 
@@ -352,17 +351,25 @@ export function usePlanLive(
     launchUt !== undefined &&
     viewUt !== undefined
   ) {
-    const read = seriesProgress(overlay.store, plan, launchUt, viewUt, known);
+    const read = runProgress(
+      plan,
+      spans,
+      launchUt,
+      viewUt,
+      kept ? l.doneAt : NO_DONE,
+    );
     live.firedAt = read.firedAt;
     return {
       live,
       markDone,
+      latched: kept ? l.doneAt : NO_DONE,
       progress: {
         doneAt: read.doneAt,
         /* A predicted run starts on the pad. */
         fromPad: true,
         notKnown: read.notKnown,
-        vacuumDvAtLaunch: read.vacuumDvAtLaunch,
+        notFlown: read.notKnown,
+        vacuumDvAtLaunch: padDv(overlay.store, launchUt),
       },
     };
   }
@@ -370,6 +377,7 @@ export function usePlanLive(
   return {
     live,
     markDone,
+    latched: kept ? l.doneAt : NO_DONE,
     progress: {
       doneAt: l.doneAt,
       failedAt: l.failedAt,
@@ -382,150 +390,77 @@ export function usePlanLive(
   };
 }
 
-/** A sample's field as a plain number, whether the store holds it bare or as a value. */
-const n = (v: unknown): number | undefined => {
-  if (v == null) return undefined;
-  const x = Number(v);
-  return Number.isFinite(x) ? x : undefined;
-};
+const NO_DONE: ReadonlyMap<string, Value<"s">> = new Map();
 
-function at<P>(
-  points: ReadonlyArray<{ validAt: number; payload: P | null }>,
-  t: number,
-): P | undefined {
-  let found: P | undefined;
-  for (const p of points) {
-    if (p.validAt > t) break;
-    if (p.payload != null) found = p.payload;
-  }
-  return found;
+/** The craft's vacuum Δv on the pad of a predicted run: the last figure it has at or before lift-off. */
+function padDv(
+  store: TimelineStore,
+  launchUt: Value<"ut">,
+): Value<"m/s"> | undefined {
+  const points =
+    store.sampleRange<{ totalDvVac?: unknown }>(
+      "dv.summary",
+      Number.NEGATIVE_INFINITY,
+      Number(launchUt),
+    ) ?? [];
+  const dv = points.filter((p) => p.payload != null).at(-1)
+    ?.payload?.totalDvVac;
+  if (dv == null || !Number.isFinite(Number(dv))) return undefined;
+  return value("m/s", Number(dv));
 }
 
 /**
- * Walks a predicted run from lift-off to the cursor, as the flight would have
- * met it: the Δv on the pad, the moment each step was reached and the moment
- * each action group first changed. `facts` gives the radius of the body the
- * craft is at, which turns the orbit's elements into apoapsis and periapsis
- * heights.
+ * A predicted run's progress at the cursor, from the stretch the run gives each
+ * step: a step is done at the moment the run met it, once the cursor has come
+ * that far, and an Action group step's group fires then. A step the run did not
+ * fly is not known from the moment the plan comes to it. A step in `latched`,
+ * which the craft itself has done, is done at its own time.
  */
-function seriesProgress(
-  store: TimelineStore,
+function runProgress(
   plan: FlightPlan,
+  spans: StepSpans | undefined,
   launchUt: Value<"ut">,
   cursorUt: Value<"ut">,
-  facts: Parameters<typeof bodyAtIndex>[0],
+  latched: ReadonlyMap<string, Value<"s">>,
 ): {
   doneAt: Map<string, Value<"s">>;
   notKnown: Set<string>;
   firedAt: Map<number, Value<"s">>;
-  vacuumDvAtLaunch: Value<"m/s"> | undefined;
 } {
+  /* The run's step ends are the only judgement made here: its samples stand further apart than those ends in a coast, so a step judged from them is done late, and each wait counted from it later still. */
   const lift = Number(launchUt);
   const cursor = Number(cursorUt);
-  const range = <P>(topic: string) =>
-    (store.sampleRange<P>(topic, Number.NEGATIVE_INFINITY, cursor) ??
-      []) as ReadonlyArray<{ validAt: number; payload: P | null }>;
-  const flight = range<{ altitudeAsl?: unknown }>("vessel.flight");
-  const orbits = range<{ sma?: unknown; ecc?: unknown }>("vessel.orbit");
-  const control = range<{
-    actionGroups?: Array<{ index: number; state?: boolean | null }> | null;
-  }>("vessel.control");
-  const dv = range<{ totalDvVac?: unknown }>("dv.summary");
-  /* A flight that reaches another body is at that body from then on, so each moment is measured against the body the craft was at. */
-  const identities = range<{
-    parentBodyIndex?: number | null;
-    situation?: number | null;
-  }>("vessel.identity");
-
-  const padDv = n(at(dv, lift)?.totalDvVac);
-  const padAlt = n(at(flight, lift)?.altitudeAsl);
-  const doneAt = new Map<string, Value<"s">>();
+  const doneAt = new Map<string, Value<"s">>(latched);
   const firedAt = new Map<number, Value<"s">>();
   const notKnown = new Set<string>();
-  const times = [
-    ...new Set([...flight, ...orbits, ...control].map((p) => p.validAt)),
-  ]
-    .filter((t) => t > lift && t <= cursor)
-    .sort((a, b) => a - b);
-  const groupsAtLift = new Map(
-    (at(control, lift)?.actionGroups ?? []).map((g) => [
-      g.index,
-      g.state ?? null,
-    ]),
-  );
-  let next = 0;
-  for (const t of times) {
-    const since = value("s", t - lift);
-    for (const g of at(control, t)?.actionGroups ?? []) {
-      const was = groupsAtLift.get(g.index);
-      if (
-        !firedAt.has(g.index) &&
-        g.state != null &&
-        was != null &&
-        g.state !== was
-      ) {
-        firedAt.set(g.index, since);
-      }
+  if (!spans) return { doneAt, notKnown, firedAt };
+  const stated = new Map(spans.map((s) => [s.id, s]));
+  /* The game time the plan has come to: lift-off, then the end of each step done. */
+  let reached = lift;
+  for (const step of plan.steps) {
+    const alongside = step.kind === ACTION_GROUP_KIND;
+    const own = doneAt.get(step.id);
+    if (own !== undefined) {
+      if (!alongside) reached = lift + Number(own);
+      continue;
     }
-    const identity = at(identities, t);
-    const around = bodyAtIndex(facts, identity?.parentBodyIndex);
-    const radius = around?.radius ?? undefined;
-    const o = at(orbits, t);
-    const sma = n(o?.sma);
-    const ecc = n(o?.ecc);
-    const apsis = (sign: 1 | -1) =>
-      sma === undefined || ecc === undefined || radius === undefined
-        ? undefined
-        : apsisAltitude({ sma, ecc }, radius, sign);
-    const alt = n(at(flight, t)?.altitudeAsl);
-    const sample: PlanLive = {
-      missionTime: since,
-      launchUt: lift,
-      altitude: alt === undefined ? undefined : value("m", alt),
-      padAltitude: padAlt === undefined ? undefined : value("m", padAlt),
-      apoapsis: apsis(1),
-      periapsis: apsis(-1),
-      atmosphereTop: around?.figures.atmosphereDepth ?? undefined,
-      body: around?.name ?? undefined,
-      landed:
-        identity?.situation === Situation.Landed ||
-        identity?.situation === Situation.Splashed,
-      dvLeft: undefined,
-      dvVacuum: undefined,
-      firedAt,
-    };
-    while (next < plan.steps.length) {
-      const step = plan.steps[next];
-      if (!step) break;
-      const started = stepStartedAt(plan, { doneAt }, next, value("s", 0));
-      if (step.kind === MANUAL_KIND) {
-        /* A predicted run passes a manual step at its target time, or the moment it starts when it has none. */
-        const due = manualDueAt(step, started?.valueOf(), lift);
-        if (due !== undefined && t - lift < due) break;
-        const passed = due === undefined ? started : value("s", due);
-        /* With no target worked out and no known start there is no moment to pass it at. */
-        if (passed === undefined) notKnown.add(step.id);
-        else doneAt.set(step.id, passed);
-        next += 1;
-        continue;
-      }
-      const reached = stepReached(step, sample, started);
-      if (reached === undefined) {
-        notKnown.add(step.id);
-        next += 1;
-        continue;
-      }
-      if (!reached) break;
-      doneAt.set(step.id, since);
-      next += 1;
+    const span = stated.get(step.id);
+    if (!span) {
+      if (cursor > reached) notKnown.add(step.id);
+      continue;
     }
+    if (span.unmet || span.toUt > cursor) {
+      /* The run starts the step after an Action group step along with it, met or not. */
+      if (alongside) continue;
+      break;
+    }
+    const at = value("s", Math.max(0, span.toUt - lift));
+    doneAt.set(step.id, at);
+    const group = actionGroupOf(step)?.group;
+    if (group !== undefined && !firedAt.has(group)) firedAt.set(group, at);
+    if (!alongside) reached = span.toUt;
   }
-  return {
-    doneAt,
-    notKnown,
-    firedAt,
-    vacuumDvAtLaunch: padDv === undefined ? undefined : value("m/s", padDv),
-  };
+  return { doneAt, notKnown, firedAt };
 }
 
 /** Records the state of every action group when the plan starts, then the mission time each one first changes from it. */

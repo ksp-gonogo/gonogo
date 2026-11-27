@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   type ContactWorld,
   contactBands,
+  contactFrame,
   contactInstants,
-  contactMarks,
   contactSeries,
   contactsFor,
   contactWorld,
@@ -142,19 +142,57 @@ describe("sweepContacts", () => {
   });
 });
 
-describe("bands and marks", () => {
+describe("the bands of a sweep", () => {
   const contacts = sweepContacts(world(), orbit(361), 500);
-  it("shades each stretch out of contact", () => {
+  it("shades each stretch out of contact, with how it begins and ends", () => {
     const bands = contactBands(contacts);
-    expect(bands).toHaveLength(1);
-    expect(bands[0]).toMatchObject({ label: "No contact", tone: "no-go" });
-    expect(bands[0].startUt).toBe(contacts.spans[1].startUt);
-  });
-  it("marks each edge but not the start of the flight", () => {
-    expect(contactMarks(contacts).map((m) => m.label)).toEqual([
-      "Loss of signal: behind Kerbin",
-      "Acquisition of signal",
+    expect(bands).toEqual([
+      {
+        startUt: contacts.spans[1].startUt,
+        endUt: contacts.spans[1].endUt,
+        label: "Loss of signal: behind Kerbin",
+        endLabel: "Acquisition of signal",
+        tone: "no-go",
+        routine: true,
+      },
     ]);
+  });
+
+  const base = {
+    ...contacts,
+    spans: [
+      { startUt: 0, endUt: 100, inContact: false },
+      { startUt: 100, endUt: 200, inContact: true },
+      { startUt: 200, endUt: 300, inContact: false },
+    ],
+  };
+
+  it("claims no loss at the start and no acquisition for a stretch still open at the end", () => {
+    expect(contactBands(base)).toEqual([
+      {
+        startUt: 0,
+        endUt: 100,
+        label: "No contact",
+        endLabel: "Acquisition of signal",
+        tone: "no-go",
+        routine: true,
+      },
+      {
+        startUt: 200,
+        endUt: 300,
+        label: "Loss of signal: behind Kerbin",
+        endLabel: "No acquisition in the plan",
+        open: true,
+        tone: "no-go",
+        routine: true,
+      },
+    ]);
+  });
+
+  it("ends a stretch where the prediction does, and leaves it closed, when the flight goes on", () => {
+    const last = contactBands({ ...base, flightEnds: true }).at(-1);
+    expect(last).toMatchObject({ endLabel: "Contact prediction ends" });
+    expect(last?.open).toBeUndefined();
   });
 });
 
@@ -227,6 +265,7 @@ describe("contactWorld", () => {
       stations,
       links: {
         nodes: [{ id: "ksc", name: "KSC", reachMeters: value("m", 2.5e6) }],
+        craft: [],
       },
       antenna: true,
     }) as ContactWorld;
@@ -533,19 +572,31 @@ describe("contactBands with stretches not known", () => {
       notKnown: [{ from: 200, to: 300 }],
     });
     expect(bands).toEqual([
-      { startUt: 100, endUt: 200, label: "No contact", tone: "no-go" },
-      { startUt: 300, endUt: 400, label: "No contact", tone: "no-go" },
-      { startUt: 200, endUt: 300, label: "Contact not known", tone: "caution" },
+      {
+        startUt: 100,
+        endUt: 200,
+        label: "Loss of signal: behind Kerbin",
+        endLabel: "Contact not known",
+        tone: "no-go",
+        routine: true,
+      },
+      {
+        startUt: 300,
+        endUt: 400,
+        label: "No contact",
+        endLabel: "No acquisition in the plan",
+        open: true,
+        tone: "no-go",
+        routine: true,
+      },
+      {
+        startUt: 200,
+        endUt: 300,
+        label: "Contact not known",
+        tone: "caution",
+        notKnown: true,
+      },
     ]);
-  });
-
-  it("is what it was when nothing is not known", () => {
-    expect(
-      contactBands({
-        ...base,
-        spans: [{ startUt: 0, endUt: 50, inContact: false }],
-      }),
-    ).toEqual([{ startUt: 0, endUt: 50, label: "No contact", tone: "no-go" }]);
   });
 });
 
@@ -993,41 +1044,17 @@ describe("sweepContacts decided by a comms model", () => {
 
   it("names each loss by the cause the model gave, out of range against behind the body", () => {
     const loss = (answer: "out" | "range" | "blocked") =>
-      contactMarks(
+      contactBands(
         sweepContacts(
           worldWith(model((_to, ut) => (ut < 1800 ? "known" : answer))),
           overStation,
           0,
         ),
-      ).map((m) => m.label);
+      ).map((b) => b.label);
     expect(loss("range")).toEqual(["Loss of signal: out of range"]);
     expect(loss("blocked")).toEqual(["Loss of signal: behind Kerbin"]);
     expect(loss("out")).toEqual([
       "Loss of signal: not in contact with any station",
-    ]);
-  });
-
-  it("gives a loss of signal a priority above a plan step's and an acquisition none", () => {
-    const marks = contactMarks(
-      sweepContacts(
-        worldWith(model((_to, ut) => (ut < 1800 ? "known" : "range"))),
-        overStation,
-        0,
-      ),
-    );
-    expect(marks.map((m) => m.priority)).toEqual([2]);
-    const back = contactMarks(
-      sweepContacts(
-        worldWith(
-          model((_to, ut) => (ut > 600 && ut < 1800 ? "range" : "known")),
-        ),
-        overStation,
-        0,
-      ),
-    );
-    expect(back.map((m) => [m.label.split(":")[0], m.priority])).toEqual([
-      ["Loss of signal", 2],
-      ["Acquisition of signal", undefined],
     ]);
   });
 
@@ -1051,13 +1078,13 @@ describe("sweepContacts decided by a comms model", () => {
       ),
     });
     expect(
-      contactMarks(sweepContacts(w, overStation, 0)).map((m) => m.label),
+      contactBands(sweepContacts(w, overStation, 0)).map((b) => b.label),
     ).toEqual(["Loss of signal: out of range or behind Kerbin"]);
   });
 
   it("keeps behind the body for the sweep's own line of sight", () => {
-    const labels = contactMarks(sweepContacts(world(), orbit(361), 1000)).map(
-      (m) => m.label,
+    const labels = contactBands(sweepContacts(world(), orbit(361), 1000)).map(
+      (b) => b.label,
     );
     expect(labels).toContain("Loss of signal: behind Kerbin");
   });
@@ -1241,6 +1268,63 @@ describe("sweepContacts through another craft that passes the signal on", () => 
     expect(got.linkRate[0].megabytesPerSecond).toBeNull();
   });
 
+  it("is not known, for a game that searches in link order, where no station is reached and another craft could carry the signal", () => {
+    const inOrder = (links: Record<string, Answer>) => ({
+      ...model(links),
+      routeSearch: "linkOrder" as const,
+    });
+    const through = sweep(
+      inOrder({
+        [`craft>${RELAY}`]: { rate: 1 },
+        [`${RELAY}>ground:KSC`]: { rate: 1 },
+      }),
+    );
+    expect(through.notKnown).toEqual([{ from: 0, to: 3600 }]);
+    expect(through.relays[0].spans.every((s) => !s.inContact)).toBe(true);
+    expect(contactBands(through).map((b) => b.label)).toEqual([
+      "Contact not known",
+    ]);
+    /* Where no other craft could carry it either, the loss is one the sweep stands behind. */
+    const lost = sweep(inOrder({ [`craft>${RELAY}`]: { rate: 1 } }));
+    expect(lost.notKnown).toBeUndefined();
+    expect(lost.spans.every((s) => !s.inContact)).toBe(true);
+    /* A station reached directly is contact, whatever the other craft do. */
+    const direct = sweep(
+      inOrder({
+        "craft>ground:KSC": { rate: 1 },
+        [`craft>${RELAY}`]: { rate: 1 },
+        [`${RELAY}>ground:KSC`]: { rate: 1 },
+      }),
+    );
+    expect(direct.spans).toEqual(whole);
+    expect(direct.stations[0].spans).toEqual(whole);
+  });
+
+  it("is not known where the comms model lists a body the system does not hold, since the body has no place", () => {
+    const got = sweepContacts(
+      world({
+        system: systemWith(true),
+        occluders: [
+          {
+            name: "Kerbin",
+            index: 1,
+            radius: KERBIN,
+            occludingRadius: KERBIN * 0.75,
+          },
+          { name: "Ghost", index: 9, radius: 1e6, occludingRadius: 1e6 },
+        ],
+        stations: [
+          { id: "KSC", name: "KSC", latitude: 0, longitude: 0, altitude: 0 },
+        ],
+        link: model({ "craft>ground:KSC": { rate: 1 } }),
+      }),
+      flight,
+      0,
+    );
+    expect(got.notKnown).toEqual([{ from: 0, to: 3600 }]);
+    expect(got.spans.every((s) => !s.inContact)).toBe(true);
+  });
+
   it("takes the route of least cost where the links state one, through the other craft though a station is reached directly", () => {
     const links = {
       "craft>ground:KSC": { rate: 800_000, cost: 10 },
@@ -1257,5 +1341,125 @@ describe("sweepContacts through another craft that passes the signal on", () => 
     expect(gated.linkRate[0].megabytesPerSecond).toBe(0.1);
     /* With levels stated and the least level not read, a route through the other craft cannot be checked. */
     expect(sweep(model(links)).linkRate[0].megabytesPerSecond).toBeNull();
+  });
+
+  /** A world with the relay, one station and a signal speed, decided by `link`. */
+  const relayed = (
+    link: ContactWorld["link"],
+    system = systemWith(true),
+    occluders: ContactWorld["occluders"] = [],
+  ) =>
+    world({
+      system,
+      occluders: [
+        {
+          name: "Kerbin",
+          index: 1,
+          radius: KERBIN,
+          occludingRadius: KERBIN * 0.75,
+        },
+        ...occluders,
+      ],
+      stations: [
+        { id: "KSC", name: "KSC", latitude: 0, longitude: 0, altitude: 0 },
+      ],
+      signalSpeed: 299_792_458,
+      link,
+      relays: [{ id: RELAY, name: "Mun Probe", about: "Kerbin" }],
+    });
+
+  it("asks the comms model of a moment once for the sweeps of one flight that share a frame, and answers as they do apart", () => {
+    const base = model({
+      [`craft>${RELAY}`]: { rate: 16_000_000 },
+      [`${RELAY}>ground:KSC`]: { rate: 4_000_000 },
+    });
+    let asks = 0;
+    const w = relayed({
+      ...base,
+      linkAt: (from, to) => {
+        asks++;
+        return base.linkAt(from, to);
+      },
+    });
+    const contacts = sweepContacts(w, flight, 0);
+    const forContacts = asks;
+    asks = 0;
+    const spans = runSpans(w, flight, 0);
+    const forSpans = asks;
+    asks = 0;
+    const delay = runDelay(w, flight, 0, 120);
+    expect(asks).toBeGreaterThan(0);
+
+    asks = 0;
+    const drawn = contactFrame(w, 0);
+    expect(runSpans(w, flight, 0, drawn)).toEqual(spans);
+    expect(runDelay(w, flight, 0, 120, drawn)).toEqual(delay);
+    expect(asks).toBe(forSpans);
+
+    asks = 0;
+    const read = contactFrame(w, 0);
+    expect(sweepContacts(w, flight, 0, read)).toEqual(contacts);
+    expect(runDelay(w, flight, 0, 120, read)).toEqual(delay);
+    expect(asks).toBeLessThanOrEqual(forContacts);
+  });
+
+  it("places a body once for a moment, however many links the comms model reads it for", () => {
+    const sma = 1.36e10;
+    const yearly = Math.sqrt(1.17e18 / sma);
+    const system = new SolarSystem("Kerbin", bodies, 0, {
+      bodies: {
+        Kerbin: Array.from({ length: 121 }, (_, i) => {
+          const angle = (yearly / sma) * i * 60;
+          return {
+            ut: i * 60,
+            pos: [sma * Math.cos(angle), sma * Math.sin(angle), 0] as const,
+            vel: [
+              -yearly * Math.sin(angle),
+              yearly * Math.cos(angle),
+              0,
+            ] as const,
+          };
+        }),
+      },
+      analyticBodies: {},
+      vessels: { [RELAY]: table },
+      orientations: {
+        Kerbin: Array.from({ length: 121 }, (_, i) => ({
+          ut: i * 60,
+          q: turn(i * 60),
+        })),
+      },
+    });
+    const placed: string[] = [];
+    const relativeToLaunch = system.relativeToLaunch.bind(system);
+    system.relativeToLaunch = (name, t) => {
+      if (name === "Sun") placed.push(`${t}`);
+      return relativeToLaunch(name, t);
+    };
+    const base = model({
+      [`craft>${RELAY}`]: { rate: 16_000_000 },
+      [`${RELAY}>ground:KSC`]: { rate: 4_000_000 },
+    });
+    let asks = 0;
+    const suns: unknown[] = [];
+    const w = relayed(
+      {
+        ...base,
+        linkAt: (from, to, ut, frames) => {
+          asks++;
+          suns.push(frames.bodyPosition(0, ut));
+          return base.linkAt(from, to);
+        },
+      },
+      system,
+      /* The star blocks nothing here, so only the comms model reads its place. */
+      [{ name: "Sun", index: 0, radius: 2.616e8, occludingRadius: 0 }],
+    );
+    const spans = runSpans(w, flight, 0);
+    expect(spans).toEqual(whole);
+    expect(asks).toBeGreaterThan(flight.length);
+    expect(placed).toHaveLength(flight.length);
+    expect(new Set(placed).size).toBe(flight.length);
+    expect(suns.every((at) => Array.isArray(at) && at.length === 3)).toBe(true);
   });
 });

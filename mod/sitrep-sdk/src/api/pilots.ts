@@ -370,6 +370,14 @@ export interface PilotCommand {
   actionGroups?: readonly number[];
   /** Devices to set now, each by the id of its {@link PredictionSwitch} and whether it is on. Absent sets none. */
   switches?: readonly { id: string; on: boolean }[];
+  /**
+   * Devices to set now through the device's own control, as an operator does
+   * from the device's own panel, each by the id of its {@link PredictionSwitch}
+   * and whether it is on. Unlike `switches`, this reaches a device that has
+   * stopped itself and ends that stop, so the device stays off until it is
+   * switched on. Absent sets none.
+   */
+  ownSwitches?: readonly { id: string; on: boolean }[];
   /** Action groups to set now, each by number and the state it is set to. A group already in that state does not fire. */
   groups?: readonly { group: number; on: boolean }[];
   /**

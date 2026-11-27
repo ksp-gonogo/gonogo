@@ -203,14 +203,16 @@ describe("a mode's layer and the world", () => {
   });
 });
 
-/** A whole `vessel.flight` payload as the game sent one, since a mode's sample must have every field. */
-const flight = splash.frames
-  .map((raw): { type: string; topic: string; payload: unknown } =>
+const recordedFlight = splash.frames
+  .map((raw): { type: string; topic: string; payload: object } =>
     JSON.parse(raw),
   )
   .find(
     (m) => m.type === "stream-data" && m.topic === "vessel.flight",
   )?.payload;
+
+/** A whole `vessel.flight` payload, since a mode's sample must have every field: one as the game sent it, with null for the field the recording does not carry. */
+const flight = { ...recordedFlight, altitudeAslCentreOfMass: null };
 
 describe("the bands a mode's source states", () => {
   it("reach a reading of the sample as the bands a reckoning carries, each end in the figure's own unit", () => {

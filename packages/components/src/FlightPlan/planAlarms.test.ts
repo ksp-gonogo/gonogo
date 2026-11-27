@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FlightPlan, PlanStep } from "./plan";
 import { planAlarmRequests } from "./planAlarms";
 
-const ctx = { bodyIndex: () => undefined };
+const ctx = { indexOfBody: () => undefined };
 const planOf = (...steps: PlanStep[]): FlightPlan => ({
   id: "p",
   name: "P",

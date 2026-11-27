@@ -9,7 +9,10 @@ import { describe, expect, it } from "vitest";
 import "./coreSteps";
 import { stepKind, useStepKinds } from "./stepKinds";
 
-const vocabulary: readonly StepVocabulary[] = Object.values(CORE_STEPS);
+/** Every step the pilot flies that the core offers: a device switch is flown for an Uplink's own step kind, never offered by the core. */
+const vocabulary: readonly StepVocabulary[] = Object.values(CORE_STEPS).filter(
+  (s) => s.id !== CORE_STEPS.switchDevice.id,
+);
 
 describe("the Flight Plan's core step kinds", () => {
   it("offers exactly the steps the pilot flies, in the vocabulary's order", () => {

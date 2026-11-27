@@ -12,8 +12,9 @@ import { useOpenComponentPicker } from "../ComponentOverlay";
  * picker as the Add widget button in the corner. Outside a screen that
  * mounts the picker there is nothing for it to open, so it shows no button.
  * On a screen that keeps layouts it also offers "Add default layouts": one
- * layout for flight and one for the space centre, tracking station and
- * editor, switching automatically when the game changes scene.
+ * layout for flight, one for planning in the editor and one for the space
+ * centre and tracking station, switching automatically when the game changes
+ * scene.
  * On a screen that owns its analytics setting it also offers a quiet switch for
  * sending anonymous analytics, off until the operator turns it on; it is the
  * same setting as Settings, General.

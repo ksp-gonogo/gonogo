@@ -3093,6 +3093,14 @@ export interface CommsEditorLinks
 	*/
 	nodes: CommsEditorLinkNode[];
 	/**
+	* The craft's ranges to every other craft of the save that carries an antenna
+	* the game links through, in a stable order: each `Id` is that craft's
+	* `"vessel:<guid>"`, and the three ranges read the way a station's do, with
+	* the other craft in the station's place. Empty where the save holds none or
+	* the model reads none, never null.
+	*/
+	craft: CommsEditorLinkNode[];
+	/**
 	* The range curve of the antenna that sets the craft's relay range. Null where
 	* there is none.
 	*/

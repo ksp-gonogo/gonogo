@@ -38,7 +38,9 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
   const attitude = leaves.has("attitude") ? core.attitude : lead.attitude;
   const stage = (lead.stage ?? 0) + (core.stage ?? 0);
   const groups = [...(lead.actionGroups ?? []), ...(core.actionGroups ?? [])];
-  const both = <K extends "switches" | "groups" | "partActions" | "unknown">(
+  const both = <
+    K extends "switches" | "ownSwitches" | "groups" | "partActions" | "unknown",
+  >(
     key: K,
   ) => {
     const all = [...(lead[key] ?? []), ...(core[key] ?? [])];
@@ -54,6 +56,7 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
     ...(stage > 0 ? { stage } : {}),
     ...(groups.length > 0 ? { actionGroups: [...new Set(groups)] } : {}),
     ...both("switches"),
+    ...both("ownSwitches"),
     ...both("groups"),
     ...both("partActions"),
     ...both("unknown"),

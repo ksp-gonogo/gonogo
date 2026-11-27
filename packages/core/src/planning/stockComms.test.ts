@@ -161,6 +161,36 @@ describe("the stock comms model's input with the editor craft", () => {
     });
   });
 
+  it("adds a pair to each other craft of the save the editor links give ranges for, by its own id, and none where they give no such craft", () => {
+    const withCraft = stockEditorInput(
+      network,
+      links({
+        craft: [
+          {
+            id: "vessel:a",
+            name: "Relay",
+            reachMeters: 4e6,
+            relayRelayRange: 4e6,
+            craftRelayStationTransmitRange: 3e6,
+            stationRelayCraftTransmitRange: null,
+          },
+        ],
+      }),
+    )?.value;
+    expect(withCraft?.pairs[stockPairKey(EDITOR_CRAFT_ID, "vessel:a")]).toEqual(
+      {
+        relayRelayRange: 4e6,
+        firstRelaySecondTransmitRange: 3e6,
+        secondRelayFirstTransmitRange: null,
+        signalMultiplier: 1,
+      },
+    );
+    const without = stockEditorInput(network, links())?.value;
+    expect(Object.keys(without?.pairs ?? {})).toEqual([
+      stockPairKey(EDITOR_CRAFT_ID, "ground:KSC"),
+    ]);
+  });
+
   it("is the network's alone where there are no editor links, and null where there is no network", () => {
     expect(
       stockEditorInput(network, undefined)?.value.curves[EDITOR_CRAFT_ID],

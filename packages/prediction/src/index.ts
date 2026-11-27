@@ -14,6 +14,7 @@ export * from "./bodyTransfer";
 export {
   type BalanceRequest,
   createPredictionClient,
+  type FramedRequest,
   type PredictionClient,
   type PredictionRequest,
   type WorkerLike,
@@ -58,6 +59,7 @@ export {
   type PathSource,
   type PathStart,
 } from "./flightPaths";
+export { framedRun } from "./framedRun";
 export {
   type NoRoll,
   type RollGeometry,
@@ -66,6 +68,7 @@ export {
 } from "./ground";
 export * from "./lambert";
 export { type Quat, quatFromAxes, rotate, type Vec3 } from "./math";
+export { settlesPropellant } from "./models";
 export {
   ACTION_GROUP_KIND,
   ACTION_GROUP_READINGS,
@@ -143,10 +146,12 @@ export type {
   CraftPart,
   DragCube,
   FlightStart,
+  FramedRun,
   LaunchSite,
   LiveChange,
   LiveHold,
   ModelGap,
+  MomentSample,
   ParachuteMark,
   PartEngine,
   PartLiftingSurface,

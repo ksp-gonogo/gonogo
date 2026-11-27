@@ -321,7 +321,7 @@ interface RelayRoute {
 }
 
 /** The craft's track as the axes it is swept on see it: a place for each sample, and the scene at a moment. */
-interface Frame {
+export interface ContactFrame {
   /** The craft's place for a sample, or `undefined` once the flight has left what the frame can place. */
   craftAt(p: TrackPoint): Vec3 | undefined;
   /** The stations and blockers at run time `t`, with the craft at `craft`. */
@@ -334,7 +334,7 @@ interface Frame {
  * else moves. Used when the prediction carries no solar system, and the
  * flight is swept only while it is about the launch body.
  */
-function bodyFrame(world: ContactWorld): Frame {
+function bodyFrame(world: ContactWorld): ContactFrame {
   const stations = world.stations.map((s) =>
     s.altitude === undefined
       ? undefined
@@ -456,6 +456,21 @@ function modelAnswers(
   const byIndex = new Map<number, ContactWorld["occluders"][number]>();
   for (const o of world.occluders)
     if (o.index !== undefined) byIndex.set(o.index, o);
+  /* A body the comms model lists and the system does not hold has no place, so whether it is in the way of any link is not known. */
+  if ([...byIndex.values()].some((o) => system.body(o.name) === undefined))
+    return {
+      answers: world.stations.map(() => null),
+      strengths: world.stations.map(() => undefined),
+      rates: world.stations.map(() => undefined),
+      ...(world.relays?.length ? { route: null } : {}),
+    };
+  /*
+   * A model reads every body's place for each link it is asked about, and a
+   * scene asks about every pair of ends, so each body is placed and turned
+   * once for the scene.
+   */
+  const places = new Map<number, Vec3>();
+  const turns = new Map<number, ReturnType<SolarSystem["orientationAt"]>>();
   const frames: CommsFrames = {
     nodePosition: (id, ut) => {
       if (Math.abs(ut - baseUt - t) > 1e-6) return undefined;
@@ -466,12 +481,21 @@ function modelAnswers(
       return i < 0 ? undefined : stations[i];
     },
     bodyPosition: (index) => {
+      const had = places.get(index);
+      if (had) return had;
       const body = byIndex.get(index);
-      return body ? system.relativeToLaunch(body.name, t).pos : [0, 0, 0];
+      const at: Vec3 = body
+        ? system.relativeToLaunch(body.name, t).pos
+        : [0, 0, 0];
+      places.set(index, at);
+      return at;
     },
     bodyOrientation: (index) => {
+      if (turns.has(index)) return turns.get(index);
       const body = byIndex.get(index);
-      return body ? system.orientationAt(body.name, t) : undefined;
+      const turned = body ? system.orientationAt(body.name, t) : undefined;
+      turns.set(index, turned);
+      return turned;
     },
     bodyRadius: (index) => byIndex.get(index)?.radius,
   };
@@ -517,8 +541,10 @@ function modelAnswers(
     const [dx, dy, dz] = sub(craft, at);
     return Math.hypot(dx, dy, dz);
   });
-  /* A game that searches in link order is not routed through other craft here, since the order its links formed in is not predicted. */
-  if (!world.relays?.length || link.routeSearch === "linkOrder")
+  if (!world.relays?.length) return { answers, strengths, rates };
+  /* Where a station is reached directly under a game that searches in link order, the craft is in contact, and the route it takes is left to the stations' links as before. */
+  const inOrder = link.routeSearch === "linkOrder";
+  if (inOrder && answers.some((a) => typeof a === "number"))
     return { answers, strengths, rates };
   const relayEnds = world.relays.map((r, i): CommsEnd | undefined => {
     const at = relays[i];
@@ -532,19 +558,23 @@ function modelAnswers(
           ...(index === undefined ? {} : { bodyIndex: index }),
         };
   });
-  return {
-    answers,
-    strengths,
-    rates,
-    route: routeHome(
-      own,
-      relayEnds,
-      stationEnds,
-      direct,
-      link.minRelayTechLevel,
-      (from, to) => link.linkAt(from, to, baseUt + t, frames),
-    ),
-  };
+  const route = routeHome(
+    own,
+    relayEnds,
+    stationEnds,
+    direct,
+    link.minRelayTechLevel,
+    (from, to) => link.linkAt(from, to, baseUt + t, frames),
+  );
+  /* The order such a game's links form in is not predicted, so a route another craft could carry is not known: neither contact nor a loss of signal. */
+  if (inOrder)
+    return {
+      answers,
+      strengths,
+      rates,
+      ...(route === undefined ? {} : { route: null }),
+    };
+  return { answers, strengths, rates, route };
 }
 
 /** One direction of a link, as the route search reads the comms model's answer for it. */
@@ -621,9 +651,11 @@ function routeHome(
       hops.push({ a: 0, b: firstStation + i, length: 0, sure: false });
       continue;
     }
-    if (!state.known)
+    if (!state.known) {
       hops.push({ a: 0, b: firstStation + i, length: 0, sure: false });
-    else if (state.connected)
+      continue;
+    }
+    if (state.connected)
       hops.push({
         a: 0,
         b: firstStation + i,
@@ -812,11 +844,54 @@ function systemFrame(
   world: ContactWorld,
   system: SolarSystem,
   baseUt: number,
-): Frame {
+): ContactFrame {
   const radii = new Map(world.occluders.map((o) => [o.name, o]));
   const blocking = world.occluders.filter(
     (o) => withinLaunchBody(system, o.name) && o.occludingRadius > 0,
   );
+  const sceneAt = (t: number, craft: Vec3): Scene => {
+    const stations = stationsAt(world, system, t);
+    const relays = (world.relays ?? []).map((r): Vec3 | undefined => {
+      /* A craft the tables do not hold at `t` has no place, and a link to it is not known. */
+      try {
+        const about = system.craftAbout(r.about, t, r.id);
+        return about
+          ? add(system.relativeToLaunch(r.about, t).pos, about.pos)
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    });
+    return {
+      t,
+      known: stations !== undefined,
+      craft,
+      ...(stations && world.link
+        ? modelAnswers(
+            world,
+            world.link,
+            system,
+            baseUt,
+            t,
+            craft,
+            stations,
+            relays,
+          )
+        : {}),
+      stations: stations ?? world.stations.map(() => undefined),
+      blockers: blocking.map((o) => ({
+        centre: system.relativeToLaunch(o.name, t).pos,
+        radius: o.occludingRadius,
+      })),
+    };
+  };
+  /*
+   * A scene asks the comms model of every pair of ends, and the figures of one
+   * flight read the same moment more than once: the edge of a stretch in
+   * contact is the edge of a station's, and the delay is stated at moments the
+   * sweep tests. Each moment's scene is worked out once for the frame.
+   */
+  const scenes = new Map<number, Scene>();
   return {
     craftAt: (p) => {
       const name = p.body ?? system.launchBody;
@@ -830,42 +905,34 @@ function systemFrame(
       return add(system.relativeToLaunch(name, p.t).pos, own);
     },
     scene: (t, craft) => {
-      const stations = stationsAt(world, system, t);
-      const relays = (world.relays ?? []).map((r): Vec3 | undefined => {
-        /* A craft the tables do not hold at `t` has no place, and a link to it is not known. */
-        try {
-          const about = system.craftAbout(r.about, t, r.id);
-          return about
-            ? add(system.relativeToLaunch(r.about, t).pos, about.pos)
-            : undefined;
-        } catch {
-          return undefined;
-        }
-      });
-      return {
-        t,
-        known: stations !== undefined,
-        craft,
-        ...(stations && world.link
-          ? modelAnswers(
-              world,
-              world.link,
-              system,
-              baseUt,
-              t,
-              craft,
-              stations,
-              relays,
-            )
-          : {}),
-        stations: stations ?? world.stations.map(() => undefined),
-        blockers: blocking.map((o) => ({
-          centre: system.relativeToLaunch(o.name, t).pos,
-          radius: o.occludingRadius,
-        })),
-      };
+      const had = scenes.get(t);
+      if (
+        had &&
+        had.craft[0] === craft[0] &&
+        had.craft[1] === craft[1] &&
+        had.craft[2] === craft[2]
+      )
+        return had;
+      const made = sceneAt(t, craft);
+      scenes.set(t, made);
+      return made;
     },
   };
+}
+
+/**
+ * The axes one flight in `world` is swept on, for the run that starts at game
+ * time `baseUt`. The sweeps of one flight handed the same frame work out each
+ * moment once between them. A frame holds what it worked out, so it is kept
+ * no longer than the flight's sweeps take.
+ */
+export function contactFrame(
+  world: ContactWorld,
+  baseUt: number,
+): ContactFrame {
+  return world.system
+    ? systemFrame(world, world.system, baseUt)
+    : bodyFrame(world);
 }
 
 /** The distance from a station to the craft, in metres, when the station reaches it, or `undefined` when a body is in the way or the station states a shorter reach. */
@@ -1105,7 +1172,7 @@ function craftAtTime(home: readonly Placed[], t: number): Vec3 {
 /** The `notKnown` field of a sweep: the stretches the stations' places are not known, or nothing when every stretch is. */
 function notKnownOf(
   world: ContactWorld,
-  frame: Frame,
+  frame: ContactFrame,
   home: readonly Placed[],
   baseUt: number,
   at: (i: number) => boolean,
@@ -1141,10 +1208,8 @@ export function sweepContacts(
   world: ContactWorld,
   track: readonly TrackPoint[],
   baseUt: number,
+  frame: ContactFrame = contactFrame(world, baseUt),
 ): PlanningContacts {
-  const frame = world.system
-    ? systemFrame(world, world.system, baseUt)
-    : bodyFrame(world);
   const home: Placed[] = [];
   let lastKept = Number.NEGATIVE_INFINITY;
   let ended = false;
@@ -1300,11 +1365,9 @@ export function runSpans(
   world: ContactWorld,
   track: readonly TrackPoint[],
   baseUt: number,
+  frame: ContactFrame = contactFrame(world, baseUt),
 ): ContactSpan[] {
   if (!world.hasAntenna) return [];
-  const frame = world.system
-    ? systemFrame(world, world.system, baseUt)
-    : bodyFrame(world);
   const placed: Placed[] = [];
   let lastKept = Number.NEGATIVE_INFINITY;
   for (const [i, p] of track.entries()) {
@@ -1337,12 +1400,10 @@ export function runDelay(
   track: readonly TrackPoint[],
   baseUt: number,
   every: number,
+  frame: ContactFrame = contactFrame(world, baseUt),
 ): { ut: number; seconds: number | null }[] {
   const speed = world.signalSpeed;
   if (!world.hasAntenna || speed === undefined || speed <= 0) return [];
-  const frame = world.system
-    ? systemFrame(world, world.system, baseUt)
-    : bodyFrame(world);
   const out: { ut: number; seconds: number | null }[] = [];
   let lastKept = Number.NEGATIVE_INFINITY;
   for (const [i, p] of track.entries()) {
@@ -1417,6 +1478,7 @@ export function contactsFor(
   bodyName: string,
   track: readonly TrackPoint[],
   baseUt: number,
+  frame?: ContactFrame,
 ): PlanningContacts {
   if (typeof world === "string")
     return {
@@ -1435,7 +1497,7 @@ export function contactsFor(
       longestGapSeconds: 0,
       flightEnds: false,
     };
-  return sweepContacts(world, track, baseUt);
+  return sweepContacts(world, track, baseUt, frame);
 }
 
 /** The stretches out of contact with the stretches not known taken out, which are shown as their own. */
@@ -1471,31 +1533,6 @@ function withinNotKnown(
   );
 }
 
-/** The Timeline's bands for a sweep: one over each stretch out of contact, and one over each stretch not known. */
-export function contactBands(contacts: PlanningContacts): ModeBand[] {
-  return [
-    ...knownGaps(contacts)
-      .filter((s) => s.endUt > s.startUt)
-      .map((s) => ({
-        startUt: s.startUt,
-        endUt: s.endUt,
-        label: "No contact",
-        tone: "no-go" as const,
-      })),
-    ...(contacts.notKnown ?? [])
-      .filter((s) => s.to > s.from)
-      .map((s) => ({
-        startUt: s.from,
-        endUt: s.to,
-        label: "Contact not known",
-        tone: "caution" as const,
-      })),
-  ];
-}
-
-/** How readily a loss of signal's label prints on the Timeline, above a plan step's (1). */
-const LOSS_PRIORITY = 2;
-
 /** What a loss of signal is put down to: the cause a comms model gave, a plain statement where it gave none, and behind the body only for the sweep's own line of sight. */
 function lossReason(cause: ContactCause | undefined, body: string): string {
   if (cause === "range") return "out of range";
@@ -1504,18 +1541,50 @@ function lossReason(cause: ContactCause | undefined, body: string): string {
   return `behind ${body}`;
 }
 
-/** The Timeline's marks for a sweep: where contact is lost and where it returns. The start of the flight is not an edge. */
-export function contactMarks(
+/** What a band over a stretch out of contact says at each of its ends. `gap` is the whole span, or what a stretch not known leaves of one. */
+function gapEdges(
   contacts: PlanningContacts,
-): { ut: number; label: string; priority?: number }[] {
-  return contacts.spans.slice(1).map((s) => ({
-    ut: s.startUt,
-    label: s.inContact
-      ? "Acquisition of signal"
-      : `Loss of signal: ${lossReason(s.cause, contacts.body)}`,
-    /* A loss keeps its label over a plan step's where the two collide: the steps' own marks are priority 1. */
-    ...(s.inContact ? {} : { priority: LOSS_PRIORITY }),
-  }));
+  gap: ContactSpan,
+): Pick<ModeBand, "label" | "endLabel" | "open"> {
+  const i = contacts.spans.findIndex(
+    (s) => !s.inContact && s.startUt <= gap.startUt && gap.endUt <= s.endUt,
+  );
+  const span = contacts.spans[i];
+  /* The start of the flight is no loss, and neither is the moment a stretch not known gives way to one out of contact. */
+  const label =
+    i > 0 && gap.startUt === span.startUt
+      ? `Loss of signal: ${lossReason(span.cause, contacts.body)}`
+      : "No contact";
+  if (gap.endUt < span.endUt) return { label, endLabel: "Contact not known" };
+  if (i < contacts.spans.length - 1)
+    return { label, endLabel: "Acquisition of signal" };
+  if (contacts.flightEnds)
+    return { label, endLabel: "Contact prediction ends" };
+  return { label, endLabel: "No acquisition in the plan", open: true };
+}
+
+/** The Timeline's bands for a sweep: a routine one over each stretch out of contact, saying how it begins and ends, and a caution one over each stretch not known. */
+export function contactBands(contacts: PlanningContacts): ModeBand[] {
+  return [
+    ...knownGaps(contacts)
+      .filter((s) => s.endUt > s.startUt)
+      .map((s) => ({
+        startUt: s.startUt,
+        endUt: s.endUt,
+        ...gapEdges(contacts, s),
+        tone: "no-go" as const,
+        routine: true,
+      })),
+    ...(contacts.notKnown ?? [])
+      .filter((s) => s.to > s.from)
+      .map((s) => ({
+        startUt: s.from,
+        endUt: s.to,
+        label: "Contact not known",
+        tone: "caution" as const,
+        notKnown: true,
+      })),
+  ];
 }
 
 /** Parallel arrays for a line, with the indices at which a hole comes before the sample. */

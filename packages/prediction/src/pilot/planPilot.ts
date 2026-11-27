@@ -517,7 +517,7 @@ class PlanRun implements PilotRun {
       const n = num(wait.step, WAIT_NODE, "node");
       const burn = n === undefined ? undefined : this.burns[n - 1];
       if (!burn) {
-        this.note(s.t, "note", `No maneuver node ${n ?? ""}`.trim());
+        this.halt(s.t, `No maneuver node ${n ?? ""}`.trim());
         this.finished = true;
         return { throttle: 0 };
       }
@@ -647,6 +647,7 @@ class PlanRun implements PilotRun {
           kind: "action",
           text: n.text,
           ...(n.quantity ? { quantity: n.quantity } : {}),
+          passing: true,
         });
       if (answer.refused !== undefined) {
         this.cannotFollow = answer.refused;
@@ -816,11 +817,11 @@ class PlanRun implements PilotRun {
     const [cut, since] = this.cutDue(s, remaining <= 0, burn.cutDueAt);
     burn.cutDueAt = since;
     if (cut) {
-      this.note(s.t, "throttle", `${label} done`);
+      this.underWay(s.t, `${label} done`);
       return done();
     }
     if (s.availableThrust <= 0 && !s.enginesAhead) {
-      this.note(s.t, "note", "Out of propellant");
+      this.halt(s.t, "Out of propellant");
       this.burnAt = this.burns.length;
       return done();
     }
@@ -885,6 +886,16 @@ class PlanRun implements PilotRun {
     });
   }
 
+  /** A burn of a step starting or ending, or the engines cutting: the step has its own mark. A maneuver node's burn is not one of these, as nothing else marks the node. */
+  private underWay(t: number, text: string): void {
+    this.events.push({ t, kind: "throttle", text, passing: true });
+  }
+
+  /** What stops the plan with no step of its own to say it on. */
+  private halt(t: number, text: string): void {
+    this.events.push({ t, kind: "note", text, critical: true });
+  }
+
   step(s: PilotState): PilotCommand | Promise<PilotCommand> {
     if (this.flying) return this.inFlight(s);
     if (!this.launch) {
@@ -924,7 +935,7 @@ class PlanRun implements PilotRun {
       this.madeAt !== undefined &&
       s.t - this.madeAt >= this.hand.throttleDelay
     ) {
-      if (!this.orbitNoted) this.note(s.t, "throttle", "Engines cut in orbit");
+      if (!this.orbitNoted) this.underWay(s.t, "Engines cut in orbit");
       this.orbitNoted = true;
       if (this.transfer) return this.onward(s);
       /* With no bodies known there is no provider to follow the orbit on. */
@@ -942,7 +953,7 @@ class PlanRun implements PilotRun {
         this.hand.throttleDelay
     ) {
       this.ended = true;
-      this.note(s.t, "throttle", "Engines cut at the end of the plan");
+      this.underWay(s.t, "Engines cut at the end of the plan");
     }
     /*
      * On the way down with nothing powered left to fly, a player stages on to
@@ -1037,7 +1048,7 @@ class PlanRun implements PilotRun {
     ) {
       this.cut = true;
       if (!this.cutNoted)
-        this.note(s.t, "throttle", "Engines cut at the target apoapsis");
+        this.underWay(s.t, "Engines cut at the target apoapsis");
       this.cutNoted = true;
     }
     /* Air still drags the apoapsis down during the coast, so the engines come back on to hold it. */
@@ -1060,7 +1071,7 @@ class PlanRun implements PilotRun {
       s.timeToApoapsis <= burnTime / 2
     ) {
       this.circularising = true;
-      this.note(s.t, "throttle", "Circularising");
+      this.underWay(s.t, "Circularising");
     }
     return {
       throttle: this.circularising ? 1 : 0,
@@ -1174,7 +1185,7 @@ class PlanRun implements PilotRun {
         b.kind === "deorbiting" ||
         b.kind === "descending";
       if (burning) {
-        this.note(s.t, "note", "Out of propellant");
+        this.halt(s.t, "Out of propellant");
         this.finished = true;
         return { throttle: 0 };
       }
@@ -1190,7 +1201,7 @@ class PlanRun implements PilotRun {
       const goal = system.body(target);
       const around = search.stateAbout(target, s.t);
       if (!goal || !around || s.availableThrust <= 0) {
-        this.note(s.t, "note", `No engine left for the transfer to ${target}`);
+        this.halt(s.t, `No engine left for the transfer to ${target}`);
         this.finished = true;
         return { throttle: 0 };
       }
@@ -1210,7 +1221,7 @@ class PlanRun implements PilotRun {
         this.searchCoast(s),
       );
       if (!plan) {
-        this.note(s.t, "note", `No transfer to ${target} found`);
+        this.halt(s.t, `No transfer to ${target} found`);
         this.finished = true;
         return { throttle: 0 };
       }
@@ -1229,7 +1240,7 @@ class PlanRun implements PilotRun {
           attitude: { kind: "direction", direction: normalize(b.plan.burn) },
           holdFor: b.start - s.t,
         };
-      this.note(s.t, "throttle", `Transfer burn to ${target}`);
+      this.underWay(s.t, `Transfer burn to ${target}`);
       this.beyond = { kind: "burning", plan: b.plan };
       return this.onward(s);
     }
@@ -1241,7 +1252,7 @@ class PlanRun implements PilotRun {
       const [cut, since] = this.cutDue(s, given >= b.plan.dv, b.cutDueAt);
       b.cutDueAt = since;
       if (cut) {
-        this.note(s.t, "throttle", "Engines cut on the transfer");
+        this.underWay(s.t, "Engines cut on the transfer");
         this.beyond = { kind: "settling", plan: b.plan, until: s.t + SETTLE };
         return this.onward(s);
       }
@@ -1318,7 +1329,7 @@ class PlanRun implements PilotRun {
             scale(across, burn.normal),
           );
           const size = length(vector);
-          this.note(s.t, "throttle", `Plane correction burn to ${target}`);
+          this.underWay(s.t, `Plane correction burn to ${target}`);
           this.beyond = {
             kind: "aligning",
             plan: b.plan,
@@ -1375,7 +1386,7 @@ class PlanRun implements PilotRun {
         return this.onward(s);
       }
       this.lastCorrection = Math.abs(dv);
-      this.note(s.t, "throttle", `Correction burn to ${target}`);
+      this.underWay(s.t, `Correction burn to ${target}`);
       this.beyond = {
         kind: "aligning",
         plan: b.plan,
@@ -1420,7 +1431,7 @@ class PlanRun implements PilotRun {
       /* Past the arrival with no encounter, by a quarter of the transfer's own length, the target has been missed. */
       const late = b.plan.arrivalAt + (b.plan.arrivalAt - b.plan.at) / 4;
       if (s.t >= late) {
-        this.note(s.t, "note", `No encounter with ${target}`);
+        this.halt(s.t, `No encounter with ${target}`);
         this.finished = true;
         return { throttle: 0 };
       }
@@ -1457,7 +1468,7 @@ class PlanRun implements PilotRun {
           attitude: retrograde,
           holdFor: b.start - s.t,
         };
-      if (!b.burning) this.note(s.t, "throttle", `Capture burn at ${target}`);
+      if (!b.burning) this.underWay(s.t, `Capture burn at ${target}`);
       b.burning = true;
       /* The burn circularises: it ends once the craft is no faster than a circle at its height needs. */
       const circular = Math.sqrt(mu / r);
@@ -1469,7 +1480,7 @@ class PlanRun implements PilotRun {
       );
       b.cutDueAt = since;
       if (cut) {
-        this.note(s.t, "throttle", `Engines cut in orbit of ${target}`);
+        this.underWay(s.t, `Engines cut in orbit of ${target}`);
         const wanted = qty(this.capture, ORBIT, "periapsis", "m");
         if (
           wanted !== undefined &&
@@ -1535,7 +1546,7 @@ class PlanRun implements PilotRun {
         const lead = burnTime(rounding) / 2;
         if (until > lead + 1e-3)
           return { throttle: 0, attitude: along, holdFor: until - lead };
-        this.note(s.t, "throttle", `Orbit burn at ${target}`);
+        this.underWay(s.t, `Orbit burn at ${target}`);
         this.beyond = {
           kind: "reshaping",
           outward: b.outward,
@@ -1547,7 +1558,7 @@ class PlanRun implements PilotRun {
       const [cut, since] = this.cutDue(s, rounded, b.cutDueAt);
       b.cutDueAt = since;
       if (cut || s.availableThrust <= 0) {
-        this.note(s.t, "throttle", `Engines cut in orbit of ${target}`);
+        this.underWay(s.t, `Engines cut in orbit of ${target}`);
         if (this.capture && s.periapsis >= wanted * 0.95)
           this.reached.set(this.capture.id, s.t);
         this.beyond = { kind: "orbiting" };
@@ -1568,7 +1579,7 @@ class PlanRun implements PilotRun {
         this.finished = true;
         return { throttle: 0 };
       }
-      this.note(s.t, "throttle", `Deorbit burn at ${target}`);
+      this.underWay(s.t, `Deorbit burn at ${target}`);
       this.beyond = { kind: "deorbiting" };
       return this.onward(s);
     }
@@ -1633,7 +1644,7 @@ class PlanRun implements PilotRun {
         ? 1
         : 0;
     if (throttle > 0 && !this.descentNoted) {
-      this.note(s.t, "throttle", `Landing burn at ${target}`);
+      this.underWay(s.t, `Landing burn at ${target}`);
       this.descentNoted = true;
     }
     return {

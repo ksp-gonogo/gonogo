@@ -1,8 +1,8 @@
 import {
+  CORE_STEPS,
   PATH_REFUSED,
   registerAugment,
   setPlanningSteps,
-  useGameContext,
   usePlanningActive,
   usePlanningContacts,
   usePlanningControlLoss,
@@ -16,7 +16,6 @@ import { useViewClockOptional } from "@ksp-gonogo/sitrep-client";
 import {
   KspEditorFacility,
   type ModeSectionProps,
-  Situation,
   stillTrue,
   type Tone,
   value,
@@ -38,8 +37,7 @@ import {
   useModal,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { useEffect, useRef, useState } from "react";
-import { relayNotice } from "./commsSection";
+import { useEffect, useState } from "react";
 import {
   controlLossLabel,
   forecastDvDetail,
@@ -54,8 +52,10 @@ import { quantityOf } from "./inputs";
 import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan, PlanStep } from "./plan";
 import { MANEUVER, totalNeed } from "./plan";
+import { relayNotice } from "./relayNotice";
 import "./coreFigures";
 import "./coreSteps";
+import { useCraftKey, useCraftPlanId } from "./craftPlan";
 import { PlanEditor } from "./editor";
 import {
   EditManeuver,
@@ -65,51 +65,22 @@ import {
 } from "./maneuver";
 import {
   applyPlan,
-  EDITOR,
   type PlanCraft,
   savePlan,
   sendPlan,
   unusedPlanId,
   updatePlan,
-  useAppliedPlanId,
   useFlightPlan,
   useFlightPlanChangeBlock,
   useFlightPlans,
-  useLoadedSave,
   useSentPlan,
 } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
+import { stepKind } from "./stepKinds";
 import { StepCard } from "./steps";
 import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
-
-/**
- * The craft a plan is applied to: the craft in the editor, or the active vessel
- * in flight, in the loaded save. `undefined` while either is not known.
- */
-export function useCraftKey(): PlanCraft | undefined {
-  const save = useLoadedSave();
-  const { scene } = useGameContext();
-  const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
-  /*
-   * In Planning the identity comes from the predicted frames, which are absent
-   * while a prediction starts and after one the provider refused. The craft is
-   * still the last one heard until another is.
-   */
-  const lastHeard = useRef<string | undefined>(undefined);
-  if (!identity?.vesselId && scene !== "Flight") lastHeard.current = undefined;
-  if (identity?.vesselId) lastHeard.current = identity.vesselId;
-  const craft = scene === "Editor" ? EDITOR : lastHeard.current;
-  return save === undefined || craft === undefined
-    ? undefined
-    : { save, craft };
-}
-
-/** The id of the plan applied to the craft. */
-export function useCraftPlanId(): string | undefined {
-  return useAppliedPlanId(useCraftKey());
-}
 
 /** Why Send to craft does nothing: the craft is already flying the plan as it stands. */
 export const CRAFT_HAS_THIS_PLAN = "The craft has this plan";
@@ -126,6 +97,8 @@ function useApplyUt(): () => number | undefined {
  * is placed, so the prediction flies the step and its node once.
  */
 export function asFlown(step: PlanStep): PlanStep {
+  if (stepKind(step.kind)?.setsDevice)
+    return { ...step, kind: CORE_STEPS.switchDevice.id };
   if (step.kind !== MANEUVER) return step;
   const { node } = step.inputs;
   const at = quantityOf(step, "at");
@@ -142,6 +115,15 @@ export function asFlown(step: PlanStep): PlanStep {
   };
 }
 
+/** The index of the first of `steps` the craft has not done, or the length of the plan when it has done them all. */
+export function firstNotDone(
+  steps: readonly PlanStep[] | undefined,
+  done: ReadonlyMap<string, unknown>,
+): number {
+  const index = (steps ?? []).findIndex((s) => !done.has(s.id));
+  return index < 0 ? (steps?.length ?? 0) : index;
+}
+
 /** The plan applied to the craft, scored against it: before flight for the whole flight ahead, in flight against the live flight. */
 export function useAppliedPlan(): {
   plan: FlightPlan | undefined;
@@ -154,11 +136,14 @@ export function useAppliedPlan(): {
   const score = usePlanScore(shown, true);
   const { planning } = score;
   const steps = shown?.steps;
+  /* In flight the prediction starts from now, so it flies the plan from the first step the craft has not done. */
+  const from = planning ? 0 : firstNotDone(steps, score.latched);
   /* The plan applied to the craft is the one its flight is predicted through, in the editor and in planning mode in flight. */
   const predicting = usePlanningActive();
   useEffect(() => {
-    if (planning || predicting) setPlanningSteps(steps?.map(asFlown));
-  }, [planning, predicting, steps]);
+    if (planning || predicting)
+      setPlanningSteps(steps?.slice(from).map(asFlown), from + 1);
+  }, [planning, predicting, steps, from]);
   return {
     plan,
     scored: planning ? score.forecast : score.scored,
@@ -251,6 +236,7 @@ function FlightPlanSectionBody({
   const plans = useFlightPlans();
   const changeBlock = useFlightPlanChangeBlock();
   const { plan, scored, planning, live } = useAppliedPlan();
+  const pinnedSteps = usePinnedSteps();
   const applyUt = useApplyUt();
   const hangar =
     stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
@@ -282,9 +268,14 @@ function FlightPlanSectionBody({
   const nodes = useManeuverNodes();
   const { open, close } = useModal();
   const openApply = () => {
-    const id = open(<ApplySheet craft={craft} onDone={() => close(id)} />, {
-      title: "Apply plan",
-    });
+    const id = open(
+      <ApplySheet
+        craft={craft}
+        pinned={pinnedSteps}
+        onDone={() => close(id)}
+      />,
+      { title: "Apply plan" },
+    );
   };
   /* A plan made with no craft to apply it to would be saved and never shown. */
   const newPlanBlock =
@@ -354,9 +345,10 @@ function FlightPlanSectionBody({
       ? CRAFT_HAS_THIS_PLAN
       : undefined);
   const openSave = () => {
-    const id = open(<SaveSheet plan={plan} onDone={() => close(id)} />, {
-      title: "Save plan",
-    });
+    const id = open(
+      <SaveSheet plan={plan} pinned={pinnedSteps} onDone={() => close(id)} />,
+      { title: "Save plan" },
+    );
   };
   return (
     <Stack gap="related-compact">
@@ -483,11 +475,23 @@ function FlightPlanSectionBody({
   );
 }
 
-/** Saves the plan as it stands: its steps and the reserve. */
-function SaveSheet({ plan, onDone }: { plan: FlightPlan; onDone: () => void }) {
+/**
+ * Saves the plan as it stands: its steps and the reserve. The pinned steps are
+ * listed at its head as the plan shows them, and are never saved with it.
+ */
+function SaveSheet({
+  plan,
+  pinned,
+  onDone,
+}: {
+  plan: FlightPlan;
+  pinned: readonly PlanStep[];
+  onDone: () => void;
+}) {
   const [name, setName] = useState(plan.name);
-  const { live, progress } = usePlanScore(plan, false).basis;
-  const scored = scorePlan(plan, live, progress, undefined, true);
+  const shown = withPinned(plan, pinned) ?? plan;
+  const { live, progress } = usePlanScore(shown, false).basis;
+  const scored = scorePlan(shown, live, progress, undefined, true);
   return (
     <Stack gap="related">
       <TextField label="Name" value={name} onChange={setName} />
@@ -529,18 +533,23 @@ function SaveSheet({ plan, onDone }: { plan: FlightPlan; onDone: () => void }) {
   );
 }
 
-/** Picks a saved plan and re-scores it against this craft, the first failing step expanded. */
+/** Picks a saved plan and re-scores it against this craft, the first failing step expanded and the pinned steps at its head. */
 function ApplySheet({
   craft,
+  pinned,
   onDone,
 }: {
   craft: PlanCraft | undefined;
+  pinned: readonly PlanStep[];
   onDone: () => void;
 }) {
   const plans = useFlightPlans();
   const applyUt = useApplyUt();
   const [chosen, setChosen] = useState<string | undefined>(plans[0]?.id);
-  const plan = plans.find((p) => p.id === chosen);
+  const plan = withPinned(
+    plans.find((p) => p.id === chosen),
+    pinned,
+  );
   const { live, progress } = usePlanScore(plan, false).basis;
   const scored = plan
     ? scorePlan(plan, live, progress, undefined, true)

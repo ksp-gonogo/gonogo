@@ -62,6 +62,8 @@ export interface PlanningResources {
   marks: readonly PlanningResourceMark[];
   /** The game time the Timeline counts as T+0, when the flight has a launch. */
   launchUt?: number;
+  /** The game time the plan ends, which is when its last step is reached: the samples after it are the craft carrying on as the plan left it. Absent where the plan has no steps or the flight never reaches the last of them. */
+  planEndUt?: number;
 }
 
 const KEY = "__GONOGO_PLANNING_RESOURCES__" as const;

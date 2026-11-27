@@ -11,8 +11,10 @@ import {
   missingTopicField,
   modeFrames,
   modeRuns,
+  recordedModeFrames,
   setModeLayer,
   setRelayedModeLayer,
+  stampedModeFrames,
   withModeRuns,
 } from "./mode-layer";
 
@@ -335,5 +337,32 @@ describe("a station's own mode layer beside the one the host sent", () => {
     expect(getModeLayer()).toBe(hostLayer);
     expect(getRelayedModeLayer()).toBe(hostLayer);
     setRelayedModeLayer(undefined);
+  });
+});
+
+describe("frames a source built already stamped", () => {
+  const frame = (topic: string, meta: Record<string, unknown>) =>
+    JSON.stringify({ type: "stream-data", topic, payload: {}, meta });
+
+  it("are passed on as the same list, unread, for the mode they were stamped for", () => {
+    const built = [frame("vessel.flight", { validAt: 1, mode: "planning" })];
+    const marked = stampedModeFrames("planning", built);
+    expect(recordedModeFrames("planning", marked)).toBe(built);
+  });
+
+  it("are stamped as any recorded frames are for another mode", () => {
+    const built = stampedModeFrames("planning", [
+      frame("vessel.flight", { validAt: 1, mode: "planning" }),
+      frame("mode.current", { validAt: 1 }),
+    ]);
+    expect(recordedModeFrames("replay", built)).toEqual([
+      frame("vessel.flight", { validAt: 1, mode: "replay" }),
+    ]);
+  });
+
+  it("read the same as when the host stamps them itself", () => {
+    const raw = [frame("vessel.flight", { validAt: 1, timelineEpoch: 0 })];
+    const once = recordedModeFrames("planning", raw);
+    expect(recordedModeFrames("planning", [...once])).toEqual(once);
   });
 });

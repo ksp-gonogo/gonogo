@@ -695,7 +695,12 @@ export interface RunStep {
 }
 
 /** Something a pilot did during a run, at the time it did it. */
-export type PilotEvent = SdkPilotEvent;
+export type PilotEvent = SdkPilotEvent & {
+  /** True for something under way, which is no state to act on and no step of the plan, such as a burn ending or a switch turning off: the Timeline does not mark it. */
+  passing?: true;
+  /** True for a note that stops the plan though it names no step, such as the craft running out of propellant: the Timeline marks it as a failure. */
+  critical?: true;
+};
 
 /**
  * Something about this craft or plan the model leaves out, which makes the
@@ -919,10 +924,29 @@ export interface ControlBand {
   limit: number;
 }
 
+/** What a page reads of one sample of a run handed on as frames: its time, body, height, speeds and the ends of its orbit. */
+export interface MomentSample {
+  t: number;
+  body: string;
+  flight: { altitudeAsl: number; surfaceSpeed: number; orbitalSpeed: number };
+  orbit: { apoapsis: number; periapsis: number };
+}
+
+/**
+ * A run as the worker hands it to a page that asked for frames: each sample
+ * cut to a {@link MomentSample}, and a run flown with full samples carrying
+ * the frames a recorded flight of it is made of, built from those samples
+ * whole. A run flown without full samples has none and no frames.
+ */
+export interface FramedRun extends Omit<PredictionRun, "samples"> {
+  samples: readonly MomentSample[];
+  frames?: readonly string[];
+}
+
 /** The runs of a prediction over one craft and plan, finished or still arriving. */
-export interface Prediction {
+export interface Prediction<Run = PredictionRun> {
   /** The runs flown so far: the main run first, then the drawn runs in the order they flew. */
-  runs: readonly PredictionRun[];
+  runs: readonly Run[];
   /** The index in `runs` of the main run, which flies every error source at its nominal value and carries full samples. */
   centre: number;
   /** How many runs the prediction has when it is finished. Until then `runs` holds fewer. */

@@ -347,6 +347,7 @@ export {
   sampleModeBands,
   setModeLayer,
   setRelayedModeLayer,
+  stampedModeFrames,
   withModeRuns,
 } from "./mode-layer";
 export type { NeverReckonable } from "./never-reckonable";

@@ -80,6 +80,7 @@ export * from "./settings/SettingsService";
 export * from "./settings/store";
 export * from "./settingsTabs";
 export * from "./stock-bodies";
+export * from "./stockActionGroups";
 export * from "./theme";
 export * from "./types";
 export * from "./uplinkClients";

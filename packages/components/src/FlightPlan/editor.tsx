@@ -1,4 +1,11 @@
-import { ACTION_GROUP_KIND, usePlanningEngineTitles } from "@ksp-gonogo/core";
+import {
+  ACTION_GROUP_KIND,
+  CORE_STEPS,
+  usePlanningDeviceNames,
+  usePlanningEngineTitles,
+  usePlanningSettles,
+} from "@ksp-gonogo/core";
+import { CELESTIAL_FACTS, useProcessor } from "@ksp-gonogo/sitrep-client";
 import {
   hydrate,
   isValue,
@@ -29,7 +36,8 @@ import {
   useModal,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
+import { aboardProgram } from "./aboardProgram";
 import { EditActionGroup } from "./actionGroupEditor";
 import { stepName } from "./format";
 import { useIntentGroups } from "./intentGroups";
@@ -159,7 +167,11 @@ export function PlanEditor({
   scored: ScoredPlan;
   live: PlanLive;
 }) {
-  const kinds = useStepKinds().filter((k) => !k.pinned);
+  /* Settling propellant matters only where a model in force says a relight can fail unsettled. A plan already holding the step keeps it. */
+  const settles = usePlanningSettles();
+  const kinds = useStepKinds().filter(
+    (k) => !k.pinned && (settles || k.id !== CORE_STEPS.settle.id),
+  );
   const targets = useTargetChoices();
   const { open, close } = useModal();
   /* Read here and handed down: a dialog the modal host draws sits outside the telemetry provider. */
@@ -181,6 +193,16 @@ export function PlanEditor({
       </Stack>,
       { title },
     );
+  const facts = useProcessor(CELESTIAL_FACTS);
+  const blind = useMemo(() => {
+    const bodies =
+      facts?.state === "observed" || facts?.state === "held"
+        ? facts.value?.bodies
+        : undefined;
+    return aboardProgram(plan, {
+      indexOfBody: (name) => bodies?.find((b) => b.name === name)?.index,
+    }).blind;
+  }, [plan, facts]);
   return (
     <Stack gap="related-compact">
       <StepList
@@ -193,8 +215,11 @@ export function PlanEditor({
           const def = stepKind(s.step.kind);
           const remove = () =>
             replace((steps) => steps.filter((x) => x.id !== s.step.id));
+          /* A row that can move is named "Step N: ...", so its number is not read a second time. */
+          const named = s.step.pinned === undefined && movable > 1;
           return (
             <HoverAction
+              resting={<span aria-hidden={named || undefined}>{i + 1}</span>}
               action={
                 s.step.pinned === undefined ? (
                   <IconButton
@@ -213,6 +238,7 @@ export function PlanEditor({
                 current={false}
                 live={live}
                 planning
+                gutterNumber={{ named }}
                 objective={checks.rows.get(s.step.id)}
                 onEdit={
                   def && s.step.pinned !== undefined
@@ -251,6 +277,7 @@ export function PlanEditor({
                                 <EditActionGroup
                                   groups={groups}
                                   step={s.step}
+                                  blind={blind.get(s.step.id)}
                                   onSave={(step) => {
                                     replace((steps) =>
                                       steps.map((x) =>
@@ -437,12 +464,14 @@ function EditStep({
 }) {
   const idBase = useId();
   const engines = usePlanningEngineTitles();
+  const devices = usePlanningDeviceNames();
   const optionsOf = (input: PlanStepKind["inputs"][string]) =>
-    input.options || input.optionsFrom
+    input.options || input.optionsFrom || input.optionsFromDevices
       ? [
           ...new Set([
             ...(input.options ?? []),
             ...(input.optionsFrom === "engines" ? engines : []),
+            ...(input.optionsFromDevices ? devices : []),
           ]),
         ]
       : undefined;

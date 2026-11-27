@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json;
 using Sitrep.Contract;
 using Sitrep.Contract.TestSupport;
@@ -44,6 +45,29 @@ namespace Sitrep.Host.Tests.Comms
 
             Assert.Equal(JsonValueKind.Null, el.GetProperty("signalSpeed").ValueKind);
             Assert.False(EditorLinkLists.Same(Links(), Links(speed: null)));
+        }
+
+        [Fact]
+        public void TheRangesToEachOtherCraftCrossTheWireAndAChangeInThemIsAChange()
+        {
+            CommsEditorLinks WithCraft(double? range)
+            {
+                var links = Links();
+                links.Craft = new List<CommsEditorLinkNode>
+                {
+                    new CommsEditorLinkNode { Id = "vessel:a", Name = "Relay", ReachMeters = range, RelayRelayRange = range },
+                };
+                return links;
+            }
+
+            var craft = WirePayload.Of(WithCraft(4e6), "comms.editorLinks").GetProperty("craft")[0];
+            Assert.Equal("vessel:a", craft.GetProperty("id").GetString());
+            Assert.Equal(4e6, craft.GetProperty("relayRelayRange").GetDouble());
+            Assert.Equal(0, WirePayload.Of(Links(), "comms.editorLinks").GetProperty("craft").GetArrayLength());
+
+            Assert.True(EditorLinkLists.Same(WithCraft(4e6), WithCraft(4e6)));
+            Assert.False(EditorLinkLists.Same(WithCraft(4e6), WithCraft(5e6)));
+            Assert.False(EditorLinkLists.Same(WithCraft(4e6), Links()));
         }
 
         [Fact]

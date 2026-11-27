@@ -4,9 +4,9 @@ import {
   aboardProgram,
   uploadStepOf,
 } from "./aboardProgram";
+import { useCraftKey, useCraftPlanId } from "./craftPlan";
 import type { FlightPlan } from "./plan";
 import { useFlightPlan, useSentPlan } from "./planStore";
-import { useCraftKey, useCraftPlanId } from "./section";
 
 /** One step of the plan as the craft holds it: the step, the group an armed step fires, and how the craft tells it has ended. */
 export interface PlanAlarmRequest {

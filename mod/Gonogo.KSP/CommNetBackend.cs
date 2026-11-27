@@ -111,9 +111,114 @@ namespace Gonogo.KSP
             return new CommsEditorLinks
             {
                 Nodes = nodes,
+                Craft = CommNetSavedCraft.EditorLinks(sum, SavedCraft(parameters.rangeModifier), rangeModel.GetMaximumRange),
                 RelayCurve = sum.RelayCurve,
                 TransmitCurve = sum.TransmitCurve,
             };
+        }
+
+        private object? _savedCraftOf;
+        private int _savedCraftCount = -1;
+        private double _savedCraftModifier;
+        private List<CommNetSavedCraft.Craft> _savedCraft = new List<CommNetSavedCraft.Craft>();
+
+        /// <summary>
+        /// The save's other craft with their antennas summed, in the vehicle editor
+        /// only, where the game builds none of them. Read once for a save's stored
+        /// craft and kept, since nothing flies in the editor. Main thread.
+        /// <internal>
+        /// The walk is the game's own for a craft that is not loaded
+        /// (CommNetVessel.UpdateComm): the stored parts last first, each prefab
+        /// part's modules last first, an antenna counted where its
+        /// CanCommUnloaded says so with its CommPowerUnloaded, and a relay enabler
+        /// where its CanRelayUnloaded says so.
+        /// </internal>
+        /// </summary>
+        private List<CommNetSavedCraft.Craft> SavedCraft(double rangeModifier)
+        {
+            var state = HighLogic.LoadedSceneIsEditor ? HighLogic.CurrentGame?.flightState : null;
+            var saved = state?.protoVessels;
+            if (saved == null)
+            {
+                return new List<CommNetSavedCraft.Craft>();
+            }
+
+            if (ReferenceEquals(_savedCraftOf, state) && _savedCraftCount == saved.Count && _savedCraftModifier == rangeModifier)
+            {
+                return _savedCraft;
+            }
+
+            var read = new List<CommNetSavedCraft.Craft>();
+            foreach (var craft in saved)
+            {
+                if (craft?.protoPartSnapshots == null)
+                {
+                    continue;
+                }
+
+                var antennas = new List<EditorAntenna>();
+                var relayEnabler = false;
+                try
+                {
+                    for (var p = craft.protoPartSnapshots.Count - 1; p >= 0; p--)
+                    {
+                        var stored = craft.protoPartSnapshots[p];
+                        var modules = stored?.partInfo?.partPrefab?.Modules;
+                        if (stored == null || modules == null)
+                        {
+                            continue;
+                        }
+
+                        for (var m = modules.Count - 1; m >= 0; m--)
+                        {
+                            var module = modules[m];
+                            if (module is ICommAntenna antenna)
+                            {
+                                var snapshot = stored.FindModule(module, m);
+                                if (antenna.CanCommUnloaded(snapshot))
+                                {
+                                    antennas.Add(new EditorAntenna
+                                    {
+                                        Power = antenna.CommPowerUnloaded(snapshot),
+                                        Relay = antenna.CommType == AntennaType.RELAY,
+                                        Combinable = antenna.CommCombinable,
+                                        CombinableExponent = antenna.CommCombinableExponent,
+                                        RangeCurve = Keys(antenna.CommRangeCurve),
+                                    });
+                                }
+
+                                continue;
+                            }
+
+                            if (module is IRelayEnabler enabler && enabler.CanRelayUnloaded(stored.FindModule(module, m)))
+                            {
+                                relayEnabler = true;
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    GonogoLog.WarnLimited("CommNetBackend.SavedCraft could not read a saved craft's antennas (leaving it out)", ex);
+                    continue;
+                }
+
+                if (antennas.Count > 0)
+                {
+                    read.Add(new CommNetSavedCraft.Craft
+                    {
+                        Id = "vessel:" + craft.vesselID,
+                        Name = craft.vesselName ?? "",
+                        Sum = CommNetAntennaPower.Combine(antennas, relayEnabler, rangeModifier),
+                    });
+                }
+            }
+
+            _savedCraftOf = state;
+            _savedCraftCount = saved.Count;
+            _savedCraftModifier = rangeModifier;
+            _savedCraft = read;
+            return read;
         }
 
         public override string ProviderId => Id;
@@ -498,9 +603,22 @@ namespace Gonogo.KSP
                 ids[facts.Source!] = facts.Id;
             }
 
+            // In the vehicle editor the game has built no craft, so the save's are listed from their stored parts, with no node behind them.
+            var rangeModifier = HighLogic.CurrentGame?.Parameters?.CustomParams<CommNetParams>()?.rangeModifier;
+            if (rangeModifier != null)
+            {
+                foreach (var craft in SavedCraft(rangeModifier.Value))
+                {
+                    if (!ids.ContainsValue(craft.Id))
+                    {
+                        nodes.Add(CommNetSavedCraft.Node(craft));
+                    }
+                }
+            }
+
             foreach (var facts in nodes)
             {
-                if (CommNetStockModel.TryLinkOrder(
+                if (facts.Source != null && CommNetStockModel.TryLinkOrder(
                     DictionaryPlaces.Read(facts.Source),
                     key => ids.TryGetValue(key, out var id) ? id : null,
                     out var order,
@@ -514,7 +632,7 @@ namespace Gonogo.KSP
             return CommNetStockModel.Build(
                 nodes,
                 rangeModel.GetMaximumRange,
-                (a, b) => SignalMultiplier(a.Id, (CommNode)a.Source!, b.Id, (CommNode)b.Source!),
+                (a, b) => CommNetSavedCraft.Multiplier(a, b, (x, y) => SignalMultiplier(x.Id, (CommNode)x.Source!, y.Id, (CommNode)y.Source!)),
                 occluders,
                 Planetarium.GetUniversalTime());
         }

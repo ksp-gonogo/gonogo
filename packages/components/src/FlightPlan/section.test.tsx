@@ -418,6 +418,28 @@ describe("FlightPlanSection in the editor", () => {
     };
     const before = count();
     const remove = screen.getAllByRole("button", { name: /^Remove step \d+$/ });
+    /* A step's number stands where its remove control is drawn, and nowhere else in its row. */
+    for (const [i, button] of remove.entries()) {
+      const gutter = button.parentElement?.parentElement as HTMLElement;
+      const number = String(i + 1);
+      expect(gutter.textContent).toBe(number);
+      const shown = within(gutter.parentElement as HTMLElement).getAllByText(
+        number,
+      );
+      /* The gutter's, and the card's own for a screen with no pointer, where the gutter holds the control alone. */
+      expect(shown).toHaveLength(2);
+      expect(getComputedStyle(shown[1] as HTMLElement).display).toBe("none");
+      /* A row that is already called "Step N" does not have its number read again. */
+      for (const copy of shown)
+        expect(copy.getAttribute("aria-hidden") === "true").toBe(
+          gutter.closest('[aria-label^="Step "]') !== null,
+        );
+    }
+    for (const row of screen.getAllByRole("group", { name: /^Step \d+: / })) {
+      const number = String(row.getAttribute("aria-label")?.match(/\d+/)?.[0]);
+      for (const copy of within(row).getAllByText(number))
+        expect(copy).toHaveAttribute("aria-hidden", "true");
+    }
     fireEvent.click(remove[remove.length - 1]);
     await waitFor(() => expect(count()).toBe((before ?? 0) - 1));
     await act(async () => {});
@@ -464,9 +486,9 @@ describe("FlightPlanSection in the editor", () => {
     );
     expect(
       screen
-        .getByRole("button", { name: "Armed" })
-        .getAttribute("aria-pressed"),
-    ).toBe("false");
+        .getByRole("radio", { name: "Advisory" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
     expect(screen.queryByLabelText("Operator")).toBeNull();
     fireEvent.change(await screen.findByLabelText("Also wait for"), {
       target: { value: "threshold" },

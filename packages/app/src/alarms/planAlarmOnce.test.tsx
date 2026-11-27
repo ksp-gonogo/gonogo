@@ -71,20 +71,18 @@ function load(storage: Storage, arms: string[], clockAt: number) {
     const id = String(Reflect.get(Object(args), "id"));
     if (command === "alarm.scet.plan.upload") {
       /* Every step not sent as already ended is armed, and fires at once. */
-      const steps = Reflect.get(Object(args), "steps") as {
-        id: string;
-        endedAtUt: unknown;
-      }[];
-      for (const step of steps) {
-        if (step.endedAtUt != null) continue;
-        arms.push(step.id);
-        roster.set(step.id, {
-          ...step,
-          program: "p1",
+      const steps: unknown = Reflect.get(Object(args), "steps");
+      for (const step of Array.isArray(steps) ? steps : []) {
+        const stepId: unknown = Reflect.get(Object(step), "id");
+        if (typeof stepId !== "string") continue;
+        if (Reflect.get(Object(step), "endedAtUt") != null) continue;
+        arms.push(stepId);
+        roster.set(stepId, {
+          ...Object(step),
           state: 1,
           firedAtUt: ut,
         });
-        fire(step.id);
+        fire(stepId);
       }
       return { success: true };
     }

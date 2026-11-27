@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.11.0
+  version: 52.12.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 101 commands it sends, each with its payload and what it
@@ -16507,6 +16507,7 @@ components:
         centre reads it after its own delay home.
       required:
         - nodes
+        - craft
       properties:
         signalSpeed:
           type:
@@ -16525,6 +16526,16 @@ components:
           description: |-
             The craft's reach to every ground station, in a stable order. Empty when the
             model reads none, never null.
+        craft:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommsEditorLinkNode"
+          description: |-
+            The craft's ranges to every other craft of the save that carries an antenna
+            the game links through, in a stable order: each `Id` is that craft's
+            `"vessel:<guid>"`, and the three ranges read the way a station's do, with
+            the other craft in the station's place. Empty where the save holds none or
+            the model reads none, never null.
         relayCurve:
           type:
             - array

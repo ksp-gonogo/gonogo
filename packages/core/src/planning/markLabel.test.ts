@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markLabel, marksOf, stepReasons } from "./planningRun";
+import { drawnMarks, markLabel, marksOf, stepReasons } from "./planningRun";
 
 describe("a pilot's event as a Timeline mark", () => {
   it("writes a reading after the text in the reader's units", () => {
@@ -67,6 +67,89 @@ describe("a script that stops on a fault", () => {
         priority: 2,
         tone: "no-go",
       }),
+    ]);
+  });
+});
+
+describe("a note for a step that carries a tone of its own", () => {
+  it("is marked in that tone, and still never left unlabelled for a crowd", () => {
+    const marks = marksOf(
+      {
+        stages: [],
+        steps: [],
+        events: [
+          {
+            t: 4,
+            kind: "note" as const,
+            text: "Action group 1 is not heard by Radar scanner: halted",
+            step: "g1",
+            tone: "caution" as const,
+          },
+        ],
+      },
+      0,
+      [{ id: "g1", kind: "action-group", inputs: {} }],
+    );
+    expect(marks).toEqual([
+      expect.objectContaining({ priority: 2, tone: "caution" }),
+    ]);
+  });
+});
+
+describe("what the Timeline marks of a run", () => {
+  const drawn = (events: Parameters<typeof marksOf>[0]["events"]) =>
+    drawnMarks(marksOf({ stages: [], steps: [], events }, 0, []));
+
+  it("marks the states the flight is in, and leaves out what is only under way", () => {
+    expect(
+      drawn([
+        { t: 1, kind: "throttle", text: "Correction burn to Mun" },
+        { t: 2, kind: "throttle", text: "Burn done", passing: true },
+        { t: 3, kind: "action", text: "Antenna switched off", passing: true },
+        { t: 4, kind: "throttle", text: "a holds the throttle", holds: [] },
+        { t: 5, kind: "steer", text: "a lets go", holds: [] },
+        { t: 6, kind: "condition", text: "Out of power", condition: "power" },
+        { t: 7, kind: "note", text: "Out of propellant", critical: true },
+      ]).map((m) => [m.label, m.tone]),
+    ).toEqual([
+      ["Correction burn to Mun", undefined],
+      ["Out of power", "caution"],
+      ["Out of propellant", "no-go"],
+    ]);
+  });
+
+  it("marks a script waiting on the operator as a caution", () => {
+    expect(
+      drawn([
+        {
+          t: 1,
+          kind: "action",
+          text: "a waits for a maneuver node",
+          waits: "a maneuver node",
+          source: "a",
+        },
+      ]).map((m) => [m.label, m.tone]),
+    ).toEqual([["a waits for a maneuver node", "caution"]]);
+  });
+
+  it("counts the same consequence for several at one moment into one mark", () => {
+    const lost = (t: number, who: string) => ({
+      t,
+      kind: "condition" as const,
+      text: `${who}: crew lost, no Oxygen`,
+      condition: `out.Oxygen.${who}`,
+      consequence: true,
+    });
+    expect(
+      drawn([
+        lost(100, "Jeb"),
+        lost(100.2, "Bill"),
+        lost(100.4, "Bob"),
+        lost(900, "Val"),
+      ]).map((m) => [m.ut, m.label]),
+    ).toEqual([
+      [100, "Crew lost, no Oxygen (3)"],
+      [900, "Val: crew lost, no Oxygen"],
     ]);
   });
 });

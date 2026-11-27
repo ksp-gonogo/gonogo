@@ -106,7 +106,7 @@ export interface ModeTimeline {
     tone?: "caution" | "no-go";
     /** The latest the moment can arrive, where `ut` is the earliest and the moment is a range. Absent for a moment that is one figure. */
     latestUt?: number;
-    /** True for a moment that may never come, such as a condition only some predicted flights reach. */
+    /** True for a moment that may never come, such as a condition only some predicted flights reach. The Timeline draws it at `ut` like any other mark, and shades no range for it. */
     possible?: boolean;
   }[];
   /** The first moment counts as T+0 when set, so times read as mission time; otherwise they read from `start`. */
@@ -259,6 +259,8 @@ export interface PlanStepInput {
   options?: readonly string[];
   /** Names the craft adds to `options`: `"engines"` adds the title of each engine part on the craft in the editor. */
   optionsFrom?: "engines";
+  /** True to add the name of each switchable device the prediction models declare for the craft to `options`, such as a scanner. */
+  optionsFromDevices?: boolean;
 }
 
 /**
@@ -315,6 +317,25 @@ export interface PlanStepKind {
    * {@link registerWaitEnd} says the step is done.
    */
   covers?: readonly string[];
+  /**
+   * The reading that tells the craft this step has ended, judged aboard on its
+   * own clock once the step is the active one, or `undefined` for inputs that
+   * give none. The Topic must be a delayed channel, as an Uplink's own readings
+   * of its craft are; a step with no such reading cannot be followed aboard,
+   * and no armed step after it can fire. Used by the Flight Plan to send a
+   * plan to the craft.
+   */
+  aboardEnd?: (
+    inputs: Readonly<Record<string, PlanStepValue>>,
+  ) => PlanStepAboardEnd | undefined;
+  /**
+   * True for a kind that switches the device its `device` input names, by the
+   * name the prediction models give it, to the state its `state` input says,
+   * `"On"` or `"Off"`. The prediction flies it as the operator's own switch of
+   * that device, which ends a stop the device made itself, and the craft is
+   * sent nothing: it only reminds the operator to send the command.
+   */
+  setsDevice?: boolean;
   /** The step's target, drawn beside its name on its card, from its inputs. Absent draws none. */
   target?: (
     inputs: Readonly<Record<string, PlanStepValue>>,
@@ -327,6 +348,27 @@ export interface PlanStepKind {
   pinned?: boolean;
   /** The concept this step is a plan of and the widget that owns it, or that no widget does. */
   represents?: PlanStepConcept;
+}
+
+/**
+ * A reading that ends a Flight Plan step aboard the craft: a field of a Topic
+ * compared with a value. Useful for letting the craft tell for itself that a
+ * step of an Uplink's kind is done, such as a scan reaching its coverage.
+ * Returned by {@link PlanStepKind}'s `aboardEnd`.
+ *
+ * @category Flight plan
+ */
+export interface PlanStepAboardEnd {
+  /** The Topic the reading is on, such as `"example.coverage.Kerbin"`. */
+  topic: string;
+  /** The dotted path to the reading in the Topic's payload, or `""` for a Topic that publishes one number. */
+  field: string;
+  /** How the reading is compared with `value`. A flag is compared only with `"=="` or `"!="`. */
+  op: ">=" | "<=" | "==" | "!=";
+  /** The value, in the unit the field is published in; a flag is `1` for true and `0` for false. */
+  value: number;
+  /** How long, in seconds, the comparison must hold. Absent holds for none. */
+  sustain?: Value<"s">;
 }
 
 /**
@@ -868,6 +910,7 @@ export interface ModeRun {
     fromUt: number;
     toUt: number;
     unknown?: boolean;
+    unmet?: boolean;
   }[];
   /** The run's samples, in any order, of any Topic about the craft. A run need not have every Topic or every field: one that gives only the craft's place is drawn as a path. */
   samples: readonly Pick<ModeSample, "topic" | "validAt" | "payload">[];
@@ -884,10 +927,18 @@ export interface ModeBand {
   startUt: number;
   /** The last moment of the stretch. */
   endUt: number;
-  /** What the stretch is, shown on hover and read by a screen reader, such as "No contact". */
+  /** What the stretch is, shown on hover and read by a screen reader, such as "No contact". With {@link ModeBand.endLabel} it names how the stretch begins, such as "Loss of signal". */
   label: string;
-  /** How the stretch is coloured: `no-go` for a stretch the operator cannot work in, `caution` for one that needs care. */
+  /** How the stretch ends, such as "Acquisition of signal". Where given, the Timeline writes `label` with the time of `startUt`, then this with the time of `endUt`. Absent, the Timeline writes `label` alone, with no times. */
+  endLabel?: string;
+  /** True where the stretch has not ended by the last moment the source covers. The Timeline draws it open to the end of its track and writes no time after `endLabel`, which then says that there is no end. Absent or false for a stretch that ends at `endUt`. */
+  open?: boolean;
+  /** How the stretch is coloured: `no-go` for a stretch the operator cannot work in, `caution` for one that needs care. The Timeline shades its track line in this colour over the stretch. Not drawn where `routine` or `notKnown` is true. */
   tone: "no-go" | "caution";
+  /** True for a stretch that is an ordinary part of the flight, such as time out of contact behind a body: the Timeline shades its track line darker, behind every other stretch. */
+  routine?: boolean;
+  /** True for a stretch the source can say nothing of, such as one whose contact cannot be predicted: the Timeline hatches its track line, in front of a routine stretch and behind one drawn in a tone. */
+  notKnown?: boolean;
 }
 
 /**
@@ -937,7 +988,7 @@ export interface ModeSourceOutput {
     tone?: "caution" | "no-go";
     /** The latest the moment can arrive, where `ut` is the earliest and the moment is a range. Absent for a moment that is one figure. */
     latestUt?: number;
-    /** True for a moment that may never come, such as a condition only some predicted flights reach. */
+    /** True for a moment that may never come, such as a condition only some predicted flights reach. The Timeline draws it at `ut` like any other mark, and shades no range for it. */
     possible?: boolean;
   }[];
   /** Stretches of the timeline the Timeline shades, such as the time the craft is out of contact. */
@@ -953,8 +1004,10 @@ export interface ModeSourceOutput {
    * The stretch of the timeline each step of the plan covers, in step order,
    * each from the moment the step before it was met (the start for the first)
    * to the moment it was met, or to the end of the timeline for a step the
-   * run was still in. A step the run never reached is left out. Absent where
-   * the source does not work them out.
+   * run was still in. `unmet` is true on the stretch of a step the run was
+   * still in, whose `toUt` is no moment the step was met, and absent on a step
+   * that was met. A step the run never reached is left out. Absent where the
+   * source does not work them out.
    */
   steps?: readonly {
     id: string;
@@ -962,6 +1015,7 @@ export interface ModeSourceOutput {
     fromUt: number;
     toUt: number;
     unknown?: boolean;
+    unmet?: boolean;
   }[];
   /** The moment that counts as T+0, so times read as mission time. */
   launchUt?: number;

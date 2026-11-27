@@ -46,6 +46,8 @@ export interface PlanProgress {
   judged?: ReadonlyMap<string, PlanStep>;
   /** The steps the flight has got to whose end it cannot tell. Each is neither done nor not done, and the plan is flown past it. */
   notKnown?: ReadonlySet<string>;
+  /** Along a predicted run, the steps the plan has come to that the run does not fly. */
+  notFlown?: ReadonlySet<string>;
   /** True when the flight has been watched since the pad, so its first step started at lift-off. */
   fromPad?: boolean;
   /** The mission time the plan became active on a craft first seen already flying, which its first step starts at. Absent for one seen on the pad, or not known. */
@@ -85,6 +87,8 @@ export interface ScoredStep {
   flagged: boolean;
   /** True for a manual step flown now whose target time has passed with the step not done. */
   late?: boolean;
+  /** True for a step the plan has come to along a predicted run that does not fly it. */
+  notFlown?: true;
   /** True when the prediction does not know whether the step is met. */
   unknown?: true;
   /** For a step the run did not reach because an earlier step is not known: that step's number. Such a step has no verdict. */
@@ -100,7 +104,7 @@ export type PlanState =
   | { kind: "marginal" }
   | { kind: "off-plan" }
   | { kind: "fails-at"; step: number }
-  /** A step's verdict rests on a resource the prediction does not know, so the plan has none. */
+  /** A step is not known, in the flight so far or in the prediction ahead, so the plan has no verdict. */
   | { kind: "unknown" };
 
 export interface ScoredPlan {
@@ -435,9 +439,18 @@ export function scorePlan(
    * fails at that step.
    */
   const shortNow = current !== undefined && start?.carry.isNegative() === true;
-  const state = planState(steps, unflown || needUnread);
+  /* A step the flight has got to and cannot tell the end of leaves the plan with no verdict, whatever the steps ahead have to spend. */
+  const openUnknown = plan.steps.some(
+    (s) =>
+      progress.notKnown?.has(s.id) &&
+      !progress.doneAt.has(s.id) &&
+      !progress.failedAt?.has(s.id),
+  );
+  const state = planState(steps, unflown || needUnread || openUnknown);
   return {
-    steps,
+    steps: steps.map((s) =>
+      progress.notFlown?.has(s.step.id) ? { ...s, notFlown: true } : s,
+    ),
     current,
     state:
       shortNow && state.kind !== "fails-at"
@@ -460,6 +473,7 @@ function isLate(
   current: number | undefined,
 ): boolean {
   if (step.kind !== MANUAL_KIND || i !== current) return false;
+  if (progress.notFlown?.has(step.id)) return false;
   if (live.missionTime === undefined) return false;
   const started = stepStartedAt(plan, progress, i, planStart(progress));
   const due = manualDueAt(step, started?.valueOf(), live.launchUt);
