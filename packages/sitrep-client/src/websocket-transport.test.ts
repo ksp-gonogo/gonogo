@@ -3,6 +3,7 @@ import {
   classifyCommandRejection,
   FaultCode,
   PerfBudget,
+  Staleness,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { ManualClock } from "@ksp-gonogo/sitrep-server";
@@ -213,6 +214,44 @@ describe("WebSocketTransport", () => {
     });
     // The perf-budget seam is driven off arriving frames.
     expect(streamFrames).toEqual(["vessel.orbit"]);
+    transport.dispose();
+  });
+
+  it("tells the perf-budget seam which frames are replayed history", async () => {
+    const serverClient: { current: LinkClient | null } = { current: null };
+    server.use(
+      link.addEventListener("connection", ({ client }) => {
+        serverClient.current = client;
+      }),
+    );
+    const seen: { topic: string; replayed: boolean }[] = [];
+    const transport = new WebSocketTransport({
+      url: SITREP_URL,
+      onStreamFrame: (info) =>
+        seen.push({ topic: info.topic, replayed: info.replayed }),
+    });
+    await waitForStatus(transport, "connected");
+
+    const replay: ServerMessage = {
+      type: "stream-data",
+      topic: "vessel.flight",
+      payload: { altitudeAsl: 1 },
+      meta: makeMeta({
+        validAt: 1,
+        deliveredAt: 2,
+        staleness: Staleness.Recorded,
+      }),
+    };
+    serverClient.current?.send(JSON.stringify(replay));
+    serverClient.current?.send(streamFrame("vessel.orbit", { sma: 1 }));
+
+    await vi.waitFor(() => expect(seen).toHaveLength(2), {
+      timeout: WAIT_TIMEOUT_MS,
+    });
+    expect(seen).toEqual([
+      { topic: "vessel.flight", replayed: true },
+      { topic: "vessel.orbit", replayed: false },
+    ]);
     transport.dispose();
   });
 

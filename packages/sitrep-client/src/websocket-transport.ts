@@ -9,6 +9,7 @@ import {
   frameBytes,
   isBinaryFrame,
   parseServerMessage,
+  Staleness,
 } from "@ksp-gonogo/sitrep-sdk";
 import type {
   Transport,
@@ -56,6 +57,8 @@ export interface StreamFrameInfo {
   topic: string;
   /** Length of the raw wire text of this frame, in UTF-16 code units (cheap `string.length`, not a UTF-8 byte count). */
   byteLength: number;
+  /** True for a recorded reading the mod hands a late subscriber from history, as opposed to live traffic. */
+  replayed: boolean;
 }
 
 /** Reported to the caller for each delivered BINARY-LANE frame (see `onBinaryFrame`). */
@@ -655,6 +658,7 @@ export class WebSocketTransport implements Transport {
       this.onStreamFrame?.({
         topic: message.topic,
         byteLength: frame.text.length,
+        replayed: message.meta?.staleness === Staleness.Recorded,
       });
     }
 

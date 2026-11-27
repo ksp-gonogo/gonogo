@@ -41,6 +41,20 @@ const SITREP_VANTAGE_RELAY_BUDGET = new PerfBudget({
   unit: "frames",
 });
 
+/**
+ * Replayed frames a second session receives, counted apart from
+ * {@link SITREP_VANTAGE_RELAY_BUDGET} so that one counts live traffic only. A
+ * screen at a vantage can read every Topic that follows the active craft, 12 of
+ * them, and the first view of a background craft is about 300 frames of each:
+ * 12 x 300 = 3600 in one burst. The threshold is 3 times that.
+ */
+const SITREP_VANTAGE_REPLAY_BUDGET = new PerfBudget({
+  name: "Extra-vantage relay replayed frames/sec",
+  threshold: 10_800,
+  windowMs: 1000,
+  unit: "frames",
+});
+
 function isStreamFrame(message: ServerMessage): boolean {
   return message.type === "stream-data" || message.type === "stream-binary";
 }
@@ -84,7 +98,11 @@ export const openLiveSession: OpenVantageSession = (vantage) => {
   const transport = new WebSocketTransport({
     host,
     port,
-    onStreamFrame: () => SITREP_VANTAGE_RELAY_BUDGET.record(),
+    onStreamFrame: (info) =>
+      (info.replayed
+        ? SITREP_VANTAGE_REPLAY_BUDGET
+        : SITREP_VANTAGE_RELAY_BUDGET
+      ).record(),
   });
   const client = new TelemetryClient(transport as Transport);
   // A session that chooses no vantage is placed at the home command centre.

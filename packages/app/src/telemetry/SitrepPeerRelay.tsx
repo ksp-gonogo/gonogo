@@ -17,6 +17,7 @@ import { HOST_SESSION, type PeerHostService } from "../peer/PeerHostService";
 import type { PeerMessage } from "../peer/protocol";
 import { requestRateUnderChoice } from "./dataRate";
 import { RELAY_TAIL_PER_TOPIC } from "./relayTail";
+import { isReplayedMessage } from "./streamFrameBudgets";
 
 /**
  * The Uplink roster. A station reads it to know which bundles to load, which is
@@ -40,6 +41,20 @@ const BOOTSTRAP_TOPIC = "system.uplinks";
 const SITREP_PEER_RELAY_BUDGET = new PerfBudget({
   name: "Telemetry relay frames/sec",
   threshold: 3000,
+  windowMs: 1000,
+  unit: "frames",
+});
+
+/**
+ * Replayed frames the host relay carries, counted apart from
+ * `SITREP_PEER_RELAY_BUDGET` so that one counts live traffic only. The relay
+ * carries every Topic any connected screen reads, and the 12 that follow the
+ * active craft are replayed on a first view of a background craft at about 300
+ * frames each: 12 x 300 = 3600 in one burst. The threshold is 3 times that.
+ */
+const SITREP_PEER_RELAY_REPLAY_BUDGET = new PerfBudget({
+  name: "Telemetry relay replayed frames/sec",
+  threshold: 10_800,
   windowMs: 1000,
   unit: "frames",
 });
@@ -478,7 +493,10 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
         return;
       }
       if (!isCarriedFrame(message)) return;
-      SITREP_PEER_RELAY_BUDGET.record();
+      (isReplayedMessage(message)
+        ? SITREP_PEER_RELAY_REPLAY_BUDGET
+        : SITREP_PEER_RELAY_BUDGET
+      ).record();
       // To the connections reading from the HOST's session only. A peer that
       // asked to observe from somewhere else is served by the session at that
       // vantage, and handing it these frames as well would give it two views

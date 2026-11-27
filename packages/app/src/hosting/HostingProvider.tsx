@@ -53,6 +53,22 @@ const HOST_JOBS_STREAM_BUDGET = new PerfBudget({
 });
 
 /**
+ * Replayed frames arriving on the host's jobs connection, counted apart from
+ * {@link HOST_JOBS_STREAM_BUDGET} so that one counts live traffic only. The
+ * connection reads one Topic that follows the active craft, `vessel.identity`
+ * (through the delay authority); the roster, alarm and delay Topics it also
+ * reads are not recorded per craft. The first view of a background craft is
+ * about 300 frames of one Topic, so the worst burst is 300, and the threshold
+ * is 3 times that.
+ */
+const HOST_JOBS_REPLAY_BUDGET = new PerfBudget({
+  name: "Host jobs replayed frames/sec",
+  threshold: 900,
+  windowMs: 1000,
+  unit: "frames",
+});
+
+/**
  * Open the jobs connection's transport to the mod at `host` and `port`.
  * Replaceable so a test can drive the connection without a socket, the same
  * seam `SitrepTelemetryProvider` offers for its own transport.
@@ -66,7 +82,11 @@ const openLiveJobsTransport: OpenJobsTransport = (host, port) =>
   new WebSocketTransport({
     host,
     port,
-    onStreamFrame: () => HOST_JOBS_STREAM_BUDGET.record(),
+    onStreamFrame: (info) =>
+      (info.replayed
+        ? HOST_JOBS_REPLAY_BUDGET
+        : HOST_JOBS_STREAM_BUDGET
+      ).record(),
   });
 
 export interface MainHosts {

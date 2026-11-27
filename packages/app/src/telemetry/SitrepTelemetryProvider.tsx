@@ -32,42 +32,16 @@ import {
   subscribeSitrepHostConfig,
   subscribeSitrepReconnectNonce,
 } from "./sitrepRuntime";
+import { recordStreamFrame } from "./streamFrameBudgets";
 import { streamStatusTracer, traceHello } from "./streamTrace";
 import { VantageRestore } from "./VantageRestore";
 import { VantageRefusedContext } from "./vantageRefused";
 
 /**
- * Soft cap on `stream-data` frames delivered off the live Sitrep WebSocket
- * (the repo mandates a sample/dispatch-rate `PerfBudget` per data source; the
- * streaming ingest had none).
- *
- * **Metric choice: frames/sec, not wire-bytes.** The mod's channel engine is
- * change-gated + keyframed, so both byte volume and frame count are bursty on
- * keyframe boundaries; neither is smooth. Frame count is picked because the
- * three regressions a budget must catch here, a runaway server tick rate, a
- * duplicated subscription (same topic fanned twice), and a reconnect storm
- * re-sending every keyframe: all show up directly as excess frames, whereas a
- * byte budget would also trip on a legitimately large one-off keyframe payload
- * (a big `trackingStation.bodies`/parts snapshot) that isn't a rate problem at all.
- *
- * **Threshold.** Steady state across the ~15 streamed channels at their mixed
- * cadences (vessel.orbit ~1 Hz, most others slower, occasional keyframes) sits
- * comfortably under ~150 frames/sec even under warp catch-up bursts. 750
- * leaves ~5x headroom: tight enough to flag a runaway/duplicated stream,
- * loose enough to absorb a normal keyframe burst.
- */
-const SITREP_STREAM_BUDGET = new PerfBudget({
-  name: "Telemetry stream frames/sec",
-  threshold: 750,
-  windowMs: 1000,
-  unit: "frames",
-});
-
-/**
  * Soft cap on BINARY-LANE frames delivered off the same socket.
  *
  * **Its own budget, and that is the load-bearing decision.** Folding the lane
- * into {@link SITREP_STREAM_BUDGET} would have cost nothing to write and made
+ * into `SITREP_STREAM_BUDGET` would have cost nothing to write and made
  * both numbers meaningless: that one is sized against a ~1 Hz state stream with
  * ~150/sec of stated headroom, and media traffic would eat the headroom that
  * was measured for a reconnect storm while making the combined rate describe
@@ -224,7 +198,7 @@ export function SitrepTelemetryProvider({
       ? new WebSocketTransport({
           host: resolvedHost,
           port: resolvedPort,
-          onStreamFrame: () => SITREP_STREAM_BUDGET.record(),
+          onStreamFrame: (info) => recordStreamFrame(info),
           onBinaryFrame: (info) => {
             SITREP_BINARY_FRAME_BUDGET.record();
             recordBinaryLaneBytes(info);
