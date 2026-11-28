@@ -835,6 +835,10 @@ namespace Sitrep.Contract.Serialization
         private static void AppendSaveSlots(StringBuilder sb, Sitrep.Contract.SaveSlots slots)
         {
             sb.Append('{');
+            AppendString(sb, "save");
+            sb.Append(':');
+            AppendNullableString(sb, slots.Save);
+            sb.Append(',');
             AppendString(sb, "quicksave");
             sb.Append(':');
             AppendNullableSaveSummary(sb, slots.Quicksave);

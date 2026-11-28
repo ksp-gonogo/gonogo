@@ -557,6 +557,11 @@ namespace Gonogo.KSP
                 SampleAndTick(paused: true);
             }
 
+            if (_engine != null)
+            {
+                KspQuicksaves.SayIfNoGameLoaded(_engine);
+            }
+
             // An Uplink reads its host mod's settings off live game state, so
             // only in a game scene, where the save they belong to exists.
             if (_engine != null && HighLogic.LoadedSceneIsGame)

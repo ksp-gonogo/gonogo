@@ -1,3 +1,4 @@
+import { useGameContext } from "@ksp-gonogo/core";
 import type {
   AnyBoundCommand,
   PartPanelDefinition,
@@ -134,6 +135,8 @@ function ShipDiagramBody({
   transferResourcesOf,
   onStartTransferPick,
 }: Readonly<Props>) {
+  /* The game offers part actions in flight only, so the editor holds no subscriptions and its window says so. */
+  const inEditor = useGameContext().scene === "Editor";
   const [hovered, setHovered] = useState<VesselSchematicPart | null>(null);
   const [openClusterId, setOpenClusterId] = useState<string | null>(null);
   // In viewport coordinates, where the portalled tooltip is placed.
@@ -355,7 +358,7 @@ function ShipDiagramBody({
       )}
 
       {/* One subscription per part for as long as the diagram is on screen, so a part opened later is already held. */}
-      {partActionCommand && setPartField
+      {partActionCommand && setPartField && !inEditor
         ? parts.map((part) => (
             <PartWindowSubscription
               key={part.flightId}
@@ -394,6 +397,7 @@ function ShipDiagramBody({
             }
             onOpenPanel={(panel) => openPartPanel(panel, openPart.part)}
             onDismiss={dismissMenu}
+            notInFlight={inEditor}
             // The floating layer positions; the menu goes back in flow so the layer can be measured.
             style={MENU_IN_LAYER}
           />

@@ -233,7 +233,7 @@ export interface GeneratedTopicPayloadMap {
   "ksp.gameLoaded": GameLoaded;
   /** Whether the two stock in-flight revert actions are available right now, so a widget can enable its Revert to Launch and Revert to Editor controls exactly when KSP's own pause menu shows them. */
   "ksp.revertAvailability": RevertAvailability;
-  /** The quicksave slot of the loaded game and the save it replaced. */
+  /** The loaded game's name, its quicksave slot and the save that slot replaced. */
   "ksp.saves": SaveSlots;
   /** The other vessels in the save that the game's own vessel switching offers, as `{ "entries": [ ... ] }`. */
   "ksp.switchableVessels": SwitchableVessels;

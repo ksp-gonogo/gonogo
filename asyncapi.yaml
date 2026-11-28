@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.9.0
+  version: 52.10.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 100 commands it sends, each with its payload and what it
@@ -2139,11 +2139,12 @@ channels:
     address: ksp.saves
     title: Saves
     description: |-
-      The quicksave slot of the loaded game and the save it replaced. Null when no
-      game is loaded. Useful for showing the operator what a quickload would
-      return to and for offering the previous save after a stray quicksave. Sent
-      only when it changes, and at no delay at any command centre: a save is a
-      file outside the universe.
+      The loaded game's name, its quicksave slot and the save that slot replaced.
+      Null when no game is loaded. Useful for showing the operator what a
+      quickload would return to, for offering the previous save after a stray
+      quicksave, and for keeping what a screen stores with the game it belongs to.
+      Sent only when it changes, and at no delay at any command centre: a save is
+      a file outside the universe.
     servers:
       - $ref: "#/servers/mod"
     x-sitrep-delivery: reliable-ordered
@@ -26145,12 +26146,22 @@ components:
     SaveSlots:
       type: object
       description: |-
-        The quicksave slot of the loaded game and the save it replaced. Null when no
-        game is loaded. Useful for showing the operator what a quickload would
-        return to and for offering the previous save after a stray quicksave. Sent
-        only when it changes, and at no delay at any command centre: a save is a
-        file outside the universe.
+        The loaded game's name, its quicksave slot and the save that slot replaced.
+        Null when no game is loaded. Useful for showing the operator what a
+        quickload would return to, for offering the previous save after a stray
+        quicksave, and for keeping what a screen stores with the game it belongs to.
+        Sent only when it changes, and at no delay at any command centre: a save is
+        a file outside the universe.
       properties:
+        save:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: id
+          description: |-
+            The loaded game, as the game names its save folder (the name under
+            `saves/`), the same name `ScetAlarm.save` carries. Null when the game has
+            not named a save yet.
         quicksave:
           description: The quicksave slot, or null when this game has none.
           anyOf:

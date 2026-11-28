@@ -232,6 +232,37 @@ describe("VesselSchematic: part window", () => {
     );
   });
 
+  it("says in the editor that part actions are flight-only, rather than waiting for them", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <VesselSchematicComponent id="vessel-schematic-window" w={8} h={10} />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      fixture.emit("vessel.parts", topologyToVesselPartsWire(TOPOLOGY));
+    });
+    const part = await waitFor(() => {
+      const found = screen
+        .getAllByRole("button")
+        .find((el) =>
+          (el.getAttribute("aria-label") ?? "").includes(
+            PART.title ?? PART.name,
+          ),
+        );
+      if (!found)
+        throw new Error("no focusable part matched the fixture's title");
+      return found;
+    });
+    await userEvent.setup().pointer({ keys: "[MouseRight]", target: part });
+    await screen.findByRole("region", { name: /window/ });
+    expect(
+      screen.getByText("Part actions are available only in flight."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Awaiting actions...")).toBeNull();
+  });
+
   it("says nothing of age when there is no delay", async () => {
     await openWindow();
     expect(screen.queryByText(/State as of/)).toBeNull();

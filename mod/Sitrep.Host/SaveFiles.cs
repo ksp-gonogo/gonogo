@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Sitrep.Contract;
 
 namespace Sitrep.Host
 {
@@ -12,6 +13,9 @@ namespace Sitrep.Host
     /// </summary>
     public static class SaveFiles
     {
+        /// <summary>The Topic the loaded game's save slots are sent on.</summary>
+        public const string Topic = "ksp.saves";
+
         /// <summary>The name of the quicksave slot, without its extension.</summary>
         public const string Quicksave = "quicksave";
 
@@ -64,6 +68,41 @@ namespace Sitrep.Host
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// The <c>ksp.saves</c> payload for the game in <paramref name="folder"/>
+        /// under <paramref name="savesRoot"/>: the game's folder name and both
+        /// slots, each null when its file is missing or holds no universal time.
+        /// </summary>
+        public static SaveSlots ReadSlots(string savesRoot, string folder) => new SaveSlots
+        {
+            Save = folder,
+            Quicksave = Summarise(savesRoot, folder, Quicksave),
+            PreviousQuicksave = Summarise(savesRoot, folder, PreviousQuicksave),
+        };
+
+        private static SaveSummary? Summarise(string savesRoot, string folder, string name)
+        {
+            var info = new FileInfo(Path.Combine(savesRoot, folder, name + ".sfs"));
+            if (!info.Exists)
+            {
+                return null;
+            }
+            double? ut;
+            using (var reader = new StreamReader(info.FullName))
+            {
+                ut = ReadFlightStateUt(reader);
+            }
+            if (ut == null)
+            {
+                return null;
+            }
+            return new SaveSummary
+            {
+                SaveId = IdOf(folder, name, info.Length, info.LastWriteTimeUtc),
+                Ut = ut.Value,
+            };
         }
     }
 }

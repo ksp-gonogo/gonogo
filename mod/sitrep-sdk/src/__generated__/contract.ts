@@ -9580,16 +9580,23 @@ export interface SaveSummary
 	ut: Value<"ut">;
 }
 /**
-* The quicksave slot of the loaded game and the save it replaced. Null when no
-* game is loaded. Useful for showing the operator what a quickload would
-* return to and for offering the previous save after a stray quicksave. Sent
-* only when it changes, and at no delay at any command centre: a save is a
-* file outside the universe.
+* The loaded game's name, its quicksave slot and the save that slot replaced.
+* Null when no game is loaded. Useful for showing the operator what a
+* quickload would return to, for offering the previous save after a stray
+* quicksave, and for keeping what a screen stores with the game it belongs to.
+* Sent only when it changes, and at no delay at any command centre: a save is
+* a file outside the universe.
 *
 * @category Flights
 */
 export interface SaveSlots
 {
+	/**
+	* The loaded game, as the game names its save folder (the name under
+	* `saves/`), the same name `ScetAlarm.save` carries. Null when the game has
+	* not named a save yet.
+	*/
+	save?: string | null;
 	/** The quicksave slot, or null when this game has none. */
 	quicksave?: SaveSummary | null;
 	/**

@@ -32,7 +32,14 @@ namespace Sitrep.Core.Tests
         public void AnEmptySlotIsNullAndAFilledOneCarriesItsIdAndUt()
         {
             var json = Write(new SaveSlots { Quicksave = new SaveSummary { SaveId = "a1", Ut = 12.5 } });
-            Assert.Equal("{\"quicksave\":{\"saveId\":\"a1\",\"ut\":12.5},\"previousQuicksave\":null}", json);
+            Assert.Equal("{\"save\":null,\"quicksave\":{\"saveId\":\"a1\",\"ut\":12.5},\"previousQuicksave\":null}", json);
+        }
+
+        [Fact]
+        public void TheLoadedGameIsWrittenByItsFolderName()
+        {
+            var json = Write(new SaveSlots { Save = "My Career" });
+            Assert.Equal("{\"save\":\"My Career\",\"quicksave\":null,\"previousQuicksave\":null}", json);
         }
 
         [Fact]

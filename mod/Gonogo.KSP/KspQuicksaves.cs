@@ -442,6 +442,30 @@ namespace Gonogo.KSP
             _reading = Task.Run(() => ReadSlotsFromDisk(folder));
         }
 
+        /// <summary>
+        /// Once a second while the game is at the main menu or a screen reached
+        /// from it, says that no game is loaded. No tick runs there, so the slots'
+        /// own check never does. A scene on the way into a game says nothing.
+        /// </summary>
+        internal static void SayIfNoGameLoaded(ChannelEngine engine)
+        {
+            var scene = HighLogic.LoadedScene;
+            if (Publisher == null
+                || (scene != GameScenes.MAINMENU && scene != GameScenes.SETTINGS && scene != GameScenes.CREDITS)
+                || Time.realtimeSinceStartup < _nextCheck)
+            {
+                return;
+            }
+            _nextCheck = Time.realtimeSinceStartup + 1f;
+            // The next game's slots are read afresh, and a read begun for the last one is not published.
+            _slotsFolder = null;
+            _slots = null;
+            _reading = null;
+            _publishNow = false;
+            _slotsDirty = true;
+            engine.SayWithNoTick(SaveFiles.Topic, null);
+        }
+
         /// <summary>Reads both slots here and publishes them. False when there is no game or a read failed, which leaves the ordinary check to retry.</summary>
         private static bool PublishSlotsNow(IChannelPublisher publisher)
         {
@@ -481,33 +505,7 @@ namespace Gonogo.KSP
             return info.Exists ? (info.Length, info.LastWriteTimeUtc) : ((long, DateTime)?)null;
         }
 
-        private static SaveSlots? ReadSlotsFromDisk(string folder) => new SaveSlots
-        {
-            Quicksave = Summarise(folder, SaveFiles.Quicksave),
-            PreviousQuicksave = Summarise(folder, SaveFiles.PreviousQuicksave),
-        };
-
-        private static SaveSummary? Summarise(string folder, string name)
-        {
-            var info = new FileInfo(SlotPath(folder, name));
-            if (!info.Exists)
-            {
-                return null;
-            }
-            double? ut;
-            using (var reader = new StreamReader(info.FullName))
-            {
-                ut = SaveFiles.ReadFlightStateUt(reader);
-            }
-            if (ut == null)
-            {
-                return null;
-            }
-            return new SaveSummary
-            {
-                SaveId = SaveFiles.IdOf(folder, name, info.Length, info.LastWriteTimeUtc),
-                Ut = ut.Value,
-            };
-        }
+        private static SaveSlots? ReadSlotsFromDisk(string folder) =>
+            SaveFiles.ReadSlots(Path.Combine(KSPUtil.ApplicationRootPath, "saves"), folder);
     }
 }

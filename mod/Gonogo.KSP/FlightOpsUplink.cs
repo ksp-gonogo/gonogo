@@ -73,7 +73,7 @@ namespace Gonogo.KSP
             },
             Channels = new List<ChannelDeclaration>
             {
-                TrueNowChannel(SavesTopic, SampleKind.Discrete),
+                TrueNowChannel(SaveFiles.Topic, SampleKind.Discrete),
                 TrueNowChannel(GameLoadedTopic, SampleKind.Event),
             },
         };
@@ -110,11 +110,10 @@ namespace Gonogo.KSP
             KspQuicksaves.Kernel = host.Kernel;
             KspQuicksaves.Publisher = host.Publisher(GameLoadedTopic);
             (host as Sitrep.Host.Comms.ICraftStateHost)?.OnTimelineReset(KspQuicksaves.OnTimelineReset);
-            var savesPublisher = host.Publisher(SavesTopic);
+            var savesPublisher = host.Publisher(SaveFiles.Topic);
             host.AddSampledSource(_ => { KspQuicksaves.PublishSlotsIfChanged(savesPublisher); return null; }, _ => { });
         }
 
-        private const string SavesTopic = "ksp.saves";
         private const string GameLoadedTopic = "ksp.gameLoaded";
 
         private static ChannelDeclaration TrueNowChannel(string topic, SampleKind kind) => new ChannelDeclaration

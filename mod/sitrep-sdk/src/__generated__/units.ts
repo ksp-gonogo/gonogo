@@ -1887,6 +1887,9 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     changed: "flag",
     running: "flag",
   },
+  "SaveSlots": {
+    save: "id",
+  },
   "SaveSummary": {
     saveId: "id",
     ut: "ut",
@@ -2864,6 +2867,9 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   "ksp.revertAvailability": {
     canRevertToEditor: "flag",
     canRevertToLaunch: "flag",
+  },
+  "ksp.saves": {
+    save: "id",
   },
   "missions.active": {
     finished: "flag",

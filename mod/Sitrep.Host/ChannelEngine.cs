@@ -9343,6 +9343,28 @@ namespace Sitrep.Host
             EnqueueJob(job);
         }
 
+        internal bool IsSubscribedForTests(string topic) => _subscriptions.IsSubscribed(topic);
+
+        /// <summary>
+        /// Says a value of a TrueNow channel where no tick runs to carry it, as
+        /// at the main menu: it is stamped with the clock's own moment and sent
+        /// at once. It is kept whether or not anything reads the Topic, so a
+        /// screen that subscribes afterwards is given it and not the value
+        /// before it, and a load in progress does not hold it. Callable from any
+        /// thread. Offering an unchanged value again sends nothing new.
+        /// </summary>
+        public void SayWithNoTick(string topic, object? payload) => EnqueueJob(new CourierActionJob(() =>
+        {
+            _heldUntilWorldStands.Remove(topic);
+            var ut = _clock.Now();
+            ProcessPublish(new PublishJob(topic, payload, ut) { WithNoTick = true }, ut);
+            // What was just recorded is due at this same moment, and the clock hands over what is due only when it is advanced: a tick does that, so with none this does.
+            if (!_clockBehind)
+            {
+                AdvanceClock(ut);
+            }
+        }));
+
         /// <summary>
         /// Courier-thread-only: the publishes sampled-source handles make while
         /// <see cref="ProcessTick"/> runs them, or null outside that phase. They
@@ -12336,7 +12358,8 @@ namespace Sitrep.Host
             NoteRecoveryAnnounced(publish);
             KeepPublishedReadingInLane(publish, nowUt);
             // The mode is the dashboard's own state and is said through a load, where a reading of the game is held back.
-            if (!_subscriptions.IsSubscribed(publish.Topic) || (!IsModeTopic(publish.Topic) && HoldUntilWorldStands(publish)))
+            if (!publish.WithNoTick
+                && (!_subscriptions.IsSubscribed(publish.Topic) || (!IsModeTopic(publish.Topic) && HoldUntilWorldStands(publish))))
             {
                 return;
             }
@@ -14730,6 +14753,8 @@ namespace Sitrep.Host
             public readonly object? Payload;
             public readonly double Ut;
             public readonly string? SaidBy;
+            /// <summary>Said where no tick runs; see <see cref="SayWithNoTick"/>.</summary>
+            public bool WithNoTick { get; set; }
             public PublishJob(string topic, object? payload, double ut, string? saidBy = null)
             {
                 Topic = topic;

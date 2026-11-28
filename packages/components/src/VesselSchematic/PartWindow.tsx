@@ -51,6 +51,7 @@ const SHOWS_AGE_AFTER_SECONDS = 0.5;
 
 /** What the window says in place of its rows once the part's rows have all gone: the part has separated from the vessel. */
 const LEFT_THE_VESSEL = "This part has left the vessel.";
+const ONLY_IN_FLIGHT = "Part actions are available only in flight.";
 
 /** The handle `vessel.setPartField` is sent on. The widget owns it so a row's sent word outlives the window. */
 export type FieldCommandHandle = UseCommandResult<SetPartFieldArgs>;
@@ -70,6 +71,8 @@ export interface PartWindowProps {
   /** The handle `vessel.setPartField` is sent on, owned by the widget. */
   setFieldHandle: FieldCommandHandle;
   onDismiss: () => void;
+  /** True in the vehicle editor, where the game offers no part actions: the window says so in place of its rows. */
+  notInFlight?: boolean;
   contributed?: readonly VesselSchematicPartActionEntry[];
   contributedCommandFor?: (
     entry: VesselSchematicPartActionEntry,
@@ -94,6 +97,7 @@ export function PartWindow({
   commandFor,
   setFieldHandle,
   onDismiss,
+  notInFlight = false,
   contributed = NO_CONTRIBUTED,
   contributedCommandFor,
   transferResources = NO_RESOURCES,
@@ -224,7 +228,11 @@ export function PartWindow({
             <LiveRegion>
               {left ? <Text size="sm">{LEFT_THE_VESSEL}</Text> : null}
             </LiveRegion>
-            {left ? null : (
+            {notInFlight ? (
+              <Text size="sm" level="faint">
+                {ONLY_IN_FLIGHT}
+              </Text>
+            ) : left ? null : (
               <>
                 {pending &&
                 rows.length === 0 &&

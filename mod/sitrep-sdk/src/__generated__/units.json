@@ -1847,6 +1847,9 @@
       "changed": "flag",
       "running": "flag"
     },
+    "SaveSlots": {
+      "save": "id"
+    },
     "SaveSummary": {
       "saveId": "id",
       "ut": "ut"
@@ -2819,6 +2822,9 @@
     "ksp.revertAvailability": {
       "canRevertToEditor": "flag",
       "canRevertToLaunch": "flag"
+    },
+    "ksp.saves": {
+      "save": "id"
     },
     "missions.active": {
       "finished": "flag",

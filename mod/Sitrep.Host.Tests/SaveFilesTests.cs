@@ -28,6 +28,31 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void TheSlotsNameTheGameTheyWereReadFrom()
+        {
+            var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "savefiles-" + Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "Apollo"));
+                File.WriteAllText(Path.Combine(root, "Apollo", "quicksave.sfs"), "FLIGHTSTATE\n{\n\tUT = 77\n}\n");
+                Directory.CreateDirectory(Path.Combine(root, "Gemini"));
+
+                var apollo = SaveFiles.ReadSlots(root, "Apollo");
+                var gemini = SaveFiles.ReadSlots(root, "Gemini");
+
+                Assert.Equal("Apollo", apollo.Save);
+                Assert.Equal(77, apollo.Quicksave?.Ut);
+                Assert.Null(apollo.PreviousQuicksave);
+                Assert.Equal("Gemini", gemini.Save);
+                Assert.Null(gemini.Quicksave);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        [Fact]
         public void AnIdChangesWithTheFileAndIsStableForTheSameFile()
         {
             var written = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);

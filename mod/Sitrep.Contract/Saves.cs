@@ -69,9 +69,10 @@ public class SaveSummary
 }
 
 /// <summary>
-/// The quicksave slot of the loaded game and the save it replaced. Null when no
-/// game is loaded. Useful for showing the operator what a quickload would return
-/// to and for offering the previous save after a stray quicksave. Sent only when
+/// The loaded game's name, its quicksave slot and the save that slot replaced.
+/// Null when no game is loaded. Useful for showing the operator what a quickload
+/// would return to, for offering the previous save after a stray quicksave, and
+/// for keeping what a screen stores with the game it belongs to. Sent only when
 /// it changes, and at no delay at any command centre: a save is a file outside
 /// the universe.
 /// </summary>
@@ -83,6 +84,18 @@ public class SaveSummary
 #endif
 public class SaveSlots
 {
+    /// <summary>
+    /// The loaded game, as the game names its save folder (the name under
+    /// <c>saves/</c>), the same name <see cref="ScetAlarm.Save"/> carries. Null when
+    /// the game has not named a save yet.
+    /// <internal>
+    /// Filled from <c>HighLogic.SaveFolder</c>, the folder the slots are read
+    /// from, so it moves with them when another game is loaded.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string? Save { get; set; }
+
     /// <summary>The quicksave slot, or null when this game has none.</summary>
     public SaveSummary? Quicksave { get; set; }
 

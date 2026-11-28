@@ -1,4 +1,4 @@
-import { NULL_DISPLAY, Unit } from "@ksp-gonogo/ui-kit";
+import { NULL_DISPLAY, TONE_TEXT, Unit } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
 import {
   CARD_H,
@@ -47,6 +47,29 @@ export function TechGraph({
     return m;
   }, [placed]);
 
+  /*
+   * The selected node and every unresearched node it still depends on: the
+   * nodes left to buy before it. Each edge into one of them is on that path
+   * and draws in the researchable tone; the selected node's other links keep
+   * the accent.
+   */
+  const toBuy = useMemo(() => {
+    const set = new Set<string>();
+    const start = selectedId === null ? undefined : posById.get(selectedId);
+    if (!start || start.node.state === "Available") return set;
+    const queue = [start.node];
+    while (queue.length > 0) {
+      const n = queue.pop() as TechNode;
+      if (set.has(n.id)) continue;
+      set.add(n.id);
+      for (const parentId of n.parents) {
+        const parent = posById.get(parentId)?.node;
+        if (parent && parent.state !== "Available") queue.push(parent);
+      }
+    }
+    return set;
+  }, [posById, selectedId]);
+
   // Edges run parent to child, drawn from actual positions.
   const edges = useMemo(() => {
     const list: {
@@ -55,16 +78,19 @@ export function TechGraph({
       y1: number;
       x2: number;
       y2: number;
-      highlit: boolean;
+      highlit: "path" | "selected" | null;
     }[] = [];
     for (const p of placed) {
       const child = p;
       for (const parentId of p.node.parents) {
         const parent = posById.get(parentId);
         if (!parent) continue;
-        const highlit =
-          selectedId !== null &&
-          (selectedId === child.node.id || selectedId === parentId);
+        const highlit = toBuy.has(child.node.id)
+          ? "path"
+          : selectedId !== null &&
+              (selectedId === child.node.id || selectedId === parentId)
+            ? "selected"
+            : null;
         list.push({
           key: `${parentId}->${child.node.id}`,
           x1: parent.x + CARD_W,
@@ -76,7 +102,7 @@ export function TechGraph({
       }
     }
     return list;
-  }, [placed, posById, selectedId]);
+  }, [placed, posById, selectedId, toBuy]);
 
   return (
     <GraphScroll>
@@ -92,12 +118,15 @@ export function TechGraph({
             return (
               <path
                 key={e.key}
+                data-edge={e.key}
                 d={`M ${e.x1} ${e.y1} C ${midX} ${e.y1}, ${midX} ${e.y2}, ${e.x2} ${e.y2}`}
                 fill="none"
                 stroke={
-                  e.highlit
-                    ? "var(--color-accent-fg)"
-                    : "var(--color-border-strong)"
+                  e.highlit === "path"
+                    ? TONE_TEXT.info
+                    : e.highlit === "selected"
+                      ? "var(--color-accent-fg)"
+                      : "var(--color-border-strong)"
                 }
                 strokeWidth={e.highlit ? 2 : 1}
                 opacity={e.highlit ? 0.9 : 0.5}
