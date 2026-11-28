@@ -19,7 +19,9 @@ namespace Sitrep.Propagation.Contacts
             SecularOrbit? secular,
             RotatingGroundStation? surface,
             double? validUntilUt,
-            object? remembered = null)
+            object? remembered = null,
+            double? groundRadiusMeters = null,
+            double? pathFromUt = null)
         {
             Id = id;
             BodyIndex = bodyIndex;
@@ -28,6 +30,8 @@ namespace Sitrep.Propagation.Contacts
             Surface = surface;
             ValidUntilUt = validUntilUt;
             Remembered = remembered;
+            GroundRadiusMeters = groundRadiusMeters;
+            PathFromUt = pathFromUt;
         }
 
         /// <summary>
@@ -40,7 +44,28 @@ namespace Sitrep.Propagation.Contacts
 
         /// <summary>This node, with its solved positions remembered under <paramref name="key"/>.</summary>
         public PlanNode RememberedAs(object key) =>
-            new PlanNode(Id, BodyIndex, Orbit, Secular, Surface, ValidUntilUt, key);
+            new PlanNode(Id, BodyIndex, Orbit, Secular, Surface, ValidUntilUt, key, GroundRadiusMeters, PathFromUt);
+
+        /// <summary>
+        /// The radius of the sphere about its own body that the node's path cannot
+        /// pass inside, in metres, or null for a path carried wherever it goes.
+        /// </summary>
+        public double? GroundRadiusMeters { get; }
+
+        /// <summary>When the node's path was read, from which it is followed down to the ground; null for the start of the plan.</summary>
+        public double? PathFromUt { get; }
+
+        /// <summary>
+        /// This craft, set down on its body where its path first meets the sphere
+        /// of <paramref name="radiusMeters"/> after <paramref name="pathFromUt"/>,
+        /// and at rest on the turning body from then on. A craft read already
+        /// below that sphere is set down where its path first falls below the
+        /// height it was read at. A craft fixed to a surface is unchanged.
+        /// </summary>
+        public PlanNode MeetingGround(double radiusMeters, double pathFromUt) =>
+            Orbit == null
+                ? this
+                : new PlanNode(Id, BodyIndex, Orbit, Secular, Surface, ValidUntilUt, Remembered, radiusMeters, pathFromUt);
 
         /// <summary>The node's id, in the <c>commandCentre.roster</c> vocabulary (<c>"ground:&lt;name&gt;"</c>, <c>"vessel:&lt;guid&gt;"</c>).</summary>
         public string Id { get; }
@@ -616,6 +641,12 @@ namespace Sitrep.Propagation.Contacts
         /// <summary>How far inside an occluder an end of a pair has to be, in metres, before it is taken to have sunk below it rather than to stand on it.</summary>
         public const double SunkToleranceMeters = 1e-3;
 
+        /// <summary>How finely the instant a craft's path meets the ground is placed, in seconds.</summary>
+        public const double LandingToleranceSeconds = 1e-3;
+
+        /// <summary>The most samples spent following one craft's path down to the ground in one plan.</summary>
+        public const int MaxLandingSamples = 20_000;
+
         /// <summary>Grid samples per shortest cycle among the nodes: enough to see a window a seventy-second of a cycle long.</summary>
         public const int StepsPerShortestCycle = 72;
 
@@ -637,7 +668,7 @@ namespace Sitrep.Propagation.Contacts
             foreach (var node in nodes)
             {
                 double? cycle = node.Orbit != null
-                    ? propagator.CharacteristicCycleSeconds(node.Orbit.Value)
+                    ? NoFasterThanTheGround(node, propagator.CharacteristicCycleSeconds(node.Orbit.Value))
                     : Math.Abs(node.Surface!.Value.RotationPeriodSeconds);
                 if (cycle != null && cycle.Value > 0.0 && !double.IsInfinity(cycle.Value)
                     && (shortest == null || cycle.Value < shortest.Value))
@@ -649,6 +680,25 @@ namespace Sitrep.Propagation.Contacts
             var step = shortest == null ? horizonSeconds / MaxGridSamples : shortest.Value / StepsPerShortestCycle;
             step = Math.Max(step, MinStepSeconds);
             return Math.Max(step, horizonSeconds / MaxGridSamples);
+        }
+
+        /*
+         * A craft whose path meets the ground is on a conic far smaller than its body, and
+         * that conic's period is no measure of how fast it crosses anyone's sky: nothing
+         * slower than orbital speed moves over its body faster than an orbit grazing the
+         * ground sphere does. Its cycle is taken as no shorter than that orbit's, so a pod
+         * on a parachute does not refine every pair's grid several times over for the seconds it has
+         * left in the air.
+         */
+        private static double? NoFasterThanTheGround(PlanNode node, double? cycle)
+        {
+            if (cycle == null || !(node.GroundRadiusMeters is double radius) || !(radius > 0.0)
+                || !(node.Orbit!.Value.Osculating is OrbitElements conic) || !(conic.Mu > 0.0))
+            {
+                return cycle;
+            }
+            var grazing = 2.0 * Math.PI * Math.Sqrt(radius * radius * radius / conic.Mu);
+            return Math.Max(cycle.Value, grazing);
         }
 
         /// <summary>
@@ -1112,7 +1162,17 @@ namespace Sitrep.Propagation.Contacts
             /// provider does not turn at <paramref name="ut"/>, so its place is not known.
             /// </summary>
             public bool IsUnplaced(string id, double ut) =>
-                _index.TryGetValue(id, out var i) && _nodes[i].Surface != null && SurfaceOffset(_nodes[i], ut) == null;
+                _index.TryGetValue(id, out var i) && IsUnplaced(i, ut);
+
+            private bool IsUnplaced(int n, double ut)
+            {
+                var node = _nodes[n];
+                if (node.Surface != null)
+                {
+                    return SurfaceOffset(node, ut) == null;
+                }
+                return LandedBy(n, ut) is Landing landing && LandedOffset(node, landing, ut) == null;
+            }
 
             public long Solves { get; private set; }
 
@@ -1120,7 +1180,9 @@ namespace Sitrep.Propagation.Contacts
 
             public bool Has(string id) => _index.ContainsKey(id);
 
-            public bool IsOnSurface(string id) => _index.TryGetValue(id, out var i) && _nodes[i].Surface != null;
+            /// <summary>Whether the id names a ground station or landed craft, or a craft whose path has met the ground by <paramref name="ut"/>.</summary>
+            public bool IsOnSurface(string id, double ut) =>
+                _index.TryGetValue(id, out var i) && (_nodes[i].Surface != null || LandedBy(i, ut) != null);
 
             Vector3d? IContactPositions.NodeAt(string nodeId, double ut) => Has(nodeId) ? NodeAt(nodeId, ut) : (Vector3d?)null;
 
@@ -1128,20 +1190,25 @@ namespace Sitrep.Propagation.Contacts
 
             public Vector3d? NodeVelocityAt(string nodeId, double ut)
             {
-                if (!_index.TryGetValue(nodeId, out var n) || _nodes[n].Orbit == null)
+                if (!_index.TryGetValue(nodeId, out var n) || _nodes[n].Orbit == null || LandedBy(n, ut) != null)
                 {
                     return null;
                 }
-                var node = _nodes[n];
-                var orbit = node.Orbit!.Value;
-                var target = node.Secular == null
-                    ? orbit
-                    : PropagationTarget.Vessel(node.Id, orbit.ParentBodyIndex, node.Secular.Value.ElementsAt(ut));
                 Solves++;
-                return _propagator.Solve(target, PropagationFrame.CentredOn(orbit.ParentBodyIndex), ut).Velocity;
+                return PathAt(_nodes[n], ut).Velocity;
             }
 
-            public double ValidUntil(string id) => _nodes[_index[id]].ValidUntilUt ?? double.PositiveInfinity;
+            /// <summary>
+            /// How far ahead the node's position can be trusted. A craft set down
+            /// before its path stops being trusted stays where it was set down for
+            /// as long as anyone plans, as a craft read on the surface does.
+            /// </summary>
+            public double ValidUntil(string id)
+            {
+                var n = _index[id];
+                var valid = _nodes[n].ValidUntilUt ?? double.PositiveInfinity;
+                return LandingOf(n) is Landing landing && landing.Ut <= valid ? double.PositiveInfinity : valid;
+            }
 
             public Vector3d NodeAt(string id, double ut)
             {
@@ -1149,7 +1216,7 @@ namespace Sitrep.Propagation.Contacts
                 var g = GridIndex(ut);
                 if (g < 0)
                 {
-                    return SolveNode(_nodes[n], ut);
+                    return IsUnplaced(n, ut) ? BodyAt(_nodes[n].BodyIndex, ut) : SolveNode(_nodes[n], ut);
                 }
                 var cached = _nodeAt[n][g];
                 if (cached == null)
@@ -1157,7 +1224,7 @@ namespace Sitrep.Propagation.Contacts
                     cached = Recalled(_nodes[n].Remembered, g);
                     if (cached == null)
                     {
-                        if (_nodes[n].Surface != null && SurfaceOffset(_nodes[n], ut) == null)
+                        if (IsUnplaced(n, ut))
                         {
                             return BodyAt(_nodes[n].BodyIndex, ut);
                         }
@@ -1220,14 +1287,204 @@ namespace Sitrep.Propagation.Contacts
             {
                 if (node.Orbit != null)
                 {
+                    if (LandedBy(_index[node.Id], ut) is Landing landing)
+                    {
+                        return BodyAt(node.BodyIndex, ut) + (LandedOffset(node, landing, ut) ?? new Vector3d(0.0, 0.0, 0.0));
+                    }
                     Solves++;
-                    var orbit = node.Orbit.Value;
-                    var target = node.Secular == null
-                        ? orbit
-                        : PropagationTarget.Vessel(node.Id, orbit.ParentBodyIndex, node.Secular.Value.ElementsAt(ut));
-                    return _propagator.Solve(target, _frame, ut).Position;
+                    return _propagator.Solve(TargetAt(node, ut), _frame, ut).Position;
                 }
                 return BodyAt(node.BodyIndex, ut) + (SurfaceOffset(node, ut) ?? new Vector3d(0.0, 0.0, 0.0));
+            }
+
+            private static PropagationTarget TargetAt(PlanNode node, double ut)
+            {
+                var orbit = node.Orbit!.Value;
+                return node.Secular == null
+                    ? orbit
+                    : PropagationTarget.Vessel(node.Id, orbit.ParentBodyIndex, node.Secular.Value.ElementsAt(ut));
+            }
+
+            /// <summary>The node's path at <paramref name="ut"/> about its own body, whether or not it has met the ground by then.</summary>
+            private StateVector PathAt(PlanNode node, double ut) =>
+                _propagator.Solve(TargetAt(node, ut), PropagationFrame.CentredOn(node.Orbit!.Value.ParentBodyIndex), ut);
+
+            /// <summary>Where and when a craft's path meets the ground, solved once per plan.</summary>
+            private readonly struct Landing
+            {
+                public Landing(double ut, Vector3d normal, double distanceFromCentreMeters)
+                {
+                    Ut = ut;
+                    Normal = normal;
+                    DistanceFromCentreMeters = distanceFromCentreMeters;
+                }
+
+                public double Ut { get; }
+
+                /// <summary>The outward unit normal at the landing point at <see cref="Ut"/>, about the craft's body.</summary>
+                public Vector3d Normal { get; }
+
+                public double DistanceFromCentreMeters { get; }
+            }
+
+            private readonly Dictionary<int, Landing?> _landings = new Dictionary<int, Landing?>();
+
+            private readonly Dictionary<int, Vector3d?> _landedNormal = new Dictionary<int, Vector3d?>();
+
+            /// <summary>The node's landing when its path has met the ground by <paramref name="ut"/>, or null while it is still on its path.</summary>
+            private Landing? LandedBy(int n, double ut) =>
+                LandingOf(n) is Landing landing && ut >= landing.Ut ? landing : (Landing?)null;
+
+            private Landing? LandingOf(int n)
+            {
+                if (!_landings.TryGetValue(n, out var landing))
+                {
+                    landing = FindLanding(_nodes[n]);
+                    _landings[n] = landing;
+                }
+                return landing;
+            }
+
+            /*
+             * A path carried on without the air that holds a craft up sinks into its body
+             * within seconds of being read low and slow, and an end inside its body has no
+             * line of sight at all, so the plan would hold no route to a craft that has one.
+             * The path is followed from when it was read to the first instant it falls inside
+             * the ground sphere, sampled no coarser than half the time a conic of its shape
+             * spends inside that sphere, so a dip cannot fall between two samples, and the
+             * instant is bisected to LandingToleranceSeconds. A conic whose periapsis clears
+             * the sphere never meets it and costs nothing to rule out. A closed orbit that
+             * has not met the sphere within one revolution never will, so the search stops
+             * there.
+             */
+            private Landing? FindLanding(PlanNode node)
+            {
+                if (node.Orbit == null || !(node.GroundRadiusMeters is double radius) || !(radius > 0.0) || double.IsInfinity(radius))
+                {
+                    return null;
+                }
+                var shape = node.Secular?.Anchor ?? node.Orbit.Value.Osculating;
+                if (shape is OrbitElements conic && conic.Sma * (1.0 - conic.Ecc) > radius)
+                {
+                    return null;
+                }
+                var start = node.PathFromUt ?? _fromUt;
+                var end = _fromUt + (_count * _step);
+                if (!(end > start))
+                {
+                    return null;
+                }
+                Solves++;
+                var floor = Math.Min(radius, PathAt(node, start).Position.Magnitude());
+                if (!(floor > 0.0))
+                {
+                    return null;
+                }
+                var sample = _step;
+                if (shape is OrbitElements known && InsideAndCycle(known, node.Secular, floor) is (double inside, double cycle)
+                    && inside > 0.0 && !double.IsInfinity(inside))
+                {
+                    sample = Math.Min(sample, inside / 2.0);
+                    if (cycle > 0.0 && !double.IsInfinity(cycle))
+                    {
+                        end = Math.Min(end, start + cycle + sample);
+                    }
+                }
+                sample = Math.Max(sample, (end - start) / MaxLandingSamples);
+                var samples = (int)Math.Ceiling((end - start) / sample);
+                var outside = start;
+                for (var i = 1; i <= samples; i++)
+                {
+                    var t = Math.Min(start + (i * sample), end);
+                    Solves++;
+                    if (PathAt(node, t).Position.Magnitude() < floor)
+                    {
+                        var into = t;
+                        while (into - outside > LandingToleranceSeconds)
+                        {
+                            var mid = (outside + into) / 2.0;
+                            Solves++;
+                            if (PathAt(node, mid).Position.Magnitude() < floor)
+                            {
+                                into = mid;
+                            }
+                            else
+                            {
+                                outside = mid;
+                            }
+                        }
+                        Solves++;
+                        var at = PathAt(node, outside).Position;
+                        var length = at.Magnitude();
+                        return length > 0.0 ? new Landing(outside, at * (1.0 / length), floor) : (Landing?)null;
+                    }
+                    outside = t;
+                }
+                return null;
+            }
+
+            /*
+             * How long a conic of this shape spends inside a sphere of the floor's radius on
+             * each pass, and how long one revolution takes (infinite for an open conic), or
+             * null when the shape cannot say.
+             */
+            private static (double Inside, double Cycle)? InsideAndCycle(OrbitElements shape, SecularOrbit? secular, double floor)
+            {
+                var e = shape.Ecc;
+                if (!(shape.Mu > 0.0) || !(floor > 0.0) || double.IsNaN(e) || e < 0.0 || e == 1.0)
+                {
+                    return null;
+                }
+                if (e < 1.0)
+                {
+                    if (!(shape.Sma > 0.0))
+                    {
+                        return null;
+                    }
+                    var rate = secular?.MeanAnomalyRate ?? Math.Sqrt(shape.Mu / (shape.Sma * shape.Sma * shape.Sma));
+                    if (!(rate > 0.0))
+                    {
+                        return null;
+                    }
+                    var cycle = 2.0 * Math.PI / rate;
+                    if (e == 0.0)
+                    {
+                        return (cycle, cycle);
+                    }
+                    var eccentric = Math.Acos(Math.Max(-1.0, Math.Min(1.0, (1.0 - (floor / shape.Sma)) / e)));
+                    return (2.0 * (eccentric - (e * Math.Sin(eccentric))) / rate, cycle);
+                }
+                var semi = -shape.Sma;
+                if (!(semi > 0.0))
+                {
+                    return null;
+                }
+                var hyperbolic = Acosh(Math.Max(1.0, (1.0 + (floor / semi)) / e));
+                var motion = Math.Sqrt(shape.Mu / (semi * semi * semi));
+                return (2.0 * ((e * Math.Sinh(hyperbolic)) - hyperbolic) / motion, double.PositiveInfinity);
+            }
+
+            private static double Acosh(double x) => Math.Log(x + Math.Sqrt((x * x) - 1.0));
+
+            /* The landing point turned with its body, read once in the body's own frame as a station's normal is. */
+            private Vector3d? LandedOffset(PlanNode node, Landing landing, double ut)
+            {
+                if (_oriented == null)
+                {
+                    return null;
+                }
+                var n = _index[node.Id];
+                if (!_landedNormal.TryGetValue(n, out var body))
+                {
+                    var atLanding = _oriented.BodyOrientation(node.BodyIndex, landing.Ut);
+                    body = atLanding is Rotation q0 ? BodyRotation.Turn(BodyRotation.Inverse(q0), landing.Normal) : (Vector3d?)null;
+                    _landedNormal[n] = body;
+                }
+                if (body == null || !(_oriented.BodyOrientation(node.BodyIndex, ut) is Rotation q))
+                {
+                    return null;
+                }
+                return BodyRotation.Turn(q, body.Value) * landing.DistanceFromCentreMeters;
             }
 
             /*
@@ -1365,7 +1622,7 @@ namespace Sitrep.Propagation.Contacts
                     // The comms backends test the whole segment, ends included, so an end inside the occluder has no line of sight at all, mast or not.
                     return -depth * occluder.OccludingRadiusMeters;
                 }
-                if (_cache.IsOnSurface(_pair.A) && _cache.IsOnSurface(_pair.B))
+                if (_cache.IsOnSurface(_pair.A, ut) && _cache.IsOnSurface(_pair.B, ut))
                 {
                     a = Raised(a, centre);
                     b = Raised(b, centre);

@@ -18,13 +18,17 @@ namespace Sitrep.Host.Comms
             IReadOnlyList<PlanNode> stations,
             IReadOnlyList<SystemBody> bodies,
             int frameBodyIndex,
-            Func<int, double> occludingRadius)
+            Func<int, double> occludingRadius,
+            Func<int, double>? bodyRadius = null)
         {
             Stations = stations;
             Bodies = bodies;
             FrameBodyIndex = frameBodyIndex;
             OccludingRadius = occludingRadius;
+            _bodyRadius = bodyRadius ?? occludingRadius;
         }
+
+        private readonly Func<int, double> _bodyRadius;
 
         /// <summary>Every ground station, each a node fixed to its body's surface.</summary>
         public IReadOnlyList<PlanNode> Stations { get; }
@@ -37,6 +41,15 @@ namespace Sitrep.Host.Comms
 
         /// <summary>How large a body is as an occluder, in metres, or zero for an index that names no body.</summary>
         public Func<int, double> OccludingRadius { get; }
+
+        /// <summary>
+        /// The radius of the sphere a craft's path cannot pass inside on body
+        /// <paramref name="index"/>, in metres: the body's own radius, or its
+        /// occluding radius where that is the larger, so a craft set down on it is
+        /// never inside the body as the plan sees it. Zero for an index that names
+        /// no body.
+        /// </summary>
+        public double GroundRadius(int index) => Math.Max(_bodyRadius(index), OccludingRadius(index));
     }
 
     /// <summary>
@@ -77,7 +90,7 @@ namespace Sitrep.Host.Comms
             var retargets = new Dictionary<string, IRetargetModel>(StringComparer.Ordinal);
             foreach (var state in heard)
             {
-                var node = state.ToPlanNode();
+                var node = NodeOf(state, ground);
                 if (node == null)
                 {
                     continue;
@@ -127,7 +140,7 @@ namespace Sitrep.Host.Comms
         /// <param name="stations">The stations the craft's line is asked of.</param>
         public static ContactPlanRequest? OpenSkyRequest(CraftState craft, PlanGround ground, IReadOnlyList<PlanNode> stations, double fromUt, double horizonSeconds)
         {
-            var node = craft.ToPlanNode();
+            var node = NodeOf(craft, ground);
             if (node == null)
             {
                 return null;
@@ -145,6 +158,22 @@ namespace Sitrep.Host.Comms
                 pairs.Add(new PlanPair(craft.Id, station.Id, occluders, null));
             }
             return new ContactPlanRequest(nodes, pairs, new KeplerProvider(ground.Bodies), ground.FrameBodyIndex, fromUt, horizonSeconds);
+        }
+
+        /// <summary>
+        /// The craft as a plan carries it, set down on its body where the path it
+        /// was read on meets the ground, or null for one that is gone or cannot be
+        /// planned.
+        /// </summary>
+        private static PlanNode? NodeOf(CraftState state, PlanGround ground)
+        {
+            var node = state.ToPlanNode();
+            if (node == null || state.Surface != null)
+            {
+                return node;
+            }
+            var radius = ground.GroundRadius(state.BodyIndex);
+            return radius > 0.0 ? node.MeetingGround(radius, state.PathFromUt) : node;
         }
 
         private static void AddPair(List<PlanPair> pairs, CraftState from, string toId, int toBodyIndex, PlanGround ground)

@@ -97,6 +97,120 @@ namespace Sitrep.Propagation.Tests.Contacts
             Assert.Null(frames.NodeVelocityAt("ground:ksc", 100.0));
         }
 
+        /*
+         * A craft at longitude 0 on Kerbin's equator at UT 0, the given height up, falling at the given rate
+         * and turning with the ground: the drag-free conic through that state, which plunges deep into Kerbin.
+         */
+        private static OrbitElements Falling(double heightMeters, double sinkMs)
+        {
+            var r = KerbinRadius + heightMeters;
+            var vt = 2.0 * Math.PI * r / KerbinSiderealDay;
+            var h = r * vt;
+            var energy = (((vt * vt) + (sinkMs * sinkMs)) / 2.0) - (KerbinMu / r);
+            var sma = -KerbinMu / (2.0 * energy);
+            var eCos = (h * h / (KerbinMu * r)) - 1.0;
+            var eSin = -sinkMs * h / KerbinMu;
+            var ecc = Math.Sqrt((eCos * eCos) + (eSin * eSin));
+            var nu = Math.Atan2(eSin, eCos);
+            var eccentric = 2.0 * Math.Atan2(Math.Sqrt(1.0 - ecc) * Math.Sin(nu / 2.0), Math.Sqrt(1.0 + ecc) * Math.Cos(nu / 2.0));
+            return new OrbitElements(sma, ecc, 0.0, 0.0, -nu, eccentric - (ecc * Math.Sin(eccentric)), 0.0, KerbinMu);
+        }
+
+        private static IContactFrames FramesOf(PlanNode craft, double horizon = 600.0)
+        {
+            var probe = new FramesProbe();
+            var nodes = new[] { craft, PlanNode.OnSurface("ground:ksc", Kerbin, Station(0.1)) };
+            ContactPlanner.Plan(nodes, new[] { new PlanPair(craft.Id, "ground:ksc", KerbinOnly(), null, probe) }, Propagator(), Kerbin, 0.0, horizon, 10.0, 0.05);
+            return Assert.IsAssignableFrom<IContactFrames>(probe.Frames);
+        }
+
+        /// <summary>
+        /// A craft whose drag-free path would carry it into its body is set down
+        /// on the ground sphere where the path meets it, and from then on turns
+        /// with the body as a station does, without moving on its surface.
+        /// </summary>
+        [Fact]
+        public void APathThatWouldSinkIntoItsBodyIsSetDownWhereItMeetsTheGround()
+        {
+            var path = Craft("vessel:pod", Falling(30.0, 6.0));
+            var grounded = path.MeetingGround(KerbinRadius, 0.0);
+
+            var carried = FramesOf(path);
+            var landed = FramesOf(grounded);
+
+            Assert.True(carried.NodeAt("vessel:pod", 60.0)!.Value.Magnitude() < KerbinRadius - 1_000.0);
+            Assert.Equal(carried.NodeAt("vessel:pod", 1.0)!.Value.Magnitude(), landed.NodeAt("vessel:pod", 1.0)!.Value.Magnitude(), 6);
+            var touchdown = landed.NodeAt("vessel:pod", 10.0)!.Value;
+            var later = landed.NodeAt("vessel:pod", 400.0)!.Value;
+            Assert.Equal(KerbinRadius, touchdown.Magnitude(), 3);
+            Assert.Equal(KerbinRadius, later.Magnitude(), 3);
+            var turned = 2.0 * Math.PI * 390.0 / KerbinSiderealDay;
+            Assert.Equal((touchdown.X * Math.Cos(turned)) - (touchdown.Y * Math.Sin(turned)), later.X, 3);
+            Assert.Equal((touchdown.X * Math.Sin(turned)) + (touchdown.Y * Math.Cos(turned)), later.Y, 3);
+            Assert.Null(landed.NodeVelocityAt("vessel:pod", 10.0));
+            Assert.NotNull(landed.NodeVelocityAt("vessel:pod", 1.0));
+        }
+
+        /// <summary>A craft read already below the ground sphere, as in a crater, is set down where its path falls below the height it was read at.</summary>
+        [Fact]
+        public void ACraftReadBelowTheGroundSphereIsSetDownAtTheHeightItWasReadAt()
+        {
+            var low = Craft("vessel:pod", Falling(-500.0, 6.0)).MeetingGround(KerbinRadius, 0.0);
+
+            var frames = FramesOf(low);
+
+            Assert.Equal(KerbinRadius - 500.0, frames.NodeAt("vessel:pod", 300.0)!.Value.Magnitude(), 3);
+        }
+
+        /// <summary>An orbit whose periapsis clears the ground sphere is carried on its path, at no cost in solves.</summary>
+        [Fact]
+        public void AnOrbitThatClearsTheGroundIsCarriedOnItsPath()
+        {
+            var nodes = new[] { Craft("vessel:a", KerbinOrbit(100_000.0, 0.3)), PlanNode.OnSurface("ground:ksc", Kerbin, Station(10.0)) };
+            var grounded = new[] { nodes[0].MeetingGround(KerbinRadius, 0.0), nodes[1] };
+            var pairs = new[] { new PlanPair("vessel:a", "ground:ksc", KerbinOnly(), null) };
+
+            var plain = ContactPlanner.Plan(nodes, pairs, Propagator(), Kerbin, 0.0, 6 * 3600.0, 10.0, 0.05);
+            var plan = ContactPlanner.Plan(grounded, pairs, Propagator(), Kerbin, 0.0, 6 * 3600.0, 10.0, 0.05);
+
+            Assert.Equal(plain.PositionSolves, plan.PositionSolves);
+            Assert.Equal(plain.Pairs[0].Windows.Select(w => w.OpenUt), plan.Pairs[0].Windows.Select(w => w.OpenUt));
+        }
+
+        /// <summary>
+        /// The craft set down beside a station keeps its line of sight to it for
+        /// the whole plan, with both ends standing on their masts.
+        /// </summary>
+        [Fact]
+        public void ACraftSetDownBesideAStationKeepsItsLineToTheStation()
+        {
+            var nodes = new[] { Craft("vessel:pod", Falling(30.0, 6.0)).MeetingGround(KerbinRadius, 0.0), PlanNode.OnSurface("ground:ksc", Kerbin, Station(0.1)) };
+            var pairs = new[] { new PlanPair("vessel:pod", "ground:ksc", KerbinOnly(), null) };
+
+            var plan = ContactPlanner.Plan(nodes, pairs, Propagator(), Kerbin, 0.0, 3600.0, 10.0, 0.05);
+
+            var window = Assert.Single(plan.Pairs[0].Windows);
+            Assert.Null(window.OpenUt);
+            Assert.Null(window.CloseUt);
+        }
+
+        /// <summary>
+        /// A craft falling to the ground is on a conic far smaller than its body,
+        /// and sets the plan's step no finer than an orbit grazing the ground would.
+        /// </summary>
+        [Fact]
+        public void ACraftFallingToTheGroundSetsTheStepNoFinerThanAnOrbitGrazingIt()
+        {
+            var falling = Craft("vessel:pod", Falling(30.0, 6.0));
+
+            var carried = ContactPlanner.StepFor(new[] { falling }, Propagator(), 6 * 3600.0);
+            var grounded = ContactPlanner.StepFor(new[] { falling.MeetingGround(KerbinRadius, 0.0) }, Propagator(), 6 * 3600.0);
+
+            var grazing = 2.0 * Math.PI * Math.Sqrt(KerbinRadius * KerbinRadius * KerbinRadius / KerbinMu);
+            Assert.True(carried < grazing / ContactPlanner.StepsPerShortestCycle);
+            Assert.Equal(grazing / ContactPlanner.StepsPerShortestCycle, grounded, 9);
+        }
+
         [Fact]
         public void AStationOnATurnedBodyIsKnown()
         {

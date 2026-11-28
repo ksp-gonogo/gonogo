@@ -102,5 +102,12 @@ namespace Sitrep.Host.Comms
 
         /// <summary>Whether the craft's engines and parachutes were read, so that what they can change is known and not assumed.</summary>
         public bool PartsRead => EngineChangeAcceleration != null && Canopies != null && AirDensityKgM3 != null;
+
+        /// <summary>
+        /// Whether the craft is in the air and the game measures it accelerating, or
+        /// its engines or parachutes can change that: a craft whose capture is the
+        /// only word of where it is going, and grows old with every pass.
+        /// </summary>
+        public bool AcceleratingInTheAir => AirspeedMs != null && (MeasuredAcceleration != null || Thrusting == true || PartsRead);
     }
 }

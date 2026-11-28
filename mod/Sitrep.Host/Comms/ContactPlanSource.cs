@@ -776,12 +776,18 @@ namespace Sitrep.Host.Comms
             // on this thread; the plan is handed numbers.
             var occlusion = CommsElection.OcclusionModel(_host.Kernel);
             var radii = new double[look.Bodies.Count];
+            var shapes = new double[look.Bodies.Count];
             for (var i = 0; i < radii.Length; i++)
             {
                 radii[i] = look.OccludingRadius(occlusion, i);
+                shapes[i] = look.OccludingRadius(BareRadius, i);
             }
             var ground = new PlanGround(
-                stationNodes, look.Bodies, look.FrameBodyIndex, index => index >= 0 && index < radii.Length ? radii[index] : 0.0);
+                stationNodes,
+                look.Bodies,
+                look.FrameBodyIndex,
+                index => index >= 0 && index < radii.Length ? radii[index] : 0.0,
+                index => index >= 0 && index < shapes.Length ? shapes[index] : 0.0);
 
             if (look.VesselsUnread)
             {
@@ -842,6 +848,9 @@ namespace Sitrep.Host.Comms
                 VesselsInGame = look.Vessels,
             };
         }
+
+        /// <summary>The occlusion rule that reads each body at its own radius, which is where a craft's path meets the ground.</summary>
+        private static readonly ICommsOcclusionModel BareRadius = new ScaledRadiusOcclusionModel("bare-radius", "Body radius", 1.0, 1.0);
 
         /// <summary>A look that holds the game's own thread this long, in real seconds, is reported.</summary>
         internal const double SlowLookSeconds = 0.05;
@@ -1009,7 +1018,7 @@ namespace Sitrep.Host.Comms
         /* Ground first, then the order Due tests them in, then what made a ground differ. */
         private static readonly string[] ReplanReasons =
         {
-            "ground", "noPlan", "rewind", "halfHorizon", "nodes", "drift",
+            "ground", "noPlan", "rewind", "halfHorizon", "nodes", "air", "drift",
             "ground.first", "ground.bodies", "ground.frame", "ground.stations", "ground.radius", "ground.station",
         };
 
@@ -2154,6 +2163,11 @@ namespace Sitrep.Host.Comms
             if (request.Nodes.Count != planned.Request.Nodes.Count)
             {
                 CountReplanReason("nodes");
+                return request;
+            }
+            if (ContactPlanSchedule.NewsOfACraftInTheAir(heard, request, planned.Request))
+            {
+                CountReplanReason("air");
                 return request;
             }
             if (ut >= planned.FromUt + ContactPlanSchedule.MinDriftReplanSeconds)

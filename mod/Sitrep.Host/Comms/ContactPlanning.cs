@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Sitrep.Contract;
@@ -161,6 +162,36 @@ namespace Sitrep.Host.Comms
         /// re-plans at once.
         /// </summary>
         public const double MinDriftReplanSeconds = 10.0;
+
+        /// <summary>
+        /// Whether <paramref name="request"/> carries a new capture of a craft that
+        /// is accelerating in the air, which <paramref name="planned"/> was made
+        /// without. Such a craft is read on every pass, and a plan made from a
+        /// capture <see cref="MinDriftReplanSeconds"/> old has carried a falling or
+        /// climbing craft on a path it left long since, so its centre plans again
+        /// on each capture rather than waiting out the drift interval.
+        /// </summary>
+        public static bool NewsOfACraftInTheAir(IReadOnlyCollection<CraftState> heard, ContactPlanRequest request, ContactPlanRequest planned)
+        {
+            foreach (var state in heard)
+            {
+                if (state.Capability?.AcceleratingInTheAir != true)
+                {
+                    continue;
+                }
+                var now = request.Nodes.FirstOrDefault(n => n.Id == state.Id);
+                if (now == null)
+                {
+                    continue;
+                }
+                var was = planned.Nodes.FirstOrDefault(n => n.Id == state.Id);
+                if (was == null || !ReferenceEquals(was.Remembered, now.Remembered))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// <summary>How finely a window's edges are placed.</summary>
         public const double EdgeToleranceSeconds = 1.0;

@@ -323,8 +323,9 @@ namespace Gonogo.KSP
             if (capture.Reach != null)
             {
                 _reach?.Publish(capture.Reach, capture.Ut);
+                return;
             }
-            else if (capture.ReachStands)
+            if (capture.ReachStands)
             {
                 _reach?.Repeat(capture.Ut);
             }

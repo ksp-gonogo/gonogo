@@ -7864,6 +7864,15 @@ namespace Sitrep.Host
             job.Done?.Set();
         }
 
+        private Func<object?, object?>? ResolveCommandHandler(string command, string vantage)
+        {
+            if (_vantageCommandHandlers.TryGetValue(command, out var vantageHandler))
+            {
+                return a => vantageHandler(a, vantage);
+            }
+            return _commandHandlers.TryGetValue(command, out var plain) ? plain : null;
+        }
+
         /// <summary>
         /// Hands an undelayed command to the game's main thread without waiting
         /// for it, and answers <paramref name="complete"/> on the Courier thread
@@ -7890,16 +7899,8 @@ namespace Sitrep.Host
             {
                 return false;
             }
-            Func<object?, object?> handler;
-            if (_vantageCommandHandlers.TryGetValue(command, out var vantageHandler))
-            {
-                handler = a => vantageHandler(a, vantage);
-            }
-            else if (_commandHandlers.TryGetValue(command, out var plain))
-            {
-                handler = plain;
-            }
-            else
+            var handler = ResolveCommandHandler(command, vantage);
+            if (handler == null)
             {
                 return false;
             }

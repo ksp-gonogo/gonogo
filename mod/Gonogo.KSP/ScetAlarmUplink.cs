@@ -1000,19 +1000,7 @@ namespace Gonogo.KSP
                     StopWarpFromHandle(publish.Ut);
                 }
 
-                if (roster != null)
-                {
-                    _rosterPublisher?.Publish(roster, publish.Ut);
-                }
-                else if (publish.HasAudience)
-                {
-                    _rosterPublisher?.Repeat(publish.Ut);
-                }
-                else
-                {
-                    /* A roster that moves with nobody watching is not sent, so what was held is no longer the roster. */
-                    _rosterPublisher?.Forget();
-                }
+                PublishRoster(roster, publish);
                 PublishTopicsIfDue(publish);
                 foreach (var notice in tick.Fired)
                 {
@@ -1027,6 +1015,45 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// Send the roster when this pass produced one, repeat the held one while
+        /// someone is watching, and forget it otherwise. Courier thread.
+        /// </summary>
+        private void PublishRoster(List<ScetAlarm>? roster, ScetAlarmPublish publish)
+        {
+            if (roster != null)
+            {
+                _rosterPublisher?.Publish(roster, publish.Ut);
+                return;
+            }
+            if (publish.HasAudience)
+            {
+                _rosterPublisher?.Repeat(publish.Ut);
+                return;
+            }
+            /* A roster that moves with nobody watching is not sent, so what was held is no longer the roster. */
+            _rosterPublisher?.Forget();
+        }
+
+        /// <summary>
+        /// Put the game's shared alarm list on the wire, repeat it while someone
+        /// is watching, and forget it otherwise. Courier thread.
+        /// </summary>
+        private void PublishGameList(GameAlarmPublishes game, double ut)
+        {
+            if (game.List != null)
+            {
+                _gameListPublisher?.Publish(GameAlarmBoard.ToWire(game.List), ut);
+                return;
+            }
+            if (game.ListHasAudience)
+            {
+                _gameListPublisher?.Repeat(ut);
+                return;
+            }
+            _gameListPublisher?.Forget();
+        }
+
+        /// <summary>
         /// Put the game's clock on the wire: the shared list at once, and each
         /// craft's own alarms into that craft's namespace, which reveals them at
         /// each command centre a signal delay later. Courier thread.
@@ -1034,19 +1061,12 @@ namespace Gonogo.KSP
         private void PublishGameAlarms(ScetAlarmPublish publish)
         {
             var game = publish.GamePublishes;
-            if (game?.List != null)
+            if (game == null)
             {
-                _gameListPublisher?.Publish(GameAlarmBoard.ToWire(game.List), publish.Ut);
+                return;
             }
-            else if (game?.ListHasAudience == true)
-            {
-                _gameListPublisher?.Repeat(publish.Ut);
-            }
-            else if (game != null)
-            {
-                _gameListPublisher?.Forget();
-            }
-            if (game == null || _gameCraftSource == null)
+            PublishGameList(game, publish.Ut);
+            if (_gameCraftSource == null)
             {
                 return;
             }
@@ -1064,8 +1084,9 @@ namespace Gonogo.KSP
                 if (!game.CraftsWithAudience.Contains(craft))
                 {
                     _gameCraftPublishers.Remove(craft);
+                    continue;
                 }
-                else if (!game.Crafts.ContainsKey(craft))
+                if (!game.Crafts.ContainsKey(craft))
                 {
                     _gameCraftPublishers[craft].Repeat(publish.Ut);
                 }

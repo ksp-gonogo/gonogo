@@ -67,7 +67,7 @@ namespace Sitrep.Host.Comms
             Roster = roster;
             Name = name;
             Settled = settled;
-            Motion = motion ?? new object();
+            Motion = motion ?? new Reckoning(capturedUt);
             Id = id;
             CapturedUt = capturedUt;
             Exists = exists;
@@ -183,6 +183,20 @@ namespace Sitrep.Host.Comms
         /// read. Solved positions are remembered under it.
         /// </summary>
         public object Motion { get; }
+
+        /// <summary>
+        /// When the craft was first read going where <see cref="Motion"/> says: the
+        /// instant its path is followed from, however often it has been read again
+        /// on that path since.
+        /// </summary>
+        public double PathFromUt => Motion is Reckoning reckoning ? reckoning.FromUt : CapturedUt;
+
+        private sealed class Reckoning
+        {
+            public Reckoning(double fromUt) => FromUt = fromUt;
+
+            public double FromUt { get; }
+        }
 
         public static CraftState Orbiting(
             string id,

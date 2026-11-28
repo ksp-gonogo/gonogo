@@ -201,6 +201,66 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Contains(opens, o => o > 3250.0 && o < 3390.0);
         }
 
+        /*
+         * A pod above Kerbin's equator, falling and turning with the ground, read at UT 0. The drag-free
+         * conic through that state dips into Kerbin within seconds and runs deep below the surface for
+         * minutes, while the pod itself touches down where it is.
+         */
+        private static OrbitElements Descending(double heightMeters, double sinkMs, double longitudeDeg)
+        {
+            var r = KerbinRadius + heightMeters;
+            var vt = 2.0 * System.Math.PI * r / 21_549.425;
+            var vr = -sinkMs;
+            var h = r * vt;
+            var energy = (((vt * vt) + (vr * vr)) / 2.0) - (KerbinMu / r);
+            var sma = -KerbinMu / (2.0 * energy);
+            var eCos = (h * h / (KerbinMu * r)) - 1.0;
+            var eSin = vr * h / KerbinMu;
+            var ecc = System.Math.Sqrt((eCos * eCos) + (eSin * eSin));
+            var nu = System.Math.Atan2(eSin, eCos);
+            var eccentric = 2.0 * System.Math.Atan2(System.Math.Sqrt(1.0 - ecc) * System.Math.Sin(nu / 2.0), System.Math.Sqrt(1.0 + ecc) * System.Math.Cos(nu / 2.0));
+            var mean = eccentric - (ecc * System.Math.Sin(eccentric));
+            return new OrbitElements(sma, ecc, 0.0, 0.0, Rad(longitudeDeg) - nu, mean, 0.0, KerbinMu);
+        }
+
+        /// <summary>
+        /// A pod under a cut chute, 30 m up and falling at 6 m/s about a kilometre
+        /// from a station it can see, keeps its route to the station: it falls
+        /// to the ground beside the station and stays in its sight, and its plan
+        /// sets it down where its path meets the ground rather than carrying it on
+        /// into the body, where nothing could see it.
+        /// </summary>
+        [Fact]
+        public void ACraftDescendingSlowlyInTheAirKeepsItsRouteWhileItCanSeeTheStation()
+        {
+            var beside = PlanNode.OnSurface(
+                "ground:ksc", Kerbin, RotatingGroundStation.FromLatitudeLongitude(0.0, 0.1, 0.0, 21_549.425, KerbinRadius, 0.0));
+            var pod = CraftState.Orbiting("vessel:pod", 0.0, Kerbin, Descending(30.0, 6.0, 0.0), null, null, true, Links(("ground:ksc", null))).Unsettled();
+
+            var window = Assert.Single(Assert.Single(ReckonedPlan.Request(new[] { pod }, Ground(beside), 0.0, 600.0).Run().Pairs).Windows);
+
+            Assert.Null(window.OpenUt);
+            Assert.True(window.CloseUt == null || window.CloseUt >= 10.0, "the route closed at UT " + window.CloseUt);
+        }
+
+        /// <summary>
+        /// The pod read again on the same path keeps the instant it was first read
+        /// on it, so every plan made of it sets it down at the same place and time.
+        /// </summary>
+        [Fact]
+        public void ACraftReadAgainOnTheSamePathIsSetDownWhereItWasFirstReadToLand()
+        {
+            var pod = CraftState.Orbiting("vessel:pod", 0.0, Kerbin, Descending(30.0, 6.0, 0.0), null, null, true, Links(("ground:ksc", null)));
+            var again = pod.ReadAgain(20.0, null, true, pod.Links);
+
+            var first = ReckonedPlan.Request(new[] { pod }, Ground(Ksc), 0.0, 600.0).Nodes.Single(n => n.Id == "vessel:pod");
+            var later = ReckonedPlan.Request(new[] { again }, Ground(Ksc), 30.0, 600.0).Nodes.Single(n => n.Id == "vessel:pod");
+
+            Assert.Equal(0.0, first.PathFromUt);
+            Assert.Equal(0.0, later.PathFromUt);
+            Assert.Equal(KerbinRadius, later.GroundRadiusMeters);
+        }
+
         private sealed class FixedMargin : IContactLinkModel
         {
             public double MarginAt(double ut, Vector3d from, Vector3d to, IContactPositions positions) => 1.0;

@@ -821,21 +821,17 @@ namespace Sitrep.Host.Alarms
                         return false;
                     }
                     var lead = _entries[leader].Alarm;
-                    if (lead.State == ScetAlarmState.Fired && lead.FiredAtUt.HasValue)
+                    if (lead.State != ScetAlarmState.Fired || !lead.FiredAtUt.HasValue)
                     {
-                        alarm.ActiveSinceUt = lead.FiredAtUt.Value;
-                        tick.RosterChanged = true;
-                    }
-                    else if (lead.State != ScetAlarmState.Armed)
-                    {
-                        alarm.State = ScetAlarmState.Unreachable;
-                        tick.RosterChanged = true;
+                        if (lead.State != ScetAlarmState.Armed)
+                        {
+                            alarm.State = ScetAlarmState.Unreachable;
+                            tick.RosterChanged = true;
+                        }
                         return false;
                     }
-                    else
-                    {
-                        return false;
-                    }
+                    alarm.ActiveSinceUt = lead.FiredAtUt.Value;
+                    tick.RosterChanged = true;
                 }
             }
 

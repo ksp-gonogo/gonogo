@@ -42,9 +42,20 @@ namespace Sitrep.Host.IntegrationTests
         public ContactPlanFleetCostTests(ITestOutputHelper output) => _output = output;
 
         [Fact]
-        public async Task ATickOfALargeRelayNetworkCostsTheCourierFarLessThanAFrame()
+        public Task ATickOfALargeRelayNetworkCostsTheCourierFarLessThanAFrame() =>
+            TicksCostFarLessThanAFrameAsync(new FleetGame(stations: 13, craft: 24));
+
+        /// <summary>
+        /// The same network with a craft coming down under a parachute, which every
+        /// seated centre plans again for on each capture rather than once per drift
+        /// interval.
+        /// </summary>
+        [Fact]
+        public Task ACraftFallingThroughTheAirBesideALargeRelayNetworkStillCostsFarLessThanAFrame() =>
+            TicksCostFarLessThanAFrameAsync(new FleetGame(stations: 13, craft: 24, falling: true));
+
+        private async Task TicksCostFarLessThanAFrameAsync(FleetGame game)
         {
-            var game = new FleetGame(stations: 13, craft: 24);
             var (engine, uplink) = Start(game);
             try
             {
@@ -180,12 +191,17 @@ namespace Sitrep.Host.IntegrationTests
                 new SystemBody(0, new OrbitElements(13_599_840_256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1723328e18), 21_549.425, 0.0),
             };
 
+            private const string FallingGuid = "air";
+
             private readonly int _stations;
+            private readonly bool _falling;
             private readonly List<(string Guid, OrbitElements Orbit)> _craft = new List<(string, OrbitElements)>();
 
-            public FleetGame(int stations, int craft)
+            /// <param name="falling">Whether a craft is also coming down through the air under a parachute, read on every look.</param>
+            public FleetGame(int stations, int craft, bool falling = false)
             {
                 _stations = stations;
+                _falling = falling;
                 for (var i = 0; i < craft; i++)
                 {
                     // Low probes, mid relays and a few high relays, spread in phase and inclination.
@@ -208,6 +224,25 @@ namespace Sitrep.Host.IntegrationTests
                 return ((x * Math.Cos(orbit.Lan)) - (y * Math.Sin(orbit.Lan)), (x * Math.Sin(orbit.Lan)) + (y * Math.Cos(orbit.Lan)), z);
             }
 
+            /*
+             * The conic through the falling craft's state at the look's UT: between 2000 m and 200 m up over
+             * the first station, sinking at 6 m/s and turning with the ground, so each look reads a new orbit.
+             */
+            private OrbitElements FallingOrbit()
+            {
+                var r = KerbinRadius + 2_000.0 - (6.0 * (Ut % 300.0));
+                var longitude = 0.001 + (2.0 * Math.PI * Ut / KerbinSiderealDay);
+                var vt = 2.0 * Math.PI * r / KerbinSiderealDay;
+                var h = r * vt;
+                var energy = (((vt * vt) + 36.0) / 2.0) - (KerbinMu / r);
+                var eCos = (h * h / (KerbinMu * r)) - 1.0;
+                var eSin = -6.0 * h / KerbinMu;
+                var ecc = Math.Sqrt((eCos * eCos) + (eSin * eSin));
+                var nu = Math.Atan2(eSin, eCos);
+                var eccentric = 2.0 * Math.Atan2(Math.Sqrt(1.0 - ecc) * Math.Sin(nu / 2.0), Math.Sqrt(1.0 + ecc) * Math.Cos(nu / 2.0));
+                return new OrbitElements(-KerbinMu / (2.0 * energy), ecc, 0.0, 0.0, longitude - nu, eccentric - (ecc * Math.Sin(eccentric)), Ut, KerbinMu);
+            }
+
             public static string StationId(int i) => "ground:S" + i.ToString("D2", CultureInfo.InvariantCulture);
 
             public IEnumerable<string> StationIds => Enumerable.Range(0, _stations).Select(StationId);
@@ -228,6 +263,12 @@ namespace Sitrep.Host.IntegrationTests
                 foreach (var (guid, orbit) in _craft)
                 {
                     nodes.Add(ContactGameNode.OrbitingCraft("vessel:" + guid, Kerbin, orbit, null, "Craft " + guid));
+                }
+                if (_falling)
+                {
+                    var falling = ContactGameNode.OrbitingCraft("vessel:" + FallingGuid, Kerbin, FallingOrbit(), null, "Pod");
+                    falling.Capability = new CraftCapability(0.0, 0.0, 6.0, false, false, null, new ThrustAcceleration(0.0, 9.8, 0.0));
+                    nodes.Add(falling);
                 }
                 var roster = new List<CommandCentreEntry>();
                 for (var i = 0; i < _stations; i++)
@@ -253,16 +294,21 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     sight["vessel:" + guid] = row;
                 }
+                if (_falling)
+                {
+                    sight["vessel:" + FallingGuid] = new Dictionary<string, double> { [StationId(0)] = 1e-5 };
+                }
                 return new ContactGameLook(nodes, Bodies, Kerbin, (_, index) => index == Kerbin ? KerbinRadius : 0.0)
                 {
                     Roster = roster,
                     Sight = sight,
-                    Vessels = _craft.Select(c => c.Guid).ToList(),
+                    Vessels = _craft.Select(c => c.Guid).Concat(_falling ? new[] { FallingGuid } : new string[0]).ToList(),
                 };
             }
 
             public IEnumerable<(string Guid, double Seconds)> CraftDelays() =>
-                _craft.Select(c => (c.Guid, (c.Orbit.Sma - KerbinRadius) / SpeedOfLight));
+                _craft.Select(c => (c.Guid, (c.Orbit.Sma - KerbinRadius) / SpeedOfLight))
+                    .Concat(_falling ? new[] { (FallingGuid, 1e-5) } : new (string, double)[0]);
 
             public KspSnapshot Snapshot(double ut)
             {
@@ -278,6 +324,13 @@ namespace Sitrep.Host.IntegrationTests
                     ["ecc"] = c.Orbit.Ecc,
                     ["epoch"] = c.Orbit.Epoch,
                 }).ToList();
+                if (_falling)
+                {
+                    roster.Add(new Dictionary<string, object?>
+                    {
+                        ["id"] = FallingGuid, ["name"] = "Pod", ["vesselType"] = "Probe", ["situation"] = "FLYING", ["commsConnected"] = true,
+                    });
+                }
                 return new KspSnapshot
                 {
                     Ut = ut,

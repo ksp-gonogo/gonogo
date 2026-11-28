@@ -820,9 +820,7 @@ namespace Sitrep.Host.Comms
                 && ContactPlanSchedule.Moved(was.Orbit!.Value, now.Orbit.Value);
         }
 
-        private static bool AcceleratingInTheAir(ContactGameNode node) =>
-            node.Capability is { AirspeedMs: not null } capability
-            && (capability.MeasuredAcceleration != null || capability.Thrusting == true || capability.PartsRead);
+        private static bool AcceleratingInTheAir(ContactGameNode node) => node.Capability?.AcceleratingInTheAir == true;
 
         private static bool UnderItsOwnPush(ContactGameNode node) =>
             node.Capability is { } capability && (capability.Thrusting == true || capability.AirspeedMs != null);

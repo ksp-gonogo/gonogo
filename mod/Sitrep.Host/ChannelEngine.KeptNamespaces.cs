@@ -282,8 +282,9 @@ namespace Sitrep.Host
                     if (!session.Unsubscribers.ContainsKey(topic))
                     {
                         session.KeptHeldBack.Remove(topic);
+                        continue;
                     }
-                    else if (TryKeptValue(topic, out var value, out var opaque))
+                    if (TryKeptValue(topic, out var value, out var opaque))
                     {
                         SendKept(session, topic, value, opaque);
                     }
