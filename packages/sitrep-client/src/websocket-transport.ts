@@ -8,6 +8,7 @@ import {
   FaultCode,
   frameBytes,
   isBinaryFrame,
+  PerfBudget,
   parseServerMessage,
   Staleness,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -193,6 +194,20 @@ export interface WebSocketTransportOptions {
   /** Wall-clock source for the command-hold budget (default `Date.now`). Injectable for deterministic tests. */
   now?: () => number;
 }
+
+/**
+ * Bytes the app sends the mod per second, over every connection. Steady
+ * state is small: subscriptions, heartbeats and a few commands, well under
+ * 20 KB/s. A planning pilot sending every predicted tick once sent 2.4 MB/s
+ * over Wi-Fi, starving the link it shares with telemetry; the threshold is
+ * about ten times a busy steady state.
+ */
+export const SENT_BYTES_BUDGET = new PerfBudget({
+  name: "Sitrep stream bytes sent/sec",
+  threshold: 200_000,
+  windowMs: 1000,
+  unit: "bytes",
+});
 
 /** Shared UTF-8 decoder for binary stream frames (module scope, stateless, reused per frame). */
 const FRAME_TEXT_DECODER = new TextDecoder();
@@ -735,7 +750,9 @@ export class WebSocketTransport implements Transport {
   private sendRaw(message: ClientMessage): boolean {
     const ws = this.ws;
     if (!ws || ws.readyState !== this.WebSocketImpl.OPEN) return false;
-    ws.send(JSON.stringify(message));
+    const text = JSON.stringify(message);
+    ws.send(text);
+    SENT_BYTES_BUDGET.record(text.length);
     this.lastSentAt = this.now();
     return true;
   }

@@ -21,7 +21,7 @@ import {
 import { LOSS_MARGIN, TelemetryClient } from "./client";
 import { makeMeta } from "./stub-transport";
 import type { TransportStatus } from "./transport";
-import { WebSocketTransport } from "./websocket-transport";
+import { SENT_BYTES_BUDGET, WebSocketTransport } from "./websocket-transport";
 
 /**
  * Network-boundary tests for `WebSocketTransport` (browser transport): intercept the real WebSocket via MSW's `ws` link, the same
@@ -255,6 +255,27 @@ describe("WebSocketTransport", () => {
       { topic: "vessel.flight", replayed: true },
       { topic: "vessel.orbit", replayed: false },
     ]);
+    transport.dispose();
+  });
+
+  it("counts every byte it sends against a budget, so a flood of uploads fails the test that makes it", () => {
+    const fakes = makeFakeSocketCtor();
+    const transport = new WebSocketTransport({
+      url: SITREP_URL,
+      silenceTimeoutMs: 0,
+      WebSocketImpl: fakes.ctor,
+    });
+    fakes.instances[0]?.fire("open");
+    SENT_BYTES_BUDGET.reset();
+
+    transport.send({ type: "subscribe", topic: "vessel.orbit" });
+    const small = SENT_BYTES_BUDGET.windowTotal();
+    transport.send({ type: "subscribe", topic: "x".repeat(250_000) });
+
+    expect(small).toBe(fakes.instances[0]?.sent.at(-2)?.length);
+    expect(SENT_BYTES_BUDGET.getExceedanceCount()).toBe(1);
+    /* The breach was made on purpose, so the test gate is not to fail this test for it. */
+    SENT_BYTES_BUDGET.reset();
     transport.dispose();
   });
 
