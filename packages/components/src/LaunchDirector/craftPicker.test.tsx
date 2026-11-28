@@ -1,5 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen, within } from "@ksp-gonogo/test-utils";
+import { act, fireEvent, render, screen, within } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { perItemGateReport } from "../test/perItemGate";
@@ -268,6 +268,55 @@ describe("LaunchDirector craft list", () => {
     expect(screen.getByText(/No craft match/)).toBeInTheDocument();
   });
 
+  it("holds the open craft's room after a pick further down until the pointer leaves the list", async () => {
+    // jsdom lays nothing out, so the open detail is given a height to hold.
+    const offsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get: () => 84,
+    });
+    try {
+      const user = userEvent.setup();
+      renderWidget();
+      emit([PAD], ["Alpha", "Bravo", "Charlie"]);
+
+      await user.click(await screen.findByText("Alpha"));
+      await user.click(screen.getByText("Charlie"));
+
+      const rows = Array.from(document.querySelectorAll("[data-ship-row]"));
+      const alpha = rows.find((r) => r.textContent?.includes("Alpha"));
+      const bravo = rows.find((r) => r.textContent?.includes("Bravo"));
+      const held = document.querySelector(
+        '[aria-hidden="true"][style*="84px"]',
+      ) as HTMLElement;
+      // Between Alpha's row and Bravo's, where Alpha's crew and launch control were.
+      expect(
+        (alpha as Element).compareDocumentPosition(held) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        held.compareDocumentPosition(bravo as Element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      fireEvent.mouseLeave(held.parentElement as HTMLElement);
+      expect(
+        document.querySelector('[aria-hidden="true"][style*="84px"]'),
+      ).toBeNull();
+    } finally {
+      if (offsetHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetHeight",
+          offsetHeight,
+        );
+      }
+    }
+  });
+
   it("opens the crew and the launch control directly under the picked craft", async () => {
     const user = userEvent.setup();
     renderWidget();
@@ -277,14 +326,19 @@ describe("LaunchDirector craft list", () => {
 
     const rows = Array.from(document.querySelectorAll("[data-ship-row]"));
     const bravo = rows.find((r) => r.textContent?.includes("Bravo"));
-    const group = bravo?.closest("div")?.parentElement as HTMLElement;
-    expect(within(group).getByText(/Launch Bravo/i)).toBeInTheDocument();
-    expect(within(group).getByText("Jeb")).toBeInTheDocument();
-    // The craft after the picked one comes below its controls, not above.
     const charlie = rows.find((r) => r.textContent?.includes("Charlie"));
-    expect(
-      group.compareDocumentPosition(charlie as Element) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const launch = screen.getByRole("button", { name: /Launch Bravo/i });
+    const jeb = screen.getByText("Jeb");
+    // In reading order: Bravo's row, its crew and launch control, then the craft after it.
+    for (const control of [jeb, launch]) {
+      expect(
+        (bravo as Element).compareDocumentPosition(control) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        control.compareDocumentPosition(charlie as Element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 });
