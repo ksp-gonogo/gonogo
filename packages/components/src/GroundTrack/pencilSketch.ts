@@ -126,6 +126,29 @@ export function detailSketchAlpha(zoomRatio: number): number {
 }
 
 /**
+ * How many screen pixels one close-zoom sketch pixel covers where the sketch
+ * starts to fade out to plain paper, and where it is gone.
+ */
+export const DEEP_FADE = { from: 3, to: 5 } as const;
+
+/**
+ * How much of the pencil sketch shows on its paper where one close-zoom sketch
+ * pixel covers `screenPxPerSketchPx` screen pixels: all of it up to
+ * {@link DEEP_FADE}`.from`, none from `.to`, an eased fade between. The sketch
+ * is a fixed raster, so past that it would only be drawn as blur.
+ */
+export function deepZoomSketchAlpha(screenPxPerSketchPx: number): number {
+  const t = Math.min(
+    1,
+    Math.max(
+      0,
+      (screenPxPerSketchPx - DEEP_FADE.from) / (DEEP_FADE.to - DEEP_FADE.from),
+    ),
+  );
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/**
  * The coastline boost for a map shown `shownWidth` pixels across: 1 where the
  * sketch is shown at its own size or larger, rising to 3 for a tile a third of
  * that. Rounded up to a quarter so a window being dragged does not redraw the

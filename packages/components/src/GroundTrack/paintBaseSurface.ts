@@ -46,13 +46,16 @@ export interface BaseSurfaceInput {
    * The same sketch of the whole map at two sizes, laid on `paper`: the
    * whole-map drawing at 1 minus `alpha` and the close-zoom drawing at `alpha`.
    * Both hold the same lines, so a zoom changes how heavy a line looks and
-   * moves none. Drawn in place of `sketch`.
+   * moves none. Both drawings are further scaled by `shown`, 0 to 1, so a
+   * zoom past the sketch's own resolution leaves the plain paper. Drawn in
+   * place of `sketch`.
    */
   inkSketch?: {
     coarse: CanvasImageSource;
     fine: CanvasImageSource;
     paper: string;
     alpha: number;
+    shown: number;
   } | null;
   /** The dark wash laid over the stock texture, as a colour the context accepts. */
   wash: string;
@@ -111,12 +114,14 @@ function paintInkSketch(
   ctx.fillRect(0, 0, worldW, worldH);
   const g = ctx as BaseSurfaceCtx & { globalAlpha?: number };
   const kept = g.globalAlpha ?? 1;
-  if (ink.alpha < 1) {
-    g.globalAlpha = 1 - ink.alpha;
+  const coarse = (1 - ink.alpha) * ink.shown;
+  const fine = ink.alpha * ink.shown;
+  if (coarse > 0) {
+    g.globalAlpha = coarse;
     ctx.drawImage(ink.coarse, 0, 0, worldW, worldH);
   }
-  if (ink.alpha > 0) {
-    g.globalAlpha = ink.alpha;
+  if (fine > 0) {
+    g.globalAlpha = fine;
     ctx.drawImage(ink.fine, 0, 0, worldW, worldH);
   }
   g.globalAlpha = kept;

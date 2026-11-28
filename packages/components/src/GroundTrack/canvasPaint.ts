@@ -26,7 +26,11 @@ import {
   baseSurfacePainted,
   paintBaseSurface,
 } from "./paintBaseSurface";
-import { detailSketchAlpha } from "./pencilSketch";
+import {
+  DETAIL_SKETCH,
+  deepZoomSketchAlpha,
+  detailSketchAlpha,
+} from "./pencilSketch";
 import { clamp01, getTrajectoryStyle, lerp } from "./trajectoryStyle";
 import type { InkSketch } from "./usePencilBase";
 import type { TrajectoryPoint } from "./useTrajectoryBuffer";
@@ -151,6 +155,9 @@ export function paintMapBase(
               fine: inkSketch.canvas,
               paper: inkSketch.paper,
               alpha: detailSketchAlpha(camera.zoom / widestZoom(w)),
+              shown: deepZoomSketchAlpha(
+                (camera.zoom * WORLD_W) / DETAIL_SKETCH.width,
+              ),
             }
           : null,
       bodyColor,
