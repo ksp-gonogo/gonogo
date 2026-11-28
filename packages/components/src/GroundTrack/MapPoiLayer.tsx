@@ -13,6 +13,7 @@ import {
 import { Button } from "@ksp-gonogo/ui";
 import {
   Floating,
+  LockScope,
   repeatsInView,
   Unit,
   writeQuantity,
@@ -166,28 +167,29 @@ export function MapPoiLayer({
 
   return (
     <PoiLayerRoot ref={layerRef}>
-      {providers.map((provider) =>
-        provider.requires ? (
-          <PoiProviderGate
-            key={provider.id}
-            domain={provider.requires}
-            provider={provider}
-            bodyId={bodyId}
-            project={project}
-            repeats={repeats}
-            hover={hover}
-          />
-        ) : (
-          <PoiProviderMarkers
-            key={provider.id}
-            provider={provider}
-            bodyId={bodyId}
-            project={project}
-            repeats={repeats}
-            hover={hover}
-          />
-        ),
-      )}
+      {/* Each provider is its own lock scope, so a provider reading a Topic the save has not unlocked draws no markers instead of locking the whole map. */}
+      {providers.map((provider) => (
+        <LockScope key={provider.id} fallback={null}>
+          {provider.requires ? (
+            <PoiProviderGate
+              domain={provider.requires}
+              provider={provider}
+              bodyId={bodyId}
+              project={project}
+              repeats={repeats}
+              hover={hover}
+            />
+          ) : (
+            <PoiProviderMarkers
+              provider={provider}
+              bodyId={bodyId}
+              project={project}
+              repeats={repeats}
+              hover={hover}
+            />
+          )}
+        </LockScope>
+      ))}
       {hoveredPoi && (
         <PoiHoverCardView
           poi={hoveredPoi}
