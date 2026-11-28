@@ -28,6 +28,7 @@ export {
   timedHold,
 } from "@ksp-gonogo/prediction";
 export { BIOME_TOPIC_PREFIX, biomeTopic } from "./biomeMaps";
+export { bodySpelling, namesABody, unknownBodyOf } from "./bodyInputs";
 export type {
   ContactSpan,
   ContactState,

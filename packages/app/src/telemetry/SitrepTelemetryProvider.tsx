@@ -33,7 +33,11 @@ import {
   subscribeSitrepReconnectNonce,
 } from "./sitrepRuntime";
 import { recordStreamFrame } from "./streamFrameBudgets";
-import { streamStatusTracer, traceHello } from "./streamTrace";
+import {
+  streamStatusTracer,
+  traceCloseAfterError,
+  traceHello,
+} from "./streamTrace";
 import { VantageRestore } from "./VantageRestore";
 import { VantageRefusedContext } from "./vantageRefused";
 
@@ -211,7 +215,14 @@ export function SitrepTelemetryProvider({
      * its stream is the link to the host, and that is what every instrument
      * guard and the offline banner must report.
      */
-    const traceStatus = streamStatusTracer(logger.tag("sitrep"));
+    const traceStatus = streamStatusTracer(
+      logger.tag("sitrep"),
+      Date.now,
+      () => ownedTransport?.lastDrop,
+    );
+    const unsubDrop = ownedTransport?.onDrop((drop) =>
+      traceCloseAfterError(logger.tag("sitrep"), drop),
+    );
     const statusSource = ownedTransport ?? injectedTransport;
     const unsubStatus = statusSource?.onStatusChange((status) => {
       reportSitrepTransportStatus(status);
@@ -236,6 +247,7 @@ export function SitrepTelemetryProvider({
     setTransport(injectedTransport ?? ownedTransport ?? null);
     return () => {
       unsubStatus?.();
+      unsubDrop?.();
       setSitrepRetryHandler(null);
       ownedTransport?.dispose();
       setTransport(null);

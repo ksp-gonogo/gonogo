@@ -10,7 +10,7 @@ namespace Sitrep.Vendor.Fleck.Handlers
 {
     public static class Hybi13Handler
     {
-        public static IHandler Create(WebSocketHttpRequest request, Action<string> onMessage, Action onClose, Action<byte[]> onBinary, Action<byte[]> onPing, Action<byte[]> onPong)
+        public static IHandler Create(WebSocketHttpRequest request, Action<string> onMessage, Action<int?, string> onClose, Action<byte[]> onBinary, Action<byte[]> onPing, Action<byte[]> onPong)
         {
             var readState = new ReadState();
             return new ComposableHandler
@@ -121,7 +121,7 @@ namespace Sitrep.Vendor.Fleck.Handlers
             }
         }
         
-        public static void ProcessFrame(FrameType frameType, byte[] data, Action<string> onMessage, Action onClose, Action<byte[]> onBinary, Action<byte[]> onPing, Action<byte[]> onPong)
+        public static void ProcessFrame(FrameType frameType, byte[] data, Action<string> onMessage, Action<int?, string> onClose, Action<byte[]> onBinary, Action<byte[]> onPing, Action<byte[]> onPong)
         {
             switch (frameType)
             {
@@ -129,17 +129,20 @@ namespace Sitrep.Vendor.Fleck.Handlers
                 if (data.Length == 1 || data.Length>125)
                     throw new WebSocketException(WebSocketStatusCodes.ProtocolError);
                     
+                int? receivedCode = null;
                 if (data.Length >= 2)
                 {
                     var closeCode = (ushort)data.Take(2).ToArray().ToLittleEndianInt();
                     if (!WebSocketStatusCodes.ValidCloseCodes.Contains(closeCode) && (closeCode < 3000 || closeCode > 4999))
                         throw new WebSocketException(WebSocketStatusCodes.ProtocolError);
+                    receivedCode = closeCode;
                 }
                 
+                string receivedReason = null;
                 if (data.Length > 2)
-                    ReadUTF8PayloadData(data.Skip(2).ToArray());
+                    receivedReason = ReadUTF8PayloadData(data.Skip(2).ToArray());
                 
-                onClose();
+                onClose(receivedCode, receivedReason);
                 break;
             case FrameType.Binary:
                 onBinary(data);

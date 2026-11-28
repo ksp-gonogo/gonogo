@@ -22,6 +22,13 @@ Vendored files: `src/Fleck/**/*.cs` from the upstream repo, unmodified except fo
    socket without queueing a close frame, because a close frame waits behind a
    write that never completes. Re-apply this on an update.
 
+5. `WebSocketConnection.cs`, `Handlers/Hybi13Handler.cs`, `HandlerFactory.cs`
+   and `WebSocketServer.cs`: a connection the peer ends is logged at Info from
+   the read side (0 bytes read, a read `IOException` or `WebSocketException`,
+   or a close frame with its code and reason), with the bytes and frames
+   received on it. Upstream logs those paths at Debug and discards the close
+   frame's code and reason. Re-apply this on an update.
+
 No other lines were touched, logic, formatting, and behavior are untouched.
 
 ## Why source, not a NuGet/DLL reference

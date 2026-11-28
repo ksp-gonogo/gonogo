@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Text;
@@ -314,6 +315,133 @@ namespace Sitrep.Transport.Tests
 
             Assert.Equal(0, closed);
             Assert.False(fakeSocket.Aborted);
+        }
+
+        /// <summary>
+        /// Collects the server's log lines while a test runs, passing every line on
+        /// to the logger that was installed before. Lines are filtered by connection
+        /// id at the call site, since other test classes log in parallel.
+        /// </summary>
+        private sealed class FleckLogCapture : IDisposable
+        {
+            private readonly Action<LogLevel, string, Exception> _previous;
+            private readonly System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message, Exception? Error)> _lines = new();
+
+            public FleckLogCapture()
+            {
+                _previous = FleckLog.LogAction;
+                FleckLog.LogAction = (level, message, error) =>
+                {
+                    _lines.Enqueue((level, message, error));
+                    _previous(level, message, error);
+                };
+            }
+
+            public (LogLevel Level, string Message, Exception? Error)[] For(string connectionId) =>
+                _lines.Where(line => line.Message.Contains(connectionId)).ToArray();
+
+            public async Task<(LogLevel Level, string Message, Exception? Error)> WaitFor(string connectionId, string prefix)
+            {
+                var deadline = DateTime.UtcNow + Timeout;
+                while (DateTime.UtcNow < deadline)
+                {
+                    var line = For(connectionId).FirstOrDefault(l => l.Message.StartsWith(prefix, StringComparison.Ordinal));
+                    if (line.Message != null)
+                    {
+                        return line;
+                    }
+                    await Task.Delay(20);
+                }
+                throw new Xunit.Sdk.XunitException("no '" + prefix + "' line for " + connectionId + "; saw: "
+                    + string.Join(" | ", For(connectionId).Select(l => l.Message)));
+            }
+
+            public void Dispose() => FleckLog.LogAction = _previous;
+        }
+
+        [Fact]
+        public async Task APeerCloseFrameIsLoggedAtInfoWithItsCodeReasonAndCounts()
+        {
+            using var capture = new FleckLogCapture();
+            var listener = new FleckTransportListener("ws://127.0.0.1:0");
+            var connectedTcs = new TaskCompletionSource<ITransportConnection>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            listener.ClientConnected += connection => connectedTcs.TrySetResult(connection);
+            listener.Start();
+            try
+            {
+                using var client = new ClientWebSocket();
+                await client.ConnectAsync(new Uri($"ws://127.0.0.1:{listener.BoundPort}/"), CancellationToken.None)
+                    .WaitAsync(Timeout);
+                var serverConnection = await connectedTcs.Task.WaitAsync(Timeout);
+
+                await client.SendAsync(
+                    new ArraySegment<byte>(Encoding.UTF8.GetBytes("hello")), WebSocketMessageType.Binary, true, CancellationToken.None);
+                await client.CloseAsync(WebSocketCloseStatus.EndpointUnavailable, "tab hidden", CancellationToken.None)
+                    .WaitAsync(Timeout);
+
+                var line = await capture.WaitFor(serverConnection.Id, "peer closed:");
+                Assert.Equal(LogLevel.Info, line.Level);
+                Assert.Matches(
+                    "^peer closed: close-frame on connection " + serverConnection.Id
+                    + " \\(code 1001, reason \"tab hidden\"\\) after [1-9][0-9]* bytes, 2 frames received$",
+                    line.Message);
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task APeerThatDropsTheSocketIsLoggedAtInfoFromTheReadSide()
+        {
+            using var capture = new FleckLogCapture();
+            var listener = new FleckTransportListener("ws://127.0.0.1:0");
+            var connectedTcs = new TaskCompletionSource<ITransportConnection>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            listener.ClientConnected += connection => connectedTcs.TrySetResult(connection);
+            listener.Start();
+            try
+            {
+                var client = new ClientWebSocket();
+                await client.ConnectAsync(new Uri($"ws://127.0.0.1:{listener.BoundPort}/"), CancellationToken.None)
+                    .WaitAsync(Timeout);
+                var serverConnection = await connectedTcs.Task.WaitAsync(Timeout);
+                await client.SendAsync(
+                    new ArraySegment<byte>(Encoding.UTF8.GetBytes("hello")), WebSocketMessageType.Binary, true, CancellationToken.None);
+                await Task.Delay(100);
+
+                client.Abort();
+                client.Dispose();
+
+                var line = await capture.WaitFor(serverConnection.Id, "peer closed:");
+                Assert.Equal(LogLevel.Info, line.Level);
+                Assert.Matches(
+                    "^peer closed: (eof|io-error) on connection " + serverConnection.Id
+                    + " \\(.+\\) after [1-9][0-9]* bytes, 1 frames received$",
+                    line.Message);
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        [Fact]
+        public void ASocketErrorIsLoggedAtInfoWithTheConnectionAndTheException()
+        {
+            using var capture = new FleckLogCapture();
+            var fakeSocket = new FakeWebSocketConnection();
+            var connection = CreateFleckTransportConnection(fakeSocket);
+            var reset = new IOException("Connection reset by peer");
+
+            fakeSocket.OnError!(reset);
+
+            var line = Assert.Single(capture.For(connection.Id));
+            Assert.Equal(LogLevel.Info, line.Level);
+            Assert.Equal("socket error on connection " + connection.Id, line.Message);
+            Assert.Same(reset, line.Error);
         }
 
         private static ITransportConnection CreateFleckTransportConnection(IWebSocketConnection socket, long? maxQueuedBytes = null, TimeSpan? sendStallLimit = null)

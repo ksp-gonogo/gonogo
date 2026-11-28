@@ -86,8 +86,8 @@ function Arrow({
 /**
  * The craft's centres of mass, thrust and lift on the diagram while planning
  * mode is on: a ball at each place the editor craft's parts put it, centred
- * on that place, and for thrust and lift a line from the ball's centre in the
- * way the force pushes the craft. Each ball names itself in a hover tip.
+ * on that place, a line from the thrust ball along the engines' exhaust, and
+ * one from the lift ball the way the air lifts the craft. Each ball names itself in a hover tip.
  * Drawn in the diagram's fitted frame, so the marks stay with the craft at
  * the zoom the diagram opens at.
  */
@@ -106,7 +106,14 @@ function PlanningBalanceOverlay({
       id: "thrust",
       name: "Centre of thrust",
       at: toPoint(balance.centreOfThrust),
-      direction: toPoint(balance.thrustDirection),
+      /* Along the exhaust, the way the game's own centre of thrust arrow points, so the two read alike. */
+      direction: toPoint(
+        balance.thrustDirection && [
+          -balance.thrustDirection[0],
+          -balance.thrustDirection[1],
+          -balance.thrustDirection[2],
+        ],
+      ),
       colour: "var(--color-caution-mark)",
     },
     {

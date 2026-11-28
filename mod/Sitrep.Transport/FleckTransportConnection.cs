@@ -79,7 +79,11 @@ namespace Sitrep.Transport
             // Fleck's Close then returns early because the socket no longer reports
             // itself connected, so OnClose never comes. Every read error ends the
             // connection, so it is the close.
-            socket.OnError = _ => RaiseClosed();
+            socket.OnError = error =>
+            {
+                FleckLog.Info("socket error on connection " + Id, error);
+                RaiseClosed();
+            };
         }
 
         private readonly object _closedLock = new object();

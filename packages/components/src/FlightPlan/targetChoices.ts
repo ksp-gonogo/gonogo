@@ -8,6 +8,11 @@ export function useTargetChoices(): ComboboxOption[] {
   return useMemo(() => targetChoices(bodies, craft), [bodies, craft]);
 }
 
+/** The bodies the tracking station knows, by name, as a step that names a body offers them. */
+export function useBodyNames(): readonly string[] {
+  return usePlanningTargetNames().bodies;
+}
+
 /** Every named body, then every named craft, each name once. */
 export function targetChoices(
   bodies: readonly string[],

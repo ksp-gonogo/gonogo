@@ -99,7 +99,7 @@ function waitForStatus(
  */
 function makeFakeSocketCtor() {
   const instances: Array<{
-    fire: (type: "open" | "close" | "error") => void;
+    fire: (type: "open" | "close" | "error", event?: unknown) => void;
     readyState: number;
     sent: string[];
   }> = [];
@@ -109,7 +109,10 @@ function makeFakeSocketCtor() {
     readyState = 0;
     /** Every wire payload the transport handed this socket, in order. */
     readonly sent: string[] = [];
-    private readonly listeners = new Map<string, Array<() => void>>();
+    private readonly listeners = new Map<
+      string,
+      Array<(event?: unknown) => void>
+    >();
     constructor(_url: string) {
       instances.push(this);
     }
@@ -119,16 +122,16 @@ function makeFakeSocketCtor() {
     close(): void {
       this.readyState = 3;
     }
-    addEventListener(type: string, listener: () => void): void {
+    addEventListener(type: string, listener: (event?: unknown) => void): void {
       const bucket = this.listeners.get(type) ?? [];
       bucket.push(listener);
       this.listeners.set(type, bucket);
     }
-    fire(type: "open" | "close" | "error"): void {
+    fire(type: "open" | "close" | "error", event?: unknown): void {
       // Move `readyState` with the event, so a test that opens this socket reaches the same `readyState === OPEN` gate `sendRaw` checks.
       if (type === "open") this.readyState = 1;
       if (type !== "open") this.readyState = 3;
-      for (const l of this.listeners.get(type) ?? []) l();
+      for (const l of this.listeners.get(type) ?? []) l(event);
     }
   }
 
@@ -743,6 +746,44 @@ describe("WebSocketTransport", () => {
     await vi.waitFor(() => expect(fakes.instances).toHaveLength(2), {
       timeout: WAIT_TIMEOUT_MS,
     });
+    transport.dispose();
+  });
+
+  it("records why a socket dropped, and the close code that follows an error", () => {
+    const fakes = makeFakeSocketCtor();
+    let clock = 10_000;
+    const transport = new WebSocketTransport({
+      url: SITREP_URL,
+      retryIntervalMs: 60_000,
+      WebSocketImpl: fakes.ctor,
+      now: () => clock,
+    });
+    const drops: unknown[] = [];
+    transport.onDrop((info) => drops.push(info));
+    const socket = fakes.instances[0];
+    socket.fire("open");
+    transport.send({ type: "subscribe", topic: "vessel.control" });
+    clock += 1_500;
+
+    socket.fire("error", { type: "error" });
+    socket.fire("close", { code: 1006, reason: "", wasClean: false });
+
+    expect(drops).toEqual([
+      {
+        cause: "error",
+        error: "error",
+        secondsSinceFrameReceived: undefined,
+        secondsSinceFrameSent: 1.5,
+      },
+      {
+        cause: "close",
+        code: 1006,
+        reason: "",
+        wasClean: false,
+        closeAfterError: true,
+      },
+    ]);
+    expect(transport.lastDrop).toEqual(drops[1]);
     transport.dispose();
   });
 

@@ -1,3 +1,4 @@
+import { type LogEntry, type LogTransport, logger } from "@ksp-gonogo/logger";
 import {
   TelemetryClient,
   TelemetryProvider,
@@ -11,7 +12,7 @@ import {
 import { act, fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
 import type { Layout } from "react-grid-layout";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DashboardItem } from "../components/Dashboard";
 import { MissionProfilesProvider } from "./MissionProfilesContext";
 import { MissionProfilesService } from "./MissionProfilesService";
@@ -185,5 +186,57 @@ describe("SceneSwitchPrompt", () => {
         screen.queryByRole("button", { name: /Switch to layout/ }),
       ).toBeNull();
     });
+  });
+});
+
+describe("SceneSwitchPrompt log", () => {
+  const entries: LogEntry[] = [];
+  const transport: LogTransport = {
+    send: (batch) => {
+      entries.push(...batch);
+    },
+  };
+  beforeEach(() => {
+    entries.length = 0;
+    logger.setEnabled(true);
+    logger.addTransport(transport);
+  });
+  afterEach(() => {
+    logger.setEnabled(false);
+    logger.removeTransport(transport);
+  });
+  const lines = () =>
+    entries
+      .filter((e) => e.tag === "scene-follow" && e.level === "info")
+      .map((e) => e.message);
+
+  it("writes one line for each scene arrived at, saying what was decided", () => {
+    const fixture = setup();
+    fixture.svc.save("Base", ITEMS, LAYOUT, ["SpaceCenter"]);
+
+    fixture.emitScene("Editor");
+    fixture.emitScene("SpaceCenter");
+    fixture.emitScene("Flight");
+    fixture.svc.update(fixture.ascent.id, { autoSwitch: true });
+    fixture.emitScene("TrackingStation");
+    fixture.emitScene("Flight");
+
+    expect(lines()).toEqual([
+      expect.stringContaining(
+        "arrived at Editor: no layout bound, first scene, no current layout",
+      ),
+      expect.stringContaining(
+        'arrived at SpaceCenter: matched layout "Base" (auto-switch off), prompt shown',
+      ),
+      expect.stringContaining(
+        'arrived at Flight: matched layout "Ascent" (auto-switch off), prompt shown',
+      ),
+      expect.stringContaining(
+        "arrived at TrackingStation: no layout bound, nothing to do",
+      ),
+      expect.stringContaining(
+        'arrived at Flight: matched layout "Ascent" (auto-switch on), switched',
+      ),
+    ]);
   });
 });

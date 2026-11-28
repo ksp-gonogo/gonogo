@@ -575,8 +575,11 @@ export type {
 export { VISIBLE_GAP_SECONDS, ViewClock } from "./view-clock";
 export type {
   BinaryFrameInfo,
+  StreamDropInfo,
   StreamFrameInfo,
+  WebSocketCloseEventLike,
   WebSocketCtor,
+  WebSocketErrorEventLike,
   WebSocketLike,
   WebSocketTransportOptions,
 } from "./websocket-transport";

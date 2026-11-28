@@ -192,8 +192,8 @@ export function useGroupToggle({
     setArgsOn !== TOGGLE_INVALID &&
     setArgsOff !== TOGGLE_INVALID
       ? {
-          on: toggleCmd.with(setArgsOn as never, { label: sendLabel }),
-          off: toggleCmd.with(setArgsOff as never, { label: sendLabel }),
+          on: toggleCmd.with(setArgsOn, { label: sendLabel }),
+          off: toggleCmd.with(setArgsOff, { label: sendLabel }),
         }
       : null;
   const view = button.toggleView;

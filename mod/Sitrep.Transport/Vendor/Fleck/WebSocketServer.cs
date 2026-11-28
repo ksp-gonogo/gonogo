@@ -277,11 +277,11 @@ namespace Sitrep.Vendor.Fleck
                 _config,
                 bytes => RequestParser.Parse(bytes, _scheme),
                 r => HandlerFactory.BuildHandler(r,
-                                                 s => connection.OnMessage(s),
-                                                 connection.Close,
-                                                 b => connection.OnBinary(b),
-                                                 b => connection.OnPing(b),
-                                                 b => connection.OnPong(b)),
+                                                 s => { connection.NoteFrameReceived(); connection.OnMessage(s); },
+                                                 (code, reason) => { connection.NoteFrameReceived(); connection.CloseFromPeer(code, reason); },
+                                                 b => { connection.NoteFrameReceived(); connection.OnBinary(b); },
+                                                 b => { connection.NoteFrameReceived(); connection.OnPing(b); },
+                                                 b => { connection.NoteFrameReceived(); connection.OnPong(b); }),
                 s => SubProtocolNegotiator.Negotiate(SupportedSubProtocols, s));
 
             if (IsSecure)

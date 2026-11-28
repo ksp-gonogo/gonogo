@@ -14,7 +14,14 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { resetScreenModeForTests } from "@ksp-gonogo/sitrep-sdk/spine";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
@@ -22,7 +29,7 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
-import { resetPlanStoreCache, savePlan } from "./planStore";
+import { readFlightPlanSet, resetPlanStoreCache, savePlan } from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
@@ -216,6 +223,58 @@ describe("the Flight Plan's planning pane", () => {
       expect(
         screen.queryByRole("button", { name: "+ Settle propellant" }),
       ).toBeNull();
+      await act(async () => {});
+    });
+  });
+
+  describe("an input that names a body", () => {
+    const toOrbit = (body: string): FlightPlan => ({
+      ...launch,
+      steps: [
+        ...launch.steps,
+        {
+          id: "reach-orbit-2",
+          kind: "reach-orbit",
+          inputs: { body, periapsis: value("km", 80) },
+        },
+      ],
+    });
+
+    it("says a body no body is named for is not known, rather than leaving the step out", async () => {
+      await open(toOrbit("kerbin"));
+      await screen.findByText('No body named "kerbin"');
+      expect(screen.getAllByText("Not known").length).toBeGreaterThan(0);
+      await act(async () => {});
+    });
+
+    it("says nothing of a body the tracking station knows", async () => {
+      await open(toOrbit("Kerbin"));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "+ Launch" })).toBeTruthy(),
+      );
+      expect(screen.queryByText(/No body named/)).toBeNull();
+      await act(async () => {});
+    });
+
+    it("offers the known bodies and keeps a body typed in another case in the body's own spelling", async () => {
+      await open(toOrbit("Kerbin"));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Reach orbit" }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      const field = within(dialog).getByRole("combobox", { name: "Body" });
+      fireEvent.focus(field);
+      expect(
+        within(dialog).getByRole("option", { name: "Kerbin" }),
+      ).toBeTruthy();
+      fireEvent.change(field, { target: { value: "kerbin" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(
+          readFlightPlanSet().plans.find((p) => p.id === launch.id)?.steps[1]
+            ?.inputs.body,
+        ).toBe("Kerbin"),
+      );
       await act(async () => {});
     });
   });

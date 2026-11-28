@@ -45,7 +45,7 @@ export interface Balance {
   centreOfLift?: Vec3;
   /** The way the engines' thrust pushes the craft, a unit vector in the craft's frame. Absent for a craft with no engine. */
   thrustDirection?: Vec3;
-  /** The way the air's force across the craft's path pushes it, a unit vector in the craft's frame. Absent when the air gives no such force. */
+  /** The way the air's force across the craft's path pushes it, a unit vector in the craft's frame. Absent unless that force is at least a quarter of the air's whole force on the craft. */
   liftDirection?: Vec3;
   /** Metres the centre of lift is behind the centre of mass along the craft's nose. Negative when it is ahead. */
   liftBehind?: number;
@@ -134,7 +134,7 @@ export function balanceOf(
     ...(cot ? { centreOfThrust: cot } : {}),
     ...(col ? { centreOfLift: col } : {}),
     ...(pushed > 0 ? { thrustDirection: normalize(push) } : {}),
-    ...(length(across) > 1e-9 ? { liftDirection: normalize(across) } : {}),
+    ...(isLift(across, force) ? { liftDirection: normalize(across) } : {}),
     ...(col ? { liftBehind: dot(sub(com, col), nose) } : {}),
     ...(pushed > 0
       ? {
@@ -146,4 +146,15 @@ export function balanceOf(
       : {}),
     plane,
   };
+}
+
+/**
+ * True when the air's force across the craft's path is at least a quarter of
+ * its whole force on the craft. Fins and wings pass (a finned rocket reads
+ * about half, a plane more); a bare rocket body's sideways force at a few
+ * degrees reads under a tenth, and the game draws no lift for it.
+ */
+function isLift(across: Vec3, force: Vec3): boolean {
+  const side = length(across);
+  return side > 1e-9 && side >= 0.25 * length(force);
 }

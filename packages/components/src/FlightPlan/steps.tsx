@@ -1,5 +1,6 @@
 import {
   actionGroupOf,
+  unknownBodyOf,
   usePlanningEngineRefusals,
   usePlanningPilotFacts,
   usePlanningSettleBurns,
@@ -45,6 +46,7 @@ import type { ObjectiveRow as CheckedObjective } from "./objectiveChecks";
 import type { PlanStep } from "./plan";
 import type { PlanLive, ScoredStep } from "./scoring";
 import { stepKind } from "./stepKinds";
+import { useBodyNames } from "./targetChoices";
 
 /** The badge of a step whose controls a pilot flying alongside the plan takes, named by the group its own steps are listed under, followed by "conflict". */
 function conflictLabel(): string {
@@ -120,6 +122,8 @@ export function StepCard({
   const refusals = usePlanningEngineRefusals();
   const burns = usePlanningSettleBurns();
   const unknownNow = usePlanningStepUnknown(step.id);
+  const bodies = useBodyNames();
+  const unknownBody = planning ? unknownBodyOf(step, bodies) : undefined;
   const conflicts = planning
     ? facts.conflicts.filter((c) => c.stepId === step.id)
     : [];
@@ -258,6 +262,11 @@ export function StepCard({
         {scored.unknown && unknownNow.length > 0 ? (
           <Text size="xs" level="muted">
             {unknownReason(unknownNow)}
+          </Text>
+        ) : null}
+        {unknownBody !== undefined ? (
+          <Text size="xs" level="muted">
+            {`No body named "${unknownBody}"`}
           </Text>
         ) : null}
         {scored.behindUnknown !== undefined ? (

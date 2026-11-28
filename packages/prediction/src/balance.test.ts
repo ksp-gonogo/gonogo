@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { balanceOf } from "./balance";
+import { twoStageCraft } from "./test/fixtures";
 import { planeCraft } from "./test/planeCraft";
 
 describe("the balance of a craft", () => {
@@ -52,6 +53,17 @@ describe("the directions of thrust and lift", () => {
     const balance = balanceOf(planeCraft());
     expect(balance?.thrustDirection?.[2] ?? 0).toBeGreaterThan(0.99);
     expect(balance?.liftDirection?.[1] ?? 0).toBeGreaterThan(0.9);
+  });
+
+  it("gives a finned rocket a lift direction, and the same rocket without its fins none", () => {
+    const craft = twoStageCraft().craft;
+    const finless = {
+      ...craft,
+      parts: craft.parts.filter((p) => p.name !== "basicFin"),
+    };
+    expect(balanceOf(craft)?.liftDirection).toBeDefined();
+    expect(balanceOf(finless)?.thrustDirection).toBeDefined();
+    expect(balanceOf(finless)?.liftDirection).toBeUndefined();
   });
 });
 

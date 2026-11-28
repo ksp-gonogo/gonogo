@@ -1,6 +1,8 @@
 import {
   ACTION_GROUP_KIND,
+  bodySpelling,
   CORE_STEPS,
+  namesABody,
   usePlanningDeviceNames,
   usePlanningEngineTitles,
   usePlanningSettles,
@@ -51,7 +53,7 @@ import { updatePlan } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
 import type { PlanLive, ScoredPlan } from "./scoring";
 import { stepKind, useStepKinds } from "./stepKinds";
-import { useTargetChoices } from "./targetChoices";
+import { targetChoices, useBodyNames, useTargetChoices } from "./targetChoices";
 
 /** Whether an input is a quantity, which carries its unit in its default. */
 const isQuantity = (
@@ -173,6 +175,7 @@ export function PlanEditor({
     (k) => !k.pinned && (settles || k.id !== CORE_STEPS.settle.id),
   );
   const targets = useTargetChoices();
+  const bodies = useBodyNames();
   const { open, close } = useModal();
   /* Read here and handed down: a dialog the modal host draws sits outside the telemetry provider. */
   /* Each change is made to the plan as it stands when it is saved, so a write made while a dialog was open is kept. */
@@ -297,6 +300,7 @@ export function PlanEditor({
                                   def={def}
                                   step={s.step}
                                   targets={targets}
+                                  bodies={bodies}
                                   onSave={(step) => {
                                     replace((steps) =>
                                       steps.map((x) =>
@@ -450,6 +454,7 @@ function EditStep({
   def,
   step,
   targets,
+  bodies,
   onSave,
   onRemove,
   onCancel,
@@ -458,6 +463,8 @@ function EditStep({
   step: PlanStep;
   /** The names a "Pick target" step offers, read where the editor opens it, since a modal is drawn outside the stream's reach. */
   targets: readonly ComboboxOption[];
+  /** The bodies an input that names a body offers, read where the editor opens it for the same reason. */
+  bodies: readonly string[];
   onSave: (step: PlanStep) => void;
   onRemove: () => void;
   onCancel: () => void;
@@ -465,6 +472,7 @@ function EditStep({
   const idBase = useId();
   const engines = usePlanningEngineTitles();
   const devices = usePlanningDeviceNames();
+  const bodyChoices = useMemo(() => targetChoices(bodies, []), [bodies]);
   const optionsOf = (input: PlanStepKind["inputs"][string]) =>
     input.options || input.optionsFrom || input.optionsFromDevices
       ? [
@@ -508,7 +516,11 @@ function EditStep({
       .filter(([k]) => !empty(k))
       .map(([k, input]) => [
         k,
-        isQuantity(input) ? quantities[k] : parsedText(input, text[k] ?? ""),
+        isQuantity(input)
+          ? quantities[k]
+          : namesABody(def.id, k)
+            ? bodySpelling(text[k] ?? "", bodies)
+            : parsedText(input, text[k] ?? ""),
       ]),
   );
   const invalid = Object.values(values).some(
@@ -571,6 +583,14 @@ function EditStep({
             value={text[k] ?? ""}
             onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
             suggestions={targets}
+          />
+        ) : namesABody(def.id, k) ? (
+          <SuggestField
+            key={k}
+            label={input.label}
+            value={text[k] ?? ""}
+            onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
+            suggestions={bodyChoices}
           />
         ) : (
           <TextField

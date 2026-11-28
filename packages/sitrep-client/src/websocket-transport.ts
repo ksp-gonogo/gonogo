@@ -39,12 +39,75 @@ export interface WebSocketLike {
   send(data: string): void;
   close(code?: number, reason?: string): void;
   addEventListener(type: "open", listener: () => void): void;
-  addEventListener(type: "close", listener: () => void): void;
-  addEventListener(type: "error", listener: () => void): void;
+  /** The event a `close` or `error` listener gets is read as a {@link WebSocketCloseEventLike} or {@link WebSocketErrorEventLike}; a test socket may pass none. */
+  addEventListener(type: "close", listener: (event?: unknown) => void): void;
+  addEventListener(type: "error", listener: (event?: unknown) => void): void;
   addEventListener(
     type: "message",
     listener: (event: { data: unknown }) => void,
   ): void;
+}
+
+/** The fields of a DOM close event the transport records when a socket drops. */
+export interface WebSocketCloseEventLike {
+  readonly code?: number;
+  readonly reason?: string;
+  readonly wasClean?: boolean;
+}
+
+/** The fields of a socket `error` event the transport records. A browser's carries no detail beyond its type. */
+export interface WebSocketErrorEventLike {
+  readonly type?: string;
+  readonly message?: string;
+}
+
+/** The close event's fields a `close` listener was given, each absent unless it has the DOM type. */
+function closeEventOf(raw: unknown): WebSocketCloseEventLike {
+  if (raw === null || typeof raw !== "object") return {};
+  return {
+    code: "code" in raw && typeof raw.code === "number" ? raw.code : undefined,
+    reason:
+      "reason" in raw && typeof raw.reason === "string"
+        ? raw.reason
+        : undefined,
+    wasClean:
+      "wasClean" in raw && typeof raw.wasClean === "boolean"
+        ? raw.wasClean
+        : undefined,
+  };
+}
+
+/** The error event's fields an `error` listener was given, each absent unless it is a string. */
+function errorEventOf(raw: unknown): WebSocketErrorEventLike {
+  if (raw === null || typeof raw !== "object") return {};
+  return {
+    type: "type" in raw && typeof raw.type === "string" ? raw.type : undefined,
+    message:
+      "message" in raw && typeof raw.message === "string"
+        ? raw.message
+        : undefined,
+  };
+}
+
+/**
+ * Why a socket was dropped, as far as this end can tell. A `close` from the
+ * browser carries the WebSocket close code (1006 for a connection lost without
+ * a close frame), the reason the far end sent and whether the closing handshake
+ * completed. `connect-timeout` and `probe-timeout` are drops this transport
+ * made itself. The two ages are whole-socket figures, absent when nothing was
+ * received or sent on that socket.
+ */
+export interface StreamDropInfo {
+  cause: "close" | "error" | "connect-timeout" | "probe-timeout";
+  code?: number;
+  reason?: string;
+  wasClean?: boolean;
+  /** The `error` event's message, or its type when it has none. Set when an `error` fired on the socket. */
+  error?: string;
+  secondsSinceFrameReceived?: number;
+  secondsSinceFrameSent?: number;
+  /** True for a `close` that arrived after the socket was already dropped for an `error`: it adds the close code to that drop. */
+  closeAfterError?: boolean;
 }
 
 export interface WebSocketCtor {
@@ -252,6 +315,11 @@ export class WebSocketTransport implements Transport {
   private silenceTimer: ReturnType<typeof setTimeout> | null = null;
   private probeTimer: ReturnType<typeof setTimeout> | null = null;
   private pingCount = 0;
+  /** When the current socket last delivered or was handed a frame, by `now`; null until it has. */
+  private lastReceivedAt: number | null = null;
+  private lastSentAt: number | null = null;
+  private _lastDrop: StreamDropInfo | null = null;
+  private readonly dropListeners = new Set<(info: StreamDropInfo) => void>();
 
   private readonly messageListeners = new Set<
     (message: ServerMessage) => void
@@ -308,6 +376,21 @@ export class WebSocketTransport implements Transport {
 
   get status(): TransportStatus {
     return this._status;
+  }
+
+  /** Why the most recent socket was dropped, set before the status change that reports the drop. Null until a socket has dropped. */
+  get lastDrop(): StreamDropInfo | null {
+    return this._lastDrop;
+  }
+
+  /**
+   * Called each time a socket is dropped, before the status change, and once
+   * more with `closeAfterError` when a `close` follows an `error` that had
+   * already dropped the socket.
+   */
+  onDrop(listener: (info: StreamDropInfo) => void): () => void {
+    this.dropListeners.add(listener);
+    return () => this.dropListeners.delete(listener);
   }
 
   /**
@@ -422,6 +505,7 @@ export class WebSocketTransport implements Transport {
     ws?.close();
     this.messageListeners.clear();
     this.statusListeners.clear();
+    this.dropListeners.clear();
     this.undeliveredListeners.clear();
     this.setStatus("disconnected");
   }
@@ -441,11 +525,13 @@ export class WebSocketTransport implements Transport {
       return;
     }
     this.ws = ws;
+    this.lastReceivedAt = null;
+    this.lastSentAt = null;
     this.stopConnectWatch();
     if (this.connectTimeoutMs > 0) {
       this.connectTimer = setTimeout(() => {
         this.connectTimer = null;
-        this.handleDrop(ws);
+        this.handleDrop(ws, { cause: "connect-timeout" });
       }, this.connectTimeoutMs);
     }
 
@@ -480,6 +566,7 @@ export class WebSocketTransport implements Transport {
     });
     ws.addEventListener("message", (event) => {
       if (this.ws !== ws) return;
+      this.lastReceivedAt = this.now();
       this.armSilenceWatch();
       this.handleMessage(event.data);
     });
@@ -489,8 +576,37 @@ export class WebSocketTransport implements Transport {
     // leaking a retry timer and double-opening (Fix #3). `handleDrop` nulls
     // `this.ws` on the first event so any second event on the same socket is
     // ignored by the `this.ws === ws` guard.
-    ws.addEventListener("close", () => this.handleDrop(ws));
-    ws.addEventListener("error", () => this.handleDrop(ws));
+    let droppedForError = false;
+    ws.addEventListener("close", (raw) => {
+      const close = closeEventOf(raw);
+      if (this.ws === ws) {
+        this.handleDrop(ws, { cause: "close", ...close });
+        return;
+      }
+      // A browser fires `close` straight after the `error` that already dropped this socket, and only the close carries the code.
+      if (!droppedForError) return;
+      droppedForError = false;
+      this.emitDrop({ cause: "close", ...close, closeAfterError: true });
+    });
+    ws.addEventListener("error", (raw) => {
+      if (this.ws !== ws) return;
+      const event = errorEventOf(raw);
+      droppedForError = true;
+      this.handleDrop(ws, {
+        cause: "error",
+        error: event.message || event.type || "error",
+      });
+    });
+  }
+
+  private emitDrop(info: StreamDropInfo): void {
+    this._lastDrop = info;
+    for (const listener of this.dropListeners) listener(info);
+  }
+
+  private secondsSince(at: number | null): number | undefined {
+    if (at === null) return undefined;
+    return Math.round((this.now() - at) / 100) / 10;
   }
 
   /**
@@ -498,9 +614,14 @@ export class WebSocketTransport implements Transport {
    * event nulls `this.ws`, so a follow-up `close` after an `error` (or a
    * double `close`) is a no-op.
    */
-  private handleDrop(ws: WebSocketLike): void {
+  private handleDrop(ws: WebSocketLike, info: StreamDropInfo): void {
     if (this.ws !== ws) return;
     this.ws = null;
+    this.emitDrop({
+      ...info,
+      secondsSinceFrameReceived: this.secondsSince(this.lastReceivedAt),
+      secondsSinceFrameSent: this.secondsSince(this.lastSentAt),
+    });
     this.stopConnectWatch();
     this.stopSilenceWatch();
     // Defensive close for the error path (harmless on an already-closed socket) so a stuck-open socket can't linger while we reconnect.
@@ -575,13 +696,13 @@ export class WebSocketTransport implements Transport {
       this.silenceTimer = null;
       this.pingCount += 1;
       if (!this.sendRaw({ type: "ping", nonce: String(this.pingCount) })) {
-        this.handleDrop(ws);
+        this.handleDrop(ws, { cause: "probe-timeout" });
         return;
       }
       // Any frame at all, the pong or ordinary data, re-arms the watch and clears this timer.
       this.probeTimer = setTimeout(() => {
         this.probeTimer = null;
-        this.handleDrop(ws);
+        this.handleDrop(ws, { cause: "probe-timeout" });
       }, this.probeTimeoutMs);
     }, this.silenceTimeoutMs);
   }
@@ -615,6 +736,7 @@ export class WebSocketTransport implements Transport {
     const ws = this.ws;
     if (!ws || ws.readyState !== this.WebSocketImpl.OPEN) return false;
     ws.send(JSON.stringify(message));
+    this.lastSentAt = this.now();
     return true;
   }
 

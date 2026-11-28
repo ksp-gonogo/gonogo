@@ -9,8 +9,13 @@ import { DETAIL_SKETCH } from "./pencilSketch";
  * laid on the paper, and at what strength.
  */
 
-function named(id: string): CanvasImageSource {
-  return { __id: id } as unknown as CanvasImageSource;
+const drawingIds = new Map<unknown, string>();
+
+/** A canvas the recording context reports by `id` when it is drawn. */
+function named(id: string): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  drawingIds.set(canvas, id);
+  return canvas;
 }
 
 function recordingCtx() {
@@ -28,8 +33,8 @@ function recordingCtx() {
     moveTo() {},
     lineTo() {},
     stroke() {},
-    drawImage(src: { __id?: string }) {
-      draws.push({ id: src.__id ?? "?", alpha: ctx.globalAlpha });
+    drawImage(src: unknown) {
+      draws.push({ id: drawingIds.get(src) ?? "?", alpha: ctx.globalAlpha });
     },
   };
   return ctx;

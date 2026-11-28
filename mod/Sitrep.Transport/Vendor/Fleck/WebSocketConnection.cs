@@ -36,6 +36,8 @@ namespace Sitrep.Vendor.Fleck
 
     private bool _closing;
     private bool _closed;
+    private long _bytesReceived;
+    private long _framesReceived;
     private const int ReadSize = 1024 * 4;
 
     public Action OnOpen { get; set; }
@@ -137,6 +139,32 @@ namespace Sitrep.Vendor.Fleck
       CloseSocket();
     }
 
+    /// <summary>Counts one complete frame read from the peer, for the line that reports how the connection ended.</summary>
+    public void NoteFrameReceived()
+    {
+      _framesReceived++;
+    }
+
+    /// <summary>Answers a close frame from the peer, logging the code and reason it carried.</summary>
+    public void CloseFromPeer(int? code, string reason)
+    {
+      LogPeerClosed("close-frame", "code " + (code.HasValue ? code.Value.ToString() : "none") + ", reason \"" + (reason ?? "") + "\"");
+      Close();
+    }
+
+    /// <summary>
+    /// Logs a connection that the peer ended, as seen from the read side. The
+    /// first three words stay fixed per path, so the plugin's log limiter keys
+    /// each path separately.
+    /// </summary>
+    private void LogPeerClosed(string path, string detail)
+    {
+      var id = ConnectionInfo == null ? "(before handshake)" : ConnectionInfo.Id.ToString("N");
+      FleckLog.Info("peer closed: " + path + " on connection " + id
+        + (detail == null ? "" : " (" + detail + ")")
+        + " after " + _bytesReceived + " bytes, " + _framesReceived + " frames received");
+    }
+
     public void CreateHandler(IEnumerable<byte> data)
     {
       var request = _parseRequest(data.ToArray());
@@ -162,10 +190,11 @@ namespace Sitrep.Vendor.Fleck
       Socket.Receive(buffer, r =>
       {
         if (r <= 0) {
-          FleckLog.Debug("0 bytes read. Closing.");
+          LogPeerClosed("eof", "0 bytes read");
           CloseSocket();
           return;
         }
+        _bytesReceived += r;
         FleckLog.Debug(r + " bytes read");
         var readBytes = buffer.Take(r);
         if (Handler != null) {
@@ -196,13 +225,13 @@ namespace Sitrep.Vendor.Fleck
       OnError(e);
             
       if (e is WebSocketException) {
-        FleckLog.Debug("Error while reading", e);
+        LogPeerClosed("ws-error", "status " + ((WebSocketException)e).StatusCode + ": " + e.Message);
         Close(((WebSocketException)e).StatusCode);
       } else if (e is SubProtocolNegotiationFailureException) {
         FleckLog.Debug(e.Message);
         Close(WebSocketStatusCodes.ProtocolError);
       } else if (e is IOException) {
-        FleckLog.Debug("Error while reading", e);
+        LogPeerClosed("io-error", e.Message);
         Close(WebSocketStatusCodes.AbnormalClosure);
       } else {
         FleckLog.Error("Application Error", e);

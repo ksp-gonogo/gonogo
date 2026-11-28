@@ -1,4 +1,5 @@
 import { useGameContext } from "@ksp-gonogo/core";
+import { logger } from "@ksp-gonogo/logger";
 import { FabPrompt } from "@ksp-gonogo/ui";
 import { useEffect, useRef, useState } from "react";
 import { useMissionProfilesService } from "./MissionProfilesContext";
@@ -8,6 +9,20 @@ import {
   SCENE_PHRASES,
 } from "./MissionProfilesService";
 import type { ProfileDashboard } from "./ProfileDashboard";
+
+const log = logger.tag("scene-follow");
+
+/** One log line per scene the game arrives at, saying what scene following did there, so a layout that did not follow can be read from the log. */
+function logArrival(
+  scene: string,
+  profile: MissionProfile | null | undefined,
+  outcome: string,
+): void {
+  const matched = profile
+    ? `matched layout "${profile.name}" (auto-switch ${profile.autoSwitch ? "on" : "off"})`
+    : "no layout bound";
+  log.info(`arrived at ${scene}: ${matched}, ${outcome}`);
+}
 
 interface SceneSwitchPromptProps {
   /** Switches the dashboard, either via the prompt or auto-switch. */
@@ -58,6 +73,7 @@ export function SceneSwitchPrompt({
       const bound =
         svc.getCurrentId() === null ? svc.findForScene(scene) : null;
       if (bound?.autoSwitch) {
+        logArrival(scene, bound, "first scene, switched");
         dashboard.switchTo(bound.id, {
           kind: "scene",
           scene: scene as BindableScene,
@@ -78,24 +94,36 @@ export function SceneSwitchPrompt({
         (current.sceneBindings?.length ?? 0) > 0 &&
         !current.sceneBindings?.includes(scene as BindableScene)
       ) {
+        logArrival(scene, own, "first scene, prompt shown");
         setActive({ scene: scene as BindableScene, profile: own });
+        return;
       }
+      logArrival(
+        scene,
+        own,
+        current
+          ? `first scene, kept current layout "${current.name}"`
+          : "first scene, no current layout",
+      );
       return;
     }
     if (scene === previous) return;
 
     const profile = svc.findForScene(scene);
     if (!profile) {
+      logArrival(scene, null, "nothing to do");
       // No binding: leave any existing prompt alone (it's for the previous transition, the auto-dismiss will clear it).
       return;
     }
 
     if (profile.id === svc.getCurrentId()) {
+      logArrival(scene, profile, "already current");
       setActive(null);
       return;
     }
 
     if (profile.autoSwitch) {
+      logArrival(scene, profile, "switched");
       dashboard.switchTo(profile.id, {
         kind: "scene",
         scene: scene as BindableScene,
@@ -104,6 +132,7 @@ export function SceneSwitchPrompt({
       return;
     }
 
+    logArrival(scene, profile, "prompt shown");
     setActive({ scene: scene as BindableScene, profile });
   }, [scene, svc, dashboard]);
 

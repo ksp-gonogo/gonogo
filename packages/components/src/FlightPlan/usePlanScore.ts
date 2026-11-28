@@ -1,4 +1,5 @@
 import {
+  unknownBodyOf,
   useGameContext,
   usePlanningFeasibility,
   usePlanningRefusedMainRun,
@@ -13,6 +14,7 @@ import {
   type ScoredPlan,
   scorePlan,
 } from "./scoring";
+import { useBodyNames } from "./targetChoices";
 import { usePlanLive } from "./usePlanLive";
 
 const NOT_FLOWN: PlanProgress = {
@@ -63,6 +65,7 @@ export function usePlanScore(
   const reachedBeforeRefusal = usePlanningRefusedMainRun();
   // With no vessel in the editor, the craft's Δv is the game's own figure for the craft being built.
   const built = stillTrue(useTelemetry("editor.craft"), undefined)?.deltaV;
+  const bodies = useBodyNames();
   if (!planning) {
     return {
       planning,
@@ -101,13 +104,17 @@ export function usePlanScore(
       markDone,
     };
   }
+  /* A step naming a body the pilot does not know is not flown, so it has no verdict and neither has the plan. */
+  const notFlown = new Set(
+    plan.steps.flatMap((s) => (unknownBodyOf(s, bodies) ? [s.id] : [])),
+  );
   const forecast = scorePlan(
     plan,
     pad,
-    NOT_FLOWN,
+    notFlown.size > 0 ? { ...NOT_FLOWN, notFlown } : NOT_FLOWN,
     predicted ? runs : undefined,
     true,
-    predicted && unflown,
+    (predicted && unflown) || notFlown.size > 0,
     predicted ? reachedBeforeRefusal : undefined,
   );
   const now = scorePlan(plan, live, progress);
