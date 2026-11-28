@@ -226,7 +226,7 @@ namespace Gonogo.KSP
                         continue;
                     }
                     var name = snapshot.partInfo?.name ?? snapshot.partName ?? "";
-                    parts.Add(new KeyValuePair<string, string>(name, snapshot.partInfo?.title ?? name));
+                    parts.Add(new KeyValuePair<string, string>(name, GameWords.PartTitle(snapshot.partInfo) ?? name));
                 }
             }
 
@@ -390,7 +390,7 @@ namespace Gonogo.KSP
                 result.Add(new RecoveryPartItem
                 {
                     PartName = widget.partInfo?.name ?? "",
-                    PartTitle = widget.partInfo?.title ?? "",
+                    PartTitle = GameWords.PartTitle(widget.partInfo) ?? "",
                     Count = widget.count,
                     PartValue = widget.partValue,
                     ResourcesValue = widget.resourcesValue,

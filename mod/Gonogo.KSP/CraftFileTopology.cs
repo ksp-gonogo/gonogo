@@ -152,7 +152,7 @@ namespace Gonogo.KSP
                 ["id"] = (index + 1).ToString(CultureInfo.InvariantCulture),
                 ["parentId"] = null,
                 ["name"] = info.name,
-                ["title"] = info.title,
+                ["title"] = GameWords.PartTitle(info),
                 ["position"] = framed,
                 ["up"] = InRootFrameArray(rootRotation, orientation * Vector3.up),
                 ["forward"] = InRootFrameArray(rootRotation, orientation * Vector3.forward),

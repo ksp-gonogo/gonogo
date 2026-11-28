@@ -20,7 +20,7 @@ namespace Gonogo.KSP.Career
              * nodes, and this runs from any scene, so one is made for the call and destroyed at the
              * end of the frame. Listeners run inside UnlockTech, before that. Start never runs on
              * it, so what Start would have read (the host and the parts already bought) is set here.
-             * A null host is what Kerbalism's TechResearched dereferenced (data.host.techID).
+             * A null host is what a life-support mod's TechResearched listener dereferenced (data.host.techID).
              */
             var holder = new GameObject("Gonogo.ResearchedTech");
             try

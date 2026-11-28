@@ -939,7 +939,7 @@ namespace Gonogo.KSP
                         ["type"] = member.type.ToString(),
                         ["rosterStatus"] = member.rosterStatus.ToString(),
                         ["partId"] = pps.flightID.ToString(),
-                        ["partTitle"] = pps.partInfo?.title ?? "",
+                        ["partTitle"] = GameWords.PartTitle(pps.partInfo) ?? "",
                     };
                     AddInventoryFields(row, member.KerbalInventoryModule);
                     members.Add(row);
@@ -1924,7 +1924,7 @@ namespace Gonogo.KSP
                 result["hottestPartMaxTemp"] = hottest.maxTemp;
                 result["hottestPartSkinTemp"] = hottest.skinTemperature;
                 result["hottestPartSkinMaxTemp"] = hottest.skinMaxTemp;
-                result["hottestPartName"] = hottest.partInfo != null ? hottest.partInfo.title : hottest.name;
+                result["hottestPartName"] = GameWords.PartTitle(hottest.partInfo) ?? hottest.name;
                 result["hottestPartId"] = hottest.flightID != 0 ? hottest.flightID.ToString() : null;
             }
 
@@ -2161,7 +2161,7 @@ namespace Gonogo.KSP
                     var row = new Dictionary<string, object?>
                     {
                         ["partId"] = part!.flightID.ToString(),
-                        ["partName"] = part.partInfo?.title,
+                        ["partName"] = GameWords.PartTitle(part.partInfo),
                     };
                     AddInventoryFields(row, inventory);
                     stores.Add(row);
@@ -2254,7 +2254,7 @@ namespace Gonogo.KSP
                     {
                         if (kerbal?.name != null)
                         {
-                            seats[kerbal.name] = new CrewSeat(part!.flightID.ToString(), part.partInfo?.title ?? "");
+                            seats[kerbal.name] = new CrewSeat(part!.flightID.ToString(), GameWords.PartTitle(part.partInfo) ?? "");
                         }
                     }
                 }
@@ -2304,7 +2304,7 @@ namespace Gonogo.KSP
                     items.Add(new Dictionary<string, object?>
                     {
                         ["name"] = entry.partName,
-                        ["title"] = available?.title,
+                        ["title"] = GameWords.PartTitle(available),
                         ["quantity"] = entry.quantity,
                         ["packedVolume"] = available?.partPrefab
                             ?.FindModuleImplementing<ModuleCargoPart>()
@@ -7054,7 +7054,7 @@ namespace Gonogo.KSP
                 techParts.Add(new Dictionary<string, object?>
                 {
                     ["name"] = part.name,
-                    ["title"] = part.title,
+                    ["title"] = GameWords.PartTitle(part),
                     ["manufacturer"] = part.manufacturer,
                     ["category"] = part.category.ToString(),
                     ["entryCost"] = (double)part.entryCost,
@@ -7632,7 +7632,7 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                var partName = part.partInfo != null ? part.partInfo.title : part.name;
+                var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
 
                 var experiments = part.Modules.GetModules<ModuleScienceExperiment>();
                 if (experiments != null)
@@ -7758,7 +7758,7 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                var partName = part.partInfo != null ? part.partInfo.title : part.name;
+                var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
                 var partId = part.flightID != 0 ? part.flightID.ToString() : null;
 
                 var experiments = part.Modules.GetModules<ModuleScienceExperiment>();
@@ -7918,7 +7918,7 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                var partName = part.partInfo != null ? part.partInfo.title : part.name;
+                var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
                 // Same flightID join key as the power/robotics captures - see
                 // BuildPartsPower's comment. 0 is the uninitialized sentinel.
                 var partId = part.flightID != 0 ? part.flightID.ToString() : null;
@@ -7991,7 +7991,7 @@ namespace Gonogo.KSP
                         continue;
                     }
 
-                    var partName = part.partInfo != null ? part.partInfo.title : part.name;
+                    var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
                     var partId = part.flightID != 0 ? part.flightID.ToString() : null;
 
                     double? rate = null;
@@ -8140,7 +8140,7 @@ namespace Gonogo.KSP
                         continue;
                     }
 
-                    var partName = part.partInfo != null ? part.partInfo.title : part.name;
+                    var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
 
                     foreach (var module in part.Modules)
                     {
@@ -8336,7 +8336,7 @@ namespace Gonogo.KSP
             {
                 if (snapshot != null && snapshot.persistentId == persistentId)
                 {
-                    return snapshot.partInfo != null ? snapshot.partInfo.title : snapshot.partName;
+                    return GameWords.PartTitle(snapshot.partInfo) ?? snapshot.partName;
                 }
             }
             return null;
@@ -8770,7 +8770,7 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                var partName = part.partInfo != null ? part.partInfo.title : part.name;
+                var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
 
                 try
                 {
@@ -8926,7 +8926,7 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                var partName = part.partInfo != null ? part.partInfo.title : part.name;
+                var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
                 // Same flightID join key as BuildPartsPower - see comment
                 // there. Same-named symmetric servos (e.g. a multirotor's N
                 // identical arms) are otherwise indistinguishable on the wire.
@@ -9102,7 +9102,7 @@ namespace Gonogo.KSP
                 ["id"] = id,
                 ["parentId"] = parentId,
                 ["name"] = part.partInfo != null ? part.partInfo.name : part.name,
-                ["title"] = part.partInfo != null ? part.partInfo.title : null,
+                ["title"] = GameWords.PartTitle(part.partInfo),
                 ["position"] = Vec3Array(part.orgPos),
                 ["up"] = Vec3Array(up),
                 ["forward"] = Vec3Array(forward),

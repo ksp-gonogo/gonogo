@@ -10,7 +10,7 @@ namespace Gonogo.KSP.Tests.Career
     /// A console research reaches every <c>OnTechnologyResearched</c> listener
     /// with what the R&amp;D screen gives it: a real <c>RDTech</c> host, the node
     /// made available through <c>RDTech.UnlockTech</c>, and its parts bought the
-    /// stock way. Kerbalism's <c>Callbacks.TechResearched</c> reads
+    /// stock way. A life-support mod's <c>Callbacks.TechResearched</c> reads
     /// <c>data.host.techID</c>, and threw once per node while the mod fired the
     /// event with a null host.
     ///

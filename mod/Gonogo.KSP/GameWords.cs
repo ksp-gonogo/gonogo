@@ -1,4 +1,5 @@
 using System;
+using System.Text.RegularExpressions;
 using Gonogo.KSP.Gates;
 using KSP.Localization;
 
@@ -207,6 +208,37 @@ namespace Gonogo.KSP
                 return siteId;
             }
         }
+
+        /// <summary>
+        /// A part's display title with Unity rich text taken out, as the player
+        /// reads it in game. A span coloured fully transparent
+        /// (<c>&lt;color=#RRGGBB00&gt;</c>) is dropped with its text, since the
+        /// game draws nothing there; every other tag is removed and its text
+        /// kept. Some part packs title their parts like
+        /// <c>&lt;size=1&gt;&lt;color=#00000000&gt;19&lt;/color&gt;&lt;/size&gt;Gravity Ring</c>,
+        /// which reads <c>Gravity Ring</c>.
+        /// </summary>
+        public static string PartTitle(string title)
+        {
+            if (string.IsNullOrEmpty(title) || title.IndexOf('<') < 0) return title;
+            var visible = TransparentSpan.Replace(title, "");
+            return RichTextTag.Replace(visible, "").Trim();
+        }
+
+        /// <summary>
+        /// The same, for a part's <c>AvailablePart</c>: <c>null</c> when there
+        /// is no part info or it has no title.
+        /// </summary>
+        public static string? PartTitle(AvailablePart? info) =>
+            info?.title == null ? null : PartTitle(info.title);
+
+        private static readonly Regex TransparentSpan = new Regex(
+            @"<color=#(?:[0-9a-f]{6}00|[0-9a-f]{3}0)>.*?</color>",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+        private static readonly Regex RichTextTag = new Regex(
+            @"</?(?:b|i|u|s|size|color|material|quad|font|align|alpha|mark|sub|sup|sprite|link|nobr|noparse|lowercase|uppercase|smallcaps|indent|line-height|line-indent|margin|mspace|cspace|pos|rotate|space|voffset|width|style|gradient)(?:[=\s][^<>]*)?/?>",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
         /// A string KSP has already put through <c>Localizer</c>, or

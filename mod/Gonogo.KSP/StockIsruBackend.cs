@@ -300,6 +300,6 @@ namespace Gonogo.KSP
         }
 
         private static string? TitleOf(Part part) =>
-            part.partInfo != null ? part.partInfo.title : part.name;
+            GameWords.PartTitle(part.partInfo) ?? part.name;
     }
 }

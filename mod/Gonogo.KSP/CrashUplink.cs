@@ -501,7 +501,7 @@ namespace Gonogo.KSP
         {
             PartId = part.flightID,
             PartName = part.partInfo?.name ?? "",
-            PartTitle = part.partInfo?.title ?? "",
+            PartTitle = GameWords.PartTitle(part.partInfo) ?? "",
             Msg = msg,
         };
 

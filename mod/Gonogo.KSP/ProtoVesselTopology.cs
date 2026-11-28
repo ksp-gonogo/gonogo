@@ -126,7 +126,7 @@ namespace Gonogo.KSP
                 ["id"] = pps.flightID != 0 ? pps.flightID.ToString() : null,
                 ["parentId"] = parentId,
                 ["name"] = info != null ? info.name : pps.partName,
-                ["title"] = info?.title,
+                ["title"] = GameWords.PartTitle(info),
                 ["position"] = new double[] { pps.position.x, pps.position.y, pps.position.z },
                 ["up"] = Vec3Array(pps.rotation * Vector3.up),
                 ["forward"] = Vec3Array(pps.rotation * Vector3.forward),
