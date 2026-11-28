@@ -26,7 +26,7 @@ export function StationSupersededNotice({ client }: { client: Client }) {
   return (
     <BannerPill
       accent="var(--color-warn-mark)"
-      anchor="top"
+      anchor="stack"
       interactive
       actions={<Button onClick={() => client.takeBack()}>Use this tab</Button>}
     >

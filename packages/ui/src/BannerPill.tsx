@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import styled, { css } from "styled-components";
 import { BannerRow } from "./BannerRow";
+import { useBannerStackTarget } from "./BannerStack";
 
 export interface BannerPillProps {
   /** CSS color (or var) driving border, text, and dot color. */
   accent: string;
-  /** "top" pins the pill top-center of the viewport; "inline" (the default) flows inside a BannerStack. */
-  anchor?: "top" | "inline";
+  /** "top" pins the pill top-center of the viewport; "inline" (the default) flows inside a BannerStack; "stack" draws it in the screen's BannerStackScope stack, and pins it top-center where there is none. */
+  anchor?: "top" | "inline" | "stack";
   /** Top offset in px when anchor === "top". Default: 12. */
   top?: number;
   /** Stack order, applied only when anchor is "top". Default: 999. */
@@ -50,7 +52,8 @@ export function BannerPill({
       <BannerRow actions={actions}>{children}</BannerRow>
     );
   const liveValue = ariaLive ?? (role === "alert" ? "assertive" : "polite");
-  if (anchor === "top") {
+  const stack = useBannerStackTarget();
+  if (anchor === "top" || (anchor === "stack" && !stack)) {
     return (
       <FixedPill
         $accent={accent}
@@ -66,7 +69,7 @@ export function BannerPill({
       </FixedPill>
     );
   }
-  return (
+  const pill = (
     <InlinePill
       as={onClick ? "button" : "div"}
       type={onClick ? "button" : undefined}
@@ -82,6 +85,7 @@ export function BannerPill({
       {body}
     </InlinePill>
   );
+  return anchor === "stack" && stack ? createPortal(pill, stack) : pill;
 }
 
 const FixedPill = styled.div<{

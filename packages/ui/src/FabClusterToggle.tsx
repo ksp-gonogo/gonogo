@@ -15,24 +15,47 @@ export function FabClusterToggle() {
   if (!cluster) return null;
 
   return (
-    <Tooltip text="Menu">
-      <Toggle
-        type="button"
-        ref={cluster.toggleRef}
-        aria-label="Menu"
-        aria-expanded={cluster.expanded}
-        aria-controls={cluster.regionId}
-        onClick={cluster.toggle}
-        onMouseEnter={cluster.onMouseEnter}
-        onMouseLeave={cluster.onMouseLeave}
-        onFocus={cluster.onFocus}
-        onBlur={cluster.onBlur}
-      >
-        <MenuIcon size={22} />
-      </Toggle>
-    </Tooltip>
+    <>
+      <style data-fab-tokens>{FAB_TOKEN_DEFAULTS}</style>
+      <Tooltip text="Menu">
+        <Toggle
+          type="button"
+          ref={cluster.toggleRef}
+          aria-label="Menu"
+          aria-expanded={cluster.expanded}
+          aria-controls={cluster.regionId}
+          onClick={cluster.toggle}
+          onMouseEnter={cluster.onMouseEnter}
+          onMouseLeave={cluster.onMouseLeave}
+          onFocus={cluster.onFocus}
+          onBlur={cluster.onBlur}
+        >
+          <MenuIcon size={22} />
+        </Toggle>
+      </Tooltip>
+    </>
   );
 }
+
+/*
+ * Registers the two tokens the button is placed and sized from with the value tokens.css gives them as their
+ * initial value, so that on a page where the theme's variables are not on the root they still resolve and the
+ * button stays at the bottom right at its size. A variable that is set, by tokens.css or a theme, still wins.
+ * The values are held equal to tokens.css by a test.
+ */
+const FAB_TOKEN_DEFAULTS = `
+  @property --fab-size {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 48px;
+  }
+
+  @property --fab-edge {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 24px;
+  }
+`;
 
 const Toggle = styled.button`
   position: fixed;

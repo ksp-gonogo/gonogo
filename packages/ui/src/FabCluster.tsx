@@ -152,6 +152,13 @@ export function FabClusterProvider({
   );
   const [expanded, setExpanded] = useState(false);
   const active = expanded || (hovered && !coarse);
+
+  /* The banner stack steps aside on a phone while the cluster is open, since both fill the same corner there. */
+  useEffect(() => {
+    const root = document.documentElement;
+    if (active) root.setAttribute("data-fab-cluster", "open");
+    return () => root.removeAttribute("data-fab-cluster");
+  }, [active]);
   const regionId = useId();
   const regionRef = useRef<HTMLDivElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);

@@ -1,5 +1,31 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
+import { createPortal } from "react-dom";
 import styled from "styled-components";
+
+/** The element of the one stack a screen draws its banners in, once a {@link BannerStackScope} has mounted it. */
+const BannerStackTarget = createContext<HTMLElement | null>(null);
+
+/** The element banners from anywhere under a {@link BannerStackScope} are drawn into, or null outside one. */
+export function useBannerStackTarget(): HTMLElement | null {
+  return useContext(BannerStackTarget);
+}
+
+/**
+ * Owns the one stack of a screen, so banners drawn by parts of the screen
+ * that sit outside the layout (a lost link to the host, a station waiting for
+ * approval) share it with the banners the layout draws and never sit over its
+ * text. A {@link BannerStack} under it, and a pill given `anchor="stack"`,
+ * draw into this stack.
+ */
+export function BannerStackScope({ children }: { children: ReactNode }) {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  return (
+    <BannerStackTarget.Provider value={target}>
+      {children}
+      <ToastStack ref={setTarget} />
+    </BannerStackTarget.Provider>
+  );
+}
 
 export interface BannerStackProps {
   children: ReactNode;
@@ -7,6 +33,8 @@ export interface BannerStackProps {
 
 /** Fixed strip left of the action FAB, at its height (above it, as a column, below 640px), holding every ephemeral status banner; the first child sits nearest the FAB and overflow scrolls. */
 export function BannerStack({ children }: BannerStackProps) {
+  const target = useBannerStackTarget();
+  if (target) return createPortal(children, target);
   return <ToastStack>{children}</ToastStack>;
 }
 
@@ -54,6 +82,11 @@ const ToastStack = styled.div`
       height: auto;
       max-width: 100%;
       white-space: normal;
+    }
+
+    /* The open cluster fills this corner on a phone, so the banners wait until it closes. */
+    :root[data-fab-cluster="open"] & {
+      visibility: hidden;
     }
   }
 

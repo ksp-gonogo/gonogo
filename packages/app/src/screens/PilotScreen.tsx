@@ -1,8 +1,6 @@
 import { logger } from "@ksp-gonogo/logger";
-import { StationConnectView } from "@ksp-gonogo/ui";
-import { Button, Text } from "@ksp-gonogo/ui-kit";
+import { BannerStackScope, StationConnectView } from "@ksp-gonogo/ui";
 import { useEffect, useRef, useState } from "react";
-import styled from "styled-components";
 import { pageCounter } from "../analytics/pageCounts";
 import { useFollowHostAnalytics } from "../analytics/useFollowHostAnalytics";
 import { StationSupersededNotice } from "../components/StationSupersededNotice";
@@ -13,6 +11,7 @@ import { StationApprovalNotice } from "../stationApproval/StationApprovalNotice"
 import { ScopedStationIdentity, StationNameEditor } from "../stationIdentity";
 import { PeerTransport } from "../telemetry/PeerTransport";
 import { useStationBrokers } from "../uplinks/useStationBrokers";
+import { HostLinkBanner } from "./HostLinkBanner";
 import { JoinWaiting } from "./JoinWaiting";
 import { MainScreen } from "./MainScreen";
 import { joinPath, normaliseCode, setJoined } from "./seatChoice";
@@ -170,48 +169,29 @@ export function PilotScreen({ code }: { code: string }) {
          * prop rather than inferring it.
          */}
         <StationInfoBroadcaster client={client} seat="pilot" />
-        <StationSupersededNotice client={client} />
-        <StationApprovalNotice client={client} />
-        {!connected && !dismissed && (
-          <PilotScreen__CommsBanner role="status" aria-live="polite">
-            <Text size="xs" tone="warn">
-              {hostNotFound
-                ? `No host answering on ${code}`
-                : `Reaching the host (${code}): ${status}`}
-            </Text>
-            <Button onClick={connect}>Retry</Button>
-            <Button onClick={() => setDismissed(true)}>Dismiss</Button>
-          </PilotScreen__CommsBanner>
-        )}
-        <MainScreen
-          screen="pilot"
-          hosting={false}
-          hostLink={client}
-          transport={relayedTransport}
-          inviteCode={code}
-        />
+        <BannerStackScope>
+          <StationSupersededNotice client={client} />
+          <StationApprovalNotice client={client} />
+          {!connected && !dismissed && (
+            <HostLinkBanner
+              text={
+                hostNotFound
+                  ? `No host answering on ${code}`
+                  : `Reaching the host (${code}): ${status}`
+              }
+              onRetry={connect}
+              onDismiss={() => setDismissed(true)}
+            />
+          )}
+          <MainScreen
+            screen="pilot"
+            hosting={false}
+            hostLink={client}
+            transport={relayedTransport}
+            inviteCode={code}
+          />
+        </BannerStackScope>
       </PeerClientProvider>
     </ScopedStationIdentity>
   );
 }
-
-/**
- * Non-blocking, because the instruments are not the mesh's to gate. It says
- * which host is not answering rather than only that something is wrong: a
- * pilot who cannot reach the ground still needs to know which ground.
- */
-const PilotScreen__CommsBanner = styled.div`
-  position: fixed;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--z-sticky);
-  display: flex;
-  align-items: center;
-  gap: var(--gap-related);
-  padding: var(--inset-surface);
-  background: var(--color-surface-raised);
-  border: var(--border-width-hairline) solid var(--color-warn-mark);
-  border-top: none;
-  border-radius: 0 0 var(--radius-regular) var(--radius-regular);
-`;

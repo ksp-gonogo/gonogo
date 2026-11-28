@@ -1,7 +1,7 @@
 import { logger } from "@ksp-gonogo/logger";
-import { Button, LiveRegion, Text } from "@ksp-gonogo/ui-kit";
+import { BannerStackScope } from "@ksp-gonogo/ui";
+import { LiveRegion } from "@ksp-gonogo/ui-kit";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import styled from "styled-components";
 import { useFollowHostAnalytics } from "../analytics/useFollowHostAnalytics";
 import { StationSupersededNotice } from "../components/StationSupersededNotice";
 import { FirstRunSetupHost } from "../firstRun/FirstRunSetupHost";
@@ -24,6 +24,7 @@ import { peerHostService } from "../peer/PeerHostService";
 import { SettingsProvider, SettingsService } from "../settings";
 import { StationApprovalNotice } from "../stationApproval/StationApprovalNotice";
 import { ScopedStationIdentity } from "../stationIdentity";
+import { HostLinkBanner } from "./HostLinkBanner";
 import { MainScreen } from "./MainScreen";
 import { SeatSwitchProvider } from "./SeatSwitch";
 import {
@@ -269,41 +270,24 @@ function JoinedLocalScreen({
       seat={seat}
     >
       <PeerClientProvider client={client}>
-        <StationSupersededNotice client={client} />
-        <StationApprovalNotice client={client} />
-        <LiveRegion visuallyHidden>{linkText}</LiveRegion>
-        {linkText && (
-          <JoinedLocalScreen__Banner>
-            <Text size="xs" tone="warn">
-              {linkText}
-            </Text>
-            <Button onClick={() => client.connect(code)}>Retry</Button>
-          </JoinedLocalScreen__Banner>
-        )}
-        <MainScreen
-          screen={seat}
-          hosting={false}
-          joinedVia={client}
-          settings={settings}
-        />
+        <BannerStackScope>
+          <StationSupersededNotice client={client} />
+          <StationApprovalNotice client={client} />
+          <LiveRegion visuallyHidden>{linkText}</LiveRegion>
+          {linkText && (
+            <HostLinkBanner
+              text={linkText}
+              onRetry={() => client.connect(code)}
+            />
+          )}
+          <MainScreen
+            screen={seat}
+            hosting={false}
+            joinedVia={client}
+            settings={settings}
+          />
+        </BannerStackScope>
       </PeerClientProvider>
     </ScopedStationIdentity>
   );
 }
-
-/** Non-blocking: the instruments are this screen's own and keep working without the host. */
-const JoinedLocalScreen__Banner = styled.div`
-  position: fixed;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--z-sticky);
-  display: flex;
-  align-items: center;
-  gap: var(--gap-related);
-  padding: var(--inset-surface);
-  background: var(--color-surface-raised);
-  border: var(--border-width-hairline) solid var(--color-warn-mark);
-  border-top: none;
-  border-radius: 0 0 var(--radius-regular) var(--radius-regular);
-`;

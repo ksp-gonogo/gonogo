@@ -62,7 +62,8 @@ const Wrap = styled.div<{ $bottom: number | undefined }>`
           z-index: var(--z-fab);
         `
       : ""}
-  min-height: 40px;
+  /* In a BannerStack it stands as tall as the banners beside it; this rule is injected after the stack's own, so it must say 48px itself. */
+  min-height: ${({ $bottom }) => ($bottom === undefined ? "48px" : "40px")};
   display: inline-flex;
   align-items: stretch;
   background: var(--color-surface-raised);

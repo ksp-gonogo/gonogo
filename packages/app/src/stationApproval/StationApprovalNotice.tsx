@@ -54,7 +54,7 @@ export function StationApprovalNotice({ client }: { client: Client }) {
 
   if (approval === "pending") {
     return (
-      <BannerPill accent="var(--color-warn-mark)" anchor="top" role="status">
+      <BannerPill accent="var(--color-warn-mark)" anchor="stack" role="status">
         <span>Waiting for the host to approve this screen</span>
         {name && <span>{name}</span>}
         {lastRefused && <span>{lastRefused} not sent</span>}
@@ -65,7 +65,7 @@ export function StationApprovalNotice({ client }: { client: Client }) {
     return (
       <BannerPill
         accent="var(--color-nogo-mark)"
-        anchor="top"
+        anchor="stack"
         interactive
         role="status"
         actions={<Button onClick={() => client.askAgain()}>Ask again</Button>}
