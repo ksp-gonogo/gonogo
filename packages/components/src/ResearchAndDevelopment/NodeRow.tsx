@@ -29,6 +29,8 @@ interface NodeRowProps {
   unlock: UnlockHandlers;
   scienceShown: UnitValue<"science">;
   chargesScience: boolean;
+  /** Every node's title by its tech id, for naming the parents. */
+  titles: ReadonlyMap<string, string>;
 }
 
 /* The name breaks onto further lines rather than ending in an ellipsis. */
@@ -62,6 +64,7 @@ export function NodeRow({
   unlock,
   scienceShown,
   chargesScience,
+  titles,
 }: Readonly<NodeRowProps>) {
   // Researchable but unaffordable: dim the row and colour the price.
   const unaffordable =
@@ -115,7 +118,7 @@ export function NodeRow({
       {expanded && (
         <Stack gap="section">
           <NodeDescription node={node} />
-          <NodeRequires node={node} />
+          <NodeRequires node={node} titles={titles} />
           <NodeParts node={node} showEntryCost />
           {display !== "researched" && (
             <UnlockControl

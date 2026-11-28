@@ -3,7 +3,7 @@ import {
   clearAugments,
   DashboardItemContext,
 } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -178,8 +178,26 @@ describe("ResearchAndDevelopmentComponent", () => {
     expect(
       screen.getByText("How hard can Rocket Science be anyway?"),
     ).toBeInTheDocument();
-    expect(screen.getByText("start")).toBeInTheDocument(); // parent chip
     expect(visibleText()).toContain("LV-T45 Liquid Fuel Engine");
+  });
+
+  it("names an expanded node's parents by title, not by tech id", async () => {
+    const user = userEvent.setup();
+    const fixture = setupStreamFixture({
+      pinnedUt: 10,
+      suspendFrames: true,
+    });
+    renderTree(fixture);
+    act(() => {
+      fixture.emit("career.status", careerStatusFrom(SAMPLE_NODES, 100));
+    });
+    await waitFor(() =>
+      expect(screen.getByText("Advanced Rocketry")).toBeInTheDocument(),
+    );
+    await user.click(screen.getByText("Advanced Rocketry"));
+    const requires = screen.getByText("Requires").parentElement as HTMLElement;
+    expect(within(requires).getByText("Basic Rocketry")).toBeInTheDocument();
+    expect(screen.queryByText("basicRocketry")).toBeNull();
   });
 
   it("arms and confirms tech.unlock with the node id", async () => {
@@ -266,6 +284,11 @@ describe("ResearchAndDevelopmentComponent", () => {
       screen.getByText("How hard can Rocket Science be anyway?"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Unlock" })).toBeInTheDocument();
+    // The parent tag names the node by title.
+    const requires = within(pane).getByText("Requires")
+      .parentElement as HTMLElement;
+    expect(within(requires).getByText("Start")).toBeInTheDocument();
+    expect(within(pane).queryByText("start")).toBeNull();
   });
 
   it("darkens Unlock on a short balance only once the node's gate refuses it", async () => {

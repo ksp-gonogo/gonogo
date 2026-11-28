@@ -24,6 +24,8 @@ interface DetailPanelProps {
   unlock: UnlockHandlers;
   scienceShown: UnitValue<"science">;
   chargesScience: boolean;
+  /** Every node's title by its tech id, for naming the parents. */
+  titles: ReadonlyMap<string, string>;
 }
 
 /** The selected node's facts, for `Panel`'s sidebar. */
@@ -34,6 +36,7 @@ export function DetailPanel({
   unlock,
   scienceShown,
   chargesScience,
+  titles,
 }: Readonly<DetailPanelProps>) {
   return (
     <Stack as="section" aria-label={`${node.title} details`}>
@@ -60,7 +63,7 @@ export function DetailPanel({
           <Unit>science</Unit>
         </Text>
       )}
-      <NodeRequires node={node} />
+      <NodeRequires node={node} titles={titles} />
       {/* Above the parts list so the control stays in view however long the list is. */}
       {node.state !== "Available" && (
         <UnlockControl

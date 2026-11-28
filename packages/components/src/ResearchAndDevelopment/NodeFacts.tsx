@@ -24,7 +24,14 @@ export function NodeDescription({ node }: Readonly<{ node: TechNode }>) {
   );
 }
 
-export function NodeRequires({ node }: Readonly<{ node: TechNode }>) {
+export function NodeRequires({
+  node,
+  titles,
+}: Readonly<{
+  node: TechNode;
+  /** Each node's title by its tech id, for naming the parents. */
+  titles: ReadonlyMap<string, string>;
+}>) {
   if (node.parents.length === 0) return null;
   return (
     <Cluster justify="start" gap="related" wrap>
@@ -32,7 +39,7 @@ export function NodeRequires({ node }: Readonly<{ node: TechNode }>) {
         Requires
       </Text>
       {node.parents.map((p) => (
-        <Tag key={p} label={p} name />
+        <Tag key={p} label={titles.get(p) ?? p} name />
       ))}
     </Cluster>
   );

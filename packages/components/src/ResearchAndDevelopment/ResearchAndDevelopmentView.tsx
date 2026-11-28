@@ -107,6 +107,10 @@ export function ResearchAndDevelopmentView({
     [allNodes],
   );
   const tiers = useMemo(() => computeTiers(allNodes ?? []), [allNodes]);
+  const titles = useMemo(
+    () => new Map((allNodes ?? []).map((n) => [n.id, n.title])),
+    [allNodes],
+  );
 
   if (allNodes === null) {
     return (
@@ -177,6 +181,7 @@ export function ResearchAndDevelopmentView({
               unlock={unlockHandlersFor(selectedNode, unlockContext)}
               scienceShown={scienceShown}
               chargesScience={chargesScience}
+              titles={titles}
             />
           ) : undefined
         }
@@ -262,6 +267,7 @@ export function ResearchAndDevelopmentView({
                   unlock={unlockHandlersFor(n, unlockContext)}
                   scienceShown={scienceShown}
                   chargesScience={chargesScience}
+                  titles={titles}
                 />
               ))}
             </Stack>
