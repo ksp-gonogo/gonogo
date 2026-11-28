@@ -234,12 +234,11 @@ namespace Gonogo.KSP
         /// <c>ResearchAndDevelopment.GetTechState</c> only returns a node once
         /// it's already been researched/started, so it can't price a
         /// not-yet-unlocked tech; the cost is read off
-        /// <c>AssetBase.RnDTechTree.GetTreeTechs()</c>'s <c>ProtoTechNode[]</c>
-        /// (the same proto shape <c>UnlockProtoTechNode</c> consumes). Science is
-        /// deducted here because <c>UnlockProtoTechNode</c> itself does not, the
-        /// free progress-reward path in stock KSP calls it directly with no
-        /// deduction: so on an unaffordable request this returns before any
-        /// spend.</para>
+        /// <c>AssetBase.RnDTechTree.GetTreeTechs()</c>'s <c>ProtoTechNode[]</c>.
+        /// Science is deducted here because <c>RDTech.UnlockTech</c>, which
+        /// marks the node researched, does not (<c>RDTech.ResearchTech</c> charges
+        /// before calling it): so on an unaffordable request this returns before
+        /// any spend.</para>
         /// </summary>
         public CommandResult UnlockTech(string techId) => UnlockTech(techId, commit: true);
 
@@ -323,20 +322,8 @@ namespace Gonogo.KSP
             if (!commit) return CommandResult.Ok();
 
             rnd.AddScience(-(float)node.scienceCost, TransactionReasons.RnDTechResearch);
-            rnd.UnlockProtoTechNode(node);
+            StockTechResearch.Unlock(rnd, node);
             ResearchAndDevelopment.RefreshTechTreeUI();
-            // Stock fires this from RDTech.ResearchTech and we never did, so
-            // anything downstream of a tech unlock (ContractSystem reloads its
-            // craft definitions off it, and every mod that watches the tree)
-            // silently never learned. Fired with a null host because an RDTech is
-            // a MonoBehaviour that exists only while the R&D screen has spawned
-            // its nodes, and this command is answered from anywhere; stock's own
-            // listener ignores the argument entirely, and EventData.Fire catches
-            // per listener, so a third-party listener that does dereference it
-            // logs rather than taking the command down.
-            GameEvents.OnTechnologyResearched.Fire(
-                new GameEvents.HostTargetAction<RDTech, RDTech.OperationResult>(
-                    null, RDTech.OperationResult.Successful));
             return CommandResult.Ok();
         }
 

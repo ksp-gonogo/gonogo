@@ -46,7 +46,7 @@ namespace Gonogo.KSP.Career
     /// exists only while that screen is open), and the procedure writes two
     /// <c>private</c> fields, so stock offers no entry point that commits a
     /// strategy with the screen shut. Where the game exposes a callable step, as
-    /// <c>UnlockProtoTechNode</c> and <c>SetLevel</c> are for research and
+    /// <c>RDTech.UnlockTech</c> and <c>SetLevel</c> are for research and
     /// facilities, the mod calls it; this is not a pattern for doing otherwise
     /// anywhere a callable step exists.</para>
     ///
