@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import styled, { css } from "styled-components";
 import { focusRingInset } from "../focusRing";
 import { LiveRegion } from "../LiveRegion";
@@ -101,6 +108,19 @@ function distinctWarnings(handles: readonly CommandHandle[]): RailWarning[] {
     }
   }
   return [...byText.values()];
+}
+
+/** A panel body shorter than this lays the grown rail over itself instead of being pushed down by it. */
+const OVERLAY_BELOW_BODY_PX = 360;
+/** The share of a short panel body's height the laid-over rail may take; past it the rail scrolls inside. */
+const OVERLAY_SHARE = 0.7;
+
+/** The height the grown rail may take over a short panel body, or null when the body is tall enough to be pushed down. */
+function overlayHeightFor(frame: HTMLElement | null): number | null {
+  const body = frame?.closest<HTMLElement>("[data-panel-body]");
+  const height = body?.clientHeight ?? 0;
+  if (height <= 0 || height >= OVERLAY_BELOW_BODY_PX) return null;
+  return Math.floor(height * OVERLAY_SHARE);
 }
 
 interface DepartedRow {
@@ -253,7 +273,8 @@ function handleHasContent(handle: CommandHandle): boolean {
  * It is a disclosure: a native `<button>` laid over the strip controls the
  * detail beside it. Activating it (Esc collapses) pins the rail, and pinning
  * grows it: each command switches to its `expanded` view and the title and
- * body are pushed down. Opened while the body is already scrolled, it extends
+ * body are pushed down, or on a short panel the rail lies over them and
+ * scrolls inside a share of the body's height. Opened while the body is already scrolled, it extends
  * over the content instead, so the scroll position is kept. `aria-expanded`
  * carries the pin; hover is a transient preview that says nothing to assistive
  * tech. Pinned, the detail takes its own clicks and only the collapse hint
@@ -330,7 +351,28 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
   }, [hasContent]);
   const detailId = useId();
 
-  // Growing the rail moves the title and body by ordinary flow; there is no height to measure or publish.
+  /*
+   * On a tall panel, growing the rail moves the title and body by ordinary
+   * flow. On a short one that would push a widget's controls out of its tile,
+   * so the grown rail is laid over the body instead, capped at a share of the
+   * body's height and scrolling inside.
+   */
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [overlayHeight, setOverlayHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!grown) {
+      setOverlayHeight(null);
+      return;
+    }
+    const measure = () => setOverlayHeight(overlayHeightFor(frameRef.current));
+    measure();
+    const body = frameRef.current?.closest("[data-panel-body]");
+    if (!body || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [grown]);
+  const overlays = grown && overlayHeight !== null;
 
   // Continuous on top, discrete underneath, each keeping its own order.
   const ordered = [
@@ -406,7 +448,16 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
   return (
     // An EMPTY band carries only its own marker, since every widget renders it.
     <PanelDelayRail__Frame
+      ref={frameRef}
       data-panel-rail-frame=""
+      data-overlays={overlays || undefined}
+      style={
+        overlays
+          ? ({
+              "--panel-rail-overlay-height": `${overlayHeight}px`,
+            } as CSSProperties)
+          : undefined
+      }
       $tiny={tiny}
       $hasContent={hasContent}
       /* The frame holds the grown lists as well as the strip, so the pointer moving from the strip onto a list never leaves the area that keeps the preview open. */
@@ -631,7 +682,8 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
 
 /**
  * The rail's box: exactly the band tall when collapsed, pushing the header and
- * body down by every pixel it grows past it. The band is permanent, so a
+ * body down by every pixel it grows past it, except on a short panel, where
+ * the grown rail is laid over them. The band is permanent, so a
  * command arriving never moves a watching widget's content. The negative top
  * margin pulls it into `PanelContainer`'s top inset in the container placement;
  * `PanelStickyTop` gives it back inside the sticky unit.
@@ -648,12 +700,33 @@ const PanelDelayRail__Frame = styled.div<{
   /* Up into the container's top inset, the band; both read --panel-rail-band, so they cannot drift. */
   margin-top: calc(-1 * var(--panel-rail-band));
   min-height: var(--panel-rail-band);
+
+  /* On a short panel the frame keeps the band's height and the grown rail is laid over the title and body below it. */
+  &[data-overlays] {
+    position: relative;
+    height: var(--panel-rail-band);
+  }
+
+  /* No z-index: positioned, it already paints over the header and body, which sit later in the sticky unit and the scroller in normal flow. */
+  &[data-overlays] > [data-panel-rail][data-grown="true"] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    max-height: var(--panel-rail-overlay-height);
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--color-surface-panel);
+    border-bottom: var(--border-width-hairline) solid var(--color-border-subtle);
+    box-shadow: var(--shadow-raised);
+  }
 `;
 
 /**
  * The rail, filling the reserved band. Collapsed, every handle overlays in one
  * grid cell capped at the band's height. Grown (hover or pin), it becomes a
- * flex column that outgrows the band and pushes the title and body down.
+ * flex column that outgrows the band and pushes the title and body down, or on
+ * a short panel lies over them.
  */
 const grownRail = css`
   display: flex;

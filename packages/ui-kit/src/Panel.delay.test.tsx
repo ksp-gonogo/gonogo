@@ -1,5 +1,5 @@
 import { railTagsForCommand } from "@ksp-gonogo/sitrep-sdk";
-import { render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import { fireEvent, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
 import type { CommandDelayHandle } from "./CommandDelay/CommandDelay";
 import {
@@ -144,5 +144,59 @@ describe("Panel.Delay wiring", () => {
       </DelayRailProvider>,
     );
     expect(screen.getByTestId("count")).toHaveTextContent("1");
+  });
+});
+
+describe("the grown rail on a short panel", () => {
+  /** Renders the panel with its body given `bodyHeight` px, which jsdom does not lay out, then grows the rail by hover. */
+  function growOn(bodyHeight: number) {
+    render(
+      <DelayRailProvider>
+        <Panel panelTitle="Action Group">
+          <CommandBody />
+        </Panel>
+      </DelayRailProvider>,
+    );
+    const body = document.querySelector("[data-panel-body]") as HTMLElement;
+    Object.defineProperty(body, "clientHeight", {
+      configurable: true,
+      value: bodyHeight,
+    });
+    const frame = document.querySelector(
+      "[data-panel-rail-frame]",
+    ) as HTMLElement;
+    fireEvent.mouseEnter(frame);
+    return frame;
+  }
+
+  it("lies over the body, capped at a share of its height, instead of pushing it down", () => {
+    const frame = growOn(112);
+
+    expect(
+      frame.querySelector("[data-panel-rail]")?.getAttribute("data-grown"),
+    ).toBe("true");
+    expect(frame).toHaveAttribute("data-overlays");
+    expect(frame.style.getPropertyValue("--panel-rail-overlay-height")).toBe(
+      "78px",
+    );
+    const rail = frame.querySelector("[data-panel-rail]") as HTMLElement;
+    expect(getComputedStyle(rail).position).toBe("absolute");
+    expect(getComputedStyle(rail).overflowY).toBe("auto");
+  });
+
+  it("pushes the title and body down on a tall panel", () => {
+    const frame = growOn(600);
+
+    expect(frame).not.toHaveAttribute("data-overlays");
+    const rail = frame.querySelector("[data-panel-rail]") as HTMLElement;
+    expect(getComputedStyle(rail).position).not.toBe("absolute");
+  });
+
+  it("goes back to the band when it collapses", () => {
+    const frame = growOn(112);
+
+    fireEvent.mouseLeave(frame);
+
+    expect(frame).not.toHaveAttribute("data-overlays");
   });
 });
