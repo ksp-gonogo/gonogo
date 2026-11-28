@@ -4,6 +4,7 @@ import { BellIcon, Input, Panel, Placeholder } from "@ksp-gonogo/ui";
 import {
   Button,
   Cluster,
+  CommandedPaddle,
   getSizeBucket,
   IconButton,
   Inline,
@@ -60,7 +61,7 @@ export function ActionGroupView({
     capabilityWarning,
     streamDown,
     button,
-    handle,
+    setCommands,
   } = useGroupToggle({
     group,
     value,
@@ -212,12 +213,26 @@ export function ActionGroupView({
                   </IconButton>
                 </Tooltip>
               )}
-              <ToggleButton
-                command={button}
-                size="sm"
-                tip={unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`}
-                aria-label={`Toggle ${currentLabel}`}
-              />
+              {setCommands ? (
+                <CommandedPaddle
+                  control={button}
+                  on={setCommands.on}
+                  off={setCommands.off}
+                  tip={
+                    unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`
+                  }
+                  aria-label={`Toggle ${currentLabel}`}
+                />
+              ) : (
+                <ToggleButton
+                  command={button}
+                  size="sm"
+                  tip={
+                    unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`
+                  }
+                  aria-label={`Toggle ${currentLabel}`}
+                />
+              )}
             </Inline>
           </Cluster>
           {capabilityWarning && getSizeBucket(w, h) !== "tiny" && (

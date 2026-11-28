@@ -5,11 +5,19 @@ import {
   screen,
   waitFor,
 } from "@ksp-gonogo/test-utils";
-import { NULL_DISPLAY, STREAM_DOWN_TIP } from "@ksp-gonogo/ui-kit";
+import { STREAM_DOWN_TIP } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AlarmsLauncherProvider } from "../shared/AlarmsLauncher";
+import {
+  litSide,
+  litText,
+  paddleMark,
+  paddleOf,
+  paddleWord,
+  pressSide,
+} from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ActionGroupComponent } from "./index";
@@ -88,10 +96,11 @@ describe("ActionGroup when the group's state is held", () => {
       fixture.emit("vessel.control", { ...CONTROL_ALL_OFF, sas: true });
     });
 
-    const toggle = () => screen.getByRole("button", { name: "Toggle SAS" });
-    await waitFor(() => expect(toggle().textContent).toBe("ON"));
-    expect(toggle().getAttribute("data-tooltip")).toBe("Toggle SAS");
-    expect(isDisabled(toggle())).toBe(false);
+    await waitFor(() => expect(paddleWord("SAS")).toBe("ON"));
+    expect(
+      paddleOf("SAS").closest("[data-tooltip]")?.getAttribute("data-tooltip"),
+    ).toBe("Toggle SAS");
+    expect(isDisabled(paddleOf("SAS"))).toBe(false);
   });
 
   it("keeps the last state drawn held once it stops arriving, and greys the press while the stream is down", async () => {
@@ -99,16 +108,13 @@ describe("ActionGroup when the group's state is held", () => {
     act(() => {
       fixture.emit("vessel.control", { ...CONTROL_ALL_OFF, sas: true });
     });
-    const toggle = () => screen.getByRole("button", { name: "Toggle SAS" });
-    await waitFor(() => expect(toggle().textContent).toBe("ON"));
+    await waitFor(() => expect(paddleWord("SAS")).toBe("ON"));
 
     stopDelivering(fixture);
 
-    await waitFor(() =>
-      expect(toggle().querySelector("[data-held-mark]")).not.toBeNull(),
-    );
-    expect(toggle().textContent).toContain("ON");
-    expect(isDisabled(toggle())).toBe(true);
+    await waitFor(() => expect(paddleMark("SAS")).not.toBeNull());
+    expect(litText("SAS")).toContain("ON");
+    expect(isDisabled(paddleOf("SAS"))).toBe(true);
     expect(
       document.querySelector(`[data-tooltip="${STREAM_DOWN_TIP}"]`),
     ).not.toBeNull();
@@ -122,8 +128,7 @@ describe("ActionGroup when the group's state is held", () => {
     act(() => {
       fixture.emit("vessel.control", { ...CONTROL_ALL_OFF, sas: true });
     });
-    const toggle = () => screen.getByRole("button", { name: "Toggle SAS" });
-    await waitFor(() => expect(toggle().textContent).toBe("ON"));
+    await waitFor(() => expect(paddleWord("SAS")).toBe("ON"));
 
     // Late updates with the stream up: a held state that is still pressable.
     act(() => {
@@ -134,12 +139,10 @@ describe("ActionGroup when the group's state is held", () => {
         { validAt: 120, deliveredAt: 120 },
       );
     });
-    await waitFor(() =>
-      expect(toggle().querySelector("[data-held-mark]")).not.toBeNull(),
-    );
+    await waitFor(() => expect(paddleMark("SAS")).not.toBeNull());
 
     act(() => {
-      toggle().click();
+      pressSide("SAS", "OFF");
     });
     // The command names the target state outright, so a stale value cannot flip it the wrong way.
     await waitFor(() =>
@@ -152,20 +155,13 @@ describe("ActionGroup when the group's state is held", () => {
   it("says nothing about a withheld state before anything has ever arrived", async () => {
     // A cold start is not a dropped link, though both read NULL_DISPLAY.
     mount("SAS");
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toBe(NULL_DISPLAY),
-    );
+    await waitFor(() => expect(isDisabled(paddleOf("SAS"))).toBe(true));
+    expect(litSide("SAS")).toBeNull();
+    expect(paddleWord("SAS")).toBeNull();
     expect(
-      screen
-        .getByRole("button", { name: "Toggle SAS" })
-        .getAttribute("data-tooltip"),
+      paddleOf("SAS").closest("[data-tooltip]")?.getAttribute("data-tooltip"),
     ).toBe("Toggle SAS unavailable: its state has not been read yet.");
-    // Nothing to invert yet, so no press is offered; the tooltip says the state is unread and nothing about a held one.
-    expect(isDisabled(screen.getByRole("button", { name: "Toggle SAS" }))).toBe(
-      true,
-    );
+    // Nothing is lit yet, so no press is offered; the tooltip says the state is unread and nothing about a held one.
   });
 });
 
@@ -179,24 +175,14 @@ describe("ActionGroup: what a stale link does NOT take away", () => {
         actionGroups: [{ index: 5, name: "Radiators", state: true }],
       });
     });
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle Radiators" }).textContent,
-      ).toBe("ON"),
-    );
+    await waitFor(() => expect(paddleWord("Radiators")).toBe("ON"));
     expect(
       screen.getByRole("button", { name: "Set alarm to fire Radiators" }),
     ).toBeTruthy();
 
     stopDelivering(fixture);
 
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("button", { name: "Toggle Radiators" })
-          .querySelector("[data-held-mark]"),
-      ).not.toBeNull(),
-    );
+    await waitFor(() => expect(paddleMark("Radiators")).not.toBeNull());
     expect(screen.queryByText("No action group configured")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Set alarm to fire Radiators" }),

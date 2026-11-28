@@ -7,6 +7,7 @@ import {
 } from "@ksp-gonogo/test-utils";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { litSide, pressSide } from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ActionGroupComponent } from "./index";
@@ -74,7 +75,7 @@ describe("ActionGroup (SAS): after the active craft changes", () => {
         meta: { source: "vessel:old" },
       });
     });
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("SAS")).toBe("ON"));
 
     act(() => {
       fixture.emit("comms.delay", {
@@ -82,12 +83,12 @@ describe("ActionGroup (SAS): after the active craft changes", () => {
         meta: { source: "vessel:new" },
       });
     });
-    await waitFor(() => expect(screen.queryByText("ON")).toBeNull());
+    await waitFor(() => expect(litSide("SAS")).toBeNull());
   });
 });
 
 describe("ActionGroup (SAS): the toggle -> absolute command dispatch", () => {
-  it("clicking the SAS toggle dispatches vessel.control.setSas with the inverted state", async () => {
+  it("pressing the lit SAS side opposite dispatches vessel.control.setSas with that side's own value", async () => {
     const fixture = setupStreamFixture({
       pinnedUt: 0,
       suspendFrames: true,
@@ -121,11 +122,10 @@ describe("ActionGroup (SAS): the toggle -> absolute command dispatch", () => {
       });
     });
 
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("SAS")).toBe("ON"));
 
-    const button = screen.getByRole("button", { name: "Toggle SAS" });
     act(() => {
-      button.click();
+      pressSide("SAS", "OFF");
     });
 
     await waitFor(() =>
@@ -180,7 +180,7 @@ describe("ActionGroup (SAS): a craft with no SAS", () => {
     ).toBeGreaterThan(0);
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle SAS" }).click();
+      pressSide("SAS", "ON");
     });
     await waitFor(() =>
       expect(commandHandler).toHaveBeenCalledWith("vessel.control.setSas", {
@@ -230,7 +230,7 @@ describe("ActionGroup (SAS): a craft with no SAS", () => {
         sasUnavailableReason: null,
       });
     });
-    await screen.findByText("OFF");
+    await waitFor(() => expect(litSide("SAS")).toBe("OFF"));
     expect(screen.queryByText(/No SAS/)).toBeNull();
   });
 });
@@ -272,11 +272,10 @@ describe("ActionGroup (Abort): toggle -> absolute command dispatch", () => {
       });
     });
 
-    await screen.findByText("OFF");
+    await waitFor(() => expect(litSide("Abort")).toBe("OFF"));
 
-    const button = screen.getByRole("button", { name: "Toggle Abort" });
     act(() => {
-      button.click();
+      pressSide("Abort", "ON");
     });
 
     await waitFor(() =>

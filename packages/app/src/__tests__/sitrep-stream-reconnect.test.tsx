@@ -10,6 +10,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@ksp-gonogo/test-utils";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -264,11 +265,15 @@ describe("Sitrep stream recovers across a game restart without a reload", () => 
     await act(async () => {
       connections[0].client.send(controlFrame(true, 5, 1000));
     });
-    const toggle = await screen.findByRole("button", { name: "Toggle SAS" });
-    await waitFor(() => expect(toggle.textContent).toContain("ON"));
+    const toggle = await screen.findByRole("group", { name: "Toggle SAS" });
+    const side = (name: "ON" | "OFF") =>
+      within(toggle).getByRole("button", { name });
+    await waitFor(() =>
+      expect(side("ON")).toHaveAttribute("aria-pressed", "true"),
+    );
 
     await act(async () => {
-      toggle.click();
+      side("OFF").click();
     });
 
     await act(async () => {
@@ -303,9 +308,7 @@ describe("Sitrep stream recovers across a game restart without a reload", () => 
     });
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toContain("OFF"),
+      expect(side("OFF")).toHaveAttribute("aria-pressed", "true"),
     );
     expect(
       errors.mock.calls

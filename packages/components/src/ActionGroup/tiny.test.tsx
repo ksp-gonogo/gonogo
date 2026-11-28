@@ -180,7 +180,7 @@ describe("ActionGroup tiny mode", () => {
 
   it("is the body from 5x4", async () => {
     setup({ w: 5, h: 4 });
-    await screen.findByRole("button", { name: "Toggle SAS" });
+    await screen.findByRole("group", { name: "Toggle SAS" });
     expect(document.querySelector("[data-tiny-essential]")).toBeNull();
   });
 

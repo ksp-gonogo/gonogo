@@ -1,7 +1,12 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
-import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
+import { act, render } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  paddleMark,
+  paddleOf,
+  paddleWord,
+  pressOpposite,
+} from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ActionGroupComponent } from "./index";
@@ -42,11 +47,10 @@ describe("ActionGroup across a stream drop and restore", () => {
         </DashboardItemContext.Provider>
       </fixture.Provider>,
     );
-    const toggle = () => screen.getByRole("button", { name: "Toggle SAS" });
     const frames: string[] = [];
     const sample = () =>
       frames.push(
-        `${toggle().textContent?.split(",")[0]}|${toggle().querySelector("[data-held-mark]") ? "held" : "current"}|${isDisabled(toggle()) ? "disabled" : "enabled"}`,
+        `${paddleWord("SAS")}|${paddleMark("SAS") ? "held" : "current"}|${isDisabled(paddleOf("SAS")) ? "disabled" : "enabled"}`,
       );
 
     act(() => {
@@ -80,7 +84,7 @@ describe("ActionGroup across a stream drop and restore", () => {
     });
     sample();
 
-    expect(frames.some((f) => f.startsWith(NULL_DISPLAY))).toBe(false);
+    expect(frames.some((f) => f.startsWith("null"))).toBe(false);
     expect(frames[0]).toBe("ON|current|enabled");
     expect(frames[1]).toBe("ON|held|disabled");
     expect(frames[2]).toBe("ON|held|enabled");
@@ -90,7 +94,7 @@ describe("ActionGroup across a stream drop and restore", () => {
       fixture.emitFrame();
     });
     act(() => {
-      toggle().click();
+      pressOpposite("SAS");
     });
     // Nothing is sent while the stream is down, however often it is pressed.
     await act(async () => {});
@@ -101,7 +105,7 @@ describe("ActionGroup across a stream drop and restore", () => {
       fixture.emitFrame();
     });
     act(() => {
-      toggle().click();
+      pressOpposite("SAS");
     });
     // With the stream back the press goes, naming the explicit opposite of the last value (OFF); the reply lands a microtask later.
     await act(async () => {});

@@ -8,6 +8,12 @@ import {
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  litSide,
+  paddleOf,
+  paddleWord,
+  pressSide,
+} from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { ReadingProbe } from "../test/ReadingProbe";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -15,7 +21,7 @@ import { ActionGroupComponent } from "./index";
 
 /**
  * What absence means at each of ActionGroup's reads. The group value reads it as
- * unknown (NULL_DISPLAY); the pause and comms badges need a confirmed value to
+ * unknown (no side lit, NULL_DISPLAY on Stage); the pause and comms badges need a confirmed value to
  * fire; a `null` field is the same unknown as an absent one.
  */
 
@@ -82,17 +88,16 @@ const CONTROL_ALL_OFF = {
 };
 
 describe("ActionGroup: nothing has arrived at all", () => {
-  it("renders the configured group, named, with NULL_DISPLAY for its state and the toggle held off", () => {
+  it("renders the configured group, named, with neither side lit and the paddle held off", () => {
     mount("SAS");
 
     // SAS is a stock singleton, so it resolves with no `vessel.control` at all.
     expect(screen.queryByText("No action group configured")).toBeNull();
 
-    const toggle = screen.getByRole("button", { name: "Toggle SAS" });
-    expect(toggle.textContent).toBe(NULL_DISPLAY);
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    // With no state to invert a press would do nothing, so none is offered.
-    expect(isDisabled(toggle)).toBe(true);
+    expect(paddleWord("SAS")).toBeNull();
+    expect(litSide("SAS")).toBeNull();
+    // With no state read, neither side is lit and no press is offered.
+    expect(isDisabled(paddleOf("SAS"))).toBe(true);
     expect(screen.getByRole("button", { name: "Rename SAS" })).toBeTruthy();
   });
 
@@ -102,9 +107,7 @@ describe("ActionGroup: nothing has arrived at all", () => {
     expect(screen.queryByText("Paused")).toBeNull();
     expect(screen.queryByText("No signal")).toBeNull();
     expect(
-      screen
-        .getByRole("button", { name: "Toggle SAS" })
-        .getAttribute("data-tooltip"),
+      paddleOf("SAS").closest("[data-tooltip]")?.getAttribute("data-tooltip"),
     ).toBe("Toggle SAS unavailable: its state has not been read yet.");
   });
 });
@@ -113,26 +116,21 @@ describe("ActionGroup: the absence gates", () => {
   it("`value === undefined` gate fires before the first sample and stops once one lands", async () => {
     const { fixture } = mount("SAS");
 
-    expect(screen.getByRole("button", { name: "Toggle SAS" }).textContent).toBe(
-      NULL_DISPLAY,
-    );
+    expect(paddleWord("SAS")).toBeNull();
 
     act(() => {
       fixture.emit("vessel.control", CONTROL_ALL_OFF);
     });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toBe("OFF"),
-    );
+    await waitFor(() => expect(paddleWord("SAS")).toBe("OFF"));
   });
 
   it("`typeof value !== 'boolean'` gate fires: a click with nothing arrived dispatches NO command", async () => {
     const { fixture, commandHandler } = mount("SAS");
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle SAS" }).click();
+      pressSide("SAS", "ON");
+      pressSide("SAS", "OFF");
     });
     await settle();
 
@@ -156,9 +154,7 @@ describe("ActionGroup: the absence gates", () => {
 
     await waitFor(() => expect(screen.getByText("Paused")).toBeTruthy());
     expect(
-      screen
-        .getByRole("button", { name: "Toggle SAS" })
-        .getAttribute("data-tooltip"),
+      paddleOf("SAS").closest("[data-tooltip]")?.getAttribute("data-tooltip"),
     ).toBe("Paused");
   });
 
@@ -195,18 +191,14 @@ describe("ActionGroup (Stage): the one group whose absence gate does not block t
 });
 
 describe("ActionGroup: a partial payload", () => {
-  it("a vessel.control that arrived WITHOUT the group's field reverts to NULL_DISPLAY", async () => {
+  it("a vessel.control that arrived WITHOUT the group's field reverts to unknown", async () => {
     const { fixture, commandHandler } = mount("SAS");
 
     // A real value first, so the partial record below is provably delivered.
     act(() => {
       fixture.emit("vessel.control", { ...CONTROL_ALL_OFF, sas: true });
     });
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toBe("ON"),
-    );
+    await waitFor(() => expect(paddleWord("SAS")).toBe("ON"));
 
     act(() => {
       // The record arrives without `sas`, so the last known value is discarded, not held.
@@ -214,14 +206,11 @@ describe("ActionGroup: a partial payload", () => {
       fixture.emit("vessel.control", withoutSas);
     });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toBe(NULL_DISPLAY),
-    );
+    await waitFor(() => expect(paddleWord("SAS")).toBe(null));
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle SAS" }).click();
+      pressSide("SAS", "ON");
+      pressSide("SAS", "OFF");
     });
     await settle();
     expect(commandHandler).not.toHaveBeenCalled();
@@ -239,9 +228,8 @@ describe("ActionGroup: a partial payload", () => {
     });
     await screen.findByText("vessel.control: observed");
 
-    const toggle = screen.getByRole("button", { name: "Toggle AG1" });
-    expect(toggle.textContent).toBe(NULL_DISPLAY);
-    expect(isDisabled(toggle)).toBe(true);
+    expect(paddleWord("AG1")).toBeNull();
+    expect(isDisabled(paddleOf("AG1"))).toBe(true);
   });
 });
 
@@ -253,17 +241,12 @@ describe("ActionGroup: null versus undefined", () => {
       fixture.emit("vessel.control", { ...CONTROL_ALL_OFF, sas: null });
     });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toBe(NULL_DISPLAY),
-    );
-    expect(isDisabled(screen.getByRole("button", { name: "Toggle SAS" }))).toBe(
-      true,
-    );
+    await waitFor(() => expect(paddleWord("SAS")).toBe(null));
+    expect(isDisabled(paddleOf("SAS"))).toBe(true);
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle SAS" }).click();
+      pressSide("SAS", "ON");
+      pressSide("SAS", "OFF");
     });
     await settle();
     expect(commandHandler).not.toHaveBeenCalled();
@@ -276,21 +259,13 @@ describe("ActionGroup: null versus undefined", () => {
     act(() => {
       fixture.emit("vessel.control", { ...CONTROL_ALL_OFF, sas: true });
     });
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toBe("ON"),
-    );
+    await waitFor(() => expect(paddleWord("SAS")).toBe("ON"));
 
     act(() => {
       fixture.emit("vessel.control", null);
     });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Toggle SAS" }).textContent,
-      ).toBe(NULL_DISPLAY),
-    );
+    await waitFor(() => expect(paddleWord("SAS")).toBe(null));
     expect(screen.queryByText("No action group configured")).toBeNull();
   });
 });

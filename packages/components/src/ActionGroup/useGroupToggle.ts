@@ -1,5 +1,6 @@
 import type { ActionGroup } from "@ksp-gonogo/core";
 import {
+  buildSetArgs,
   buildToggleArgs,
   TOGGLE_INVALID,
   toggleCommandFor,
@@ -8,6 +9,7 @@ import {
 } from "@ksp-gonogo/core";
 import { useCommand } from "@ksp-gonogo/sitrep-client";
 import {
+  type BoundControlCommand,
   type CommandButtonHandle,
   type CommandControlState,
   type ReckoningMarking,
@@ -73,6 +75,11 @@ export interface GroupToggle {
   button: CommandControlState;
   /** The group's toggle command, for the button it draws through. */
   handle: CommandButtonHandle;
+  /** The command that sets the group on and the one that sets it off, for a paddle whose sides each send their own value; null for a group with no on or off, such as Stage. */
+  setCommands: {
+    on: BoundControlCommand;
+    off: BoundControlCommand;
+  } | null;
   /** The word the button shows: `SENT` until the mod answers the press, else the state. */
   buttonWord: string;
   /** Every word the button can show, which it is sized to hold so it keeps its size as the word changes. */
@@ -178,6 +185,17 @@ export function useGroupToggle({
       marking,
     },
   });
+  const setArgsOn = group ? buildSetArgs(group, true) : TOGGLE_INVALID;
+  const setArgsOff = group ? buildSetArgs(group, false) : TOGGLE_INVALID;
+  const setCommands =
+    group?.toggle &&
+    setArgsOn !== TOGGLE_INVALID &&
+    setArgsOff !== TOGGLE_INVALID
+      ? {
+          on: toggleCmd.with(setArgsOn as never, { label: sendLabel }),
+          off: toggleCmd.with(setArgsOff as never, { label: sendLabel }),
+        }
+      : null;
   const view = button.toggleView;
   const shown = view?.shown ?? value;
   const press = () => button.press(false);
@@ -206,6 +224,7 @@ export function useGroupToggle({
     confirmationSentence: view?.sentence ?? null,
     button,
     handle: toggleCmd,
+    setCommands,
     canToggle: !button.isBlocked && !unread,
     unreadTip: unread ? (view?.unavailable ?? null) : null,
     unavailableReason,

@@ -12,6 +12,7 @@ import { focusRingInset } from "./focusRing";
 import { Grid } from "./Grid";
 import { InlineOverflowGlow, useInlineOverflow } from "./inlineOverflow";
 import { Section, SectionTitle } from "./Section";
+import { slidingTransition, useSlidingIndicator } from "./slidingIndicator";
 import { useElementSize } from "./useElementSize";
 import { VisuallyHidden } from "./VisuallyHidden";
 
@@ -202,11 +203,6 @@ export function Tabs({
     setScroller(el);
   }, []);
   const overflow = useInlineOverflow(scroller);
-  // Measured, since labels differ in width and the blob must land exactly on the active one.
-  const [blob, setBlob] = useState<{ left: number; width: number } | null>(
-    null,
-  );
-
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when the tab SET changes, since that is what changes the natural width.
   useLayoutEffect(() => {
     const bar = barRef.current;
@@ -225,30 +221,11 @@ export function Tabs({
     return () => ro.disconnect();
   }, [expanded, resolved.length]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when the active tab or the tab set changes, which is exactly what moves the blob.
-  useLayoutEffect(() => {
-    const bar = barRef.current;
-    const button = active ? buttonRefs.current.get(active.id) : undefined;
-    if (!bar || !button) {
-      setBlob(null);
-      return;
-    }
-    const measure = () => {
-      const el = buttonRefs.current.get(active?.id ?? "");
-      if (!el) return;
-      // offsetLeft is relative to the track, which scrolls with the tabs, so the blob does too.
-      setBlob((prev) =>
-        prev && prev.left === el.offsetLeft && prev.width === el.offsetWidth
-          ? prev
-          : { left: el.offsetLeft, width: el.offsetWidth },
-      );
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(bar);
-    ro.observe(button);
-    return () => ro.disconnect();
-  }, [active?.id, resolved.length, expanded]);
+  const blob = useSlidingIndicator(
+    () => barRef.current,
+    () => (active ? buttonRefs.current.get(active.id) : undefined),
+    `${active?.id}|${resolved.length}|${expanded}`,
+  );
 
   /**
    * Move `step` tabs from `from`, wrapping, and keep going while the landing
@@ -449,14 +426,7 @@ const Tabs__Blob = styled.span`
   border-radius: var(--radius-pill);
   background: var(--color-accent-bg);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--color-shadow) 35%, transparent);
-  transition:
-    left var(--duration-base) var(--ease-standard),
-    width var(--duration-base) var(--ease-standard);
-
-  /* With motion damped the blob simply appears on the new tab. */
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
+  ${slidingTransition()}
 `;
 
 const Tabs__Dot = styled.span`

@@ -1,5 +1,5 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import { STREAM_DOWN_TIP } from "@ksp-gonogo/ui-kit";
 import { renderWidget } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
@@ -53,7 +53,8 @@ describe("ActionGroup with the stream to the mod down", () => {
   it("greys the toggle, sends nothing on a press, and works again when the stream returns", async () => {
     const user = userEvent.setup();
     const { fixture } = mountBody();
-    const toggle = await screen.findByRole("button", { name: "Toggle SAS" });
+    const toggle = await screen.findByRole("group", { name: "Toggle SAS" });
+    const off = within(toggle).getByRole("button", { name: "OFF" });
     await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled"));
 
     act(() => {
@@ -62,7 +63,7 @@ describe("ActionGroup with the stream to the mod down", () => {
     await waitFor(() =>
       expect(toggle).toHaveAttribute("aria-disabled", "true"),
     );
-    await user.click(toggle);
+    await user.click(off);
     await act(async () => {});
     expect(fixture.transport.sentCommands).toHaveLength(0);
 
@@ -70,8 +71,12 @@ describe("ActionGroup with the stream to the mod down", () => {
       fixture.store.setTransportConnected(true);
     });
     await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled"));
-    await user.click(toggle);
+    await user.click(off);
     await waitFor(() => expect(fixture.transport.sentCommands).toHaveLength(1));
+    expect(fixture.transport.sentCommands[0]).toMatchObject({
+      command: "vessel.control.setSas",
+      args: { enabled: false },
+    });
   });
 
   it("greys the tiny form's toggle the same way, with the reason as its tip", async () => {

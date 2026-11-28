@@ -78,7 +78,7 @@ interface Clip {
   /** The file written, in place of `<label>--<name>.mp4`. */
   file?: string;
   delaySeconds?: number;
-  widget: "navball" | "action-group";
+  widget: "navball" | "action-group" | "action-group-button";
   w: number;
   h: number;
   play: (page: Page) => Promise<void>;
@@ -438,8 +438,145 @@ const CASE_CLIPS: Clip[] = [
   })),
 ];
 
+/** One face of the Action Group's Light toggle through every stage, so two recordings of it line up frame for frame when stacked. */
+function paddleStages(paddle: boolean) {
+  const tag = paddle ? "PADDLE" : "BUTTON";
+  /** A still just before the caption that follows it replaces this stage's. */
+  const snap = (name: string) => {
+    still(name);
+    stills[stills.length - 1].at -= 0.5;
+  };
+  return async (page: Page) => {
+    const side = (from: SharedScreen, which: "ON" | "OFF") =>
+      page.evaluate(
+        ({ from, which }) => window.__sharedScene.pressSide(from, which),
+        {
+          from,
+          which,
+        },
+      );
+    const sentLog = async (when: string) =>
+      mark(
+        `${tag} sent ${when}: ${JSON.stringify(await page.evaluate(() => window.__sharedScene.sent("main")))}`,
+      );
+    const send = async (from: SharedScreen) => {
+      await step(page, "accept", from);
+      await step(page, "travel", from);
+    };
+    await caption(
+      page,
+      `${tag}: 1. At rest, Light is OFF. ${paddle ? "The paddle shows ON and OFF, OFF lit." : "The button reads OFF."}`,
+    );
+    await pause(2500);
+    snap("1-rest");
+    await pause(600);
+    await caption(
+      page,
+      `${tag}: 2. ON pressed on the main screen, ${D} s each way. ${paddle ? "The ON side reads SENT." : "The button reads SENT."}`,
+    );
+    await side("main", "ON");
+    await pause(1800);
+    snap("2-sent");
+    await caption(
+      page,
+      `${tag}: 3. The mod accepts: SENT clears. ${paddle ? "Both paddles show" : "Both buttons show"} ON, marked modelled, once the command reaches the craft at ${D} s.`,
+    );
+    await send("main");
+    await pause(1200);
+    await run(page, 0, D + 1, 300);
+    await pause(600);
+    snap("3-modelled");
+    await caption(
+      page,
+      paddle
+        ? `${tag}: 4. A second press while the first is in flight. ON again sends ON, then OFF sends OFF: each side sends its own value.`
+        : `${tag}: 4. A second press while the first is in flight. The button inverts the last value asked, so it sends OFF.`,
+    );
+    await side("main", "ON");
+    await pause(1200);
+    snap("4a-second-press");
+    await sentLog("after second press");
+    await send("main");
+    if (paddle) {
+      await pause(800);
+      await side("main", "OFF");
+      await pause(1200);
+      snap("4b-other-side");
+      await send("main");
+    } else {
+      await pause(2000);
+    }
+    await pause(1500);
+    await run(page, D + 1, 2 * D, 250, async (s) => {
+      if (s === 2 * D) {
+        await page.evaluate(() => window.__sharedScene.answer("done", false));
+      }
+    });
+    await caption(
+      page,
+      `${tag}: 5. The answer lands at ${2 * D} s: Light OFF is confirmed on both screens, the last value asked.`,
+    );
+    await pause(2200);
+    snap("5-confirmed");
+    await caption(
+      page,
+      `${tag}: 6. Stub refusal: the game refuses. ON pressed on the main screen at ${2 * D} s.`,
+    );
+    await side("main", "ON");
+    await pause(900);
+    await send("main");
+    await run(page, 2 * D, 4 * D, 150, async (s) => {
+      if (s === 4 * D) {
+        await page.evaluate(() => window.__sharedScene.answer("refused"));
+      }
+    });
+    await caption(
+      page,
+      `${tag}: 6. Stub refusal: the game refuses ON. The pressing screen gets the warning edge, both rails say 1 command failed, and the station stays OFF.`,
+    );
+    await pause(1200);
+    snap("6-refused");
+    await pause(1800);
+    await caption(
+      page,
+      `${tag}: 7. The same press from the station: ON pressed there, ${D} s each way. ${paddle ? "Its ON side reads SENT." : "Its button reads SENT."}`,
+    );
+    await side("station", "ON");
+    await pause(1800);
+    snap("7-station-sent");
+    await send("station");
+    await run(page, 4 * D, 6 * D, 120, async (s) => {
+      if (s === 6 * D) {
+        await page.evaluate(() => window.__sharedScene.answer("done", true));
+      }
+    });
+    await caption(
+      page,
+      `${tag}: 7. The answer lands: Light ON is confirmed on both screens.`,
+    );
+    await pause(2500);
+    snap("7-station-confirmed");
+  };
+}
+
 const CLIPS: Clip[] = [
   ...CASE_CLIPS,
+  {
+    name: "paddle-old",
+    widget: "action-group-button",
+    w: 6,
+    h: 6,
+    delaySeconds: D,
+    play: paddleStages(false),
+  },
+  {
+    name: "paddle-new",
+    widget: "action-group",
+    w: 6,
+    h: 6,
+    delaySeconds: D,
+    play: paddleStages(true),
+  },
   {
     name: "collapsed",
     widget: "navball",

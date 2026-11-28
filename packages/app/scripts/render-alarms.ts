@@ -43,6 +43,8 @@ interface Scene {
   pxH: number;
   /** The radios to press after the modal settles, such as "At telemetry" to show Fires on. */
   press?: string[];
+  /** The radios a RENDER_VIDEO run presses in turn after the still. */
+  toggle?: string[];
 }
 
 const SCENES: Scene[] = [
@@ -80,6 +82,7 @@ const SCENES: Scene[] = [
     pxW: 900,
     pxH: 620,
     press: ["At telemetry"],
+    toggle: ["SCET", "Received", "At UT", "At telemetry", "SCET"],
   },
   {
     name: "alarms-fires-on-scet",
@@ -160,9 +163,13 @@ async function main(): Promise<void> {
   const browser = await chromium.launch();
   let failures = 0;
   try {
+    const viewport = { width: 960, height: 1400 };
+    /* RENDER_VIDEO records the run, pressing each scene's toggle radios in turn after its still is taken. */
+    const video = process.env.RENDER_VIDEO !== undefined;
     const context = await browser.newContext({
-      viewport: { width: 960, height: 1400 },
+      viewport,
       deviceScaleFactor: 2,
+      ...(video ? { recordVideo: { dir: OUT_DIR, size: viewport } } : {}),
     });
     const page = await context.newPage();
     page.on("pageerror", (err) => {
@@ -186,7 +193,7 @@ async function main(): Promise<void> {
 
     /* ALARMS_RENDER_ONLY names prefixes, comma-separated, to render only the scenes they start. */
     const only = process.env.ALARMS_RENDER_ONLY?.split(",");
-    for (const { name, delaySeconds, pxW, pxH, press } of SCENES.filter(
+    for (const { name, delaySeconds, pxW, pxH, press, toggle } of SCENES.filter(
       (s) => only === undefined || only.some((p) => s.name.startsWith(p)),
     )) {
       await page.evaluate(
@@ -224,7 +231,18 @@ async function main(): Promise<void> {
       const out = join(OUT_DIR, `${name}.png`);
       await root.screenshot({ path: out });
       console.log(`  ✓ ${name} → ${out}`);
+      if (video) {
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(800);
+        for (const radio of toggle ?? []) {
+          await page.getByRole("radio", { name: radio, exact: true }).click();
+          await page.mouse.move(0, 0);
+          await page.waitForTimeout(1200);
+        }
+      }
     }
+    await context.close();
+    if (video) await page.video()?.saveAs(join(OUT_DIR, "alarms.webm"));
   } finally {
     await browser.close();
   }

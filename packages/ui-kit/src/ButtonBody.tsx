@@ -96,6 +96,52 @@ const SIZE_LOOK = {
 } as const;
 
 /**
+ * The edges a command control draws for the state of its command: warning for
+ * a refusal or a missing reply, dashed warning for the game's refusal in
+ * advance, dotted for a stream that is down, dashed for a predicted result, and
+ * the dimming of a control that cannot be pressed. Only the edge's colour and
+ * line style change, never its width, so a box keeps its size in every state.
+ * Used by {@link Button__Body} and the commanded paddle.
+ */
+export const commandEdgeLook = css`
+  /* A command that was refused, got no reply or never left edges in the warning colour and leaves the state's own fill alone. */
+  &[data-command-edge="warn"] {
+    border-color: var(--color-warn-mark);
+  }
+  /* The game said it will refuse the press: dimmed, with a dashed warning edge. */
+  &[data-command-edge="blocked"] {
+    border-style: dashed;
+    border-color: var(--color-warn-mark);
+    opacity: 0.5;
+  }
+  /* The stream to the mod is down: nothing can be sent. Dimmed, with a dotted edge. */
+  &[data-stream="down"] {
+    opacity: 0.5;
+    border-style: dotted;
+  }
+  &:disabled,
+  &[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* A predicted result changes the edge's line style and colour only, never its width, so the box stays the same size; both dashed because they are predictions, apart by colour and the tooltip. */
+  &[data-predicted="held"]:not(:disabled) {
+    border-style: dashed;
+    border-color: var(--color-go-mark);
+  }
+  &[data-predicted="at-risk"]:not(:disabled) {
+    border-style: dashed;
+    /* Eased toward the ground so the amber is no louder than the go green beside it. */
+    border-color: color-mix(
+      in srgb,
+      var(--color-warn-mark) 65%,
+      var(--color-surface-raised)
+    );
+  }
+`;
+
+/**
  * The styled `button` body that every kit control drawn as a button shares.
  * Used by {@link ToggleButton} and {@link Button}, which add only the
  * states of their own behaviour.
@@ -133,41 +179,7 @@ export const Button__Body = styled.button<{
     position: relative;
   }
 
-  /* A command that was refused, got no reply or never left edges in the warning colour and leaves the state's own fill alone. */
-  &[data-command-edge="warn"] {
-    border-color: var(--color-warn-mark);
-  }
-  /* The game said it will refuse the press: dimmed, with a dashed warning edge. */
-  &[data-command-edge="blocked"] {
-    border-style: dashed;
-    border-color: var(--color-warn-mark);
-    opacity: 0.5;
-  }
-  /* The stream to the mod is down: nothing can be sent. Dimmed, with a dotted edge. */
-  &[data-stream="down"] {
-    opacity: 0.5;
-    border-style: dotted;
-  }
-  &:disabled,
-  &[aria-disabled="true"] {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  /* A predicted result changes the edge's line style and colour only, never its width, so the box stays the same size; both dashed because they are predictions, apart by colour and the tooltip. */
-  &[data-predicted="held"]:not(:disabled) {
-    border-style: dashed;
-    border-color: var(--color-go-mark);
-  }
-  &[data-predicted="at-risk"]:not(:disabled) {
-    border-style: dashed;
-    /* Eased toward the ground so the amber is no louder than the go green beside it. */
-    border-color: color-mix(
-      in srgb,
-      var(--color-warn-mark) 65%,
-      var(--color-surface-raised)
-    );
-  }
+  ${commandEdgeLook}
 
   /* An unconfirmed command may still run and a failed one never left; both read in the warning tone. */
   &[data-unconfirmed="true"],

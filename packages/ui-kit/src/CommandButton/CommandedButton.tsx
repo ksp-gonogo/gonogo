@@ -618,6 +618,67 @@ function OwnedCommandedToggle({
   return <CommandedToggleFace {...rest} glyph={glyph} control={control} />;
 }
 
+/**
+ * What a state toggle's face draws from its control, whatever the face looks
+ * like: the tip, the edge, and whether and why a press does nothing. Shared by
+ * the toggle button and the commanded paddle, so both read the control's
+ * states the same way.
+ */
+export function toggleFaceState(
+  control: CommandControlState,
+  tip: string | undefined,
+) {
+  const {
+    isOffline,
+    isRefused,
+    isLost,
+    isBlocked,
+    isUnavailable,
+    isAdvised,
+    adviceText,
+    refusalText,
+    lossText,
+    toggleView,
+    hasUnconfirmed,
+    hasFailure,
+  } = control;
+  const sentence = toggleView?.sentence ?? null;
+  // A held or modelled command's mark carries its own sentence, so the tip beside it stays free.
+  const markCarriesIt =
+    toggleView?.confirmation === "held" ||
+    toggleView?.confirmation === "modelled";
+  const toggleTip = isOffline
+    ? STREAM_DOWN_TIP
+    : (isBlocked && !isUnavailable) || isRefused
+      ? refusalText
+      : isLost
+        ? lossText
+        : ((markCarriesIt ? null : sentence) ??
+            [tip, adviceText].filter(Boolean).join("\n")) ||
+          undefined;
+  /*
+   * A refusal, a silence or an undelivered command edges the control in the
+   * warning colour over the state's own fill, so "on, and your press was
+   * refused" reads as both.
+   */
+  const warned = isRefused || isLost || hasUnconfirmed || hasFailure;
+  /* The game said it will refuse the press: dimmed with a dashed warning edge, apart from a reason the caller gave. */
+  const gated = isBlocked && !isUnavailable;
+  const edge = gated ? "blocked" : warned ? "warn" : undefined;
+  const cannotPress = (toggleView?.unavailable ?? null) !== null || isBlocked;
+  const cannotPressReason =
+    toggleView?.unavailable ?? (isBlocked ? refusalText : null);
+  return {
+    markCarriesIt,
+    toggleTip,
+    edge,
+    predicted: isAdvised ? ("at-risk" as const) : undefined,
+    stream: isOffline ? ("down" as const) : undefined,
+    cannotPress,
+    cannotPressReason,
+  };
+}
+
 function CommandedToggleFace({
   control,
   glyph = false,
@@ -640,49 +701,11 @@ function CommandedToggleFace({
   | "modelled"
   | "marking"
 > & { control: CommandControlState; glyph?: boolean }) {
-  const {
-    phase,
-    isOffline,
-    isRefused,
-    isLost,
-    isBlocked,
-    isUnavailable,
-    isAdvised,
-    adviceText,
-    refusalText,
-    lossText,
-    toggleView,
-    hasUnconfirmed,
-    hasFailure,
-    press,
-  } = control;
+  const { phase, isOffline, isAdvised, toggleView, press } = control;
   if (!toggleView) return null;
   const { marking, sentence } = toggleView;
-  // A held or modelled command's mark carries its own sentence, so the tip beside it stays free.
-  const markCarriesIt =
-    toggleView.confirmation === "held" ||
-    toggleView.confirmation === "modelled";
-  const toggleTip = isOffline
-    ? STREAM_DOWN_TIP
-    : (isBlocked && !isUnavailable) || isRefused
-      ? refusalText
-      : isLost
-        ? lossText
-        : ((markCarriesIt ? null : sentence) ??
-            [tip, adviceText].filter(Boolean).join("\n")) ||
-          undefined;
-  /*
-   * A refusal, a silence or an undelivered command edges the control in the
-   * warning colour over the state's own fill, so "on, and your press was
-   * refused" reads as both.
-   */
-  const warned = isRefused || isLost || hasUnconfirmed || hasFailure;
-  /* The game said it will refuse the press: dimmed with a dashed warning edge, apart from a reason the caller gave. */
-  const gated = isBlocked && !isUnavailable;
-  const edge = gated ? "blocked" : warned ? "warn" : undefined;
-  const cannotPress = toggleView.unavailable !== null || isBlocked;
-  const cannotPressReason =
-    toggleView.unavailable ?? (isBlocked ? refusalText : null);
+  const { markCarriesIt, toggleTip, edge, cannotPress, cannotPressReason } =
+    toggleFaceState(control, tip);
   return (
     <>
       <Tooltip text={toggleTip}>

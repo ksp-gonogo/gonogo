@@ -10,12 +10,13 @@ import {
   render as rtlRender,
   screen,
   waitFor,
+  within,
 } from "@ksp-gonogo/test-utils";
-import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { litSide, paddleOf, paddleWord } from "../test/actionGroupPaddle";
 import { axe } from "../test/axe";
 import { isDisabled } from "../test/isDisabled";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -98,15 +99,16 @@ describe("ActionGroupComponent", () => {
     expect(screen.getByText("No action group configured")).toBeInTheDocument();
   });
 
-  it("shows the NULL_DISPLAY unknown indicator before telemetry arrives", () => {
+  it("lights neither side before telemetry arrives", () => {
     renderGroup({ actionGroupId: "SAS" });
-    expect(screen.getByText(NULL_DISPLAY)).toBeInTheDocument();
+    expect(paddleWord("SAS")).toBeNull();
+    expect(isDisabled(paddleOf("SAS"))).toBe(true);
   });
 
   it("shows OFF when the group value is false", async () => {
     renderGroup({ actionGroupId: "SAS" });
     emitControl({ sas: false });
-    expect(await screen.findByText("OFF")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("SAS")).toBe("OFF"));
   });
 
   it("shows ON when the group value is true", async () => {
@@ -116,7 +118,7 @@ describe("ActionGroupComponent", () => {
       fixture.emit("comms.link", { connected: true });
       fixture.emit("time.warp", { paused: false });
     });
-    expect(await screen.findByText("ON")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("SAS")).toBe("ON"));
   });
 
   it("surfaces the Paused unavailability notice when the game is paused", async () => {
@@ -166,34 +168,38 @@ describe("ActionGroupComponent", () => {
   it("reads the correct value key for non-SAS groups (Gear)", async () => {
     renderGroup({ actionGroupId: "Gear" });
     emitControl({ gear: true });
-    expect(await screen.findByText("ON")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("Gear")).toBe("ON"));
   });
 
-  it("renders the state pill as a toggle button at the minimum 3×3 size", async () => {
+  it("renders the state paddle at the minimum 3×3 size", async () => {
     renderGroup({ actionGroupId: "SAS" }, { w: 3, h: 3 });
     emitControl({ sas: false });
-    const pill = await screen.findByRole("button", { name: /toggle sas/i });
-    // Wait for the content: the pill renders before any value arrives.
-    await waitFor(() => expect(pill).toHaveTextContent("OFF"));
-    expect(isDisabled(pill)).toBe(false);
+    // Wait for the content: the paddle renders before any value arrives.
+    await waitFor(() => expect(litSide("SAS")).toBe("OFF"));
+    expect(isDisabled(paddleOf("SAS"))).toBe(false);
   });
 
-  it("reflects ON state via aria-pressed on the pill button", async () => {
+  it("reflects ON state via aria-pressed on the ON side", async () => {
     renderGroup({ actionGroupId: "SAS" });
     emitControl({ sas: true });
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /toggle sas/i }),
+        within(paddleOf("SAS")).getByRole("button", { name: "ON" }),
       ).toHaveAttribute("aria-pressed", "true"),
     );
+    expect(
+      within(paddleOf("SAS")).getByRole("button", { name: "OFF" }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("fires the group toggle action when the pill button is clicked", async () => {
+  it("fires the group's own ON value when its ON side is clicked", async () => {
     const user = userEvent.setup();
     renderGroup({ actionGroupId: "SAS" }, { w: 3, h: 3 });
     emitControl({ sas: false });
-    await screen.findByText("OFF");
-    await user.click(screen.getByRole("button", { name: /toggle sas/i }));
+    await waitFor(() => expect(litSide("SAS")).toBe("OFF"));
+    await user.click(
+      within(paddleOf("SAS")).getByRole("button", { name: "ON" }),
+    );
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
         (c) => c.command === "vessel.control.setSas",
@@ -226,8 +232,10 @@ describe("ActionGroupComponent", () => {
     emitControl({
       actionGroups: [{ index: 3, name: "AG3", state: true }],
     });
-    await screen.findByText("ON");
-    await user.click(screen.getByRole("button", { name: /toggle ag3/i }));
+    await waitFor(() => expect(litSide("AG3")).toBe("ON"));
+    await user.click(
+      within(paddleOf("AG3")).getByRole("button", { name: "OFF" }),
+    );
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
         (c) => c.command === "vessel.control.setActionGroup",
@@ -240,7 +248,9 @@ describe("ActionGroupComponent", () => {
   it("does not dispatch a toggle while the current value is still unknown", async () => {
     const user = userEvent.setup();
     renderGroup({ actionGroupId: "SAS" }, { w: 3, h: 3 });
-    await user.click(screen.getByRole("button", { name: /toggle sas/i }));
+    const paddle = within(paddleOf("SAS"));
+    await user.click(paddle.getByRole("button", { name: "ON" }));
+    await user.click(paddle.getByRole("button", { name: "OFF" }));
     expect(
       fixture.transport.sentCommands.find(
         (c) => c.command === "vessel.control.setSas",
@@ -261,7 +271,7 @@ describe("ActionGroupComponent", () => {
     const { container } = renderGroup({ actionGroupId: "SAS" });
     emitControl({ sas: true });
     // The emitted frame lands a microtask later, so settle on it before axe or it re-renders mid-scan outside act().
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("SAS")).toBe("ON"));
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -281,9 +291,7 @@ describe("ActionGroupComponent", () => {
     it("renders the widget with the sections slot empty when no augment is bound", async () => {
       renderGroup({ actionGroupId: "SAS" });
       emitControl({ sas: false });
-      expect(
-        screen.getByRole("button", { name: /toggle sas/i }),
-      ).toBeInTheDocument();
+      expect(paddleOf("SAS")).toBeInTheDocument();
       expect(screen.queryByText(/^section:/)).not.toBeInTheDocument();
     });
 

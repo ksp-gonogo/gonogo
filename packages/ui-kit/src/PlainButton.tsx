@@ -14,7 +14,7 @@ import { HeldFigure } from "./HeldMark";
  * The held mark hangs off the button's corner and reserves no room, so a marked
  * button is the size of the same button unmarked and its label stays centred.
  */
-const Button__Held = styled(HeldFigure)`
+export const Button__Held = styled(HeldFigure)`
   position: static;
 
   &::after {

@@ -496,6 +496,7 @@ async function main(): Promise<void> {
                         ...RECEIVED["received-editor"],
                         addStep: "Action group",
                         openStep: "Action group@last",
+                        toggle: ["Armed", "Advisory", "Armed"],
                       },
                       "dialog-telemetry": {
                         ...RECEIVED["received-editor"],
@@ -512,9 +513,15 @@ async function main(): Promise<void> {
   const strings: Record<string, string> = {};
   for (const [name, scene] of Object.entries(scenes)) {
     const screen = scene.screen as { w: number; h: number };
+    const viewport = { width: screen.w + 32, height: screen.h + 32 };
+    /* RENDER_VIDEO records each scene that names radios to toggle, pressing them in turn after its still is taken. */
+    const video = process.env.RENDER_VIDEO && scene.toggle;
     const p = await browser.newPage({
-      viewport: { width: screen.w + 32, height: screen.h + 32 },
+      viewport,
       deviceScaleFactor: 2,
+      ...(video
+        ? { recordVideo: { dir: join(OUT, "video"), size: viewport } }
+        : {}),
     });
     if (scene.detent) {
       await p.addInitScript(
@@ -600,7 +607,17 @@ async function main(): Promise<void> {
       .map((x) => x.trim())
       .filter(Boolean)
       .join(" · ");
+    if (video) {
+      await p.mouse.move(0, 0);
+      await p.waitForTimeout(800);
+      for (const radio of scene.toggle as string[]) {
+        await p.getByRole("radio", { name: radio, exact: true }).click();
+        await p.mouse.move(0, 0);
+        await p.waitForTimeout(1200);
+      }
+    }
     await p.close();
+    if (video) await p.video()?.saveAs(join(OUT, "video", `${name}.webm`));
   }
   writeFileSync(join(OUT, "strings.json"), JSON.stringify(strings, null, 2));
   await browser.close();

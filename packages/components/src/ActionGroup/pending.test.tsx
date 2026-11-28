@@ -1,8 +1,14 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
+import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { SENT_FLASH_MS } from "@ksp-gonogo/ui-kit";
 import { expectLiveRegionPrimed } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  litSide,
+  litText,
+  paddleWord,
+  pressOpposite,
+} from "../test/actionGroupPaddle";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ActionGroupComponent } from "./index";
 
@@ -50,10 +56,10 @@ describe("ActionGroup: a toggle sent over a delayed link", () => {
         actionGroups: GROUPS,
       });
     });
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("Light")).toBe("ON"));
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle Light" }).click();
+      pressOpposite("Light");
     });
     const [sent] = fixture.transport.sentCommands;
     act(() => {
@@ -73,9 +79,7 @@ describe("ActionGroup: a toggle sent over a delayed link", () => {
       });
     });
 
-    expect(
-      screen.getByRole("button", { name: "Toggle Light" }).textContent,
-    ).toBe("SENT");
+    expect(paddleWord("Light")).toBe("SENT");
 
     act(() => {
       fixture.transport.emitRaw({
@@ -85,13 +89,9 @@ describe("ActionGroup: a toggle sent over a delayed link", () => {
       });
     });
     // Answered at once, the press still reads SENT for a moment, then the button shows its state again.
-    expect(
-      screen.getByRole("button", { name: "Toggle Light" }).textContent,
-    ).toBe("SENT");
+    expect(paddleWord("Light")).toBe("SENT");
     await afterSentFlash();
-    expect(
-      screen.getByRole("button", { name: "Toggle Light" }).textContent,
-    ).toBe("ON");
+    expect(paddleWord("Light")).toBe("ON");
   });
 });
 
@@ -142,9 +142,9 @@ async function pressAndAnswer() {
     at(SENT_UT, "comms.delay", { oneWaySeconds: 286, source: 1 });
     at(SENT_UT, "vessel.control", control(true));
   });
-  await screen.findByText("ON");
+  await waitFor(() => expect(litSide("Light")).toBe("ON"));
   act(() => {
-    screen.getByRole("button", { name: "Toggle Light" }).click();
+    pressOpposite("Light");
   });
   const [sent] = fixture.transport.sentCommands;
   act(() => {
@@ -180,8 +180,7 @@ function at_(fixture: ReturnType<typeof setupStreamFixture>) {
   };
 }
 
-const toggleText = () =>
-  screen.getByRole("button", { name: "Toggle Light" }).textContent;
+const toggleText = () => paddleWord("Light");
 
 describe("ActionGroup: a toggle the craft has answered", () => {
   it("shows the state its readings show, from the reply on", async () => {
@@ -227,10 +226,10 @@ describe("ActionGroup: a toggle held for a link", () => {
       fixture.emit("comms.delay", { oneWaySeconds: 27, source: 1 });
       fixture.emit("vessel.control", control(true));
     });
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("Light")).toBe("ON"));
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle Light" }).click();
+      pressOpposite("Light");
     });
     const [sent] = fixture.transport.sentCommands;
     act(() => {
@@ -263,8 +262,8 @@ describe("ActionGroup: a toggle held for a link", () => {
     });
 
     await afterSentFlash();
-    expect(toggleText()).toBe("ON, Light held until contact returns");
-    expect(toggleText()).not.toContain("HELD");
+    expect(litText("Light")).toBe("ON, Light held until contact returns");
+    expect(litText("Light")).not.toContain("HELD");
     await act(async () => {});
   });
 
@@ -287,7 +286,7 @@ describe("ActionGroup: a toggle held for a link", () => {
       fixture.emit("comms.delay", { oneWaySeconds: 27, source: 1 });
       fixture.emit("vessel.control", control(true));
     });
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("Light")).toBe("ON"));
 
     act(() => {
       fixture.emit("system.uplink.pending", {
@@ -312,7 +311,7 @@ describe("ActionGroup: a toggle held for a link", () => {
       });
     });
 
-    expect(toggleText()).toBe("ON, Light held until contact returns");
+    expect(litText("Light")).toBe("ON, Light held until contact returns");
     await act(async () => {});
   });
 });
@@ -338,10 +337,10 @@ describe("ActionGroup: telling a screen reader a toggle is outstanding", () => {
       fixture.emit("comms.delay", { oneWaySeconds: 286, source: 1 });
       fixture.emit("vessel.control", control(true));
     });
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("Light")).toBe("ON"));
 
     const regions = await expectLiveRegionPrimed(container, () => {
-      screen.getByRole("button", { name: "Toggle Light" }).click();
+      pressOpposite("Light");
       const [sent] = fixture.transport.sentCommands;
       fixture.emit("system.uplink.pending", {
         pending: [
@@ -405,13 +404,13 @@ describe("ActionGroup: a command predicted to have reached the craft", () => {
         meta(1000),
       );
     });
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide("Light")).toBe("ON"));
 
     act(() => {
       fixture.scrubTo(1028);
       fixture.emit("comms.link", { connected: true }, meta(1028));
     });
-    expect(toggleText()).toMatch(/^OFF, Light shown as predicted/);
+    expect(litText("Light")).toMatch(/^OFF, Light shown as predicted/);
 
     act(() => {
       fixture.scrubTo(1055);

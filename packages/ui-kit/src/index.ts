@@ -153,6 +153,10 @@ export type {
   CommandInput,
 } from "./CommandButton/CommandedButton";
 export {
+  CommandedPaddle,
+  type CommandedPaddleProps,
+} from "./CommandButton/CommandedPaddle";
+export {
   ARM_TIMEOUT_MS,
   type BoundControlCommand,
   type CommandButtonHandle,

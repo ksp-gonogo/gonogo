@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Paddle states probe</title>
+    <style id="probe-theme">/* injected by render-paddle-states driver from packages/theme/src/tokens.css */</style>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--color-surface-panel);
+        color: var(--color-text-primary);
+        font-family: var(--font-family-mono);
+      }
+      #root {
+        width: 240px;
+        height: 96px;
+        padding: 24px;
+        display: flex;
+        align-items: flex-start;
+        background: var(--color-surface-panel);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./paddle-states-probe-entry.bundle.js"></script>
+  </body>
+</html>

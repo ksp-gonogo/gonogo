@@ -3,8 +3,9 @@ import {
   DashboardItemContext,
   getComponents,
 } from "@ksp-gonogo/core";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
+import { litSide, pressSide } from "../test/actionGroupPaddle";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { ActionGroupConfig } from "./config";
 import { ActionGroupComponent } from "./index";
@@ -42,11 +43,11 @@ describe("ActionGroup at its registered default", () => {
         actionGroups: GROUPS,
       });
     });
-    await screen.findByText("OFF");
+    await waitFor(() => expect(litSide("AG1")).toBe("OFF"));
 
     expect(screen.getByText("AG1")).toBeTruthy();
     act(() => {
-      screen.getByRole("button", { name: "Toggle AG1" }).click();
+      pressSide("AG1", "ON");
     });
     expect(fixture.transport.sentCommands[0]).toMatchObject({
       command: "vessel.control.setActionGroup",

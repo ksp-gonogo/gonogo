@@ -1,7 +1,8 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
+import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { installCommandAnswers } from "../../scripts/probe/commandAnswers";
+import { litSide, pressSide } from "../test/actionGroupPaddle";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import fixture from "./__fixtures__/cold-pad-all-off.json";
 import { ActionGroupComponent } from "./index";
@@ -30,17 +31,17 @@ describe("ActionGroup on its fixture's scripted answers", () => {
     act(() => {
       for (const e of fixture._stream.emits) stream.emit(e.channel, e.value);
     });
-    await screen.findByText("OFF");
+    await waitFor(() => expect(litSide("SAS")).toBe("OFF"));
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle SAS" }).click();
+      pressSide("SAS", "ON");
     });
-    expect(await screen.findByText("ON")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("SAS")).toBe("ON"));
 
     act(() => {
-      screen.getByRole("button", { name: "Toggle SAS" }).click();
+      pressSide("SAS", "OFF");
     });
-    expect(await screen.findByText("OFF")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("SAS")).toBe("OFF"));
 
     cancel();
     unmount();

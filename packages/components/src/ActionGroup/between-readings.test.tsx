@@ -1,7 +1,14 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  paddleMark,
+  paddleOf,
+  paddleWord,
+  pressOpposite,
+} from "../test/actionGroupPaddle";
+import { isDisabled } from "../test/isDisabled";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ActionGroupComponent } from "./index";
 
@@ -60,25 +67,24 @@ describe("ActionGroup between two readings of the same value", () => {
     act(() => {
       fixture.emit("vessel.control", CONTROL);
     });
-    const toggle = () => screen.getByRole("button", { name: "Toggle SAS" });
-    await waitFor(() => expect(toggle().textContent).toContain("ON"));
+    await waitFor(() => expect(paddleWord("SAS")).toBe("ON"));
 
     runLate(fixture);
     if (process.env.AG_RENDER_DUMP) {
       (await import("node:fs")).writeFileSync(
         process.env.AG_RENDER_DUMP,
-        `${toggle().outerHTML}\n`,
+        `${paddleOf("SAS").outerHTML}\n`,
       );
     }
     const late = fixture.store.sampleReading("vessel.control");
     expect(late.state === "held" && late.grade).toBe("held");
 
-    expect(toggle().textContent).toContain("ON");
-    expect(toggle()).not.toBeDisabled();
-    expect(toggle().querySelector("[data-held-mark]")).not.toBeNull();
+    expect(paddleWord("SAS")).toBe("ON");
+    expect(isDisabled(paddleOf("SAS"))).toBe(false);
+    expect(paddleMark("SAS")).not.toBeNull();
 
     act(() => {
-      toggle().click();
+      pressOpposite("SAS");
     });
     await waitFor(() =>
       expect(commandHandler).toHaveBeenCalledWith("vessel.control.setSas", {
@@ -93,15 +99,14 @@ describe("ActionGroup between two readings of the same value", () => {
     act(() => {
       fixture.emit("vessel.control", CONTROL);
     });
-    const toggle = () => screen.getByRole("button", { name: "Toggle SAS" });
-    await waitFor(() => expect(toggle().textContent).toContain("ON"));
+    await waitFor(() => expect(paddleWord("SAS")).toBe("ON"));
     runLate(fixture);
-    expect(toggle().querySelector("[data-held-mark]")).not.toBeNull();
+    expect(paddleMark("SAS")).not.toBeNull();
 
     act(() => {
       fixture.emit("vessel.control", { ...CONTROL, sas: false });
     });
-    await waitFor(() => expect(toggle().textContent).toContain("OFF"));
-    expect(toggle().querySelector("[data-held-mark]")).toBeNull();
+    await waitFor(() => expect(paddleWord("SAS")).toBe("OFF"));
+    expect(paddleMark("SAS")).toBeNull();
   });
 });

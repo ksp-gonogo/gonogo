@@ -385,6 +385,19 @@ export function buildToggleArgs(
 }
 
 /**
+ * The args that set a group to `state` outright, whatever it is now, or
+ * `TOGGLE_INVALID` for a group with no on or off (Stage fires once).
+ */
+export function buildSetArgs(
+  group: ActionGroup,
+  state: boolean,
+): unknown | typeof TOGGLE_INVALID {
+  if (group.index !== undefined) return { group: group.index, state };
+  if (group.name === "Stage") return TOGGLE_INVALID;
+  return { enabled: state };
+}
+
+/**
  * Resolves one group's live value off the canonical payloads.
  *
  * A custom group carries an `index` and is found in `control.actionGroups` by

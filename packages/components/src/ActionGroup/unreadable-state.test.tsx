@@ -5,10 +5,15 @@ import {
   screen,
   waitFor,
 } from "@ksp-gonogo/test-utils";
-import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AlarmsLauncherProvider } from "../shared/AlarmsLauncher";
+import {
+  litSide,
+  paddleOf,
+  paddleWord,
+  pressSide,
+} from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ActionGroupComponent } from "./index";
@@ -88,10 +93,8 @@ describe("ActionGroup when the backend could not read the group", () => {
       });
     });
 
-    const toggle = () =>
-      screen.getByRole("button", { name: "Toggle Radiators" });
-    await waitFor(() => expect(toggle().textContent).toBe("OFF"));
-    expect(isDisabled(toggle())).toBe(false);
+    await waitFor(() => expect(paddleWord("Radiators")).toBe("OFF"));
+    expect(isDisabled(paddleOf("Radiators"))).toBe(false);
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -104,9 +107,8 @@ describe("ActionGroup when the backend could not read the group", () => {
       });
     });
 
-    const toggle = () =>
-      screen.getByRole("button", { name: "Toggle Radiators" });
-    await waitFor(() => expect(toggle().textContent).toBe(NULL_DISPLAY));
+    await waitFor(() => expect(isDisabled(paddleOf("Radiators"))).toBe(true));
+    expect(litSide("Radiators")).toBeNull();
 
     // The empty pill is also the cold and stale render, so the header badge must say which.
     const reason = screen.getByText("State unreadable");
@@ -115,7 +117,7 @@ describe("ActionGroup when the backend could not read the group", () => {
     );
   });
 
-  it("holds the toggle rather than swallowing a press it cannot invert", async () => {
+  it("holds the paddle rather than swallowing a press it cannot send", async () => {
     const { fixture, commandHandler } = mount(
       "Radiators",
       "ag-unreadable-press",
@@ -126,13 +128,11 @@ describe("ActionGroup when the backend could not read the group", () => {
         actionGroups: [{ index: 5, name: "Radiators", state: true }],
       });
     });
-    const toggle = () =>
-      screen.getByRole("button", { name: "Toggle Radiators" });
-    await waitFor(() => expect(toggle().textContent).toBe("ON"));
+    await waitFor(() => expect(paddleWord("Radiators")).toBe("ON"));
 
     // The press reaches the wire while readable, so the refusal below is a refusal.
     act(() => {
-      toggle().click();
+      pressSide("Radiators", "OFF");
     });
     await waitFor(() =>
       expect(commandHandler).toHaveBeenCalledWith(
@@ -148,13 +148,14 @@ describe("ActionGroup when the backend could not read the group", () => {
         actionGroups: [{ index: 5, name: "Radiators", state: null }],
       });
     });
-    await waitFor(() => expect(isDisabled(toggle())).toBe(true));
+    await waitFor(() => expect(isDisabled(paddleOf("Radiators"))).toBe(true));
 
     act(() => {
-      toggle().click();
+      pressSide("Radiators", "ON");
+      pressSide("Radiators", "OFF");
     });
     await settle();
-    // No boolean to invert, so no absolute-set may be guessed.
+    // No state was read, so no absolute-set may be guessed.
     expect(fixture.transport.sentCommands).toHaveLength(1);
   });
 

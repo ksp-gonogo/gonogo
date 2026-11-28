@@ -23,9 +23,9 @@ describe("ActionGroup across a reconnect that meets a booting game", () => {
   });
 
   it.each([
-    ["tile", { w: 2, h: 2 }],
-    ["body", { w: 6, h: 6 }],
-  ])("%s survives loading with no vessel, then ready", async (_name, size) => {
+    ["tile", { w: 2, h: 2 }, "button"],
+    ["body", { w: 6, h: 6 }, "group"],
+  ] as const)("%s survives loading with no vessel, then ready", async (_name, size, role) => {
     vi.useFakeTimers();
     const errors = vi.spyOn(console, "error");
     const fixture = setupStreamFixture({
@@ -119,7 +119,7 @@ describe("ActionGroup across a reconnect that meets a booting game", () => {
       }
     });
 
-    expect(screen.getByRole("button", { name: "Toggle AG1" })).toBeTruthy();
+    expect(screen.getByRole(role, { name: "Toggle AG1" })).toBeTruthy();
     const messages = errors.mock.calls.map((c) => String(c[0]));
     expect(
       messages.filter((m) => /Maximum update|getSnapshot/.test(m)),

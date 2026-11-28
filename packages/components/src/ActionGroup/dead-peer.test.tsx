@@ -5,8 +5,9 @@ import {
   WebSocketTransport,
 } from "@ksp-gonogo/sitrep-client";
 import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
+import { act, render } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { paddleMark, paddleOf } from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { ActionGroupComponent } from "./index";
 
@@ -93,21 +94,19 @@ describe("ActionGroup when the stream's peer goes silent without closing", () =>
         </DashboardItemContext.Provider>
       </TelemetryProvider>,
     );
-    const toggle = () =>
-      screen.getByRole("button", { name: "Toggle SAS" }) as HTMLButtonElement;
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });
     expect(transport.status).toBe("connected");
-    expect(isDisabled(toggle())).toBe(false);
+    expect(isDisabled(paddleOf("SAS"))).toBe(false);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(7_000);
     });
     expect(transport.status).toBe("reconnecting");
-    expect(isDisabled(toggle())).toBe(true);
-    expect(toggle().querySelector("[data-held-mark]")).not.toBeNull();
+    expect(isDisabled(paddleOf("SAS"))).toBe(true);
+    expect(paddleMark("SAS")).not.toBeNull();
 
     transport.dispose();
     client.dispose();

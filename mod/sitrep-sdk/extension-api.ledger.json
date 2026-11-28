@@ -51701,6 +51701,46 @@
         "note": "New: a chart line can carry the spread across predicted runs, shaded behind it"
       },
       {
+        "key": "ui-kit . CommandedPaddle",
+        "note": "A two-sided ON and OFF switch for a commanded state, each side sending its own value, with the button's command states"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps",
+        "note": "The props of the commanded paddle: the toggle control, the command each side sends, and its words"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#\"aria-label\"",
+        "note": "The accessible name of the pair, required because the paddle has no visible label of its own"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#control",
+        "note": "The control of a useCommandControl given a toggle, which holds the state the paddle lights and the outcome of the last press"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#off",
+        "note": "The command the OFF side sends, so the side sends its own value rather than inverting the last"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#offWord?",
+        "note": "The word on the OFF side, defaulting to OFF"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#on",
+        "note": "The command the ON side sends, so the side sends its own value rather than inverting the last"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#onWord?",
+        "note": "The word on the ON side, defaulting to ON"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#tip?",
+        "note": "What the control says on hover and focus, replaced by an outcome's own sentence while one stands"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleProps#tone?",
+        "note": "The fill while the ON side is lit, defaulting to go"
+      },
+      {
         "key": "ui-kit . ContributionRegistry#\"flight-plan.objectives\"",
         "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
       },

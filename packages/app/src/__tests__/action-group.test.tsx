@@ -10,7 +10,7 @@ import {
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +72,16 @@ function makeControlStream() {
   return { Provider, emitControl, transport };
 }
 
+/** The side of a group's ON/OFF paddle that is lit, or null while its state is unknown. */
+function litSide(name: string) {
+  const paddle = screen.getByRole("group", { name: `Toggle ${name}` });
+  return (
+    within(paddle)
+      .queryByRole("button", { pressed: true })
+      ?.getAttribute("aria-label") ?? null
+  );
+}
+
 /** One custom group's named-list entry, for an `emitControl` patch. */
 function ag(index: number, state: boolean) {
   return {
@@ -102,7 +112,7 @@ describe("ActionGroup component", () => {
     stream.emitControl(ag(1, false));
 
     expect(await screen.findByText("AG1")).toBeInTheDocument();
-    expect(await screen.findByText("OFF")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("AG1")).toBe("OFF"));
   });
 
   it("shows ON when the action group is already active", async () => {
@@ -117,7 +127,7 @@ describe("ActionGroup component", () => {
     );
     stream.emitControl(ag(1, true));
 
-    expect(await screen.findByText("ON")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("AG1")).toBe("ON"));
   });
 
   it("sends a toggle request and reflects the updated state", async () => {
@@ -133,13 +143,18 @@ describe("ActionGroup component", () => {
     );
     stream.emitControl(ag(1, false));
 
-    expect(await screen.findByText("OFF")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("AG1")).toBe("OFF"));
 
-    await user.click(screen.getByRole("button", { name: /toggle ag1/i }));
+    await user.click(
+      within(screen.getByRole("group", { name: "Toggle AG1" })).getByRole(
+        "button",
+        { name: "ON" },
+      ),
+    );
 
     // The click dispatches the toggle via `useCommand`: an AGX/stock custom
     // (`group.index !== undefined`) always resolves to the shared
-    // `setActionGroup` command, keyed by index and inverting the current state.
+    // `setActionGroup` command, keyed by index and carrying the ON side's own value.
     await waitFor(() => {
       const sent = stream.transport.sentCommands.find(
         (c) => c.command === "vessel.control.setActionGroup",
@@ -154,7 +169,7 @@ describe("ActionGroup component", () => {
     // flipped for us.
     stream.emitControl(ag(1, true));
 
-    expect(await screen.findByText("ON")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("AG1")).toBe("ON"));
   });
 
   it("shows a disabled toggle for a read-only group (Precision Control)", async () => {
@@ -192,11 +207,16 @@ describe("ActionGroup component", () => {
     );
     stream.emitControl({ sas: false });
 
-    expect(await screen.findByText("OFF")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("SAS")).toBe("OFF"));
 
-    await user.click(screen.getByRole("button", { name: /toggle sas/i }));
+    await user.click(
+      within(screen.getByRole("group", { name: "Toggle SAS" })).getByRole(
+        "button",
+        { name: "ON" },
+      ),
+    );
 
-    // SAS is a stock singleton: its toggle resolves to the dedicated `setSas` command, inverting the current (false) value.
+    // SAS is a stock singleton: its toggle resolves to the dedicated `setSas` command, carrying the ON side's own value.
     await waitFor(() => {
       const sent = stream.transport.sentCommands.find(
         (c) => c.command === "vessel.control.setSas",
@@ -207,7 +227,7 @@ describe("ActionGroup component", () => {
 
     stream.emitControl({ sas: true });
 
-    expect(await screen.findByText("ON")).toBeInTheDocument();
+    await waitFor(() => expect(litSide("SAS")).toBe("ON"));
   });
 
   it("hides the alarm bell when no AlarmsLauncherProvider is mounted", async () => {

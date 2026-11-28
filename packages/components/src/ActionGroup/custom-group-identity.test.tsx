@@ -5,9 +5,10 @@ import {
   getComponent,
   toggleCommandFor,
 } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { litSide, paddleOf } from "../test/actionGroupPaddle";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ActionGroupComponent } from "./index";
 
@@ -137,9 +138,11 @@ describe("custom action group identity", () => {
     emitCustomStage(true);
 
     // The reported group's own state, not `vessel.structure.currentStage` (4).
-    await screen.findByText("ON");
+    await waitFor(() => expect(litSide(/toggle/i)).toBe("ON"));
 
-    await user.click(screen.getByRole("button", { name: /toggle/i }));
+    await user.click(
+      within(paddleOf(/toggle/i)).getByRole("button", { name: "OFF" }),
+    );
 
     await waitFor(() => {
       expect(fixture.transport.sentCommands.map((c) => c.command)).toContain(

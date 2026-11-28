@@ -6,6 +6,7 @@
  */
 import type { Meta } from "@ksp-gonogo/sitrep-sdk";
 import { probePayload } from "./payload";
+import "./legacyActionGroupButton";
 import { mountProbe, type ProbeMount } from "./probe-entry";
 
 const T0 = 350296488.3;
@@ -71,6 +72,7 @@ function instruments(state: "unused" | "holding" | "sent") {
 export type SharedWidget =
   | "navball"
   | "action-group"
+  | "action-group-button"
   | "experiments"
   | "rotor-tachometer"
   | "crew-status";
@@ -110,7 +112,11 @@ export interface SharedScene {
    * toggle in the readings; `"refused"` answers with a refusal and leaves the
    * readings as they were.
    */
-  answer(outcome?: "done" | "refused"): void;
+  answer(outcome?: "done" | "refused", lights?: boolean): void;
+  /** Presses the "ON" or "OFF" side of the Action Group paddle on `from`, or the single button of its legacy form. */
+  pressSide(from: SharedScreen, side: "ON" | "OFF"): void;
+  /** The commands `from` has sent so far, each as its name and arguments. */
+  sent(from: SharedScreen): string[];
   /** Puts the link between the command centre and the craft up or down, from now on. */
   link(up: boolean): void;
   /** Presses the named toggle on `from`, has the mod accept it, and puts it on the queue. */
@@ -483,7 +489,8 @@ const scene: SharedScene = {
           w: opts.w,
           h: opts.h,
           config:
-            opts.widget === "action-group"
+            opts.widget === "action-group" ||
+            opts.widget === "action-group-button"
               ? { actionGroupId: "Light" }
               : opts.widget === "experiments"
                 ? {}
@@ -606,7 +613,24 @@ const scene: SharedScene = {
   at(seconds) {
     advance(seconds);
   },
-  answer(outcome = "done") {
+  sent(from) {
+    return stream(from).transport.sentCommands.map(
+      (c) => `${c.command} ${JSON.stringify(c.args)}`,
+    );
+  },
+  pressSide(from, side) {
+    const el =
+      widget === "action-group"
+        ? Array.from(
+            host(from).querySelectorAll<HTMLButtonElement>(
+              '[role="group"][aria-label="Toggle Light"] button',
+            ),
+          ).find((b) => b.getAttribute("aria-label") === side)
+        : toggleOn(from);
+    if (!el) throw new Error(`shared-rail: no ${side} control on ${from}`);
+    el.click();
+  },
+  answer(outcome = "done", lights) {
     for (const screen of SCREENS) {
       const t = stream(screen).transport;
       t.setCommandHandler(() =>
@@ -643,7 +667,7 @@ const scene: SharedScene = {
     pending = [];
     emitBoth("system.uplink.pending", { pending, settled });
     if (outcome === "done") {
-      on = !on;
+      on = lights ?? !on;
       for (const [name, times] of pressed) {
         if (times % 2 === 1) flipped[name] = !flipped[name];
       }
