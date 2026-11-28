@@ -476,7 +476,9 @@ export interface CommandControlState<Args = unknown> {
   hasFailure: boolean;
   /**
    * The control was pressed. Advances the machine: arm, then dispatch; a press
-   * is always sent, however many are outstanding; a press while refused, lost or found clears that
+   * of the same command with the same arguments as one the mod has not yet
+   * answered sends nothing, while the control reads "SENT"; a state toggle's
+   * press is always sent; a press while refused, lost or found clears that
    * outcome; a press while blocked (a command the game will refuse by a fresh verdict, or
    * the caller's `unavailable`) dispatches nothing and shows the reason
    * instead. `armable` says whether there is a confirm step, which only the
@@ -646,6 +648,15 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
     return () => clearTimeout(id);
   }, [phase]);
 
+  /*
+   * The arguments and dispatch of a press the mod has not yet answered. A
+   * second press of the same command with the same arguments is dropped until
+   * it is answered: a part action such as a light is often one toggle in the
+   * game, so a doubled click would flip it twice. Read and written at press
+   * time, since two clicks can land before the next render.
+   */
+  const unansweredRef = useRef<{ key: string; seq: number } | null>(null);
+
   // The press stays visible as SENT for at least the flash, however soon the mod answers.
   useEffect(() => {
     if (flashSeq === 0) return;
@@ -670,6 +681,7 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
         next: CommandButtonPhase,
         reason: CommandRefusalLike | null,
       ) => {
+        if (unansweredRef.current?.seq === seq) unansweredRef.current = null;
         if (!mountedRef.current || dispatchSeqRef.current !== seq) return;
         setRefusal(reason);
         setPhase(next);
@@ -779,6 +791,15 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
       status?.phase === "in-flight"
     ) {
       ownRequestRef.current = status.requestId;
+    }
+    // The mod's acceptance is its answer to the press, so the same press may be sent again.
+    if (
+      unansweredRef.current !== null &&
+      status?.phase === "in-flight" &&
+      status.accepted === true &&
+      ownRequestRef.current === status.requestId
+    ) {
+      unansweredRef.current = null;
     }
   }, [awaiting, status]);
 
@@ -892,7 +913,11 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
           return;
         }
       }
+      const key = argsKey(args);
+      if (key !== null && unansweredRef.current?.key === key) return;
       dispatch();
+      unansweredRef.current =
+        key === null ? null : { key, seq: dispatchSeqRef.current };
     },
     [
       phase,

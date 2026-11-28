@@ -9,6 +9,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   act,
+  fireEvent,
   render,
   screen,
   setupStreamFixture,
@@ -457,6 +458,68 @@ describe("CommandButton: the sent window", () => {
     await user.click(screen.getByRole("button"));
 
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not send the same command again while the first press is unanswered", async () => {
+    const d = deferred();
+    const send = vi.fn(() => d.promise);
+    const draw = (accepted: boolean) => (
+      <Button
+        command={makeHandle(send, {
+          status: inFlightStatus(accepted),
+        }).with({ partId: "7", eventName: "ToggleLights" })}
+        variant="ghost"
+      >
+        Lights
+      </Button>
+    );
+    const { rerender } = render(draw(false));
+
+    // Two clicks inside one tick, before React re-renders between them.
+    const button = screen.getByRole("button", { name: "Lights" });
+    act(() => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button")).toHaveAttribute(
+      "data-command-phase",
+      "sent",
+    );
+
+    rerender(draw(true));
+    act(() => {
+      fireEvent.click(screen.getByRole("button"));
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      d.resolve(OK);
+    });
+  });
+
+  it("sends again once the mod has replied to a press with no status", async () => {
+    const d = deferred();
+    const send = vi.fn(() => d.promise);
+    render(
+      <Button command={makeHandle(send).with({ id: "x" })} variant="ghost">
+        Go
+      </Button>,
+    );
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Go" }));
+      fireEvent.click(screen.getByRole("button"));
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      d.resolve(OK);
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("button"));
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+    await act(async () => {});
   });
 
   it("holds the width of its resting word, so SENT never reflows the row", () => {

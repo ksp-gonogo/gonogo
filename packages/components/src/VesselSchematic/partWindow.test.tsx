@@ -338,6 +338,38 @@ describe("VesselSchematic: part window", () => {
     });
   });
 
+  it("sends a doubled press of a part's button once while the first is unanswered", async () => {
+    const lights = {
+      name: "ToggleLights",
+      label: "Lights On",
+      moduleName: "ModuleColorChanger",
+      moduleIndex: 2,
+      active: true,
+      guiActiveUnfocused: false,
+      advancedTweakable: false,
+      requireFullControl: false,
+      opensGameWindow: false,
+    };
+    const fixture = await openWindow(WINDOW, undefined, [lights]);
+    fixture.transport.holdCommands();
+
+    const button = screen.getByRole("button", { name: /Lights On/ });
+    act(() => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    expect(fixture.transport.sentCommands).toHaveLength(1);
+
+    await act(async () => {
+      fixture.transport.answerHeldCommands();
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: /Lights On/ }));
+    });
+    expect(fixture.transport.sentCommands).toHaveLength(2);
+    await act(async () => {});
+  });
+
   it("draws a label the owning mod has not filled as no reading, not as an empty value", async () => {
     await openWindow([
       row({ module: "Sensor", label: "temperature", text: "" }),
