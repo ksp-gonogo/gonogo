@@ -32,6 +32,7 @@ import {
 import { ModalProvider } from "@ksp-gonogo/ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MissionBanner } from "../components/MissionBanner";
+import { ModeFrame } from "../components/ModePane/ModeFrame";
 import orbitFrame from "./__fixtures__/orbit-frame.json";
 import { ModeHost } from "./ModeHost";
 import { ModeLayerProvider } from "./ModeLayerProvider";
@@ -443,6 +444,36 @@ describe("starting a replay", () => {
     expect(
       station.transport.sentCommands.every((c) => c.vantage === "meta"),
     ).toBe(true);
+    await act(async () => {});
+  });
+});
+
+describe("leaving a replay", () => {
+  it("returns a screen to Live when the Timeline's exit is pressed, with the pane and Timeline the app mounts", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: said + 600 });
+    render(
+      <fixture.Provider>
+        <ModeFrame titleFor={(m) => m.name} ownPlace>
+          <Tiles />
+        </ModeFrame>
+      </fixture.Provider>,
+    );
+    act(() => say(fixture, replay("flight-1", T0 + 30)));
+    const exit = await screen.findByRole("button", { name: /^Exit replay/ });
+    act(() => exit.click());
+    expect(fixture.transport.sentCommands.at(-1)).toMatchObject({
+      command: "mode.exit",
+      args: { mode: "replay" },
+    });
+    // The mod answers by saying the mode is live again.
+    act(() => say(fixture, { ...live, entry: 2 }));
+    await waitFor(() =>
+      expect(screen.queryByRole("slider", { name: "Timeline" })).toBeNull(),
+    );
+    expect(screen.queryByRole("button", { name: /^Exit replay/ })).toBeNull();
+    // And back in: the pane mounts afresh.
+    act(() => say(fixture, { ...replay("flight-1", T0 + 30), entry: 3 }));
+    await screen.findByRole("slider", { name: "Timeline" });
     await act(async () => {});
   });
 });

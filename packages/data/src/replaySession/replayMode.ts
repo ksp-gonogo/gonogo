@@ -18,6 +18,8 @@ export const REPLAY_TITLE_INPUT = "title";
 const REPLAY_RATES = [0.5, 1, 2, 5, 10, 50] as const;
 
 interface Recorded {
+  /** Set on a frame the recorder wrote at the start from what the stream already held: it is from before the recording began. */
+  carried?: boolean;
   type?: string;
   topic?: string;
   payload?: { launchUt?: unknown } | null;
@@ -47,8 +49,11 @@ export function replayOutput(frames: readonly string[]): ModeSourceOutput {
     if (message.type !== "stream-data" && message.type !== "event") continue;
     const validAt = Number(message.meta?.validAt);
     if (!Number.isFinite(validAt)) continue;
-    startUt = Math.min(startUt, validAt);
-    endUt = Math.max(endUt, validAt);
+    // The state the recording began from is shown from its first moment, and does not move that moment earlier.
+    if (message.carried !== true) {
+      startUt = Math.min(startUt, validAt);
+      endUt = Math.max(endUt, validAt);
+    }
     if (message.topic === "vessel.identity") {
       const stated = Number(message.payload?.launchUt);
       if (Number.isFinite(stated) && stated > 0) launchUt = stated;

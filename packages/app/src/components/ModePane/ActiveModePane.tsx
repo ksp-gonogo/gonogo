@@ -119,7 +119,15 @@ export function ActiveModePane({
       ))}
       {mode ? (
         <ModePane
-          key={mode.id}
+          /*
+           * A pane calls its mode's own hooks, so it is mounted afresh
+           * whenever those may differ. The mode the mod declares and the
+           * mode registered on this screen under the same id are two
+           * definitions with different hooks, and one follows the other when
+           * the mod's mode ends: a replay ending leaves the registered Replay
+           * as this screen's mode for a moment.
+           */
+          key={declared ? `declared:${mode.id}` : mode.id}
           mode={mode}
           title={(declared && statedTitle) || titleFor(mode)}
           subject={declared ? declared.name.toLowerCase() : undefined}

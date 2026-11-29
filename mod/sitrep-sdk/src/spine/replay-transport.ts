@@ -2,6 +2,7 @@ import type { EventMsg, StreamData } from "../__generated__/contract";
 import type { Transport, TransportStatus } from "../api/transport";
 import { parseServerMessage } from "../client";
 import type { ServerMessage } from "../envelope";
+import { hydratePayload } from "../wrap-units";
 import type { Clock } from "./clock";
 
 /**
@@ -58,6 +59,12 @@ function isDataOrEventFrame(
   return message.type === "stream-data" || message.type === "event";
 }
 
+/** A parsed frame with every quantity in its payload restored. */
+function whole(message: ServerMessage): ServerMessage {
+  if (message.type === "stream-data") hydratePayload(message.payload);
+  return message;
+}
+
 /**
  * A `Transport` that replays a captured wire recording (the
  * `reference-wire-fixture.json` shape) into a `TelemetryClient`, honouring each
@@ -83,7 +90,6 @@ export class ReplayTransport implements Transport {
 
   private readonly clock: Pick<Clock, "now" | "schedule">;
   private readonly loop: boolean;
-  private readonly schedule: ScheduledFrame[];
   private readonly messageListeners = new Set<
     (message: ServerMessage) => void
   >();
@@ -96,21 +102,26 @@ export class ReplayTransport implements Transport {
     this.clock = options.clock;
     this.loop = options.loop ?? false;
 
-    // `parseServerMessage` rather than a bare `JSON.parse`: a replayed frame
-    // is the same wire text a live socket carries, so it goes through the same
-    // decode and comes out with its quantities wrapped.
+    /*
+     * A frame is read as a live socket's text is, so a quantity written as a
+     * bare number comes out wrapped. A recording made by the stream recorder
+     * holds each quantity already taken apart into its magnitude and unit,
+     * because the recorder is handed frames the client has decoded. Those
+     * come back from JSON as plain objects, and are restored here so that
+     * nothing past this point is handed a quantity without its methods.
+     */
     const parsed = fixture.frames
-      .map((raw) => parseServerMessage(raw))
+      .map((raw) => whole(parseServerMessage(raw)))
       .filter(isDataOrEventFrame)
       .sort((a, b) => a.meta.deliveredAt - b.meta.deliveredAt);
 
     const firstDeliveredAt = parsed.length > 0 ? parsed[0].meta.deliveredAt : 0;
-    this.schedule = parsed.map((message) => ({
+    const schedule = parsed.map((message) => ({
       offsetFromStart: message.meta.deliveredAt - firstDeliveredAt,
       message,
     }));
-
-    this.armFrom(this.clock.now());
+    /* A single pass holds each frame only until it is delivered, and a loop holds them all in its next pass. */
+    this.armFrom(this.clock.now(), schedule);
   }
 
   send(): void {
@@ -133,17 +144,22 @@ export class ReplayTransport implements Transport {
     this.cancelHandles = [];
   }
 
-  private armFrom(anchorUt: number): void {
-    this.cancelHandles = this.schedule.map(({ offsetFromStart, message }) =>
-      this.clock.schedule(anchorUt + offsetFromStart, () =>
-        this.deliver(message),
-      ),
+  private armFrom(anchorUt: number, schedule: readonly ScheduledFrame[]): void {
+    let left = schedule.length;
+    const handles = schedule.map(({ offsetFromStart, message }) =>
+      this.clock.schedule(anchorUt + offsetFromStart, () => {
+        this.deliver(message);
+        left -= 1;
+        if (left === 0 && !this.loop && this.cancelHandles === handles)
+          this.cancelHandles = [];
+      }),
     );
+    this.cancelHandles = handles;
 
-    if (this.loop && this.schedule.length > 0) {
-      const totalSpan = this.schedule[this.schedule.length - 1].offsetFromStart;
+    if (this.loop && schedule.length > 0) {
+      const totalSpan = schedule[schedule.length - 1].offsetFromStart;
       const cancelReloop = this.clock.schedule(anchorUt + totalSpan, () =>
-        this.armFrom(this.clock.now()),
+        this.armFrom(this.clock.now(), schedule),
       );
       this.cancelHandles.push(cancelReloop);
     }

@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import type { ServerMessage, Value } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
@@ -47,6 +49,13 @@ class FakeClock implements Clock {
   pendingCount(): number {
     return this.pending.length;
   }
+}
+
+setFlagsFromString("--expose-gc");
+const exposedGc: unknown = runInNewContext("gc");
+function gc(): void {
+  if (typeof exposedGc !== "function") throw new Error("gc is not exposed");
+  exposedGc();
 }
 
 function frame(topic: string, payload: unknown, deliveredAt: number): string {
@@ -142,5 +151,26 @@ describe("ReplayTransport", () => {
     expect(
       store.sample<{ sma: Value<"m"> }>("vessel.orbit")?.payload?.sma.magnitude,
     ).toBe(750_000);
+  });
+
+  it("keeps no frame it has delivered once a single pass is done", async () => {
+    const clock = new FakeClock(0);
+    const transport = new ReplayTransport(
+      {
+        frames: [
+          frame("vessel.orbit", { sma: 700_000 }, 10),
+          frame("vessel.orbit", { sma: 750_000 }, 20),
+        ],
+      },
+      { clock },
+    );
+    const delivered: WeakRef<ServerMessage>[] = [];
+    transport.onMessage((m) => delivered.push(new WeakRef(m)));
+    clock.advanceTo(100);
+    expect(delivered).toHaveLength(2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    gc();
+    expect(delivered.filter((m) => m.deref() !== undefined)).toHaveLength(0);
+    expect(transport.status).toBe("connected");
   });
 });

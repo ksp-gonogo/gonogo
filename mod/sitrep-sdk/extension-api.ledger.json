@@ -41143,6 +41143,10 @@
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
       },
       {
+        "key": "sitrep-sdk ./spine TelemetryClient#heldFrames",
+        "note": "A client hands over the newest frame it holds of each subscribed Topic, so a recording can begin with the state the stream was in. A new member of the class, so anything standing in for a whole client must have it"
+      },
+      {
         "key": "sitrep-sdk ./spine TopicCurrency",
         "note": "A reading with a value gains an optional from, naming the mode that supplied it"
       },
@@ -41269,6 +41273,10 @@
       {
         "key": "sitrep-sdk ./testing ~SlotRegistry#\"mode-sections.replay\"",
         "note": "New augment slot: an Uplink adds a section to replay mode as an augment"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~TelemetryClient@mod/sitrep-sdk/src/spine/client#heldFrames",
+        "note": "A client hands over the newest frame it holds of each subscribed Topic, so a recording can begin with the state the stream was in. A new member of the class, so anything standing in for a whole client must have it"
       },
       {
         "key": "sitrep-sdk ./testing ~TopicCurrency",
