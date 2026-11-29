@@ -371,6 +371,13 @@ const PanelAsideExpand = styled.details<{ $collapsed?: boolean }>`
 /** How long the pointer may spend crossing from the summary to the floating menu before the menu closes. */
 const MENU_CROSSING_MS = 120;
 
+/*
+ * The labels of the header badges that report no severity. They put nothing in
+ * the status store, so without these a folded header holding only such badges
+ * would show no sign of them.
+ */
+const NeutralBadgeLabels = createContext<readonly string[]>([]);
+
 /** Every contributor's words under its severity, worst first, or `null` where there are none to say. */
 function describeBreakdown(
   breakdown: readonly StatusBreakdownEntry[],
@@ -483,7 +490,11 @@ export function PanelHeader({
    * tip steps aside rather than make two surfaces for one thing. The pointer
    * never opens it, the menu is what a hover opens.
    */
-  const description = collapsed ? describeBreakdown(breakdown) : null;
+  const neutral = useContext(NeutralBadgeLabels);
+  const description = collapsed
+    ? [describeBreakdown(breakdown), ...neutral].filter(Boolean).join("\n") ||
+      null
+    : null;
   const { anchor: summaryTip, tip: summaryTipBody } = useTooltip(
     menuShown ? null : description,
   );
@@ -541,11 +552,14 @@ export function PanelHeader({
               onBlur={summaryTip.onBlur}
               aria-description={description ?? undefined}
               aria-label={
-                breakdown.length === 0
+                breakdown.length === 0 && neutral.length === 0
                   ? "Panel status and controls"
-                  : `${breakdown
-                      .map((e) => `${e.count} ${TONE_LABEL[e.severity]}`)
-                      .join(", ")}. Panel status and controls`
+                  : `${[
+                      ...breakdown.map(
+                        (e) => `${e.count} ${TONE_LABEL[e.severity]}`,
+                      ),
+                      ...neutral,
+                    ].join(", ")}. Panel status and controls`
               }
             >
               {breakdown.map((e) => (
@@ -555,6 +569,13 @@ export function PanelHeader({
                   count={e.count}
                 />
               ))}
+              {neutral.length > 0 ? (
+                <PanelStatusDot
+                  severity="neutral"
+                  count={neutral.length}
+                  label={neutral.join(", ")}
+                />
+              ) : null}
               <span data-panel-aside-chevron="" aria-hidden="true" />
             </summary>
             {summaryTipBody}
@@ -1990,6 +2011,15 @@ function PanelRootImpl({
   const hasActionAugments = useWidgetSegmentBound("actions");
   const hasSectionAugments = useWidgetSegmentBound("sections");
   const badges = mergeBadges(panelBadges, contextBadges);
+  const neutralKey = badges
+    .map(badgeFace)
+    .filter((f) => f.tone === undefined || f.tone === "neutral")
+    .map((f) => summaryLabel(f))
+    .join("\u0000");
+  const neutralLabels = useMemo(
+    () => (neutralKey === "" ? [] : neutralKey.split("\u0000")),
+    [neutralKey],
+  );
   const badgePills =
     badges.length === 0
       ? null
@@ -2217,12 +2247,14 @@ function PanelRootImpl({
       <PanelStickyUnit>
         <PanelDelayRail tiny={hoverTitle} />
         {!hoverTitle && (
-          <PanelStickyHeader
-            title={panelTitle}
-            compactTitle={compactTitle}
-            aside={aside}
-            toolbar={toolbar}
-          />
+          <NeutralBadgeLabels.Provider value={neutralLabels}>
+            <PanelStickyHeader
+              title={panelTitle}
+              compactTitle={compactTitle}
+              aside={aside}
+              toolbar={toolbar}
+            />
+          </NeutralBadgeLabels.Provider>
         )}
       </PanelStickyUnit>
       {fitToSize ? (

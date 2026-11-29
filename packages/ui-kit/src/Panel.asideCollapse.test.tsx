@@ -138,6 +138,25 @@ describe("Panel header aside expand box", () => {
     expect(dots[1]).toHaveTextContent("2");
   });
 
+  it("gives a neutral header badge a neutral dot on the expand control, named by its label", () => {
+    render(
+      <PanelStatusStoreProvider>
+        <Panel
+          panelTitle="FLIGHT PLAN"
+          panelBadges={[{ id: "state", label: "Simulating", tone: "neutral" }]}
+        >
+          body
+        </Panel>
+      </PanelStatusStoreProvider>,
+    );
+    const dots = expandBox().querySelectorAll(
+      "summary [data-panel-status-dot]",
+    );
+    expect(dots).toHaveLength(1);
+    expect(dots[0]).toHaveAttribute("data-severity", "neutral");
+    expect(dots[0]).toHaveAccessibleName("Simulating");
+  });
+
   it("carries the hidden summary badge's status as a dot on the expand control", () => {
     // The store the dashboard puts round every widget, which the summary badge and the dots both read.
     render(

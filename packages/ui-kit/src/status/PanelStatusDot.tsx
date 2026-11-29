@@ -1,9 +1,13 @@
+import type { Tone } from "@ksp-gonogo/sitrep-sdk";
 import styled from "styled-components";
 import { TONE_LABEL, TONE_MARK, TONE_ON_STATUS, TONE_STATUS } from "../tone";
 import type { Severity } from "./severity";
 
 export interface PanelStatusDotProps {
-  severity: Severity;
+  /** The tone the dot shows: a severity, or `neutral` for badges that report none. */
+  severity: Severity | Extract<Tone, "neutral">;
+  /** The dot's accessible name in place of its tone's, for a dot standing for badges by their labels. */
+  label?: string;
   /**
    * How many contributors sit at this severity. The number is shown inside the
    * dot only when greater than 1; a single contributor is just the coloured dot.
@@ -25,7 +29,11 @@ export interface PanelStatusDotProps {
  * rather than being hidden: in a collapsed header the dot row is the status
  * display, so a screen reader must reach it.
  */
-export function PanelStatusDot({ severity, count = 1 }: PanelStatusDotProps) {
+export function PanelStatusDot({
+  severity,
+  count = 1,
+  label,
+}: PanelStatusDotProps) {
   const withCount = count > 1;
   return (
     <PanelStatusDot__Root
@@ -33,7 +41,8 @@ export function PanelStatusDot({ severity, count = 1 }: PanelStatusDotProps) {
       data-severity={severity}
       role="img"
       aria-label={
-        withCount ? `${count} ${TONE_LABEL[severity]}` : TONE_LABEL[severity]
+        label ??
+        (withCount ? `${count} ${TONE_LABEL[severity]}` : TONE_LABEL[severity])
       }
       $mark={TONE_MARK[severity]}
       $digits={withCount ? String(count).length : 1}
