@@ -68,6 +68,17 @@ export interface DisclosureProps {
    * give the Disclosure a React key that changes with the condition.
    */
   defaultOpen?: boolean;
+  /**
+   * Whether the panel is expanded, for a caller that keeps the state itself,
+   * such as one saving which sections the operator folded away. Given it, the
+   * panel follows it and `defaultOpen` is ignored.
+   */
+  open?: boolean;
+  /**
+   * Called with the state the operator asked for, by pressing the trigger or
+   * by Escape. A caller passing `open` updates it from here.
+   */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -112,8 +123,15 @@ export function Disclosure({
   asButton = false,
   buttonSize = "md",
   defaultOpen = false,
+  open: heldOpen,
+  onOpenChange,
 }: DisclosureProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  const open = heldOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
@@ -126,7 +144,7 @@ export function Disclosure({
     "aria-expanded": open,
     "aria-controls": panelId,
     "aria-label": ariaLabel,
-    onClick: () => setOpen((v) => !v),
+    onClick: () => setOpen(!open),
   };
   const triggerBody = (
     <>

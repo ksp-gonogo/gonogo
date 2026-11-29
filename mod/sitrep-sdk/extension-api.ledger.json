@@ -41203,6 +41203,10 @@
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
       },
       {
+        "key": "ui-kit . Disclosure",
+        "note": "Takes open and onOpenChange; printed as a retype because the parameter list gained two optional props, and every existing caller compiles unchanged"
+      },
+      {
         "key": "ui-kit . KnownQuantityKind",
         "note": "Gains the frequency member for hertz; counted as a break because a union widens, but no reader branches on the union exhaustively"
       }
@@ -51911,6 +51915,14 @@
       {
         "key": "ui-kit . DeleteIcon",
         "note": "New: a rubbish bin icon, for a control that deletes an item"
+      },
+      {
+        "key": "ui-kit . DisclosureProps#onOpenChange?",
+        "note": "New: told each time the operator opens or closes the panel"
+      },
+      {
+        "key": "ui-kit . DisclosureProps#open?",
+        "note": "New: the expanded state, for a caller that keeps it"
       },
       {
         "key": "ui-kit . FilterGroup",

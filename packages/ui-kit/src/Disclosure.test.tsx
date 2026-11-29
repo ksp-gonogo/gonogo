@@ -34,6 +34,32 @@ describe("Disclosure", () => {
     expect(screen.queryByText("7 aboard")).toBeNull();
   });
 
+  it("follows `open` where the caller holds it, asking for each change", () => {
+    const asked: boolean[] = [];
+    const panel = (open: boolean) => (
+      <Disclosure
+        label="Coverage"
+        open={open}
+        onOpenChange={(next) => asked.push(next)}
+      >
+        <span>40 %</span>
+      </Disclosure>
+    );
+    const { rerender } = render(panel(true));
+    const trigger = screen.getByRole("button", { name: "Coverage" });
+    expect(screen.getByText("40 %")).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(asked).toEqual([false, false]);
+    expect(screen.getByText("40 %")).toBeInTheDocument();
+
+    rerender(panel(false));
+    expect(screen.queryByText("40 %")).toBeNull();
+    fireEvent.click(trigger);
+    expect(asked).toEqual([false, false, true]);
+  });
+
   it("closes on Escape and returns focus to the trigger", () => {
     render(
       <Disclosure label="Delay">
