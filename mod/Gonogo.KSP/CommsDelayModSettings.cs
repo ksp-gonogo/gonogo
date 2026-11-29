@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Sitrep.Contract;
 using Sitrep.Host;
 
@@ -212,13 +213,16 @@ namespace Gonogo.KSP
         }
 
         /*
-         * The light speed a save's stored value means. The node keeps a float, so the
-         * slider's own ends read back a hair outside the double range (0.01f is a
-         * little under 0.01): a value at or past an end is that end, and only a value
-         * that would mean an infinite or undefined delay reads as real light speed.
+         * The light speed a save's stored value means. The node keeps a float, and a
+         * float widened to a double carries digits nobody set (0.000001f becomes
+         * 0.00000099999999747...), so it is read through its shortest text, which is
+         * the number that was set. A value at or past an end of the range is that end,
+         * and only a value that would mean an infinite or undefined delay reads as
+         * real light speed.
          */
-        internal static double HeldLightSpeed(double stored)
+        internal static double HeldLightSpeed(float held)
         {
+            var stored = double.Parse(held.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
             if (double.IsNaN(stored) || stored <= 0.0)
             {
                 return 1.0;

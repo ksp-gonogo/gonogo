@@ -216,6 +216,24 @@ describe("ModSettingsSection", () => {
     expect(await screen.findByText(/25/)).toBeInTheDocument();
   });
 
+  it("draws a number with no unit as the mod wrote it, however small", async () => {
+    registerDataSource(sitrep("connected"));
+    const { fixture } = mount("station");
+    await publish(
+      fixture,
+      model([
+        row({
+          id: "lightSpeedScale",
+          label: "Light speed",
+          kind: SettingKind.Number,
+          value: "0.00000001",
+        }),
+      ]),
+    );
+
+    expect(await screen.findByText("0.00000001")).toBeInTheDocument();
+  });
+
   it("shows the null placeholder and the reason for a setting it cannot read", async () => {
     registerDataSource(sitrep("connected"));
     const { fixture } = mount();

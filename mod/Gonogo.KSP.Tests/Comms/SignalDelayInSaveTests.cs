@@ -146,6 +146,25 @@ namespace Gonogo.KSP.Tests.Comms
             });
         }
 
+        [Theory]
+        [InlineData(0.000001f, 0.000001, "0.000001")]
+        [InlineData(0.00000001f, 0.00000001, "0.00000001")]
+        [InlineData(0.1f, 0.1, "0.1")]
+        [InlineData(0.3f, 0.3, "0.3")]
+        [InlineData(12.7f, 12.7, "12.7")]
+        public void ALightSpeedSetInTheGameReadsAsTheNumberThatWasSet(float stored, double set, string shown)
+        {
+            WithSave(enabled: true, scale: stored, _ =>
+            {
+                CommsCoreUplink.SyncSignalDelayFromSave();
+                var read = new CommsCoreUplink().ReadModSetting(CommsDelayModSettings.LightSpeedScaleId);
+
+                Assert.Equal(shown, read.Spelled());
+                Assert.Equal(set, read.AsNumber);
+                Assert.Equal(set, CommsCoreUplink.AuthoredSignalDelayConfig.LightSpeedScale);
+            });
+        }
+
         [Fact]
         public void TheSmallestLightSpeedTypedInTheFieldIsInForceToTheLastDigit()
         {

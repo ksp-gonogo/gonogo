@@ -331,16 +331,15 @@ function About({ row }: { row: ModSettingRow }) {
 
 /**
  * The value drawn from its row: on or off for a bool, a quantity in the row's
- * unit for a number, and the null placeholder when the mod could not be read.
+ * unit for a number that has one, the row's own text for a number that has
+ * none, and the null placeholder when the mod could not be read.
  */
 function shownValueOf(row: ModSettingRow): ReadOnlyFieldValue {
   if (row.value === null || row.value === undefined) return null;
   if (row.kind === SettingKind.Bool) return row.value === "True";
-  if (row.kind !== SettingKind.Number) return row.value;
+  if (row.kind !== SettingKind.Number || !row.unit) return row.value;
   const magnitude = Number(row.value);
-  return Number.isFinite(magnitude)
-    ? quantity(row.unit ?? "", magnitude)
-    : row.value;
+  return Number.isFinite(magnitude) ? quantity(row.unit, magnitude) : row.value;
 }
 
 function refusalOf(row: ModSettingRow, rejected: unknown): string {
