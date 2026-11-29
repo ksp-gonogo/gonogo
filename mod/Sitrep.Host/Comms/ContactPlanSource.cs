@@ -150,6 +150,13 @@ namespace Sitrep.Host.Comms
         /// none is taken as gone and nothing is planned from such a look.
         /// </summary>
         public bool VesselsUnread { get; set; }
+
+        /// <summary>
+        /// Whether the game is in a scene that never fills its vessel list, an
+        /// editor, so an unread list stays unread for as long as the scene is
+        /// open rather than for the moments a scene takes to load.
+        /// </summary>
+        public bool ListStaysUnread { get; set; }
     }
 
     /// <summary>The game a contact plan is made of. Asked on the main thread only.</summary>
@@ -381,6 +388,9 @@ namespace Sitrep.Host.Comms
 
             /// <summary>Whether the game's vessel list could not be read on this look: see <see cref="ContactGameLook.VesselsUnread"/>.</summary>
             public bool VesselsUnread { get; set; }
+
+            /// <summary>Whether the list stays unread while this scene is open: see <see cref="ContactGameLook.ListStaysUnread"/>.</summary>
+            public bool ListStaysUnread { get; set; }
 
             /// <summary>Whether there was no game to read at all, so the ground it carries is not the game's and is not noted.</summary>
             public bool NoGame { get; set; }
@@ -782,6 +792,7 @@ namespace Sitrep.Host.Comms
                     none)
                 {
                     VesselsUnread = true,
+                    ListStaysUnread = look.ListStaysUnread,
                 };
             }
 
@@ -1110,7 +1121,22 @@ namespace Sitrep.Host.Comms
             _lastLookedUt = looked.Ut;
             if (looked.VesselsUnread && !reset && !_unreadSinceReset)
             {
-                // A scene that is loading, on the same timeline: every centre knows what it knew, and nothing is said until the craft can be read.
+                /*
+                 * A scene that is loading, on the same timeline: every centre
+                 * knows what it knew, and nothing is said until the craft can be
+                 * read. In a scene whose list stays unread for as long as it is
+                 * open (an editor entered from the Space Center), nothing new is
+                 * heard either, but a screen that asks for a centre's catalog or
+                 * roster is told what that centre knows.
+                 */
+                if (looked.ListStaysUnread)
+                {
+                    var screens = _audience.PlanningCentres();
+                    PublishCatalogs(looked, screens);
+                    var centres = new HashSet<string>(looked.Centres, StringComparer.Ordinal);
+                    centres.UnionWith(screens);
+                    PublishRosters(looked, centres);
+                }
                 return;
             }
             if (reset)

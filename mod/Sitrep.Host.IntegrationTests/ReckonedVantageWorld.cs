@@ -448,6 +448,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether the game is in a scene other than flight, where it lists no craft at all.</summary>
         public bool OutOfFlight { get; set; }
 
+        /// <summary>Whether that scene is an editor, whose vessel list stays unread for as long as it is open.</summary>
+        public bool InEditor { get; set; }
+
         public List<object?> RosterSnapshot()
         {
             var roster = new List<object?>();
@@ -507,6 +510,7 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     Roster = new List<CommandCentreEntry> { Station(Home), Station(Far) },
                     VesselsUnread = true,
+                    ListStaysUnread = InEditor,
                 };
             }
             // A node's radio is its own id where a backend is elected, so the backend can tell the pair it is asked about.

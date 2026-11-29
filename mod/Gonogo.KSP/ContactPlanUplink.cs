@@ -374,6 +374,7 @@ namespace Gonogo.KSP
                 Sight = stands ? SightOf(vessels, active, roster, SightBodies(bodies)) : null,
                 Vessels = stands ? listed : null,
                 VesselsUnread = !stands,
+                ListStaysUnread = !stands && HighLogic.LoadedScene == GameScenes.EDITOR,
                 Ends = TakeEnds(),
                 EndCrews = TakeEndCrews(),
             };

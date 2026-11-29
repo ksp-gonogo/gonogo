@@ -46,6 +46,63 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         [Fact]
+        public async Task ACatalogAskedForInAnEditorEnteredFromTheSpaceCenterIsWhatTheCentreKnows()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync();
+            var (first, firstView) = await world.SitDownAtAsync(Home, SystemViewProvider.CatalogTopic);
+            await using var firstSeated = first;
+            world.Tick(1.0);
+            world.Tick(2.0);
+            await ReckonedVantageWorld.SettleAsync(first, firstView);
+            var known = Entries(firstView.Vessels);
+            Assert.True(known > 0);
+
+            // Into an editor on the same timeline: the game's vessel list stays unread for as long as it is open.
+            world.Game.ListNotStanding = true;
+            world.Game.OutOfFlight = true;
+            world.Game.InEditor = true;
+            world.Tick(3.0);
+            var (late, lateView) = await world.SitDownAtAsync(Home, SystemViewProvider.CatalogTopic);
+            await using var lateSeated = late;
+            world.Tick(4.0);
+            world.Tick(5.0);
+            await ReckonedVantageWorld.SettleAsync(late, lateView);
+
+            Assert.Equal(known, Entries(lateView.Vessels));
+        }
+
+        [Fact]
+        public async Task ARosterAskedForInAnEditorEnteredFromTheSpaceCenterIsSent()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync();
+            var (first, firstView) = await world.SitDownAtAsync(Home, ContactPlanSource.RosterTopic);
+            await using var firstSeated = first;
+            world.Tick(1.0);
+            world.Tick(2.0);
+            await ReckonedVantageWorld.SettleAsync(first, firstView);
+            Assert.NotNull(firstView.Latest(ContactPlanSource.RosterTopic));
+
+            world.Game.ListNotStanding = true;
+            world.Game.OutOfFlight = true;
+            world.Game.InEditor = true;
+            world.Tick(3.0);
+            var (late, lateView) = await world.SitDownAtAsync(Home, ContactPlanSource.RosterTopic);
+            await using var lateSeated = late;
+            world.Tick(4.0);
+            world.Tick(5.0);
+            await ReckonedVantageWorld.SettleAsync(late, lateView);
+
+            Assert.Contains(Home, lateView.Latest(ContactPlanSource.RosterTopic) ?? "");
+        }
+
+        private static int Entries(string? catalog)
+        {
+            Assert.NotNull(catalog);
+            using var doc = System.Text.Json.JsonDocument.Parse(catalog!);
+            return doc.RootElement.GetProperty("entries").GetArrayLength();
+        }
+
+        [Fact]
         public async Task ARosterAskedForWhileThereIsNoGameIsSentWhenTheGameIsBack()
         {
             await using var world = await ReckonedVantageWorld.StartAsync();
