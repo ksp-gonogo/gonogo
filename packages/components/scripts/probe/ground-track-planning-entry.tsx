@@ -31,7 +31,7 @@ import { mountProbe, type ProbeMount } from "./probe-entry";
 
 const DOMAIN = "planted-biome";
 const AVAILABLE = `${DOMAIN}.available`;
-const BIOME_TOPIC = "scansat.biome.Kerbin";
+const BIOME_TOPIC = "planted.biome.Kerbin";
 const LAYER_ID = "planted-biome:base";
 const BIOMES = [
   [96, 160, 72],
@@ -41,7 +41,7 @@ const BIOMES = [
 ] as const;
 
 registerUplinkTopic(AVAILABLE);
-registerDynamicTopicPrefix("scansat.biome.");
+registerDynamicTopicPrefix("planted.biome.");
 
 interface BiomePayload {
   width: number;
@@ -209,7 +209,7 @@ const scene: PlanningScene = {
           trueNowPrefixes: [],
           addressed: [],
           ...(keptAtHome
-            ? { keptAtHome: [], keptAtHomePrefixes: ["scansat."] }
+            ? { keptAtHome: [], keptAtHomePrefixes: ["planted."] }
             : {}),
         },
       },

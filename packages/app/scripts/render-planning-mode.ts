@@ -29,6 +29,19 @@ const extraModules = (process.env.RENDER_EXTRA_MODULES ?? "")
   .filter(Boolean)
   .map((module) => resolve(module));
 
+/**
+ * RENDER_UPLINK_TILES: comma-separated widget ids from RENDER_EXTRA_MODULES,
+ * each optionally `id:width`, drawn by the gate scenes. The first is the one
+ * whose blocked control the tooltip scenes hover.
+ */
+const uplinkTiles = (process.env.RENDER_UPLINK_TILES ?? "")
+  .split(",")
+  .filter(Boolean)
+  .map((entry) => {
+    const [id, width] = entry.split(":");
+    return { id, w: Number(width) || 380, h: 300 };
+  });
+
 async function page(): Promise<string> {
   const result = await build({
     stdin: {
@@ -426,11 +439,11 @@ const SCENES: Record<string, Record<string, unknown>> = {
   ...Object.fromEntries(
     (
       [
-        ["principia", ["principia"]],
+        ["nbody", ["nbody"]],
         ["failures", ["failures"]],
-        ["principia-and-failures", ["principia", "failures"]],
-        ["principia-gravity", ["principia-gravity"]],
-        ["principia-gravity-and-failures", ["principia-gravity", "failures"]],
+        ["nbody-and-failures", ["nbody", "failures"]],
+        ["nbody-gravity", ["nbody-gravity"]],
+        ["nbody-gravity-and-failures", ["nbody-gravity", "failures"]],
       ] as const
     ).map(([name, gapModels]) => [
       `gaps-${name}`,
@@ -446,10 +459,7 @@ const SCENES: Record<string, Record<string, unknown>> = {
   "gate-uplink-controls": {
     ...base,
     cursor: 10_000,
-    tiles: [
-      { id: "mechjeb", w: 380, h: 300 },
-      { id: "kos-terminal", w: 520, h: 300 },
-    ],
+    tiles: uplinkTiles,
   },
   ...Object.fromEntries(
     (["planning", "replay"] as const).map((mode) => [
@@ -458,8 +468,8 @@ const SCENES: Record<string, Record<string, unknown>> = {
         ...base,
         cursor: 10_000,
         ...(mode === "replay" ? { overlayMode: "replay" } : {}),
-        hover: '[data-tile="mechjeb"] button[data-gate="blocked"]',
-        tiles: [{ id: "mechjeb", w: 380, h: 300 }],
+        hover: `[data-tile="${uplinkTiles[0]?.id}"] button[data-gate="blocked"]`,
+        tiles: uplinkTiles.slice(0, 1),
       },
     ]),
   ),

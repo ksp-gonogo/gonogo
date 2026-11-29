@@ -66,8 +66,8 @@ const CORRECTION_LENGTH = 4;
 const TOUCHDOWN = 6;
 /** Orbits a craft is followed round after the last of its plan, from flight. */
 const ORBITS_AFTER = 2;
-/** The most seconds a craft is followed after the last of its plan, from flight. */
-const FOLLOW_LIMIT = 3 * 86_400;
+/** The most seconds a craft is followed after the last of its plan, from flight: 72 hours. */
+const FOLLOW_LIMIT = 72 * 3_600;
 /** The least seconds a craft is followed after the last of its plan, from flight. */
 const FOLLOW_LEAST = 600;
 /** m/s of a burn under which it is taken as done. */

@@ -84,8 +84,8 @@ export interface SimulateOptions {
   ullage?: number;
 }
 
-/** The most seconds a run from flight goes on past its last burn. */
-export const FLIGHT_COAST_LIMIT = 3 * 86_400;
+/** The most seconds a run from flight goes on past its last burn: 72 hours. */
+export const FLIGHT_COAST_LIMIT = 72 * 3_600;
 /** Seconds between the points of a run's track. */
 const TRACK_INTERVAL = 1;
 /** Seconds between two steps of the models' coast past the end of a flight. */

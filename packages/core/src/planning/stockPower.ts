@@ -41,8 +41,15 @@ const COMMAND_SHARE = 0.9;
  * false lists the gap that panels are taken to face the light.
  */
 export function stockPowerModel(
-  parts: EditorParts,
-  physics: EditorPhysics,
+  parts: {
+    parts: readonly Pick<EditorParts["parts"][number], "id" | "modules">[];
+  },
+  physics: {
+    parts: readonly Pick<
+      EditorPhysics["parts"][number],
+      "id" | "engines" | "power"
+    >[];
+  },
   starKnown: boolean,
 ): PredictionModel | undefined {
   const inCraft = new Set(parts.parts.map((p) => p.id));

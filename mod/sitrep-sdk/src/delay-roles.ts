@@ -239,7 +239,7 @@ export function isWorldTopic(
  *
  * Pass the mod's `roles`, from {@link readDeclaredDelayRoles}. Without them no
  * Topic is known to be kept at home. A field path such as
- * `scansat.biome.Kerbin.map` reads as its Topic does.
+ * `vessel.orbit.periapsis` reads as its Topic does.
  *
  * @category Delay and vantage
  */

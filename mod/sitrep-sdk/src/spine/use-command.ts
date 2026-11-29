@@ -100,6 +100,8 @@ import { queueAsKnown } from "./known-holds";
 import { CommandError } from "./lifecycle";
 import { useClaimCapability } from "./lock-scope";
 import { commandDelayed } from "./map-command";
+import { modeAnswersGate } from "./mode-command-gate";
+import { useTelemetryOverlay } from "./overlay-context";
 import { useRailRegistry } from "./rail-registry";
 import {
   type PendingUplinkQueueLike,
@@ -469,6 +471,17 @@ function useActiveCraftLink(): {
   };
 }
 
+/*
+ * The mode's verdict on a command, read in a hook of its own. A closure keeps
+ * the whole scope it was made in, and `useCommand` keeps callbacks across
+ * renders, so an overlay read in its scope would stay alive, with the mode's
+ * whole store, for as long as one of them did.
+ */
+function useModeGate(command: string): CommandGateStatus | undefined {
+  const overlay = useTelemetryOverlay();
+  return useMemo(() => modeAnswersGate(overlay, command), [overlay, command]);
+}
+
 /**
  * Sends `command` to the mod through the nearest `TelemetryProvider` and reflects
  * its progress (`idle`, `in-flight`, then `confirmed` or `failed`). Useful for a
@@ -644,10 +657,14 @@ export function useCommand(
     () => mergeGateReports(liveGates, homeGates, craftGates),
     [liveGates, homeGates, craftGates],
   );
-  const gate = useMemo(
+  const modeGate = useModeGate(command);
+  const modeGateRef = useRef(modeGate);
+  modeGateRef.current = modeGate;
+  const reportedGate = useMemo(
     () => selectCommandGate(gateReport, command),
     [gateReport, command],
   );
+  const gate = modeGate ?? reportedGate;
   // Read by `send`, which is keyed on the command alone and so cannot close over the render's report.
   const gateReportRef = useRef(gateReport);
   gateReportRef.current = gateReport;
@@ -664,6 +681,7 @@ export function useCommand(
   const checkSupersededRef = useRef<(() => void) | undefined>();
   const gateFor = useCallback(
     (args: unknown) => {
+      if (modeGate) return modeGate;
       const published = selectCommandGate(gateReport, command, args);
       const answered =
         checked && checked.key === gateCheckKey(args)
@@ -699,7 +717,7 @@ export function useCommand(
           }
         : verdict;
     },
-    [gateReport, command, checked],
+    [gateReport, command, checked, modeGate],
   );
   const check = useCallback(
     (args?: unknown): Promise<CommandGateStatus | undefined> => {
@@ -869,8 +887,9 @@ export function useCommand(
         : liveOneWaySeconds(commsDelay),
   );
   const gateStopsPress =
-    verdictDelaySeconds !== null &&
-    verdictDelaySeconds < GATE_STOPS_PRESS_BELOW_SECONDS;
+    modeGate !== undefined ||
+    (verdictDelaySeconds !== null &&
+      verdictDelaySeconds < GATE_STOPS_PRESS_BELOW_SECONDS);
   const gateStopsPressRef = useRef(gateStopsPress);
   gateStopsPressRef.current = gateStopsPress;
   const sentFrom =
@@ -1444,6 +1463,12 @@ export function useCommand(
        * a few seconds at most. Past that the command goes and the mod reads the
        * gates again when it arrives.
        */
+      if (modeGateRef.current) {
+        return refuseLocally(
+          modeGateRef.current,
+          modeGateRef.current.detail ?? "the mode is not the live game",
+        );
+      }
       const standing = selectCommandGate(gateReportRef.current, command, args);
       if (standing?.blocked && gateStopsPressRef.current) {
         return refuseLocally(standing, "its gate refuses it");

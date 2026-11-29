@@ -603,13 +603,13 @@ describe("the planning mode's source in flight", () => {
 
     await flown(client, () =>
       host?.say("vessel.orbit", {
-        ...(wire["vessel.orbit"] as object),
+        ...wire["vessel.orbit"],
         meanAnomalyAtEpoch: 0.05,
       }),
     );
     expect(client.asked).toBe(asked);
 
-    const plan = wire["vessel.maneuver"] as { nodes: { dvPrograde: number }[] };
+    const plan = wire["vessel.maneuver"];
     await flown(client, () =>
       host?.say("vessel.maneuver", {
         ...plan,

@@ -671,6 +671,8 @@ registerComponent<LandingStatusConfig>({
   channels: ["vessel.flight", "vessel.landing"],
   dataRates: { fast: ["vessel.flight", "vessel.landing"] },
   ...read,
+  // The scene, career and mode reads only choose what it draws; a landing is a pilot's instrument.
+  seats: ["mission-control", "pilot"],
   defaultConfig: {},
   augmentSlots: ["landing-status.sections", "landing-status.actions"],
   // Declaring the slot is the whole opt-in; the widget's own descent profile arrives through it too.

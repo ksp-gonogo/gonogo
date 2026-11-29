@@ -126,8 +126,8 @@ interface Scene {
    * battery bank to the probe core.
    */
   power?: "drain" | "panels";
-  /** Gaps-only models, registered as the Principia, TestFlight and Kerbalism Uplinks register theirs. */
-  gapModels?: ("principia" | "principia-gravity" | "failures")[];
+  /** Gaps-only models, registered as an Uplink for an n-body mod or a failure mod registers its own. */
+  gapModels?: ("nbody" | "nbody-gravity" | "failures")[];
   /** Wraps the tiles in a whole-craft overlay of this mode, as a recording's layer is, so controls read it. */
   overlayMode?: "replay";
   screen: { w: number; h: number };
@@ -533,25 +533,24 @@ async function render(scene: Scene): Promise<void> {
   }
   for (const gap of scene.gapModels ?? []) {
     const gaps =
-      gap === "principia"
+      gap === "nbody"
         ? [
             {
               id: "n-body-orbits",
-              label:
-                "Orbits are patched conics; Principia's n-body orbits drift",
+              label: "Orbits are patched conics; the n-body orbits drift",
             },
           ]
-        : gap === "principia-gravity"
+        : gap === "nbody-gravity"
           ? [
               {
                 id: "n-body-orbits",
                 label:
-                  "Predicted with Principia's gravity, not Principia's own integrator",
+                  "Predicted with n-body gravity, not the mod's own integrator",
               },
               {
-                id: "principia-burns",
+                id: "nbody-burns",
                 label:
-                  "Burns are flown by the pilot, not Principia's constant-thrust burns",
+                  "Burns are flown by the pilot, not as constant-thrust burns",
               },
             ]
           : [
@@ -710,8 +709,8 @@ async function render(scene: Scene): Promise<void> {
       live.subscribe(topic as never);
       live.emit(topic as never, payload as never, { validAt: NOW_UT });
     }
-    nodeAt = (wire["vessel.maneuver"] as { nodes: { ut: number }[] }).nodes[0]
-      ?.ut;
+    const ut = wire["vessel.maneuver"].nodes[0]?.ut;
+    nodeAt = typeof ut === "number" ? ut : undefined;
   }
   const staged = scene.propellant
     ? withPropellant(structuredClone(editor), scene.propellant, scene.thrust)

@@ -845,7 +845,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
           launchUt: num(identity?.launchUt) ?? null,
           situation: identity?.situation ?? Situation.Orbiting,
           nodes: wireNodes.map((wire, i) => ({
-            burn: burnId(String((wire as { id?: unknown }).id ?? ""), i),
+            burn: burnId(wireNodeId(wire), i),
             wire,
           })),
           planner: heard.maneuverWire?.planner ?? null,
@@ -870,13 +870,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       return;
     }
     const stock = stockPowerModel(
-      { revision: 0, parts: parts.parts } as unknown as EditorParts,
-      {
-        revision: 0,
-        rootPartId: model.rootPartId,
-        aerodynamics: model.aerodynamics,
-        parts: model.parts,
-      } as unknown as EditorPhysics,
+      { parts: parts.parts },
+      { parts: model.parts },
       true,
     );
     const flown = [...(stock ? [stock] : []), ...models.build()];
@@ -932,6 +927,13 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   };
 }
 
+/** The id a manoeuvre node carries on the wire, or the empty string when it carries none. */
+function wireNodeId(wire: unknown): string {
+  return wire && typeof wire === "object" && "id" in wire && wire.id != null
+    ? String(wire.id)
+    : "";
+}
+
 /**
  * The planning mode's source: the editor's craft on the pad while the vehicle
  * editor is open, and the craft already flying in flight.
@@ -943,7 +945,10 @@ function start(context: ModeSourceContext): () => void {
     "spaceCenter.scene",
     (payload, _validAt, current) => {
       if (!current) return;
-      const named = (payload as { scene?: unknown } | null)?.scene;
+      const named =
+        payload && typeof payload === "object" && "scene" in payload
+          ? payload.scene
+          : undefined;
       const next =
         named === "Flight"
           ? "flight"

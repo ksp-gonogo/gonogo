@@ -8,6 +8,7 @@ import {
   type SystemBodies,
   VesselType,
   type WireOf,
+  wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { systemOf } from "./editorAdapter";
 
@@ -18,14 +19,23 @@ const DECOUPLER_NAME = "Decoupler.1";
 /** The periapsis at the Mun the node's transfer aims for, in metres above its datum. */
 const ARRIVAL = 20_000;
 
+/** A manoeuvre node as the mod sends it, with its prograde Δv in m/s. */
+export type FixtureNode = Readonly<Record<string, unknown>> & {
+  dvPrograde: number;
+};
+
 /** The flight Topics of a craft already flying, as the mod sends them. */
 export interface FlightWire {
-  "vessel.orbit": unknown;
+  "vessel.orbit": Readonly<Record<string, unknown>>;
   "vessel.parts": unknown;
   "vessel.flightModel": unknown;
   "vessel.structure": unknown;
   "vessel.identity": unknown;
-  "vessel.maneuver": unknown;
+  "vessel.maneuver": {
+    nodes: readonly FixtureNode[];
+    planner: string;
+    meta: { source: string };
+  };
   "vessel.flight": unknown;
 }
 
@@ -81,9 +91,12 @@ export function flightWire(
     meta: { source: "vessel:fixture", quality: 0 },
   };
 
-  const system = systemOf(bodies as unknown as SystemBodies, ut);
+  const system = systemOf(
+    wrapTopicPayload<SystemBodies>("trackingStation.bodies", bodies),
+    ut,
+  );
   const home = system.bodies.find((b) => b.name === "Kerbin");
-  const nodes: unknown[] = [];
+  const nodes: FixtureNode[] = [];
   const start = home ? flightState({ ...orbit, mu }, home, ut) : undefined;
   if (node && home && start) {
     const plan = planTransfer(
