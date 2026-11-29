@@ -351,6 +351,7 @@ function ShipDiagramBody({
           meta={hoveredMeta}
           pointer={pointer}
           showActionCount={Boolean(partActionCommand)}
+          notInFlight={inEditor}
           contributedActions={
             partActions?.get(String(hovered.flightId)) ?? NO_ACTIONS
           }

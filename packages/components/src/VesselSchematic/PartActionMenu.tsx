@@ -1,4 +1,5 @@
 import type { PartPanelDefinition } from "@ksp-gonogo/sitrep-sdk";
+import { NullValue } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
 import { isGameWindowPanel } from "../PartPanels/GameWindowPanel";
 import type { VesselSchematicPartActionEntry } from "./shipTopology";
@@ -24,7 +25,8 @@ export const INVOKE_PART_ACTION_COMMAND = "vessel.invokePartAction";
 /**
  * How many actions a part offers ("N actions available") on the hover
  * tooltip. Under signal delay the count arrives a signal delay late, so the
- * pending state says so rather than showing "0".
+ * pending state says so rather than showing "0"; where nothing publishes a
+ * part's actions the count shows no reading.
  */
 export function PartActionCount({
   flightId,
@@ -34,18 +36,22 @@ export function PartActionCount({
   /** Buttons contributed to `vessel-schematic.part-actions`, counted with the game's own. */
   contributed?: readonly VesselSchematicPartActionEntry[];
 }>) {
-  const { actions, pending } = usePartActions(flightId);
+  const { actions, pending, unowned } = usePartActions(flightId);
   const count = (actions?.length ?? 0) + contributed.length;
 
   return (
     <div style={ROW}>
       <span>actions</span>
       <span style={ROW_VALUE}>
-        {pending && contributed.length === 0
-          ? "checking..."
-          : count > 0
-            ? `${count} available`
-            : "none"}
+        {contributed.length === 0 && unowned ? (
+          <NullValue />
+        ) : pending && contributed.length === 0 ? (
+          "checking..."
+        ) : count > 0 ? (
+          `${count} available`
+        ) : (
+          "none"
+        )}
       </span>
     </div>
   );

@@ -1,5 +1,9 @@
 import { useStream } from "@ksp-gonogo/sitrep-client";
 import type { PartActionEntry, PartActions } from "@ksp-gonogo/sitrep-sdk";
+import {
+  overlayCovers,
+  useTelemetryOverlay,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 
 /** The dynamic per-part PAW namespace. Must match `PartActionsViewProvider.PartActionsPrefix`, which `partActions.cs-sync.test.ts` reads out of the C# source. */
 export const PART_ACTIONS_TOPIC_PREFIX = "vessel.partActions.";
@@ -24,6 +28,8 @@ export interface PartActionsRead {
   rows: readonly PartWindowRow[];
   /** True while the subscription is unanswered: a real wait under signal delay, and not the same as no actions. */
   pending: boolean;
+  /** True when no answer is coming: nothing publishes the part's actions on this install, or the mode on screen answers for the craft and holds none. */
+  unowned: boolean;
 }
 
 /**
@@ -36,7 +42,12 @@ export interface PartActionsRead {
  */
 export function usePartActions(flightId: number): PartActionsRead {
   // A dynamic sub-topic has no `TopicId` member, so `useStream`; its prefix is carried so the store does not split it into a field path.
-  const reading = useStream<PartActions>(partActionsTopic(flightId));
+  const topic = partActionsTopic(flightId);
+  const reading = useStream<PartActions>(topic);
+  // A mode that answers for the craft is never sent what it lacks, so the wait would not end.
+  const overlay = useTelemetryOverlay();
+  const unanswered =
+    overlayCovers(overlay, topic) && !overlay?.topics.includes(topic);
   // What a part offers changes only when an action fires, so the list holds.
   const payload =
     reading.state === "observed" || reading.state === "held"
@@ -47,6 +58,7 @@ export function usePartActions(flightId: number): PartActionsRead {
     actions: payload?.actions,
     gameWindows: payload?.gameWindows ?? NO_WINDOWS,
     rows: payload?.window ?? NO_ROWS,
-    pending: reading.state === "pending" || reading.state === "unowned",
+    pending: !unanswered && reading.state === "pending",
+    unowned: unanswered || reading.state === "unowned",
   };
 }

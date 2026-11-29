@@ -11,6 +11,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
 import { PartActionCount } from "./PartActionMenu";
+import { ONLY_IN_FLIGHT } from "./PartWindow";
 import { CHUTE_STATE_TEXT, chuteStateOf } from "./partChute";
 import { METER_STATUS_COLOR } from "./partMeters";
 import type {
@@ -27,6 +28,7 @@ export function PartTooltip({
   meta,
   pointer,
   showActionCount,
+  notInFlight = false,
   contributedActions,
 }: {
   hovered: VesselSchematicPart;
@@ -36,6 +38,8 @@ export function PartTooltip({
   /** The viewport point the card attaches to: the pointer, or the focused part's centre. */
   pointer: { x: number; y: number };
   showActionCount: boolean;
+  /** True in the vehicle editor: where the actions would be counted the card says the game offers none. */
+  notInFlight?: boolean;
   /** The part's buttons from `vessel-schematic.part-actions`, counted with the game's own. */
   contributedActions?: readonly VesselSchematicPartActionEntry[];
 }) {
@@ -85,14 +89,17 @@ export function PartTooltip({
         <span style={TOOLTIP_ROW_VALUE}>{hovered.stage}</span>
       </div>
       {/* Mounting is the subscription that makes the mod enumerate the part's PAW, so only for the hovered part. */}
-      {showActionCount ? (
-        <PartActionCount
-          flightId={hovered.flightId}
-          contributed={contributedActions}
-        />
+      {showActionCount && notInFlight ? (
+        <div style={TOOLTIP_ROW}>{ONLY_IN_FLIGHT}</div>
       ) : null}
-      {showActionCount ? (
-        <div style={TOOLTIP_ROW}>Open to see this part's window</div>
+      {showActionCount && !notInFlight ? (
+        <>
+          <PartActionCount
+            flightId={hovered.flightId}
+            contributed={contributedActions}
+          />
+          <div style={TOOLTIP_ROW}>Open to see this part's window</div>
+        </>
       ) : null}
       {meters.map((m) => (
         <TooltipMeter key={`meter-${m.resource}`} entry={m} />

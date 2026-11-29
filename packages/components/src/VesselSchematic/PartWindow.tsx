@@ -51,7 +51,7 @@ const SHOWS_AGE_AFTER_SECONDS = 0.5;
 
 /** What the window says in place of its rows once the part's rows have all gone: the part has separated from the vessel. */
 const LEFT_THE_VESSEL = "This part has left the vessel.";
-const ONLY_IN_FLIGHT = "Part actions are available only in flight.";
+export const ONLY_IN_FLIGHT = "Part actions are available only in flight.";
 
 /** The handle `vessel.setPartField` is sent on. The widget owns it so a row's sent word outlives the window. */
 export type FieldCommandHandle = UseCommandResult<SetPartFieldArgs>;
@@ -105,7 +105,8 @@ export function PartWindow({
   onOpenPanel,
   style,
 }: Readonly<PartWindowProps>) {
-  const { actions, gameWindows, rows, pending } = usePartActions(flightId);
+  const { actions, gameWindows, rows, pending, unowned } =
+    usePartActions(flightId);
   const routes = usePartPanelRoutes();
   // The state on screen is one one-way delay old, the same delay a command takes to reach the part.
   const age = setFieldHandle.effectiveDelaySeconds;
@@ -240,6 +241,9 @@ export function PartWindow({
                   <Text size="sm" level="faint">
                     Awaiting actions...
                   </Text>
+                ) : null}
+                {unowned && rows.length === 0 && contributed.length === 0 ? (
+                  <NullValue />
                 ) : null}
                 {loose.map((row) => (
                   <WindowRow
