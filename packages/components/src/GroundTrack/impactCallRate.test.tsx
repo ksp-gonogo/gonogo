@@ -14,8 +14,6 @@ import { useMapTelemetry } from "./useMapTelemetry";
 
 const taken = descending._stream.pinnedUt ?? 100;
 const KERBIN_RADIUS = 600_000;
-/** Kerbin's sidereal day, as the fixture's catalogue states it. */
-const KERBIN_DAY = 21549.4251830899;
 
 /**
  * A craft falling to Kerbin's surface from 28 km on a 500 km by 0.3 conic that
@@ -137,6 +135,31 @@ describe("GroundTrack's impact prediction", () => {
     await act(async () => {});
   });
 
+  it("is not asked again for each new sample inside one bucket", async () => {
+    const budget = impactBudget();
+    const fixture = await mount();
+    budget.reset();
+    for (let i = 1; i <= 30; i++) {
+      act(() => {
+        fixture.wall.advanceBy(1 / 60);
+        for (const emit of scene) {
+          if (
+            emit.channel !== "vessel.flight" &&
+            emit.channel !== "vessel.orbit"
+          )
+            continue;
+          fixture.emit(emit.channel, emit.value, {
+            validAt: taken + i / 60,
+            deliveredAt: taken + i / 60,
+          });
+        }
+        fixture.scrubTo(taken + i / 60);
+      });
+    }
+    expect(budget.windowTotal()).toBeLessThanOrEqual(2);
+    await act(async () => {});
+  });
+
   it("is asked at most five times a second at 100x warp", async () => {
     const budget = impactBudget();
     const fixture = await mount();
@@ -151,7 +174,7 @@ describe("GroundTrack's impact prediction", () => {
     await act(async () => {});
   });
 
-  it("glides with the body's turning between asks, from the point the provider's path answered", async () => {
+  it("stands on the point the provider's path answered while the view clock moves and no new sample comes", async () => {
     const fixture = await mount();
     const input = {
       orbit: captured.orbit as never,
@@ -175,17 +198,48 @@ describe("GroundTrack's impact prediction", () => {
       const marker = captured.marker;
       if (marker?.lat === undefined || marker.lon === undefined)
         throw new Error("no marker");
-      const carried = {
-        lat: answered.lat,
-        lon: wrap180(answered.lon + (360 / KERBIN_DAY) * (i / 60)),
-      };
       worst = Math.max(
         worst,
-        metresApart(carried, { lat: marker.lat, lon: marker.lon }),
+        metresApart(answered, { lat: marker.lat, lon: marker.lon }),
       );
     }
-    // Held without the carry the marker is about 150 m out by the end.
-    expect(worst).toBeLessThan(10);
+    expect(worst).toBeLessThan(1);
+    await act(async () => {});
+  });
+
+  it("stands on the same point from an orbit sample newer than the flight sample, on the same conic", async () => {
+    const fixture = await mount();
+    const before = captured.marker;
+    if (before?.lat === undefined || before.lon === undefined)
+      throw new Error("no marker");
+    const later = 0.5;
+    const meanMotion = Math.sqrt(patch.mu / patch.sma ** 3);
+    const moved = {
+      ...patch,
+      epoch: taken + later,
+      meanAnomalyAtEpoch: patch.meanAnomalyAtEpoch + meanMotion * later,
+    };
+    const orbit = scene.find((emit) => emit.channel === "vessel.orbit");
+    if (!orbit) throw new Error("the scene has no orbit");
+    await act(async () => {
+      fixture.wall.advanceBy(1.5);
+      fixture.emit(
+        "vessel.orbit",
+        { ...(orbit.value as object), ...moved, patches: [moved] },
+        { validAt: taken + later, deliveredAt: taken + later },
+      );
+      fixture.scrubTo(taken + 1.5);
+    });
+    await act(async () => {});
+    const after = captured.marker;
+    if (after?.lat === undefined || after.lon === undefined)
+      throw new Error("no marker from the newer orbit sample");
+    expect(
+      metresApart(
+        { lat: before.lat, lon: before.lon },
+        { lat: after.lat, lon: after.lon },
+      ),
+    ).toBeLessThan(1);
     await act(async () => {});
   });
 });

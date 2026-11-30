@@ -307,7 +307,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
   });
 
   it("says a provider's refusal in flight, in the provider's own words, and keeps the plan", async () => {
-    const words = "The integrator's build is not available to integrate this.";
+    const words = "Orbit Lab's build is not available to integrate this.";
     enterScreenMode({
       mode: "planning",
       name: "Planning",
@@ -356,8 +356,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
   });
 
   it("says a provider's refusal to place the bodies before the flight, in its words, with no verdict on any step", async () => {
-    const words =
-      "The elected propagation provider cannot say accurately where a body will be.";
+    const words = "The game cannot say accurately where a body will be.";
     enterScreenMode({
       mode: "planning",
       name: "Planning",
@@ -427,8 +426,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await act(async () => resetScreenModeForTests());
   });
 
-  const refusedWords =
-    "The integrator's build is not available to integrate this.";
+  const refusedWords = "Orbit Lab's build is not available to integrate this.";
   const twoSteps: FlightPlan = {
     ...launch,
     steps: [

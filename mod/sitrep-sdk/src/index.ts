@@ -530,10 +530,14 @@ export {
   type CoastBurnWindow,
   getPathSource,
   type ListedBody,
+  orbitsBy,
+  orbitsBySentence,
   type PathSource,
   type PathState,
+  setOrbitsBy,
   setPathSource,
   subscribePathSource,
+  useOrbitsBy,
   usePathSource,
 } from "./spine/path-source";
 export { phaseAngleBetween } from "./spine/phase-angle";

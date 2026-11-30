@@ -17,7 +17,9 @@ import type { PlannerInputs } from "./usePlannerInputs";
 import { usePlannerTelemetry } from "./usePlannerTelemetry";
 
 beforeEach(() => setPathSource(keplerSource));
-afterEach(() => setPathSource(undefined));
+afterEach(() => {
+  act(() => setPathSource(undefined));
+});
 
 const UT_NOW = 1_000_000;
 

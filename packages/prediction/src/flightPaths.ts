@@ -1,11 +1,12 @@
-import type {
-  BodyAnswer,
-  BodyAsk,
-  BodyPlace,
-  CoastAnswer,
-  CoastAsk,
-  ListedBody,
-  PathSource,
+import {
+  type BodyAnswer,
+  type BodyAsk,
+  type BodyPlace,
+  type CoastAnswer,
+  type CoastAsk,
+  type ListedBody,
+  orbitsBySentence,
+  type PathSource,
 } from "@ksp-gonogo/sitrep-sdk";
 import type { SolarSystem, State } from "./conic";
 import type { Vec3 } from "./math";
@@ -26,10 +27,9 @@ export type {
 /** The part of a {@link PathSource} a flight asks while it flies. */
 export type CoastSource = Pick<PathSource, "paths">;
 
-/** What a flight is told when there is no provider to ask. */
-export const NO_PROVIDER =
-  "No propagation provider is available, so nothing can say where the craft goes.";
-const NO_ANSWER = "The propagation provider gave no answer for this path.";
+/** What a flight is told when there is nothing to ask where the craft goes. */
+export const NO_PROVIDER = "Nothing is set to work out where the craft goes.";
+const noAnswer = () => `${orbitsBySentence()} gave no answer for this path.`;
 
 /** Seconds between a coast's points. */
 const POINT_SPACING = 20;
@@ -212,7 +212,7 @@ export class FlightPaths {
     const body = system.body(from.body);
     const about = system.body(centre);
     if (body?.index === undefined || about?.index === undefined)
-      return { kind: "refused", refusal: NO_ANSWER };
+      return { kind: "refused", refusal: noAnswer() };
     if (!this.source) return { kind: "refused", refusal: NO_PROVIDER };
     const onGame = system.toGame({ pos: from.pos, vel: from.vel });
     const ask: CoastAsk = {
@@ -236,10 +236,10 @@ export class FlightPaths {
         .paths([ask])
         .then((replies) => replies?.[0])
         .catch(() => undefined);
-      if (!answer) return { kind: "refused", refusal: NO_ANSWER };
+      if (!answer) return { kind: "refused", refusal: noAnswer() };
       if (answer.kind !== "refused") {
         if (answer.centreBodyIndex !== about.index)
-          return { kind: "refused", refusal: NO_ANSWER };
+          return { kind: "refused", refusal: noAnswer() };
         return {
           kind: "path",
           path: {

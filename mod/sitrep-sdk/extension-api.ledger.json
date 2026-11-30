@@ -44181,6 +44181,10 @@
         "note": "New: a step meter can read the step it is shown on as well as its stretch"
       },
       {
+        "key": "sitrep-sdk . SystemUplinkHealth#orbitsBy?",
+        "note": "What a sentence calls whatever works out where a craft goes, read off the Uplink roster"
+      },
+      {
         "key": "sitrep-sdk . ThemeAlarmColors",
         "note": "New optional foundation group or value ThemeAlarmColors"
       },
@@ -44957,6 +44961,14 @@
         "note": "New: calls back when a tag source is registered"
       },
       {
+        "key": "sitrep-sdk . orbitsBy",
+        "note": "The name a sentence uses for whatever works out where a craft goes: an Uplink, or the game"
+      },
+      {
+        "key": "sitrep-sdk . orbitsBySentence",
+        "note": "That name opening a sentence"
+      },
+      {
         "key": "sitrep-sdk . readingSource",
         "note": "New: the mode that supplied a reading, or undefined for a reading of the live game"
       },
@@ -44997,6 +45009,10 @@
         "note": "New: adds the end rule of a wait step to the prediction"
       },
       {
+        "key": "sitrep-sdk . setOrbitsBy",
+        "note": "The app gives the name from the Uplink roster"
+      },
+      {
         "key": "sitrep-sdk . setPathSource",
         "note": "Installs the page's path source"
       },
@@ -45027,6 +45043,10 @@
       {
         "key": "sitrep-sdk . useOrbitStates",
         "note": "Places craft on orbits from the provider's paths, asked together in one call, for the phase angle and the system diagram's other craft"
+      },
+      {
+        "key": "sitrep-sdk . useOrbitsBy",
+        "note": "That name, re-rendering when it changes"
       },
       {
         "key": "sitrep-sdk . usePathSource",
@@ -48841,6 +48861,10 @@
         "note": "The bodies' places supplied to trajectoryWith, from the provider's answers"
       },
       {
+        "key": "sitrep-sdk ./spine SystemUplinkHealth#orbitsBy?",
+        "note": "What a sentence calls whatever works out where a craft goes, read off the Uplink roster"
+      },
+      {
         "key": "sitrep-sdk ./spine TargetColumns",
         "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
@@ -49049,6 +49073,14 @@
         "note": "The speed on an orbit at a radius, from its semi-major axis, shared by the app and the flight model"
       },
       {
+        "key": "sitrep-sdk ./spine orbitsBy",
+        "note": "The name a sentence uses for whatever works out where a craft goes: an Uplink, or the game"
+      },
+      {
+        "key": "sitrep-sdk ./spine orbitsBySentence",
+        "note": "That name opening a sentence"
+      },
+      {
         "key": "sitrep-sdk ./spine overlayCovers",
         "note": "Whether an overlay answers a Topic, for the app's read routing"
       },
@@ -49091,6 +49123,10 @@
       {
         "key": "sitrep-sdk ./spine setLiveRun",
         "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
+      },
+      {
+        "key": "sitrep-sdk ./spine setOrbitsBy",
+        "note": "The app gives the name from the Uplink roster"
       },
       {
         "key": "sitrep-sdk ./spine setPathSource",
@@ -49187,6 +49223,10 @@
       {
         "key": "sitrep-sdk ./spine useOrbitStates",
         "note": "Places craft on orbits from the provider's paths, asked together in one call, for the phase angle and the system diagram's other craft"
+      },
+      {
+        "key": "sitrep-sdk ./spine useOrbitsBy",
+        "note": "That name, re-rendering when it changes"
       },
       {
         "key": "sitrep-sdk ./spine usePathSource",
@@ -49775,6 +49815,10 @@
       {
         "key": "sitrep-sdk ./spine ~PlanSubsolarPoint#longitude",
         "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~RawSystemUplinksPayload#orbitsBy?",
+        "note": "The roster carries the name a sentence uses for whatever works out where a craft goes"
       },
       {
         "key": "sitrep-sdk ./spine ~ReadingFrom",
@@ -51371,6 +51415,26 @@
       {
         "key": "ui-kit . RANGE_MARK",
         "note": "The kit's standard for drawing a range of values against a value at one moment (trial)"
+      },
+      {
+        "key": "ui-kit . ReservedLines",
+        "note": "A block that holds the height of a number of lines whether or not it has words"
+      },
+      {
+        "key": "ui-kit . ReservedLinesProps",
+        "note": "Props of ReservedLines"
+      },
+      {
+        "key": "ui-kit . ReservedLinesProps#children?",
+        "note": "The words drawn, or nothing"
+      },
+      {
+        "key": "ui-kit . ReservedLinesProps#lines",
+        "note": "How many lines of height are held"
+      },
+      {
+        "key": "ui-kit . ReservedLinesProps#title?",
+        "note": "The full words as a hover"
       },
       {
         "key": "ui-kit . SaveIcon",

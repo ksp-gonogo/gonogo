@@ -284,8 +284,10 @@ namespace Sitrep.Contract
         public List<ThrustWindow>? Burn { get; set; }
 
         /// <summary>
-        /// Where the returned points start, at or after <see cref="Ut"/> and before
-        /// <see cref="ToUt"/>. Null starts them at <see cref="Ut"/>. Ignored on a burn.
+        /// The instant the returned points have to cover from, at or after
+        /// <see cref="Ut"/> and before <see cref="ToUt"/>. The first point is at this
+        /// instant, or is the provider's last point at or before it. Null starts them
+        /// at <see cref="Ut"/>. Ignored on a burn.
         /// </summary>
         [SitrepUnit(Units.UniversalTime)]
         public double? FromUt { get; set; }

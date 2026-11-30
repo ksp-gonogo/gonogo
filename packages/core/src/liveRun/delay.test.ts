@@ -14,7 +14,7 @@ import {
   minRelayTechLevelOf,
   relayAsks,
 } from "./delay";
-import { reasons } from "./reasons";
+import { delayWords, reasons } from "./reasons";
 
 const KERBIN = 600_000;
 const SPEED = 299_792_458;
@@ -492,7 +492,9 @@ describe("the delay along the route home", () => {
           })),
         }),
       );
-      expect(route(out)).toEqual({ notKnown: reasons.delayMinRelayUnread });
+      expect(route(out)).toEqual({
+        notKnown: delayWords(reasons.delayMinRelayUnread),
+      });
     });
 
     it("crosses the relay, with no unread-minimum finding, where the model states no minimum", () => {
@@ -532,16 +534,16 @@ describe("the delay along the route home", () => {
   it("is not known when the speed signals travel at is not read", () => {
     expect(
       run(world({ signalSpeed: undefined }), [above(0, 1)], system({})),
-    ).toEqual({ notKnown: reasons.delaySpeedUnread });
+    ).toEqual({ notKnown: delayWords(reasons.delaySpeedUnread) });
   });
 
   it("is not known without a contact plan, without the stations, or for a craft the plan does not hold", () => {
     const s = system({});
     expect(run(world({ contacts: undefined }), [above(0, 1)], s)).toEqual({
-      notKnown: reasons.delayNoPlan,
+      notKnown: delayWords(reasons.delayNoPlan),
     });
     expect(run(world({ stations: undefined }), [above(0, 1)], s)).toEqual({
-      notKnown: reasons.delayStationsUnread,
+      notKnown: delayWords(reasons.delayStationsUnread),
     });
     expect(
       run(
@@ -549,7 +551,7 @@ describe("the delay along the route home", () => {
         [above(0, 1)],
         s,
       ),
-    ).toEqual({ notKnown: reasons.delayCraftNotInPlan });
+    ).toEqual({ notKnown: delayWords(reasons.delayCraftNotInPlan) });
   });
 
   it("is not known from the first sample the craft burns, while the samples before it stay known", () => {
@@ -564,7 +566,9 @@ describe("the delay along the route home", () => {
     );
     if (!("t" in out)) throw new Error(out.notKnown);
     expect(delayAtColumns(out, 60)).toMatchObject({ route: [OWN, KSC] });
-    expect(delayAtColumns(out, 120)).toEqual({ notKnown: reasons.delayBurn });
+    expect(delayAtColumns(out, 120)).toEqual({
+      notKnown: delayWords(reasons.delayBurn),
+    });
   });
 
   describe("through and after a burn, where the comms model can be asked", () => {
@@ -646,7 +650,7 @@ describe("the delay along the route home", () => {
     const out = run(world(), [above(0, 100_000), above(60, 100_000)], unturned);
     if (!("t" in out)) throw new Error(out.notKnown);
     expect(delayAtColumns(out, 0)).toEqual({
-      notKnown: reasons.delayBodyNotTurned("Kerbin"),
+      notKnown: delayWords(reasons.delayBodyNotTurned("Kerbin")),
     });
   });
 
@@ -657,7 +661,7 @@ describe("the delay along the route home", () => {
     const out = run(w, [above(0, 100_000), above(60, 100_000)], system({}));
     if (!("t" in out)) throw new Error(out.notKnown);
     expect(delayAtColumns(out, 0)).toEqual({
-      notKnown: reasons.delayLinkUnknown,
+      notKnown: delayWords(reasons.delayLinkUnknown),
     });
   });
 
@@ -669,7 +673,7 @@ describe("the delay along the route home", () => {
     const out = run(w, [above(0, 100_000), above(60, 100_000)], system({}));
     if (!("t" in out)) throw new Error(out.notKnown);
     expect(delayAtColumns(out, 0)).toEqual({
-      notKnown: reasons.delayRelayUnplaced,
+      notKnown: delayWords(reasons.delayRelayUnplaced),
     });
   });
 

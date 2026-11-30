@@ -8849,8 +8849,10 @@ export interface StateSeed
 	*/
 	burn?: ThrustWindow[] | null;
 	/**
-	* Where the returned points start, at or after `StateSeed.ut` and before
-	* `StateSeed.toUt`. Null starts them at `StateSeed.ut`. Ignored on a burn.
+	* The instant the returned points have to cover from, at or after
+	* `StateSeed.ut` and before `StateSeed.toUt`. The first point is at this
+	* instant, or is the provider's last point at or before it. Null starts them
+	* at `StateSeed.ut`. Ignored on a burn.
 	*/
 	fromUt?: Value<"ut"> | null;
 	/**

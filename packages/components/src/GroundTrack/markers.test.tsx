@@ -118,7 +118,7 @@ function emitDescent(
       { ...ORBIT, meta: { source: "vessel:v1", quality } },
       { quality },
     );
-    fixture.emit("vessel.flight", FLIGHT, { quality });
+    fixture.emit("vessel.flight", FLIGHT, { quality, validAt: UT });
   });
 }
 

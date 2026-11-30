@@ -1,3 +1,4 @@
+import { orbitsBySentence } from "@ksp-gonogo/sitrep-sdk";
 import { orbitPeriod } from "./bodyTransfer";
 import { elementsOf, SolarSystem, stateOn } from "./conic";
 import {
@@ -329,7 +330,7 @@ export async function carryStart(
   const last = answer.states.at(-1);
   if (!last || last.ut < system.ut - CARRY_REACH)
     throw new PathRefused(
-      "The propagation provider's path ends before the run's start.",
+      `${orbitsBySentence()}'s path ends before the run's start.`,
     );
   const now = system.fromGame({ pos: last.pos, vel: last.vel });
   return { ...input, start: { ...held, position: now.pos, velocity: now.vel } };

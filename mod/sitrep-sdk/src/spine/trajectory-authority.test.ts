@@ -103,7 +103,7 @@ describe("keplerAdmissibility asks who owns the trajectory", () => {
       declined: {
         reason: "model-inapplicable",
         input: "@vessel.orbit#horizon",
-        note: "the provider integrates these elements and bounded nothing, so there is no window in which they are a conic to advance",
+        note: "the game integrates these elements and bounded nothing, so there is no window in which they are a conic to advance",
       },
     });
   });
@@ -123,7 +123,7 @@ describe("keplerAdmissibility asks who owns the trajectory", () => {
       declined: {
         reason: "model-inapplicable",
         input: "@vessel.orbit#horizon",
-        note: "no provider stated what kind of answer these elements are, so nothing vouches for carrying them forever as a conic",
+        note: "nothing states what kind of path these elements are, so nothing vouches for carrying them forever as a conic",
       },
     });
   });

@@ -3,7 +3,7 @@ import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { orbitLiveRun } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { usePlan } from "./usePlan";
@@ -45,10 +45,6 @@ beforeEach(() => {
       mu: 3.5316e12,
     }),
   );
-});
-afterEach(() => {
-  setPathSource(undefined);
-  setLiveRun(undefined);
 });
 
 describe("ManeuverPlanner under signal delay", () => {

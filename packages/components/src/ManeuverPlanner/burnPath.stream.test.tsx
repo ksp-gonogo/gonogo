@@ -18,7 +18,7 @@ wideTileForTests();
 
 afterEach(() => {
   clearActionHandlers();
-  setPathSource(undefined);
+  act(() => setPathSource(undefined));
 });
 
 const NOW = 1_000_000;
@@ -78,7 +78,9 @@ describe("Maneuver Planner burn at an instant projected from the provider's path
     mount(undefined);
     await pickCustomUt();
     expect(
-      await screen.findByText("Waiting for the propagation provider"),
+      await screen.findByText(
+        "Nothing is set to work out where the craft goes",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -94,16 +96,18 @@ describe("Maneuver Planner burn at an instant projected from the provider's path
       paths: async (asks) =>
         asks.map(() => ({
           kind: "refused" as const,
-          refusal: "No integrator is loaded for Kerbin.",
+          refusal: "Orbit Lab's build is not available to integrate this.",
           stillWorking: false,
         })),
     });
     await pickCustomUt();
     expect(
-      await screen.findByText("No integrator is loaded for Kerbin."),
+      await screen.findByText(
+        "Orbit Lab's build is not available to integrate this.",
+      ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("The propagation provider could not plan this"),
+      screen.getByText("The game could not plan this"),
     ).toBeInTheDocument();
   });
 
@@ -128,9 +132,7 @@ describe("Maneuver Planner burn at an instant projected from the provider's path
     );
     if (!field) throw new Error("no At UT field");
     await waitFor(() =>
-      expect(
-        screen.queryByText("Waiting for the propagation provider"),
-      ).toBeNull(),
+      expect(screen.queryByText("Waiting for the game")).toBeNull(),
     );
     const afterFirst = asked.length;
     expect(afterFirst).toBeGreaterThan(0);

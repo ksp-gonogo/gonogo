@@ -107,7 +107,7 @@ namespace Sitrep.Host.Tests
             // A caller reading Solved as "did the call work" would plot an empty
             // grid for an install with no elected provider, which looks like a
             // transfer that cannot be flown rather than a mod that is not answering.
-            var reply = BodyStatesReply.Refused("no propagation provider is elected");
+            var reply = BodyStatesReply.Refused("nothing is set to work out where a body is");
 
             Assert.False(reply.Solved);
             Assert.Empty(reply.States);

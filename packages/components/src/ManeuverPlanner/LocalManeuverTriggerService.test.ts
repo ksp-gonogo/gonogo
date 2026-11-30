@@ -411,7 +411,7 @@ describe("LocalManeuverTriggerService", () => {
       paths: async (asks) =>
         asks.map(() => ({
           kind: "refused" as const,
-          refusal: "No integrator is loaded for Kerbin.",
+          refusal: "Orbit Lab's build is not available to integrate this.",
           stillWorking: false,
         })),
     });
@@ -428,7 +428,7 @@ describe("LocalManeuverTriggerService", () => {
         expect(svc.snapshot().triggers[0]?.failure).toEqual({
           kind: "no-plan",
           reason: "not-computable",
-          refusal: "No integrator is loaded for Kerbin.",
+          refusal: "Orbit Lab's build is not available to integrate this.",
         }),
       );
       expect(commands).toEqual([]);

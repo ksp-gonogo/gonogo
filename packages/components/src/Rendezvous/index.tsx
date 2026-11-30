@@ -1,7 +1,13 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import { registerComponent, useActionInput } from "@ksp-gonogo/core";
 import type { RendezvousPicture, TinyEssential } from "@ksp-gonogo/sitrep-sdk";
-import { EmptyState, Panel, Section, Text } from "@ksp-gonogo/ui-kit";
+import {
+  EmptyState,
+  Panel,
+  ReservedLines,
+  Section,
+  Text,
+} from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef, useState } from "react";
 import { closingRateReading, rangeReading } from "../shared/dockAngles";
 import { approachView, encounterView, farView } from "./circles";
@@ -221,12 +227,14 @@ function RendezvousComponent({
               />
             )}
           />
-          {/* The circles draw only what the elected provider says, so when it will not give the paths they say why in its words. */}
-          {geometry.pathRefusal !== undefined && (
-            <Text size="sm" tone="caution">
-              {geometry.pathRefusal}
-            </Text>
-          )}
+          {/* The circles draw only what the orbits' author says, so when it will not give the paths they say why in its words. The slot is held with or without a refusal so its arrival moves nothing. */}
+          <ReservedLines lines={3} title={geometry.pathRefusal}>
+            {geometry.pathRefusal !== undefined && (
+              <Text size="sm" tone="caution">
+                {geometry.pathRefusal}
+              </Text>
+            )}
+          </ReservedLines>
         </Section>
       }
     />

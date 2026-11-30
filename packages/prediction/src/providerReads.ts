@@ -1,3 +1,4 @@
+import { orbitsBySentence } from "@ksp-gonogo/sitrep-sdk";
 import {
   CRAFT_ANSWERS_PER_ORBIT,
   type CraftSpan,
@@ -15,7 +16,7 @@ import type {
 } from "./flightPaths";
 import { type AnsweredState, gridUts, readBetween } from "./stateTable";
 
-/** Thrown where the propagation provider said no, carrying its words and whether asking again shortly may find an answer. */
+/** Thrown where what works out orbits said no, carrying its words and whether asking again shortly may find an answer. */
 export class ProviderRefused extends Error {
   override name = "ProviderRefused";
   constructor(
@@ -52,7 +53,8 @@ function reading(answers: readonly AnsweredState[], what: string): StateReader {
 
 /** A path answer's states as answered states, or the refusal as a thrown {@link ProviderRefused}. */
 function answered(reply: CoastAnswer | undefined): AnsweredState[] {
-  if (!reply) throw new Unanswered("The provider gave no answer for the path");
+  if (!reply)
+    throw new Unanswered(`${orbitsBySentence()} gave no answer for the path`);
   if (reply.kind === "refused")
     throw new ProviderRefused(reply.refusal, reply.stillWorking);
   return reply.states.map((s) => ({
@@ -105,7 +107,7 @@ export async function askBodyTable(
     throw new ProviderRefused(reply.refusal, reply.stillWorking === true);
   if (reply.states.length !== uts.length)
     throw new Unanswered(
-      "The provider answered for a different number of instants than were asked",
+      `${orbitsBySentence()} answered for a different number of instants than were asked`,
     );
   return reading(
     reply.states.map((s, i) => ({
@@ -201,7 +203,9 @@ export class CraftPath {
     ]);
     const states = answered(replies?.[0]);
     if (states.length < 2)
-      throw new Unanswered("The provider answered with fewer than two states");
+      throw new Unanswered(
+        `${orbitsBySentence()} answered with fewer than two states`,
+      );
     return states;
   }
 }

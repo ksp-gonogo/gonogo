@@ -21,6 +21,24 @@ const ASK_EVERY_UT_SECONDS = 30;
 /** The least real time between asks, since under time warp game seconds pass far faster than a provider can answer. */
 const LEAST_MS_BETWEEN_ASKS = 5000;
 
+/** The least real time between asks when the craft has left the coast last asked about, as it does all through a burn. */
+const LEAST_MS_BETWEEN_COASTS = 1000;
+
+/**
+ * How far two readings of an orbit may differ in size, as a share of its
+ * semi-major axis, or in eccentricity and orientation, and still be the same
+ * coast: a metre or so in low orbit, far above what the game's figures wander
+ * by between readings.
+ */
+const SAME_COAST_SHARE = 1e-6;
+
+/**
+ * How far apart two readings' apoapsis and periapsis may be, as a share of each,
+ * for the last answer still to be drawn while the next is out: tens of metres in
+ * low orbit.
+ */
+const SAME_APSIDES_SHARE = 1e-4;
+
 /** How soon to ask again when the provider says it is still working. */
 const RETRY_MS = 1000;
 
@@ -31,6 +49,62 @@ const OPEN_ORBIT_SPAN_SECONDS = 3600;
 const PATH_POINTS = 256;
 
 type Elements = ReturnType<typeof buildElements>;
+
+/** An orbit about one body, as one reading described it. */
+interface Coast {
+  elements: Elements;
+  body: number | undefined;
+}
+
+/** The unit normal of the orbit's plane, and the eccentricity vector pointing at periapsis. */
+function orientation({ ecc, inc, lan, argPe }: Elements) {
+  const [ci, si] = [Math.cos(inc), Math.sin(inc)];
+  const [co, so] = [Math.cos(lan), Math.sin(lan)];
+  const [cw, sw] = [Math.cos(argPe), Math.sin(argPe)];
+  return [
+    si * so,
+    -si * co,
+    ci,
+    ecc * (co * cw - so * sw * ci),
+    ecc * (so * cw + co * sw * ci),
+    ecc * sw * si,
+  ];
+}
+
+/*
+ * Whether two readings describe one coast. The figures are never compared as
+ * they stand: the game reads them afresh every frame, so their last digits
+ * differ on a craft nothing is pushing, and the node and periapsis angles swing
+ * widely on a near-equatorial or near-circular orbit while the orbit stays put.
+ * The size, plane and eccentricity vector are what a push changes. Where the
+ * craft is along the orbit is left out, since placing it there is the
+ * propagation provider's work.
+ */
+function sameCoast(asked: Coast, now: Coast): boolean {
+  const a = asked.elements;
+  const b = now.elements;
+  if (asked.body !== now.body || a.mu !== b.mu) return false;
+  if (Math.abs(a.sma - b.sma) > SAME_COAST_SHARE * Math.abs(b.sma))
+    return false;
+  const was = orientation(a);
+  return orientation(b).every(
+    (x, i) => Math.abs(x - was[i]) <= SAME_COAST_SHARE,
+  );
+}
+
+/* Whether two readings put apoapsis and periapsis where they were, about the same body: no push has moved the path far, whatever else was read differently. */
+function sameApsides(asked: Coast, now: Coast): boolean {
+  const a = asked.elements;
+  const b = now.elements;
+  return (
+    asked.body === now.body &&
+    [1, -1].every((sign) => {
+      const was = a.sma * (1 + sign * a.ecc);
+      const is = b.sma * (1 + sign * b.ecc);
+      return Math.abs(is - was) <= SAME_APSIDES_SHARE * Math.abs(is);
+    })
+  );
+}
 
 /**
  * Seconds from `viewUt` until the craft's coast, as the game's elected
@@ -65,29 +139,28 @@ export function useOrbitImpactSeconds({
   const bucket = wanted ? Math.floor(viewUt / ASK_EVERY_UT_SECONDS) : null;
   const period = elements === undefined ? null : orbitalPeriod(elements);
   const span = period ?? OPEN_ORBIT_SPAN_SECONDS;
-  // What the coast is worth asking about is its shape: a burn changes these and a path asked before it no longer describes the craft.
-  const shape =
-    elements === undefined
-      ? null
-      : [
-          elements.sma,
-          elements.ecc,
-          elements.inc,
-          elements.lan,
-          elements.argPe,
-          elements.meanAnomalyAtEpoch,
-          elements.epoch,
-          referenceBodyIndex,
-        ].join(":");
+  const coast =
+    elements === undefined ? null : { elements, body: referenceBodyIndex };
 
-  /* True for LEAST_MS_BETWEEN_ASKS after an ask, kept by a timer so no clock is read. */
+  /* True for a while after an ask, each kept by a timer so no clock is read. */
   const coolingDown = useRef(false);
   const coolTimer = useRef<ReturnType<typeof setTimeout>>();
-  const askedShape = useRef<string | null>(null);
+  const justAsked = useRef(false);
+  const floorTimer = useRef<ReturnType<typeof setTimeout>>();
+  const asked = useRef<Coast | null>(null);
+  const left =
+    coast !== null &&
+    (asked.current === null || !sameCoast(asked.current, coast));
   const [retry, setRetry] = useState(0);
   const stillWorking = reply?.solved === false && reply.stillWorking === true;
 
-  useEffect(() => () => clearTimeout(coolTimer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(coolTimer.current);
+      clearTimeout(floorTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!stillWorking) {
@@ -100,13 +173,12 @@ export function useOrbitImpactSeconds({
     return () => clearTimeout(timer);
   }, [stillWorking]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` re-runs this after the provider asked for another try, and `shape` after a burn.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` re-runs this after the provider asked for another try and once a second has passed since an ask, and `left` after a burn; the coast and its span are read as they are then.
   useEffect(() => {
-    if (bucket === null || pending) {
+    if (bucket === null || pending || justAsked.current) {
       return;
     }
-    const shapeChanged = askedShape.current !== shape;
-    if (!shapeChanged && coolingDown.current) {
+    if (!left && coolingDown.current) {
       return;
     }
     coolingDown.current = true;
@@ -114,17 +186,27 @@ export function useOrbitImpactSeconds({
     coolTimer.current = setTimeout(() => {
       coolingDown.current = false;
     }, LEAST_MS_BETWEEN_ASKS);
-    askedShape.current = shape;
+    justAsked.current = true;
+    floorTimer.current = setTimeout(() => {
+      justAsked.current = false;
+      setRetry((n) => n + 1);
+    }, LEAST_MS_BETWEEN_COASTS);
+    asked.current = coast;
     IMPACT_ASK_BUDGET.record();
     void solve({
       toUt: value("ut", bucket * ASK_EVERY_UT_SECONDS + span),
       maxPoints: value("count", PATH_POINTS),
       certification: PropagationCertification.CertifiedOnly,
     });
-  }, [bucket, span, shape, solve, pending, retry]);
+  }, [bucket, left, solve, pending, retry]);
+
+  /* The last answer, which a provider still working on the next one does not take off the screen. */
+  const answer = useRef<typeof reply>(null);
+  if (!stillWorking) answer.current = reply;
+  const answered = answer.current;
 
   const impactUt = useMemo(() => {
-    const path = reply?.solved ? reply.path : null;
+    const path = answered?.solved ? answered.path : null;
     if (
       !path ||
       bodyRadius === undefined ||
@@ -141,10 +223,15 @@ export function useOrbitImpactSeconds({
       ut: s.ut.valueOf(),
     }));
     return surfaceCrossingUt(points, bodyRadius);
-  }, [reply, bodyRadius, referenceBodyIndex]);
+  }, [answered, bodyRadius, referenceBodyIndex]);
 
-  // A reply to a coast the craft has since left says nothing about the one it is on.
-  if (!wanted || impactUt === null || askedShape.current !== shape) {
+  // A reply to a coast the craft has since left says nothing about the one it is on. One that has only been read differently, its apsides unmoved, is still on it.
+  const gone =
+    left &&
+    (asked.current === null ||
+      coast === null ||
+      !sameApsides(asked.current, coast));
+  if (!wanted || impactUt === null || gone) {
     return null;
   }
   const seconds = impactUt - viewUt;

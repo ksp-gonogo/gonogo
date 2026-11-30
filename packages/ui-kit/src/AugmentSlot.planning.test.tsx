@@ -2,7 +2,7 @@ import {
   type TelemetryOverlay,
   TelemetryOverlayProvider,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AugmentSlot } from "./AugmentSlot";
 import { clearAugments, registerAugment, type SlotProps } from "./augments";
@@ -66,7 +66,9 @@ describe("an augment with a planning component", () => {
       component: () => <div>plain</div>,
     });
   });
-  afterEach(() => clearAugments());
+  afterEach(() => {
+    act(() => clearAugments());
+  });
 
   it("is drawn by that component, given the slot's props and the plan, while the screen is in planning mode", () => {
     render(

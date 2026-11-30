@@ -26,8 +26,38 @@ type Orbit = WireOrbitElements & { referenceBodyIndex?: number };
 /** What one stored sample contributes to the trail: a break, nothing, or a point. */
 type Solved = "break" | "skip" | TrajectoryPoint;
 
+/**
+ * How far, in radians, the frame's angles may move before the held points are
+ * placed again. Off rails the game refits the orbit every sample and its
+ * angles move by far less than this, which moves a point on a low orbit by
+ * well under a kilometre.
+ */
+const FRAME_TOLERANCE = 1e-3;
+
+interface Frame {
+  inc: number;
+  lan: number;
+  argPe: number;
+  body: number | undefined;
+}
+
+/** Whether two angles in radians are within `FRAME_TOLERANCE` of each other, around the circle. */
+function near(a: number, b: number): boolean {
+  const d = Math.abs(a - b) % (2 * Math.PI);
+  return Math.min(d, 2 * Math.PI - d) <= FRAME_TOLERANCE;
+}
+
+function sameFrame(a: Frame, b: Frame): boolean {
+  return (
+    a.body === b.body &&
+    near(a.inc, b.inc) &&
+    near(a.lan, b.lan) &&
+    near(a.argPe, b.argPe)
+  );
+}
+
 interface SolvedSamples {
-  frameKey: string;
+  frame: Frame;
   bySample: WeakMap<object, Solved>;
   last: readonly TrajectoryPoint[];
 }
@@ -47,16 +77,22 @@ export function usePastTrack(
   const nowUt = viewUt?.magnitude;
   const solved = useRef<SolvedSamples | null>(null);
   /* The points are placed in the perifocal frame of these angles, so they are what a cached point depends on besides its own sample. */
-  const frameKey =
+  const frame: Frame | undefined =
     orbit === undefined
       ? undefined
       : (() => {
           const { inc, lan, argPe } = buildElements(orbit);
-          return `${inc}|${lan}|${argPe}|${orbit.referenceBodyIndex}`;
+          return { inc, lan, argPe, body: orbit.referenceBodyIndex };
         })();
 
   return useMemo(() => {
-    if (!store || nowUt === undefined || orbit === undefined) return [];
+    if (
+      !store ||
+      nowUt === undefined ||
+      orbit === undefined ||
+      frame === undefined
+    )
+      return [];
     const samples = store.sampleRange<Record<string, unknown>>(
       "vessel.orbit",
       nowUt - windowSeconds,
@@ -64,11 +100,14 @@ export function usePastTrack(
     );
     if (!samples) return [];
     let cache = solved.current;
-    if (cache === null || cache.frameKey !== frameKey) {
-      cache = { frameKey: frameKey ?? "", bySample: new WeakMap(), last: [] };
+    if (cache === null || !sameFrame(cache.frame, frame)) {
+      cache = { frame, bySample: new WeakMap(), last: [] };
       solved.current = cache;
     }
-    const options = { frame: orbit, centreBodyIndex: orbit.referenceBodyIndex };
+    const options = {
+      frame: orbit,
+      centreBodyIndex: orbit.referenceBodyIndex,
+    };
     /*
      * The trail is rebuilt from per-sample results so that sliding the window
      * solves only the samples that arrived since the last frame. `pastTrack`
@@ -106,5 +145,5 @@ export function usePastTrack(
     if (unchanged) return cache.last;
     cache.last = points;
     return points;
-  }, [store, nowUt, windowSeconds, orbit, frameKey]);
+  }, [store, nowUt, windowSeconds, orbit, frame]);
 }

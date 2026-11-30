@@ -11,7 +11,7 @@ import {
   type WireOrbitElements,
 } from "./kepler-reckoning";
 import { LIVE_RUN_INPUT, liveRunNow } from "./live-run";
-import type { PathSource, PathState } from "./path-source";
+import { orbitsBy, type PathSource, type PathState } from "./path-source";
 import { seedAtEpoch } from "./state-at-epoch";
 
 /**
@@ -350,7 +350,8 @@ async function solveOrbitViaProviderAt(
   const body = orbit.referenceBodyIndex;
   if (body == null)
     return { notKnown: "the body the orbit is about is not named" };
-  if (!source) return { notKnown: "no propagation provider is elected" };
+  if (!source)
+    return { notKnown: "nothing is set to work out where the craft goes" };
   let answer: Awaited<ReturnType<PathSource["paths"]>>;
   try {
     answer = await source.paths([
@@ -368,13 +369,13 @@ async function solveOrbitViaProviderAt(
     return { notKnown: e instanceof Error ? e.message : String(e) };
   }
   const path = answer?.[0];
-  if (!path) return { notKnown: "the propagation provider gave no path" };
+  if (!path) return { notKnown: `${orbitsBy()} gave no path` };
   if (path.kind === "refused") return { notKnown: path.refusal };
   if (path.centreBodyIndex !== body)
     return { notKnown: "the craft has left the body the orbit is about" };
   const last = path.states.at(-1);
   if (!last || last.ut < viewUt)
-    return { notKnown: "the provider's path ends before that instant" };
+    return { notKnown: `${orbitsBy()}'s path ends before that instant` };
   return { solve: solveOrbitOfState(last, elements.mu, referenceBodyRadius) };
 }
 

@@ -1,5 +1,6 @@
 import { getBody } from "@ksp-gonogo/core";
 import type { OrbitTrajectory, PatchChainArc } from "@ksp-gonogo/sitrep-client";
+import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
 import { useId, useMemo } from "react";
 import { activateOnKey } from "./activateOnKey";
 import {
@@ -214,7 +215,7 @@ export function ArcFarEndMark({
       pointerEvents="none"
     >
       <title>
-        {`${bodyName}: the path is drawn to the last instant its provider vouches for`}
+        {`${bodyName}: the path is drawn to the last instant ${orbitsBy()} vouches for`}
       </title>
     </line>
   );

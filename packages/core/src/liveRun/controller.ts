@@ -57,7 +57,7 @@ import {
 } from "./envelope";
 import { liveHoldOf } from "./hold";
 import { labData } from "./labModel";
-import { reasons } from "./reasons";
+import { delayWords, reasons } from "./reasons";
 import { type LiveRunFlown, liveRunOf, noRun, type RunMade } from "./runOf";
 import { spanOf } from "./span";
 import { storesOf } from "./stores";
@@ -387,7 +387,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
         placedAsks,
       );
     } catch (e) {
-      return { notKnown: e instanceof Error ? e.message : String(e) };
+      return {
+        notKnown: delayWords(e instanceof Error ? e.message : String(e)),
+      };
     }
   };
 

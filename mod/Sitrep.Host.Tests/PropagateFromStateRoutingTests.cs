@@ -100,7 +100,7 @@ namespace Sitrep.Host.Tests
             {
                 Assert.False(path.Solved);
                 Assert.Empty(path.States);
-                Assert.Equal("The elected propagation provider cannot predict from a given state.", path.Refusal);
+                Assert.Equal("The game cannot predict from a given state.", path.Refusal);
             }
         }
     }

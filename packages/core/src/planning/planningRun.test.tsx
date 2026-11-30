@@ -2087,14 +2087,14 @@ describe("a planned flight asks the propagation provider", () => {
       paths: async (all) =>
         all.map(() => ({
           kind: "refused" as const,
-          refusal: "The integrator's build is not available to integrate this.",
+          refusal: "Orbit Lab's build is not available to integrate this.",
           stillWorking: false,
         })),
     });
     await flyInOrbit(client);
     await waitFor(() =>
       expect(screen.getByTestId("gaps").textContent).toContain(
-        "The integrator's build is not available to integrate this.",
+        "Orbit Lab's build is not available to integrate this.",
       ),
     );
   });

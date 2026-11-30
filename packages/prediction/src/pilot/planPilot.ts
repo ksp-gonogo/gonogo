@@ -1,7 +1,8 @@
-import type {
-  WaitEnd,
-  WaitEndAnswer,
-  WaitEndRun,
+import {
+  orbitsBySentence,
+  type WaitEnd,
+  type WaitEndAnswer,
+  type WaitEndRun,
 } from "@ksp-gonogo/sitrep-sdk";
 import { circularSpeed, orbitSpeedAt } from "@ksp-gonogo/sitrep-sdk/maths";
 import { periapsisRadius, SolarSystem, type State } from "../conic";
@@ -574,7 +575,7 @@ class PlanRun implements PilotRun {
     const state = await b.along.at(s as PathedState, s.t);
     if (!state)
       throw new PathRefused(
-        "The propagation provider's path ends before the burn does.",
+        `${orbitsBySentence()}'s path ends before the burn does.`,
       );
     return state;
   }
@@ -749,7 +750,7 @@ class PlanRun implements PilotRun {
       .then((state) => {
         if (!state)
           throw new PathRefused(
-            "The propagation provider's path ends before the burn.",
+            `${orbitsBySentence()}'s path ends before the burn.`,
           );
         burn.ahead = state;
         return this.inFlight(s);

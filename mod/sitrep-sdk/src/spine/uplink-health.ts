@@ -75,6 +75,8 @@ interface RawSystemUplinksPayload {
   /** The contract version the running mod speaks. Absent on a mod build predating the field. */
   coreContractMajor?: number | null;
   coreContractMinor?: number | null;
+  /** What a sentence calls whatever works out where a craft goes, or null when nothing is elected. Absent on a mod build predating the field. */
+  orbitsBy?: string | null;
 }
 
 /**
@@ -231,6 +233,12 @@ export interface SystemUplinkHealth {
    * Uplink's `contract`. `null` when the mod is too old to report it.
    */
   coreContract: ContractVersionReading | null;
+  /**
+   * What a sentence calls whatever works out where a craft goes: an Uplink's
+   * name, or "the game" for the stock orbits. `null` when
+   * nothing is elected or the mod is too old to say.
+   */
+  orbitsBy?: string | null;
 }
 
 /**
@@ -262,6 +270,7 @@ export function deriveSystemUplinkHealth(
   if (raw === null) return null;
 
   return {
+    orbitsBy: raw.orbitsBy ?? null,
     coreContract: readContractVersion(
       raw.coreContractMajor,
       raw.coreContractMinor,

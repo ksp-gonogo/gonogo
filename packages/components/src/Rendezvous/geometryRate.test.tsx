@@ -72,7 +72,7 @@ function forget() {
 }
 
 afterEach(() => {
-  setPathSource(undefined);
+  act(() => setPathSource(undefined));
   forget();
 });
 
@@ -135,7 +135,7 @@ describe("useRendezvousGeometry", () => {
   });
 
   it("draws nothing and gives the provider's words when it will not give the paths", async () => {
-    const words = "The integrator's build is not available to integrate this.";
+    const words = "Orbit Lab's build is not available to integrate this.";
     mount({
       ...keplerSource,
       paths: (a) =>

@@ -187,6 +187,21 @@ describe("BodyEphemeris", () => {
     });
   });
 
+  it("asks a modelled body for the same instants while its fitted period moves", () => {
+    const { body, parent } = named("Duna");
+    /* The shortest period of Duna's system as two catalogues a second apart gave it on a cold load: 256 steps of 289.7548864194889 s and of 289.75472996991857 s. */
+    const fitted = (step: number) => ({
+      ...body,
+      deterministic: false,
+      systemPeriod: step * 256,
+    });
+    const before = ephemerisGrid(fitted(289.7548864194889), parent, 400);
+    const after = ephemerisGrid(fitted(289.75472996991857), parent, 400);
+    expect(before.length).toBeGreaterThan(60);
+    expect(after).toEqual(before);
+    expect(before[1] - before[0]).toBeLessThanOrEqual(289.75472996991857);
+  });
+
   it("holds a body at its horizon without asking again and again", () => {
     const capped: CelestialFacts = {
       ...facts,

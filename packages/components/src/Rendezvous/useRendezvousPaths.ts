@@ -10,7 +10,7 @@ import {
   type SuppliedCoast,
   stateAtEpoch,
 } from "@ksp-gonogo/prediction";
-import type { VesselOrbit } from "@ksp-gonogo/sitrep-sdk";
+import { orbitsBySentence, type VesselOrbit } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Points each craft's path is asked for. */
@@ -305,7 +305,7 @@ async function answered(
   if (given.length !== asks.length)
     return {
       kind: "refused",
-      refusal: "The propagation provider gave no answer for these paths.",
+      refusal: `${orbitsBySentence()} gave no answer for these paths.`,
     };
   return given;
 }

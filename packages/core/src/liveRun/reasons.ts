@@ -1,5 +1,37 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { logger } from "@ksp-gonogo/logger";
+import { orbitsBy, value } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
+
+/** What an operator calls the commands a run can end at, and the command's own id for any other. */
+const COMMAND_NAMES: Readonly<Record<string, string>> = {
+  "vessel.control.setActionGroup": "an action group",
+  "vessel.control.stage": "staging",
+  "vessel.control.setThrottle": "a throttle change",
+  "vessel.control.setSas": "an SAS change",
+  "vessel.control.setSasMode": "an SAS mode change",
+};
+
+function commandName(command: string): string {
+  return COMMAND_NAMES[command] ?? command;
+}
+
+/** The hover where a relay on the route has no orbit to place it by. */
+const RELAY_UNTRACKED =
+  "Not known: a relay on the route hasn't been tracked yet";
+
+/**
+ * What an operator reads on hover where the run states no delay, from the
+ * precise reason it has. A burn, the plan's end and an untracked relay have a
+ * sentence; every other reason is a plain "Not known" with no hover, its
+ * precise words going to the debug log instead.
+ */
+export function delayWords(reason: string): string {
+  if (reason === reasons.delayBurn) return "Not known during a burn";
+  if (reason === reasons.delayPlanEnds) return "Not known this far ahead";
+  if (reason === reasons.delayRelayUnplaced) return RELAY_UNTRACKED;
+  if (reason !== "") logger.debug(`[liveRun delay] not known: ${reason}`);
+  return "";
+}
 
 /**
  * Every sentence the live run gives for a figure being not known: why no run
@@ -24,7 +56,7 @@ export const reasons = {
     "the body the craft is about is not among those the game listed",
   partsUnlisted: "the craft's parts are not listed",
   aeroUnset: "no aero model is set up here for this craft's aerodynamics",
-  noProvider: "the game has not given a propagation provider",
+  noProvider: "nothing is set to work out where the craft goes",
   groundUnread: "the ground height under the craft is not read",
   terrainUnstated: (body: string) =>
     `the highest terrain of ${body} is not stated, so when the craft could meet the ground is not known`,
@@ -32,18 +64,20 @@ export const reasons = {
   sceneAxesChange: (metres: number) =>
     `the game's scene axes change meaning at ${writeQuantity(value("m", Math.round(metres)))} above the body, and how is not stated`,
   targetOrbitUnread: "the target's orbit is not read",
-  targetNoOrbit: "what is targeted has no orbit the provider can place",
+  get targetNoOrbit() {
+    return `what is targeted has no orbit ${orbitsBy()} can place`;
+  },
   targetBodyUnlisted: "the targeted body is not among those the game listed",
   targetNotPlaced:
     "the target could not be placed against the craft along the run",
   commandNoCraft: (command: string) =>
-    `${command} is on its way and the queue does not say which craft it is for`,
+    `${commandName(command)} is on its way and the queue does not say which craft it is for`,
   commandArrivalUnknown: (command: string) =>
-    `${command} is on its way and when it arrives is not known`,
+    `${commandName(command)} is on its way and when it arrives is not known`,
   commandUnmodelled: (command: string) =>
-    `${command} reaches the craft and what it does is not modelled`,
+    `${commandName(command)} reaches the craft and what it does is not modelled`,
   commandValueUnknown: (command: string) =>
-    `${command} reaches the craft and the value it sets is not known`,
+    `${commandName(command)} reaches the craft and the value it sets is not known`,
 
   delaySpeedUnread: "how fast signals travel is not read",
   delayNoPlan: "the contact plan is not read",
@@ -61,8 +95,7 @@ export const reasons = {
     `where ${station} stands is not read`,
   delayBodyNotTurned: (body: string) =>
     `the game gave no turning for ${body}, where a ground station stands`,
-  delayRouteRule:
-    "the route home is taken as the shortest the contact plan has open, and the game picks the route by the comms model's own rule",
+  delayRouteRule: "Assumes the shortest route home",
 
   oneOrbit: "one orbit ahead",
   oneTurn: "one turn of the body",
@@ -70,7 +103,9 @@ export const reasons = {
     `the stages burn out and the craft goes ${after}`,
   nextBody:
     "the craft leaves this body's influence and goes one orbit of the next",
-  providerEnd: "the provider's stated end of the path",
+  get providerEnd() {
+    return `${orbitsBy()}'s stated end of the path`;
+  },
   reachesGround: "the craft reaches the ground",
   groundBelow: (metres: number, body: string) =>
     `the ground ahead of the craft is not known below ${writeQuantity(value("m", Math.round(metres)))}, the highest terrain of ${body}`,
@@ -87,19 +122,12 @@ export const reasonSamples = {
   ],
   /** Why the run's scene-axes target figures end before the run does. Nothing prints it yet. */
   sceneEnds: [reasons.sceneAxesChange(120_000)],
-  /** Why the run states no delay along the route home at an instant, each after "the delay is not known: ". */
+  /** What an operator reads on hover where the run states no delay along the route home: a plain "Not known" has no sentence. */
   delayNotKnown: [
-    reasons.delaySpeedUnread,
-    reasons.delayNoPlan,
-    reasons.delayStationsUnread,
-    reasons.delayCraftNotInPlan,
-    reasons.delayBurn,
-    reasons.delayPlanEnds,
-    reasons.delayLinkUnknown,
-    reasons.delayRelayUnplaced,
-    reasons.delayMinRelayUnread,
-    reasons.delayStationUnplaced("Kennedy"),
-    reasons.delayBodyNotTurned("Kerbin"),
+    delayWords(reasons.delayBurn),
+    delayWords(reasons.delayPlanEnds),
+    delayWords(reasons.delayRelayUnplaced),
+    "",
   ],
   /** What the delay along the route home takes for granted, listed with the run's other gaps. */
   delayGaps: [reasons.delayRouteRule],

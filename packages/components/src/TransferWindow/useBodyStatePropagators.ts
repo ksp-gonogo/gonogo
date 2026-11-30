@@ -2,6 +2,7 @@ import { PerfBudget, type StateLike } from "@ksp-gonogo/core";
 import { useBodyStates } from "@ksp-gonogo/sitrep-client";
 import {
   type BodyState,
+  orbitsBySentence,
   PropagationCertification,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -87,9 +88,10 @@ export type BodyStateAnswer =
 const IDLE: BodyStateAnswer = { status: "idle" };
 const PENDING: BodyStateAnswer = { status: "pending" };
 
-const NO_REASON_GIVEN = "The game did not say why.";
-const NO_ANSWER = "The game gave no answer.";
-const SHORT_REPLY = "The game's answer did not cover every instant asked.";
+const noReasonGiven = () => `${orbitsBySentence()} did not say why.`;
+const noAnswer = () => `${orbitsBySentence()} gave no answer.`;
+const shortReply = () =>
+  `${orbitsBySentence()}'s answer did not cover every instant asked.`;
 
 /**
  * Where the two bodies are on a porkchop's own time axes, asked of the game's
@@ -165,7 +167,7 @@ export function useBodyStatePropagators(
           return;
         }
         if (!originReply || !destReply) {
-          hold({ status: "refused", why: NO_ANSWER });
+          hold({ status: "refused", why: noAnswer() });
           return;
         }
         if (originReply.stillWorking || destReply.stillWorking) {
@@ -176,14 +178,14 @@ export function useBodyStatePropagators(
         if (refused) {
           hold({
             status: "refused",
-            why: refused.refusal ?? NO_REASON_GIVEN,
+            why: refused.refusal ?? noReasonGiven(),
           });
           return;
         }
         const originStates = statesByUt(departureUts, originReply.states);
         const destStates = statesByUt(arrivalUts, destReply.states);
         if (!originStates || !destStates) {
-          hold({ status: "refused", why: SHORT_REPLY });
+          hold({ status: "refused", why: shortReply() });
           return;
         }
         hold({

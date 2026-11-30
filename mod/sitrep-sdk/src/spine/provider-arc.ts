@@ -17,7 +17,7 @@ import {
   type TrajectoryPoint,
 } from "./orbit-trajectory";
 import type { CoastAnswer, CoastAsk } from "./path-source";
-import { NO_PATH_SOURCE } from "./provider-declines";
+import { noPathSource } from "./provider-declines";
 import { type SystemInstant, systemInstantOf } from "./reference-frame";
 import { seedAtEpoch } from "./state-at-epoch";
 
@@ -136,7 +136,7 @@ export function answeredArc(
   answer: CoastAnswer | undefined,
 ): AnsweredArc {
   if (answer === undefined)
-    return { kind: "declined", key, declined: NO_PATH_SOURCE };
+    return { kind: "declined", key, declined: noPathSource() };
   if (answer.kind === "refused") {
     return {
       kind: "declined",

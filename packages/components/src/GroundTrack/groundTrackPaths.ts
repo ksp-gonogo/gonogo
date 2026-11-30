@@ -1,5 +1,9 @@
 import { PerfBudget } from "@ksp-gonogo/core";
-import type { OrbitPatch, ReckoningDecline } from "@ksp-gonogo/sitrep-sdk";
+import {
+  type OrbitPatch,
+  orbitsBySentence,
+  type ReckoningDecline,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   type BodyPlace,
   type CelestialBody,
@@ -30,23 +34,16 @@ export const GROUND_TRACK_PATH_ASKS = new PerfBudget({
   unit: "asks",
 });
 
-export const TRACK_WAITING: ReckoningDecline = {
+export const trackNoSource = (): ReckoningDecline => ({
   reason: "input-absent",
   input: "system.trajectory.fromState",
-  resolvesByWaiting: true,
-  note: "Waiting for the propagation provider's path.",
-};
+  note: "Nothing is set to work out where the craft goes.",
+});
 
-export const TRACK_NO_SOURCE: ReckoningDecline = {
-  reason: "input-absent",
-  input: "system.trajectory.fromState",
-  note: "No propagation provider is available to draw this path.",
-};
-
-export const TRACK_UNTURNED: ReckoningDecline = {
+export const trackUnturned = (): ReckoningDecline => ({
   reason: "model-inapplicable",
-  note: "The propagation provider does not say how this body turns.",
-};
+  note: `${orbitsBySentence()} does not say how this body turns.`,
+});
 
 /** The provider's words for a path or a body it did not answer. */
 export function refusedTrack(
@@ -122,7 +119,7 @@ export function patchKey(patch: OrbitPatch): string {
 export function answeredStates(
   answer: CoastAnswer | undefined,
 ): readonly PathState[] | ReckoningDecline {
-  if (answer === undefined) return TRACK_NO_SOURCE;
+  if (answer === undefined) return trackNoSource();
   if (answer.kind === "refused")
     return refusedTrack(answer.refusal, answer.stillWorking);
   return answer.states;

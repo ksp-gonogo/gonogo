@@ -7,6 +7,7 @@ import type { Vec3Tuple } from "./kepler";
 import {
   getPathSource,
   type ListedBody,
+  orbitsBySentence,
   type PathSource,
   subscribePathSource,
 } from "./path-source";
@@ -122,16 +123,21 @@ function ownPeriod(body: CelestialBody, parent: CelestialBody): number | null {
  * it. Where bodies move under one another's pull, the body and the parent it is
  * placed against each wobble about the centre of mass of their satellites with
  * those satellites' periods, so the shortest of them sets it.
+ *
+ * Such a body's period is that of the conic fitted to where it is now, which
+ * is fitted again with every catalogue, so its spacing is the power of two
+ * seconds at or below the 256th of it. The instants asked are then the same
+ * from one catalogue to the next, and the answers held stay one step apart.
+ * Where the period crosses a power of two the instants of the wider spacing
+ * are among those of the narrower.
  */
 function gridStep(body: CelestialBody, parent: CelestialBody): number | null {
   const own = ownPeriod(body, parent);
   if (own === null) return null;
   const system = body.systemPeriod;
-  const period =
-    !body.deterministic && finite(system) && system > 0
-      ? Math.min(own, system)
-      : own;
-  return period / EPHEMERIS_SAMPLES_PER_ORBIT;
+  if (body.deterministic) return own / EPHEMERIS_SAMPLES_PER_ORBIT;
+  const period = finite(system) && system > 0 ? Math.min(own, system) : own;
+  return 2 ** Math.floor(Math.log2(period / EPHEMERIS_SAMPLES_PER_ORBIT));
 }
 
 /**
@@ -651,7 +657,7 @@ function sourceOverPaths(
                 ephemeris.refuse(
                   demand,
                   uts,
-                  "The propagation provider did not place the body at every time asked.",
+                  `${orbitsBySentence()} did not place the body at every time asked.`,
                   null,
                 );
                 return;

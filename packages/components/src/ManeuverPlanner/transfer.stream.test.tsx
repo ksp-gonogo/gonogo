@@ -23,7 +23,7 @@ wideTileForTests();
 
 afterEach(() => {
   clearActionHandlers();
-  setPathSource(undefined);
+  act(() => setPathSource(undefined));
 });
 
 const NODE_ID = "5e1e5cf4-52f6-4f5d-8e32-0d5a7a5d2a11";
@@ -280,12 +280,10 @@ describe("Maneuver Planner transfer to a body", () => {
 });
 
 describe("Maneuver Planner transfer when the provider has not answered", () => {
-  it("plans nothing while no propagation provider is set, and says it is waiting", async () => {
+  it("plans nothing while the game has not placed the bodies, and says it is waiting", async () => {
     mount({}, undefined);
     await pickBody("Mun");
-    expect(
-      await screen.findByText("Waiting for the propagation provider"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Waiting for the game")).toBeInTheDocument();
     expect(screen.queryByText("Mun Pe")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add node" })).toBeNull();
   });

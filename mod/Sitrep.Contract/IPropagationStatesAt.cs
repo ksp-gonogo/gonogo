@@ -9,7 +9,7 @@ namespace Sitrep.Contract
     /// asked with its points where a drawing needs them, such as close together
     /// round a periapsis. When the elected provider does not, a path asked with
     /// <see cref="StateSeed.FromUt"/> or <see cref="StateSeed.Spacing"/> is answered
-    /// with the provider's own points, those before the start left out.
+    /// with the provider's own points, from the last one at or before the start.
     /// <internal>
     /// Kept apart from IPropagationProvider so that a provider built before it existed
     /// still loads and keeps every other answer.

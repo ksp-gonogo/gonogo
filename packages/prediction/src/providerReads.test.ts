@@ -102,7 +102,7 @@ describe("CraftPath", () => {
         paths: async () => [
           {
             kind: "refused",
-            refusal: "No integrator is loaded.",
+            refusal: "Orbit Lab's build is not available to integrate this.",
             stillWorking: true,
           },
         ],
@@ -113,7 +113,7 @@ describe("CraftPath", () => {
     await expect(
       path.over({ from: 100, to: 200, spacing: 10 }),
     ).rejects.toMatchObject({
-      refusal: "No integrator is loaded.",
+      refusal: "Orbit Lab's build is not available to integrate this.",
       stillWorking: true,
     });
   });

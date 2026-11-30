@@ -725,6 +725,15 @@ function DockAndLab() {
     },
     {
       label: "Stored science",
+      when: "no stock lab is read on the craft",
+      observed: value("science", 3),
+      read: () => {
+        setLiveRun(closing());
+        return readTopic("science.lab", []);
+      },
+    },
+    {
+      label: "Stored science",
       when: "a lab gives no stock converter to read",
       observed: value("science", 3),
       read: () => {

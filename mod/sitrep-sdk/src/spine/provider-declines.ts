@@ -1,37 +1,40 @@
 import type { ReckoningDecline } from "../reading";
+import { orbitsBy } from "./path-source";
 
 /*
- * Every sentence shown while the propagation provider has not answered, kept
- * together so their wording is chosen in one place.
+ * Every sentence shown while what works out where a craft or body goes has not
+ * answered, kept together so their wording is chosen in one place. Each names
+ * that author through `orbitsBy`, an Uplink's name or "the game", and reads it
+ * when the sentence is built so a name that arrives late is still spoken.
  */
 
-/** A path asked of the provider and not yet answered. */
-export const WAITING_FOR_PATH: ReckoningDecline = {
+/** A path asked of whatever works out orbits and not yet answered. */
+export const waitingForPath = (): ReckoningDecline => ({
   reason: "input-absent",
   input: "system.trajectory.fromState",
   resolvesByWaiting: true,
-  note: "Waiting for the propagation provider's path.",
-};
+  note: `Waiting for ${orbitsBy()}'s path.`,
+});
 
-/** No provider to ask a path of. */
-export const NO_PATH_SOURCE: ReckoningDecline = {
+/** Nothing set to work out a path. */
+export const noPathSource = (): ReckoningDecline => ({
   reason: "input-absent",
   input: "system.trajectory.fromState",
-  note: "No propagation provider is available to draw this path.",
-};
+  note: "Nothing is set to work out where the craft goes.",
+});
 
-/** A body a frame is built on that the provider has not placed yet, though nothing says it cannot be. */
-export const BODIES_NOT_YET_PLACED: ReckoningDecline = {
+/** A body a frame is built on that has not been placed yet, though nothing says it cannot be. */
+export const bodiesNotYetPlaced = (): ReckoningDecline => ({
   reason: "input-absent",
   input: "trackingStation.bodies.statesAt",
   resolvesByWaiting: true,
-  note: "Waiting for the propagation provider to place the bodies.",
-};
+  note: `Waiting for ${orbitsBy()} to place the bodies.`,
+});
 
-/** A body whose own path the provider has not placed yet. */
-export const BODY_NOT_YET_PLACED: ReckoningDecline = {
+/** A body whose own path has not been placed yet. */
+export const bodyNotYetPlaced = (): ReckoningDecline => ({
   reason: "input-absent",
   input: "trackingStation.bodies.statesAt",
   resolvesByWaiting: true,
-  note: "Waiting for the propagation provider to place the body.",
-};
+  note: `Waiting for ${orbitsBy()} to place the body.`,
+});

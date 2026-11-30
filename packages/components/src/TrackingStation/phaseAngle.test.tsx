@@ -366,7 +366,9 @@ describe("phase angles under signal delay", () => {
       before ?? Number.NaN,
       9,
     );
-    await act(async () => {});
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    });
   });
 
   it("is held as of the catalogue's instant for a body whose place is a model, once the catalogue stops arriving", async () => {

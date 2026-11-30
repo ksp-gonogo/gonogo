@@ -1,3 +1,4 @@
+import { orbitsBySentence } from "@ksp-gonogo/sitrep-sdk";
 import {
   elementsFromState,
   type OrbitElements,
@@ -323,7 +324,7 @@ export class SolarSystem {
     const at = table && stateOnCoast(table, ut);
     if (!at)
       throw new PathRefused(
-        `The propagation provider was not asked where ${name} is this far ahead.`,
+        `${orbitsBySentence()} was not asked where ${name} is this far ahead.`,
       );
     return this.fromGame(at);
   }

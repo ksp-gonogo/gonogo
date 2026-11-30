@@ -565,7 +565,7 @@ describe("solveOrbitViaProvider", () => {
       "no provider is elected",
       undefined,
       500,
-      "no propagation provider is elected",
+      "nothing is set to work out where the craft goes",
     ],
   ])("is not known when %s", async (_name, source, at, why) => {
     expect(
@@ -587,7 +587,7 @@ describe("solveOrbitViaProvider", () => {
     });
     expect(
       await solveOrbitViaProvider(early.source, slanted(), 500, BODY_RADIUS),
-    ).toEqual({ notKnown: "the provider's path ends before that instant" });
+    ).toEqual({ notKnown: "the game's path ends before that instant" });
     const left = provider({ centreBodyIndex: 0 });
     expect(
       await solveOrbitViaProvider(left.source, slanted(), 500, BODY_RADIUS),

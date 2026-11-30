@@ -50,7 +50,7 @@ import {
 } from "./kepler";
 import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
 import { orbitalPeriod } from "./propagation";
-import { BODIES_NOT_YET_PLACED } from "./provider-declines";
+import { bodiesNotYetPlaced } from "./provider-declines";
 import {
   frameInstantAt,
   frameSides,
@@ -506,7 +506,7 @@ function reframeArc(
     if (centre === undefined) {
       return system.withdrawnByIndex.has(centreIndex)
         ? unavailable
-        : withheld(BODIES_NOT_YET_PLACED);
+        : withheld(bodiesNotYetPlaced());
     }
     const instant = frameInstantAt(
       readFrame.facts,

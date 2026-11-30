@@ -4,12 +4,10 @@ import {
   impactPathAsk,
   impactPointOnPath,
   type OrbitTrajectory,
-  ROTATION_PERIOD_SECONDS,
   useOrbitTrajectory,
   usePathSource,
   useStream,
   useViewUt,
-  wrap180,
 } from "@ksp-gonogo/sitrep-client";
 import type {
   CoastAnswer,
@@ -175,6 +173,9 @@ export function useMapTelemetry(
     orbitReading.state === "observed" ? orbitReading.value : undefined;
   const flightCurrent =
     flightReading.state === "observed" ? flightReading.value : undefined;
+  /* The game time the flight sample's latitude and longitude are true at, which is the instant the impact walk is calibrated on. */
+  const flightAt =
+    flightReading.state === "observed" ? flightReading.atUt : undefined;
   // Only the marker draw cares which kind; the chips own the body and time.
   const encounterKind = encounterKindOf(
     unlessLocked(orbitCurrent?.encounter ?? null),
@@ -264,20 +265,29 @@ export function useMapTelemetry(
   });
   // One-second buckets, solved at most five times a second at any warp.
   const impactBucket = useThrottledBucket(universalTime, 1);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: universalTime is read inside, but invalidation is gated on impactBucket
-  const impactInput = useMemo(
+  const impactReady =
+    orbitCurrent !== undefined &&
+    flightCurrent !== undefined &&
+    flightAt !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the readings are read inside, but a new sample waits for the next bucket
+  const impactSamples = useMemo(
     () =>
       orbitCurrent === undefined ||
       flightCurrent === undefined ||
-      universalTime === undefined
+      flightAt === undefined
         ? null
         : {
-            orbit: orbitCurrent,
-            flight: flightCurrent,
-            bodies,
-            viewUt: universalTime,
+            input: {
+              orbit: orbitCurrent,
+              flight: flightCurrent,
+              bodies,
+              viewUt: flightAt.in("ut").valueOf(),
+            },
+            orbitAhead:
+              orbitCurrent.epoch !== undefined &&
+              orbitCurrent.epoch.compare(flightAt) > 0,
           },
-    [orbitCurrent, flightCurrent, bodies, impactBucket],
+    [impactReady, bodies, impactBucket],
   );
   const paths = usePathSource();
   const [impactAnswer, setImpactAnswer] = useState<{
@@ -285,6 +295,14 @@ export function useMapTelemetry(
     answer: CoastAnswer | undefined;
   } | null>(null);
   useEffect(() => {
+    /*
+     * The walk is calibrated on the flight sample's place, so it needs the
+     * provider's path to start at or before that sample. An orbit sample newer
+     * than the flight sample cannot give one, so the point solved from the last
+     * pair that could is kept until a flight sample catches up.
+     */
+    if (impactSamples?.orbitAhead) return;
+    const impactInput = impactSamples?.input ?? null;
     const ask = impactInput === null ? null : impactPathAsk(impactInput);
     if (impactInput === null || ask === null || paths === undefined) {
       setImpactAnswer(null);
@@ -303,33 +321,15 @@ export function useMapTelemetry(
     return () => {
       live = false;
     };
-  }, [impactInput, paths]);
-  const solvedImpact = useMemo(() => {
-    if (impactAnswer === null) return null;
-    const point = impactPointOnPath(impactAnswer.input, impactAnswer.answer);
-    return point === null
-      ? null
-      : { point, solvedAtUt: impactAnswer.input.viewUt };
-  }, [impactAnswer]);
-  /* Between solves the marker is carried east with the turning body, which is the whole of what the unbucketed prediction moves it by between two samples. */
-  const impactBodyName = orbitCurrent?.patches?.[0]?.referenceBody ?? "";
-  const impactRotationPeriod =
-    bodyNamed(bodies, impactBodyName)?.rotationPeriod ??
-    ROTATION_PERIOD_SECONDS[impactBodyName];
-  const impact =
-    solvedImpact === null || universalTime === undefined
-      ? null
-      : {
-          lat: solvedImpact.point.lat,
-          lon:
-            impactRotationPeriod !== undefined && impactRotationPeriod > 0
-              ? wrap180(
-                  solvedImpact.point.lon +
-                    (360 / impactRotationPeriod) *
-                      (universalTime - solvedImpact.solvedAtUt),
-                )
-              : solvedImpact.point.lon,
-        };
+  }, [impactSamples, paths]);
+  /* A point on the surface, so it stands where it was solved until the next solve. */
+  const impact = useMemo(
+    () =>
+      impactAnswer === null
+        ? null
+        : impactPointOnPath(impactAnswer.input, impactAnswer.answer),
+    [impactAnswer],
+  );
   // (0, 0) is the "no prediction" sentinel, never a point to mark.
   const impactMarked =
     impact !== null &&

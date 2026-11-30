@@ -1,15 +1,20 @@
+import {
+  orbitsBySentence,
+  useOrbitsBy,
+  usePathSource,
+} from "@ksp-gonogo/sitrep-sdk";
 import { SectionTitle } from "@ksp-gonogo/ui-kit";
 import { HyperbolicNotice, WaitingPanel } from "./styles";
 
-/** What a plan is waiting on or refused by: the propagation provider's answer. */
+/** What a plan is waiting on or refused by: the answer of whatever works out where the craft and bodies go. */
 export type ProviderStanding =
   | { kind: "waiting" }
   | { kind: "refused"; refusal: string };
 
 /**
- * What stands in for the preview of a plan while the propagation provider has
- * not answered the craft's path or the bodies' places, or has refused: the
- * wait, or the provider's own words. `what` names what is not planned
+ * What stands in for the preview of a plan while what works out orbits (an
+ * Uplink, or the game) has not answered the craft's path or
+ * the bodies' places, or has refused: the wait, or its own words. `what` names what is not planned
  * ("transfer" or "burn"). Used by the new maneuver section in place of the
  * preview.
  */
@@ -21,13 +26,17 @@ export function ProviderNotice({
   what: "transfer" | "burn";
 }) {
   const refused = held.kind === "refused";
+  const orbitsBy = useOrbitsBy();
+  const source = usePathSource();
   return (
     <div role="status" aria-live="polite">
       <WaitingPanel>
         <SectionTitle as="h4">
           {refused
-            ? "The propagation provider could not plan this"
-            : "Waiting for the propagation provider"}
+            ? `${orbitsBySentence()} could not plan this`
+            : source === undefined
+              ? "Nothing is set to work out where the craft goes"
+              : `Waiting for ${orbitsBy}`}
         </SectionTitle>
         <HyperbolicNotice>
           {refused

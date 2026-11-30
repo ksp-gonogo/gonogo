@@ -142,7 +142,7 @@ describe("a wait the plan puts after a transfer", () => {
   }, 60_000);
 
   it("ends in the provider's words when it refuses the coast of the wait", async () => {
-    const words = "The integrator's build is not available to integrate this.";
+    const words = "Orbit Lab's build is not available to integrate this.";
     const captured = reachedAt(await wholeFlight(), "capture") ?? Number.NaN;
     const run = await fly(
       fromPad(capture, wait),
@@ -158,7 +158,7 @@ describe("a wait the plan puts after a transfer", () => {
   }, 60_000);
 
   it("ends in the provider's words when it refuses the path about the target", async () => {
-    const words = "The integrator's build is not available to integrate this.";
+    const words = "Orbit Lab's build is not available to integrate this.";
     const run = await fly(
       fromPad(capture),
       refusingWhen(words, (a) => a.centreBodyIndex !== undefined),

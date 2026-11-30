@@ -10,7 +10,7 @@ import {
   trajectoryWith,
 } from "./orbit-trajectory";
 import { NO_ARC, providerSystemAt } from "./provider-arc";
-import { BODY_NOT_YET_PLACED } from "./provider-declines";
+import { bodyNotYetPlaced } from "./provider-declines";
 
 const DEFAULT_SAMPLES = 128;
 
@@ -50,7 +50,7 @@ export function bodyOrbitCurveFrom(
             ? span.toUt
             : at + ((span.toUt - at) * i) / (count - 1);
         const state = ephemeris.read(body, parent, ut);
-        if (state === null) return BODY_NOT_YET_PLACED;
+        if (state === null) return bodyNotYetPlaced();
         const [x, y, z] = state.position;
         points.push({ x, y, z, ut });
       }

@@ -69,6 +69,25 @@ describe("usePastTrack", () => {
     expect(budget.windowTotal()).toBe(0);
   });
 
+  it("solves no stored sample again when the game refits the orbit's angles by a hair", async () => {
+    const budget = PerfBudget.getAll().find((b) =>
+      b.name.startsWith("usePastTrack"),
+    );
+    if (!budget) throw new Error("the usePastTrack budget is not registered");
+    const { fixture, view } = mount();
+    for (let t = NOW - WINDOW - 10; t <= NOW + 5; t += 5) deliver(fixture, t);
+    act(() => fixture.scrubTo(NOW));
+    budget.reset();
+    for (let i = 1; i <= 20; i++) {
+      view.rerender(
+        <fixture.Provider>
+          <Probe frame={{ ...orbit, argPe: orbit.argPe + i * 1e-7 }} />
+        </fixture.Provider>,
+      );
+    }
+    expect(budget.windowTotal()).toBe(0);
+  });
+
   it("draws the same trail pastTrack does over the same samples, through a tombstone and a change of body", async () => {
     const { fixture } = mount();
     for (let t = NOW - WINDOW; t <= NOW; t += 10) {

@@ -1,4 +1,4 @@
-import type { WaitEnd } from "@ksp-gonogo/sitrep-sdk";
+import { setOrbitsBy, type WaitEnd } from "@ksp-gonogo/sitrep-sdk";
 import { resolveAero } from "./aero/resolve";
 import { type Balance, balanceOf } from "./balance";
 import type { CoastAnswer, CoastAsk, CoastSource } from "./flightPaths";
@@ -56,6 +56,8 @@ export type WorkerRequest =
       waitEnds?: readonly WaitEndRef[];
       /** True when the page has a propagation provider for the runs to ask. */
       pathed?: boolean;
+      /** What the runs' sentences call whatever works out where a craft goes. */
+      orbitsBy?: string;
       /** How many batches of drawn runs to fly after the main run. Absent flies the worker's own number. */
       batches?: number;
       /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
@@ -239,6 +241,7 @@ export function createRequestHandler(
     const { id } = request;
     try {
       if (cancelled.has(id)) return;
+      setOrbitsBy(request.orbitsBy);
       let sent = 0;
       const loaded = {
         ...defaults,

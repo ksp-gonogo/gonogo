@@ -77,6 +77,11 @@ const ALLOWED_WALL_CLOCK: Record<string, number> = {
   // current a telemetry value is. 2 reads.
   "packages/components/src/ManeuverPlanner/BurnCompletionTracker.ts": 2,
 
+  // How long a search against the propagation provider took to answer and how
+  // long to rest before asking again, both real time whatever the warp. Nothing
+  // here describes how current a value is. 3 reads.
+  "packages/components/src/ManeuverPlanner/useHeldSearch.ts": 3,
+
   // One injectable clock seam (`opts.nowMs ?? (() => Date.now())`, which is how
   // its own tests pin time) plus an id generator's entropy source. Neither is a
   // currency computation. 2 reads.

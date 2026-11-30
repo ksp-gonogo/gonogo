@@ -458,6 +458,21 @@ describe("impactPointOnPath: a path whose first state falls after the view insta
     expect(ask?.ut).toBeLessThanOrEqual(captured.viewUt);
   });
 
+  it("asks for no path while the orbit's lowest point clears the surface, though the craft is falling", () => {
+    const falling = capturedInput();
+    const clear = {
+      ...falling,
+      orbit: wrapTypePayload<ImpactPointInput["orbit"]>("VesselOrbit", {
+        ...ORBIT,
+        sma: KERBIN_RADIUS + 60_000,
+        ecc: 0.0002,
+        referenceBodyIndex: captured.ask.bodyIndex,
+      } as WireOf<ImpactPointInput["orbit"]>),
+    };
+    expect(impactPathAsk(falling)).not.toBeNull();
+    expect(impactPathAsk(clear)).toBeNull();
+  });
+
   it("finds the crossing the states contain, the craft placed between the epoch state and the first answered one", () => {
     const point = impactPointOnPath(capturedInput(), withSeed(answerOf(0)));
     expect(point).not.toBeNull();

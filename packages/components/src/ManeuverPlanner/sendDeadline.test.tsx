@@ -11,7 +11,7 @@ import {
   waitFor,
 } from "@ksp-gonogo/test-utils";
 import { Button } from "@ksp-gonogo/ui-kit";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { PlanResult } from "./planning";
@@ -136,10 +136,6 @@ beforeEach(() => {
     }),
   );
 });
-afterEach(() => {
-  setPathSource(undefined);
-  setLiveRun(undefined);
-});
 
 describe("sending a maneuver plan under signal delay", () => {
   it("states the one-way light time the node crosses", async () => {
@@ -148,6 +144,7 @@ describe("sending a maneuver plan under signal delay", () => {
       expect(result.current.commands.sendDelay.oneWaySeconds).toBe(OWLT),
     );
     expect(result.current.commands.sendDelay.reading?.state).toBe("observed");
+    await act(async () => {});
   });
 
   it("advises on a node that would reach the craft after its own time, and still sends it", async () => {

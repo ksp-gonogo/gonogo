@@ -1,4 +1,4 @@
-import { railTagsForCommand } from "@ksp-gonogo/sitrep-sdk";
+import { orbitsBySentence, railTagsForCommand } from "@ksp-gonogo/sitrep-sdk";
 import { ArrowRightIcon, CloseIcon } from "@ksp-gonogo/ui";
 import {
   CommandList,
@@ -86,7 +86,7 @@ function FiredTriggerFailure({ failure }: { failure: TriggerFailure }) {
       <Text tone="warn" size="xs">
         {NO_PLAN_SENTENCE[failure.reason]}
         {failure.refusal
-          ? ` The propagation provider said: ${failure.refusal}`
+          ? ` ${orbitsBySentence()} said: ${failure.refusal}`
           : ""}
       </Text>
     );

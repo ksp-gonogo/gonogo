@@ -764,13 +764,13 @@ describe("the live run's controller", () => {
       expect(at.oneWaySeconds).toBeLessThan(1_400_000 / SPEED);
     });
 
-    it("is not known, with the reason, when the speed signals travel at is not read", async () => {
+    it("is not known, with no sentence, when the speed signals travel at is not read", async () => {
       mount();
       hearComms();
       hear();
       await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
       expect(liveRunNow()?.delayAt?.(UT + 600)).toEqual({
-        notKnown: "how fast signals travel is not read",
+        notKnown: "",
       });
     });
 

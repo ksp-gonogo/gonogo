@@ -205,7 +205,7 @@ describe("the controls a live run holds", () => {
     expect(answer.cap).toEqual({
       t: 7,
       reason:
-        "vessel.control.setThrottle is on its way and the queue does not say which craft it is for",
+        "a throttle change is on its way and the queue does not say which craft it is for",
     });
   });
 

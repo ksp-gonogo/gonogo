@@ -682,3 +682,18 @@ describe("vessel.orbit.truth, modelled by the live run", () => {
     expect(readTruth(truth()).reckoning).toMatchObject({ status: "declined" });
   });
 });
+
+describe("science.lab with no lab read", () => {
+  it("says no stock lab is read on the craft, which is true whether the craft has no lab or a lab of another mod's", () => {
+    setLiveRun(run());
+    const s = store();
+    s.ingest("science.lab", point(0, []));
+    s.beginFrame();
+    wall = SHOWN;
+    s.beginFrame();
+    expect(s.sampleReading("science.lab").reckoning).toMatchObject({
+      status: "declined",
+      declined: { note: "no stock lab is read on this craft" },
+    });
+  });
+});

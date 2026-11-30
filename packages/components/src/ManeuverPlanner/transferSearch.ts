@@ -1,5 +1,6 @@
 import type { ManeuverPlan } from "@ksp-gonogo/core";
 import { DEFAULT_LEAD_SECONDS, type PathSource } from "@ksp-gonogo/prediction";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { sameOrbit } from "./orbitDrift";
 import {
   planBodyTransferOn,
@@ -33,7 +34,9 @@ export function outOfDate(
   nowUt: number,
 ): boolean {
   return (
-    plan.ut.magnitude - nowUt < LEAST_NOTICE_SECONDS ||
+    plan.ut
+      .minus(value("ut", nowUt))
+      .lessThan(value("s", LEAST_NOTICE_SECONDS)) ||
     askedUt - nowUt > LEAST_NOTICE_SECONDS
   );
 }

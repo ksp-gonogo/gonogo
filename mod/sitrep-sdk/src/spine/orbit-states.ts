@@ -73,6 +73,8 @@ interface Answered {
   /** The stretch asked for, which the answer covers even where its first state falls a step after `from`. */
   from: number;
   to: number;
+  /** Whether the stretch starts at the curve's own epoch, so an instant before it is not answered by asking again. */
+  fromEpoch: boolean;
   uts: number[];
   states: HermiteState[];
 }
@@ -126,6 +128,11 @@ function covers(answered: Answered | null, ut: number): boolean {
   return answered !== null && ut >= answered.from && ut <= answered.to;
 }
 
+/** Whether `ut` falls before an answer asked from its curve's epoch, which the same ask would leave unanswered again. */
+function beforeEpoch(answered: Answered | null, ut: number): boolean {
+  return answered !== null && answered.fromEpoch && ut < answered.from;
+}
+
 /** Whether `ut` lies in a stretch the provider refused and said not to ask again yet. */
 function heldBack(entry: Entry, ut: number): boolean {
   const { refused } = entry;
@@ -176,7 +183,10 @@ function ensure(
     const entry = entries.get(key);
     return (
       entry === undefined ||
-      (!entry.asking && !covers(entry.answered, ut) && !heldBack(entry, ut))
+      (!entry.asking &&
+        !covers(entry.answered, ut) &&
+        !beforeEpoch(entry.answered, ut) &&
+        !heldBack(entry, ut))
     );
   });
   if (due.length === 0) return;
@@ -192,7 +202,12 @@ function ensure(
     return;
   }
   const asks: CoastAsk[] = [];
-  const askedFor: { entry: Entry; from: number; until: number }[] = [];
+  const askedFor: {
+    entry: Entry;
+    from: number;
+    until: number;
+    fromEpoch: boolean;
+  }[] = [];
   for (const { orbit, key } of due) {
     if (orbit.referenceBodyIndex == null) continue;
     const elements = buildElements(orbit);
@@ -215,7 +230,7 @@ function ensure(
     }
     entry.asking = true;
     asked.add(key);
-    askedFor.push({ entry, from, until });
+    askedFor.push({ entry, from, until, fromEpoch: from === seed.ut });
     asks.push({
       bodyIndex: orbit.referenceBodyIndex,
       mu: elements.mu,
@@ -234,7 +249,7 @@ function ensure(
   ORBIT_STATES_ASKS.record(1, performance.now());
   source.paths(asks).then(
     (paths) => {
-      askedFor.forEach(({ entry, from, until }, i) => {
+      askedFor.forEach(({ entry, from, until, fromEpoch }, i) => {
         entry.asking = false;
         const path = paths?.[i];
         if (path === undefined || path.kind === "refused") {
@@ -252,6 +267,7 @@ function ensure(
         entry.answered = {
           from,
           to: until,
+          fromEpoch,
           uts: path.states.map((s) => s.ut),
           states: path.states.map((s) => ({
             position: s.pos,

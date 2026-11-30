@@ -17,7 +17,7 @@ wideTileForTests();
 
 afterEach(() => {
   clearActionHandlers();
-  setPathSource(undefined);
+  act(() => setPathSource(undefined));
 });
 
 const NOW = 1_000_000;

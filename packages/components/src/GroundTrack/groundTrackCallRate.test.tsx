@@ -280,7 +280,9 @@ async function predictionsOverIdleFrames(
 
 describe("GroundTrack's ground track prediction", () => {
   beforeEach(() => setPathSource(pathSourceStandIn));
-  afterEach(() => setPathSource(undefined));
+  afterEach(() => {
+    act(() => setPathSource(undefined));
+  });
 
   it("is not asked for again on a frame whose inputs have not changed", async () => {
     // Thirty frames is half a second: the one-second bucket can turn over once, and nothing else has moved.

@@ -4631,6 +4631,9 @@ namespace Sitrep.Host.IntegrationTests
                 // A test build ships no build-info.txt, so the release label is present and null rather than missing.
                 Assert.True(payload.ContainsKey("coreVersion"));
                 Assert.Null(payload["coreVersion"]);
+                // Nothing is elected in a bare engine, so no sentence has an author to name.
+                Assert.True(payload.ContainsKey("orbitsBy"));
+                Assert.Null(payload["orbitsBy"]);
 
                 var uplinks = Assert.IsType<List<object?>>(payload["uplinks"]);
                 var byId = new Dictionary<string, Dictionary<string, object?>>();

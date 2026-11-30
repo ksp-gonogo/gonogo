@@ -103,6 +103,6 @@
         }
       }
     ],
-    "pathsRefused": "No integrator is loaded for Kerbin, so no path can be computed."
+    "pathsRefused": "Principia's build is not available to integrate this."
   }
 }

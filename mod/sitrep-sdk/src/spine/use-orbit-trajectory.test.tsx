@@ -181,3 +181,153 @@ describe("useOrbitTrajectory when the provider is asked again for a curve it has
     expect(after.every((shape) => shape === "arc")).toBe(true);
   });
 });
+
+describe("useOrbitTrajectory for a craft whose elements are fitted again with every reading", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** The orbit as a later reading of a coasting craft gives it: the low point turned by `turn` radians and the craft the same angle back along it, with the size moved by `grow`. */
+  const fitted = (turn: number, grow = 0, untilUt = 1e9) => ({
+    ...orbit(untilUt),
+    ecc: 0.0002,
+    sma: 850_000 * (1 + grow),
+    argPe: (turn * 180) / Math.PI,
+    meanAnomalyAtEpoch: -turn,
+  });
+
+  function mountCounting(firstUntilUt?: number) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const counted = { asks: 0 };
+    const source: PathSource = {
+      paths: (ask) => {
+        counted.asks++;
+        return pathSourceStandIn.paths(ask);
+      },
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    const answers: (OrbitTrajectory | null)[] = [];
+    const stream = setupStreamFixture({ pinnedUt: 100.1, paths: source });
+    function Probe({
+      turn,
+      grow,
+      untilUt,
+    }: Readonly<{ turn: number; grow?: number; untilUt?: number }>) {
+      answers.push(useOrbitTrajectory(fitted(turn, grow, untilUt)));
+      return null;
+    }
+    const view = render(
+      <stream.Provider>
+        <Probe turn={0} untilUt={firstUntilUt} />
+      </stream.Provider>,
+    );
+    const reading = async (turn: number, grow?: number, untilUt?: number) => {
+      view.rerender(
+        <stream.Provider>
+          <Probe turn={turn} grow={grow} untilUt={untilUt} />
+        </stream.Provider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1100);
+      });
+    };
+    return { counted, answers, reading };
+  }
+
+  it("asks once while each reading puts the craft on the curve already answered", async () => {
+    const { counted, answers, reading } = mountCounting();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(counted.asks).toBe(1);
+    /* Each reading turns the low point by a tenth of a degree and moves the size by two parts in a million, as a craft in a near-circular orbit about a moon reads a second apart. */
+    for (let i = 1; i <= 10; i++) await reading(-0.002 * i, 2e-6 * i);
+    expect(counted.asks).toBe(1);
+    expect(answers.at(-1)?.shape).toBe("arc");
+  });
+
+  it("asks once for readings taken before the instant on screen, answered from the provider's point before that instant", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    let asks = 0;
+    /* A provider with points of its own answers a start between two of them from the one before it. */
+    const source: PathSource = {
+      paths: async (asked) => {
+        asks++;
+        const whole = await pathSourceStandIn.paths(
+          asked.map((ask) => ({ ...ask, fromUt: undefined })),
+        );
+        return whole?.map((answer, i) => {
+          const from = asked[i].fromUt;
+          if (answer === undefined || answer.kind === "refused") return answer;
+          if (from === undefined) return answer;
+          const after = answer.states.findIndex((s) => s.ut > from);
+          return {
+            ...answer,
+            states: answer.states.slice(
+              Math.max((after < 0 ? answer.states.length : after) - 1, 0),
+            ),
+          };
+        });
+      },
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    const answers: (OrbitTrajectory | null)[] = [];
+    const stream = setupStreamFixture({ pinnedUt: 100.1, paths: source });
+    /* Each reading's epoch is 0.26 s before the instant it is drawn at. */
+    const read = (n: number) => ({
+      ...fitted(-0.002 * n, 2e-6 * n, 470.1 + 1.04 * n),
+      meanAnomalyAtEpoch:
+        Math.sqrt(KERBIN_MU / 850_000 ** 3) * 99.84 + 0.002 * n,
+      epoch: 99.84,
+    });
+    function Probe({ n }: Readonly<{ n: number }>) {
+      answers.push(useOrbitTrajectory(read(n)));
+      return null;
+    }
+    const view = render(
+      <stream.Provider>
+        <Probe n={0} />
+      </stream.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(asks).toBe(1);
+    for (let n = 1; n <= 10; n++) {
+      view.rerender(
+        <stream.Provider>
+          <Probe n={n} />
+        </stream.Provider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1100);
+      });
+    }
+    expect(asks).toBe(1);
+    expect(answers.at(-1)?.shape).toBe("arc");
+  });
+
+  it("asks again once a reading puts the craft off the curve answered", async () => {
+    const { counted, reading } = mountCounting();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(counted.asks).toBe(1);
+    await reading(0, 0.01);
+    expect(counted.asks).toBe(2);
+  });
+
+  it("asks once while the horizon the arc ends at moves on a second with each reading", async () => {
+    /* The provider's horizon stands 370 s past each reading, as it does for a craft in a low orbit of a moon, and the arc is asked up to it. */
+    const { counted, answers, reading } = mountCounting(470.1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(counted.asks).toBe(1);
+    for (let i = 1; i <= 10; i++)
+      await reading(-0.002 * i, 2e-6 * i, 470.1 + 1.04 * i);
+    expect(counted.asks).toBe(1);
+    expect(answers.at(-1)?.shape).toBe("arc");
+    /* With the horizon 120 s on, the answer ends more than a fifth of the arc short of it. */
+    await reading(-0.022, 22e-6, 470.1 + 120);
+    expect(counted.asks).toBe(2);
+  });
+});

@@ -24,7 +24,7 @@ export {
 
 import { onRunAxes, place } from "../planning/commsContacts";
 import { num } from "../planning/editorAdapter";
-import { reasons } from "./reasons";
+import { delayWords, reasons } from "./reasons";
 
 type Vec3 = readonly [number, number, number];
 
@@ -262,7 +262,7 @@ export function delayColumnsOf(
   relays: RelayAsks,
 ): DelayColumns | { notKnown: string } {
   if (world.signalSpeed === undefined)
-    return { notKnown: reasons.delaySpeedUnread };
+    return { notKnown: delayWords(reasons.delaySpeedUnread) };
   const out: DelayColumns = {
     t: [],
     kind: [],
@@ -283,19 +283,20 @@ export function delayColumnsOf(
     out.kind.push(kind);
     out.seconds.push(seconds);
     out.route.push(route);
-    out.reason.push(reason);
+    out.reason.push(delayWords(reason));
   };
   if (world.signalSpeed === null) {
     for (const t of times) push(t, KNOWN, 0, []);
     return out;
   }
   const speed = world.signalSpeed;
-  if (!(speed > 0)) return { notKnown: reasons.delaySpeedUnread };
+  if (!(speed > 0)) return { notKnown: delayWords(reasons.delaySpeedUnread) };
   const contacts = world.contacts;
-  if (!contacts) return { notKnown: reasons.delayNoPlan };
-  if (!world.stations) return { notKnown: reasons.delayStationsUnread };
+  if (!contacts) return { notKnown: delayWords(reasons.delayNoPlan) };
+  if (!world.stations)
+    return { notKnown: delayWords(reasons.delayStationsUnread) };
   if (!contacts.pairs.some((p) => p.a === world.ownId || p.b === world.ownId))
-    return { notKnown: reasons.delayCraftNotInPlan };
+    return { notKnown: delayWords(reasons.delayCraftNotInPlan) };
   const horizon = num(contacts.horizonUt);
   const byTime = new Map(samples.map((s) => [s.t, s]));
   const burnsFrom = samples.find((s) => s.propulsion.currentThrust > 0)?.t;

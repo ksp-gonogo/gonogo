@@ -207,14 +207,14 @@ namespace Sitrep.Host.Comms
         /// </list>
         /// Missing <paramref name="bodies"/> or a missing encounter is not a reason to decline.
         /// </summary>
-        public static ConicDecline? Decline(ConicSample? sample, IReadOnlyList<ConicBody>? bodies, double viewUt, LoadedCoastEvidence? coast)
+        public static ConicDecline? Decline(ConicSample? sample, IReadOnlyList<ConicBody>? bodies, double viewUt, LoadedCoastEvidence? coast, string orbitsBy = "the game")
         {
             var orbit = sample?.Orbit;
             if (sample == null || orbit == null)
             {
                 return new ConicDecline(ConicDecline.InputAbsent, "@vessel.orbit", null);
             }
-            var authority = TrajectoryAuthority(orbit.Horizon);
+            var authority = TrajectoryAuthority(orbit.Horizon, orbitsBy);
             if (authority != null)
             {
                 return authority;
@@ -241,7 +241,7 @@ namespace Sitrep.Host.Comms
                 return new ConicDecline(
                     ConicDecline.BeyondHorizon,
                     "@vessel.orbit",
-                    "past the reach the propagation provider states for these elements");
+                    "past the reach " + orbitsBy + " states for these elements");
             }
             var elements = Finite(orbit.Elements);
             var radius = RadiusAt(elements, viewUt);
@@ -291,7 +291,7 @@ namespace Sitrep.Host.Comms
         /// a path, not the path. A bounded reach is a window the provider measured
         /// and vouched for, which the horizon check enforces.
         /// </summary>
-        private static ConicDecline? TrajectoryAuthority(PropagationHorizon? horizon)
+        private static ConicDecline? TrajectoryAuthority(PropagationHorizon? horizon, string orbitsBy)
         {
             if (horizon == null || horizon.Kind != PropagationHorizonKind.Unbounded || horizon.TrajectoryKind == TrajectoryKind.Analytic)
             {
@@ -302,12 +302,12 @@ namespace Sitrep.Host.Comms
                 return new ConicDecline(
                     ConicDecline.ModelInapplicable,
                     "@vessel.orbit#horizon",
-                    "the provider integrates these elements and bounded nothing, so there is no window in which they are a conic to advance");
+                    orbitsBy + " integrates these elements and bounded nothing, so there is no window in which they are a conic to advance");
             }
             return new ConicDecline(
                 ConicDecline.ModelInapplicable,
                 "@vessel.orbit#horizon",
-                "no provider stated what kind of answer these elements are, so nothing vouches for carrying them forever as a conic");
+                "nothing states what kind of path these elements are, so nothing vouches for carrying them forever as a conic");
         }
 
         /// <summary>

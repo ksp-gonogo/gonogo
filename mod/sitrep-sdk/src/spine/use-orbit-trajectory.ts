@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBodyEphemerisRevision } from "./body-ephemeris";
 import { useViewClockOptional } from "./context";
+import { type OrbitElements, solve } from "./kepler";
 import { buildElements, mag } from "./kepler-reckoning";
 import {
   arcSpan,
@@ -20,7 +21,7 @@ import {
   ORBIT_ARC_ASKS,
   providerSystemAt,
 } from "./provider-arc";
-import { NO_PATH_SOURCE, WAITING_FOR_PATH } from "./provider-declines";
+import { noPathSource, waitingForPath } from "./provider-declines";
 
 type HeldPath = Extract<AnsweredArc, { kind: "path" }>;
 
@@ -55,6 +56,41 @@ const STILL_WORKING_MS = 1000;
 
 /** Length of the UT bucket an answer is held for, in game seconds. */
 const BUCKET_SEC = 1;
+
+/**
+ * How far apart two sets of elements may put the craft, as a share of its
+ * distance from the body and of its speed, and still be one curve on screen.
+ * A craft whose orbit a model works out gets new elements with every reading
+ * though it coasts on, and these stay within this share of the first for
+ * minutes; under thrust they leave it within a second.
+ */
+const SAME_CURVE = 5e-4;
+
+/**
+ * The share of an arc's length an answer asked with other elements may end
+ * short of the arc's end and still draw it. An arc that ends at the provider's
+ * horizon is asked for up to that horizon and no further, and the horizon moves
+ * on with every reading, so an answer that had to reach it would be asked for
+ * again each time.
+ */
+const SHORT_OF_END = 0.2;
+
+/** Whether `held` and `wanted` put the craft at the same place with the same velocity at `ut`, to within {@link SAME_CURVE}. */
+function sameCurve(
+  held: OrbitElements,
+  wanted: OrbitElements,
+  ut: number,
+): boolean {
+  if (held.mu !== wanted.mu) return false;
+  const a = solve(held, ut);
+  const b = solve(wanted, ut);
+  const apart = (p: readonly number[], q: readonly number[]) =>
+    Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  return (
+    apart(a.position, b.position) <= SAME_CURVE * Math.hypot(...b.position) &&
+    apart(a.velocity, b.velocity) <= SAME_CURVE * Math.hypot(...b.velocity)
+  );
+}
 
 /**
  * The mean anomaly the elements put the craft at when the bucket opens, to nine
@@ -154,6 +190,8 @@ export function useOrbitTrajectory(
   });
   const { current: answered, prior } = answers_;
   const asking = useRef<{ key: string; sentAt: number } | null>(null);
+  /** The elements each answer held was asked with, by its key. */
+  const askedWith = useRef(new Map<string, OrbitElements>());
   const [retry, setRetry] = useState(0);
   const held = useRef<{
     key: string;
@@ -166,7 +204,8 @@ export function useOrbitTrajectory(
 
   const ready =
     orbit !== undefined && viewUt !== undefined && Number.isFinite(viewUt);
-  const wanted = ready ? wantedFor(orbit, options, viewUt) : null;
+  const asked = ready ? wantedFor(orbit, options, viewUt) : null;
+  const wanted = asked?.ask ?? null;
   let answer: OrbitTrajectory | null = null;
   if (ready) {
     const key = orbitKey(orbit, options, Math.floor(viewUt / BUCKET_SEC));
@@ -191,10 +230,10 @@ export function useOrbitTrajectory(
         (elements, horizon, at) => {
           const span = arcSpan(elements, horizon, at);
           if (wanted === null || span === null) return NO_ARC;
-          if (source === undefined) return NO_PATH_SOURCE;
-          if (answered === null) return WAITING_FOR_PATH;
+          if (source === undefined) return noPathSource();
+          if (answered === null) return waitingForPath();
           if (answered.kind === "declined") {
-            if (answered.key !== wanted.key) return WAITING_FOR_PATH;
+            if (answered.key !== wanted.key) return waitingForPath();
             const stillDrawn =
               prior !== null && answered.declined.resolvesByWaiting
                 ? arcHeldTo(prior, at, span)
@@ -205,7 +244,7 @@ export function useOrbitTrajectory(
             arcFromAnswer(answered, at, span) ??
             arcHeldTo(answered, at, span) ??
             (prior === null ? null : arcHeldTo(prior, at, span)) ??
-            WAITING_FOR_PATH
+            waitingForPath()
           );
         },
         providerSystemAt,
@@ -224,16 +263,24 @@ export function useOrbitTrajectory(
   const needsAsking =
     wanted !== null &&
     source !== undefined &&
-    !answers(answered, wanted, orbit, viewUt);
+    !answers(
+      answered,
+      wanted,
+      orbit,
+      viewUt,
+      answered === null ? undefined : askedWith.current.get(answered.key),
+      asked?.elements,
+    );
   const wantedKey = needsAsking ? wanted.key : null;
-  const askRef = useRef(wanted);
-  askRef.current = wanted;
+  const askRef = useRef(asked);
+  askRef.current = asked;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` asks again for a provider still working, and `askRef` carries the ask itself
   useEffect(() => {
     if (wantedKey === null || source === undefined) return;
-    const ask = askRef.current;
-    if (ask === null) return;
+    const sent = askRef.current;
+    if (sent === null || sent.ask === null) return;
+    const { ask, elements } = sent;
     const now = performance.now();
     const since = asking.current;
     if (since !== null && now - since.sentAt < LEAST_MS_BETWEEN_ASKS) {
@@ -250,6 +297,10 @@ export function useOrbitTrajectory(
       (paths) => {
         if (!live) return;
         const next = answeredArc(ask.key, paths?.[0]);
+        askedWith.current = new Map([
+          ...[...askedWith.current].slice(-1),
+          [ask.key, elements],
+        ]);
         setAnswers((was) => ({
           current: next,
           prior: priorFor(was, next),
@@ -264,7 +315,7 @@ export function useOrbitTrajectory(
             current: {
               kind: "declined",
               key: ask.key,
-              declined: NO_PATH_SOURCE,
+              declined: noPathSource(),
             },
             prior: null,
           });
@@ -278,34 +329,59 @@ export function useOrbitTrajectory(
   return answer;
 }
 
-/** The ask an orbit's curve needs at `viewUt`, or null when its curve needs none. */
+/** The ask an orbit's curve needs at `viewUt` with the elements it is made from, its ask null when its curve needs none. */
 function wantedFor(
   orbit: OrbitTrajectoryInput["orbit"],
   options: Pick<OrbitTrajectoryInput, "samples" | "readFrame"> | undefined,
   viewUt: number,
-): ArcAsk | null {
+): { ask: ArcAsk | null; elements: OrbitElements } {
   let wanted: ArcAsk | null = null;
+  let from: OrbitElements = buildElements(orbit);
   trajectoryWith(
     { orbit, viewUt, samples: options?.samples, readFrame: options?.readFrame },
     (elements, horizon, at, samples, centre) => {
       wanted = arcAsk(elements, horizon, at, samples, centre);
+      from = elements;
       return NO_ARC;
     },
     providerSystemAt,
   );
-  return wanted;
+  return { ask: wanted, elements: from };
 }
 
-/** Whether what was answered still draws the curve asked for: the same orbit, from before `viewUt` to past the arc's end. */
+/**
+ * Whether what was answered still draws the curve asked for: the same orbit,
+ * from before `viewUt` to past the arc's end. An answer asked with other
+ * elements is the same orbit while both put the craft in the same place at the
+ * same velocity, and then it has to reach to within {@link SHORT_OF_END} of
+ * the arc's end itself, since the arc of an orbit that ends at a horizon moves
+ * on with the view.
+ */
 function answers(
   answered: AnsweredArc | null,
   wanted: ArcAsk,
   orbit: OrbitTrajectoryInput["orbit"] | undefined,
   viewUt: number | undefined,
+  answeredWith: OrbitElements | undefined,
+  wantedWith: OrbitElements | undefined,
 ): boolean {
-  if (answered === null || answered.key !== wanted.key) return false;
-  if (answered.kind === "declined") return !answered.declined.resolvesByWaiting;
-  if (orbit === undefined || viewUt === undefined) return true;
+  if (answered === null) return false;
+  const asked = answered.key === wanted.key;
+  if (answered.kind === "declined")
+    return asked && !answered.declined.resolvesByWaiting;
+  if (orbit === undefined || viewUt === undefined) return asked;
+  if (
+    !asked &&
+    (answeredWith === undefined ||
+      wantedWith === undefined ||
+      answered.centreBodyIndex !== wanted.ask.bodyIndex ||
+      !sameCurve(answeredWith, wantedWith, viewUt))
+  )
+    return false;
   const span = arcSpan(buildElements(orbit), orbit.horizon, viewUt);
-  return span === null || arcFromAnswer(answered, viewUt, span) !== null;
+  if (span === null) return true;
+  if (arcFromAnswer(answered, viewUt, span) === null) return false;
+  return (
+    asked || answered.toUt >= span.toUt - (span.toUt - viewUt) * SHORT_OF_END
+  );
 }

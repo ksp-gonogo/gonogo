@@ -59,12 +59,12 @@ export function useHeldSearch<Input, Result>(
   /* What the present search is known by, replaced only when the input stops being about the same thing. */
   const subjectRef = useRef<Subject | null>(null);
   const known = subjectRef.current;
+  const sameAsKnown =
+    input !== null &&
+    known !== null &&
+    rules.same(stored?.subject === known ? stored.input : known.input, input);
   if (input === null) subjectRef.current = null;
-  else if (
-    !known ||
-    !rules.same(stored?.subject === known ? stored.input : known.input, input)
-  )
-    subjectRef.current = { input };
+  if (input !== null && !sameAsKnown) subjectRef.current = { input };
   const subject = subjectRef.current;
 
   const flight = useRef<{ subject: Subject; source: PathSource } | null>(null);

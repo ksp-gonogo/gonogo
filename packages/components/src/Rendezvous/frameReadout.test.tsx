@@ -4,7 +4,7 @@ import { registerCoreReckoners } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { installRendezvousBox } from "../test/rendezvousBox";
+import { installRendezvousBox, settleRendezvous } from "../test/rendezvousBox";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { RendezvousComponent } from "./index";
 
@@ -51,8 +51,7 @@ async function mountWith(
     fixture.emit("vessel.target", target);
   });
   await waitFor(() => expect(visibleText()).toContain("1.8 km"));
-  // Holds the act scope across the frame the emit scheduled, which would otherwise land after the test body returns.
-  await act(async () => {});
+  await settleRendezvous();
 }
 
 describe("Rendezvous orbit-frame readout", () => {

@@ -81,6 +81,9 @@
           "dynamicPressureKPa": 19.544,
           "mach": 6.395,
           "atmDensity": 0.011801
+        },
+        "meta": {
+          "validAt": 9876543
         }
       },
       {

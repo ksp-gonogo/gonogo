@@ -45,7 +45,9 @@ function provider() {
   return { source, asks };
 }
 
-afterEach(() => setPathSource(undefined));
+afterEach(async () => {
+  await act(async () => setPathSource(undefined));
+});
 
 describe("useOrbitSolveAt", () => {
   it("is undefined while the provider is asked, then holds the figures it gave", async () => {

@@ -90,7 +90,12 @@ beforeEach(() => {
   wallMs += 60_000;
   vi.spyOn(performance, "now").mockImplementation(() => wallMs);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+  });
+  vi.restoreAllMocks();
+});
 
 describe("useOrbitStates", () => {
   it("asks for every orbit in one call, and answers each from the provider's path", async () => {
@@ -111,6 +116,13 @@ describe("useOrbitStates", () => {
     const rb = Math.hypot(...b.position);
     expect(rb).toBeGreaterThan(2_000_000 * 0.99 - 1);
     expect(rb).toBeLessThan(2_000_000 * 1.01 + 1);
+  });
+
+  it("asks once for an orbit whose epoch is after the view instant", async () => {
+    const { calls, source } = recording();
+    mount([orbit({ lan: 13, epoch: 500 })], source);
+    for (let i = 0; i < 5; i++) await act(async () => {});
+    expect(calls).toHaveLength(1);
   });
 
   it("stops at the provider's stated horizon where it comes first", async () => {

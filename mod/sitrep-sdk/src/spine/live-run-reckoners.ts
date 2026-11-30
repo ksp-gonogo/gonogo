@@ -307,7 +307,7 @@ function registerLiveDelay(): void {
           declined: {
             reason: "input-absent",
             input: LIVE_RUN_INPUT,
-            note: "the live run states no delay at this instant",
+            note: "Not known this far ahead",
           },
         };
       if ("notKnown" in here)
@@ -570,7 +570,7 @@ function registerLiveLab(): void {
         return {
           declined: {
             reason: "model-inapplicable",
-            note: "there is no lab to carry forward",
+            note: "no stock lab is read on this craft",
           },
         };
       const answer = runFor(frame.reckonUt);

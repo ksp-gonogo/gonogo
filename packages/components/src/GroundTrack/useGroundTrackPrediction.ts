@@ -26,9 +26,9 @@ import {
   groundPointsOf,
   patchKey,
   statesOfArc,
-  TRACK_NO_SOURCE,
-  TRACK_UNTURNED,
   trackAsk,
+  trackNoSource,
+  trackUnturned,
   turnsAt,
 } from "./groundTrackPaths";
 import { useThrottledBucket } from "./predictionThrottle";
@@ -65,6 +65,9 @@ const MOST_TURNS_HELD = 4000;
 
 /** One track to draw: the current orbit's, or one planned burn's. */
 interface Segment {
+  /** Which track this is, the same while its orbit is refitted, so the last answer is drawn until the next. */
+  slot: string;
+  /** Which curve the track is of, which a held answer must be of to cover it. */
   key: string;
   /** The path to ask for, or null when the drawn orbit curve already carries it. */
   ask: CoastAsk | null;
@@ -115,6 +118,7 @@ function planOf(
     if (horizon <= 0) return null;
     const toUt = Math.min(viewUt + horizon, mag(patch.endUt));
     return segmentOf(
+      `node|${node.id}`,
       `node|${node.id}|${patchKey(patch)}`,
       patch,
       viewUt,
@@ -141,6 +145,7 @@ function mainSegment(
     trajectory.frame.centreBodyIndex === body.index
   ) {
     return {
+      slot: "main",
       key: "arc",
       ask: null,
       arc: statesOfArc(trajectory.points),
@@ -149,10 +154,18 @@ function mainSegment(
   }
   if (trajectory?.shape !== "conic") return null;
   const toUt = Math.min(viewUt + loopHorizon(first.period), mag(first.endUt));
-  return segmentOf(`main|${patchKey(first)}`, first, viewUt, toUt, true);
+  return segmentOf(
+    "main",
+    `main|${patchKey(first)}`,
+    first,
+    viewUt,
+    toUt,
+    true,
+  );
 }
 
 function segmentOf(
+  slot: string,
   key: string,
   patch: OrbitPatch,
   viewUt: number,
@@ -166,7 +179,7 @@ function segmentOf(
     Math.min(reach, mag(patch.endUt)),
     analytic,
   );
-  return ask === null ? null : { key, ask, toUt };
+  return ask === null ? null : { slot, key, ask, toUt };
 }
 
 /** The held states from the last one at or before `viewUt` to the first at or past `toUt`. */
@@ -191,10 +204,11 @@ function windowOf(
 function covers(
   held: Held | undefined,
   askedFromUt: number | undefined,
+  askedKey: string | undefined,
   segment: Segment,
   viewUt: number,
 ) {
-  if (held === undefined) return false;
+  if (held === undefined || askedKey !== segment.key) return false;
   if (isDecline(held)) return !held.resolvesByWaiting;
   if (held.length < 2 || askedFromUt === undefined) return false;
   return askedFromUt <= viewUt && held[held.length - 1].ut >= segment.toUt;
@@ -233,6 +247,7 @@ export function useGroundTrackPrediction({
 
   const paths = useRef(new Map<string, Held>());
   const askedFrom = useRef(new Map<string, number>());
+  const askedKey = useRef(new Map<string, string>());
   const turns = useRef({
     bodyIndex: -1,
     at: new Map<number, readonly [number, number, number, number] | null>(),
@@ -265,12 +280,16 @@ export function useGroundTrackPrediction({
   const segments = plan
     ? [plan.main, ...plan.nodes].filter((s): s is Segment => s !== null)
     : [];
+  const slots = new Set(segments.map((s) => s.slot));
+  for (const held of [paths.current, askedFrom.current, askedKey.current])
+    for (const slot of held.keys()) if (!slots.has(slot)) held.delete(slot);
   const stale = segments.filter(
     (s) =>
       s.ask !== null &&
       !covers(
-        paths.current.get(s.key),
-        askedFrom.current.get(s.key),
+        paths.current.get(s.slot),
+        askedFrom.current.get(s.slot),
+        askedKey.current.get(s.slot),
         s,
         viewUt ?? 0,
       ),
@@ -278,9 +297,9 @@ export function useGroundTrackPrediction({
 
   const windows = new Map<string, readonly PathState[]>();
   for (const segment of segments) {
-    const held = segment.arc ?? paths.current.get(segment.key);
+    const held = segment.arc ?? paths.current.get(segment.slot);
     if (held === undefined || isDecline(held)) continue;
-    windows.set(segment.key, windowOf(held, viewUt ?? 0, segment.toUt));
+    windows.set(segment.slot, windowOf(held, viewUt ?? 0, segment.toUt));
   }
   const turnsDeclined = turns.current.declined;
   const missingTurns =
@@ -308,17 +327,16 @@ export function useGroundTrackPrediction({
       setRetry((n) => n + 1);
     }, LEAST_MS_BETWEEN_ASKS);
     GROUND_TRACK_PATH_ASKS.record();
+    const round = latest.current;
     void askRound(
       source,
-      latest.current,
+      round,
       paths.current,
       askedFrom.current,
+      askedKey.current,
       turns.current,
     )
-      .catch(() => {
-        for (const s of latest.current.stale)
-          paths.current.set(s.key, TRACK_NO_SOURCE);
-      })
+      .catch(() => unanswered(round.stale, paths.current))
       .finally(() => {
         asking.current = { ...asking.current, busy: false };
         setRevision((n) => n + 1);
@@ -332,19 +350,19 @@ export function useGroundTrackPrediction({
     return {
       predictionSegments: [],
       maneuverSegments: [],
-      declined: TRACK_NO_SOURCE,
+      declined: trackNoSource(),
     };
   }
 
   let declined: ReckoningDecline | null = null;
   const drawn = (segment: Segment | null): TrackSample[][] => {
     if (segment === null) return [];
-    const held = paths.current.get(segment.key);
+    const held = paths.current.get(segment.slot);
     if (segment.ask !== null && isDecline(held)) {
       declined ??= held;
       return [];
     }
-    const window = windows.get(segment.key);
+    const window = windows.get(segment.slot);
     if (!window || window.length < 2) return [];
     const at = turns.current.at;
     if (window.some((s) => !at.has(s.ut))) {
@@ -357,7 +375,7 @@ export function useGroundTrackPrediction({
       plan.radius,
     );
     if (samples === null) {
-      declined ??= TRACK_UNTURNED;
+      declined ??= trackUnturned();
       return [];
     }
     return splitAtPoleCrossings(samples);
@@ -366,6 +384,13 @@ export function useGroundTrackPrediction({
   const predictionSegments = drawn(plan.main);
   const maneuverSegments = plan.nodes.map(drawn);
   return { predictionSegments, maneuverSegments, declined };
+}
+
+/** A failed ask says nothing of the path, so a track already held stays drawn and one that is not is asked for again. */
+function unanswered(stale: readonly Segment[], paths: Map<string, Held>): void {
+  for (const s of stale)
+    if (!Array.isArray(paths.get(s.slot)))
+      paths.set(s.slot, { ...trackNoSource(), resolvesByWaiting: true });
 }
 
 /** One round: the stale paths, then the body's turning at every drawn instant not yet held. */
@@ -379,6 +404,7 @@ async function askRound(
   },
   paths: Map<string, Held>,
   askedFrom: Map<string, number>,
+  askedKey: Map<string, string>,
   turns: {
     bodyIndex: number;
     at: Map<number, readonly [number, number, number, number] | null>;
@@ -391,13 +417,16 @@ async function askRound(
   const asks = stale.flatMap((s) => (s.ask === null ? [] : [s.ask]));
   if (asks.length > 0) {
     const answers = await source.paths(asks);
-    stale.forEach((segment, i) => {
+    /* No answer at all is a source that could not be asked, such as a send the link lost. */
+    if (answers === undefined) unanswered(stale, paths);
+    (answers === undefined ? [] : stale).forEach((segment, i) => {
       const held = answeredStates(answers?.[i]);
-      paths.set(segment.key, held);
+      paths.set(segment.slot, held);
+      askedKey.set(segment.slot, segment.key);
       if (segment.ask !== null)
-        askedFrom.set(segment.key, segment.ask.fromUt ?? segment.ask.ut);
+        askedFrom.set(segment.slot, segment.ask.fromUt ?? segment.ask.ut);
       if (!isDecline(held))
-        windows.set(segment.key, windowOf(held, viewUt, segment.toUt));
+        windows.set(segment.slot, windowOf(held, viewUt, segment.toUt));
     });
   }
 

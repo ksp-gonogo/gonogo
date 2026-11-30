@@ -96,7 +96,7 @@ describe("a flight that asks the propagation provider", () => {
   });
 
   it("ends where the provider refuses a coast, in its own words", async () => {
-    const words = "The integrator's build is not available to integrate this.";
+    const words = "Orbit Lab's build is not available to integrate this.";
     const run = await fly(
       inOrbit(),
       refusing(words, () => true),
@@ -107,7 +107,7 @@ describe("a flight that asks the propagation provider", () => {
   });
 
   it("ends where the provider refuses a burn, past the coast it answered", async () => {
-    const words = "The elected propagation provider cannot fly a burn.";
+    const words = "The game cannot fly a burn.";
     const run = await fly(
       inOrbit([burn]),
       refusing(words, (ask) => ask.burn !== undefined),
@@ -119,7 +119,7 @@ describe("a flight that asks the propagation provider", () => {
   });
 
   it("leaves drawn runs the provider refused out of the count", async () => {
-    const words = "The integrator's build is not available to integrate this.";
+    const words = "Orbit Lab's build is not available to integrate this.";
     let mainFlown = false;
     const prediction = await predict(inOrbit([burn]), {
       batches: 1,
@@ -141,7 +141,7 @@ describe("a flight that asks the propagation provider", () => {
   });
 
   it("ends as a refusal when a wait rule says the provider refused", async () => {
-    const words = "The integrator's build is not available to integrate this.";
+    const words = "Orbit Lab's build is not available to integrate this.";
     const input = inOrbit([{ id: "wait", kind: "test.wait", inputs: {} }]);
     const provider = {
       begin: () => ({

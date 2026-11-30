@@ -9,9 +9,12 @@ import {
 } from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
 import { createPredictionClient } from "@ksp-gonogo/prediction";
-import { useCommand } from "@ksp-gonogo/sitrep-client";
+import { useCommand, useStream } from "@ksp-gonogo/sitrep-client";
 import {
+  orbitsBySentence,
   PropagationCertification,
+  type SystemUplinkHealth,
+  setOrbitsBy,
   TrajectoryKind,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -73,6 +76,15 @@ function useGameTerrain(): void {
  * propagation provider the game has elected, for as long as it is mounted.
  */
 function useGamePaths(): void {
+  const roster = useStream<SystemUplinkHealth>("system.uplinkHealth");
+  const orbitsBy =
+    roster.state === "observed" || roster.state === "held"
+      ? roster.value.orbitsBy
+      : null;
+  useEffect(() => {
+    setOrbitsBy(orbitsBy ?? undefined);
+    return () => setOrbitsBy(undefined);
+  }, [orbitsBy]);
   const paths = useCommand("system.trajectory.fromState", { rail: false });
   const pathsNow = useRef(paths);
   pathsNow.current = paths;
@@ -191,11 +203,14 @@ function useGamePaths(): void {
           return {
             kind: "refused",
             refusal: "The game did not answer where the bodies are.",
+            /* A lost send says nothing of the bodies, so it is worth asking again. */
+            stillWorking: true,
           };
         if (!reply.solved)
           return {
             kind: "refused",
-            refusal: reply.refusal ?? "The provider could not place a body.",
+            refusal:
+              reply.refusal ?? `${orbitsBySentence()} could not place a body.`,
             stillWorking: reply.stillWorking,
             ...(reply.knownFromUt == null
               ? {}

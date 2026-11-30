@@ -102,7 +102,6 @@ namespace Gonogo.KSP.Tests
         }
 
         [Theory]
-        [InlineData("orbit", "BuildOrbit(focusedOrbit)")]
         [InlineData("flight", "BuildFlight(focused)")]
         [InlineData("surface", "BuildSurface(focused, focusedOrbit, lowestPoint)")]
         public void a_position_group_follows_the_vessel_in_focus(string group, string call)
@@ -110,6 +109,20 @@ namespace Gonogo.KSP.Tests
             var entry = VesselEntry();
 
             Assert.Contains("TryBuildGroup(entry, \"" + group + "\", () => " + call + ")", entry, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// The orbit group restates the epoch the game took its orbit at, so it is a block rather
+        /// than one call. Both ways out of it still build from the focused vessel's orbit.
+        /// </summary>
+        [Fact]
+        public void the_orbit_group_follows_the_vessel_in_focus()
+        {
+            var entry = VesselEntry();
+
+            Assert.Contains("TryBuildGroup(entry, \"orbit\", () =>", entry, StringComparison.Ordinal);
+            Assert.Contains("BuildOrbit(focusedOrbit)", entry, StringComparison.Ordinal);
+            Assert.Contains("BuildOrbit(focusedOrbit, described)", entry, StringComparison.Ordinal);
         }
 
         private static string VesselEntry() =>

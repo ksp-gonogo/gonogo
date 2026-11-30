@@ -1,5 +1,5 @@
 {
-  "delay": { "notKnown": "how fast signals travel is not read" },
+  "delay": { "notKnown": "" },
   "generation": 1,
   "startUt": 1000,
   "endUt": 38380.845545553115,

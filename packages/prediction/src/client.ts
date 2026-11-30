@@ -1,3 +1,4 @@
+import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
 import type { Balance } from "./balance";
 import type { CoastSource } from "./flightPaths";
 import type {
@@ -241,7 +242,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           pilotSettings,
           ...(relay ? { relayed: true } : {}),
           ...(waitEnds?.length ? { waitEnds } : {}),
-          ...(paths ? { pathed: true } : {}),
+          ...(paths ? { pathed: true, orbitsBy: orbitsBy() } : {}),
           ...(batches === undefined ? {} : { batches }),
           ...(maxTime === undefined ? {} : { maxTime }),
         });

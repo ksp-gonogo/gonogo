@@ -1,3 +1,4 @@
+import { orbitsBySentence } from "@ksp-gonogo/sitrep-sdk";
 import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { airAt, KPA_PER_ATM, warmed } from "./body";
@@ -795,7 +796,7 @@ async function simulateOnce(
     }
     const last = answer.path.states.at(-1);
     if (!last || last.t < end - 1e-6) {
-      refused("The propagation provider's path ends before the burn does.");
+      refused(`${orbitsBySentence()}'s path ends before the burn does.`);
       return false;
     }
     const there =
@@ -1135,7 +1136,7 @@ async function simulateOnce(
     flying.epoch < system.ut - SAME_INSTANT;
   if (uncarried)
     refused(
-      "The propagation provider has not carried the craft from its orbit's epoch to the run's start.",
+      `${orbitsBySentence()} has not carried the craft from its orbit's epoch to the run's start.`,
     );
   while (
     !uncarried &&
@@ -1904,7 +1905,7 @@ async function simulateOnce(
       const supplied = coast.path;
       const pathEnd = supplied.states.at(-1)?.t ?? t;
       if (pathEnd <= t + 1e-6) {
-        refused("The propagation provider's path ends here.");
+        refused(`${orbitsBySentence()}'s path ends here.`);
         if (await rewound()) continue;
         break;
       }
@@ -2331,7 +2332,7 @@ async function simulateOnce(
           until += hop;
         }
         if (models.failed) coastEnd = "failed";
-        else if (coastEnd !== "steady") coastEnd = "events";
+        if (!models.failed && coastEnd !== "steady") coastEnd = "events";
       } else {
         /* A rate follows the craft's light or place: it goes along the path the provider answers, as far as that path is stated, a step at a time. */
         const horizon = t + Math.min(COAST_HORIZON, COAST_ORBITS * period);
@@ -2363,7 +2364,8 @@ async function simulateOnce(
         }
         if (models.failed) coastEnd = "failed";
       }
-    } else if (onGround) {
+    }
+    if (!inOrbitNow && onGround) {
       models.advance(
         live,
         coastStep(t, { pos, vel }, true),

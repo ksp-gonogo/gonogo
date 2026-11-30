@@ -619,6 +619,7 @@ export {
   type ReadoutProps,
   type ReadoutSize,
 } from "./Readout";
+export { ReservedLines, type ReservedLinesProps } from "./ReservedLines";
 export { ReservedText, type ReservedTextProps } from "./ReservedText";
 export {
   ResourceFlowRow,

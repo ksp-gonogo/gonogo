@@ -167,7 +167,7 @@ namespace Sitrep.Host.Tests
         public void AProviderThatCannotAnswerAtInstantsGivesItsOwnPointsFromTheStartOn()
         {
             var seed = Seed(100.0, 1_100.0);
-            seed.FromUt = 600.0;
+            seed.FromUt = 650.0;
             seed.Spacing = PathSpacing.EvenAnomaly;
 
             var reply = ChannelEngine.StatePathsFrom(new OwnPointsProvider(), new StatePathsRequest
@@ -179,8 +179,10 @@ namespace Sitrep.Host.Tests
 
             var path = reply.Paths.Single();
             Assert.True(path.Solved, path.Refusal);
-            Assert.NotEmpty(path.States);
-            Assert.All(path.States, state => Assert.True(state.Ut >= 600.0, $"a point at {state.Ut}"));
+            /* A start between two of the provider's points is covered by the point before it, and nothing earlier is sent. */
+            Assert.True(path.States[0].Ut <= 650.0, $"the first point is at {path.States[0].Ut}, after the start");
+            Assert.All(path.States.Skip(1), state => Assert.True(state.Ut > 650.0, $"a point at {state.Ut}"));
+            Assert.Equal(1_100.0, path.States.Last().Ut);
         }
 
         [Theory]
@@ -261,7 +263,24 @@ namespace Sitrep.Host.Tests
             Assert.Equal(new[] { 2 }, provider.WindowCounts);
             Assert.True(flown.Paths.Single().Solved, flown.Paths.Single().Refusal);
             Assert.False(refused.Paths.Single().Solved);
-            Assert.Equal("The elected propagation provider cannot fly a burn.", refused.Paths.Single().Refusal);
+            Assert.Equal("The game cannot fly a burn.", refused.Paths.Single().Refusal);
+        }
+
+        [Fact]
+        public void ARefusalNamesWhateverWorksOutTheOrbits()
+        {
+            var burning = Seed(100.0, 104.0);
+            burning.Burn = new List<ThrustWindow>
+            {
+                new ThrustWindow { Ut = 100.0, ForceY = 60.0, Mass = 4.0, MassFlow = 17.0 },
+            };
+
+            var refused = ChannelEngine.StatePathsFrom(
+                new NoThrustProvider(),
+                new StatePathsRequest { Seeds = new List<StateSeed> { burning } },
+                "Orbit Lab");
+
+            Assert.Equal("Orbit Lab cannot fly a burn.", refused.Paths.Single().Refusal);
         }
 
         [Fact]

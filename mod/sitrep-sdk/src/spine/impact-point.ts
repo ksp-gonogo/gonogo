@@ -477,6 +477,9 @@ export function impactPathAsk(input: ImpactPointInput): CoastAsk | null {
       ? reach.horizonUt
       : viewUt;
   const elements = buildElements(orbit);
+  /* The path asked for is this conic's own, and one whose lowest point clears the surface never meets it, however the craft is falling now. */
+  if (elements.sma * (1 - elements.ecc) >= setting.radius + MIN_IMPACT_ALT_M)
+    return null;
   const seed = seedAtEpoch(elements);
   if (seed === null || seed.ut > viewUt || !(toUt > viewUt)) return null;
   return {

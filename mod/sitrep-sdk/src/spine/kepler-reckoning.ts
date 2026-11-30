@@ -17,6 +17,7 @@ import {
   solveAnomalies,
   TrajectoryKindLike,
 } from "./kepler";
+import { orbitsBy } from "./path-source";
 
 /**
  * The conic, in one place, for every path that reaches it.
@@ -402,13 +403,13 @@ function trajectoryAuthority(
     return {
       reason: "model-inapplicable",
       input: "@vessel.orbit#horizon",
-      note: "the provider integrates these elements and bounded nothing, so there is no window in which they are a conic to advance",
+      note: `${orbitsBy()} integrates these elements and bounded nothing, so there is no window in which they are a conic to advance`,
     };
   }
   return {
     reason: "model-inapplicable",
     input: "@vessel.orbit#horizon",
-    note: "no provider stated what kind of answer these elements are, so nothing vouches for carrying them forever as a conic",
+    note: "nothing states what kind of path these elements are, so nothing vouches for carrying them forever as a conic",
   };
 }
 
@@ -484,7 +485,7 @@ export function keplerAdmissibility(
       declined: {
         reason: "beyond-horizon",
         input: "@vessel.orbit",
-        note: "past the reach the propagation provider states for these elements",
+        note: `past the reach ${orbitsBy()} states for these elements`,
       },
     };
   }

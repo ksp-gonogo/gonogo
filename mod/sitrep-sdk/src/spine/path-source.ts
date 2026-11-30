@@ -64,7 +64,7 @@ export interface CoastAsk {
   analytic?: boolean;
   /** The engines' force over the path, one window after another. Absent is a coast. */
   burn?: readonly CoastBurnWindow[];
-  /** Where the returned points start, at or after `ut` and before `toUt`. Absent starts them at `ut`. Ignored on a burn. */
+  /** The instant the returned points have to cover from, at or after `ut` and before `toUt`. The first point is at this instant, or is the provider's last point at or before it. Absent starts them at `ut`. Ignored on a burn. */
   fromUt?: number;
   /** How the returned points are spread along the path. Absent leaves it to the provider. Ignored on a burn. */
   spacing?: PathSpacing;
@@ -259,4 +259,53 @@ export function usePathSource(): PathSource | undefined {
     getPathSource,
     getPathSource,
   );
+}
+
+let orbitsByName: string | undefined;
+
+/**
+ * Sets what a sentence calls whatever works out where a craft or body goes: an
+ * Uplink's display name, or "the game" when the stock
+ * orbits are in use. Removes it with `undefined`. The app sets it from the mod's
+ * Uplink roster.
+ *
+ * @category Orbits and trajectories
+ */
+export function setOrbitsBy(name: string | undefined): void {
+  if (orbitsByName === name) return;
+  orbitsByName = name;
+  for (const listener of listeners) listener();
+}
+
+/**
+ * What a sentence calls whatever works out where a craft or body goes, in the
+ * middle of a sentence: an Uplink's name, or "the game" when the stock orbits are in
+ * use or the name is not yet known. Useful for naming the author of a path in
+ * a line shown to the operator. Used by the lines Orbit View and Ground Track
+ * show while a path is not yet drawn.
+ *
+ * @category Orbits and trajectories
+ */
+export function orbitsBy(): string {
+  return orbitsByName ?? "the game";
+}
+
+/**
+ * {@link orbitsBy} opening a sentence: an Uplink's name, or "The game".
+ *
+ * @category Orbits and trajectories
+ */
+export function orbitsBySentence(): string {
+  const name = orbitsBy();
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/**
+ * {@link orbitsBy}, re-rendering when the name changes. Useful for a widget
+ * that names what works out where a craft goes.
+ *
+ * @category Orbits and trajectories
+ */
+export function useOrbitsBy(): string {
+  return useSyncExternalStore(subscribePathSource, orbitsBy, orbitsBy);
 }

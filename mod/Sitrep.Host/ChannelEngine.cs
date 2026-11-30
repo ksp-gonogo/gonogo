@@ -2916,6 +2916,11 @@ namespace Sitrep.Host
                 ["coreVersion"] = CoreBuildInfo.Version,
                 ["delayRoles"] = DelayRolesPayload(),
                 ["sampleKinds"] = SampleKindsPayload(),
+                // What a sentence about orbits calls whatever works them out: an Uplink's
+                // name, or "the game". Null when nothing is elected.
+                ["orbitsBy"] = Propagation.PropagationElection.Elected(_kernel) is { } elected
+                    ? PropagationAuthor(elected)
+                    : null,
             };
         }
 
@@ -7170,12 +7175,12 @@ namespace Sitrep.Host
             if (provider == null)
             {
                 return ToWire(BodyStatesReply.Refused(
-                    "No propagation provider is elected, so nothing can say where a body is."));
+                    "Nothing is set to work out where a body is."));
             }
 
             if (bound.Certification == PropagationCertification.CertifiedOnly)
             {
-                return ToWire(AccurateBodyStates(provider, bound, UpdateWords(provider)));
+                return ToWire(AccurateBodyStates(provider, bound, UpdateWords(provider), PropagationAuthor(provider)));
             }
             if (bound.Certification != PropagationCertification.Unbounded)
             {
@@ -7248,12 +7253,13 @@ namespace Sitrep.Host
         internal static BodyStatesReply AccurateBodyStates(
             IPropagationProvider provider,
             BodyStatesRequest request,
-            string? updateWords = null)
+            string? updateWords = null,
+            string author = TheGame)
         {
             if (!(provider is IPropagationBodyStates accurate))
             {
                 return BodyStatesReply.Refused(
-                    updateWords ?? "The elected propagation provider cannot say accurately where a body will be.");
+                    updateWords ?? Sentence(author) + " cannot say accurately where a body will be.");
             }
             var uts = request.Uts ?? new List<double>();
             var path = accurate.BodyStatesAt(request.BodyIndex, request.CentreBodyIndex, uts);
@@ -7262,17 +7268,43 @@ namespace Sitrep.Host
                 return new BodyStatesReply
                 {
                     Solved = false,
-                    Refusal = path.Refusal ?? "The elected propagation provider gave no states for this body.",
+                    Refusal = path.Refusal ?? Sentence(author) + " gave no places for this body.",
                     StillWorking = path.StillWorking,
                     KnownFromUt = path.KnownFromUt,
                 };
             }
             if (path.States.Count != uts.Count)
             {
-                return BodyStatesReply.Refused("The elected propagation provider did not place the body at every time asked.");
+                return BodyStatesReply.Refused(Sentence(author) + " did not place the body at every time asked.");
             }
             WithOrientation(provider, request.BodyIndex, path.States);
             return new BodyStatesReply { Solved = true, States = path.States, ProviderId = provider.ProviderId };
+        }
+
+        /// <summary>What a refusal calls the game's own two-body orbits.</summary>
+        internal const string TheGame = "the game";
+
+        /// <summary><paramref name="name"/> opening a sentence: "The game", an Uplink's name.</summary>
+        internal static string Sentence(string name) =>
+            name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name.Substring(1);
+
+        /// <summary>
+        /// What a sentence calls the elected provider: its Uplink's name, or its id for an
+        /// Uplink that declares none, and "the game" when the provider is no registered
+        /// Uplink's, which is the stock orbits.
+        /// </summary>
+        private string PropagationAuthor(IPropagationProvider provider)
+        {
+            var assembly = provider.GetType().Assembly;
+            foreach (var uplink in _registeredUplinks.Values)
+            {
+                if (uplink.GetType().Assembly != assembly)
+                {
+                    continue;
+                }
+                return string.IsNullOrWhiteSpace(uplink.Manifest.Name) ? uplink.Manifest.Id : uplink.Manifest.Name;
+            }
+            return TheGame;
         }
 
         /// <summary>
@@ -7324,7 +7356,7 @@ namespace Sitrep.Host
             if (provider == null)
             {
                 return ToWire(LastKnownPathReply.Refused(
-                    "No propagation provider is elected, so nothing can say where the craft goes."));
+                    "Nothing is set to work out where the craft goes."));
             }
 
             const string topic = VesselViewProvider.OrbitTopic;
@@ -7355,7 +7387,8 @@ namespace Sitrep.Host
                     heard.Value.Mu),
                 bound.ToUt,
                 bound.MaxPoints,
-                bound.Certification);
+                bound.Certification,
+                PropagationAuthor(provider));
             return ToWire(path.Solved
                 ? new LastKnownPathReply { Solved = true, Path = path, SeededAtUt = seededAt, Vantage = vantage }
                 : new LastKnownPathReply
@@ -7379,7 +7412,7 @@ namespace Sitrep.Host
             }
 
             var provider = Propagation.PropagationElection.Elected(_kernel);
-            return ToWire(StatePathsFrom(provider, bound));
+            return ToWire(StatePathsFrom(provider, bound, provider == null ? TheGame : PropagationAuthor(provider)));
         }
 
         /// <summary>
@@ -7389,7 +7422,8 @@ namespace Sitrep.Host
         /// </summary>
         internal static StatePathsReply StatePathsFrom(
             IPropagationProvider? provider,
-            StatePathsRequest request)
+            StatePathsRequest request,
+            string author = TheGame)
         {
             var reply = new StatePathsReply { ProviderId = provider?.ProviderId };
             foreach (var seed in request.Seeds ?? new List<StateSeed>())
@@ -7397,7 +7431,7 @@ namespace Sitrep.Host
                 if (provider == null)
                 {
                     reply.Paths.Add(PropagatedPath.Refused(
-                        "No propagation provider is elected, so nothing can say where the craft goes."));
+                        "Nothing is set to work out where the craft goes."));
                     continue;
                 }
 
@@ -7421,15 +7455,15 @@ namespace Sitrep.Host
                 {
                     reply.Paths.Add(provider is IPropagationUnderThrust thrust
                         ? thrust.PropagateUnderThrust(from, centre, burn, seed.ToUt, points)
-                        : PropagatedPath.Refused("The elected propagation provider cannot fly a burn."));
+                        : PropagatedPath.Refused(Sentence(author) + " cannot fly a burn."));
                     continue;
                 }
 
                 var spaced = seed.FromUt != null
                     || (seed.Spacing ?? PathSpacing.Unspecified) != PathSpacing.Unspecified;
                 reply.Paths.Add(spaced
-                    ? SpacedPath(provider, from, seed, centre, points, request.Certification)
-                    : ProvidersPath(provider, from, centre, seed.ToUt, points, request.Certification));
+                    ? SpacedPath(provider, from, seed, centre, points, request.Certification, author)
+                    : ProvidersPath(provider, from, centre, seed.ToUt, points, request.Certification, author));
             }
 
             return reply;
@@ -7445,19 +7479,20 @@ namespace Sitrep.Host
             int centre,
             double toUt,
             int points,
-            PropagationCertification certification) =>
+            PropagationCertification certification,
+            string author = TheGame) =>
             centre == from.ParentBodyIndex && !(provider is IPropagationFromStateAbout)
-                ? FromState(provider, from, toUt, points, certification)
+                ? FromState(provider, from, toUt, points, certification, author)
                 : provider is IPropagationFromStateAbout about
                     ? about.PropagateFromState(from, centre, toUt, points, AcceptsAnalytic(certification) ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly)
                     : PropagatedPath.Refused(
-                        "The elected propagation provider cannot read a path about another body.");
+                        Sentence(author) + " cannot read a path about another body.");
 
         /// <summary>
         /// The path for a seed that says where its points start or how they are spread:
         /// the provider's states at the instants <see cref="PathInstants"/> chooses, from
-        /// a provider that answers at instants. From one that does not, its own points,
-        /// with those before the start left out.
+        /// a provider that answers at instants. From one that does not, its own points
+        /// from the last one at or before the start, so the path still covers the start.
         /// </summary>
         internal static PropagatedPath SpacedPath(
             IPropagationProvider provider,
@@ -7465,7 +7500,8 @@ namespace Sitrep.Host
             StateSeed seed,
             int centre,
             int points,
-            PropagationCertification certification)
+            PropagationCertification certification,
+            string author = TheGame)
         {
             var fromUt = seed.FromUt ?? seed.Ut;
             if (!(fromUt >= seed.Ut) || !(fromUt < seed.ToUt))
@@ -7486,13 +7522,15 @@ namespace Sitrep.Host
                     AcceptsAnalytic(certification) ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly);
             }
 
-            var own = ProvidersPath(provider, from, centre, seed.ToUt, count, certification);
+            var own = ProvidersPath(provider, from, centre, seed.ToUt, count, certification, author);
             if (!own.Solved)
             {
                 return own;
             }
-            var kept = own.States.Where(state => state.Ut >= fromUt).ToList();
-            if (kept.Count == 0)
+            /* The point before the start is kept: a path that began at the provider's next point would leave the start itself unanswered. */
+            var before = own.States.FindLastIndex(state => state.Ut <= fromUt);
+            var kept = own.States.Skip(Math.Max(before, 0)).ToList();
+            if (kept.Count == 0 || kept[kept.Count - 1].Ut < fromUt)
             {
                 return PropagatedPath.Refused("The provider's path ends before the points were to start.");
             }
@@ -7524,13 +7562,14 @@ namespace Sitrep.Host
             PropagationSeed seed,
             double toUt,
             int maxPoints,
-            PropagationCertification certification)
+            PropagationCertification certification,
+            string author = TheGame)
         {
             var analytic = AcceptsAnalytic(certification);
             var asked = analytic ? PropagationCertification.Unbounded : PropagationCertification.CertifiedOnly;
             return elected is IPropagationFromState answers
                 ? answers.PropagateFromState(seed, toUt, maxPoints, asked)
-                : PropagatedPath.Refused("The elected propagation provider cannot predict from a given state.");
+                : PropagatedPath.Refused(Sentence(author) + " cannot predict from a given state.");
         }
 
         /// <summary>

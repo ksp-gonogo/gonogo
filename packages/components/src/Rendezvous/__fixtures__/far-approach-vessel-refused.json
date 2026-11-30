@@ -136,6 +136,6 @@
         }
       }
     ],
-    "pathsRefused": "The integrator's build is not available to integrate this."
+    "pathsRefused": "Principia's build is not available to integrate this."
   }
 }
