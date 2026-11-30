@@ -1,6 +1,7 @@
 import {
   ACTION_GROUP_KIND,
   actionGroupOf,
+  burnMomentOf,
   CORE_STEPS,
   timedHold,
   waitUntil,
@@ -235,6 +236,9 @@ export function stepReached(
         live.landed === true
       );
     case MANEUVER: {
+      /* A step anchored to a point of the orbit has no time of its own until its node gives it one. */
+      if (burnMomentOf(step) !== undefined && !step.inputs.node)
+        return undefined;
       const at = quantityOf(step, "at")?.in("s");
       return (
         at !== undefined &&

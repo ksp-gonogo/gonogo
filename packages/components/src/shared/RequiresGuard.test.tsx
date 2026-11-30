@@ -213,6 +213,25 @@ describe("RequiresGuard: gated by the commands a widget sends", () => {
     );
   });
 
+  it("leaves a widget whose craft Topics are answered, whatever commands it sends", async () => {
+    // A predicted craft answers the vessel's Topics while the game has no active vessel.
+    const { transport } = renderGuard(<div>widget content</div>, {
+      channels: ["vessel.flight"],
+      commands: ["vessel.control.setSas"],
+    });
+    await leaveFlightWithDelays(transport, ["vessel.control.setSas"]);
+    await waitFor(() =>
+      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
+    );
+    act(() => {
+      transport.emit("vessel.flight", { latitude: 0 } as never);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText("widget content")).toBeInTheDocument(),
+    );
+  });
+
   it("stays open in flight with the same craft command", async () => {
     const { transport } = renderGuard(
       <CommandButton command="demo.craft.land" />,

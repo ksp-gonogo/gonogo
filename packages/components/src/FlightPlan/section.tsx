@@ -1,4 +1,5 @@
 import {
+  burnMomentOf,
   CORE_STEPS,
   PATH_REFUSED,
   registerAugment,
@@ -111,12 +112,14 @@ export function asFlown(step: PlanStep): PlanStep {
     return { ...step, kind: CORE_STEPS.switchDevice.id };
   if (step.kind !== MANEUVER) return step;
   const { node } = step.inputs;
+  const moment = burnMomentOf(step);
   const at = quantityOf(step, "at");
   return {
     ...step,
     kind: "burn",
     inputs: {
       ...(at === undefined ? {} : { at }),
+      ...(moment === undefined ? {} : { moment }),
       prograde: quantityOf(step, "prograde") ?? value("m/s", 0),
       normal: quantityOf(step, "normal") ?? value("m/s", 0),
       radial: quantityOf(step, "radial") ?? value("m/s", 0),
@@ -587,7 +590,7 @@ function SaveSheet({
 }
 
 /** Picks a saved plan and re-scores it against this craft, the first failing step expanded and the pinned steps at its head. */
-function ApplySheet({
+export function ApplySheet({
   craft,
   pinned,
   onDone,

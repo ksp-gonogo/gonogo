@@ -13,11 +13,13 @@ import {
 import { mergeMarkings } from "../shared/mergeMarkings";
 import { PresetPicker } from "./PresetPicker";
 import { computeRelInc } from "./planning";
-import { PRESETS } from "./presets";
+import { PRESETS, type PresetId } from "./presets";
 import type { PlannerInputsApi } from "./usePlannerInputs";
 
 interface PresetInputProps {
   api: PlannerInputsApi;
+  /** Presets left out of the picker. */
+  without?: readonly PresetId[];
   /** Live values for the target-matching presets' description rows, passed in so this stays presentational. */
   telemetry: {
     currentUT: Value<"ut"> | undefined;
@@ -38,7 +40,7 @@ interface PresetInputProps {
   };
 }
 
-export function PresetInput({ api, telemetry }: PresetInputProps) {
+export function PresetInput({ api, telemetry, without }: PresetInputProps) {
   const { inputs, setPreset } = api;
   const selectedPreset = PRESETS.find((p) => p.id === inputs.preset);
   if (telemetry.capture) {
@@ -51,7 +53,11 @@ export function PresetInput({ api, telemetry }: PresetInputProps) {
   }
   return (
     <>
-      <PresetPicker value={inputs.preset} onChange={setPreset} />
+      <PresetPicker
+        value={inputs.preset}
+        onChange={setPreset}
+        without={without}
+      />
       {selectedPreset?.description && (
         <div style={PRESET_DESC_STYLE}>{selectedPreset.description}</div>
       )}

@@ -195,11 +195,14 @@ function shownInputs(
 }
 
 function newStep(def: PlanStepKind, id: string): PlanStep {
-  const inputs = Object.fromEntries(
+  const defaults = Object.fromEntries(
     shownInputs(def, undefined)
       .filter(([, i]) => !i.optional)
       .map(([k, i]) => [k, i.default]),
   );
+  /* A manoeuvre is anchored from the start, so the prediction comes to it and says what orbit it begins on. */
+  const inputs =
+    def.id === MANEUVER ? { ...defaults, moment: "apoapsis" } : defaults;
   return {
     id,
     kind: def.id,

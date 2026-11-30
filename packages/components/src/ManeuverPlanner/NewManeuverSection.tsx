@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { PresetInput } from "./PresetInput";
+import type { PresetId } from "./presets";
 import { transferTargets as transferTargetsOf } from "./transferPlan";
 import type { PlannerInputsApi } from "./usePlannerInputs";
 import type { PlannerTelemetry } from "./usePlannerTelemetry";
@@ -9,12 +10,15 @@ interface NewManeuverSectionProps {
   telemetry: PlannerTelemetry;
   /** Whether the craft is inbound on a hyperbolic orbit, where the section plans a capture. */
   capturing: boolean;
+  /** Presets left out of the picker. */
+  without?: readonly PresetId[];
 }
 
 export function NewManeuverSection({
   api,
   telemetry,
   capturing,
+  without,
 }: NewManeuverSectionProps) {
   const transferTargets = useMemo(
     () =>
@@ -26,6 +30,7 @@ export function NewManeuverSection({
   return (
     <PresetInput
       api={api}
+      without={without}
       telemetry={{
         currentUT: telemetry.currentUT,
         inclination: telemetry.inclination,

@@ -1,21 +1,31 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import {
   ACTION_GROUP_KIND,
+  burnMomentOf,
   PATH_REFUSED,
   registerComponent,
+  useGameContext,
   usePlanningControlLoss,
   usePlanningModelGaps,
   usePlanningNeverEnds,
+  useTelemetry,
 } from "@ksp-gonogo/core";
-import type { Value } from "@ksp-gonogo/sitrep-sdk";
+import { stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
+import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
+  Button,
   DataLine,
   DataLineGroup,
   EmptyState,
+  Inline,
+  LockScope,
+  type LockSummary,
+  ModalProvider,
   Panel,
   Section,
   Stack,
   Text,
+  useModal,
 } from "@ksp-gonogo/ui-kit";
 import read from "./flight-plan.declarations.g";
 import {
@@ -30,13 +40,23 @@ import {
   wholeFigure,
 } from "./format";
 /* Before the Comms section, so the pane lists Flight Plan first. */
-import "./section";
+import { ApplySheet } from "./section";
 import "./commsSection";
-import { useCraftPlanId } from "./craftPlan";
+import "./plannerNodes";
+import { useCraftKey, useCraftPlanId } from "./craftPlan";
+import { quantityOf } from "./inputs";
+import { nodeOf } from "./maneuver";
+import {
+  LockedPlaceNode,
+  PlaceNode,
+  timePassed,
+  useAddNode,
+  useSoonestUt,
+} from "./nodePlacement";
 import { usePinnedSteps, withPinned } from "./pinned";
-import type { FlightPlan } from "./plan";
+import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { usePlanningProgress } from "./planningProgress";
-import { useFlightPlan } from "./planStore";
+import { useFlightPlan, useFlightPlanChangeBlock } from "./planStore";
 import type { ScoredPlan } from "./scoring";
 import { StepCard } from "./steps";
 import {
@@ -56,10 +76,38 @@ interface FlightPlanConfig {
 /** Below this many rows the tile shows its small form: the current step, its progress, and the Δv margin. */
 const SMALL_ROWS = 7;
 
-function FlightPlanComponent({
+/*
+ * The node command is held inside a lock scope of its own, so a save that
+ * cannot place maneuver nodes disables that control and keeps the tile.
+ */
+function FlightPlanComponent(
+  props: Readonly<ComponentProps<FlightPlanConfig>>,
+) {
+  return (
+    <ModalProvider>
+      <LockScope
+        fallback={(lock) => <FlightPlanTile {...props} nodeLock={lock} />}
+      >
+        <WithAddNode {...props} />
+      </LockScope>
+    </ModalProvider>
+  );
+}
+
+function WithAddNode(props: Readonly<ComponentProps<FlightPlanConfig>>) {
+  return <FlightPlanTile {...props} add={useAddNode()} />;
+}
+
+function FlightPlanTile({
   config,
   h,
-}: Readonly<ComponentProps<FlightPlanConfig>>) {
+  add,
+  nodeLock,
+}: Readonly<ComponentProps<FlightPlanConfig>> & {
+  /** Absent where the save has not unlocked placing nodes, with `nodeLock` saying why. */
+  add?: ReturnType<typeof useAddNode>;
+  nodeLock?: LockSummary;
+}) {
   const applied = useCraftPlanId();
   const stored = useFlightPlan(config?.planId ?? applied);
   const pinned = usePinnedSteps();
@@ -82,18 +130,86 @@ function FlightPlanComponent({
   const refusedWords = usePlanningModelGaps().some((gap) =>
     gap.id.startsWith(PATH_REFUSED),
   );
+  const flying = useGameContext().scene === "Flight";
+  const answered = useTelemetryOverlay()?.wholeCraft === true;
+  const changeBlock = useFlightPlanChangeBlock();
+  const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
+  const launchUt =
+    identity?.launchUt == null ? undefined : Number(identity.launchUt);
+  const soonest = useSoonestUt();
+  const craft = useCraftKey();
+  const { open, close } = useModal();
   if (!plan || !scored) {
     return (
       <Panel
         panelTitle="FLIGHT PLAN"
         sections={
           <Section full>
-            <EmptyState>No plan applied</EmptyState>
+            <Stack gap="related-compact">
+              <EmptyState>No plan applied</EmptyState>
+              <Inline gap="related-compact">
+                <Button
+                  variant="primary"
+                  disabled={changeBlock !== undefined}
+                  disabledReason={changeBlock}
+                  onClick={() => {
+                    const id: string = open(
+                      <ApplySheet
+                        craft={craft}
+                        pinned={pinned}
+                        onDone={() => close(id)}
+                      />,
+                      { title: "Apply plan" },
+                    );
+                  }}
+                >
+                  Apply plan
+                </Button>
+              </Inline>
+            </Stack>
           </Section>
         }
       />
     );
   }
+  /*
+   * In flight the next Maneuver step with no node carries the control that
+   * places it, and each one before it whose time has passed says so. A screen
+   * showing a predicted flight or a recording has no craft to place it on, and
+   * before lift-off the craft has no orbit to place it on.
+   */
+  const places =
+    flying &&
+    launchUt !== undefined &&
+    !answered &&
+    changeBlock === undefined &&
+    plan.id === applied;
+  const unplaced = places
+    ? plan.steps.filter(
+        (s) =>
+          s.kind === MANEUVER &&
+          s.pinned === undefined &&
+          nodeOf(s) === undefined &&
+          (burnMomentOf(s) !== undefined || quantityOf(s, "at") !== undefined),
+      )
+    : [];
+  const next = unplaced.find((s) => !timePassed(s, launchUt, soonest, add));
+  const nodeAction = (step: PlanStep) => {
+    const passed =
+      unplaced.includes(step) && timePassed(step, launchUt, soonest, add);
+    if (step.id !== next?.id && !passed) return undefined;
+    if (add)
+      return (
+        <PlaceNode
+          planId={plan.id}
+          step={step}
+          launchUt={launchUt}
+          add={add}
+          named
+        />
+      );
+    return passed ? undefined : <LockedPlaceNode reason={nodeLock?.reason} />;
+  };
   /* The tile follows the pane: no verdict while the plan as it stands has not been predicted. */
   const { badge, beside } = planningBadge(
     planVerdict(
@@ -146,6 +262,7 @@ function FlightPlanComponent({
                     scored={s}
                     current={i === scored.current}
                     live={live}
+                    action={nodeAction(s.step)}
                     onDone={
                       planning || plan.id !== applied
                         ? undefined

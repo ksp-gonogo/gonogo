@@ -7,6 +7,7 @@ import {
   ACTION_GROUP_KIND,
   ACTION_GROUP_READINGS,
   actionGroupOf,
+  burnMomentOf,
   CORE_STEPS,
   FIXED_DV_BURN,
   SIMULATED_RUNS,
@@ -166,7 +167,8 @@ export function stepTarget(
     case MANEUVER: {
       const speed = (k: string) =>
         quantityOf(step, k)?.in("m/s") ?? value("m/s", 0);
-      return writeQuantity(
+      const moment = burnMomentOf(step);
+      const dv = writeQuantity(
         vectorMagnitude({
           x: speed("prograde"),
           y: speed("normal"),
@@ -174,6 +176,7 @@ export function stepTarget(
         }),
         WHOLE,
       );
+      return moment ? `${dv} at ${moment}` : dv;
     }
     default:
       return stepKind(step.kind)?.target?.(step.inputs) ?? inputsText(step);

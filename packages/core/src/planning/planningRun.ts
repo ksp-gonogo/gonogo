@@ -27,6 +27,7 @@ import {
   refusedBeforeLastStep,
   SolarSystem,
   type StepFeasibility,
+  type StepOrbit,
   settlesPropellant,
   type TrackPoint,
   type WaitEndRef,
@@ -936,6 +937,44 @@ export function usePlanningStepMisses(): ReadonlyMap<string, StepMiss> {
 }
 
 const NO_MISSES: ReadonlyMap<string, StepMiss> = new Map();
+
+/** The orbit a plan step began on, with `ut` its time on the game's clock. */
+export type PlanningStepOrbit = Pick<StepOrbit, "body" | "orbit"> & {
+  ut: number;
+};
+
+/**
+ * The orbit `run` was on as a plan step began, where the run, which began at
+ * game time `startUt`, came to it.
+ */
+export function stepOrbitIn(
+  run: Pick<FramedRun, "steps">,
+  startUt: number,
+  stepId: string,
+): PlanningStepOrbit | undefined {
+  const before = run.steps.find((s) => s.stepId === stepId)?.orbitBefore;
+  return (
+    before && {
+      ut: startUt + before.t,
+      body: before.body,
+      orbit: before.orbit,
+    }
+  );
+}
+
+/** {@link stepOrbitIn} of the run the planning tiles read. `undefined` without a ready prediction. */
+export function usePlanningStepOrbit(
+  stepId: string,
+): PlanningStepOrbit | undefined {
+  const { run, centre, startUt } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return undefined;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    return reading && stepOrbitIn(reading, startUt, stepId);
+  }, [run, centre, startUt, stepId]);
+}
 
 /** {@link engineRefusals} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningEngineRefusals(): readonly EngineRefusal[] {

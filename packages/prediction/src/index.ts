@@ -77,7 +77,10 @@ export {
 } from "./pilot/actionGroupSteps";
 export { FIXED_DV_BURN, planPilot, type WaitEndRule } from "./pilot/planPilot";
 export {
+  BURN_MOMENTS,
   BURN_STEP,
+  type BurnMoment,
+  burnMomentOf,
   CORE_STEPS,
   defaultQuantity,
   numberInput,
@@ -186,6 +189,7 @@ export type {
   Six,
   StageMark,
   StepFeasibility,
+  StepOrbit,
   SuppliedCoast,
   SystemBody,
   Takeoff,

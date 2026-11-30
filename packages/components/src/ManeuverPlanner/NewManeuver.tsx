@@ -13,6 +13,7 @@ import { ProviderNotice } from "./ProviderNotice";
 import {
   awaitsBurnPath,
   type ManeuverPlannerConfig,
+  type PresetId,
   usesBodyTransfer,
   usesTarget,
 } from "./presets";
@@ -33,7 +34,10 @@ import { usePlannerTriggerService } from "./usePlannerTriggerService";
  */
 export function useNewManeuver(
   config: ManeuverPlannerConfig | undefined,
-  options?: NodeCommandOptions,
+  options?: NodeCommandOptions & {
+    /** Presets the caller does not offer. */
+    without?: readonly PresetId[];
+  },
 ) {
   const inputsApi = usePlannerInputs(config);
   const { inputs, setPrograde, setRadial } = inputsApi;
@@ -137,6 +141,7 @@ export function useNewManeuver(
       api={inputsApi}
       telemetry={telemetry}
       capturing={capturable}
+      without={options?.without}
     />
   );
   const providerStanding =

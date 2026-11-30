@@ -678,6 +678,26 @@ export interface Takeoff {
   profile: readonly TakeoffPoint[];
 }
 
+/** Where the craft was at one moment of a run: run time `t`, place in metres and velocity in m/s relative to `body`. */
+export interface BurnStart {
+  t: number;
+  body: string;
+  pos: Vec3;
+  vel: Vec3;
+}
+
+/** A pilot that says where the craft was as each of its nodes' burns began, by step id. A node not yet lit holds where the craft was at the pilot's latest look. */
+export interface ReportsBurnStarts {
+  readonly burnStarts?: ReadonlyMap<string, BurnStart>;
+}
+
+/** The orbit a step began on: run time `t`, the body it is about, and the elements as a sample carries them. */
+export interface StepOrbit {
+  t: number;
+  body: string;
+  orbit: PredictedSample["orbit"];
+}
+
 /** A step of the plan in one run. `reachedAt` is absent when the run did not reach it. */
 export interface RunStep {
   stepId: string;
@@ -688,6 +708,8 @@ export interface RunStep {
   /** The resources the step's result can rest on that stopped being known before the step ended. Absent when there are none. */
   restsOn?: readonly string[];
   reachedAt?: number;
+  /** The orbit the craft was on as a manoeuvre node's burn began, before the burn changed it. Absent for any other step, and for a node the run never came to. */
+  orbitBefore?: StepOrbit;
   /** The craft's remaining Δv in vacuum, in m/s, at the moment the run reached the step. Absent when the run did not reach it. */
   dvLeft?: number;
   /** The Δv in vacuum, in m/s, the run used between the step before and this one, or from the start for the first. Absent when the run did not reach the step. */

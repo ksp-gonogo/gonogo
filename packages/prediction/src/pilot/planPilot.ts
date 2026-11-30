@@ -40,6 +40,7 @@ import {
   type TransferPlan,
 } from "../transfer";
 import type {
+  BurnStart,
   DeclinedCorrection,
   PilotEvent,
   PlanStep,
@@ -49,6 +50,8 @@ import type {
 import { amount } from "./inputs";
 import {
   BURN_STEP,
+  type BurnMoment,
+  burnMomentOf,
   CORE_STEPS,
   defaultQuantity,
   numberInput as num,
@@ -137,8 +140,10 @@ interface PlanWait {
  */
 interface NodeBurn {
   step: PlanStep;
-  /** Run seconds of the node. */
+  /** Run seconds of the node, infinite until the moment it is anchored to has been found. */
   at: number;
+  /** The point of the orbit the node waits for, where the step names one in place of a time. */
+  moment?: BurnMoment;
   /** The burn's Δv on the run's axes, worked out on reaching it. */
   vector?: Vec3;
   start?: number;
@@ -246,6 +251,7 @@ function horizon(s: PilotState, hand: HandSlack): PilotCommand["attitude"] {
 
 class PlanRun implements PilotRun {
   readonly reached = new Map<string, number>();
+  readonly burnStarts = new Map<string, BurnStart>();
   readonly covers = new Set<string>();
   readonly events: PilotEvent[] = [];
   readonly error = undefined;
@@ -415,11 +421,15 @@ class PlanRun implements PilotRun {
     for (; steps[next]; next += 1) {
       const step = steps[next];
       if (step.kind === BURN_STEP.id) {
-        const at = qty(step, BURN_STEP, "at", "s");
+        const moment = burnMomentOf(step);
+        const at = moment
+          ? Number.POSITIVE_INFINITY
+          : qty(step, BURN_STEP, "at", "s");
         if (at === undefined) continue;
         this.burns.push({
           step,
           at,
+          ...(moment ? { moment } : {}),
           delivered: 0,
           lit: false,
           lastThrottle: 0,
@@ -495,12 +505,19 @@ class PlanRun implements PilotRun {
   private inFlight(s: PilotState): PilotCommand | Promise<PilotCommand> {
     const burn = this.burns[this.burnAt];
     if (burn) {
-      if (!this.aim(s, burn)) return this.aimAhead(s, burn);
       const wait = this.waits[this.waitAt];
       const waitFirst =
         wait !== undefined && (wait.afterBurns ?? 0) <= this.burnAt;
-      if (waitFirst && !burn.lit && waitUntil(wait.step) !== "maneuver node")
-        return this.wait(s, wait);
+      const waits =
+        waitFirst && !burn.lit && waitUntil(wait.step) !== "maneuver node"
+          ? wait
+          : undefined;
+      if (burn.moment && !Number.isFinite(burn.at))
+        return waits
+          ? this.wait(s, waits)
+          : this.findMoment(s, burn, burn.moment);
+      if (!this.aim(s, burn)) return this.aimAhead(s, burn);
+      if (waits) return this.wait(s, waits);
       const planned =
         waitFirst || (wait === undefined && this.transfer !== undefined);
       if (burn.lit || !planned || s.t >= (burn.start ?? burn.at) - 1e-6)
@@ -520,6 +537,57 @@ class PlanRun implements PilotRun {
   private coastedDown(s: PilotState): PilotCommand {
     if (!s.parachutesAhead) this.finished = true;
     return { throttle: 0 };
+  }
+
+  private noteBurnStart(s: PilotState, burn: NodeBurn): void {
+    this.burnStarts.set(burn.step.id, {
+      t: s.t,
+      body: s.body,
+      pos: [...s.position],
+      vel: [...s.velocity],
+    });
+  }
+
+  /*
+   * A burn anchored to a point of the orbit takes the next one from where the
+   * craft is when the burn becomes its next, which is the one the step is
+   * placed at in flight. An orbit that never reaches it ends the plan there.
+   */
+  private findMoment(
+    s: PilotState,
+    burn: NodeBurn,
+    moment: BurnMoment,
+  ): PilotCommand | Promise<PilotCommand> {
+    /* Said before the point is looked for, since an orbit with no such point is still the one the node came up on. */
+    this.noteBurnStart(s, burn);
+    const found = (until: number | undefined | WaitNotKnown) => {
+      if (typeof until !== "number") {
+        this.halt(
+          s.t,
+          typeof until === "object"
+            ? until.notKnown
+            : `No ${moment} to burn at`,
+        );
+        this.finished = true;
+        return { throttle: 0 };
+      }
+      burn.at = until;
+      return this.inFlight(s);
+    };
+    const until = waitEnd(
+      { id: burn.step.id, kind: WAIT.id, inputs: { until: moment } },
+      s,
+      {
+        mu: this.muAbout(s.body),
+        radius: this.radiusAbout(s.body),
+        startUt: this.system?.ut,
+        system: this.system,
+        horizon: s.t + FOLLOW_LIMIT,
+      },
+    );
+    return until instanceof Promise
+      ? until.then(found, (e: unknown) => this.pathFailed(e))
+      : found(until);
   }
 
   /** The plan's own work from flight: its waits, then its transfer, then a coast. */
@@ -823,6 +891,7 @@ class PlanRun implements PilotRun {
   ): PilotCommand | Promise<PilotCommand> {
     const label = `${FIXED_DV_BURN} ${this.burnAt + 1}`;
     if (!this.aim(s, burn)) return this.aimAhead(s, burn);
+    if (!burn.lit) this.noteBurnStart(s, burn);
     const total = length(burn.vector ?? [0, 0, 0]);
     const noteLit = () => {
       if (burn.litAt === undefined) return;

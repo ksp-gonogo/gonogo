@@ -334,6 +334,118 @@ describe("a run from a craft already flying", async () => {
     const period = 2 * Math.PI * Math.sqrt(ORBIT_RADIUS ** 3 / KERBIN_MU);
     expect(at).toBeCloseTo(period / 2, -1);
   });
+
+  it("burns a node anchored to apoapsis at the next apoapsis it reaches", async () => {
+    const base = inOrbit([
+      {
+        id: "node-1",
+        kind: "burn",
+        inputs: {
+          moment: "apoapsis",
+          prograde: value("m/s", 20),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+        },
+      },
+    ]);
+    /* Started at periapsis, 20 m/s faster than circular, so apoapsis is half an orbit on. */
+    const speed = Math.sqrt(KERBIN_MU / ORBIT_RADIUS) + 20;
+    const sma = 1 / (2 / ORBIT_RADIUS - speed ** 2 / KERBIN_MU);
+    const half = Math.PI * Math.sqrt(sma ** 3 / KERBIN_MU);
+    const run = await fly({
+      ...base,
+      start: {
+        position: [ORBIT_RADIUS, 0, 0],
+        velocity: [0, speed, 0],
+        stage: 1,
+      },
+    });
+    const burn = run.steps.find((s) => s.stepId === "node-1");
+    expect(burn?.covered).toBe(true);
+    const lit = run.events.find((e) => e.text === "Fixed Δv burn 1")?.t ?? 0;
+    expect(lit).toBeLessThan(half);
+    expect(lit).toBeGreaterThan(half - 60);
+    expect(burn?.reachedAt).toBeGreaterThan(half);
+  });
+
+  it("reports the orbit the craft is on as each node's burn begins, before the burn changes it", async () => {
+    const prograde = (id: string, moment: string, speed: number) => ({
+      id,
+      kind: "burn",
+      inputs: {
+        moment,
+        prograde: value("m/s", speed),
+        normal: value("m/s", 0),
+        radial: value("m/s", 0),
+      },
+    });
+    const base = inOrbit([
+      prograde("up", "apoapsis", 20),
+      prograde("round", "periapsis", 0),
+    ]);
+    const speed = Math.sqrt(KERBIN_MU / ORBIT_RADIUS) + 20;
+    const sma = 1 / (2 / ORBIT_RADIUS - speed ** 2 / KERBIN_MU);
+    const run = await fly({
+      ...base,
+      start: {
+        position: [ORBIT_RADIUS, 0, 0],
+        velocity: [0, speed, 0],
+        stage: 1,
+      },
+    });
+    const [first, second] = ["up", "round"].map(
+      (id) => run.steps.find((s) => s.stepId === id)?.orbitBefore,
+    );
+    expect(first?.body).toBe("Kerbin");
+    expect(first?.orbit.sma).toBeCloseTo(sma, -2);
+    expect(first?.orbit.timeToAp).toBeGreaterThan(0);
+    expect(first?.orbit.mu).toBe(KERBIN_MU);
+    expect(first?.t).toBeLessThan(run.steps[0].reachedAt ?? 0);
+    /* The first burn raises the orbit, which the second node then starts on. */
+    expect(second?.orbit.sma).toBeGreaterThan((first?.orbit.sma ?? 0) + 5_000);
+  });
+
+  it("reports the escape orbit a node comes up on, with the periapsis to capture at or not", async () => {
+    const base = inOrbit([
+      {
+        id: "none",
+        kind: "burn",
+        inputs: { moment: "apoapsis", prograde: value("m/s", 0) },
+      },
+    ]);
+    const leaving = Math.sqrt((2 * KERBIN_MU) / ORBIT_RADIUS) * 1.1;
+    const run = await fly({
+      ...base,
+      start: {
+        position: [ORBIT_RADIUS, 0, 0],
+        velocity: [0, leaving, 0],
+        stage: 1,
+      },
+    });
+    const none = run.steps.find((s) => s.stepId === "none");
+    expect(none?.reachedAt).toBeUndefined();
+    expect(none?.orbitBefore?.orbit.ecc).toBeGreaterThan(1);
+  });
+
+  it("reports no orbit for a node the flight never comes to", async () => {
+    const run = await fly(
+      inOrbit([
+        {
+          id: "never",
+          kind: "burn",
+          inputs: { moment: "ascending node", prograde: value("m/s", 20) },
+        },
+        {
+          id: "after",
+          kind: "burn",
+          inputs: { moment: "apoapsis", prograde: value("m/s", 20) },
+        },
+      ]),
+    );
+    expect(
+      run.steps.find((s) => s.stepId === "after")?.orbitBefore,
+    ).toBeUndefined();
+  });
 });
 
 describe("a run's coasts and the paths a provider supplies for them", async () => {

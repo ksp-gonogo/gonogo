@@ -17,7 +17,8 @@
  * carried through but not reflected in the projected in-plane shape.
  */
 
-import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import type { OrbitalSolve } from "@ksp-gonogo/sitrep-client";
+import { type OrbitElements, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { degToRad, radToDeg } from "../utils/math";
 
 /** Orbit snapshot of the live vessel's elements. All distances in metres. */
@@ -584,6 +585,101 @@ function timeToTrueAnomaly(
   // Wrap forward if the target has already passed this orbit.
   while (dt.isNegative()) dt = dt.plus(period);
   return dt;
+}
+
+/** A point of an orbit a burn can be timed from, by the name a Flight Plan step gives it. */
+export type OrbitMomentName =
+  | "apoapsis"
+  | "periapsis"
+  | "ascending node"
+  | "descending node";
+
+/** Inclinations, in degrees from the equator, inside which an orbit has no node to burn at. */
+const EQUATORIAL_DEG = 0.1;
+
+/* The most orbits a moment is looked for ahead, which is far past any delay a command travels. */
+const MOST_ORBITS = 100_000;
+
+/** The orbit as it is now: its elements, and the solve of where the craft is on it. */
+export interface OrbitNow {
+  elements: Pick<OrbitElements, "sma" | "ecc" | "inc" | "argPe" | "mu">;
+  solve: Pick<
+    OrbitalSolve,
+    | "apoapsisRadius"
+    | "periapsisRadius"
+    | "timeToAp"
+    | "timeToPe"
+    | "trueAnomaly"
+  >;
+}
+
+/* How long from now to the moment, on an elliptical orbit. */
+function untilMoment(
+  moment: OrbitMomentName,
+  { elements, solve }: OrbitNow,
+): Value<"s"> | null {
+  const { apoapsisRadius, periapsisRadius, timeToAp, timeToPe, trueAnomaly } =
+    solve;
+  if (
+    apoapsisRadius === null ||
+    periapsisRadius === null ||
+    timeToAp === null ||
+    timeToPe === null ||
+    trueAnomaly === null
+  )
+    return null;
+  if (moment === "apoapsis") return value("s", timeToAp);
+  if (moment === "periapsis") return value("s", timeToPe);
+  const inclination = radToDeg(elements.inc);
+  if (inclination < EQUATORIAL_DEG || inclination > 180 - EQUATORIAL_DEG)
+    return null;
+  const nodes = nodeAnomalies(radToDeg(elements.argPe));
+  const current: CurrentOrbit = {
+    sma: elements.sma,
+    eccentricity: elements.ecc,
+    ApR: apoapsisRadius,
+    PeR: periapsisRadius,
+    timeToAp: value("s", timeToAp),
+    timeToPe: value("s", timeToPe),
+  };
+  return timeToTrueAnomaly(
+    current,
+    trueAnomaly,
+    moment === "ascending node" ? nodes.an : nodes.dn,
+    elements.mu,
+  );
+}
+
+/**
+ * The first time after `after` that the craft reaches a point of its orbit,
+ * counted from the orbit as it is at `now`. `null` where the orbit has no such
+ * point, as an equatorial orbit has no ascending or descending node. An escape
+ * path has its periapsis alone, once, while that is still ahead. Useful for placing a node where the operator planned a burn,
+ * however long the craft has coasted since.
+ */
+export function nextOrbitMoment(
+  moment: OrbitMomentName,
+  orbit: OrbitNow,
+  now: Value<"ut">,
+  after: Value<"ut">,
+): Value<"ut"> | null {
+  if (orbit.elements.ecc >= 1) {
+    const toPe = orbit.solve.timeToPe;
+    if (moment !== "periapsis" || toPe === null || !(toPe > 0)) return null;
+    const ahead = now.plus(value("s", toPe));
+    return ahead.greaterThan(after) ? ahead : null;
+  }
+  const dt = untilMoment(moment, orbit);
+  if (dt === null) return null;
+  const { sma, mu } = orbit.elements;
+  const period = FULL_TURN.dividedBy(meanMotionOf(mu, sma));
+  let ut = now.plus(dt);
+  if (!ut.isFinite() || !period.isPositive()) return null;
+  for (let orbits = 0; orbits < MOST_ORBITS; orbits += 1) {
+    if (ut.greaterThan(after)) return ut;
+    ut = ut.plus(period);
+  }
+  return null;
 }
 
 /**

@@ -21,6 +21,24 @@ export const ORBIT_MOMENTS = [
 
 export type OrbitMoment = (typeof ORBIT_MOMENTS)[number];
 
+/** The points of an orbit a burn can be anchored to in place of a time, as its `moment` input names them. */
+export const BURN_MOMENTS = [
+  "apoapsis",
+  "periapsis",
+  "ascending node",
+  "descending node",
+] as const satisfies readonly OrbitMoment[];
+
+export type BurnMoment = (typeof BURN_MOMENTS)[number];
+
+/** The point of the orbit a burn step is anchored to, or `undefined` for one timed by the clock. */
+export function burnMomentOf(step: {
+  inputs: Readonly<Record<string, PlanStepValue>>;
+}): BurnMoment | undefined {
+  const { moment } = step.inputs;
+  return BURN_MOMENTS.find((m) => m === moment);
+}
+
 /** What ends a wait step, as its `until` input names it: a time, a moment of the orbit, or a condition. */
 export const WAIT_UNTIL = [
   "time elapsed",
@@ -118,6 +136,7 @@ export const CORE_STEPS = {
     id: "maneuver",
     inputs: {
       at: value("s", 0),
+      moment: "time",
       prograde: value("m/s", 0),
       normal: value("m/s", 0),
       radial: value("m/s", 0),
@@ -130,6 +149,7 @@ export const BURN_STEP = {
   id: "burn",
   inputs: {
     at: null,
+    moment: null,
     prograde: null,
     normal: null,
     radial: null,

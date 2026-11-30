@@ -63,8 +63,8 @@ export interface RequiresGuardProps {
   configChannels?: readonly string[];
   /**
    * The commands the widget's definition lists. With the ones its controls claim
-   * while mounted, the commands the mod says address the active craft gate the
-   * widget like a craft Topic.
+   * while mounted, the commands the mod says address the active craft gate a
+   * widget that reads no craft Topic, as a craft Topic would.
    */
   commands?: readonly string[];
   /** The widget's name, kept as the panel heading while its body is refused. */
@@ -384,7 +384,9 @@ function useAnyAbsent(topics: readonly string[]): boolean {
 
 /**
  * Whether the game has no active vessel and the widget needs one: one of its
- * craft Topics says so, or it sends a command that addresses the craft.
+ * craft Topics says so, or, for a widget that reads none, it sends a command
+ * that addresses the craft. A widget whose craft Topics are answered draws what
+ * it reads, as it does of a predicted craft, whatever it can also send.
  * `ksp.activeVessel` tells "no vessel" from a vessel Topic that has no value
  * while a craft is flying, such as no target set or a craft that is comms-dark.
  */
@@ -392,7 +394,7 @@ function useNoVessel(topics: readonly string[], sendsCraftCommand: boolean) {
   const active = useTelemetry("ksp.activeVessel");
   const anyAbsent = useAnyAbsent(topics);
   if (active.state !== "absent") return false;
-  return sendsCraftCommand || (topics.length > 0 && anyAbsent);
+  return topics.length > 0 ? anyAbsent : sendsCraftCommand;
 }
 
 function GameGate({

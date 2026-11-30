@@ -1,8 +1,12 @@
-import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
-import { type ParsedManeuverNode, useManeuverNodes } from "@ksp-gonogo/data";
-import { useCommand, useStream, useViewUt } from "@ksp-gonogo/sitrep-client";
 import {
-  dehydrateArgs,
+  burnMomentOf,
+  useGameContext,
+  usePlanningStepOrbit,
+  useTelemetry,
+} from "@ksp-gonogo/core";
+import { type ParsedManeuverNode, useManeuverNodes } from "@ksp-gonogo/data";
+import { useStream, useViewUt } from "@ksp-gonogo/sitrep-client";
+import {
   ManeuverFrame,
   stillTrue,
   type Value,
@@ -10,24 +14,42 @@ import {
   value,
   vectorMagnitude,
 } from "@ksp-gonogo/sitrep-sdk";
+import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   AugmentSlot,
   Button,
-  Inline,
+  Cluster,
   Stack,
   Text,
+  UnitInput,
   WidgetMetaContext,
   type WidgetMetaContextValue,
 } from "@ksp-gonogo/ui-kit";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { useNewManeuver } from "../ManeuverPlanner/NewManeuver";
 import { NodeEditor } from "../ManeuverPlanner/NodeEditor";
-import { type NodeDraft, NodeFields } from "../ManeuverPlanner/NodeFields";
+import type { NodeDraft } from "../ManeuverPlanner/NodeFields";
 import { useNodeCommands } from "../ManeuverPlanner/useNodeCommands";
 import { usePlannerTelemetry } from "../ManeuverPlanner/usePlannerTelemetry";
 import { quantityOf } from "./inputs";
+import {
+  PERIAPSIS_PASSED,
+  PlaceNode,
+  useAddNode,
+  usePlacement,
+} from "./nodePlacement";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { updatePlan } from "./planStore";
+import { StepDvInputs, StepPresetPicker, StepPreview } from "./stepEditor";
+import { type StepDv, useStepOrbitPlan } from "./stepOrbitPlan";
+import {
+  CAPTURE_STEP_PRESET,
+  presetOf,
+  presetOn,
+  STEP_PRESETS,
+  timedLabel,
+  worksOutDv,
+} from "./stepPreset";
 
 const speed = (step: PlanStep, key: string): Value<"m/s"> =>
   quantityOf(step, key)?.in("m/s") ?? value("m/s", 0);
@@ -68,12 +90,17 @@ const PLANNER: WidgetMetaContextValue = {
   contributionSlots: [],
 };
 
+/** True under one of the plan's own dialogs, where the plan's steps are already on show. */
+export const InPlanDialog = createContext(false);
+
 /** Every section an Uplink adds to the Maneuver Planner, as the widget shows them. */
 function PlannerSections() {
   return (
-    <WidgetMetaContext.Provider value={PLANNER}>
-      <AugmentSlot segment="sections" props={{}} />
-    </WidgetMetaContext.Provider>
+    <InPlanDialog.Provider value={true}>
+      <WidgetMetaContext.Provider value={PLANNER}>
+        <AugmentSlot segment="sections" props={{}} />
+      </WidgetMetaContext.Provider>
+    </InPlanDialog.Provider>
   );
 }
 
@@ -92,19 +119,19 @@ function freshId(plan: FlightPlan): string {
 }
 
 /** The game time the craft launched at, which a Maneuver step's time counts from. */
-/** What a Maneuver step's editor says in flight when the step's time from lift-off is already behind the craft. */
-export const MANEUVER_TIME_PASSED = "This time has already passed";
-
 function useLaunchUt(): number | undefined {
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   return identity?.launchUt == null ? undefined : Number(identity.launchUt);
 }
 
 /**
- * A Maneuver step's editor before a node is placed: its time from lift-off
- * and its Δv along prograde, normal and radial, with every section an Uplink
- * adds to the Maneuver Planner. In flight it also places the step's node in
- * the game.
+ * A Maneuver step's editor before a node is placed: the Maneuver Planner's
+ * presets for a burn at a point of the orbit, with the figures worked out on
+ * the orbit the prediction has as the step begins, and every section an Uplink
+ * adds to the planner. A step saved with a time from lift-off keeps it until a
+ * preset is chosen. In flight it also places the step's node in the game,
+ * except on a screen showing a predicted flight or a recording, which has no
+ * craft in the game to place it on.
  */
 export function EditManeuver({
   plan,
@@ -117,83 +144,152 @@ export function EditManeuver({
   onDone: () => void;
   onRemove: () => void;
 }) {
-  const [draft, setDraft] = useState(() => draftOf(step));
   const launchUt = useLaunchUt();
   const flying = useGameContext().scene === "Flight";
-  const now = useViewUt();
-  /* Advice only: the operator may still place or keep a time that has passed. */
-  const passed =
-    flying &&
-    launchUt !== undefined &&
-    now !== undefined &&
-    now.greaterThan(value("ut", launchUt).plus(draft.time));
-  const add = useCommand("vessel.maneuver.add");
+  const answered = useTelemetryOverlay()?.wholeCraft === true;
+  const add = useAddNode();
+  const [picked, setPreset] = useState(() => presetOf(step));
+  const escaping = (usePlanningStepOrbit(step.id)?.orbit.ecc ?? 0) >= 1;
+  const preset = presetOn(picked, escaping);
+  const [entered, setEntered] = useState<StepDv>(() => ({
+    prograde: speed(step, "prograde"),
+    normal: speed(step, "normal"),
+    radial: speed(step, "radial"),
+  }));
+  const chosen = [CAPTURE_STEP_PRESET, ...STEP_PRESETS].find(
+    (p) => p.id === preset,
+  );
+  const solved = chosen !== undefined && worksOutDv(chosen);
+  const [target, setTarget] = useState<Value<"°">>(
+    () => quantityOf(step, "targetInclination")?.in("°") ?? value("°", 0),
+  );
+  const worked = useStepOrbitPlan(step.id, chosen, entered, target);
+  const dv: StepDv | undefined = solved
+    ? worked.plan && {
+        prograde: value("m/s", worked.plan.prograde),
+        normal: value("m/s", worked.plan.normal),
+        radial: value("m/s", worked.plan.radial),
+      }
+    : entered;
+  /* The step as the editor has it: anchored to a point of the orbit it holds no time of its own before it has a node. */
+  const edited = (): PlanStep => {
+    const { prograde, normal, radial } = dv ?? entered;
+    const {
+      moment: _,
+      preset: _was,
+      targetInclination: _target,
+      at,
+      ...inputs
+    } = step.inputs;
+    return {
+      ...step,
+      inputs: {
+        ...inputs,
+        ...(chosen
+          ? {
+              preset: chosen.id,
+              moment: worked.moment ?? chosen.moment,
+              ...(chosen.id === "match-inclination"
+                ? { targetInclination: target }
+                : {}),
+              ...(nodeOf(step) && at ? { at } : {}),
+            }
+          : { ...(at ? { at } : {}) }),
+        prograde,
+        normal,
+        radial,
+      },
+      needsDv: vectorMagnitude({ x: prograde, y: normal, z: radial }),
+    };
+  };
   const save = (next: PlanStep) =>
     updatePlan(plan.id, (p) => ({
       ...p,
       steps: p.steps.map((s) => (s.id === next.id ? next : s)),
     }));
+  /* A capture the body will not allow has an orbit and no plan, which the figures above explain. */
+  const unplanned = worked.captureFault
+    ? "There is no plan yet"
+    : worked.noNode
+      ? "This orbit has no ascending node"
+      : "Waiting for a settled orbit";
+  const unsettled = dv === undefined ? unplanned : undefined;
+  /* A periapsis already passed holds Place node whether or not the burn is worked out. */
+  const placement = usePlacement(edited(), launchUt, add);
+  const passed =
+    placement.kind === "no-point" && placement.reason === PERIAPSIS_PASSED;
   return (
     <Stack gap="related">
-      <NodeFields
-        draft={draft}
-        onChange={setDraft}
-        frame={ManeuverFrame.RadialNormalPrograde}
+      <StepPresetPicker
+        preset={preset}
+        timed={
+          burnMomentOf(step) === undefined && step.inputs.at !== undefined
+            ? timedLabel(step)
+            : undefined
+        }
+        escaping={escaping}
+        onChange={setPreset}
       />
-      {passed ? (
-        <Text size="xs" tone="warn">
-          {MANEUVER_TIME_PASSED}
-        </Text>
+      {solved ? null : <StepDvInputs dv={entered} onChange={setEntered} />}
+      {chosen?.id === "match-inclination" ? (
+        <UnitInput
+          label="Target inc"
+          unit="°"
+          value={target}
+          onChange={setTarget}
+        />
       ) : null}
-      <Inline gap="related-compact">
+      {chosen ? (
+        <StepPreview
+          preset={preset}
+          worked={worked}
+          dv={entered}
+          setDv={setEntered}
+          solved={solved}
+        />
+      ) : null}
+      <Cluster gap="related-compact" justify="end">
         <Button variant="ghost" onClick={onRemove}>
           Remove step
         </Button>
         <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        {!flying || launchUt === undefined ? undefined : nodeOf(step) ? (
+        {!flying || answered || launchUt === undefined ? undefined : nodeOf(
+            step,
+          ) ? (
           <Button disabled disabledReason="This step's node is already placed">
             Place node
           </Button>
-        ) : (
+        ) : unsettled ? (
           <Button
-            command={add.with(
-              dehydrateArgs({
-                ut: value("ut", launchUt).plus(draft.time),
-                prograde: draft.prograde,
-                normal: draft.normal,
-                radialOut: draft.radial,
-              }),
-              {
-                label: "Add maneuver node",
-                onConfirmed: (reply) => {
-                  const id = reply?.payload;
-                  const next = withDraft(step, draft);
-                  save(
-                    typeof id === "string" && id
-                      ? { ...next, inputs: { ...next.inputs, node: id } }
-                      : next,
-                  );
-                  onDone();
-                },
-              },
-            )}
-            blockedAriaLabel="Place node"
+            disabled
+            disabledReason={passed ? PERIAPSIS_PASSED : unsettled}
           >
             Place node
           </Button>
+        ) : (
+          <PlaceNode
+            planId={plan.id}
+            step={edited()}
+            launchUt={launchUt}
+            add={add}
+            keep={save}
+            onPlaced={onDone}
+          />
         )}
         <Button
           variant="primary"
+          disabled={unsettled !== undefined}
+          disabledReason={unsettled}
           onClick={() => {
-            save(withDraft(step, draft));
+            save(edited());
             onDone();
           }}
         >
           Save
         </Button>
-      </Inline>
+      </Cluster>
       <PlannerSections />
     </Stack>
   );
@@ -290,6 +386,8 @@ export function NewManeuver({ plan }: { plan: FlightPlan }) {
   const launchUt = useLaunchUt();
   const { block } = useNewManeuver(undefined, {
     removesFlownNodes: false,
+    /* A step of a plan burns at a point of the orbit, never at a set time. */
+    without: ["custom-ut"],
     onAdded: (burn, nodeId) =>
       updatePlan(plan.id, (p) => ({
         ...p,
@@ -348,7 +446,14 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
         sameSpeed(next.prograde, now.prograde) &&
         sameSpeed(next.normal, now.normal) &&
         sameSpeed(next.radial, now.radial);
-      return same ? [] : [withDraft(step, next)];
+      if (same) return [];
+      /* A Δv changed on the node is no longer the one the step's preset gives. */
+      const sameDv =
+        sameSpeed(next.prograde, now.prograde) &&
+        sameSpeed(next.normal, now.normal) &&
+        sameSpeed(next.radial, now.radial);
+      const { preset: _, ...custom } = step.inputs;
+      return [withDraft(sameDv ? step : { ...step, inputs: custom }, next)];
     });
     if (changed.length === 0) return;
     updatePlan(plan.id, (p) => ({

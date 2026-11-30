@@ -95,6 +95,7 @@ export function StepCard({
   detail,
   trail,
   objective,
+  action,
 }: {
   index: number;
   /** The contract objective this step was added for, with what the prediction made of it. A step models one objective. */
@@ -109,6 +110,8 @@ export function StepCard({
   planning?: boolean;
   /** Makes the step's name a control that opens its editor. */
   onEdit?: () => void;
+  /** The step's own control at the foot of the card, such as the one placing a Maneuver step's node. */
+  action?: ReactNode;
   /** Shows a Done control on a manual step being flown, which marks it done. */
   onDone?: () => void;
   scored: ScoredStep;
@@ -338,6 +341,7 @@ export function StepCard({
             trailing={<ObjectiveValue objective={objective} />}
           />
         ) : null}
+        {action ? <Cluster justify="end">{action}</Cluster> : null}
         {detail && open ? (
           <div id={detailId} ref={detailRef}>
             {detail}

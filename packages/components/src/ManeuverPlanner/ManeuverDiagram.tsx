@@ -17,7 +17,21 @@ export function ManeuverDiagram({
   setPrograde,
   setRadial,
   orbitMarking,
-}: ManeuverPreviewProps) {
+}: Pick<
+  ManeuverPreviewProps,
+  | "plan"
+  | "currentOrbit"
+  | "currentTrajectory"
+  | "body"
+  | "preset"
+  | "burnTrueAnomaly"
+  | "diagram"
+  | "prograde"
+  | "radial"
+  | "setPrograde"
+  | "setRadial"
+  | "orbitMarking"
+>) {
   // An open orbit has no apoapsis and no closed-orbit snapshot to wait for.
   const open = (diagram.ecc ?? 0) >= 1 || (diagram.sma ?? 1) < 0;
   if (!plan || !diagram.PeR) return null;

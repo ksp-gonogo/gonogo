@@ -94,9 +94,11 @@ import type {
   PredictionInput,
   PredictionRun,
   PredictionVessel,
+  ReportsBurnStarts,
   RunConditions,
   RunOutcome,
   StageMark,
+  StepOrbit,
   SuppliedCoast,
   SystemBody,
   Takeoff,
@@ -371,6 +373,24 @@ function closedOrbit(
     periapsis: o.sma * (1 - o.ecc) - about.radius,
     period: 2 * Math.PI * Math.sqrt(o.sma ** 3 / about.mu),
   };
+}
+
+/** When a run left to a never-ending script stops: one orbit on from the first moment it is left to it on a closed orbit clear of the air. */
+function lastOrbitEnd(
+  set: number | undefined,
+  leftToScript: boolean,
+  at: {
+    t: number;
+    orbit: ReturnType<typeof orbitOf>;
+    depth: number;
+    mu: number;
+  },
+): number | undefined {
+  if (!leftToScript) return undefined;
+  if (set !== undefined) return set;
+  const { t, orbit, depth, mu } = at;
+  if (orbit.ecc >= 1 || orbit.periapsis <= depth) return undefined;
+  return t + 2 * Math.PI * Math.sqrt((orbit.sma * orbit.sma * orbit.sma) / mu);
 }
 
 /**
@@ -1510,16 +1530,11 @@ async function simulateOnce(
       uncontrolledLook = Math.min(uncontrolledLook * 2, UNCONTROLLED_LOOK_MOST);
     }
     /* A script that never ends is followed one orbit past the end of the plan, or past the moment the plan stalls on it. */
-    if ((run as Partial<LeftToScript>).leftToScript !== true)
-      lastOrbitTo = undefined;
-    else if (
-      lastOrbitTo === undefined &&
-      orbit.ecc < 1 &&
-      orbit.periapsis > depth
-    )
-      lastOrbitTo =
-        t +
-        2 * Math.PI * Math.sqrt((orbit.sma * orbit.sma * orbit.sma) / body.mu);
+    lastOrbitTo = lastOrbitEnd(
+      lastOrbitTo,
+      (run as Partial<LeftToScript>).leftToScript === true,
+      { t, orbit, depth, mu: body.mu },
+    );
     let looked: PathedState | undefined;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
       if (
@@ -2909,6 +2924,31 @@ async function simulateOnce(
   }
 
   noteReached(true);
+  const orbitBeforeOf = (id: string): { orbitBefore?: StepOrbit } => {
+    const start = (run as ReportsBurnStarts).burnStarts?.get(id);
+    const about = start && system?.body(start.body);
+    if (!start || !about) return {};
+    const { t: at, body: name, pos: place, vel: velocity } = start;
+    const { timeToApoapsis, timeToPeriapsis, ...elements } = orbitOf(
+      place,
+      velocity,
+      about.mu,
+      about.radius,
+      at,
+    );
+    return {
+      orbitBefore: {
+        t: at,
+        body: name,
+        orbit: {
+          ...elements,
+          timeToAp: timeToApoapsis,
+          timeToPe: timeToPeriapsis,
+          mu: about.mu,
+        },
+      },
+    };
+  };
   const declined = declinedCorrectionOf(run);
   return {
     run: 0,
@@ -2956,6 +2996,7 @@ async function simulateOnce(
         ...(unsure ? { unknown: true } : {}),
         ...(restsOn.length > 0 ? { restsOn } : {}),
         reachedAt: lost ? undefined : ended,
+        ...orbitBeforeOf(step.id),
         ...(dvLeftAt.has(step.id)
           ? { dvLeft: dvLeftAt.get(step.id), dvUsed: dvUsedAt.get(step.id) }
           : {}),

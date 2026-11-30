@@ -19,7 +19,8 @@ import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { FlightPlanComponent } from "./index";
 import { quantityOf, textOf } from "./inputs";
-import { maneuverStepOf, MANEUVER_TIME_PASSED as PASSED } from "./maneuver";
+import { maneuverStepOf } from "./maneuver";
+import { MANEUVER_TIME_PASSED as PASSED } from "./nodePlacement";
 import { type FlightPlan, MANEUVER } from "./plan";
 import {
   resetPlanStoreCache,
@@ -156,7 +157,7 @@ describe("a Maneuver step", () => {
     resetPlanStoreCache();
   });
 
-  it("is offered under Add step in the editor and edited as a time from lift-off and a Δv", async () => {
+  it("is offered under Add step in the editor and edited with the planner's presets", async () => {
     const plan = withManeuver({ at: 0, prograde: 0, normal: 0, radial: 0 });
     savePlan({ ...plan, steps: plan.steps.slice(0, 1) });
     applyHere("editor", plan.id);
@@ -167,11 +168,21 @@ describe("a Maneuver step", () => {
     fireEvent.click(await screen.findByRole("button", { name: "+ Maneuver" }));
     fireEvent.click(await screen.findByRole("button", { name: "Maneuver" }));
     const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
-    for (const label of ["At", "Prograde", "Normal", "Radial"]) {
-      expect(
-        within(dialog).getByLabelText(label, { exact: false }),
-      ).toBeInTheDocument();
-    }
+    const picker = within(dialog).getByLabelText("Maneuver preset");
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "Circularise at Apoapsis",
+      "Circularise at Periapsis",
+      "Custom burn at Apoapsis",
+      "Custom burn at Periapsis",
+      "Custom burn at Ascending node",
+      "Custom burn at Descending node",
+      "Match inclination",
+    ]);
+    expect(within(dialog).queryByLabelText(/^At/)).not.toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "Place node" }),
     ).not.toBeInTheDocument();
@@ -213,7 +224,7 @@ describe("a Maneuver step", () => {
 
   it("places its node in flight at its time from the craft's launch, and keeps the node's id", async () => {
     const plan = withManeuver({
-      at: 600,
+      at: 1_600,
       prograde: 100,
       normal: 0,
       radial: 0,
@@ -241,7 +252,7 @@ describe("a Maneuver step", () => {
     );
     const sent = handler.mock.calls.find((c) => c[0] === "vessel.maneuver.add");
     expect(commandArgs<"vessel.maneuver.add">(sent?.[1])).toMatchObject({
-      ut: LAUNCH + 600,
+      ut: LAUNCH + 1_600,
       prograde: 100,
       normal: 0,
       radialOut: 0,
@@ -252,7 +263,7 @@ describe("a Maneuver step", () => {
     await act(async () => {});
   });
 
-  it("says in flight when its time from lift-off has already passed, and still places and saves it", async () => {
+  it("says in flight when its time from lift-off has already passed, offers no node, and still saves it", async () => {
     const plan = withManeuver({ at: 1, prograde: 100, normal: 0, radial: 0 });
     savePlan(plan);
     applyHere(VESSEL, plan.id);
@@ -263,8 +274,8 @@ describe("a Maneuver step", () => {
     const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
     expect(within(dialog).getByText(PASSED)).toBeTruthy();
     expect(
-      within(dialog).getByRole("button", { name: "Place node" }),
-    ).toBeEnabled();
+      within(dialog).queryByRole("button", { name: "Place node" }),
+    ).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
     await act(async () => {});
   });
@@ -295,6 +306,7 @@ describe("a Maneuver step", () => {
       radial: 0,
       node: "node-9",
     });
+    Object.assign(plan.steps[1].inputs, { preset: "circularize-apo" });
     savePlan(plan);
     applyHere(VESSEL, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
@@ -326,6 +338,8 @@ describe("a Maneuver step", () => {
         node: "node-9",
       }),
     );
+    /* The node's Δv is no longer the preset's, so the step stops claiming it. */
+    expect(stored()[0]?.steps[1]?.inputs.preset).toBeUndefined();
     await act(async () => {});
   });
 

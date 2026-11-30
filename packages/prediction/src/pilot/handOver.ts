@@ -9,10 +9,12 @@ import type {
   PilotState,
 } from "../providers";
 import {
+  type BurnStart,
   type DeclinedCorrection,
   declinedCorrectionOf,
   type PilotEvent,
   type PlanStep,
+  type ReportsBurnStarts,
 } from "../types";
 import type { WatchingCommand } from "./actionGroupSteps";
 
@@ -146,6 +148,14 @@ class Scheduled implements PilotRun, LeftToScript {
       ...this.lead.reached,
       ...this.cores.flatMap((r) => [...r.reached]),
     ]);
+  }
+
+  get burnStarts(): ReadonlyMap<string, BurnStart> {
+    return new Map(
+      [this.lead, ...this.cores].flatMap((r) => [
+        ...((r as ReportsBurnStarts).burnStarts ?? []),
+      ]),
+    );
   }
 
   get covers(): ReadonlySet<string> {

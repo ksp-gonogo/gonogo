@@ -1,4 +1,5 @@
 import {
+  burnMomentOf,
   flightState,
   type PlanStep,
   type PredictionInput,
@@ -157,43 +158,9 @@ export function flightPredictionInput(
     ).map((n: ManeuverNode) => [n.id, n] as const),
   );
   const burns = nodeBurns(readings.maneuver, ut, owned);
-  /* A plan's burn is timed from launch, as the mission clock is; the run counts from `ut`. */
+  /* A plan burn is timed from launch, as the mission clock is; the run counts from `ut`. */
   const fromLaunch = (readings.launchUt ?? ut) - ut;
-  /* A plan burn whose time has passed was flown already, whether or not its node is still listed, so it is not flown again. */
-  const planSteps = steps.flatMap((step) => {
-    const at = step.kind === "burn" ? atOf(step) : undefined;
-    if (!at) return [step];
-    const flown = flownBurn(
-      step,
-      at,
-      listed.get(nodeOf(step) ?? ""),
-      ut,
-      fromLaunch,
-    );
-    return atOf(flown)?.isNegative() ? [] : [flown];
-  });
-  /*
-   * The craft flies its burns after the steps that got it to orbit, in time
-   * order, then the rest of the plan. A burn whose time cannot be read goes
-   * after the timed ones, so it holds none of them back.
-   */
-  const lead = planSteps.findIndex(
-    (s) => s.kind !== "launch" && s.kind !== "reach-orbit",
-  );
-  const head = lead < 0 ? planSteps : planSteps.slice(0, lead);
-  const tail = lead < 0 ? [] : planSteps.slice(lead);
-  const planBurns = [...burns, ...tail.filter((s) => s.kind === "burn")];
-  const timed = planBurns.flatMap((s) => {
-    const at = atOf(s);
-    return at ? [{ s, at }] : [];
-  });
-  timed.sort((a, b) => a.at.compare(b.at));
-  const ordered = [
-    ...head,
-    ...timed.map((t) => t.s),
-    ...planBurns.filter((s) => !atOf(s)),
-    ...tail.filter((s) => s.kind !== "burn"),
-  ];
+  const ordered = flownPlan(steps, listed, burns, ut, fromLaunch);
   /* The game's own name for each resource the craft carries, where the game gives one. */
   const resourceNames: Record<string, string> = {};
   for (const p of model.parts)
@@ -239,6 +206,63 @@ const atOf = (step: PlanStep): Value<"s"> | undefined => {
   const at = step.inputs.at;
   return isValue(at) ? hydrate(at).in("s") : undefined;
 };
+
+/**
+ * A flying craft's plan in the order the run flies it: the steps that got it to
+ * orbit, then its burns, then the rest. `burns` are the game's nodes no step of
+ * the plan owns, `listed` every node by id.
+ */
+export function flownPlan(
+  steps: readonly PlanStep[],
+  listed: ReadonlyMap<string, ManeuverNode>,
+  burns: readonly PlanStep[],
+  ut: number,
+  fromLaunch: number,
+): PlanStep[] {
+  /* A plan burn whose time has passed was flown already, whether or not its node is still listed, so it is not flown again. */
+  const planSteps = steps.flatMap((step) => {
+    if (step.kind !== "burn") return [step];
+    const node = listed.get(nodeOf(step) ?? "");
+    const moment = burnMomentOf(step);
+    /* A burn anchored to a point of its orbit has no time until a node of it gives one, whatever time the step still holds. */
+    if (moment && !node) {
+      const { at: _, ...inputs } = step.inputs;
+      return [{ ...step, inputs }];
+    }
+    const at = moment ? value("s", 0) : atOf(step);
+    if (!at) return [step];
+    const { moment: _, ...inputs } = step.inputs;
+    const flown = flownBurn({ ...step, inputs }, at, node, ut, fromLaunch);
+    return atOf(flown)?.isNegative() ? [] : [flown];
+  });
+  /*
+   * The craft flies its burns after the steps that got it to orbit, in time
+   * order, then the rest of the plan. A burn whose time cannot be read goes
+   * after the timed ones, so it holds none of them back. A plan with a burn
+   * anchored to a point of its orbit keeps its own order, since that burn's
+   * time is not known until the run reaches it.
+   */
+  const lead = planSteps.findIndex(
+    (s) => s.kind !== "launch" && s.kind !== "reach-orbit",
+  );
+  const head = lead < 0 ? planSteps : planSteps.slice(0, lead);
+  const tail = lead < 0 ? [] : planSteps.slice(lead);
+  const own = tail.filter((s) => s.kind === "burn");
+  const anchored = own.some((s) => burnMomentOf(s) !== undefined);
+  const sortable = anchored ? [...burns] : [...burns, ...own];
+  const timed = sortable.flatMap((s) => {
+    const at = atOf(s);
+    return at ? [{ s, at }] : [];
+  });
+  timed.sort((a, b) => a.at.compare(b.at));
+  return [
+    ...head,
+    ...timed.map((t) => t.s),
+    ...sortable.filter((s) => !atOf(s)),
+    ...(anchored ? own : []),
+    ...tail.filter((s) => s.kind !== "burn"),
+  ];
+}
 
 /** The id of the game's node a plan burn is, or `undefined` before one is placed. */
 const nodeOf = (step: PlanStep): string | undefined =>

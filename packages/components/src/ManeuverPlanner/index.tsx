@@ -52,6 +52,17 @@ registerComponent<ManeuverPlannerConfig>({
     "dv.stages",
     "vessel.structure",
   ],
+  // The scene and career reads pick the craft whose applied plan the widget shows, not a ground control, so the pilot keeps the planner.
+  seats: ["mission-control", "pilot"],
+  // Read by the Flight Plan's section of this widget, to know the plan applied to the craft in flight.
+  optionalChannels: [
+    "career.mode",
+    "editor.craft",
+    "ksp.saves",
+    "mode.state",
+    "spaceCenter.scene",
+    "spaceCenter.state",
+  ],
   defaultConfig: { defaultPreset: "circularize-apo" },
   actions: maneuverActions,
   pushable: true,

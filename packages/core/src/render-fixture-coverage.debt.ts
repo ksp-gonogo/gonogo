@@ -50,6 +50,17 @@ export const COINCIDENTAL: readonly string[] = [
    * dereferences the payload's.
    */
   "packages/components/src/ManeuverPlanner#timeToAp",
+  /*
+   * `timeToAp: solve?.timeToAp ?? undefined,` and its `timeToPe` twin in the
+   * Maneuver step's editor: the orbital solve of the orbit the prediction has
+   * at the step, not a read of `vessel.orbit`'s own fields of the same names.
+   */
+  "packages/components/src/FlightPlan#timeToAp",
+  "packages/components/src/FlightPlan#timeToPe",
+  // `...predicted.orbit,`, the prediction's own result, not a Topic's `orbit`
+  "packages/components/src/FlightPlan#orbit",
+  // `chosen?.description`, a step preset's words, not a payload field
+  "packages/components/src/FlightPlan#description",
   // `spec.id`, the local facility spec used as a React key
   "packages/components/src/SpaceCenterStatus#id",
   // `const { shape } = getWidgetShape(w, h);`, the tile's landscape or portrait shape, not `vessel.parts`' part `shape`

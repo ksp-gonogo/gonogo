@@ -17,5 +17,5 @@ export default {
     "vessel.structure",
   ],
   optionalChannelFamilies: [],
-  commands: [],
+  commands: ["vessel.maneuver.add"],
 } as const;

@@ -1,4 +1,5 @@
 import {
+  BURN_MOMENTS,
   CORE_STEPS,
   CORE_UPLINK_CLIENT,
   type StepVocabulary,
@@ -211,6 +212,7 @@ const CORE_KINDS: readonly PlanStepKind[] = [
     name: "Maneuver",
     inputs: {
       at: { label: "At" },
+      moment: { label: "Burn at", options: ["time", ...BURN_MOMENTS] },
       prograde: { label: "Prograde" },
       normal: { label: "Normal" },
       radial: { label: "Radial" },
