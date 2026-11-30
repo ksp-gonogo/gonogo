@@ -13389,6 +13389,12 @@ export interface GateVerdict
 	* unlock it was.
 	*/
 	missing?: MissingUnlock[];
+	/**
+	* On a `CommandErrorCode.NotUnlocked` Fail, what to say in place of naming
+	* `GateVerdict.missing`, from the requirement that refused. Absent where the
+	* requirement states nothing.
+	*/
+	statement?: string;
 }
 /**
 * The one-way delay a delayed command takes from a command centre to the

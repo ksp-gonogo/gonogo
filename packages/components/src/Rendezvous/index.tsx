@@ -3,6 +3,8 @@ import { registerComponent, useActionInput } from "@ksp-gonogo/core";
 import type { RendezvousPicture, TinyEssential } from "@ksp-gonogo/sitrep-sdk";
 import {
   EmptyState,
+  LockScope,
+  type LockSummary,
   Panel,
   ReservedLines,
   Section,
@@ -28,18 +30,51 @@ import { RendezvousLevels } from "./RendezvousLevels";
 import { TargetPanel } from "./RendezvousView";
 import { useRendezvousGeometry } from "./useRendezvousGeometry";
 import { useRendezvousLevel } from "./useRendezvousLevel";
-import { rendezvousTopics, useRendezvousReading } from "./useRendezvousReading";
+import {
+  rendezvousTopics,
+  useDockReading,
+  useRendezvousReading,
+} from "./useRendezvousReading";
 
 export type { RendezvousHudContext } from "./slots";
 
-function RendezvousComponent({
+function RendezvousComponent(
+  props: Readonly<ComponentProps<RendezvousConfig>>,
+) {
+  /* Without docking researched the target is still tracked and only the docking figures are missing. A read in the widget's own body would lock the whole widget. */
+  return (
+    <LockScope
+      fallback={(lock) => (
+        <Rendezvous {...props} dock={undefined} dockingLock={lock} />
+      )}
+    >
+      <WithDock {...props} />
+    </LockScope>
+  );
+}
+
+function WithDock(props: Readonly<ComponentProps<RendezvousConfig>>) {
+  return <Rendezvous {...props} dock={useDockReading()} />;
+}
+
+/* The grid height up to which the tile has no room to hold the refusal's lines empty under the missing docking data's words. */
+const NO_SPARE_ROWS = 6;
+
+function Rendezvous({
   config,
-}: Readonly<ComponentProps<RendezvousConfig>>) {
+  h,
+  dock,
+  dockingLock,
+}: Readonly<ComponentProps<RendezvousConfig>> & {
+  dock: ReturnType<typeof useDockReading> | undefined;
+  /** Given where the save has not unlocked docking, and `dock` with it absent. */
+  dockingLock?: LockSummary;
+}) {
   const autoSwitch = config?.autoSwitch !== false;
   const hudMode: DockingHudMode = config?.hudMode ?? "hud-with-camera";
 
   const [picture, setPicture] = useState<RendezvousPicture | null>(null);
-  const reading = useRendezvousReading();
+  const reading = useRendezvousReading(dock);
   const { targetState, tarName, dockable, tarDistance, dockingAvailable } =
     reading;
   const targetReading = rendezvousTopics.useTelemetry("vessel.target");
@@ -224,17 +259,23 @@ function RendezvousComponent({
                 docked={docked}
                 noTarget={cleared && !docked}
                 noDockingData={noDockingData}
+                dockingLock={dockingLock}
               />
             )}
           />
           {/* The circles draw only what the orbits' author says, so when it will not give the paths they say why in its words. The slot is held with or without a refusal so its arrival moves nothing. */}
-          <ReservedLines lines={3} title={geometry.pathRefusal}>
-            {geometry.pathRefusal !== undefined && (
-              <Text size="sm" tone="caution">
-                {geometry.pathRefusal}
-              </Text>
-            )}
-          </ReservedLines>
+          {noDockingData &&
+          geometry.pathRefusal === undefined &&
+          h !== undefined &&
+          h <= NO_SPARE_ROWS ? null : (
+            <ReservedLines lines={3} title={geometry.pathRefusal}>
+              {geometry.pathRefusal !== undefined && (
+                <Text size="sm" tone="caution">
+                  {geometry.pathRefusal}
+                </Text>
+              )}
+            </ReservedLines>
+          )}
         </Section>
       }
     />

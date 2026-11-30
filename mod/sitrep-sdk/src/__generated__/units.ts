@@ -454,6 +454,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     needs: "id",
     needsVantage: "flag",
     quantity: "id",
+    statement: "text",
   },
   "CommandResponse": {
     requestId: "id",
@@ -1228,6 +1229,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     errorCode: "enum",
     outcome: "enum",
     reason: "id",
+    statement: "text",
   },
   "Hello": {
     bootId: "id",

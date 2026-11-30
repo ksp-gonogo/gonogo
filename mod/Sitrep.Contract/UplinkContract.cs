@@ -713,6 +713,16 @@ namespace Sitrep.Contract
         /// </summary>
         [SitrepUnit(Units.Flag)]
         public bool NeedsVantage { get; set; }
+
+        /// <summary>
+        /// What a client says in place of naming the missing unlock, when this
+        /// requirement refuses with <see cref="CommandErrorCode.NotUnlocked"/>.
+        /// For a capability several unlocks would each open, where naming one
+        /// of them would mislead. A sentence for the operator, without a full
+        /// stop. Null names the unlock.
+        /// </summary>
+        [SitrepUnit(Units.Text)]
+        public string? Statement { get; set; }
     }
 
     /// <summary>What a command gate concluded about one precondition: passed,
@@ -907,6 +917,15 @@ namespace Sitrep.Contract
         /// </summary>
         [SitrepOmittedWhenNull]
         public List<MissingUnlock>? Missing { get; set; }
+
+        /// <summary>
+        /// On a <see cref="CommandErrorCode.NotUnlocked"/> Fail, what to say in
+        /// place of naming <see cref="Missing"/>, from the requirement that
+        /// refused. Absent where the requirement states nothing.
+        /// </summary>
+        [SitrepUnit(Units.Text)]
+        [SitrepOmittedWhenNull]
+        public string? Statement { get; set; }
 
         /// <summary>A verdict that nothing blocks the command.</summary>
         /// <returns>A <see cref="GateOutcome.Pass"/> verdict.</returns>

@@ -673,10 +673,15 @@ namespace Gonogo.KSP
         }
 
         /// <summary>A docking port exists on this save once any part carrying one is researched.</summary>
-        private static readonly CommandRequirement[] DockingRequires =
+        private static readonly CommandRequirement[] DockingRequires = { DockingResearched() };
+
+        /* Docking ports sit on several branches of the tech tree, so the lock says what is needed rather than naming the cheapest node. */
+        private static CommandRequirement DockingResearched()
         {
-            CareerGates.PartModuleResearched(CareerGates.Modules.DockingNode),
-        };
+            var requirement = CareerGates.PartModuleResearched(CareerGates.Modules.DockingNode);
+            requirement.Statement = "Needs docking port research";
+            return requirement;
+        }
 
         private readonly HeldFlightModel _flightModel = new HeldFlightModel();
 

@@ -413,7 +413,8 @@
       "kind": "id",
       "needs": "id",
       "needsVantage": "flag",
-      "quantity": "id"
+      "quantity": "id",
+      "statement": "text"
     },
     "CommandResponse": {
       "requestId": "id",
@@ -1187,7 +1188,8 @@
       "detail": "text",
       "errorCode": "enum",
       "outcome": "enum",
-      "reason": "id"
+      "reason": "id",
+      "statement": "text"
     },
     "Hello": {
       "bootId": "id",

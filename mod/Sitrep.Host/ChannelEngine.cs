@@ -5177,6 +5177,8 @@ namespace Sitrep.Host
                             + "abstention is the host's decision, not an evaluator's");
                 }
 
+                verdict = WithStatement(verdict, requirement.Statement);
+
                 if (memoKey != null) memo![memoKey] = verdict;
 
                 if (verdict.Outcome != GateOutcome.Pass) return verdict;
@@ -5184,6 +5186,25 @@ namespace Sitrep.Host
 
             return abstained ? new GateVerdict { Outcome = GateOutcome.Abstain } : GateVerdict.Pass();
         }
+
+        /// <summary>
+        /// <paramref name="verdict"/> carrying the refusing requirement's
+        /// statement, as a copy, since an evaluator may hand out one it keeps.
+        /// </summary>
+        private static GateVerdict WithStatement(GateVerdict verdict, string? statement) =>
+            string.IsNullOrEmpty(statement)
+                || verdict.Outcome != GateOutcome.Fail
+                || verdict.ErrorCode != CommandErrorCode.NotUnlocked
+                ? verdict
+                : new GateVerdict
+                {
+                    Outcome = verdict.Outcome,
+                    ErrorCode = verdict.ErrorCode,
+                    Breach = verdict.Breach,
+                    Detail = verdict.Detail,
+                    Missing = verdict.Missing,
+                    Statement = statement,
+                };
 
         /// <summary>
         /// A requirement's whole identity, for the sampler's per-pass memo. The
@@ -5194,7 +5215,7 @@ namespace Sitrep.Host
         /// </summary>
         private static string RequirementKey(CommandRequirement requirement) =>
             (requirement.Kind ?? "") + "\u001f" + (requirement.Facility ?? "")
-                + "\u001f" + (requirement.Quantity ?? "");
+                + "\u001f" + (requirement.Quantity ?? "") + "\u001f" + (requirement.Statement ?? "");
 
         private static bool IsGateTopic(string topic) =>
             topic == UplinkGatesTopic || topic == UplinkGatesHomeTopic || topic == UplinkGatesCraftTopic;

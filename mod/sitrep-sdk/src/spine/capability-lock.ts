@@ -34,6 +34,8 @@ export interface CapabilityLock {
   missing: readonly MissingUnlock[];
   /** A sentence saying why, when the mod gave one. */
   detail?: string;
+  /** What to say in place of naming the missing unlock, where the mod states it. */
+  statement?: string;
 }
 
 /**
@@ -83,6 +85,7 @@ export function capabilityLock(
     capability,
     missing: verdict.missing ?? [],
     detail: verdict.detail || undefined,
+    ...(verdict.statement ? { statement: verdict.statement } : {}),
   };
 }
 
@@ -99,7 +102,9 @@ export type LockQuantityWriter = (
 /**
  * The sentence a locked scope draws. A missing tech node reads "Missing tech:
  * <node>" over what it costs to research; a building reads as its own name over
- * the level it needs, so the two kinds of unlock never read alike. Quantities
+ * the level it needs, so the two kinds of unlock never read alike. Where every
+ * lock carries the same statement, that statement is the whole sentence.
+ * Quantities
  * are written by `write`, so the kit's own unit formatting draws them. Useful
  * for telling the operator what must be unlocked before a control works. Used by
  * the kit's lock mark and lock scope.
@@ -111,6 +116,13 @@ export function lockSentence(
   reason: string;
   hint?: string;
 } {
+  const [first] = locks;
+  if (
+    first?.statement !== undefined &&
+    locks.every((lock) => lock.statement === first.statement)
+  ) {
+    return { reason: first.statement };
+  }
   const missing = uniqueMissing(locks);
   const tech = missing.filter((m) => m.kind === UnlockKind.Tech);
   const facilities = missing.filter((m) => m.kind === UnlockKind.Facility);

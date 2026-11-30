@@ -1,6 +1,6 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
 import { clearReckoners, registerReckoner } from "@ksp-gonogo/sitrep-client";
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { TargetKind, value } from "@ksp-gonogo/sitrep-sdk";
 import { registerCoreReckoners } from "@ksp-gonogo/sitrep-sdk/spine";
 import { declareTestReckonable } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
@@ -146,5 +146,64 @@ describe("Rendezvous: the figures beside the circle", () => {
     expect(
       rendered.container.querySelector('[data-range-rate="closing"]'),
     ).toBeNull();
+  });
+});
+
+describe("Rendezvous: no docking data in a small box", () => {
+  async function port(box: { w: number; h: number }, instanceId: string) {
+    restore.push(installRendezvousBox(box), installTextWidths(3));
+    const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    const rendered = render(
+      <fixture.Provider>
+        <DashboardItemContext.Provider value={{ instanceId }}>
+          <RendezvousComponent id={instanceId} w={4} h={6} />
+        </DashboardItemContext.Provider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("vessel.target", {
+        ...TARGET("Station"),
+        kind: TargetKind.Part,
+        relativePosition: { x: 0, y: 0, z: 60 },
+        relativeVelocity: { x: 0, y: 0, z: -0.4 },
+      });
+    });
+    await waitFor(() =>
+      expect(rendered.container.textContent).toContain("No docking data"),
+    );
+    await settleRendezvous();
+    return rendered.container;
+  }
+
+  it.each([
+    ["the smallest tile", { w: 118, h: 86 }],
+    ["a short wide tile", { w: 318, h: 86 }],
+  ])("stacks the name, the range and the words in %s, so none lies over another", async (_, box) => {
+    const container = await port(box, `fit-port-${box.w}`);
+    const stack = container.querySelector<HTMLElement>("[data-readout-stack]");
+    expect(stack?.style.flexDirection).toBe("column");
+    const [head, words] = Array.from(stack?.children ?? []) as HTMLElement[];
+    expect(head.textContent).toContain("Station");
+    expect(head.textContent).toMatch(/60\.0\s?m/);
+    expect(words.textContent).toContain("No docking data");
+    /* In the column's flow, and nothing placed over the box beside it. */
+    expect(head.style.position).toBe("");
+    expect(words.style.position).toBe("");
+    expect(container.querySelector('[data-figure="bottom"]')).toBeNull();
+    expect(container.querySelector("[data-readout-notice]")).toBe(
+      words.querySelector("[data-readout-notice]"),
+    );
+  });
+
+  it.each([
+    ["the default tile", { w: 198, h: 185 }],
+    ["a tall narrow tile", { w: 118, h: 350 }],
+  ])("keeps the words in the circle in %s", async (_, box) => {
+    const container = await port(box, `fit-port-roomy-${box.h}`);
+    expect(container.querySelector("[data-readout-stack]")).toBeNull();
+    expect(
+      container.querySelector<HTMLElement>("[data-readout-notice]")?.style
+        .position,
+    ).toBe("absolute");
   });
 });

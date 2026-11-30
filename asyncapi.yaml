@@ -21553,6 +21553,15 @@ components:
             a tech node not researched, or a building below the level it needs. Absent
             on every other outcome, and on a refusal whose evaluator could not say which
             unlock it was.
+        statement:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            On a `CommandErrorCode.NotUnlocked` Fail, what to say in place of naming
+            `GateVerdict.missing`, from the requirement that refused. Absent where the
+            requirement states nothing.
     Hello:
       type: object
       description: |-

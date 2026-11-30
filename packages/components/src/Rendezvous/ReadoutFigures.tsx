@@ -2,10 +2,12 @@ import { type Reading, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Countdown,
   LiveRegion,
+  type LockSummary,
   ModelledAlongside,
   NULL_DISPLAY,
   ReadoutCaption,
   reckoningBasisPhrase,
+  ScrollArea,
   Text,
   Tooltip,
   Unit,
@@ -54,10 +56,19 @@ export interface ReadoutFiguresProps {
   noTarget: boolean;
   /** A port is targeted inside docking range and the docking channel reports nothing. */
   noDockingData: boolean;
+  /** The unlock the save needs before docking readings arrive, where it lacks it. */
+  dockingLock?: LockSummary;
 }
 
 /** The gap before a figure's tail. */
 const TAIL_GAP = 6;
+
+/*
+ * Below these heights a box's circle cannot hold the missing docking data's
+ * words clear of the figures: a narrow box, whose figures lie over the circle,
+ * needs more height than a wide one with them in the corners.
+ */
+const STACK_BELOW = { compact: 300, wide: 160 } as const;
 
 /** The line height of a name wrapped over the circle. */
 const NAME_LINE_HEIGHT = 14;
@@ -239,13 +250,24 @@ function bottomFigures(props: ReadoutFiguresProps): {
 interface Notice {
   tag: string;
   detail?: string;
+  /** A sentence drawn under the tag, for what the operator should read without asking. */
+  under?: string;
 }
 
 function noticeFor(props: ReadoutFiguresProps): Notice | null {
   const { level, reading, layout, docked, noDockingData } = props;
   if (docked) return { tag: "Docked" };
   if (props.noTarget) return { tag: "No target set in KSP" };
-  if (noDockingData) return { tag: "No docking data" };
+  if (noDockingData) {
+    const lock = props.dockingLock;
+    return {
+      tag: "No docking data",
+      under:
+        lock?.hint === undefined
+          ? lock?.reason
+          : `${lock.reason}. ${lock.hint}`,
+    };
+  }
   if (layout.compact) return null;
   if (reading.alignmentWithheld) return { tag: "Alignment withheld" };
   if (level === "docking" && reading.modelledAlignment) {
@@ -437,6 +459,78 @@ function BottomRow({
 }
 
 /**
+ * The name, the range, what the widget says of the missing docking data and the
+ * bottom figures in one column down the box, in a box too small to hold those
+ * words in its circle clear of the figures. The words scroll where the box
+ * cannot show them whole, so they neither cover a figure nor leave the box.
+ */
+function StackedRows({
+  width,
+  height,
+  name,
+  range,
+  words,
+  bottom,
+}: Readonly<{
+  width: number;
+  height: number;
+  name: ReactNode;
+  range: ReactNode;
+  words: ReactNode;
+  /** Absent in a box that shows the name and the range alone. */
+  bottom?: { left: ReactNode; right: ReactNode; rightTail?: ReactNode };
+}>) {
+  return (
+    <div
+      data-readout-stack=""
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        width,
+        height,
+        lineHeight: `${NAME_LINE_HEIGHT}px`,
+      }}
+    >
+      <div style={STACK_ROW_STYLE}>
+        <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{name}</span>
+        <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+          {range}
+        </span>
+      </div>
+      <ScrollArea style={STACK_WORDS_STYLE}>{words}</ScrollArea>
+      {bottom && (
+        <div style={STACK_ROW_STYLE}>
+          <span style={{ whiteSpace: "nowrap" }}>{bottom.left}</span>
+          <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+            {bottom.right}
+          </span>
+          {bottom.rightTail === undefined ||
+          bottom.rightTail === null ? null : (
+            <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+              {bottom.rightTail}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const STACK_ROW_STYLE: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  columnGap: 8,
+  flex: "none",
+};
+
+const STACK_WORDS_STYLE: CSSProperties = {
+  flex: "1 1 0",
+  minHeight: 0,
+  textAlign: "center",
+  pointerEvents: "auto",
+};
+
+/**
  * The name across the top of the circle and the range at its foot, clear of the small circle, each
  * on a backing laid over the circle, in a box too narrow to leave them a
  * corner: the circle keeps its size.
@@ -624,6 +718,21 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
     </Text>
   );
   const bottomRowShown = banded && layout.bottomBand > 0;
+  const stacked =
+    named &&
+    notice !== null &&
+    props.noDockingData &&
+    layout.lane < STACK_BELOW[layout.compact ? "compact" : "wide"];
+  const words = (
+    <LiveRegion>
+      {notice !== null && <NoticeTag notice={notice} />}
+      {notice?.under === undefined ? null : (
+        <Text size="xs" level="muted" style={{ display: "block" }}>
+          {notice.under}
+        </Text>
+      )}
+    </LiveRegion>
+  );
   // Only the far and approach circles say where the craft is along its orbit; the docking circle is drawn in the port's frame.
   const frameRoom =
     (level === "far" || level === "approach") &&
@@ -634,7 +743,16 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
       : null;
   return (
     <>
-      {named ? (
+      {stacked ? (
+        <StackedRows
+          width={box.w}
+          height={layout.lane}
+          name={nameSmall}
+          range={range}
+          words={<div data-readout-notice="">{words}</div>}
+          bottom={layout.compact ? undefined : bottoms}
+        />
+      ) : named ? (
         layout.overlay ? (
           <OverlayRows
             layout={layout}
@@ -714,22 +832,22 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
       {frameRoom !== null && reading.orbitFrame !== undefined && (
         <FrameReadout axes={reading.orbitFrame} room={frameRoom} />
       )}
-      <div
-        data-readout-notice=""
-        style={{
-          position: "absolute",
-          left: layout.large.x,
-          top: layout.large.y - layout.diameter / 2 + layout.diameter * 0.07,
-          transform: "translateX(-50%)",
-          maxWidth: Math.max(layout.diameter * 0.9, 0),
-          textAlign: "center",
-          pointerEvents: "none",
-        }}
-      >
-        <LiveRegion>
-          {notice !== null && <NoticeTag notice={notice} />}
-        </LiveRegion>
-      </div>
+      {stacked ? null : (
+        <div
+          data-readout-notice=""
+          style={{
+            position: "absolute",
+            left: layout.large.x,
+            top: layout.large.y - layout.diameter / 2 + layout.diameter * 0.07,
+            transform: "translateX(-50%)",
+            maxWidth: Math.max(layout.diameter * 0.9, 0),
+            textAlign: "center",
+            pointerEvents: "none",
+          }}
+        >
+          {words}
+        </div>
+      )}
     </>
   );
 }

@@ -41533,6 +41533,10 @@
         "note": "Member of BodyPlace: a body's place on a provider answer, with how the provider turns it"
       },
       {
+        "key": "sitrep-sdk . CapabilityLock#statement?",
+        "note": "What a lock says in place of naming the missing unlock, where the requirement that refused states it"
+      },
+      {
         "key": "sitrep-sdk . CelestialBody#systemPeriod?",
         "note": "The shortest orbital period among a body's own orbit, its satellites' and its parent's other satellites, which spaces the body ephemeris grid for a body not on rails"
       },
@@ -48667,6 +48671,10 @@
       {
         "key": "sitrep-sdk ./spine BodyPlace#orientation?",
         "note": "Member of BodyPlace: a body's place on a provider answer, with how the provider turns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine CapabilityLock#statement?",
+        "note": "What a lock says in place of naming the missing unlock, where the requirement that refused states it"
       },
       {
         "key": "sitrep-sdk ./spine CelestialBody#systemPeriod?",

@@ -697,6 +697,14 @@ namespace Sitrep.Contract.Serialization
             sb.Append(':');
             AppendString(sb, verdict.Detail ?? "");
 
+            if (verdict.Statement != null)
+            {
+                sb.Append(',');
+                AppendString(sb, "statement");
+                sb.Append(':');
+                AppendString(sb, verdict.Statement);
+            }
+
             // Omitted when absent, as its [SitrepOmittedWhenNull] declares: only a refusal that names its unlock carries one.
             if (verdict.Missing != null && verdict.Missing.Count > 0)
             {

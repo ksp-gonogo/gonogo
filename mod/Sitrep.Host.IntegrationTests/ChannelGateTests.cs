@@ -41,6 +41,25 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>
+        /// A requirement's statement rides the refusal of the channel that
+        /// declared it, and no other channel asking the same question carries it.
+        /// </summary>
+        [Fact]
+        public async Task ARefusalCarriesTheStatementOfTheRequirementThatRefused()
+        {
+            var channels = await SampleChannels(new ChannelGateProbeUplink());
+
+            Dictionary<string, object?> Verdict(string topic) => Assert.IsType<Dictionary<string, object?>>(
+                Assert.Single(channels, c => (string?)c["topic"] == topic)["verdict"]);
+
+            var stated = Verdict(ChannelGateProbeUplink.StatedTopic);
+            Assert.Equal(ChannelGateProbeUplink.Statement, stated["statement"]);
+            Assert.Equal("notUnlocked", stated["errorCode"]);
+            Assert.True(stated.ContainsKey("missing"));
+            Assert.False(Verdict(ChannelGateProbeUplink.LockedTopic).ContainsKey("statement"));
+        }
+
+        /// <summary>
         /// A channel stating <see cref="Requirement.None"/>, and one an older
         /// Uplink declared with no Requires at all, have nothing to publish:
         /// absence from the channel half is what "nothing gates this" looks like.
@@ -192,6 +211,8 @@ namespace Sitrep.Host.IntegrationTests
         {
             public const string LockedTopic = "probe.locked";
             public const string UngatedTopic = "probe.ungated";
+            public const string StatedTopic = "probe.stated";
+            public const string Statement = "Needs probe research";
             public const string UnstatedTopic = "probe.unstated";
             public const string TechKind = "probe-tech";
             public const string KeyedPrefix = "probe.keyed.";
@@ -219,6 +240,7 @@ namespace Sitrep.Host.IntegrationTests
                             Needs = NeedsAnArgument ? new[] { Argument } : new string[0],
                         },
                     }),
+                    Declare(StatedTopic, new[] { new CommandRequirement { Kind = TechKind, Statement = Statement } }),
                     Declare(UngatedTopic, Requirement.None),
                     Declare(UnstatedTopic, null),
                 },
@@ -237,6 +259,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 host.AddGateEvaluator(new TechGate(() => OnTechGate?.Invoke()));
                 host.AddChannelSource(LockedTopic, _ => null);
+                host.AddChannelSource(StatedTopic, _ => null);
                 host.AddChannelSource(UngatedTopic, _ => null);
                 host.AddChannelSource(UnstatedTopic, _ => null);
                 host.AddGateEvaluator(new SubTopicGate());

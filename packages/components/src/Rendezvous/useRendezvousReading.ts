@@ -29,8 +29,9 @@ import { drift, type OrbitComponents, orbitFrameAxes } from "./orbitFrame";
 // Side-effect import: registers the `vessel.target` reckoner (stubbed, so it declines) and its processor.
 
 export const rendezvousTopics = defineTopicManifest({
-  channels: ["vessel.target", "vessel.dock"],
-  optionalChannels: ["vessel.orbit", "trackingStation.bodies"],
+  channels: ["vessel.target"],
+  // `vessel.dock` is optional: a save can track a target before docking ports are researched.
+  optionalChannels: ["vessel.dock", "vessel.orbit", "trackingStation.bodies"],
 });
 
 /**
@@ -40,9 +41,20 @@ export const rendezvousTopics = defineTopicManifest({
  * stops being drawn once it is held. Its `absent` and `pending` both
  * mean no HUD.
  */
-export function useRendezvousReading() {
+export const useDockReading = () =>
+  rendezvousTopics.useTelemetry("vessel.dock");
+
+/* What stands for the docking reading where the save has not unlocked it: nothing has arrived. */
+const NO_DOCK = {
+  state: "pending",
+  reckoning: { status: "none" },
+} as ReturnType<typeof useDockReading>;
+
+export function useRendezvousReading(
+  given: ReturnType<typeof useDockReading> | undefined,
+) {
   const targetReading = rendezvousTopics.useTelemetry("vessel.target");
-  const dockReading = rendezvousTopics.useTelemetry("vessel.dock");
+  const dockReading = given ?? NO_DOCK;
   // `vessel.dock` is reckonable: the modelled separation overlays the observation, while relative velocity and `forwardDot` do not move.
   // The observation first: `reckoning.status` narrows the reckoning, not the arm carrying it.
   const dockObserved =

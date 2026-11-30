@@ -29,3 +29,30 @@ describe("lockSentence for a building", () => {
     expect(lockSentence(locks as any, write).hint).toBeUndefined();
   });
 });
+
+describe("lockSentence for a lock that states its own sentence", () => {
+  const tech = (statement?: string) => ({
+    capability: { kind: "topic", id: "vessel.dock" },
+    missing: [{ kind: 0, id: "t", name: "Miniaturization", scienceCost: 90 }],
+    ...(statement === undefined ? {} : { statement }),
+  });
+  const read = (...locks: unknown[]) =>
+    // biome-ignore lint/suspicious/noExplicitAny: minimal lock fixture
+    lockSentence(locks as any, write);
+
+  it("reads the statement alone", () => {
+    expect(read(tech("Needs docking port research"))).toEqual({
+      reason: "Needs docking port research",
+    });
+  });
+
+  it("reads as an unstated lock does where another lock beside it has no statement", () => {
+    expect(read(tech("Needs docking port research"), tech())).toEqual(
+      read(tech()),
+    );
+  });
+
+  it("keeps naming the tech where a lock states nothing", () => {
+    expect(read(tech()).reason).toBe("Missing tech: Miniaturization");
+  });
+});

@@ -15,10 +15,13 @@ import {
   EmptyState,
   FilterList,
   type FilterRow,
+  LockScope,
+  type LockSummary,
   Panel,
   ReadoutCaption,
   ResourceTransferPicker,
   Section,
+  Text,
 } from "@ksp-gonogo/ui-kit";
 import { useCallback, useMemo, useState } from "react";
 import { useResourceTransfer } from "../shared/useResourceTransfer";
@@ -37,7 +40,13 @@ import { TransferCard } from "./TransferCard";
 export type { ResourceOpsActions } from "./config";
 
 const topics = defineTopicManifest({
-  channels: ["isru.drills", "isru.converters"],
+  /*
+   * Neither ISRU Topic is required: a save can have researched drills or
+   * converters alone, and the widget shows the one it has. The craft's identity
+   * is what the dashboard's no-vessel gate reads, since a gate reading a locked
+   * Topic would lock the whole widget.
+   */
+  channels: ["vessel.identity"],
   fields: [
     "isru.drills.throughput",
     "isru.converters.converterName",
@@ -77,12 +86,59 @@ function locationLabel(
   return `${vesselName} · ${bodyName}`;
 }
 
+type DrillsPart = {
+  drillsReading?: ReturnType<typeof useDrills>;
+  drillsLock?: LockSummary;
+};
+type ConvertersPart = {
+  convertersReading?: ReturnType<typeof useConverters>;
+  convertersLock?: LockSummary;
+};
+
+const useDrills = () => topics.useTelemetry("isru.drills");
+const useConverters = () => topics.useTelemetry("isru.converters");
+
+/*
+ * Each ISRU Topic is read inside its own lock scope, so a save that has not
+ * researched drills still shows its converters, and the other way round. A read
+ * in the widget's own body would lock the whole widget.
+ */
 function ResourceOpsComponent(
   _props: Readonly<ComponentProps<ResourceOpsConfig>>,
 ) {
+  return (
+    <LockScope fallback={(lock) => <ConvertersApart drillsLock={lock} />}>
+      <WithDrills />
+    </LockScope>
+  );
+}
+
+function WithDrills() {
+  return <ConvertersApart drillsReading={useDrills()} />;
+}
+
+function ConvertersApart(drills: DrillsPart) {
+  return (
+    <LockScope
+      fallback={(lock) => <ResourceOps {...drills} convertersLock={lock} />}
+    >
+      <WithConverters {...drills} />
+    </LockScope>
+  );
+}
+
+function WithConverters(drills: DrillsPart) {
+  return <ResourceOps {...drills} convertersReading={useConverters()} />;
+}
+
+/* A reading is absent where its half of the widget is locked, and the lock is given in its place. */
+function ResourceOps({
+  drillsReading,
+  drillsLock,
+  convertersReading,
+  convertersLock,
+}: DrillsPart & ConvertersPart) {
   // Each channel carries its own currency: a held drill channel says nothing about the converters.
-  const drillsReading = topics.useTelemetry("isru.drills");
-  const convertersReading = topics.useTelemetry("isru.converters");
   const startCmd = useCommand("vessel.converter.start");
   const stopCmd = useCommand("vessel.converter.stop");
   const switchHandles = useMemo(
@@ -101,22 +157,49 @@ function ResourceOpsComponent(
     },
     [resetPick],
   );
-  const drillsHeld = drillsReading.state === "held";
-  const convertersHeld = convertersReading.state === "held";
+  const drillsHeld = drillsReading?.state === "held";
+  const convertersHeld = convertersReading?.state === "held";
 
   const allDrills = useMemo(
-    () => stillTrue(drillsReading, EMPTY_LIST) ?? EMPTY_LIST,
+    () =>
+      drillsReading
+        ? (stillTrue(drillsReading, EMPTY_LIST) ?? EMPTY_LIST)
+        : EMPTY_LIST,
     [drillsReading],
   );
   const allConverters = useMemo(
-    () => stillTrue(convertersReading, EMPTY_LIST) ?? EMPTY_LIST,
+    () =>
+      convertersReading
+        ? (stillTrue(convertersReading, EMPTY_LIST) ?? EMPTY_LIST)
+        : EMPTY_LIST,
     [convertersReading],
   );
   const anything =
     allDrills.length + allConverters.length + transfer.running.length > 0;
   // "None on this vessel" is a claim about the craft, so it waits for both channels to have said so.
   const bothAnswered =
-    hasAnswered(drillsReading) && hasAnswered(convertersReading);
+    (drillsReading === undefined || hasAnswered(drillsReading)) &&
+    (convertersReading === undefined || hasAnswered(convertersReading));
+  const locked = [
+    drillsLock && { title: "Drills", lock: drillsLock },
+    convertersLock && { title: "Converters", lock: convertersLock },
+  ].filter((part) => part !== undefined);
+  const lockedSections = locked.map(({ title, lock }) => (
+    <Section key={title} full title={title}>
+      <EmptyState>{lock.reason}</EmptyState>
+      {lock.hint === undefined ? null : (
+        <Text size="xs" level="muted">
+          {lock.hint}
+        </Text>
+      )}
+    </Section>
+  ));
+  const noneAboard =
+    locked.length === 0
+      ? "No drills or converters on this vessel"
+      : drillsLock
+        ? "No converters on this vessel"
+        : "No drills on this vessel";
 
   // One "next" walks drills then converters, indexing the full order rather than the filtered subset.
   const total = allDrills.length + allConverters.length;
@@ -225,15 +308,16 @@ function ResourceOpsComponent(
       <Panel
         panelTitle="RESOURCE OPS"
         compactTitle={["RES OPS", "RES"]}
-        sections={
-          <Section full>
-            <EmptyState layout="fill">
-              {bothAnswered
-                ? "No drills or converters on this vessel"
-                : "No ISRU data"}
-            </EmptyState>
-          </Section>
-        }
+        sections={[
+          ...lockedSections,
+          locked.length < 2 && (
+            <Section key="empty" full>
+              <EmptyState layout="fill">
+                {bothAnswered ? noneAboard : "No ISRU data"}
+              </EmptyState>
+            </Section>
+          ),
+        ]}
       />
     );
   }
@@ -266,6 +350,7 @@ function ResourceOpsComponent(
             />
           </Section>
         ),
+        ...lockedSections,
         /* No `ScrollArea` here: Panel's body is already the scroller. */
         <Section key="processes" full>
           <FilterList
