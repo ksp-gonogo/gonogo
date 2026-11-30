@@ -9,6 +9,11 @@ export function capChangelog(
 export function main(argv: string[]): number;
 export function rangeForTag(tag: string, cwd?: string): string;
 export function rangeForUnreleased(cwd?: string): string;
+export function withReleaseText(
+  text: string,
+  version: string | undefined,
+  dir?: string,
+): string;
 export function plainSections(markdown: string): string;
 export function buildChangelog(options: {
   range?: string;

@@ -26,15 +26,22 @@
  *
  * With --max-bytes the file is cut at a line boundary and ends with a pointer
  * to --link, for the places that take a bounded field.
+ *
+ * A release can carry its own paragraph of text in docs/releases/X.Y.Z.md,
+ * named by --release or by the version of --tag. When that file exists its
+ * text leads the changelog; when it does not, the changelog is unchanged.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyTable, readParsers, readTable } from "./release-reword.mjs";
 import { makeTempDir } from "./temp-dir.mjs";
 
 const DEFAULT_CONFIG = fileURLToPath(new URL("../cliff.toml", import.meta.url));
+const RELEASE_TEXT_DIR = fileURLToPath(
+  new URL("../docs/releases/", import.meta.url),
+);
 const GIT_CLIFF_VERSION = "2.14.2";
 const REVERT = /^revert(?:\([^)]*\))?!?:\s*(.*)$/i;
 const REVERT_QUOTED = /^revert\s+"(.*)"$/i;
@@ -211,6 +218,16 @@ export function buildChangelog({ range, table, cwd, config = DEFAULT_CONFIG }) {
 }
 
 /**
+ * The changelog led by the release's own paragraph from `dir`/`version`.md,
+ * or the changelog unchanged when there is no version or no such file.
+ */
+export function withReleaseText(text, version, dir = RELEASE_TEXT_DIR) {
+  const file = version && join(dir, `${version}.md`);
+  if (!file || !existsSync(file)) return text;
+  return `${readFileSync(file, "utf8").trim()}\n\n${text}`;
+}
+
+/**
  * The same notes for a place with no folding (SpaceDock): each collapsed
  * section becomes a plain heading, in the order it already has.
  */
@@ -264,6 +281,7 @@ export function main(argv) {
     }
     try {
       text = `${buildChangelog({ range, table }).trim()}\n`;
+      text = withReleaseText(text, opt("--release") ?? tag?.replace(/^v/, ""));
     } catch (error) {
       process.stderr.write(`${error.message}\n`);
       return 1;

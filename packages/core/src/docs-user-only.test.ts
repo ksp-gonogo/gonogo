@@ -21,6 +21,9 @@ const USER_DOCS: readonly string[] = [
   "docs/homepage/README.md",
 ];
 
+/** A release's own paragraph of notes, which leads its changelog. */
+const RELEASE_NOTES = /^docs\/releases\/\d+\.\d+\.\d+\.md$/;
+
 const REPO_ROOT = join(
   dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -46,7 +49,7 @@ function unlistedDocs(
   allowed: readonly string[],
 ): string[] {
   const permitted = new Set(allowed);
-  return files.filter((f) => !permitted.has(f));
+  return files.filter((f) => !permitted.has(f) && !RELEASE_NOTES.test(f));
 }
 
 describe("docs/ holds user docs only", () => {

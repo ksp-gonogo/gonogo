@@ -1,10 +1,12 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   capChangelog,
   skippedIds,
+  withReleaseText,
 } from "../../../scripts/release-changelog.mjs";
 
 /**
@@ -96,6 +98,23 @@ describe("capChangelog", () => {
             l.startsWith("...and"),
         ),
     ).toBe(true);
+  });
+});
+
+describe("withReleaseText", () => {
+  it("leads the changelog with the release's own paragraph, and leaves it alone without one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "release-text-"));
+    try {
+      writeFileSync(join(dir, "1.2.0.md"), "What this release brings.\n");
+      const log = "**Features**\n- one\n";
+      expect(withReleaseText(log, "1.2.0", dir)).toBe(
+        "What this release brings.\n\n**Features**\n- one\n",
+      );
+      expect(withReleaseText(log, "1.3.0", dir)).toBe(log);
+      expect(withReleaseText(log, undefined, dir)).toBe(log);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
