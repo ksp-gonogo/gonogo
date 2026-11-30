@@ -82,7 +82,7 @@ describe("CommSignal: augment slots", () => {
 
     renderWithSignal();
 
-    await waitFor(() => expect(visibleText()).toContain("87 %"));
+    await waitFor(() => expect(visibleText()).toContain("87%"));
     expect(screen.getByLabelText("Signal 4 of 4")).toBeTruthy();
     expect(screen.getByText("Full")).toBeTruthy();
   });

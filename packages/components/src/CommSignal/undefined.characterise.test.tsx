@@ -181,7 +181,7 @@ describe("CommSignal: what undefined means today", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Signal 4 of 4")).toBeTruthy(),
     );
-    expect(visibleText()).not.toContain("0 %");
+    expect(visibleText()).not.toContain("0%");
   });
 
   it("renders the delay placeholder for an absent record, an absent field, and a null field alike", async () => {

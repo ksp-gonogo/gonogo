@@ -108,7 +108,7 @@ describe("Navball display: what undefined means today", () => {
 
     await waitFor(() => expect(screen.getByText("THR")).toBeInTheDocument());
     expect(visibleText()).toContain(`THR${NULL_DISPLAY}`);
-    expect(visibleText()).not.toContain("0 %");
+    expect(visibleText()).not.toContain("0%");
   });
 
   it("draws the null glyph for a missing throttle field even when the control record itself arrived", async () => {
@@ -126,7 +126,7 @@ describe("Navball display: what undefined means today", () => {
       }),
     );
     expect(visibleText()).toContain(`THR${NULL_DISPLAY}`);
-    expect(visibleText()).not.toContain("0 %");
+    expect(visibleText()).not.toContain("0%");
   });
 });
 

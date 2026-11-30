@@ -121,7 +121,7 @@ describe("DeployedScienceComponent", () => {
     // Produced over required, in Breaking Ground power units.
     expect(visibleText()).toMatch(/Power 3\/2/);
     expect(screen.getByText("Seismometer")).toBeInTheDocument();
-    expect(visibleText()).toContain("50 %");
+    expect(visibleText()).toContain("50%");
   });
 
   it("says a station in contact is in contact and sending its science home", async () => {

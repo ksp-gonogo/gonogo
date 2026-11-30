@@ -71,8 +71,8 @@ describe("DeployedScience: stream render golden (delay=0)", () => {
     expect(scope.getByText(/Powered/i)).toBeInTheDocument();
     expect(scope.getByText("Seismic Accelerometer")).toBeInTheDocument();
     // `<Unit>` renders a number and a symbol, not one text node.
-    expect(visibleText(container)).toContain("75 %");
+    expect(visibleText(container)).toContain("75%");
     expect(scope.getByText("Mystery Goo Experiment")).toBeInTheDocument();
-    expect(visibleText(container)).toContain("100 %");
+    expect(visibleText(container)).toContain("100%");
   });
 });

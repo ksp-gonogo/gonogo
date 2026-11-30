@@ -49,7 +49,7 @@ function mount(connected: boolean) {
 describe("CommSignal: link-rate slot", () => {
   it("draws no rate or target row when nothing contributes", async () => {
     mount(true);
-    await waitFor(() => expect(visibleText()).toContain("87 %"));
+    await waitFor(() => expect(visibleText()).toContain("87%"));
     expect(screen.queryByText("Data rate")).toBeNull();
     expect(screen.queryByText("Target")).toBeNull();
   });

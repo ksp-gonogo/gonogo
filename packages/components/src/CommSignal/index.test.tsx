@@ -56,7 +56,7 @@ describe("CommSignalComponent", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Signal 4 of 4")).toBeInTheDocument(),
     );
-    expect(visibleText()).toContain("82 %");
+    expect(visibleText()).toContain("82%");
     expect(screen.getByText("Full")).toBeInTheDocument();
   });
 
@@ -91,8 +91,8 @@ describe("CommSignalComponent", () => {
       fixture.emit("comms.signal", { strength: 0.6, modelled: false });
     });
 
-    await waitFor(() => expect(visibleText()).toContain("60 %"));
-    expect(visibleText()).not.toContain("82 %");
+    await waitFor(() => expect(visibleText()).toContain("60%"));
+    expect(visibleText()).not.toContain("82%");
     expect(
       document.querySelector('[data-reckoning-mark="modelled"]'),
     ).toBeNull();
@@ -122,7 +122,7 @@ describe("CommSignalComponent", () => {
       fixture.emit("comms.signal", { strength: 0.6, modelled: true });
     });
 
-    await waitFor(() => expect(visibleText()).toContain("60 %"));
+    await waitFor(() => expect(visibleText()).toContain("60%"));
     expect(
       document.querySelector('[data-reckoning-mark="modelled"]'),
     ).not.toBeNull();
@@ -144,7 +144,7 @@ describe("CommSignalComponent", () => {
       });
     });
 
-    await waitFor(() => expect(visibleText()).toContain("60 %"));
+    await waitFor(() => expect(visibleText()).toContain("60%"));
     expect(document.querySelector("[data-held-mark]")).toBeNull();
     expect(document.querySelector("[data-elsewhere]")).toBeNull();
     expect(tooltips()).toContain(
@@ -172,7 +172,7 @@ describe("CommSignalComponent", () => {
       });
     });
 
-    await waitFor(() => expect(visibleText()).toContain("60 %"));
+    await waitFor(() => expect(visibleText()).toContain("60%"));
     expect(tooltips()).toContain(
       "Measured via Relay A to KSC, a route other than the active route",
     );
@@ -194,18 +194,18 @@ describe("CommSignalComponent", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Signal unknown")).toBeInTheDocument(),
     );
-    expect(visibleText()).not.toContain("82 %");
+    expect(visibleText()).not.toContain("82%");
     expect(visibleText()).toContain(NULL_DISPLAY);
     expect(document.querySelector("[data-elsewhere]")).toBeNull();
     expect(tooltips()).toContain(
-      "The craft's own radio reports 82\u00a0%, on the route it was using. The strength of the active route has not arrived yet",
+      "The craft's own radio reports 82%, on the route it was using. The strength of the active route has not arrived yet",
     );
 
     // Sent its own route's measured worth, the figure is drawn with no mark at all.
     act(() => {
       fixture.emit("comms.signal", { strength: 0.6, modelled: false });
     });
-    await waitFor(() => expect(visibleText()).toContain("60 %"));
+    await waitFor(() => expect(visibleText()).toContain("60%"));
     expect(document.querySelector("[data-held-mark]")).toBeNull();
     expect(tooltips().join(" ")).not.toContain("craft's own radio");
     await act(async () => {});

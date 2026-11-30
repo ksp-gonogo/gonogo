@@ -113,7 +113,7 @@ describe("DeployedScience: a withheld progress is withheld on screen", () => {
 
     await screen.findByText("Seismometer");
     expect(visibleText(container)).toContain(NULL_DISPLAY);
-    expect(visibleText(container)).not.toContain("0 %");
+    expect(visibleText(container)).not.toContain("0%");
   });
 
   it("draws no bar, so nothing reports aria-valuenow 0", async () => {

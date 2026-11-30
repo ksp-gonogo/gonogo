@@ -765,12 +765,13 @@ export function speakFullDuration(
 
 /**
  * The symbols written hard against the number: plane angle, because SI says so
- * (`22°`, but `22 °C`), and the currency marks, which are typography rather
- * than unit symbols (`42,500f`). Shared by `<Unit>` and `writeQuantity` so
- * both agree.
+ * (`22°`, but `22 °C`), the percent sign (`34%`), and the currency marks, which
+ * are typography rather than unit symbols (`42,500f`). Shared by `<Unit>` and
+ * `writeQuantity` so both agree.
  */
 export const ATTACHED_SYMBOLS: ReadonlySet<string> = new Set([
   "°",
+  "%",
   "′",
   "″",
   "f",

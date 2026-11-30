@@ -63,7 +63,7 @@ describe("CommSignal says which quantity the strength is", () => {
           el.getAttribute("data-tooltip"),
         ),
       ).toContain(
-        "The craft's own radio reports 60\u00a0% (data-rate ladder position), on the route it was using. The strength of the active route has not arrived yet",
+        "The craft's own radio reports 60% (data-rate ladder position), on the route it was using. The strength of the active route has not arrived yet",
       ),
     );
   });

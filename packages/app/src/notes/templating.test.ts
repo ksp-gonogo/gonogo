@@ -12,7 +12,7 @@ describe("renderTemplate", () => {
       resolve,
     );
 
-    expect(text).toBe("Throttle 75\u00a0%");
+    expect(text).toBe("Throttle 75%");
     expect(text).not.toContain("magnitude");
   });
 

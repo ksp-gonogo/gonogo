@@ -43,7 +43,7 @@ describe("a note tag naming a quantity", () => {
 
     act(() => transport.emit("vessel.control", { throttle: 0.75 }));
 
-    expect(await screen.findByText("Throttle 75 %")).toBeTruthy();
+    expect(await screen.findByText("Throttle 75%")).toBeTruthy();
     expect(screen.queryByText(/magnitude/)).toBeNull();
   });
 });

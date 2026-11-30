@@ -1073,11 +1073,14 @@ describe("separatingDecimals", () => {
 
 describe("a quantity written as text", () => {
   it("joins the value and its symbol with a no-break space, so a wrap never strands the unit", () => {
-    expect(writeQuantity({ magnitude: 32, unit: "%" }, { decimals: 0 })).toBe(
-      "32\u00a0%",
+    expect(writeQuantity({ magnitude: 32, unit: "km" }, { decimals: 0 })).toBe(
+      "32\u00a0km",
     );
     expect(writeQuantity({ magnitude: 22, unit: "°" }, { decimals: 0 })).toBe(
       "22°",
+    );
+    expect(writeQuantity({ magnitude: 32, unit: "%" }, { decimals: 0 })).toBe(
+      "32%",
     );
   });
 });

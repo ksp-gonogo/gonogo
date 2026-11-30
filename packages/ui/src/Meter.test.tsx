@@ -30,7 +30,7 @@ describe("Meter", () => {
   it("defaults the displayed text and aria-valuetext to a percentage", () => {
     render(<Meter label="Shielding" value={value("ratio", 0.5)} />);
     // What a reader sees goes through <Unit>; what a screen reader hears says the unit as a word.
-    expect(visibleText()).toContain("50 %");
+    expect(visibleText()).toContain("50%");
     expect(screen.getByRole("meter")).toHaveAttribute(
       "aria-valuetext",
       "50 percent",
@@ -41,7 +41,7 @@ describe("Meter", () => {
     render(<Meter label="Dose" value={value("ratio", 0.365)} />);
     const meter = screen.getByRole("meter", { name: "Dose" });
     expect(meter).toHaveAttribute("aria-valuenow", "37");
-    expect(visibleText()).toContain("37 %");
+    expect(visibleText()).toContain("37%");
   });
 
   it("shows a custom valueLabel as text and aria-valuetext", () => {

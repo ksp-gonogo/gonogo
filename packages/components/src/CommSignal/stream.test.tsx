@@ -57,7 +57,7 @@ describe("CommSignal: genuinely runs off the stream", () => {
       fixture.emit("comms.signal", { strength: 0.87, modelled: false });
     });
 
-    await waitFor(() => expect(visibleText()).toContain("87 %"));
+    await waitFor(() => expect(visibleText()).toContain("87%"));
     expect(screen.getByLabelText("Signal 4 of 4")).toBeTruthy();
     // No control state and no delay arrived: two independent NULL_DISPLAY cells.
     expect(screen.getAllByText(NULL_DISPLAY).length).toBeGreaterThanOrEqual(2);
@@ -82,7 +82,7 @@ describe("CommSignal: genuinely runs off the stream", () => {
       fixture.emit("vessel.comms", { connected: true, signalStrength: 0.87 });
       fixture.emit("comms.signal", { strength: 0.87, modelled: false });
     });
-    await waitFor(() => expect(visibleText()).toContain("87 %"));
+    await waitFor(() => expect(visibleText()).toContain("87%"));
 
     act(() => {
       fixture.store.setTransportConnected(false);
@@ -131,7 +131,7 @@ describe("CommSignal: genuinely runs off the stream", () => {
         fixture.emit("vessel.comms", { connected: true, signalStrength: 0.87 });
         fixture.emit("comms.signal", { strength: 0.87, modelled: false });
       });
-      await waitFor(() => expect(visibleText()).toContain("87 %"));
+      await waitFor(() => expect(visibleText()).toContain("87%"));
       expect(screen.getByLabelText("Signal 4 of 4")).toBeTruthy();
 
       // A reported disconnection, not silence: LOS, never the held 87%.
@@ -147,7 +147,7 @@ describe("CommSignal: genuinely runs off the stream", () => {
         expect(screen.getByText("LOS")).toBeTruthy();
       });
       // `visibleText`, not `queryByText`: `Unit` splits number and symbol across elements, so a text query is always null.
-      expect(visibleText(container)).not.toContain("87 %");
+      expect(visibleText(container)).not.toContain("87%");
       expect(screen.getByLabelText("Signal 0 of 4")).toBeTruthy();
       expect(screen.getByText("No signal")).toBeTruthy();
       expect(screen.getByText("Signal lost")).toBeTruthy();
@@ -157,7 +157,7 @@ describe("CommSignal: genuinely runs off the stream", () => {
         fixture.emit("vessel.comms", { connected: true, signalStrength: 0.6 });
         fixture.emit("comms.signal", { strength: 0.6, modelled: false });
       });
-      await waitFor(() => expect(visibleText()).toContain("60 %"));
+      await waitFor(() => expect(visibleText()).toContain("60%"));
       expect(screen.queryByText("LOS")).toBeNull();
       expect(screen.getByText("Signal connected")).toBeTruthy();
     },
@@ -184,8 +184,8 @@ describe("CommSignal: genuinely runs off the stream", () => {
       });
       fixture.emit("comms.signal", { strength: 0.9, modelled: false });
     });
-    await waitFor(() => expect(visibleText()).toContain("90 %"));
-    expect(visibleText()).toContain("90 %");
+    await waitFor(() => expect(visibleText()).toContain("90%"));
+    expect(visibleText()).toContain("90%");
     expect(screen.queryByText("No signal data")).toBeNull();
   });
 

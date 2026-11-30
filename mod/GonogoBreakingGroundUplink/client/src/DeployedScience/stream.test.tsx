@@ -86,6 +86,6 @@ describe("DeployedScience: genuinely runs off the stream", () => {
     await waitFor(() => expect(screen.getByText("Minmus")).toBeTruthy());
     expect(screen.getByText("Barometer")).toBeTruthy();
     expect(screen.getAllByText(/Power unknown/i).length).toBe(2);
-    expect(visibleText()).toContain("15 %");
+    expect(visibleText()).toContain("15%");
   });
 });

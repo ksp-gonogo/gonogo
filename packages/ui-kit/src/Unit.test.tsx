@@ -5,6 +5,7 @@ import { MissionDate } from "./MissionDate";
 import { NULL_DISPLAY } from "./NullValue";
 import { visibleText } from "./testing";
 import { Unit } from "./Unit";
+import { writeQuantity } from "./units";
 
 /**
  * What the component inherits and refuses to inherit from its surroundings, and what it resolves from a unit token: display form, icon and spoken word.
@@ -89,6 +90,13 @@ describe("Unit: presentation", () => {
     expect(style.fontSize).toBe("1em");
     // Nor dimmed: a plane angle is part of the number's own typography.
     expect(style.opacity).toBe("1");
+  });
+
+  it("writes a percentage hard against its number, in a node and in text", () => {
+    const { container } = render(<Unit value={value("%", 34)} />);
+    expect(container.textContent?.startsWith("34.0%")).toBe(true);
+    expect(container.textContent).not.toContain("\u2009");
+    expect(writeQuantity(value("%", 34), { decimals: 0 })).toBe("34%");
   });
 
   it("does NOT attach degrees Celsius, which takes the normal space", () => {

@@ -47,7 +47,7 @@ describe("CommSignal: full readout off the stream", () => {
     expect(fixture.transport.isSubscribed("vessel.comms")).toBe(true);
     expect(fixture.transport.isSubscribed("comms.delay")).toBe(true);
 
-    await waitFor(() => expect(visibleText()).toContain("87 %"));
+    await waitFor(() => expect(visibleText()).toContain("87%"));
     expect(screen.getByLabelText("Signal 4 of 4")).toBeTruthy();
     expect(screen.getByText("Full")).toBeTruthy();
     // A delay under half a millisecond leaves the row out rather than printing "0 ms".

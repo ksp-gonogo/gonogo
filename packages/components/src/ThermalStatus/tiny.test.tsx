@@ -56,9 +56,9 @@ describe("ThermalStatus tiny mode", () => {
     await waitFor(() => expect(essentialTexts()).toHaveLength(2));
     const [part, engine] = essentialTexts();
     expect(part).toContain("Nose Cone");
-    expect(part).toMatch(/50\s%/);
+    expect(part).toMatch(/50%/);
     expect(engine).toContain("Engine");
-    expect(engine).toMatch(/20\s%/);
+    expect(engine).toMatch(/20%/);
     unmount();
 
     renderWidget("thermal-status", { w: 4, h: 5, wrapper: fixture.Provider });
