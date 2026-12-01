@@ -266,6 +266,16 @@ const flown = (client: ReturnType<typeof inThread>, change: () => void) =>
     await client.idle();
   });
 
+/** Waits, inside `act`, until every contact sweep asked for is back and none follows from one. */
+const sweptThrough = () =>
+  act(async () => {
+    for (let swept = -1; swept !== sweeper.asked(); ) {
+      swept = sweeper.asked();
+      await sweeper.idle();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+
 /** The frames of one Topic in a publish, parsed. */
 const framesOf = (output: ModeSourceOutput | undefined, topic: string) =>
   (output?.frames ?? [])
@@ -643,7 +653,7 @@ describe("the planning mode's source", () => {
     /* A hop from the pad stays in sight of the station beside it. */
     expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
     expect(client.asked).toBe(1);
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it("asks how the launch body turns once for the run it reads and once for every drawn run, not once for each batch", async () => {
@@ -702,9 +712,7 @@ describe("the planning mode's source", () => {
       host?.say("editor.launch", wire.launch);
       host?.say("editor.physics", wire.physics);
     });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await sweptThrough();
     expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
     expect(turnsAsked).toBe(2);
   });
@@ -792,7 +800,7 @@ describe("the planning mode's source", () => {
     expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
     /* The answer for the drawn runs' tracks is no reason to sweep the run the tiles read again. */
     expect(said.at(-1)?.spans).toBe(swept);
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it("moves the tiles onto the run it is told to, flown again in full, and back", async () => {
@@ -2517,16 +2525,6 @@ function Ground() {
 }
 
 /** Does `change` and lets every prediction that follows from it fly out, the second flight down to the ground included. */
-/** Waits, inside `act`, until every contact sweep asked for is back and none follows from one. */
-const sweptThrough = () =>
-  act(async () => {
-    for (let swept = -1; swept !== sweeper.asked(); ) {
-      swept = sweeper.asked();
-      await sweeper.idle();
-      await new Promise((r) => setTimeout(r, 0));
-    }
-  });
-
 const flownToGround = (
   client: ReturnType<typeof inThread>,
   change: () => void,
@@ -3059,7 +3057,7 @@ describe("a model that waits for the data rate of the route home", () => {
     expect(second).toBeGreaterThan(first);
     await flownToGround(client, () => setPlanningSteps(plan));
     expect(inputs).toHaveLength(second);
-    setTerrainSource(undefined);
+    await flownToGround(client, () => setTerrainSource(undefined));
   });
 
   it("solves no link again for a comms message that says what the last one said, and solves again for one that says otherwise", async () => {
@@ -3118,6 +3116,7 @@ describe("a model that waits for the data rate of the route home", () => {
       host?.say("comms.groundStations", stations("Space Centre"));
     });
     expect(counter.planningRunSolves).toBeGreaterThan(solved);
+    await sweptThrough();
     delete counter.planningRunSolves;
   });
 
