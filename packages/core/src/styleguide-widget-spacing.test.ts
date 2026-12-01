@@ -140,7 +140,15 @@ function tokensSheetMisuses(source: string, file: string): Use[] {
   return out;
 }
 
+/*
+ * A published surface ledger prints the type of every export once a release
+ * freezes it, token strings included. It is written by its own gate, so
+ * nothing in it is a spacing anyone chose.
+ */
+const SURFACE_LEDGER = /(?:^|\/)(?:extension-api|api-surface)\.ledger\.json$/;
+
 function scanForRungs(source: string, file: string): Use[] {
+  if (SURFACE_LEDGER.test(file)) return [];
   return file === TOKENS_CSS
     ? tokensSheetMisuses(source, file)
     : rungUses(source, file);
@@ -307,6 +315,10 @@ describe("design-system: the spacing bans can see a violation", () => {
   ];
 
   const RUNGS_IGNORED: [string, string][] = [
+    [
+      "mod/sitrep-sdk/extension-api.ledger.json",
+      `"./testing theme :: { readonly gap: \\"var(${rung("8")})\\" }",`,
+    ],
     ["plant.tsx", "  gap: var(--gap-related);"],
     ["plant.tsx", "  padding: var(--inset-surface);"],
     ["plant.tsx", "  letter-spacing: 0.04em;"],
