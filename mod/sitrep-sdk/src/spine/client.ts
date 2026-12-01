@@ -568,7 +568,9 @@ export class TelemetryClient {
    */
   private readonly stores = new Set<TimelineStore>();
   /** The game UT of the newest frame, with the reading of the client's clock it arrived at and its timeline. */
-  private gameClock: { ut: number; at: number; epoch: number } | undefined;
+  private gameClock:
+    | { ut: number; at: number; epoch: number; seq?: number }
+    | undefined;
   /**
    * Whether the newest `time.warp` said the game is paused. A paused game can
    * go quiet on every channel, so its UT is held still rather than carried
@@ -2147,6 +2149,7 @@ export class TelemetryClient {
           : (this.gameUtNow() ?? anchor.ut),
         at: this.clock.now(),
         epoch,
+        seq: anchor.seq,
       };
     }
     this.gamePaused = paused;
@@ -2355,7 +2358,12 @@ export class TelemetryClient {
     const anchor = this.gameClock;
     const ut = this.gameUtNow();
     if (anchor && ut !== undefined) {
-      this.gameClock = { ut, at: this.clock.now(), epoch: anchor.epoch };
+      this.gameClock = {
+        ut,
+        at: this.clock.now(),
+        epoch: anchor.epoch,
+        seq: anchor.seq,
+      };
     }
     this.gameLoading = loading;
   }
@@ -2395,10 +2403,31 @@ export class TelemetryClient {
     const epoch = meta.timelineEpoch ?? 0;
     const prior = this.gameClock;
     if (prior && epoch < prior.epoch) return;
-    if (prior && epoch === prior.epoch && ut < prior.ut) return;
+    const seq = Number.isFinite(meta.seq) ? meta.seq : undefined;
+    if (prior && epoch === prior.epoch && ut < prior.ut) {
+      /*
+       * Earlier by more than a frame delayed from a craft's node can trail, and
+       * built after the frame the estimate stands on: the game's UT went back
+       * within the timeline, as it does from the editor into a flight. Held
+       * where it was, the estimate would place every deadline in the past until
+       * the game's UT climbed back to it.
+       */
+      const fromACraftsNode =
+        typeof meta.source === "string" &&
+        meta.source.startsWith(CRAFT_NODE_SOURCE_PREFIX);
+      const builtLater =
+        seq !== undefined && prior.seq !== undefined && seq > prior.seq;
+      if (
+        fromACraftsNode ||
+        !builtLater ||
+        ut >= prior.ut - REWIND_TOLERANCE_SECONDS
+      ) {
+        return;
+      }
+    }
     /* A new timeline has its own pause state, which its own `time.warp` will say. */
     if (prior && epoch > prior.epoch) this.gamePaused = false;
-    this.gameClock = { ut, at: this.clock.now(), epoch };
+    this.gameClock = { ut, at: this.clock.now(), epoch, seq };
     /* The deadlines of commands in flight are in the old timeline's UT, so the mod is asked what became of them. */
     if (prior && epoch > prior.epoch) this.scheduleClaim();
     if (prior) return;
