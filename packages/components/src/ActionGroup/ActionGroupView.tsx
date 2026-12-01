@@ -19,13 +19,28 @@ import {
   Truncate,
   Unit,
 } from "@ksp-gonogo/ui-kit";
-import { useRef, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import { useAlarmsLauncher } from "../shared/AlarmsLauncher";
 import type { ActionGroupConfig } from "./config";
 import { heldPressCaption } from "./groupState";
 import type { ActionGroupSlotContext } from "./slots";
 import { UNAVAILABLE_TITLES } from "./toggleAvailability";
 import { useGroupToggle } from "./useGroupToggle";
+
+const NAME_SLOT_STYLE: CSSProperties = {
+  position: "relative",
+  display: "flex",
+  flex: 1,
+  minWidth: 0,
+};
+
+/* Hung from the name's top and drawn over what follows, since the field is taller than the name */
+const NAME_FIELD_STYLE: CSSProperties = {
+  position: "absolute",
+  insetInline: 0,
+  top: 0,
+  zIndex: 1,
+};
 
 export interface ActionGroupViewProps
   extends Readonly<ComponentProps<ActionGroupConfig>> {
@@ -152,27 +167,20 @@ export function ActionGroupView({
       sections={[
         <Section key="control" full>
           <Cluster justify="between" align="start" wrap>
-            {editing ? (
-              <Stack style={{ flex: 1, minWidth: 0 }}>
-                <Input
-                  ref={inputRef}
-                  aria-label="Action group name"
-                  value={draft}
-                  autoFocus
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={commitEdit}
-                  onKeyDown={handleKeyDown}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              </Stack>
-            ) : (
+            {/* The name keeps its own box while it is edited, with the field laid over it, so nothing beside or below moves */}
+            <div style={NAME_SLOT_STYLE}>
               <Tooltip text="Click to rename">
                 <Button
                   variant="text"
                   type="button"
                   onClick={startEditing}
                   aria-label={`Rename ${currentLabel}`}
-                  style={{ flex: 1, minWidth: 0, cursor: "text" }}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    cursor: "text",
+                    visibility: editing ? "hidden" : undefined,
+                  }}
                 >
                   <Stack as="span" style={{ minWidth: 0 }}>
                     <Truncate
@@ -193,7 +201,21 @@ export function ActionGroupView({
                   </Stack>
                 </Button>
               </Tooltip>
-            )}
+              {editing && (
+                <Stack style={NAME_FIELD_STYLE}>
+                  <Input
+                    ref={inputRef}
+                    aria-label="Action group name"
+                    value={draft}
+                    autoFocus
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={commitEdit}
+                    onKeyDown={handleKeyDown}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                </Stack>
+              )}
+            </div>
             <Inline>
               {showBell && group.toggle && (
                 <Tooltip text={`Set alarm to fire ${currentLabel}`}>

@@ -10,8 +10,6 @@
  * Key: `<widgetId>|<tag> "<accessible name>"`.
  */
 export const FACE_DEBT: Readonly<Record<string, string>> = {
-  'action-group|button "Rename Chutes"':
-    'face "press 1": div "ON" resized 0.0, -8.0px',
   'crew-status|button "Bob Kerman lamp"':
     'face "sent": div "Bob Kerman" resized -10.0, 0.0px (+1 more)',
   'experiments|button "Deploy"':
