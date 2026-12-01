@@ -519,6 +519,16 @@ public class OrbitEntry
     [SitrepUnit(Units.UniversalTime)]
     public double? Epoch { get; set; }
 
+    /// <summary>
+    /// The gravitational parameter these elements are a conic about, in m³/s²,
+    /// where it is not the parent body's alone: a body whose own mass is included
+    /// states the parent's and its own together. Absent otherwise, and then the
+    /// elements are read with the parent body's
+    /// <see cref="BodyEntry.GravParameter"/>.
+    /// </summary>
+    [SitrepUnit(Units.CubicMetresPerSecondSquared)]
+    public double? OrbitGravParameter { get; set; }
+
 }
 
 /// <summary>

@@ -166,6 +166,12 @@ export interface CelestialBody {
   meanAnomalyAtEpoch: number | null;
   /** The UT the mean anomaly is for. */
   epoch: number | null;
+  /**
+   * The gravitational parameter this body's orbit is a conic about, m³/s²,
+   * where the catalogue states one: the parent's and the body's own together.
+   * Absent otherwise. Read it through {@link orbitGravParameterOf}.
+   */
+  orbitGravParameter?: number;
   /** How far these elements may be carried forward; see {@link BodyHorizon}. */
   horizon: BodyHorizon;
   /**
@@ -175,7 +181,7 @@ export interface CelestialBody {
    * catalogue it came from.
    */
   deterministic: boolean;
-  /** Orbital period, seconds, computed from the semi-major axis and the parent's gravitational parameter. */
+  /** Orbital period, seconds, computed from the semi-major axis and the orbit's gravitational parameter, as {@link orbitGravParameterOf} gives it. */
   period: number | null;
   /**
    * The shortest orbital period, seconds, among the orbits this body's place
@@ -282,6 +288,22 @@ function boolOrNull(x: boolean | null | undefined): boolean | null {
 }
 
 /**
+ * The gravitational parameter a body's orbit is read with, m³/s²: the one its
+ * orbit states, and otherwise its parent's. `null` when neither is known. Use
+ * it wherever a body is moved along its own orbit; a body's own gravity, and its
+ * parent's pull on anything else, are each body's `gravParameter`. Used by the
+ * body poses and the transfer window planner.
+ *
+ * @category Solar system and fleet
+ */
+export function orbitGravParameterOf(
+  body: CelestialBody,
+  parent: CelestialBody | null | undefined,
+): number | null {
+  return body.orbitGravParameter ?? parent?.gravParameter ?? null;
+}
+
+/**
  * The horizon this body's elements carry, or the analytic reading when the
  * payload carries none; see {@link ANALYTIC_BODY_HORIZON} for why absence reads
  * that way and `Unspecified` does not.
@@ -331,6 +353,8 @@ function mapBody(
       }
     : null;
 
+  const ownOrbitParameter = orbit ? numOrNull(orbit.orbitGravParameter) : null;
+
   const rotationPeriod = numOrNull(entry.rotationPeriod);
 
   return {
@@ -347,9 +371,15 @@ function mapBody(
     argumentOfPeriapsis,
     meanAnomalyAtEpoch,
     epoch,
+    ...(ownOrbitParameter === null
+      ? {}
+      : { orbitGravParameter: ownOrbitParameter }),
     horizon: mapHorizon(entry.horizon),
     deterministic: orbit === null || orbitIsDeterministic(orbit),
-    period: derivePeriod(semiMajorAxis, parentGravParameter),
+    period: derivePeriod(
+      semiMajorAxis,
+      ownOrbitParameter ?? parentGravParameter,
+    ),
     mass: numOrNull(entry.mass),
     geeASL: numOrNull(entry.surfaceGravity),
     escapeVelocity: deriveEscapeVelocity(gravParameter, radius),

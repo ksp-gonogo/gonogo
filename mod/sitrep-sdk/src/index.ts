@@ -451,6 +451,7 @@ export {
   type CelestialBody,
   type CelestialFacts,
   deriveCelestialFacts,
+  orbitGravParameterOf,
 } from "./spine/celestial-facts";
 export {
   type BudgetProvenance,

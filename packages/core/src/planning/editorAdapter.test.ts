@@ -291,3 +291,47 @@ describe("the bodies of trackingStation.bodies as the flight model's system", ()
     });
   });
 });
+
+describe("the system a flight is told about", () => {
+  const listed = (orbitGravParameter?: number) =>
+    systemOf(
+      wrapTopicPayload<SystemBodies>("trackingStation.bodies", {
+        bodies: [
+          {
+            name: "Kerbin",
+            index: 1,
+            radius: 600_000,
+            gravParameter: 3.5316e12,
+          },
+          {
+            name: "Mun",
+            index: 2,
+            parentIndex: 1,
+            radius: 200_000,
+            gravParameter: 6.5e10,
+            orbit: {
+              sma: 12_000_000,
+              ecc: 0,
+              inc: 0,
+              lan: 0,
+              argPe: 0,
+              meanAnomalyAtEpoch: 1.7,
+              epoch: 0,
+              ...(orbitGravParameter === undefined
+                ? {}
+                : { orbitGravParameter }),
+            },
+          },
+        ],
+      } as never),
+      0,
+    ).bodies.find((b) => b.name === "Mun")?.orbit;
+
+  it("carries a body orbit's own gravitational parameter", () => {
+    expect(listed(3.597e12)?.mu).toBe(3.597e12);
+  });
+
+  it("gives an orbit that states none no parameter of its own", () => {
+    expect(listed()).not.toHaveProperty("mu");
+  });
+});

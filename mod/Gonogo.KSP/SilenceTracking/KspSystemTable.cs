@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sitrep.Propagation;
 using Sitrep.Contract;
@@ -27,6 +28,17 @@ namespace Gonogo.KSP.SilenceTracking
         private static readonly InstantSnapshot<IReadOnlyList<SystemBody>> Snapshot =
             new InstantSnapshot<IReadOnlyList<SystemBody>>(Read, table => table.Count > 0);
 
+        private static Func<int, OrbitElements, double, OrbitElements?>? _bodyOrbitSource;
+
+        /// <summary>
+        /// Installs what restates a body's orbit, given the game's elements and the
+        /// instant they were read at; null from it, or no resolver, keeps the game's.
+        /// </summary>
+        public static void SetBodyOrbitSource(Func<int, OrbitElements, double, OrbitElements?>? resolver)
+        {
+            _bodyOrbitSource = resolver;
+        }
+
         /// <summary>The table, or an empty one before the game has bodies. Never null.</summary>
         public static IReadOnlyList<SystemBody> Current()
         {
@@ -55,6 +67,7 @@ namespace Gonogo.KSP.SilenceTracking
                 return new SystemBody[0];
             }
 
+            var readAt = GameTime();
             var table = new List<SystemBody>(bodies.Count);
             foreach (var body in bodies)
             {
@@ -65,9 +78,14 @@ namespace Gonogo.KSP.SilenceTracking
                 }
                 var parent = body.orbit != null ? body.orbit.referenceBody : null;
                 var parentIndex = parent != null ? bodies.IndexOf(parent) : -1;
+                var orbit = body.orbit != null && parentIndex >= 0 ? ElementsOf(body.orbit) : (OrbitElements?)null;
+                if (orbit != null && readAt != null)
+                {
+                    orbit = _bodyOrbitSource?.Invoke(table.Count, orbit.Value, readAt.Value) ?? orbit;
+                }
                 table.Add(new SystemBody(
                     parentIndex,
-                    body.orbit != null && parentIndex >= 0 ? ElementsOf(body.orbit) : (OrbitElements?)null,
+                    orbit,
                     body.rotates && body.rotationPeriod != 0.0 ? body.rotationPeriod : (double?)null,
                     body.initialRotation));
             }

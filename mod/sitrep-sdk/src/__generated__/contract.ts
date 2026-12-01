@@ -12505,6 +12505,13 @@ export interface OrbitEntry
 	meanAnomalyAtEpoch?: Value<"rad"> | null;
 	/** Epoch UT, seconds. */
 	epoch?: Value<"ut"> | null;
+	/**
+	* The gravitational parameter these elements are a conic about, in m³/s²,
+	* where it is not the parent body's alone: a body whose own mass is included
+	* states the parent's and its own together. Absent otherwise, and then the
+	* elements are read with the parent body's `BodyEntry.gravParameter`.
+	*/
+	orbitGravParameter?: Value<"m³/s²"> | null;
 }
 /**
 * Every object the receiving command centre knows of, craft and tracked space

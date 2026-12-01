@@ -208,7 +208,10 @@ export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
       const radius = num(b.radius);
       const mu = num(b.gravParameter);
       if (!b.name || radius === undefined || mu === undefined) return [];
-      const orbit = orbitOf(b.orbit);
+      const elements = orbitOf(b.orbit);
+      const own = num(b.orbit?.orbitGravParameter);
+      const orbit =
+        elements && own !== undefined ? { ...elements, mu: own } : elements;
       const parent =
         b.parentIndex == null
           ? undefined

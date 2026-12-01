@@ -32,6 +32,39 @@ const shifted: PathSource = {
 };
 
 describe("the bodies a flight is told about", () => {
+  it("lists a body about its orbit's own parameter where it states one", async () => {
+    const stock = stockSystem(UT);
+    const kerbin = stock.bodies.find((b) => b.name === "Kerbin");
+    const own = (kerbin?.mu ?? 0) * 1.02;
+    const listed = new Map<number, number | undefined>();
+    await loadEphemeris(
+      {
+        ...input(),
+        system: {
+          ...stock,
+          bodies: stock.bodies.map((b) =>
+            b.name === "Mun" && b.orbit
+              ? { ...b, orbit: { ...b.orbit, mu: own } }
+              : b,
+          ),
+        },
+      },
+      {
+        ...keplerSource,
+        bodies: (ask, body) => {
+          listed.set(ask.bodyIndex, body?.parentMu);
+          return keplerSource.bodies(ask, body);
+        },
+      },
+    );
+    const index = (name: string) =>
+      stock.bodies.find((b) => b.name === name)?.index as number;
+    expect(listed.get(index("Mun"))).toBe(own);
+    expect(listed.get(index("Kerbin"))).toBe(
+      stock.bodies.find((b) => b.name === "Sun")?.mu,
+    );
+  });
+
   it("asks the provider for its accurate answer and its analytic one by name", async () => {
     const asked: BodyAsk["answer"][] = [];
     await loadEphemeris(input(), {

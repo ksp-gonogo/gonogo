@@ -1,5 +1,9 @@
 import { PropagationHorizonKind } from "../__generated__/contract";
-import type { CelestialBody, CelestialFacts } from "./celestial-facts";
+import {
+  type CelestialBody,
+  type CelestialFacts,
+  orbitGravParameterOf,
+} from "./celestial-facts";
 import type { OrbitElements } from "./kepler";
 
 /**
@@ -30,12 +34,13 @@ export function elementsOf(
   parent: CelestialBody | null,
 ): OrbitElements | null {
   if (parent === null) return null;
+  const mu = orbitGravParameterOf(body, parent);
   if (
     !finite(body.semiMajorAxis) ||
     !finite(body.eccentricity) ||
     !finite(body.meanAnomalyAtEpoch) ||
     !finite(body.epoch) ||
-    !finite(parent.gravParameter)
+    !finite(mu)
   ) {
     return null;
   }
@@ -47,7 +52,7 @@ export function elementsOf(
     argPe: degToRad(body.argumentOfPeriapsis ?? 0),
     meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
     epoch: body.epoch,
-    mu: parent.gravParameter,
+    mu,
   };
 }
 

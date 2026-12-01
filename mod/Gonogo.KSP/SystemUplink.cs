@@ -258,6 +258,13 @@ namespace Gonogo.KSP
                 (bodyIndex, sampleUt) =>
                     PropagationElection.BodyHorizonFor(host.Kernel, bodyIndex, sampleUt));
 
+            /* The published catalogue and the table the mod propagates from restate a body's orbit through one resolver, so the two cannot come to disagree about where it is. */
+            Func<int, OrbitElements, double, OrbitElements?> bodyOrbit =
+                (bodyIndex, orbit, sampleUt) =>
+                    PropagationElection.BodyOrbitFor(host.Kernel, bodyIndex, orbit, sampleUt);
+            SystemViewProvider.SetBodyOrbitSource(bodyOrbit);
+            SilenceTracking.KspSystemTable.SetBodyOrbitSource(bodyOrbit);
+
             host.AddChannelSource(SystemViewProvider.Topic, SystemViewProvider.BuildSystemBodies);
 
             host.AddChannelSource(SystemViewProvider.RevertTopic, SystemViewProvider.BuildRevertAvailability);

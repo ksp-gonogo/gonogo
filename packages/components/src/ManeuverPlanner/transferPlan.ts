@@ -27,7 +27,11 @@ import {
   Unanswered,
 } from "@ksp-gonogo/prediction";
 import type { CelestialBody, OrbitElements } from "@ksp-gonogo/sitrep-client";
-import { PerfBudget, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  orbitGravParameterOf,
+  PerfBudget,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 
 const degToRad = (deg: number): number => (deg * Math.PI) / 180;
 
@@ -104,7 +108,10 @@ export function bodyElements(
   body: CelestialBody,
   bodies: readonly CelestialBody[],
 ): OrbitElements | null {
-  const mu = bodies.find((b) => b.name === body.referenceBody)?.gravParameter;
+  const mu = orbitGravParameterOf(
+    body,
+    bodies.find((b) => b.name === body.referenceBody),
+  );
   if (
     mu == null ||
     body.semiMajorAxis == null ||
@@ -167,9 +174,10 @@ function listedOf(
   body: CelestialBody,
   bodies: readonly CelestialBody[],
 ): ListedBody | null {
-  const parentMu = bodies.find(
-    (b) => b.name === body.referenceBody,
-  )?.gravParameter;
+  const parentMu = orbitGravParameterOf(
+    body,
+    bodies.find((b) => b.name === body.referenceBody),
+  );
   if (
     parentMu == null ||
     body.semiMajorAxis == null ||
@@ -321,7 +329,13 @@ export async function planBodyTransferOn(
     if (kind === "planet") {
       const originElements = bodyElements(craftBody, bodies);
       const parent = bodies.find((b) => b.name === craftBody.referenceBody);
-      if (!originElements || !parent || craftBody.soi == null)
+      const muParent = parent?.gravParameter;
+      if (
+        !originElements ||
+        !parent ||
+        muParent == null ||
+        craftBody.soi == null
+      )
         return { kind: "none" };
       const originPeriod = periodOf(originElements);
       const destPeriod = periodOf(targetElements);
@@ -330,8 +344,7 @@ export async function planBodyTransferOn(
       const flight =
         Math.PI *
         Math.sqrt(
-          ((originElements.sma + targetElements.sma) / 2) ** 3 /
-            targetElements.mu,
+          ((originElements.sma + targetElements.sma) / 2) ** 3 / muParent,
         );
       const until = start + horizon + 1.5 * flight + originPeriod / 4;
       const [originAt, destAt] = await Promise.all([
@@ -340,7 +353,7 @@ export async function planBodyTransferOn(
       ]);
       plan = await planPlanetTransferOn(
         {
-          muParent: targetElements.mu,
+          muParent,
           origin: {
             state: originAt,
             mu: craftBody.gravParameter,

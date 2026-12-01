@@ -187,6 +187,52 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// A body's orbit restated by whoever propagates it, given the game's
+        /// elements and the instant they were read at; null keeps the game's.
+        /// A delegate for the same reason as <see cref="_bodyHorizonSource"/>.
+        /// </summary>
+        private static Func<int, OrbitElements, double, OrbitElements?>? _bodyOrbitSource;
+
+        /// <summary>Installs the body-orbit resolver, or clears it with null; see <see cref="_bodyOrbitSource"/>.</summary>
+        public static void SetBodyOrbitSource(Func<int, OrbitElements, double, OrbitElements?>? resolver)
+        {
+            _bodyOrbitSource = resolver;
+        }
+
+        /// <summary>
+        /// A body's orbit block, restated where the resolver answers. Inclination and
+        /// the ascending node are the plane the body is in and are published as read.
+        /// An orbit with any element unread is published as it was read.
+        /// </summary>
+        private static Dictionary<string, object?> BuildBodyOrbit(
+            IDictionary<string, object?> raw, int index, double sampleUt)
+        {
+            var source = _bodyOrbitSource;
+            double? sma = GetDouble(raw, "sma"), ecc = GetDouble(raw, "ecc"), inc = GetDouble(raw, "inc"),
+                lan = GetDouble(raw, "lan"), argPe = GetDouble(raw, "argPe"),
+                anomaly = GetDouble(raw, "meanAnomalyAtEpoch"), epoch = GetDouble(raw, "epoch"),
+                parentMu = GetDouble(raw, "mu");
+            if (source == null || sma == null || ecc == null || inc == null || lan == null || argPe == null
+                || anomaly == null || epoch == null || parentMu == null)
+            {
+                return BuildOrbit(raw);
+            }
+
+            OrbitElements? restated;
+            try
+            {
+                restated = source(index, OrbitElements.FromKspDegrees(
+                    sma.Value, ecc.Value, inc.Value, lan.Value, argPe.Value, anomaly.Value, epoch.Value, parentMu.Value),
+                    sampleUt);
+            }
+            catch (Exception)
+            {
+                return BuildOrbit(raw);
+            }
+            return BuildOrbit(raw, restated);
+        }
+
+        /// <summary>
         /// The horizon and shape this body's elements carry.
         ///
         /// <para>With no resolver installed: <c>Analytic</c> and <c>Unbounded</c>, and
@@ -250,7 +296,7 @@ namespace Sitrep.Host
                 // Orbit is meaningless for the root star (no parent), suppress it
                 // entirely rather than emit junk elements, per the fix for the
                 // legacy "sun has a bogus orbit" wart.
-                ["orbit"] = parentIndex.HasValue ? BuildOrbit(raw) : null,
+                ["orbit"] = parentIndex.HasValue ? BuildBodyOrbit(raw, index, sampleUt) : null,
                 // How far those elements reach, in the same words a craft's do. The
                 // root star has no orbit and gets the horizon anyway: a payload where
                 // the field appears on some bodies and not others reads as a producer
@@ -387,9 +433,14 @@ namespace Sitrep.Host
             };
         }
 
-        private static Dictionary<string, object?> BuildOrbit(IDictionary<string, object?> raw)
+        /// <summary>
+        /// An orbit block as read, or with the elements of <paramref name="restated"/>
+        /// in place of the ones that move when a conic is restated about another mass.
+        /// </summary>
+        private static Dictionary<string, object?> BuildOrbit(
+            IDictionary<string, object?> raw, OrbitElements? restated = null)
         {
-            return new Dictionary<string, object?>
+            var orbit = new Dictionary<string, object?>
             {
                 ["sma"] = GetDouble(raw, "sma"),
                 ["ecc"] = GetDouble(raw, "ecc"),
@@ -404,6 +455,16 @@ namespace Sitrep.Host
                 // anomaly is ever needed, compute it correctly under its own
                 // name rather than resurrect this one.
             };
+            if (restated is OrbitElements about)
+            {
+                orbit["sma"] = about.Sma;
+                orbit["ecc"] = about.Ecc;
+                orbit["argPe"] = about.ArgPe * 180.0 / Math.PI;
+                orbit["meanAnomalyAtEpoch"] = about.MeanAnomalyAtEpoch;
+                orbit["epoch"] = about.Epoch;
+                orbit["orbitGravParameter"] = about.Mu;
+            }
+            return orbit;
         }
 
         /// <summary>

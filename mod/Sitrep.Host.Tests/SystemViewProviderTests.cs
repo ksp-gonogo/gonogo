@@ -1149,7 +1149,10 @@ namespace Sitrep.Host.Tests
             var bodies = Assert.IsType<List<object?>>(root["bodies"]);
             var planet = Assert.IsType<Dictionary<string, object?>>(bodies[1]);
             Assert.Equal(WireFieldNamesOf(typeof(BodyEntry)), KeysOf(planet));
-            Assert.Equal(WireFieldNamesOf(typeof(OrbitEntry)), KeysOf(planet["orbit"]));
+            // A conic about the parent alone states no parameter of its own; BodyOrbitIncludesOwnMassTests holds the one that does.
+            Assert.Equal(
+                WireFieldNamesOf(typeof(OrbitEntry)).Where(name => name != "orbitGravParameter").ToHashSet(),
+                KeysOf(planet["orbit"]));
 
             // The eccentricAnomaly wart cannot exist on either the wire or the type.
             Assert.DoesNotContain("eccentricAnomaly", WireFieldNamesOf(typeof(OrbitEntry)));

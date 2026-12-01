@@ -123,7 +123,7 @@ export class SolarSystem {
       if (!b.orbit || !b.parent) continue;
       const parent = this.byName.get(b.parent);
       if (!parent) continue;
-      this.orbits.set(b.name, elementsOf(b.orbit, parent.mu));
+      this.orbits.set(b.name, elementsOf(b.orbit, b.orbit.mu ?? parent.mu));
     }
   }
 

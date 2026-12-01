@@ -1564,6 +1564,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     inc: "°",
     lan: "°",
     meanAnomalyAtEpoch: "rad",
+    orbitGravParameter: "m³/s²",
     sma: "m",
   },
   "OrbitPatch": {

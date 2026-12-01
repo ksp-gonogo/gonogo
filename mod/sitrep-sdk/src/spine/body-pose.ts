@@ -13,6 +13,7 @@ import {
   CELESTIAL_FACTS,
   type CelestialBody,
   type CelestialFacts,
+  orbitGravParameterOf,
 } from "./celestial-facts";
 import { solve, type Vec3Tuple } from "./kepler";
 import { CORE_UPLINK_CLIENT } from "./uplink-clients";
@@ -243,7 +244,7 @@ export function systemPosesAt(
         eccentricity: body.eccentricity,
         meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
         epoch: body.epoch,
-        parentGravParameter: parent.gravParameter,
+        parentGravParameter: orbitGravParameterOf(body, parent),
         ut: atUt,
       }),
     };

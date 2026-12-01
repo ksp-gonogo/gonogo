@@ -1524,6 +1524,7 @@
       "inc": "°",
       "lan": "°",
       "meanAnomalyAtEpoch": "rad",
+      "orbitGravParameter": "m³/s²",
       "sma": "m"
     },
     "OrbitPatch": {

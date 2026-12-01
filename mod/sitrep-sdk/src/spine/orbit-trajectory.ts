@@ -34,7 +34,11 @@
 import { PerfBudget } from "../perf/PerfBudget";
 import type { ReckoningDecline } from "../reading";
 import { finite } from "./catalogue-elements";
-import type { CelestialBody, CelestialFacts } from "./celestial-facts";
+import {
+  type CelestialBody,
+  type CelestialFacts,
+  orbitGravParameterOf,
+} from "./celestial-facts";
 import {
   canPropagate,
   horizonUtOf,
@@ -909,7 +913,7 @@ export function bodyOrbitInput(
     argPe: body.argumentOfPeriapsis ?? 0,
     meanAnomalyAtEpoch: body.meanAnomalyAtEpoch ?? Number.NaN,
     epoch: body.epoch ?? Number.NaN,
-    mu: parent?.gravParameter ?? Number.NaN,
+    mu: orbitGravParameterOf(body, parent) ?? Number.NaN,
     horizon: body.horizon,
     referenceBodyIndex: parent?.index,
   };

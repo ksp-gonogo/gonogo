@@ -36,7 +36,7 @@ export function flightSpan(input: PredictionInput): number {
   const longest = bodies.reduce((most, b) => {
     const parent = bodies.find((p) => p.name === b.parent);
     if (!b.orbit || !parent) return most;
-    const period = orbitPeriod(b.orbit.sma, parent.mu);
+    const period = orbitPeriod(b.orbit.sma, b.orbit.mu ?? parent.mu);
     return input.plan.steps.some((s) => s.inputs.to === b.name)
       ? Math.max(most, period)
       : most;
@@ -108,7 +108,7 @@ export async function loadBodyPlaces(
           uts,
           answer,
         };
-        const listed = { orbit: b.orbit, parentMu: parent.mu };
+        const listed = { orbit: b.orbit, parentMu: b.orbit.mu ?? parent.mu };
         return [
           statesOf(source, ask, listed).then(
             (states) => [b.name, states] as const,
@@ -241,7 +241,7 @@ export async function loadOrientations(
           },
           {
             orbit: body.orbit,
-            parentMu: parent.mu,
+            parentMu: body.orbit.mu ?? parent.mu,
             ...(body.rotationPeriod
               ? {
                   turning: {

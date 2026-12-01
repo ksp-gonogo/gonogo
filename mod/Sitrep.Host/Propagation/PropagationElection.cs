@@ -208,6 +208,39 @@ namespace Sitrep.Host.Propagation
         }
 
         /// <summary>
+        /// A body's orbit restated to include its own mass, or null to keep the one
+        /// the game states.
+        ///
+        /// <para>Restated only where the elected provider integrates, so that its
+        /// bodies move under mutual gravity, and states the body's own gravitational
+        /// parameter through <see cref="IBodyOwnGravity"/>. A fault in the provider
+        /// keeps the game's orbit.</para>
+        /// </summary>
+        /// <param name="kernel">The kernel the capability was elected on.</param>
+        /// <param name="bodyIndex">The body's index.</param>
+        /// <param name="primaryOnly">The game's elements, whose gravitational parameter is the parent's alone.</param>
+        /// <param name="sampleUt">The instant the elements were read at.</param>
+        public static OrbitElements? BodyOrbitFor(
+            Kernel? kernel, int bodyIndex, OrbitElements primaryOnly, double sampleUt)
+        {
+            var provider = kernel == null ? null : Elected(kernel);
+            if (!(provider is IIntegratedTrajectorySource) || !(provider is IBodyOwnGravity gravity))
+            {
+                return null;
+            }
+
+            try
+            {
+                var own = gravity.BodyOwnGravParameter(bodyIndex);
+                return own == null ? null : OwnMassConic.About(primaryOnly, own.Value, sampleUt);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
         /// The horizon and shape a body's published elements carry.
         ///
         /// <para>The two halves split the same way they do for a craft: the shape is

@@ -41537,6 +41537,10 @@
         "note": "What a lock says in place of naming the missing unlock, where the requirement that refused states it"
       },
       {
+        "key": "sitrep-sdk . CelestialBody#orbitGravParameter?",
+        "note": "The gravitational parameter a body's orbit states for itself, where its own mass is included; absent otherwise"
+      },
+      {
         "key": "sitrep-sdk . CelestialBody#systemPeriod?",
         "note": "The shortest orbital period among a body's own orbit, its satellites' and its parent's other satellites, which spaces the body ephemeris grid for a body not on rails"
       },
@@ -45269,6 +45273,10 @@
         "note": "New: calls back when a tag source is registered"
       },
       {
+        "key": "sitrep-sdk . orbitGravParameterOf",
+        "note": "The gravitational parameter a body is moved along its own orbit with: the orbit's own, or the parent's"
+      },
+      {
         "key": "sitrep-sdk . orbitsBy",
         "note": "The name a sentence uses for whatever works out where a craft goes: an Uplink, or the game"
       },
@@ -45515,6 +45523,10 @@
       {
         "key": "sitrep-sdk ./frames ~BodyPoseCurrency",
         "note": "Now reached from the frames subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./frames ~CelestialBody#orbitGravParameter?",
+        "note": "The gravitational parameter a body's orbit states for itself, where its own mass is included; absent otherwise"
       },
       {
         "key": "sitrep-sdk ./frames ~CelestialBody#systemPeriod?",
@@ -48817,6 +48829,10 @@
         "note": "What a lock says in place of naming the missing unlock, where the requirement that refused states it"
       },
       {
+        "key": "sitrep-sdk ./spine CelestialBody#orbitGravParameter?",
+        "note": "The gravitational parameter a body's orbit states for itself, where its own mass is included; absent otherwise"
+      },
+      {
         "key": "sitrep-sdk ./spine CelestialBody#systemPeriod?",
         "note": "The shortest orbital period among a body's own orbit, its satellites' and its parent's other satellites, which spaces the body ephemeris grid for a body not on rails"
       },
@@ -49687,6 +49703,10 @@
       {
         "key": "sitrep-sdk ./spine onLiveRunRead",
         "note": "Lets the controller that flies the live run hear each read of it, so it flies only while the run is read"
+      },
+      {
+        "key": "sitrep-sdk ./spine orbitGravParameterOf",
+        "note": "The gravitational parameter a body is moved along its own orbit with: the orbit's own, or the parent's"
       },
       {
         "key": "sitrep-sdk ./spine orbitSpeedAt",

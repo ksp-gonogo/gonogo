@@ -14,6 +14,7 @@ import {
   type TransferSolution,
 } from "@ksp-gonogo/core";
 import type { OrbitElements, SystemPoses } from "@ksp-gonogo/sitrep-client";
+import { orbitGravParameterOf } from "@ksp-gonogo/sitrep-sdk";
 import type { CelestialBody } from "../TrackingStation/useCelestialBodies";
 
 const degToRad = (deg: number): number => (deg * Math.PI) / 180;
@@ -60,12 +61,15 @@ export function phaseAngleDeg(
   return angleDelta(ld, lo);
 }
 
-/** Build a Keplerian `OrbitElements` (for `solve`) from a body + its parent μ. The catalogue states inclination, node and periapsis in degrees; the solver takes radians. */
+/** Build a Keplerian `OrbitElements` (for `solve`) from a body, about its orbit's gravitational parameter. The catalogue states inclination, node and periapsis in degrees; the solver takes radians. */
 export function celestialToOrbitElements(
   body: CelestialBody,
   bodies: CelestialBody[],
 ): OrbitElements | null {
-  const mu = parentMu(body, bodies);
+  const mu = orbitGravParameterOf(
+    body,
+    bodies.find((b) => b.name === body.referenceBody),
+  );
   if (
     mu == null ||
     body.semiMajorAxis == null ||

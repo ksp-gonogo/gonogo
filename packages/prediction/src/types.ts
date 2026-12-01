@@ -280,6 +280,8 @@ export interface SystemBody {
     argPe: number;
     meanAnomalyAtEpoch: number;
     epoch: number;
+    /** The gravitational parameter this orbit is a conic about, in m³/s², where it is not the parent's alone. */
+    mu?: number;
   };
 }
 

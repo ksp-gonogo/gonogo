@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { PerfBudget } from "../perf/PerfBudget";
 import { finite, horizonUt } from "./catalogue-elements";
-import type { CelestialBody } from "./celestial-facts";
+import { type CelestialBody, orbitGravParameterOf } from "./celestial-facts";
 import { hermiteBetween as between } from "./hermite";
 import type { Vec3Tuple } from "./kepler";
 import {
@@ -125,13 +125,14 @@ const BODY_EPHEMERIS_ASKS = new PerfBudget({
 
 /** The orbital period of the body about its parent, seconds, or null when it has no orbit. */
 function ownPeriod(body: CelestialBody, parent: CelestialBody): number | null {
+  const mu = orbitGravParameterOf(body, parent);
   const period = finite(body.period)
     ? body.period
     : finite(body.semiMajorAxis) &&
         body.semiMajorAxis > 0 &&
-        finite(parent.gravParameter) &&
-        parent.gravParameter > 0
-      ? 2 * Math.PI * Math.sqrt(body.semiMajorAxis ** 3 / parent.gravParameter)
+        finite(mu) &&
+        mu > 0
+      ? 2 * Math.PI * Math.sqrt(body.semiMajorAxis ** 3 / mu)
       : null;
   return period === null || !(period > 0) ? null : period;
 }
@@ -245,7 +246,7 @@ function identityOf(body: CelestialBody, parent: CelestialBody): string {
   return [
     body.index,
     parent.index,
-    parent.gravParameter,
+    orbitGravParameterOf(body, parent),
     body.semiMajorAxis,
     body.eccentricity,
     body.inclination,
@@ -681,13 +682,14 @@ export function listedBodyOf(
   body: CelestialBody,
   parent: CelestialBody | null | undefined,
 ): ListedBody | undefined {
+  const mu = orbitGravParameterOf(body, parent);
   const orbit =
     parent != null &&
     finite(body.semiMajorAxis) &&
     finite(body.eccentricity) &&
     finite(body.meanAnomalyAtEpoch) &&
     finite(body.epoch) &&
-    finite(parent.gravParameter)
+    finite(mu)
       ? {
           orbit: {
             sma: body.semiMajorAxis,
@@ -698,7 +700,7 @@ export function listedBodyOf(
             meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
             epoch: body.epoch,
           },
-          parentMu: parent.gravParameter,
+          parentMu: mu,
         }
       : undefined;
   const turning =
