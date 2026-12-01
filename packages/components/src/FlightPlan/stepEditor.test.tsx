@@ -3,6 +3,7 @@ import {
   registerStockBodies,
   resetPlanningRun,
   setPathSource,
+  setPlanningSettleForTests,
   setPlanningSteps,
   setPredictionClient,
   usePlanningStepOrbit,
@@ -20,7 +21,15 @@ import {
   within,
 } from "@ksp-gonogo/test-utils";
 import { ModalProvider, NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { stepTarget } from "./format";
@@ -172,6 +181,10 @@ function Probe() {
 
 describe("a Maneuver step's editor with a predicted orbit", () => {
   let stop: (() => void) | undefined;
+
+  /* A change made while a round is on show otherwise starts the next one on a timer, which fires after the wait for the orbit has resolved. */
+  beforeAll(() => setPlanningSettleForTests(0));
+  afterAll(() => setPlanningSettleForTests(undefined));
 
   beforeEach(() => {
     for (const b of PerfBudget.getAll()) b.reset();
@@ -346,6 +359,8 @@ describe("a Maneuver step's editor with a predicted orbit", () => {
     fireEvent.click(within(first).getByRole("button", { name: "Save" }));
     await act(async () => {});
     const saved = reread();
+    /* The first source stops before the editor opens again, or it runs on beside the second. */
+    await act(async () => stop?.());
     cleanup();
 
     expect(saved.inputs.preset).toBe("circularize-apo");
@@ -400,6 +415,8 @@ describe("a Maneuver step's editor with a predicted orbit", () => {
     expect(saved.inputs.at).toBeUndefined();
     const normal = (saved.inputs.normal as { magnitude: number }).magnitude;
     expect(Math.abs(normal)).toBeGreaterThan(150);
+    /* The first source stops before the editor opens again, or it runs on beside the second. */
+    await act(async () => stop?.());
     cleanup();
 
     const second = await open(saved);
