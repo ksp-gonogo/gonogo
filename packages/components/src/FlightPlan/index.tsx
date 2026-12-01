@@ -262,6 +262,7 @@ function FlightPlanTile({
                     scored={s}
                     current={i === scored.current}
                     live={live}
+                    predicted={planning}
                     action={nodeAction(s.step)}
                     onDone={
                       planning || plan.id !== applied

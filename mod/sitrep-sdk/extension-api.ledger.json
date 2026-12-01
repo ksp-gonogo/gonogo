@@ -42433,6 +42433,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotCommand#abandoned?",
+        "note": "Says nobody is to fly the craft, so the plan fires no stage and meets no flying step"
+      },
+      {
         "key": "sitrep-sdk . PilotCommand#actionGroups?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -42485,6 +42489,10 @@
         "note": "Marks devices a pilot changed in a way it cannot say as not known"
       },
       {
+        "key": "sitrep-sdk . PilotCommand#willStage?",
+        "note": "Says a pilot flying alongside is going to stage, so the plan leaves the first stage on the ground to it"
+      },
+      {
         "key": "sitrep-sdk . PilotDefinition",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -42533,6 +42541,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#givenBy?",
+        "note": "The plan step that gives what a script waits for"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#height?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -42549,6 +42561,10 @@
         "note": "The latest time of a consequence whose game step is not known, beside the earliest"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#line?",
+        "note": "The line of a script an error stopped at"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#possible?",
         "note": "An event only one of the two end flights reaches"
       },
@@ -42561,12 +42577,20 @@
         "note": "New: a mark can carry a reading the label writes after its text in the reader's units"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#runner?",
+        "note": "What the source of the event runs on, such as a CPU"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#seconds?",
         "note": "Seconds a marked action lasted, such as a settling burn"
       },
       {
         "key": "sitrep-sdk . PilotEvent#source?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#stalls?",
+        "note": "Marks a plan step the pilot can never finish"
       },
       {
         "key": "sitrep-sdk . PilotEvent#step?",
@@ -43415,6 +43439,14 @@
       {
         "key": "sitrep-sdk . PlanSubsolarPoint#longitude",
         "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
+      },
+      {
+        "key": "sitrep-sdk . PlanningPilotEvent",
+        "note": "A pilot event of the predicted flight with its game time"
+      },
+      {
+        "key": "sitrep-sdk . PlanningPilotEvent#ut",
+        "note": "The game time of the event"
       },
       {
         "key": "sitrep-sdk . PlanningResourceMark",
@@ -45333,6 +45365,10 @@
         "note": "The page's path source as a hook, the published read for an Uplink client"
       },
       {
+        "key": "sitrep-sdk . usePlanningPilotEvents",
+        "note": "What the pilots of the predicted flight did, for a planning section"
+      },
+      {
         "key": "sitrep-sdk . usePlanningResources",
         "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
       },
@@ -46273,6 +46309,10 @@
         "note": "New: calls back when a wait-end rule is registered, read by core"
       },
       {
+        "key": "sitrep-sdk ./registry setPlanningPilotEvents",
+        "note": "The planning source publishes the pilot events with it"
+      },
+      {
         "key": "sitrep-sdk ./registry setPlanningResources",
         "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
       },
@@ -46551,6 +46591,98 @@
       {
         "key": "sitrep-sdk ./registry ~PilotDefinition#steps",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#condition?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#consequence?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#ends?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#givenBy?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#height?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#holds?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#kind",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#latestT?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#line?",
+        "note": "The line of a script an error stopped at"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#possible?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#projected?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#quantity?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#runner?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#seconds?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#source?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#stalls?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#step?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#t",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#text",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#tone?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#unknown?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#waits?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
       {
         "key": "sitrep-sdk ./registry ~PilotModule",
@@ -46915,6 +47047,14 @@
       {
         "key": "sitrep-sdk ./registry ~PlanStepValue",
         "note": "New: what a Flight Plan step input holds, a Value with its unit, a name or a count"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningPilotEvent",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanningPilotEvent#ut",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanningResourceMark",

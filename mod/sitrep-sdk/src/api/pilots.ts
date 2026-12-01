@@ -118,12 +118,26 @@ export interface PilotEvent {
   source?: string;
   /** True at the moment `source` stops running, such as a script's program ending. */
   ends?: boolean;
+  /** For an `"error"`: the line of `source` it stopped at. The Flight Plan writes it on the step the error happened in. */
+  line?: number;
+  /** What `source` runs on, such as the name tag of the computer running a script. */
+  runner?: string;
   /**
    * What `source` waits on from this moment until its next event, such as
-   * "a target" or "a maneuver node". The Flight Plan shows the wait on the
-   * step flown then.
+   * "target", "maneuver node" or "action group 1". The Flight Plan writes it
+   * after "gives" on the step named by `givenBy`, and under a step that
+   * `stalls`.
    */
   waits?: string;
+  /** For a wait: the id of the plan step that gives what is waited for. Absent when no step the plan has still to fly gives it. */
+  givenBy?: string;
+  /**
+   * True on a note for a plan step the pilot can never finish, such as a wait
+   * for a script that itself waits for something no step before it gives. The
+   * Flight Plan marks the step named by `step` "Stalls", with `source` and
+   * `waits` beneath.
+   */
+  stalls?: true;
 }
 
 /**
@@ -397,6 +411,22 @@ export interface PilotCommand {
    */
   leaves?: ReadonlyArray<"throttle" | "attitude">;
   /**
+   * True while a pilot that flies {@link Pilot.alongside} the plan's own is
+   * going to stage, such as a script counting down to a `STAGE`. The plan's
+   * own pilot then leaves every stage on the ground to it. Once this pilot has
+   * staged, or the craft has left the ground, the plan's own pilot fires no
+   * stage while this one holds a control.
+   */
+  willStage?: boolean;
+  /**
+   * True once nobody is to fly the craft, such as after a script holding a
+   * control has stopped on an error. For a pilot that flies
+   * {@link Pilot.alongside} the plan's own: the plan's own pilot then fires no
+   * stage and meets no step that needs flying, while its waits for a time
+   * still end. The command keeps whatever the pilot still holds.
+   */
+  abandoned?: boolean;
+  /**
    * Seconds the prediction may fly ahead on this pilot's answers before it
    * asks {@link PilotRun.review} whether they stand. Every step in that time
    * is still asked, and the run answers at once from what it already knows.
@@ -448,9 +478,11 @@ export interface PilotRun {
   readonly cannotFollow?: string;
   /**
    * True while the plan's current step is one this pilot can take no further,
-   * such as a script that waits for something no step of the plan gives it. A
-   * craft in orbit is then flown one orbit on and the run ends, rather than
-   * flying on for days. Absent is false.
+   * such as a wait for a script that never ends, or, for a pilot flying
+   * {@link Pilot.alongside}, while it holds a control for good and so keeps
+   * the plan's own pilot from flying its step. A craft in orbit is then flown
+   * one orbit on and the run ends, rather than flying on for days. Absent is
+   * false.
    */
   readonly stalled?: boolean;
   /**

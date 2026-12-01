@@ -83,6 +83,7 @@ import {
   onPilotsChange,
   onPredictionModelsChange,
   onWaitEndsChange,
+  setPlanningPilotEvents,
   setPlanningResources,
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
@@ -649,12 +650,11 @@ export function usePlanningControlLoss(): ControlLoss | undefined {
 
 /**
  * A stretch of a predicted flight in which a pilot flying beside the plan's
- * own holds controls while one of the plan's own steps is being flown: the
- * step's controls are taken by `source`, as a script takes them from a person
- * at the controls in the game.
+ * own holds controls while one of the plan's own steps is being flown:
+ * `source` flies the step with them, as a script does in the game.
  */
-export interface PilotConflict {
-  /** The plan step whose controls are taken. */
+export interface PilotFlies {
+  /** The plan step flown with the controls. */
   stepId: string;
   /** What holds them, such as a script's file. */
   source: string;
@@ -665,73 +665,83 @@ export interface PilotConflict {
   to: number;
 }
 
-/** A script still running, holding no control, while one of the plan's own steps is flown. */
-export interface PilotRunning {
+/** What a script waits for, on the step of the plan that gives it. */
+export interface PilotGives {
   stepId: string;
   source: string;
+  /** What the step gives, as the pilot words it, such as "target". */
+  what: string;
 }
 
-/** A script waiting on something it names, such as a target or a maneuver node, while a plan step flown after the script step that started it is flown. */
-export interface PilotWaiting {
+/** A step of the plan a pilot can never finish, such as a wait for a script that waits for what no step before it gives. */
+export interface PilotStall {
+  stepId: string;
+  /** The script the step stalls on. */
+  source?: string;
+  /** What that script waits for. Absent for one that waits for nothing the plan could give. */
+  on?: string;
+  /** True where that script stopped on an error. */
+  failed?: true;
+}
+
+/** A script that stopped on an error, on the step of the plan it kept from running, or else the one being flown as it stopped, where it held a control during it. */
+export interface PilotError {
   stepId: string;
   source: string;
-  /** What it waits on, as the pilot words it. */
-  on: string;
-  /** Seconds from the run's start. */
-  from: number;
-  to: number;
+  /** The line it stopped at, when known. */
+  line?: number;
 }
 
-/**
- * Each plan step flown by the plan's own pilot, against what a pilot flying
- * alongside it does meanwhile, from the events of `run`: the stretches in
- * which a source holds controls (`conflicts`), and the sources still running
- * holding none (`running`). A source runs from its first event until the one
- * that `ends` it, or the run's end. A step is in flight from the moment the
- * step before it is reached, or the run's start, until it is reached itself,
- * or the run's end. Steps of the kinds in `flownBy`, which a registered pilot
- * flies, are left out.
- */
 /** The plan steps that are manoeuvre nodes: a flight's own, and a step that makes one. */
 const NODE_STEPS: ReadonlySet<string> = new Set(["burn", "maneuver"]);
 
 /**
- * Seconds between two looks of a coasting pilot, at most. A script is told of
- * what the plan gives it at the look after, so a wait carried into a step for
- * no longer than this is over as that step begins.
+ * Where the plan's steps and a pilot flying alongside them touch, from the
+ * events of `run`: the stretches in which a source holds controls while one of
+ * the plan's own steps is flown (`flies`), what a source waits for on the step
+ * that gives it (`gives`), the steps the pilot stalls on (`stalls`) and the
+ * step each script's error is on (`errors`), which is the step the pilot names
+ * for it, or else the step in flight when a script stopped that held a control
+ * while that step was flown. A
+ * source holds a control from the event that says so until its next one that
+ * says, or the run's end. A step is in flight from the moment the step before
+ * it is reached, or the run's start, until it is reached itself, or the run's
+ * end. Steps of the kinds in `flownBy`, which a registered pilot flies, take
+ * no `flies` entry.
  */
-const LONGEST_LOOK = 0.5 + 1e-6;
 
 export function pilotFacts(
   run: Pick<FramedRun, "events" | "steps" | "outcome">,
   steps: readonly PlanStep[],
   flownBy: ReadonlySet<string>,
 ): {
-  conflicts: PilotConflict[];
-  running: PilotRunning[];
-  waiting: PilotWaiting[];
+  flies: PilotFlies[];
+  gives: PilotGives[];
+  stalls: PilotStall[];
+  errors: PilotError[];
 } {
   const end = run.outcome.t;
-  /*
-   * A wait lasts from the event that names it to the next event of its
-   * source, or the run's end. A note that only says what the source holds,
-   * such as a script running holding nothing, is no sign the wait is over.
-   */
-  const waits: Omit<PilotWaiting, "stepId">[] = [];
-  const sorted = [...run.events].sort((a, b) => a.t - b.t);
-  const restates = (n: PilotEvent) =>
-    n.kind === "note" && n.holds !== undefined && !n.ends;
-  for (const [i, e] of sorted.entries()) {
-    if (e.waits === undefined || e.source === undefined) continue;
-    const next = sorted
-      .slice(i + 1)
-      .find((n) => n.source === e.source && !restates(n));
-    waits.push({
-      source: e.source,
-      on: e.waits,
-      from: e.t,
-      to: next?.t ?? end,
-    });
+  /* A value the prediction does not carry stops a script with nothing wrong in it. */
+  const failures = run.events.filter(
+    (e) => e.kind === "error" && e.source !== undefined && !e.unknown,
+  );
+  const failed = new Set(failures.map((e) => e.source));
+  const gives = new Map<string, PilotGives>();
+  const stalls = new Map<string, PilotStall>();
+  for (const e of run.events) {
+    if (e.givenBy !== undefined && e.waits !== undefined && e.source)
+      gives.set(`${e.givenBy}\n${e.source}\n${e.waits}`, {
+        stepId: e.givenBy,
+        source: e.source,
+        what: e.waits,
+      });
+    if (e.stalls && e.step !== undefined)
+      stalls.set(e.step, {
+        stepId: e.step,
+        ...(e.source !== undefined ? { source: e.source } : {}),
+        ...(e.waits !== undefined ? { on: e.waits } : {}),
+        ...(failed.has(e.source) ? { failed: true as const } : {}),
+      });
   }
   type Stretch = {
     source: string;
@@ -760,51 +770,69 @@ export function pilotFacts(
   stretches.push(...open.values());
   const reached = new Map(run.steps.map((s) => [s.stepId, s.reachedAt]));
   const awaited = awaitedSteps(steps);
-  const conflicts: PilotConflict[] = [];
-  const running: PilotRunning[] = [];
-  const waiting: PilotWaiting[] = [];
-  /* A wait is shown on a step flown after the plan's last script step that began by the time the wait did, which is the step that started the script. */
-  const startedBefore = (i: number, at: number) =>
-    awaited.some((s, j) => {
-      if (j >= i || !flownBy.has(s.kind)) return false;
-      const began = j === 0 ? 0 : reached.get(awaited[j - 1].id);
-      return began !== undefined && began <= at;
-    });
+  const flies: PilotFlies[] = [];
   for (const [i, step] of awaited.entries()) {
     if (flownBy.has(step.kind)) continue;
     const start = i === 0 ? 0 : reached.get(awaited[i - 1].id);
     if (start === undefined) continue;
     const stop = reached.get(step.id) ?? end;
-    /* A step reached the moment it began, such as picking a target, is not flown, so nothing is taken from it. */
+    /* A step reached the moment it began, such as picking a target, is not flown, so no script flies it. */
     if (stop <= start) continue;
-    for (const w of waits)
-      if (
-        w.from < stop &&
-        w.to > start &&
-        !(w.from < start && w.to - start <= LONGEST_LOOK) &&
-        startedBefore(i, w.from)
-      )
-        waiting.push({ stepId: step.id, ...w });
     const during = stretches.filter((s) => s.from < stop && s.to > start);
     for (const source of new Set(during.map((s) => s.source))) {
-      const own = during.filter((s) => s.source === source);
-      const holding = own.filter((s) => s.holds.length > 0);
-      /* The plan leaves a node to a pilot that holds the throttle through it, so that pilot flying the node takes nothing from the plan. */
-      const fliesTheNode =
+      const holding = during.filter(
+        (s) => s.source === source && s.holds.length > 0,
+      );
+      if (holding.length === 0) continue;
+      /* The plan leaves a node to a pilot that takes the throttle during it, however it points first, so that pilot flying the node is the step as planned. */
+      if (
         NODE_STEPS.has(step.kind) &&
-        holding.every((s) => s.holds.includes("throttle"));
-      if (holding.length > 0 && !fliesTheNode)
-        conflicts.push({
-          stepId: step.id,
-          source,
-          controls: [...new Set(holding.flatMap((s) => s.holds))],
-          from: Math.min(...holding.map((s) => s.from)),
-          to: Math.max(...holding.map((s) => s.to)),
-        });
-      else running.push({ stepId: step.id, source });
+        holding.some((s) => s.holds.includes("throttle"))
+      )
+        continue;
+      flies.push({
+        stepId: step.id,
+        source,
+        controls: [...new Set(holding.flatMap((s) => s.holds))],
+        from: Math.min(...holding.map((s) => s.from)),
+        to: Math.max(...holding.map((s) => s.to)),
+      });
     }
   }
-  return { conflicts, running, waiting };
+  /* One file on two CPUs can stop at one line on both, which a step says once. */
+  const errors = new Map<string, PilotError>();
+  for (const e of failures) {
+    /* A pilot names the step whose own file the error kept from running. */
+    let during = awaited.find((s) => s.id === e.step);
+    if (!during) {
+      const at = awaited.findIndex((s) => {
+        const done = reached.get(s.id);
+        return done === undefined || done > e.t;
+      });
+      const start = at > 0 ? (reached.get(awaited[at - 1].id) ?? 0) : 0;
+      /* Any other is on the step in flight, where the script held a control while that step was flown: one that held none took no part in it. */
+      const flew = stretches.some(
+        (s) =>
+          s.source === e.source &&
+          s.holds.length > 0 &&
+          (s.to > start || s.from >= start) &&
+          s.from <= e.t,
+      );
+      if (flew) during = awaited[at];
+    }
+    if (!during || e.source === undefined) continue;
+    errors.set(`${during.id}\n${e.source}\n${e.line}`, {
+      stepId: during.id,
+      source: e.source,
+      ...(e.line !== undefined ? { line: e.line } : {}),
+    });
+  }
+  return {
+    flies,
+    gives: [...gives.values()],
+    stalls: [...stalls.values()],
+    errors: [...errors.values()],
+  };
 }
 
 /** An engine that did not light at a step of the plan, with the words the Timeline marks it with. */
@@ -866,9 +894,11 @@ export function usePlanningSettleBurns(): ReadonlyMap<string, number> {
 
 const NO_BURNS: ReadonlyMap<string, number> = new Map();
 
-/** True for a pilot's event that says why a plan step could not be carried out: a note or an error made for the step. */
+/** True for a pilot's event that says why a plan step could not be carried out: a note or an error made for the step. A stall is marked on the step itself. */
 const isStepReason = (e: PilotEvent): boolean =>
-  (e.kind === "note" || e.kind === "error") && e.step !== undefined;
+  (e.kind === "note" || e.kind === "error") &&
+  e.step !== undefined &&
+  !e.stalls;
 
 /**
  * The reason a step the run could not carry out was left, by step id: the
@@ -990,15 +1020,6 @@ export function usePlanningEngineRefusals(): readonly EngineRefusal[] {
 
 const NO_REFUSALS: readonly EngineRefusal[] = [];
 
-/** {@link pilotFacts}'s conflicts alone. */
-export function pilotConflicts(
-  run: Pick<FramedRun, "events" | "steps" | "outcome">,
-  steps: readonly PlanStep[],
-  flownBy: ReadonlySet<string>,
-): PilotConflict[] {
-  return pilotFacts(run, steps, flownBy).conflicts;
-}
-
 /** The name of each switchable device the models declare, each once and in the order the models give them. */
 export function deviceNamesOf(
   models: readonly Pick<PredictionModel, "switches">[],
@@ -1025,9 +1046,10 @@ export function usePlanningSettles(): boolean {
 
 /** The {@link pilotFacts} of the run the planning tiles read, for the steps planning mode predicts through. Empty without a ready prediction. */
 export function usePlanningPilotFacts(): {
-  conflicts: readonly PilotConflict[];
-  running: readonly PilotRunning[];
-  waiting: readonly PilotWaiting[];
+  flies: readonly PilotFlies[];
+  gives: readonly PilotGives[];
+  stalls: readonly PilotStall[];
+  errors: readonly PilotError[];
 } {
   const { run, centre, steps } = usePlanningState();
   return useMemo(() => {
@@ -1041,7 +1063,7 @@ export function usePlanningPilotFacts(): {
   }, [run, centre, steps]);
 }
 
-const NO_FACTS = { conflicts: [], running: [], waiting: [] } as const;
+const NO_FACTS = { flies: [], gives: [], stalls: [], errors: [] } as const;
 
 /** Where, when and how fast the run the planning tiles read comes down, with the spread across the drawn runs. `undefined` without a ready prediction. */
 export function usePlanningLanding(): PlanningLanding | undefined {
@@ -1333,6 +1355,7 @@ export function markLabel(event: PilotEvent): string | undefined {
   /* Each stage is marked from the run's own stage list, by number. */
   if (event.kind === "stage") return undefined;
   /* A note is a mark only when it is for a plan step, such as the reason a step could not be carried out, when it stops the plan, or when a source stops there waiting for something no step gives it. */
+  if (event.stalls) return undefined;
   if (event.kind === "note")
     return event.step !== undefined ||
       event.critical ||
@@ -1413,16 +1436,20 @@ export function marksOf(
           ? { passing: true as const }
           : {}),
         ...(e.critical ? { priority: 2, tone: "no-go" as const } : {}),
-        /* A script waiting for something the operator has to give it stalls the plan; one that stops there waiting lets the plan go on without it. */
+        /* A wait for what a step of the plan gives is part of the plan; one for what none gives is where it stalls. */
         ...(e.waits !== undefined
           ? {
               priority: 2,
-              tone: e.ends ? ("caution" as const) : ("no-go" as const),
+              ...(e.givenBy === undefined ? { tone: "no-go" as const } : {}),
             }
           : {}),
         /* The reason a plan step could not be carried out is a failure unless it says otherwise, and it is never left unlabelled for a crowd. */
         ...(isStepReason(e)
           ? { priority: 2, tone: e.tone ?? ("no-go" as const) }
+          : {}),
+        /* A script stopped by a fault of its own is a failure. */
+        ...(e.kind === "error" && e.source !== undefined && !e.unknown
+          ? { priority: 2, tone: "no-go" as const }
           : {}),
         /* A condition the plan runs into is a caution; what follows from one, such as crew lost, is a failure. */
         ...(e.kind === "condition"
@@ -2023,6 +2050,8 @@ function newRound(of: RoundOf) {
     | undefined;
   /* The run whose resources are published, so a batch of drawn runs does not map the series again. */
   let published: FramedRun | undefined;
+  /* The run whose pilot events are published, kept the same way. */
+  let publishedEvents: FramedRun | undefined;
   /* Told each sweep of the run the tiles read, so the flight in hand can be flown again with the link's rate. */
   let onSwept:
     | ((reading: FramedRun, contacts: PlanningContacts) => void)
@@ -2161,6 +2190,14 @@ function newRound(of: RoundOf) {
     } else {
       published = undefined;
       setPlanningResources(undefined);
+    }
+    const flown = prediction ? reading : undefined;
+    /* With nothing predicted they are cleared whoever published them, which for a craft or plan since changed is an earlier round. */
+    if (!flown || publishedEvents !== flown) {
+      publishedEvents = flown;
+      setPlanningPilotEvents(
+        flown?.events.map((e) => ({ ...e, ut: of.baseUt + e.t })),
+      );
     }
     const share = prediction ? 1 / Math.max(1, prediction.planned - 1) : 1;
     const launchUt = of.launchUtOf(reading);
@@ -3173,6 +3210,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
         endRound?.();
         endRound = undefined;
         choose = undefined;
+        setPlanningPilotEvents(undefined);
         set({
           run: { status: "none" },
           gaps: NO_GAPS,
@@ -3604,6 +3642,7 @@ export function resetPlanningRun(): void {
   setPagePathSource(undefined);
   warn = undefined;
   setPlanningResources(undefined);
+  setPlanningPilotEvents(undefined);
   set(START);
 }
 

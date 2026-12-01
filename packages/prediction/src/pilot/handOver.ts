@@ -17,11 +17,44 @@ import {
   type ReportsBurnStarts,
 } from "../types";
 import type { WatchingCommand } from "./actionGroupSteps";
+import { awaiting } from "./stepChain";
 
 /** The state the plan's own pilot is asked with: the controls a pilot flying alongside it held at its last answer, which the plan's pilot leaves to it. */
 export type AlongsideState = PilotState & {
   alongsideHolds?: readonly ("throttle" | "attitude")[];
+  /** True while that pilot is going to stage. */
+  alongsideWillStage?: true;
+  /** True once that pilot has staged the craft. */
+  alongsideStaged?: true;
+  /** True once that pilot says nobody is to fly the craft. */
+  alongsideAbandoned?: true;
 };
+
+/**
+ * True while a pilot flying alongside holds the throttle or the steering.
+ * Core's pilot then flies only the control that pilot does not hold, and once
+ * that pilot has staged or the craft is off the ground it fires no stage.
+ */
+export const heldAlongside = (state: PilotState): boolean =>
+  (state as AlongsideState).alongsideHolds !== undefined;
+
+/** True while a pilot flying alongside is going to stage, so the first stage on the ground is left to it. */
+export const stageComingAlongside = (state: PilotState): boolean =>
+  (state as AlongsideState).alongsideWillStage === true;
+
+/** True once a pilot flying alongside has staged the craft, which has then made its launch even where it has yet to leave the ground. */
+export const stagedAlongside = (state: PilotState): boolean =>
+  (state as AlongsideState).alongsideStaged === true;
+
+/** True once a pilot flying alongside says nobody is to fly the craft. */
+export const abandonedAlongside = (state: PilotState): boolean =>
+  (state as AlongsideState).alongsideAbandoned === true;
+
+/** A command of core's that leaves a step unflown because a pilot alongside holds a control. */
+export type StandingOff = PilotCommand & { standsOff?: true };
+
+/** The command of a pilot that stands off: nothing asked of the craft. */
+export const STAND_OFF: StandingOff = { throttle: 0, standsOff: true };
 
 /* The controls a command from a pilot flying alongside keeps for itself. */
 const holdsOf = (lead: PilotCommand): ("throttle" | "attitude")[] => {
@@ -75,11 +108,19 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
 /** A run that can say nothing is left of the plan to fly but what a script alongside it may do: every step is done, or the plan is stalled on the script's. */
 export interface LeftToScript {
   readonly leftToScript: boolean;
+  /** True where the plan is stalled on the script's and no script is going to stage, so a craft at rest on the ground stays there. */
+  readonly stuck: boolean;
 }
 
 class Scheduled implements PilotRun, LeftToScript {
   private readonly segments: Segment[] = [];
   private at = 0;
+  /* Whether core's last answer left its step unflown for what the pilot alongside holds. */
+  private stoodOff = false;
+  /* Set by the first stage the pilot alongside commands, in whichever stretch it does. */
+  private leadStaged = false;
+  /* Whether the pilot alongside said at its last answer that it is going to stage. */
+  private leadWillStage = false;
   review?: PilotRun["review"];
 
   constructor(
@@ -125,7 +166,13 @@ class Scheduled implements PilotRun, LeftToScript {
 
   private done(segment: Segment): boolean {
     if (segment.kind === "core") {
-      if (segment.run.finished || segment.run.error !== undefined) return true;
+      if (segment.run.error !== undefined) return true;
+      /* With the other pilot's steps still to come, one waiting on a reading holds them back. */
+      if (
+        segment.run.finished &&
+        !(segment !== this.segments.at(-1) && awaiting(segment.run))
+      )
+        return true;
       /* A stretch of core's that hands the craft on to the other pilot ends with its own last step: following an orbit on after it is for the end of the plan. */
       return (
         segment !== this.segments.at(-1) &&
@@ -181,9 +228,14 @@ class Scheduled implements PilotRun, LeftToScript {
     const current = this.segments.find(
       (s) => !this.done(s) && !s.ids.every((id) => this.reached.has(id)),
     );
+    if (current === undefined) return true;
+    const blocked = current.kind === "lead" || this.stoodOff;
+    return blocked && this.lead.stalled === true;
+  }
+
+  get stuck(): boolean {
     return (
-      current === undefined ||
-      (current.kind === "lead" && this.lead.stalled === true)
+      this.leftToScript && this.lead.stalled === true && !this.leadWillStage
     );
   }
 
@@ -203,6 +255,17 @@ class Scheduled implements PilotRun, LeftToScript {
     return current?.kind === "core" ? current.run.error : undefined;
   }
 
+  /* The pilot given to the other pilot's command, with what it says of staging noted. */
+  private asked(state: PilotState): PilotCommand | Promise<PilotCommand> {
+    const note = (c: PilotCommand) => {
+      if ((c.stage ?? 0) > 0) this.leadStaged = true;
+      this.leadWillStage = c.willStage === true;
+      return c;
+    };
+    const command = this.lead.step(state);
+    return command instanceof Promise ? command.then(note) : note(command);
+  }
+
   step(state: PilotState): PilotCommand | Promise<PilotCommand> {
     while (
       this.at < this.segments.length - 1 &&
@@ -213,23 +276,40 @@ class Scheduled implements PilotRun, LeftToScript {
     const leadFlies = !this.lead.finished && this.lead.error === undefined;
     if (current?.kind === "lead" && !this.done(current)) {
       const step = current.ids.find((id) => !this.lead.reached.has(id));
-      return this.lead.step(step ? { ...state, step } : state);
+      return this.asked(step ? { ...state, step } : state);
     }
     if (!current || current.kind === "lead" || this.done(current))
-      return this.lead.step(state);
+      return this.asked(state);
     const run = current.run;
-    if (!this.alongside || !leadFlies) return run.step(state);
+    if (!this.alongside) return run.step(state);
+    /* A script that has staged and ended has still staged the craft. */
+    if (!leadFlies) {
+      const after: AlongsideState = this.leadStaged
+        ? { ...state, alongsideStaged: true }
+        : state;
+      return run.step(after);
+    }
     /* The pilot alongside is asked first, so core knows what it holds at this look: a script that takes the throttle as core would light flies the node. */
     const withLead = (l: PilotCommand) => {
       const holds = holdsOf(l);
       const asked: AlongsideState =
-        holds.length > 0 ? { ...state, alongsideHolds: holds } : state;
+        holds.length > 0 || l.willStage || l.abandoned || this.leadStaged
+          ? {
+              ...state,
+              ...(holds.length > 0 ? { alongsideHolds: holds } : {}),
+              ...(l.willStage ? { alongsideWillStage: true as const } : {}),
+              ...(this.leadStaged ? { alongsideStaged: true as const } : {}),
+              ...(l.abandoned ? { alongsideAbandoned: true as const } : {}),
+            }
+          : state;
       const core = run.step(asked);
-      return core instanceof Promise
-        ? core.then((c) => merged(l, c))
-        : merged(l, core);
+      const join = (c: StandingOff) => {
+        this.stoodOff = c.standsOff === true;
+        return merged(l, c);
+      };
+      return core instanceof Promise ? core.then(join) : join(core);
     };
-    const lead = this.lead.step(state);
+    const lead = this.asked(state);
     return lead instanceof Promise ? lead.then(withLead) : withLead(lead);
   }
 

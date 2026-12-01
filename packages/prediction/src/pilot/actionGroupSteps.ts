@@ -152,8 +152,25 @@ class Fires implements PilotRun, CatchesUp {
     return [...this.inner.events, ...this.own].sort((a, b) => a.t - b.t);
   }
 
+  /* Not finished until it has been asked once, nor while a step with no condition has yet to fire though the step before it is reached. */
   get finished(): boolean {
-    return this.inner.finished;
+    return (
+      this.inner.finished &&
+      this.plan.every((step, index) => {
+        const spec = actionGroupOf(step);
+        return (
+          !spec ||
+          this.at.has(step.id) ||
+          (this.started !== undefined &&
+            (spec.when !== "none" || this.anchor(index) === undefined))
+        );
+      })
+    );
+  }
+
+  /** Whether a step that is the active one has yet to see its reading cross its limit. */
+  get awaiting(): boolean {
+    return this.watching();
   }
 
   get error(): string | undefined {

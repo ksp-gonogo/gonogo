@@ -632,6 +632,10 @@ export {
   registerPilot,
 } from "./pilots";
 export {
+  type PlanningPilotEvent,
+  usePlanningPilotEvents,
+} from "./planning-events";
+export {
   type PlanningResourceMark,
   type PlanningResourceSample,
   type PlanningResources,

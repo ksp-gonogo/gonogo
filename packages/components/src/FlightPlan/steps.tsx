@@ -9,7 +9,6 @@ import {
   usePlanningStepUnknown,
   waitUntil,
 } from "@ksp-gonogo/core";
-import { getPilots } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
   Badge,
   Button,
@@ -53,11 +52,45 @@ import { stepKind } from "./stepKinds";
 import { unknownTargetOf } from "./stepSuggestions";
 import { useBodyNames, useTargetChoices } from "./targetChoices";
 
-/** The badge of a step whose controls a pilot flying alongside the plan takes, named by the group its own steps are listed under, followed by "conflict". */
-function conflictLabel(): string {
-  const kind = getPilots().flatMap((p) => p.steps)[0];
-  const group = kind === undefined ? undefined : stepKind(kind)?.group;
-  return `${group ?? "Pilot"} conflict`;
+/** The controls a script holds as a step card names them, in the order it names them. */
+const CONTROL_WORDS = [
+  ["throttle", "throttle"],
+  ["attitude", "steering"],
+] as const;
+
+/** A line of a step card about a script that touches the step: what passes between them, and the script's file. */
+function ScriptRow({ text, source }: { text?: string; source?: string }) {
+  return (
+    <Grid cols="1fr auto" gap="related-compact" align="center">
+      <Text size="xs" level="muted">
+        {text}
+      </Text>
+      {source !== undefined ? <Tag label={source} name /> : null}
+    </Grid>
+  );
+}
+
+/** The row of a step in flight when a script stopped on an error: the script's file and line. */
+function ErrorRow({
+  source,
+  line,
+  badged,
+}: {
+  source: string;
+  line: number | undefined;
+  badged: boolean;
+}) {
+  return (
+    <Grid cols="auto 1fr auto" gap="related-compact" align="center">
+      <Tag label={source} name />
+      <Text size="xs">{line === undefined ? null : `line ${line}`}</Text>
+      {badged ? (
+        <Badge size="sm" tone="nogo">
+          Error
+        </Badge>
+      ) : null}
+    </Grid>
+  );
 }
 
 /** Characters past which a step's target goes on its own line under the name. */
@@ -91,6 +124,7 @@ export function StepCard({
   onEdit,
   onDone,
   planning = false,
+  predicted = false,
   gutterNumber,
   detail,
   trail,
@@ -108,6 +142,8 @@ export function StepCard({
   gutterNumber?: { named: boolean };
   /** Before flight: an intent shows no live value, since there is no flight to measure. */
   planning?: boolean;
+  /** For a card without the planning rows that still reads a predicted flight, such as the dashboard tile in planning: its badge says where a script stalls the step or stops on an error. */
+  predicted?: boolean;
   /** Makes the step's name a control that opens its editor. */
   onEdit?: () => void;
   /** The step's own control at the foot of the card, such as the one placing a Maneuver step's node. */
@@ -138,9 +174,18 @@ export function StepCard({
   const unknownTarget = planning
     ? unknownTargetOf(step, targetChoices)
     : undefined;
-  const conflicts = planning
-    ? facts.conflicts.filter((c) => c.stepId === step.id)
+  const touching = <T extends { stepId: string }>(all: readonly T[]) =>
+    planning || predicted ? all.filter((f) => f.stepId === step.id) : [];
+  const errors = touching(facts.errors);
+  /* A script's error on a step speaks for it there, in place of what it flew the step with until then. */
+  /* What a script gives and flies is said in rows, which only the planning card has. */
+  const flies = planning
+    ? touching(facts.flies).filter(
+        (f) => !errors.some((e) => e.source === f.source),
+      )
     : [];
+  const gives = planning ? touching(facts.gives) : [];
+  const stall = touching(facts.stalls)[0];
   const refused = planning
     ? [
         ...new Set(
@@ -148,33 +193,37 @@ export function StepCard({
         ),
       ]
     : [];
-  const running = planning
-    ? facts.running.filter((r) => r.stepId === step.id)
-    : [];
-  const waiting = planning
-    ? facts.waiting.filter((w) => w.stepId === step.id)
-    : [];
-  const flagged = scored.flagged || conflicts.length > 0;
   const armed = armedBadge(step);
-  const badge =
-    conflicts.length > 0
-      ? { tone: "caution" as const, label: conflictLabel(), figure: undefined }
-      : scored.notFlown || scored.endNotKnown
-        ? { ...NOT_KNOWN_BADGE, figure: undefined }
-        : scored.late
-          ? { tone: "caution" as const, label: "Late", figure: undefined }
-          : stepBadge(status, scored.runs);
+  /* What a script makes of the step, which stands in place of the plan's own verdict on it. */
+  const scripted =
+    stall && !stall.failed
+      ? "Stalls"
+      : stall || errors.length > 0
+        ? "Error"
+        : undefined;
+  /* The planning card says a step in flight when a script stopped in that script's row, so only a Wait for it takes the badge there. */
+  const inRow = planning && !stall;
+  const badge = scripted
+    ? inRow
+      ? undefined
+      : { tone: "nogo" as const, label: scripted, figure: undefined }
+    : scored.notFlown || scored.endNotKnown
+      ? { ...NOT_KNOWN_BADGE, figure: undefined }
+      : scored.late
+        ? { tone: "caution" as const, label: "Late", figure: undefined }
+        : stepBadge(status, scored.runs);
   const target = stepTarget(step, burns.get(step.id));
   const hint = stepTargetHint(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. So does the target of a step carrying the Armed or Advisory badge, whose name and badge already fill the row. */
   const long = (target?.length ?? 0) > LONG_TARGET || armed !== null;
   const failed =
+    scripted !== undefined ||
     status.kind === "short" ||
     status.kind === "likely-to-fail" ||
     status.kind === "failed";
   const tone = failed
     ? "nogo"
-    : flagged
+    : scored.flagged
       ? "caution"
       : current
         ? "go"
@@ -184,7 +233,7 @@ export function StepCard({
       tone={tone}
       dimmed={status.kind === "done"}
       data-current={current || undefined}
-      data-flagged={flagged || undefined}
+      data-flagged={scored.flagged || undefined}
       data-failed={failed || undefined}
     >
       <Stack gap="related-dense">
@@ -306,22 +355,33 @@ export function StepCard({
             {text}
           </Text>
         ))}
-        {running.map((r) => (
-          <span key={r.source}>{`${r.source} is still running`}</span>
+        {planning && stall && !stall.failed ? (
+          <ScriptRow text={stall.on} source={stall.source} />
+        ) : null}
+        {(planning ? errors : []).map((e) => (
+          <ErrorRow
+            key={`error-${e.source}-${e.line}`}
+            source={e.source}
+            line={e.line}
+            /* A step already badged Error is not badged twice. */
+            badged={!stall?.failed}
+          />
         ))}
-        {waiting.map((w) => (
-          <Grid
-            key={`${w.source}-${w.from}`}
-            cols="auto 1fr auto"
-            gap="related-compact"
-            align="center"
-          >
-            <Tag label={w.source} name />
-            <span>{`waits for ${w.on}`}</span>
-            <Badge size="sm" tone="caution">
-              Waiting
-            </Badge>
-          </Grid>
+        {flies.map((f) => (
+          <ScriptRow
+            key={`flies-${f.source}`}
+            text={`flies ${CONTROL_WORDS.filter(([c]) => f.controls.includes(c))
+              .map(([, word]) => word)
+              .join(", ")}`}
+            source={f.source}
+          />
+        ))}
+        {gives.map((g) => (
+          <ScriptRow
+            key={`gives-${g.source}-${g.what}`}
+            text={`gives ${g.what}`}
+            source={g.source}
+          />
         ))}
         {current ? <StepProgress step={step} live={live} /> : null}
         {planning && stepUsesDv(scored.runs) ? (

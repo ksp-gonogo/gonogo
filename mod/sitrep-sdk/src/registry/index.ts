@@ -34,6 +34,7 @@ export {
  * each model into a prediction, for the same reason as the reads above.
  */
 export { getPilots, onPilotsChange } from "../api/pilots";
+export { setPlanningPilotEvents } from "../api/planning-events";
 export { setPlanningResources } from "../api/planning-resources";
 export {
   getPredictionModels,

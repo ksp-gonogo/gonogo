@@ -20,6 +20,18 @@ export interface CatchesUp {
 const catchesUp = (run: PilotRun): run is PilotRun & CatchesUp =>
   typeof (run as Partial<CatchesUp>).catchUp === "function";
 
+/** A wrapper that can be watching for what one of its steps waits on, though nothing is left to fly. */
+interface Awaits {
+  readonly awaiting?: boolean;
+}
+
+/** Whether `run`, or any run it wraps, is watching for what one of its steps waits on. */
+export function awaiting(run: PilotRun): boolean {
+  for (let r: PilotRun | undefined = run; r; r = innerRuns.get(r))
+    if ((r as Awaits).awaiting === true) return true;
+  return false;
+}
+
 /** `flown`, the plan a wrapper hands inward, remembered as part of `given`, the plan the wrapper was handed. */
 export function handedInward(
   given: readonly PlanStep[],

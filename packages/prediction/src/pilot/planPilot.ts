@@ -74,7 +74,15 @@ const {
 /** The name of a burn of a manoeuvre node, which holds the node's direction until it has given the node's Δv. */
 export const FIXED_DV_BURN = "Fixed Δv burn";
 
-import type { AlongsideState } from "./handOver";
+import {
+  type AlongsideState,
+  abandonedAlongside,
+  heldAlongside,
+  STAND_OFF,
+  type StandingOff,
+  stageComingAlongside,
+  stagedAlongside,
+} from "./handOver";
 
 /** Degrees the pilot lets the nose stray from the craft's path through the air during the climb. */
 const OFF_PATH = 5;
@@ -166,6 +174,12 @@ interface BurnReference {
   /** The provider's path of that coast. */
   along?: PathReader;
 }
+
+/** Whether a wait ends at a time, which no flying changes. */
+const isTimed = (step: PlanStep): boolean => {
+  const until = waitUntil(step);
+  return until === "time elapsed" || until === "game time";
+};
 
 /** A hand with no slack, which flies the plan to the letter. */
 const STEADY: HandSlack = {
@@ -276,6 +290,12 @@ class PlanRun implements PilotRun {
   private descentNoted = false;
   private lastStaged = Number.NEGATIVE_INFINITY;
   private launched = false;
+  /* Set from the first look at which nobody was to fly the craft. */
+  private drifting = false;
+  /* The craft's stage number as it stood on the ground, which any staging lowers. */
+  private groundStage: number | undefined;
+  /* When this pilot was first told that one alongside had staged the craft. */
+  private heardStageAt: number | undefined;
   private cut = false;
   private cutNoted = false;
   private circularising = false;
@@ -623,11 +643,12 @@ class PlanRun implements PilotRun {
   private wait(
     s: PilotState,
     wait: PlanWait,
+    then: () => PilotCommand | Promise<PilotCommand> = () => this.inFlight(s),
   ): PilotCommand | Promise<PilotCommand> {
     const done = () => {
       this.reached.set(wait.step.id, s.t);
       this.waitAt += 1;
-      return this.inFlight(s);
+      return then();
     };
     if (waitUntil(wait.step) === "maneuver node") {
       const n = num(wait.step, WAIT, "node");
@@ -645,7 +666,7 @@ class PlanRun implements PilotRun {
       };
     }
     const rule = this.ruleFor(wait.step.kind);
-    if (rule) return this.ruled(s, wait, rule);
+    if (rule) return this.ruled(s, wait, rule, then);
     if (waitsForSphere(wait.step)) {
       wait.body ??= s.body;
       if (s.body !== wait.body) return done();
@@ -715,6 +736,7 @@ class PlanRun implements PilotRun {
     s: PilotState,
     wait: PlanWait,
     rule: WaitEndRule,
+    then: () => PilotCommand | Promise<PilotCommand>,
   ): PilotCommand | Promise<PilotCommand> {
     wait.began ??= s.t;
     const began = wait.began;
@@ -778,7 +800,7 @@ class PlanRun implements PilotRun {
       if (answer.done) {
         this.reached.set(wait.step.id, s.t);
         this.waitAt += 1;
-        return this.inFlight(s);
+        return then();
       }
       if (s.t >= began + FOLLOW_LIMIT) {
         this.note(s.t, "note", "The wait does not end", wait.step.id);
@@ -923,7 +945,13 @@ class PlanRun implements PilotRun {
     if (burn.lit) noteLit();
     if (!burn.lit && held) {
       burn.flownAlongside = true;
-      return { throttle: 0, attitude, holdFor: 1 };
+      const watched: StandingOff = {
+        throttle: 0,
+        attitude,
+        holdFor: 1,
+        standsOff: true,
+      };
+      return watched;
     }
     if (burn.flownAlongside && !burn.lit) return done();
     if (total < BURN_DONE) return done();
@@ -1030,7 +1058,40 @@ class PlanRun implements PilotRun {
     this.events.push({ t, kind: "note", text, critical: true });
   }
 
+  /*
+   * Nobody is to fly the craft. A wait observes it, so it still ends once
+   * every step before it is met and what it waits for comes true. A step that
+   * needs flying is never met, nor a wait for a node nobody has burned.
+   */
+  private adrift(s: PilotState): PilotCommand | Promise<PilotCommand> {
+    if (!this.drifting) {
+      this.drifting = true;
+      /* A condition worked out on the path the craft was flying is worked out again on the one it is left on. */
+      const under = this.waits[this.waitAt];
+      if (under && !isTimed(under.step)) under.until = undefined;
+    }
+    const next = this.steps.find(
+      (x) => this.covers.has(x.id) && !this.reached.has(x.id),
+    );
+    if (next && this.padWaits[this.padWaitAt]?.step.id === next.id)
+      return this.padWait(s) ?? this.adrift(s);
+    if (next && this.waitsInOrbit[0]?.step.id === next.id)
+      this.waits.push(...this.waitsInOrbit.splice(0));
+    const wait = this.waits[this.waitAt];
+    if (!wait || wait.step.id !== next?.id || this.awaitsNodeUnburned(wait))
+      return STAND_OFF;
+    return this.wait(s, wait, () => this.adrift(s));
+  }
+
+  private awaitsNodeUnburned(wait: PlanWait): boolean {
+    if (waitUntil(wait.step) !== "maneuver node") return false;
+    const n = num(wait.step, WAIT, "node");
+    const burn = n === undefined ? undefined : this.burns[n - 1];
+    return !burn || !this.reached.has(burn.step.id);
+  }
+
   step(s: PilotState): PilotCommand | Promise<PilotCommand> {
+    if (abandonedAlongside(s)) return this.adrift(s);
     if (this.flying) return this.inFlight(s);
     if (!this.launch) {
       const held = this.padWait(s);
@@ -1097,7 +1158,12 @@ class PlanRun implements PilotRun {
     const spent =
       this.ended ||
       (this.launched && s.availableThrust <= 0 && !s.enginesAhead);
-    if (spent && s.parachutesAhead && s.verticalSpeed < 0) {
+    if (
+      spent &&
+      s.parachutesAhead &&
+      s.verticalSpeed < 0 &&
+      !heldAlongside(s)
+    ) {
       this.fallingAt ??= s.t;
       if (
         s.t - this.fallingAt >= this.hand.stageDelay &&
@@ -1114,8 +1180,21 @@ class PlanRun implements PilotRun {
       return this.coastedDown(s);
     }
 
+    this.groundStage ??= s.stage;
+    /* A craft something else has staged, or that has left the ground, is launched. */
+    if (
+      stagedAlongside(s) ||
+      s.stage < this.groundStage ||
+      s.status !== "prelaunch"
+    )
+      this.launched = true;
+    /* The craft may not show another's staging yet, so it is given the time a stage of this pilot's own would be. */
+    if (stagedAlongside(s) && this.heardStageAt === undefined) {
+      this.heardStageAt = s.t;
+      this.lastStaged = s.t;
+    }
     let stage = 0;
-    if (!this.launched) {
+    if (!this.launched && !stageComingAlongside(s)) {
       stage = 1;
       this.launched = true;
       this.lastStaged = s.t;
@@ -1123,12 +1202,27 @@ class PlanRun implements PilotRun {
     }
     /* Stages on to the next engine once the lit ones are spent, or while the craft is still held on the pad: a stage that releases its launch clamp is fired too, as a player lets go once the engines are up. */
     const stageOn = (): number => {
-      const held = s.status === "prelaunch" && s.t > 1;
+      /* Engines another lit are given a second to lift the craft before it counts as held, from when this pilot comes to them. */
+      const held =
+        s.status === "prelaunch" && s.t - (this.heardStageAt ?? 0) > 1;
       if (s.availableThrust > 0) this.dryAt = undefined;
       else this.dryAt ??= s.t;
       if (s.spentAhead === true) this.spentAt ??= s.t;
       else this.spentAt = undefined;
-      if (stage > 0 || s.stage <= 0 || s.t - this.lastStaged < STAGING_COOLDOWN)
+      /*
+       * Until a craft has left the ground, or a pilot alongside has staged it,
+       * the launch is still being pressed, held back only while that pilot is
+       * going to stage. From then on nothing is staged on while it holds a
+       * control.
+       */
+      const underWay = s.status !== "prelaunch" || stagedAlongside(s);
+      if (
+        stage > 0 ||
+        !this.launched ||
+        (underWay ? heldAlongside(s) : stageComingAlongside(s)) ||
+        s.stage <= 0 ||
+        s.t - this.lastStaged < STAGING_COOLDOWN
+      )
         return stage;
       const dropSpent =
         this.spentAt !== undefined &&
@@ -1227,6 +1321,7 @@ class PlanRun implements PilotRun {
     if (s.availableThrust > 0) this.dryAt = undefined;
     else this.dryAt ??= s.t;
     if (
+      heldAlongside(s) ||
       s.availableThrust > 0 ||
       s.stage <= 0 ||
       !s.enginesAhead ||

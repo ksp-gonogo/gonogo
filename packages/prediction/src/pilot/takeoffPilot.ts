@@ -5,6 +5,12 @@ import type {
   PilotState,
 } from "../providers";
 import type { PilotEvent, PlanStep } from "../types";
+import {
+  abandonedAlongside,
+  STAND_OFF,
+  stageComingAlongside,
+  stagedAlongside,
+} from "./handOver";
 import { amount } from "./inputs";
 import {
   CORE_STEPS,
@@ -35,6 +41,8 @@ class TakeoffRun implements PilotRun {
   private rotating = false;
   private course = 0;
   private startAltitude = 0;
+  /* The craft's stage number on the ground, which any staging lowers. */
+  private groundStage: number | undefined;
 
   constructor(
     private readonly plan: PlanStep,
@@ -44,6 +52,7 @@ class TakeoffRun implements PilotRun {
   }
 
   step(s: PilotState): PilotCommand {
+    if (abandonedAlongside(s)) return STAND_OFF;
     const climb =
       positive(qty(this.plan, TAKE_OFF, "pitch", "°")) ??
       defaultQuantity(TAKE_OFF, "pitch", "°");
@@ -55,11 +64,15 @@ class TakeoffRun implements PilotRun {
       (positive(amount(this.plan, "rotation", "m/s")) ?? liftOff * ROTATE_AT) +
       (this.hand.rotationError ?? 0);
 
-    let stage = 0;
-    if (!this.started) {
-      this.started = true;
+    if (this.groundStage === undefined) {
+      this.groundStage = s.stage;
       this.course = s.heading;
       this.startAltitude = s.altitude;
+    }
+    if (stagedAlongside(s) || s.stage < this.groundStage) this.started = true;
+    let stage = 0;
+    if (!this.started && !stageComingAlongside(s)) {
+      this.started = true;
       stage = 1;
       this.events.push({ t: s.t, kind: "stage", text: "Take-off" });
     }

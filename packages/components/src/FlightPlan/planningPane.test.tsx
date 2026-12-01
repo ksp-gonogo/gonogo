@@ -30,7 +30,7 @@ import {
 } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { useCallback, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
@@ -745,6 +745,194 @@ describe("the Flight Plan's planning pane", () => {
         within(heading()).queryByText(/Out of date|Simulating/),
       ).toBeNull();
       expect(shapeOf(view.container)).toEqual(shown);
+    });
+  });
+
+  describe("a step a script touches", () => {
+    const flown = async (events: readonly unknown[]) => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        const done = predictionOf(["go"], [], 97, 97, events);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      return within(step(1));
+    };
+
+    it("reads Stalls where the pilot stalls on it, with the script and what it waits for", async () => {
+      const row = await flown([
+        {
+          t: 3,
+          kind: "note",
+          text: "",
+          step: "go",
+          stalls: true,
+          source: "boot/agwait.ks",
+          waits: "action group 1",
+        },
+      ]);
+      await row.findByText("Stalls");
+      expect(row.getByText("action group 1")).toBeTruthy();
+      expect(row.getByText("boot/agwait.ks")).toBeTruthy();
+      expect(row.queryByText("Likely to fail")).toBeNull();
+    });
+
+    const tile = () => within(screen.getByTestId("plan-tile"));
+    /* The script holding the throttle when it stops, as one flying the craft does. */
+    const held = {
+      t: 0,
+      kind: "throttle",
+      text: "",
+      source: "boot/launch.ks",
+      holds: ["throttle"],
+    };
+    const failed = {
+      holds: [],
+      ends: true,
+      t: 3,
+      kind: "error",
+      text: "boot/launch.ks, line 5: Tried to push Infinity into the stack.",
+      source: "boot/launch.ks",
+      line: 5,
+    };
+
+    it("reads Error on the step a script stops in, with its file and line in place of the step's verdict", async () => {
+      const row = await flown([held, failed]);
+      await row.findByText("Error");
+      /* The error's row speaks for the script, so what it held before is not said as well. */
+      expect(row.queryByText(/^flies/)).toBeNull();
+      expect(row.getByText("boot/launch.ks")).toBeTruthy();
+      expect(row.getByText("line 5")).toBeTruthy();
+      expect(row.queryByText("Likely to fail")).toBeNull();
+    });
+
+    it("has a row for each line a file stops at on one step", async () => {
+      const complaints = vi.spyOn(console, "error");
+      const row = await flown([
+        held,
+        failed,
+        { ...held, t: 3.5 },
+        { ...failed, t: 4, line: 9 },
+      ]);
+      await row.findByText("line 9");
+      expect(row.getByText("line 5")).toBeTruthy();
+      expect(
+        complaints.mock.calls.filter((c) => String(c[0]).includes("same key")),
+      ).toEqual([]);
+      complaints.mockRestore();
+    });
+
+    it("leaves the step in flight its own verdict where the script held nothing as it stopped", async () => {
+      const row = await flown([failed]);
+      await row.findByText("Likely to fail");
+      expect(row.queryByText("Error")).toBeNull();
+      expect(row.queryByText("line 5")).toBeNull();
+      expect(tile().queryByText("Error")).toBeNull();
+    });
+
+    it("reads Error on a step that stalls on a script that stopped on one", async () => {
+      const row = await flown([
+        failed,
+        {
+          t: 3,
+          kind: "note",
+          text: "",
+          step: "go",
+          stalls: true,
+          source: "boot/launch.ks",
+        },
+      ]);
+      await waitFor(() => expect(row.getAllByText("Error")).toHaveLength(1));
+      expect(row.queryByText("Stalls")).toBeNull();
+    });
+
+    it("reads Stalls on the tile too, in place of the step's verdict and with no row", async () => {
+      await flown([
+        {
+          t: 3,
+          kind: "note",
+          text: "",
+          step: "go",
+          stalls: true,
+          source: "boot/agwait.ks",
+          waits: "action group 1",
+        },
+      ]);
+      await tile().findByText("Stalls");
+      expect(tile().queryByText("action group 1")).toBeNull();
+      expect(tile().queryByText("boot/agwait.ks")).toBeNull();
+      expect(tile().queryByText("Likely to fail")).toBeNull();
+    });
+
+    it("reads Error on the tile for the step a script stops in, with no file or line", async () => {
+      await flown([held, failed]);
+      await tile().findByText("Error");
+      expect(tile().queryByText("boot/launch.ks")).toBeNull();
+      expect(tile().queryByText("line 5")).toBeNull();
+      expect(tile().queryByText("Likely to fail")).toBeNull();
+    });
+
+    it("reads Error once on the tile for a step that stalls on a script that stopped on one", async () => {
+      await flown([
+        failed,
+        {
+          t: 3,
+          kind: "note",
+          text: "",
+          step: "go",
+          stalls: true,
+          source: "boot/launch.ks",
+        },
+      ]);
+      await waitFor(() => expect(tile().getAllByText("Error")).toHaveLength(1));
+      expect(tile().queryByText("Stalls")).toBeNull();
+    });
+
+    it("leaves what a script gives and flies to the pane", async () => {
+      const row = await flown([
+        {
+          t: 0,
+          kind: "throttle",
+          text: "",
+          source: "boot/launch.ks",
+          holds: ["throttle"],
+        },
+      ]);
+      await row.findByText("flies throttle");
+      expect(tile().queryByText("flies throttle")).toBeNull();
+    });
+
+    it("says what it gives a script that waits for it", async () => {
+      const row = await flown([
+        {
+          t: 3,
+          kind: "action",
+          text: "",
+          source: "node.ks",
+          waits: "maneuver node",
+          givenBy: "go",
+        },
+      ]);
+      await row.findByText("gives maneuver node");
+      expect(row.getByText("node.ks")).toBeTruthy();
+      expect(row.queryByText("Waiting")).toBeNull();
+    });
+
+    it("says which controls a script flies it with, and calls that no conflict", async () => {
+      const row = await flown([
+        {
+          t: 0,
+          kind: "throttle",
+          text: "",
+          source: "boot/launch.ks",
+          holds: ["attitude", "throttle"],
+        },
+      ]);
+      await row.findByText("flies throttle, steering");
+      expect(row.getByText("boot/launch.ks")).toBeTruthy();
+      expect(row.queryByText(/conflict|still running/)).toBeNull();
     });
   });
 

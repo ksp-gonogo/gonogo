@@ -1715,6 +1715,16 @@ async function simulateOnce(
             ? Math.round(asked)
             : asked;
     flownThrottle = throttle;
+    /* A plan stalled with the craft still on the pad and nothing to move it has nothing left to show. */
+    if (
+      onPad &&
+      throttle === 0 &&
+      (run as Partial<LeftToScript>).stuck === true
+    ) {
+      outcome = { kind: "flying", t };
+      if (await rewound()) continue;
+      break;
+    }
     if (runway && (run.finished || run.error)) {
       outcome = { kind: "flying", t };
       break;

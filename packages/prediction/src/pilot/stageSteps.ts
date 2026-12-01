@@ -5,6 +5,7 @@ import {
   type PilotEvent,
   type PlanStep,
 } from "../types";
+import { heldAlongside, type StandingOff } from "./handOver";
 import {
   activeSince,
   type CatchesUp,
@@ -67,7 +68,7 @@ class Stages implements PilotRun, CatchesUp {
     return [...this.inner.events, ...this.own].sort((a, b) => a.t - b.t);
   }
 
-  /* Not finished while a Stage step whose step before it is reached has yet to fire, so a run asks it once more to fire it. */
+  /* Not finished until it has been asked once, nor while a Stage step whose step before it is reached has yet to fire. */
   get finished(): boolean {
     return (
       this.inner.finished &&
@@ -75,7 +76,7 @@ class Stages implements PilotRun, CatchesUp {
         (s, i) =>
           s.kind !== STAGE_KIND ||
           this.at.has(s.id) ||
-          this.anchor(i) === undefined,
+          (this.started !== undefined && this.anchor(i) === undefined),
       )
     );
   }
@@ -100,6 +101,8 @@ class Stages implements PilotRun, CatchesUp {
   /** How many Stage steps are reached at this moment, each of which fires one stage. */
   private settle(s: PilotState): number {
     this.started ??= s.t;
+    /* A Stage step waits while a pilot alongside holds a control, since the stages are that pilot's to fire then. */
+    if (heldAlongside(s)) return 0;
     let fired = 0;
     for (const [index, step] of this.plan.entries()) {
       if (step.kind !== STAGE_KIND || this.at.has(step.id)) continue;
@@ -112,7 +115,18 @@ class Stages implements PilotRun, CatchesUp {
   }
 
   catchUp(state: PilotState, c: PilotCommand): PilotCommand {
-    return withStages(c, this.settle(state));
+    const fired = withStages(c, this.settle(state));
+    const held =
+      heldAlongside(state) &&
+      this.plan.some(
+        (s, i) =>
+          s.kind === STAGE_KIND &&
+          !this.at.has(s.id) &&
+          this.anchor(i) !== undefined,
+      );
+    if (!held) return fired;
+    const standing: StandingOff = { ...fired, standsOff: true };
+    return standing;
   }
 
   step(state: PilotState) {

@@ -7,7 +7,6 @@ import {
   type PredictionClient,
   type PredictionInput,
   type PredictionRequest,
-  type PredictionRun,
   predict,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
@@ -36,6 +35,7 @@ import {
   registerPilot,
   registerPredictionModel,
   Situation,
+  usePlanningPilotEvents,
   usePlanningResources,
   type VesselFlightModel,
   value,
@@ -65,7 +65,6 @@ import {
   engineRefusals,
   markLabel,
   marksOf,
-  pilotConflicts,
   pilotFacts,
   rangeGapsKept,
   resetPlanningRun,
@@ -78,6 +77,7 @@ import {
   setPredictionClient,
   setTerrainSource,
   settleBurns,
+  stepReasons,
   usePlanningCentre,
   usePlanningContacts,
   usePlanningDevices,
@@ -882,6 +882,33 @@ describe("the planning mode's source", () => {
     await act(async () => {});
   });
 
+  it.each([
+    ["no plan is applied", false],
+    ["the craft leaves the editor", true],
+  ])("keeps no pilot's events of a predicted flight once %s", async (_when, leaves) => {
+    const seen: ReturnType<typeof usePlanningPilotEvents>[] = [];
+    function Reader() {
+      seen.push(usePlanningPilotEvents());
+      return null;
+    }
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    render(<Reader />);
+    host = started();
+    await flown(client, () => editorOpen(host as never));
+    expect(seen.at(-1)?.length).toBeGreaterThan(0);
+
+    await act(async () => {
+      if (leaves) host?.say("editor.craft", null);
+      else setPlanningSteps(undefined);
+    });
+
+    expect(seen.at(-1)).toBeUndefined();
+    await act(async () => {});
+  });
+
   it("predicts nothing until the game has listed the launch body's radius, gravity and rotation", async () => {
     host = started();
     const client = inThread();
@@ -913,6 +940,53 @@ describe("a pilot's events as Timeline marks", () => {
     expect(at("action", "Fairing")).toBe("Fairing");
     expect(at("stage", "STAGE")).toBeUndefined();
     expect(at("note", "wait 1")).toBeUndefined();
+  });
+
+  it("leaves a stall to the step it is on, as no mark and no reason", () => {
+    const stall = {
+      t: 5,
+      kind: "note" as const,
+      text: "a.ks stalls",
+      step: "up",
+      stalls: true as const,
+    };
+    expect(markLabel(stall)).toBeUndefined();
+    expect([...stepReasons({ events: [stall] })]).toEqual([]);
+  });
+
+  it("marks a wait as a failure only where no step gives what is waited for", () => {
+    const wait = {
+      t: 5,
+      kind: "action" as const,
+      text: "a.ks waits for a target",
+      source: "a.ks",
+      waits: "target",
+    };
+    const marks = marksOf(
+      {
+        stages: [],
+        steps: [],
+        events: [wait, { ...wait, t: 9, givenBy: "x" }],
+      },
+      0,
+      undefined,
+    );
+    expect(marks.map((m) => m.tone)).toEqual(["no-go", undefined]);
+  });
+
+  it("marks a script's error as a failure", () => {
+    const [mark] = marksOf(
+      {
+        stages: [],
+        steps: [],
+        events: [
+          { t: 5, kind: "error", text: "a.ks, line 5: no", source: "a.ks" },
+        ],
+      },
+      0,
+      undefined,
+    );
+    expect(mark.tone).toBe("no-go");
   });
 
   it("says why the pilot stopped, in its own words", () => {
@@ -968,8 +1042,15 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
     },
   });
 
+  const facts = (events: Parameters<typeof pilotFacts>[0]["events"]) =>
+    pilotFacts(
+      { ...run([], { boot: 0, up: 40, orbit: 200 }), events },
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+
   it("puts each stretch a script holds controls on the plan steps flying then, with every control it held", () => {
-    const conflicts = pilotConflicts(
+    const { flies } = pilotFacts(
       run(
         [
           { t: 0, holds: ["throttle"] },
@@ -982,7 +1063,7 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
       new Set(["kos.boot-file"]),
     );
 
-    expect(conflicts).toEqual([
+    expect(flies).toEqual([
       {
         stepId: "up",
         source: "boot/launch.ks",
@@ -1000,13 +1081,20 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
     ]);
   });
 
-  it("leaves a node to a script that holds the throttle through it, as running rather than a conflict", () => {
+  it("leaves a node to a script that holds the throttle through it, saying nothing on it", () => {
     const nodeSteps = [
       { id: "script", kind: "kos.script", inputs: {} },
       { id: "node", kind: "maneuver", inputs: {} },
       { id: "after", kind: "reach-orbit", inputs: {} },
     ] as never;
-    const facts = pilotFacts(
+    const held = (t: number) => ({
+      t,
+      kind: "throttle" as const,
+      text: "",
+      source: "node-exec.ks",
+      holds: ["throttle", "attitude"] as const,
+    });
+    const found = pilotFacts(
       {
         steps: [
           { stepId: "script", covered: true, reachedAt: 300 },
@@ -1015,163 +1103,176 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
         ],
         outcome: { kind: "flying" as const, t: 3600 },
         events: [
-          {
-            t: 10,
-            kind: "throttle",
-            text: "",
-            source: "node-exec.ks",
-            holds: ["throttle", "attitude"],
-          },
-          {
-            t: 1550,
-            kind: "throttle",
-            text: "",
-            source: "node-exec.ks",
-            holds: ["throttle", "attitude"],
-          },
-          {
-            t: 1590,
-            kind: "throttle",
-            text: "",
-            source: "node-exec.ks",
-            holds: [],
-            ends: true,
-          },
+          held(10),
+          /* Pointed at the node first, and the throttle taken only as the burn begins. */
+          { ...held(400), source: "late.ks", holds: ["attitude" as const] },
+          { ...held(1200), source: "late.ks" },
+          { ...held(1500), source: "late.ks", holds: [], ends: true },
+
+          held(1550),
+          { ...held(1590), holds: [], ends: true },
         ],
       },
       nodeSteps,
       new Set(["kos.script"]),
     );
-    expect(facts.running).toEqual([{ stepId: "node", source: "node-exec.ks" }]);
-    /* Holding the throttle through a step that is not a node is still a conflict. */
-    expect(facts.conflicts.map((c) => c.stepId)).toEqual(["after"]);
+    expect(found.flies.map((c) => c.stepId)).toEqual(["after"]);
   });
 
-  it("says a script is still running, holding nothing, through the steps after it lets go, until it ends", () => {
-    const facts = pilotFacts(
+  it("says a script flies a node it only steers", () => {
+    const found = pilotFacts(
       {
-        ...run([], { boot: 30, up: 40, orbit: 200 }),
+        ...run([], { up: 40, orbit: 200 }),
+        steps: [{ stepId: "node", covered: true, reachedAt: 100 }],
         events: [
           {
-            t: 0,
-            kind: "throttle",
-            text: "",
-            source: "boot/launch.ks",
-            holds: ["throttle"],
-          },
-          {
-            t: 30,
-            kind: "throttle",
-            text: "",
-            source: "boot/launch.ks",
-            holds: [],
-          },
-          {
-            t: 120,
-            kind: "note",
-            text: "",
-            source: "boot/launch.ks",
-            holds: [],
-            ends: true,
-          },
-        ],
-      },
-      steps,
-      new Set(["kos.boot-file"]),
-    );
-    expect(facts.conflicts).toEqual([]);
-    expect(facts.running).toEqual([
-      { stepId: "up", source: "boot/launch.ks" },
-      { stepId: "orbit", source: "boot/launch.ks" },
-    ]);
-  });
-
-  it("says a script waits on what it names, on each step flown while it waits, until its next event", () => {
-    const facts = pilotFacts(
-      {
-        ...run([], { boot: 30, up: 40, orbit: 200 }),
-        events: [
-          {
-            t: 50,
-            kind: "action",
-            text: "",
-            source: "rendezvous.ks",
-            waits: "a target",
-          },
-          { t: 90, kind: "note", text: "", source: "rendezvous.ks" },
-        ],
-      },
-      steps,
-      new Set(["kos.boot-file"]),
-    );
-    expect(facts.waiting).toEqual([
-      {
-        stepId: "orbit",
-        source: "rendezvous.ks",
-        on: "a target",
-        from: 50,
-        to: 90,
-      },
-    ]);
-  });
-
-  it("marks no wait on a step the script waited through a single look of", () => {
-    const waited = (to: number) =>
-      pilotFacts(
-        {
-          ...run([], { boot: 30, up: 40, orbit: 200 }),
-          events: [
-            {
-              t: 35,
-              kind: "action",
-              text: "",
-              source: "node.ks",
-              waits: "a maneuver node",
-            },
-            { t: to, kind: "note", text: "", source: "node.ks" },
-          ],
-        },
-        steps,
-        new Set(["kos.boot-file"]),
-      ).waiting.map((w) => w.stepId);
-    expect(waited(40.02)).toEqual(["up"]);
-    expect(waited(40.5)).toEqual(["up"]);
-    expect(waited(41)).toEqual(["up", "orbit"]);
-  });
-
-  it("keeps a wait through a note that only says what the script holds, such as running holding nothing", () => {
-    const facts = pilotFacts(
-      {
-        ...run([], { boot: 30, up: 40, orbit: 200 }),
-        events: [
-          {
-            t: 50,
-            kind: "action",
-            text: "",
-            source: "node.ks",
-            waits: "a maneuver node",
-          },
-          { t: 50.04, kind: "note", text: "", source: "node.ks", holds: [] },
-          {
-            t: 90,
+            t: 10,
             kind: "steer",
             text: "",
-            source: "node.ks",
+            source: "a.ks",
             holds: ["attitude"],
           },
         ],
       },
-      steps,
-      new Set(["kos.boot-file"]),
+      [{ id: "node", kind: "burn", inputs: {} }],
+      new Set(),
     );
-    expect(facts.waiting).toEqual([
-      {
-        stepId: "orbit",
-        source: "node.ks",
-        on: "a maneuver node",
-        from: 50,
-        to: 90,
-      },
+    expect(found.flies.map((f) => f.stepId)).toEqual(["node"]);
+  });
+
+  /* The script holding the throttle from early in the flight, as one that flies it does. */
+  const holding = {
+    t: 5,
+    kind: "throttle" as const,
+    text: "",
+    source: "a.ks",
+    holds: ["throttle"] as const,
+  };
+  const error = {
+    t: 50,
+    kind: "error" as const,
+    text: "a.ks, line 5: Tried to push Infinity into the stack.",
+    source: "a.ks",
+    line: 5,
+    holds: [] as const,
+    ends: true,
+  };
+
+  it("says an error once for a file that stops at one line on two CPUs, and each line it stops at", () => {
+    const again = { ...error, t: 60 };
+
+    const run = [
+      holding,
+      error,
+      { ...holding, t: 55 },
+      again,
+      { ...holding, t: 65 },
+      { ...error, t: 70, line: 9 },
+    ];
+
+    expect(facts(run).errors).toEqual([
+      { stepId: "orbit", source: "a.ks", line: 5 },
+      { stepId: "orbit", source: "a.ks", line: 9 },
+    ]);
+  });
+
+  it("puts no error on the step in flight where the script held no control while it was flown", () => {
+    const letGoAsItBegan = { ...holding, t: 40, holds: [] };
+
+    expect(facts([error]).errors).toEqual([]);
+    expect(facts([holding, letGoAsItBegan, error]).errors).toEqual([]);
+  });
+
+  it("puts the error on the step in flight where the script held a control during it and had let go", () => {
+    const letGo = { ...holding, t: 45, holds: [] };
+
+    expect(facts([holding, letGo, error]).errors).toEqual([
+      { stepId: "orbit", source: "a.ks", line: 5 },
+    ]);
+  });
+
+  it("puts an error a pilot names a step on there, though the step was reached before it", () => {
+    expect(facts([{ ...error, t: 40.02, step: "up" }]).errors).toEqual([
+      { stepId: "up", source: "a.ks", line: 5 },
+    ]);
+  });
+
+  it("puts a script's error on the step the plan was in, with its file and line", () => {
+    expect(facts([holding, error]).errors).toEqual([
+      { stepId: "orbit", source: "a.ks", line: 5 },
+    ]);
+    expect(facts([holding, { ...error, t: 20 }]).errors).toEqual([
+      { stepId: "up", source: "a.ks", line: 5 },
+    ]);
+  });
+
+  it("calls no value the prediction does not carry an error of the script's", () => {
+    expect(
+      facts([holding, { ...error, unknown: true as const }]).errors,
+    ).toEqual([]);
+  });
+
+  it("says a step stalls on a script's error where the script it stalls on stopped on one", () => {
+    const stall = {
+      t: 50,
+      kind: "note" as const,
+      text: "",
+      step: "orbit",
+      stalls: true as const,
+      source: "a.ks",
+    };
+    expect(facts([error, stall]).stalls).toEqual([
+      { stepId: "orbit", source: "a.ks", failed: true },
+    ]);
+  });
+
+  it("says nothing on a step about a script that is only running, or only waiting", () => {
+    const found = facts([
+      { t: 0, kind: "note", text: "", source: "a.ks", holds: [] },
+      { t: 50, kind: "action", text: "", source: "a.ks", waits: "target" },
+      { t: 90, kind: "note", text: "", source: "a.ks", holds: [], ends: true },
+    ]);
+    expect(found).toEqual({ flies: [], gives: [], stalls: [], errors: [] });
+  });
+
+  it("puts what a script waits for on the step that gives it, once", () => {
+    const wait = (t: number) => ({
+      t,
+      kind: "action" as const,
+      text: "",
+      source: "node.ks",
+      waits: "maneuver node",
+      givenBy: "orbit",
+    });
+    expect(facts([wait(10), wait(60)]).gives).toEqual([
+      { stepId: "orbit", source: "node.ks", what: "maneuver node" },
+    ]);
+  });
+
+  it("says which step the plan stalls on, with the script and what it waits for", () => {
+    expect(
+      facts([
+        {
+          t: 50,
+          kind: "note",
+          text: "",
+          step: "up",
+          stalls: true,
+          source: "boot/agwait.ks",
+          waits: "action group 1",
+        },
+        {
+          t: 60,
+          kind: "note",
+          text: "",
+          step: "orbit",
+          stalls: true,
+          source: "boot/idle.ks",
+        },
+      ]).stalls,
+    ).toEqual([
+      { stepId: "up", source: "boot/agwait.ks", on: "action group 1" },
+      { stepId: "orbit", source: "boot/idle.ks" },
     ]);
   });
 
@@ -1217,34 +1318,6 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
     expect(refusals.map((r) => r.stepId)).toEqual(["orbit"]);
   });
 
-  it("says nothing of a wait before any script step has started, or while the script's own step is current", () => {
-    const wait = [
-      {
-        t: 5,
-        kind: "action" as const,
-        text: "",
-        source: "rendezvous.ks",
-        waits: "a target",
-      },
-      { t: 80, kind: "note" as const, text: "", source: "rendezvous.ks" },
-    ];
-    const before = [steps[1], steps[0], steps[2]];
-    expect(
-      pilotFacts(
-        { ...run([], { up: 20, boot: 30, orbit: 200 }), events: wait },
-        before,
-        new Set(["kos.boot-file"]),
-      ).waiting,
-    ).toEqual([]);
-    expect(
-      pilotFacts(
-        { ...run([], { boot: 30, up: 40, orbit: 200 }), events: wait },
-        steps,
-        new Set(["kos.boot-file"]),
-      ).waiting.map((w) => w.stepId),
-    ).toEqual(["up", "orbit"]);
-  });
-
   it("gives each settling step the seconds its source burned for", () => {
     const burns = settleBurns({
       events: [
@@ -1262,21 +1335,9 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
     expect([...burns]).toEqual([["z1", 8]]);
   });
 
-  it("says nothing of a step reached the moment it began, such as picking a target", () => {
-    const facts = pilotFacts(
-      {
-        ...run([], { boot: 30, up: 30, orbit: 200 }),
-        events: [{ t: 10, kind: "note", text: "", source: "a.ks", holds: [] }],
-      },
-      steps,
-      new Set(["kos.boot-file"]),
-    );
-    expect(facts.running.map((r) => r.stepId)).toEqual(["orbit"]);
-  });
-
   it("finds none once the script has let go before the step, and holds a stretch still open to the end of the run", () => {
     expect(
-      pilotConflicts(
+      pilotFacts(
         run(
           [
             { t: 0, holds: ["throttle"] },
@@ -1286,21 +1347,21 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
         ),
         steps,
         new Set(["kos.boot-file"]),
-      ).map((c) => c.stepId),
+      ).flies.map((c) => c.stepId),
     ).toEqual(["up"]);
     expect(
-      pilotConflicts(
+      pilotFacts(
         run([{ t: 250, holds: ["attitude"] }], { boot: 0, up: 40, orbit: 200 }),
         steps,
         new Set(["kos.boot-file"]),
-      ),
+      ).flies,
     ).toEqual([]);
     expect(
-      pilotConflicts(
+      pilotFacts(
         run([{ t: 50, holds: ["attitude"] }], { boot: 0, up: 40 }),
         steps,
         new Set(["kos.boot-file"]),
-      ),
+      ).flies,
     ).toEqual([
       {
         stepId: "orbit",
