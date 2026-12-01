@@ -64,18 +64,15 @@ const marks = () =>
     .map((el) => el.getAttribute("aria-label"));
 
 let restore: () => void;
+/* The shared state is cleared before a test, once the last one's tree is unmounted. */
 beforeEach(() => {
+  setModeLayer(undefined);
+  setPlanningResources(undefined);
   restore = installFixedSizeResizeObserver({ width: 400, height: 200 });
   localStorage.clear();
   resetPlanStoreCache();
 });
-afterEach(() => {
-  restore();
-  act(() => {
-    setModeLayer(undefined);
-    setPlanningResources(undefined);
-  });
-});
+afterEach(() => restore());
 
 /** A craft in the editor with the plan applied to it, its charge falling over the flight. */
 function editorWithPlan() {

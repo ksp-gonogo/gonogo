@@ -31,13 +31,12 @@ const sample = (t: number, low: number, high: number) => ({
 });
 
 let restore: () => void;
+/* The shared state is cleared before a test, once the last one's chart is unmounted. */
 beforeEach(() => {
   restore = installFixedSizeResizeObserver({ width: 400, height: 200 });
+  setPlanningResources(undefined);
 });
-afterEach(() => {
-  restore();
-  act(() => setPlanningResources(undefined));
-});
+afterEach(() => restore());
 
 describe("a figure of a resource the prediction draws as a range", () => {
   it("draws the range the run holds, not the one figure before the ends part", () => {
