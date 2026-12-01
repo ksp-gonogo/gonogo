@@ -167,14 +167,18 @@ function placedBodyRing(
   const curve = bodyOrbitCurveFrom(body, parent, viewUt, BODY_EPHEMERIS);
   if (curve === null || curve.shape === "withheld") return NO_RING;
   if (curve.shape === "conic") {
+    const { lan, argumentOfPeriapsis, inclination } = body;
+    if (lan === null || argumentOfPeriapsis === null || inclination === null) {
+      return NO_RING;
+    }
     return placedRingOf(
       placement,
       plotScale,
       body.semiMajorAxis ?? 0,
       body.eccentricity ?? 0,
-      body.lan ?? 0,
-      body.argumentOfPeriapsis ?? 0,
-      body.inclination ?? 0,
+      lan,
+      argumentOfPeriapsis,
+      inclination,
       origin,
     );
   }

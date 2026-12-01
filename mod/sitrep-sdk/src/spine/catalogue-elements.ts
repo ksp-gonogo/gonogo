@@ -38,6 +38,9 @@ export function elementsOf(
   if (
     !finite(body.semiMajorAxis) ||
     !finite(body.eccentricity) ||
+    !finite(body.inclination) ||
+    !finite(body.lan) ||
+    !finite(body.argumentOfPeriapsis) ||
     !finite(body.meanAnomalyAtEpoch) ||
     !finite(body.epoch) ||
     !finite(mu)
@@ -47,9 +50,9 @@ export function elementsOf(
   return {
     sma: body.semiMajorAxis,
     ecc: body.eccentricity,
-    inc: degToRad(body.inclination ?? 0),
-    lan: degToRad(body.lan ?? 0),
-    argPe: degToRad(body.argumentOfPeriapsis ?? 0),
+    inc: degToRad(body.inclination),
+    lan: degToRad(body.lan),
+    argPe: degToRad(body.argumentOfPeriapsis),
     meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
     epoch: body.epoch,
     mu,

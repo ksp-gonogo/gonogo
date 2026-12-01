@@ -687,6 +687,9 @@ export function listedBodyOf(
     parent != null &&
     finite(body.semiMajorAxis) &&
     finite(body.eccentricity) &&
+    finite(body.inclination) &&
+    finite(body.lan) &&
+    finite(body.argumentOfPeriapsis) &&
     finite(body.meanAnomalyAtEpoch) &&
     finite(body.epoch) &&
     finite(mu)
@@ -694,9 +697,9 @@ export function listedBodyOf(
           orbit: {
             sma: body.semiMajorAxis,
             ecc: body.eccentricity,
-            inc: body.inclination ?? 0,
-            lan: body.lan ?? 0,
-            argPe: body.argumentOfPeriapsis ?? 0,
+            inc: body.inclination,
+            lan: body.lan,
+            argPe: body.argumentOfPeriapsis,
             meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
             epoch: body.epoch,
           },

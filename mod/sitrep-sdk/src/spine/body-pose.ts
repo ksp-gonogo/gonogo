@@ -5,6 +5,7 @@ import {
 import { BODY_EPHEMERIS, type BodyEphemeris } from "./body-ephemeris";
 import {
   elementsOf,
+  finite,
   horizonUt,
   MAX_PARENT_DEPTH,
   parentOf,
@@ -273,15 +274,19 @@ export function systemPosesFrom(
   catalogueAsOfUt: number | null,
 ): SystemPoses {
   return posesWith(facts, ut, catalogueAsOfUt, (body, parent, atUt) => {
+    const { inclination, lan, argumentOfPeriapsis } = body;
+    if (!finite(inclination) || !finite(lan) || !finite(argumentOfPeriapsis)) {
+      return null;
+    }
     const state = ephemeris.read(body, parent, atUt);
     if (state === null) return null;
     return {
       position: state.position,
       velocity: state.velocity,
       trueAnomaly: trueAnomalyOfStateDeg(state.position, {
-        inc: body.inclination ?? 0,
-        lan: body.lan ?? 0,
-        argPe: body.argumentOfPeriapsis ?? 0,
+        inc: inclination,
+        lan,
+        argPe: argumentOfPeriapsis,
       }),
     };
   });

@@ -890,8 +890,8 @@ export function openOrbitArc(
  * carrying the horizon its own provider stated. Useful for drawing a moon or
  * planet's path with the same trajectory code as the vessel's. Used by
  * {@link bodyOrbitCurve}. The result is null for a body with no orbit about
- * anything: the root star, or one whose size and shape the catalogue has not
- * filled.
+ * anything: the root star, or one for which the catalogue has not filled the
+ * size, shape or any of the three orientation angles.
  *
  * The anchor of the orbit in time (mean anomaly, epoch) and the parent's pull
  * are filled with `NaN` when the catalogue lacks them. That is enough to answer
@@ -904,13 +904,21 @@ export function bodyOrbitInput(
   body: CelestialBody,
   parent: CelestialBody | null,
 ): OrbitTrajectoryInput["orbit"] | null {
-  if (!finite(body.semiMajorAxis) || !finite(body.eccentricity)) return null;
+  if (
+    !finite(body.semiMajorAxis) ||
+    !finite(body.eccentricity) ||
+    !finite(body.inclination) ||
+    !finite(body.lan) ||
+    !finite(body.argumentOfPeriapsis)
+  ) {
+    return null;
+  }
   return {
     sma: body.semiMajorAxis,
     ecc: body.eccentricity,
-    inc: body.inclination ?? 0,
-    lan: body.lan ?? 0,
-    argPe: body.argumentOfPeriapsis ?? 0,
+    inc: body.inclination,
+    lan: body.lan,
+    argPe: body.argumentOfPeriapsis,
     meanAnomalyAtEpoch: body.meanAnomalyAtEpoch ?? Number.NaN,
     epoch: body.epoch ?? Number.NaN,
     mu: orbitGravParameterOf(body, parent) ?? Number.NaN,
