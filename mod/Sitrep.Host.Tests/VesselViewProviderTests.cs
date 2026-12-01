@@ -1029,6 +1029,7 @@ namespace Sitrep.Host.Tests
                     ["latitude"] = -0.05,
                     ["longitude"] = 179.9,
                     ["altitudeAsl"] = 71000.0,
+                    ["altitudeAslCentreOfMass"] = 70998.9,
                     ["altitudeTerrain"] = 70500.0,
                     ["verticalSpeed"] = 12.5,
                     ["surfaceSpeed"] = 2200.0,
@@ -1047,10 +1048,53 @@ namespace Sitrep.Host.Tests
             Assert.NotNull(flight);
             Assert.Equal(-0.05, flight!.Latitude);
             Assert.Equal(179.9, flight.Longitude);
+            Assert.Equal(71000.0, flight.AltitudeAsl);
+            Assert.Equal(70998.9, flight.AltitudeAslCentreOfMass);
             Assert.Equal(3.4, flight.DynamicPressureKPa);
             Assert.Equal(289.4, flight.ExternalTemperature);
             Assert.Equal(250.1, flight.AtmosphericTemperature);
             Assert.Equal("vessel:" + VesselGuid, flight.Meta.Source);
+        }
+
+        /// <summary>
+        /// A craft whose centre of mass the game does not give still has its
+        /// flight readings, with that one altitude null and never the root
+        /// part's altitude or zero in its place.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void BuildFlightLeavesTheCentreOfMassAltitudeNullWhenItIsNotRead(bool statedAsNull)
+        {
+            var raw = new Dictionary<string, object?>
+            {
+                ["latitude"] = -0.05,
+                ["longitude"] = 179.9,
+                ["altitudeAsl"] = 71000.0,
+                ["altitudeTerrain"] = 70500.0,
+                ["verticalSpeed"] = 12.5,
+                ["surfaceSpeed"] = 2200.0,
+                ["orbitalSpeed"] = 2300.0,
+                ["gForce"] = 1.1,
+                ["dynamicPressure"] = 3.4,
+                ["mach"] = 6.2,
+                ["atmDensity"] = 0.02,
+                ["externalTemperature"] = 289.4,
+                ["atmosphericTemperature"] = 250.1,
+            };
+            if (statedAsNull)
+            {
+                raw["altitudeAslCentreOfMass"] = null;
+            }
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                flight: raw);
+
+            var flight = VesselViewProvider.BuildFlight(snapshot);
+
+            Assert.NotNull(flight);
+            Assert.Equal(71000.0, flight!.AltitudeAsl);
+            Assert.Null(flight.AltitudeAslCentreOfMass);
         }
 
         [Fact]

@@ -2389,6 +2389,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "VesselFlight": {
     altitudeAsl: "m",
+    altitudeAslCentreOfMass: "m",
     altitudeTerrain: "m",
     atmDensity: "kg/m³",
     atmosphericTemperature: "K",
@@ -3194,6 +3195,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "vessel.flight": {
     altitudeAsl: "m",
+    altitudeAslCentreOfMass: "m",
     altitudeTerrain: "m",
     atmDensity: "kg/m³",
     atmosphericTemperature: "K",
@@ -5018,6 +5020,7 @@ export const GENERATED_CONTRACT_TAGS = {
     },
     "vessel.flight": {
       "altitudeAsl": { displayName: "Altitude (sea level)" },
+      "altitudeAslCentreOfMass": { displayName: "Altitude of the centre of mass (sea level)" },
       "altitudeTerrain": { displayName: "Altitude (above terrain)" },
       "dynamicPressureKPa": { displayName: "Dynamic pressure" },
       "gForce": { displayName: "G-force" },

@@ -29,6 +29,7 @@ const FLIGHT = {
   latitude: 0,
   longitude: 0,
   altitudeAsl: 100_000,
+  altitudeAslCentreOfMass: 100_000,
   altitudeTerrain: 100_000,
   orbitalSpeed: 3_063,
 };
@@ -63,6 +64,7 @@ describe("a live run that ends at its own start", () => {
             : keplerSource.paths(asks);
         },
       }),
+      readElsewhere: () => true,
       onRun: (run) => {
         if (run) published.push(run.relayed());
       },

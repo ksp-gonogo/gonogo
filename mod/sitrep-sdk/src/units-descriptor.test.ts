@@ -7,6 +7,7 @@ import {
 } from "./__generated__/units";
 import descriptor from "./__generated__/units.json" with { type: "json" };
 import { getAllKnownTopicIds, isTopicId, type TopicPayloadMap } from "./topics";
+import { UNIT_DEFINITIONS } from "./unit-system/definitions";
 
 /**
  * `units.json` and `units.ts` come out of one reflection pass, and this is
@@ -25,6 +26,14 @@ import { getAllKnownTopicIds, isTopicId, type TopicPayloadMap } from "./topics";
  * most are the ones least able to notice. Comparing them field-for-field is
  * cheap and catches that at the moment it happens.
  */
+/*
+ * The units a wire field may declare that the catalog does not enumerate, kept
+ * out of the vocabulary. Mirrors `UnitDescriptor.SdkDefinedUnits` in C#, whose
+ * own test holds each entry to a key of the SDK's unit table, as the test
+ * below does for this copy.
+ */
+const SDK_DEFINED_UNITS = ["N·m"];
+
 describe("the unit descriptor matches the generated TypeScript", () => {
   it("carries the same units per type", () => {
     expect(descriptor.types).toEqual(GENERATED_TYPE_UNITS);
@@ -56,7 +65,18 @@ describe("the unit descriptor matches the generated TypeScript", () => {
       for (const unit of Object.values(fields)) used.add(unit);
     }
     const vocabulary = new Set(descriptor.vocabulary);
-    expect([...used].filter((u) => !vocabulary.has(u))).toEqual([]);
+    const sdkDefined = new Set(SDK_DEFINED_UNITS);
+    expect(
+      [...used].filter((u) => !vocabulary.has(u) && !sdkDefined.has(u)),
+    ).toEqual([]);
+  });
+
+  it("keeps an SDK-defined unit out of the vocabulary and in the SDK's unit table", () => {
+    const vocabulary = new Set(descriptor.vocabulary);
+    for (const unit of SDK_DEFINED_UNITS) {
+      expect(vocabulary.has(unit)).toBe(false);
+      expect(Object.keys(UNIT_DEFINITIONS)).toContain(unit);
+    }
   });
 });
 

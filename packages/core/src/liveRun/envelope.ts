@@ -19,6 +19,24 @@ export {
   spreadOf,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 
+/** One figure of a reading that lay outside the spread, with its three amounts in the unit {@link FIGURE_UNITS} gives the figure. */
+export interface Outside {
+  figure: Figure;
+  miss: number;
+  spread: number;
+  unsure: number;
+}
+
+/** The unit each figure's misses and spreads are in. */
+export const FIGURE_UNITS: Readonly<Record<Figure, string>> = {
+  altitudeAsl: "m",
+  orbitalSpeed: "m/s",
+  meanAnomalyAtEpoch: "rad",
+  orbitRelativePosition: "m",
+  orbitRelativeVelocity: "m/s",
+  labData: "Mit",
+};
+
 /** How far each figure of a reading lay from the run at its instant, in the figure's own unit. */
 export type Residuals = Readonly<Partial<Record<Figure, number>>>;
 
@@ -66,22 +84,42 @@ export class ResidualEnvelope {
   }
 
   /**
-   * Whether any figure of a reading at `lead` lies outside the spread
-   * measured before it. A figure with no spread yet cannot be outside it.
+   * Each figure of a reading at `lead` that lies outside the spread measured
+   * before it by more than the run is unsure of that figure there, with how
+   * far it missed, the spread and what the run was unsure by, all in the
+   * figure's own unit. `unsure` is how far the run's own value depends on how
+   * it is read between its two samples, and a figure it leaves out is taken
+   * as sure. A figure with no spread yet cannot be outside it.
    */
-  outside(regime: string, lead: number, residuals: Residuals): boolean {
+  outsideBy(
+    regime: string,
+    lead: number,
+    residuals: Residuals,
+    unsure: Residuals = {},
+  ): Outside[] {
     const spread = this.spreadAt(regime, lead);
-    if (!spread) return false;
-    return FIGURES.some((figure) => {
+    if (!spread) return [];
+    return FIGURES.flatMap((figure) => {
       const band = spread[figure];
       const residual = residuals[figure];
-      return (
-        band !== undefined &&
+      const allowed = unsure[figure] ?? 0;
+      return band !== undefined &&
         residual !== undefined &&
         Number.isFinite(residual) &&
-        residual > band
-      );
+        residual > band + allowed
+        ? [{ figure, miss: residual, spread: band, unsure: allowed }]
+        : [];
     });
+  }
+
+  /** Whether {@link outsideBy} names any figure. */
+  outside(
+    regime: string,
+    lead: number,
+    residuals: Residuals,
+    unsure: Residuals = {},
+  ): boolean {
+    return this.outsideBy(regime, lead, residuals, unsure).length > 0;
   }
 
   /** Forgets everything measured, for a craft that is no longer the one measured. */

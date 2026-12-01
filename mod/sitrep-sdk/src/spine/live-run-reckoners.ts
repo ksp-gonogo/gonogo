@@ -5,7 +5,7 @@ import {
   LIVE_RUN_INPUT,
   type LiveRun,
   labScienceStore,
-  liveRunNow,
+  liveRunForReading,
   noteLiveRunAskedPast,
 } from "./live-run";
 import { CORE_RECKONER_OWNER, registerReckoner } from "./reckoners";
@@ -59,7 +59,7 @@ type Answer =
 
 /** The run that stands, or why the modelled values are not known at `at`. */
 function runFor(at: number): Answer {
-  const run = liveRunNow();
+  const run = liveRunForReading();
   if (!run)
     return {
       declined: {

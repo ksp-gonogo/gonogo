@@ -10,7 +10,7 @@ import {
   magnitude,
   type WireOrbitElements,
 } from "./kepler-reckoning";
-import { LIVE_RUN_INPUT, liveRunNow } from "./live-run";
+import { LIVE_RUN_INPUT, liveRunForReading } from "./live-run";
 import { orbitsBy, type PathSource, type PathState } from "./path-source";
 import { seedAtEpoch } from "./state-at-epoch";
 
@@ -440,7 +440,7 @@ export function solveOrbitStatedAt(
       orbit,
       bodyRadiusOf(bodies, orbit.referenceBodyIndex),
     );
-  const state = liveRunNow()?.stateAt(viewUt);
+  const state = liveRunForReading()?.stateAt(viewUt);
   if (!state) return null;
   return solveOrbitAtEpoch(
     {

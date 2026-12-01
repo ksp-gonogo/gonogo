@@ -27,6 +27,61 @@ plantContribution("flight-plan.steps", {
   ],
 });
 
+plantContribution("flight-plan.pinned-steps", {
+  compute: () => [
+    {
+      id: "stub.pinned",
+      kind: "stub.step",
+      inputs: { altitude: value("km", 80) },
+      reason: "flight-plan.pinned-steps",
+    },
+  ],
+});
+
+plantContribution("flight-plan.objectives", {
+  compute: () => [{ types: ["flight-plan.objectives"], map: () => undefined }],
+});
+
+plantContribution("flight-plan.step-figures", {
+  compute: () => [
+    {
+      step: "*",
+      subject: "flight-plan.step-figures",
+      series: [
+        {
+          id: "stub.step-figures",
+          label: "flight-plan.step-figures",
+          source: { topic: "comms.delay", field: "oneWaySeconds" },
+        },
+      ],
+      unit: "s",
+    },
+  ],
+});
+
+plantContribution("flight-plan.step-meters", {
+  compute: () => [
+    { step: "*", label: "flight-plan.step-meters", value: "stub" },
+  ],
+});
+
+plantContribution("flight-plan.plan-figures", {
+  compute: () => [
+    {
+      category: "Stub",
+      subject: "flight-plan.plan-figures",
+      series: [
+        {
+          id: "stub.plan-figures",
+          label: "flight-plan.plan-figures",
+          source: { topic: "comms.delay", field: "oneWaySeconds" },
+        },
+      ],
+      unit: "s",
+    },
+  ],
+});
+
 plantContribution("astronaut-complex.readouts", {
   compute: () => [
     { id: "stub", label: "astronaut-complex.readouts", text: "stub" },

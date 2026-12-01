@@ -93,6 +93,7 @@ describe("the controls a live run holds", () => {
     ["steered by hand", { control: control({ pitch: value("1", 0.2) }) }],
     ["whether SAS is on", { control: control({ sas: null }) }],
     ["SAS target mode", { control: control({ sasMode: SasMode.Target }) }],
+    ["the SAS mode is not read", { control: control({ sasMode: null }) }],
     [
       "the speed mode is not read",
       { control: control({ speedMode: undefined }) },
@@ -104,6 +105,21 @@ describe("the controls a live run holds", () => {
     ["the craft's pointing is not read", { attitude: undefined }],
   ] as const)("is not known when %s", (_name, over) => {
     expect(read(over as Partial<HoldReadings>)).toHaveProperty("notKnown");
+  });
+
+  it("stops where SAS is turned on with its mode not read", () => {
+    const answer = read({
+      control: control({ sas: false, sasMode: null }),
+      pending: [
+        entry("vessel.control.setSas", {
+          commandedValue: 1,
+          predictedArrivalUt: value("ut", BASE + 20),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.changes).toEqual([]);
+    expect(answer.cap?.t).toBe(20);
   });
 
   it("applies each command in flight at the time it reaches the craft", () => {

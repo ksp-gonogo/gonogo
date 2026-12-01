@@ -189,6 +189,8 @@ interface Held {
   refused: { from: number; to: number; why: string } | null;
   /** `performance.now()` after which a refused or unsent ask may be made again. */
   retryAfterMs: number | null;
+  /** The instant the ask to make again was made for, so the provider is asked the same thing again whichever read comes first. */
+  retryUt: number | null;
   /** The earliest instant the provider said it holds for the body, before which nothing is asked. */
   knownFrom: number | null;
   /** {@link kindOf} the body when the provider last refused or said where it holds from. */
@@ -358,6 +360,7 @@ class EphemerisTable implements BodyEphemeris {
     ) {
       entry.refused = null;
       entry.retryAfterMs = null;
+      entry.retryUt = null;
       entry.knownFrom = null;
       entry.refusedAs = null;
     }
@@ -369,10 +372,17 @@ class EphemerisTable implements BodyEphemeris {
       this.needsAsking(entry, ut, step, found !== null, horizonUt(body))
     ) {
       const knownFromUt = entry?.knownFrom ?? undefined;
+      const again =
+        entry?.refused != null &&
+        ut >= entry.refused.from &&
+        ut <= entry.refused.to
+          ? entry.retryUt
+          : null;
+      const askUt = again ?? ut;
       this.demand(
         knownFromUt === undefined
-          ? { body, parent, ut }
-          : { body, parent, ut, knownFromUt },
+          ? { body, parent, ut: askUt }
+          : { body, parent, ut: askUt, knownFromUt },
       );
       if (found === null && this.source?.answersInline) {
         const answered = this.held.get(identity);
@@ -391,6 +401,7 @@ class EphemerisTable implements BodyEphemeris {
     const entry = this.entryFor(demand);
     entry.asking = false;
     entry.retryAfterMs = null;
+    entry.retryUt = null;
     const byUt = new Map<number, EphemerisState>();
     for (let i = 0; i < entry.uts.length; i++)
       byUt.set(entry.uts[i], entry.states[i]);
@@ -441,6 +452,7 @@ class EphemerisTable implements BodyEphemeris {
       entry.knownFrom = knownFromUt;
       entry.refused = null;
       entry.retryAfterMs = null;
+      entry.retryUt = null;
       this.moved();
       return;
     }
@@ -448,6 +460,7 @@ class EphemerisTable implements BodyEphemeris {
       uts.length === 0 ? null : { from: uts[0], to: uts[uts.length - 1], why };
     entry.retryAfterMs =
       retryInMs === null ? null : performance.now() + retryInMs;
+    entry.retryUt = retryInMs === null ? null : demand.ut;
     this.moved();
   }
 
@@ -461,6 +474,7 @@ class EphemerisTable implements BodyEphemeris {
       asking: false,
       refused: null,
       retryAfterMs: null,
+      retryUt: null,
       knownFrom: null,
       refusedAs: null,
     };

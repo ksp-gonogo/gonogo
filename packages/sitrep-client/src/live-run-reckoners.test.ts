@@ -1,5 +1,9 @@
 import { fieldReckoning, Quality, value } from "@ksp-gonogo/sitrep-sdk";
-import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type LiveRun,
+  onLiveRunRead,
+  setLiveRun,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearReckoners, registerCoreReckoners } from "./reckoners";
 import { makeMeta } from "./stub-transport";
@@ -94,6 +98,35 @@ describe("vessel.flight, modelled by the live run", () => {
       status: "declined",
       declined: { reason: "input-absent", input: "@liveRun" },
     });
+  });
+
+  it("tells the run's controller it is read, with a run standing and with none", () => {
+    let reads = 0;
+    const stop = onLiveRunRead(() => {
+      reads += 1;
+    });
+    read("vessel.flight");
+    expect(reads).toBeGreaterThan(0);
+    const before = reads;
+    setLiveRun(run());
+    wall = DELAY;
+    read("vessel.flight");
+    expect(reads).toBeGreaterThan(before);
+    stop();
+  });
+
+  it("reads nothing of the run while no reading is taken", () => {
+    let reads = 0;
+    const stop = onLiveRunRead(() => {
+      reads += 1;
+    });
+    const s = store();
+    s.ingest("vessel.flight", point(0, flight));
+    s.beginFrame();
+    setLiveRun(run());
+    s.beginFrame();
+    expect(reads).toBe(0);
+    stop();
   });
 
   it("serves the run's altitude and speed at the instant shown, as a live-run model", () => {

@@ -3,13 +3,16 @@ import { createPredictionClient } from "@ksp-gonogo/prediction";
 import { useTelemetryClientOptional } from "@ksp-gonogo/sitrep-client";
 import { Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect } from "react";
+import { peerHostService } from "../peer/PeerHostService";
 import { publishLiveRun } from "./liveRunBus";
 import { useGameTerrainSource } from "./PlanningPredictionFeeder";
 
 /**
- * Flies the live run for the whole life of the screen, in a worker of its
- * own, so the modelled flight and orbit figures of the active craft come from
- * a simulation of it. Renders nothing. Mount it inside the telemetry provider.
+ * Flies the live run while something reads it, in a worker of its own, so the
+ * modelled flight and orbit figures of the active craft come from a simulation
+ * of it. A reading on this screen that takes a modelled value reads it, and so
+ * does every station attached to this screen. Renders nothing. Mount it inside
+ * the telemetry provider.
  */
 export function LiveRunFeeder() {
   const client = useTelemetryClientOptional();
@@ -35,6 +38,10 @@ export function LiveRunFeeder() {
       paths: getPathSource,
       terrain: () => terrain,
       onRun: publishLiveRun,
+      /* The run is sent on to every station attached to this screen, and each of them reads it. */
+      readElsewhere: () => peerHostService.getConnectedPeerIds().length > 0,
+      watchReadElsewhere: (onChange) =>
+        peerHostService.onPeerConnect(() => onChange()),
     });
     return () => {
       stop();

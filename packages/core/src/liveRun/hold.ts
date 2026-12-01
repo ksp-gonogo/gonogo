@@ -137,7 +137,7 @@ export function liveHoldOf({
 
   const speedMode = num(control.speedMode);
   let sasOn = control.sas;
-  let mode: number = num(control.sasMode) ?? SasMode.StabilityAssist;
+  let mode: number = num(control.sasMode) ?? SasMode.Unknown;
   let start: PilotAttitude | undefined;
   if (sasOn) {
     const held = pointing(mode, attitude, speedMode);

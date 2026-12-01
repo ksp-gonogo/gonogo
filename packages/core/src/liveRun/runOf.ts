@@ -1,5 +1,5 @@
 import type { PredictionRun, Vec3 } from "@ksp-gonogo/prediction";
-import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { type LiveRun, stateAtEpoch } from "@ksp-gonogo/sitrep-sdk/spine";
 import { type DelayColumns, delayAtColumns } from "./delay";
 import {
   type RegimeInputs,
@@ -43,7 +43,82 @@ export interface RunMade {
   delay?: DelayColumns | { notKnown: string };
 }
 
+/**
+ * How far a figure of the run at one instant depends on how it is read
+ * between the two samples either side, in the figure's own unit. For the
+ * height and the speed it is the difference between the value drawn straight
+ * between them and the value the run gives. For the craft's place round its
+ * orbit it is the angle in radians between the place the run's elements give,
+ * which are the earlier sample's own orbit carried on, and the place on the
+ * curve through both samples, and it is left out where the run states no
+ * places. Nothing at a sample, where both are the sample's own.
+ */
+export type RunUnsure = Readonly<{
+  altitudeAsl: number;
+  orbitalSpeed: number;
+  meanAnomalyAtEpoch?: number;
+}>;
+
+type Place = readonly [number, number, number];
+
+/**
+ * The angle in radians between two places of a craft about its body at one
+ * instant, or `undefined` where either is missing.
+ */
+export const placesApart = (a: Place | undefined, b: Place | undefined) => {
+  if (!a || !b) return undefined;
+  const across = Math.hypot(
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  );
+  return Math.atan2(across, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+};
+
+/** Where a set of elements, whose anomaly is the one at `ut`, puts the craft about its body at `ut`, or `undefined` where they place it nowhere. */
+export const placeOn = (
+  o: Readonly<{
+    sma: number;
+    ecc: number;
+    inc: number;
+    lan: number;
+    argPe: number;
+    meanAnomalyAtEpoch: number;
+    mu: number;
+  }>,
+  ut: number,
+): Place | undefined =>
+  stateAtEpoch({
+    sma: o.sma,
+    ecc: o.ecc,
+    inc: o.inc,
+    lan: o.lan,
+    argPe: o.argPe,
+    meanAnomalyAtEpoch: o.meanAnomalyAtEpoch,
+    epoch: ut,
+    mu: o.mu,
+  })?.pos;
+
+/** A column's value `t` seconds into the run, drawn straight between the two samples either side. */
+function straightAt(
+  times: readonly number[],
+  column: readonly number[],
+  t: number,
+): number | undefined {
+  if (times.length === 0 || t < times[0]) return undefined;
+  let i = 0;
+  while (i + 1 < times.length && times[i + 1] <= t) i++;
+  const j = i + 1;
+  if (j >= times.length || !(times[j] > times[i])) return column[i];
+  return (
+    column[i] +
+    ((t - times[i]) / (times[j] - times[i])) * (column[j] - column[i])
+  );
+}
+
 export interface LiveRunFlown extends LiveRun {
+  /** How far the run's height, speed and place round its orbit at `ut` depend on how they are read between two samples, or `undefined` outside the span the run covers. */
+  unsureAt?(ut: number): RunUnsure | undefined;
   /** True when the run ended at an event of the flight, which asking for more time does not move. */
   readonly terminal: boolean;
   /** The run as a screen with no simulation of its own is sent it, with the spread measured so far. */
@@ -85,6 +160,20 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     gaps: made.gaps,
     terminal,
     stateAt,
+    unsureAt: (ut) => {
+      const state = stateAt(ut);
+      const height = straightAt(columns.t, columns.altitudeAsl, ut - baseUt);
+      const speed = straightAt(columns.t, columns.orbitalSpeed, ut - baseUt);
+      if (!state || height === undefined || speed === undefined)
+        return undefined;
+      /* A craft pulled by more than its own body leaves the orbit it had at the earlier sample, and the curve through both samples follows it there. */
+      const round = placesApart(placeOn(state, ut), state.position);
+      return {
+        altitudeAsl: Math.abs(height - state.altitudeAsl),
+        orbitalSpeed: Math.abs(speed - state.orbitalSpeed),
+        ...(round === undefined ? {} : { meanAnomalyAtEpoch: round }),
+      };
+    },
     ...(made.stores
       ? {
           storeAt: (ut: number, resource: string) =>

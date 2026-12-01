@@ -90,6 +90,38 @@ function MapOverlayStub({
   );
 }
 
+/** A dashed box 20 degrees square centred on the vessel, drawn in the predicted layer under the path and landing zone. */
+function MapPredictedStub({
+  width,
+  height,
+  project,
+  vesselLat,
+  vesselLon,
+}: SlotProps<"ground-track.predicted">) {
+  const centre = project(vesselLat ?? 0, vesselLon ?? 0);
+  const origin = project(0, 0);
+  const half = 10 * (Math.abs(project(0, 10).x - origin.x) / 10);
+  return (
+    <svg
+      data-slot-stub="ground-track.predicted"
+      width={width}
+      height={height}
+      aria-hidden="true"
+      style={{ position: "absolute", inset: 0 }}
+    >
+      <rect
+        x={centre.x - half}
+        y={centre.y - half}
+        width={half * 2}
+        height={half * 2}
+        fill="none"
+        stroke="var(--color-info-mark)"
+        strokeDasharray="2 3"
+      />
+    </svg>
+  );
+}
+
 function MapSectionsStub() {
   const scope = useWidgetScope("ground-track");
   return (
@@ -101,5 +133,7 @@ function MapSectionsStub() {
 
 plantSlot("ground-track.base", MapBaseStub);
 plantSlot("ground-track.overlay", MapOverlayStub);
+plantSlot("ground-track.predicted", MapPredictedStub);
+plantSlot("ground-track.legend");
 plantSlot("ground-track.sections", MapSectionsStub);
 plantSlot("ground-track.actions");

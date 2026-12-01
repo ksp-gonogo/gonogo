@@ -17,6 +17,9 @@ export function columnsOf(
         toGame({ pos: s.state.position, vel: s.state.velocity }),
       )
     : undefined;
+  /* A run flies on axes turned about the pole from the game's, so the angle of its node is turned onto the game's with its places. Nothing else of the elements depends on that turn. */
+  const ahead = toGame?.({ pos: [1, 0, 0], vel: [0, 0, 0] }).pos;
+  const turn = ahead ? (Math.atan2(ahead[1], ahead[0]) * 180) / Math.PI : 0;
   return {
     t: samples.map((s) => s.t),
     body: samples.map((s) => indexOfBody(s.body) ?? -1),
@@ -25,7 +28,7 @@ export function columnsOf(
     sma: samples.map((s) => s.orbit.sma),
     ecc: samples.map((s) => s.orbit.ecc),
     inc: samples.map((s) => s.orbit.inc),
-    lan: samples.map((s) => s.orbit.lan),
+    lan: samples.map((s) => (((s.orbit.lan + turn) % 360) + 360) % 360),
     argPe: samples.map((s) => s.orbit.argPe),
     meanAnomalyAtEpoch: samples.map((s) => s.orbit.meanAnomalyAtEpoch),
     mu: samples.map((s) => s.orbit.mu),

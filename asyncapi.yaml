@@ -30339,6 +30339,19 @@ components:
           type: number
           x-sitrep-unit: m
           description: Altitude above sea level, metres (KSP's `Vessel.altitude`).
+        altitudeAslCentreOfMass:
+          title: Altitude of the centre of mass (sea level)
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            Altitude of the vessel's centre of mass above sea level, metres. The centre
+            of mass is the point `vessel.orbit` describes, so this is the altitude to
+            set beside an orbit. `VesselFlight.altitudeAsl` is the altitude the game's
+            altimeter shows, read at the vessel's root part, and the two differ by up to
+            the distance between those points. `null` when the game gives no finite
+            centre of mass.
         altitudeTerrain:
           title: Altitude (above terrain)
           type: number

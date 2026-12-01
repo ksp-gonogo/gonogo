@@ -21,7 +21,8 @@ namespace Sitrep.Contract
         /// The path from <paramref name="seed"/> through <paramref name="burn"/>'s
         /// windows, sampled up to <paramref name="toUt"/>, each point relative to the
         /// body <paramref name="centreBodyIndex"/>. Refuses rather than answering a
-        /// coast in its place.
+        /// coast in its place. A burn with no windows, null or empty, is refused with
+        /// a reason.
         /// </summary>
         /// <param name="seed">The state the burn starts from, at its first window's start.</param>
         /// <param name="centreBodyIndex">The body the points are relative to, by its propagation index.</param>

@@ -32,6 +32,7 @@ const SCENES: Record<string, RecordingScene> = {
       latitude: 0,
       longitude: 0,
       altitudeAsl: 100_000,
+      altitudeAslCentreOfMass: 100_000,
       altitudeTerrain: 100_000,
       orbitalSpeed: 3_063,
     },

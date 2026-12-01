@@ -27,10 +27,12 @@ export { SolarSystem } from "./conic";
 export type { CurveKey } from "./curve";
 export { type Encounter, type EncounterBody, encounterOn } from "./encounter";
 export {
+  type BodyPlaces,
   carryStart,
   type FlightOrbit,
   flightSpan,
   flightState,
+  loadBodyPlaces,
   loadEphemeris,
   loadOrientations,
   loadVesselPaths,

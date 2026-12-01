@@ -102,6 +102,8 @@ export async function flyRecording(scene: RecordingScene): Promise<RelayedRun> {
       };
     },
     paths: () => keplerSource,
+    /* The run is recorded for whoever replays it, so it is flown with no reading on this page. */
+    readElsewhere: () => true,
     onRun: (run) => {
       if (run && run.startUt === scene.ut && !run.relayed().notKnown)
         flown.push(run.relayed());

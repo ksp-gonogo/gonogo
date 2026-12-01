@@ -49049,6 +49049,10 @@
         "note": "Builds a body's listing from the catalogue, for a path source with no list of its own"
       },
       {
+        "key": "sitrep-sdk ./spine liveRunForReading",
+        "note": "The live run for a reading that takes a modelled value from it, which tells the run's controller it is read"
+      },
+      {
         "key": "sitrep-sdk ./spine liveRunGeneration",
         "note": "Reads the live run that stands, or how many have been given"
       },
@@ -49067,6 +49071,10 @@
       {
         "key": "sitrep-sdk ./spine onLiveRunAskedPast",
         "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
+      },
+      {
+        "key": "sitrep-sdk ./spine onLiveRunRead",
+        "note": "Lets the controller that flies the live run hear each read of it, so it flies only while the run is read"
       },
       {
         "key": "sitrep-sdk ./spine orbitSpeedAt",

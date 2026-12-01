@@ -104,7 +104,11 @@ describe("TrackingStation's held route line", () => {
           },
         ],
       });
-      fixture.emit("vessel.orbit", { ...NO_ENCOUNTER_ORBIT, epoch: 400 });
+      fixture.emit(
+        "vessel.orbit",
+        { ...NO_ENCOUNTER_ORBIT, epoch: 400 },
+        { validAt: 400 },
+      );
     });
     await waitFor(() => {
       expect(
@@ -114,10 +118,39 @@ describe("TrackingStation's held route line", () => {
     const slot = view.container.querySelector("[data-held-plan-slot]");
     expect(slot).not.toBeNull();
     const shown: boolean[] = [];
-    for (const epoch of [600, 450, 700, 480, 1000, 420]) {
-      act(() => {
-        fixture.emit("vessel.orbit", { ...NO_ENCOUNTER_ORBIT, epoch });
-      });
+    /* A report and a record arrive in turn, each newer than the one before it. */
+    const record = (placedAt: number) =>
+      fixture.emit(
+        "trackingStation.catalog",
+        {
+          entries: [
+            {
+              vesselId: "v-active",
+              name: "Active Craft",
+              vesselType: 0,
+              situation: 3,
+              bodyIndex: 1,
+              placeAsOfUt: placedAt,
+              orbit: { ...NO_ENCOUNTER_ORBIT, sma: 4_000_000 },
+            },
+          ],
+        },
+        { validAt: placedAt },
+      );
+    const report = (at: number) =>
+      fixture.emit(
+        "vessel.orbit",
+        { ...NO_ENCOUNTER_ORBIT, epoch: at },
+        { validAt: at },
+      );
+    for (const step of [
+      () => report(600),
+      () => record(650),
+      () => report(700),
+      () => record(750),
+      () => report(1000),
+    ]) {
+      act(step);
       expect(view.container.querySelector("[data-held-plan-slot]")).toBe(slot);
       shown.push(
         view.container.querySelector("[data-held-plan-caption]") !== null,

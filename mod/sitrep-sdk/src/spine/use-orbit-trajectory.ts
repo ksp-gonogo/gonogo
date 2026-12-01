@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useBodyEphemerisRevision } from "./body-ephemeris";
 import { useViewClockOptional } from "./context";
-import { type OrbitElements, solve } from "./kepler";
 import { buildElements, mag } from "./kepler-reckoning";
 import {
   arcSpan,
   type OrbitTrajectory,
   type OrbitTrajectoryInput,
+  type TrajectoryPoint,
   trajectoryWith,
 } from "./orbit-trajectory";
-import { usePathSource } from "./path-source";
+import { type CoastAsk, usePathSource } from "./path-source";
 import {
   type AnsweredArc,
   type ArcAsk,
@@ -58,11 +58,11 @@ const STILL_WORKING_MS = 1000;
 const BUCKET_SEC = 1;
 
 /**
- * How far apart two sets of elements may put the craft, as a share of its
- * distance from the body and of its speed, and still be one curve on screen.
- * A craft whose orbit a model works out gets new elements with every reading
- * though it coasts on, and these stay within this share of the first for
- * minutes; under thrust they leave it within a second.
+ * How far apart two asks may put the craft's orbit and the craft on it, as a
+ * share of the orbit's size, and still be one curve on screen. A craft whose
+ * orbit a model works out gets new elements with every reading though it
+ * coasts on, and these stay within this share of the first for minutes; under
+ * thrust they leave it within a second.
  */
 const SAME_CURVE = 5e-4;
 
@@ -75,20 +75,90 @@ const SAME_CURVE = 5e-4;
  */
 const SHORT_OF_END = 0.2;
 
-/** Whether `held` and `wanted` put the craft at the same place with the same velocity at `ut`, to within {@link SAME_CURVE}. */
+type Vec = readonly [number, number, number];
+
+const cross = (a: Vec, b: Vec): Vec => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const apart = (a: Vec, b: Vec) =>
+  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/**
+ * What a state keeps all the way round its orbit: its angular momentum, which
+ * fixes the orbit's plane and with the other its size, and the vector from the
+ * body towards the low point as long as the eccentricity, which fixes its
+ * shape and which way it lies. Both stay well defined on a circle, where the
+ * low point's own angle does not.
+ */
+function kept(ask: CoastAsk): { momentum: Vec; lowPoint: Vec } {
+  const momentum = cross(ask.pos, ask.vel);
+  const far = Math.hypot(...ask.pos);
+  const swept = cross(ask.vel, momentum);
+  return {
+    momentum,
+    lowPoint: [
+      swept[0] / ask.mu - ask.pos[0] / far,
+      swept[1] / ask.mu - ask.pos[1] / far,
+      swept[2] / ask.mu - ask.pos[2] / far,
+    ],
+  };
+}
+
+/** Where the answered path has the craft at `ut`, read between the two answered points either side, or null outside them. */
+function placeOn(points: readonly TrajectoryPoint[], ut: number): Vec | null {
+  if (
+    points.length < 2 ||
+    ut < points[0].ut ||
+    ut > points[points.length - 1].ut
+  )
+    return null;
+  let i = 0;
+  while (i + 2 < points.length && points[i + 1].ut <= ut) i++;
+  const a = points[i];
+  const b = points[i + 1];
+  const along = b.ut > a.ut ? (ut - a.ut) / (b.ut - a.ut) : 0;
+  /* The distance and the direction are each drawn between the two points, so the chord of the orbit is not cut. */
+  const chord: Vec = [
+    a.x + along * (b.x - a.x),
+    a.y + along * (b.y - a.y),
+    a.z + along * (b.z - a.z),
+  ];
+  const far =
+    Math.hypot(a.x, a.y, a.z) +
+    along * (Math.hypot(b.x, b.y, b.z) - Math.hypot(a.x, a.y, a.z));
+  const scale = far / Math.hypot(...chord);
+  return [chord[0] * scale, chord[1] * scale, chord[2] * scale];
+}
+
+/**
+ * Whether the craft `wanted` is asked for is on the curve already answered for
+ * `heldAsk`, to within {@link SAME_CURVE}: the two states keep the same
+ * angular momentum and the same low point, and the path answered has the craft
+ * where `wanted` puts it at that instant. Nothing is moved through time: the
+ * shape is compared by what each state keeps, and the place against the
+ * provider's own path.
+ */
 function sameCurve(
-  held: OrbitElements,
-  wanted: OrbitElements,
-  ut: number,
+  held: Extract<AnsweredArc, { kind: "path" }>,
+  heldAsk: CoastAsk,
+  wanted: CoastAsk,
 ): boolean {
-  if (held.mu !== wanted.mu) return false;
-  const a = solve(held, ut);
-  const b = solve(wanted, ut);
-  const apart = (p: readonly number[], q: readonly number[]) =>
-    Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  if (heldAsk.mu !== wanted.mu || heldAsk.bodyIndex !== wanted.bodyIndex)
+    return false;
+  const was = kept(heldAsk);
+  const now = kept(wanted);
+  if (
+    apart(was.momentum, now.momentum) >
+    SAME_CURVE * Math.hypot(...now.momentum)
+  )
+    return false;
+  if (apart(was.lowPoint, now.lowPoint) > SAME_CURVE) return false;
+  const there = placeOn(held.points, wanted.ut);
   return (
-    apart(a.position, b.position) <= SAME_CURVE * Math.hypot(...b.position) &&
-    apart(a.velocity, b.velocity) <= SAME_CURVE * Math.hypot(...b.velocity)
+    there !== null &&
+    apart(there, wanted.pos) <= SAME_CURVE * Math.hypot(...wanted.pos)
   );
 }
 
@@ -190,8 +260,8 @@ export function useOrbitTrajectory(
   });
   const { current: answered, prior } = answers_;
   const asking = useRef<{ key: string; sentAt: number } | null>(null);
-  /** The elements each answer held was asked with, by its key. */
-  const askedWith = useRef(new Map<string, OrbitElements>());
+  /** The ask each answer held was made with, by its key. */
+  const askedWith = useRef(new Map<string, CoastAsk>());
   const [retry, setRetry] = useState(0);
   const held = useRef<{
     key: string;
@@ -204,8 +274,7 @@ export function useOrbitTrajectory(
 
   const ready =
     orbit !== undefined && viewUt !== undefined && Number.isFinite(viewUt);
-  const asked = ready ? wantedFor(orbit, options, viewUt) : null;
-  const wanted = asked?.ask ?? null;
+  const wanted = ready ? wantedFor(orbit, options, viewUt) : null;
   let answer: OrbitTrajectory | null = null;
   if (ready) {
     const key = orbitKey(orbit, options, Math.floor(viewUt / BUCKET_SEC));
@@ -269,18 +338,16 @@ export function useOrbitTrajectory(
       orbit,
       viewUt,
       answered === null ? undefined : askedWith.current.get(answered.key),
-      asked?.elements,
     );
   const wantedKey = needsAsking ? wanted.key : null;
-  const askRef = useRef(asked);
-  askRef.current = asked;
+  const askRef = useRef(wanted);
+  askRef.current = wanted;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` asks again for a provider still working, and `askRef` carries the ask itself
   useEffect(() => {
     if (wantedKey === null || source === undefined) return;
-    const sent = askRef.current;
-    if (sent === null || sent.ask === null) return;
-    const { ask, elements } = sent;
+    const ask = askRef.current;
+    if (ask === null) return;
     const now = performance.now();
     const since = asking.current;
     if (since !== null && now - since.sentAt < LEAST_MS_BETWEEN_ASKS) {
@@ -299,7 +366,7 @@ export function useOrbitTrajectory(
         const next = answeredArc(ask.key, paths?.[0]);
         askedWith.current = new Map([
           ...[...askedWith.current].slice(-1),
-          [ask.key, elements],
+          [ask.key, ask.ask],
         ]);
         setAnswers((was) => ({
           current: next,
@@ -329,31 +396,29 @@ export function useOrbitTrajectory(
   return answer;
 }
 
-/** The ask an orbit's curve needs at `viewUt` with the elements it is made from, its ask null when its curve needs none. */
+/** The ask an orbit's curve needs at `viewUt`, or null when its curve needs none. */
 function wantedFor(
   orbit: OrbitTrajectoryInput["orbit"],
   options: Pick<OrbitTrajectoryInput, "samples" | "readFrame"> | undefined,
   viewUt: number,
-): { ask: ArcAsk | null; elements: OrbitElements } {
+): ArcAsk | null {
   let wanted: ArcAsk | null = null;
-  let from: OrbitElements = buildElements(orbit);
   trajectoryWith(
     { orbit, viewUt, samples: options?.samples, readFrame: options?.readFrame },
     (elements, horizon, at, samples, centre) => {
       wanted = arcAsk(elements, horizon, at, samples, centre);
-      from = elements;
       return NO_ARC;
     },
     providerSystemAt,
   );
-  return { ask: wanted, elements: from };
+  return wanted;
 }
 
 /**
  * Whether what was answered still draws the curve asked for: the same orbit,
  * from before `viewUt` to past the arc's end. An answer asked with other
- * elements is the same orbit while both put the craft in the same place at the
- * same velocity, and then it has to reach to within {@link SHORT_OF_END} of
+ * elements is the same orbit while the craft asked for now is on its curve
+ * ({@link sameCurve}), and then it has to reach to within {@link SHORT_OF_END} of
  * the arc's end itself, since the arc of an orbit that ends at a horizon moves
  * on with the view.
  */
@@ -362,8 +427,7 @@ function answers(
   wanted: ArcAsk,
   orbit: OrbitTrajectoryInput["orbit"] | undefined,
   viewUt: number | undefined,
-  answeredWith: OrbitElements | undefined,
-  wantedWith: OrbitElements | undefined,
+  answeredWith: CoastAsk | undefined,
 ): boolean {
   if (answered === null) return false;
   const asked = answered.key === wanted.key;
@@ -373,9 +437,8 @@ function answers(
   if (
     !asked &&
     (answeredWith === undefined ||
-      wantedWith === undefined ||
       answered.centreBodyIndex !== wanted.ask.bodyIndex ||
-      !sameCurve(answeredWith, wantedWith, viewUt))
+      !sameCurve(answered, answeredWith, wanted.ask))
   )
     return false;
   const span = arcSpan(buildElements(orbit), orbit.horizon, viewUt);

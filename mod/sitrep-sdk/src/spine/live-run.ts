@@ -210,3 +210,25 @@ export function onLiveRunAskedPast(listen: (ut: number) => void): () => void {
 export function noteLiveRunAskedPast(ut: number): void {
   askedPast?.(ut);
 }
+
+let read: (() => void) | undefined;
+
+/**
+ * Has `listen` called each time a reading takes a modelled value from the live
+ * run, or finds none to take, until the returned function is called. Used by
+ * the controller that flies the run, to fly it only while something reads it.
+ *
+ * @category Reckoners
+ */
+export function onLiveRunRead(listen: () => void): () => void {
+  read = listen;
+  return () => {
+    if (read === listen) read = undefined;
+  };
+}
+
+/** The live run that stands, for a reading that takes a modelled value from it, which tells the controller the run is read. */
+export function liveRunForReading(): LiveRun | undefined {
+  read?.();
+  return current;
+}

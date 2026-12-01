@@ -1180,18 +1180,7 @@ namespace Gonogo.KSP
             var focusedOrbit = focused.orbitDriver != null ? focused.orbitDriver.orbit : null;
 
             TryBuildGroup(entry, "identity", () => BuildIdentity(vessel, orbit));
-            TryBuildGroup(entry, "orbit", () =>
-            {
-                var tracked = TrackedWithOffset(focused, focusedOrbit);
-                if (!tracked)
-                {
-                    return BuildOrbit(focusedOrbit);
-                }
-
-                /* The step the game took off is its own private field; with it unread the epoch is not known, and the orbit is left out rather than stamped by a guess. */
-                var described = OrbitEpochStamp.DescribedInstantOrNull(focusedOrbit!.epoch, DriverStep(focused.orbitDriver));
-                return described == null ? null : BuildOrbit(focusedOrbit, described);
-            });
+            TryBuildGroup(entry, "orbit", () => BuildOrbit(focusedOrbit));
             TryBuildGroup(entry, "flight", () => BuildFlight(focused));
             PartsGroup("attitude", () => BuildAttitude(focused, focusedOrbit), focused);
             PartsGroup("resources", () => BuildResources(vessel));
@@ -1343,43 +1332,7 @@ namespace Gonogo.KSP
         /// so a payload with a stale <c>nextPatch</c> still maps to a null
         /// encounter on replay.</para>
         /// </summary>
-        /// <summary>
-        /// Whether <c>OrbitDriver.TrackRigidbody</c> stamped this vessel's orbit one step early: a loaded,
-        /// unpacked vessel the driver tracks in physics with a root rigid body that is not kinematic. On
-        /// rails the orbit is stamped at the instant it is read at; see <see cref="OrbitEpochStamp"/>.
-        /// </summary>
-        private static bool TrackedWithOffset(Vessel vessel, Orbit? orbit) =>
-            orbit != null && vessel.loaded && !vessel.packed
-                && vessel.orbitDriver != null
-                && vessel.orbitDriver.updateMode == OrbitDriver.UpdateMode.TRACK_Phys
-                && vessel.rootPart != null && vessel.rootPart.rb != null && !vessel.rootPart.rb.isKinematic;
-
-        private static System.Reflection.FieldInfo? driverStepField;
-        private static bool driverStepFieldLooked;
-
-        /// <summary>
-        /// The step the game's own driver took off the epoch, its private <c>fdtLast</c>, or null when the
-        /// field cannot be read in this build of the game.
-        /// </summary>
-        private static double? DriverStep(OrbitDriver driver)
-        {
-            if (!driverStepFieldLooked)
-            {
-                driverStepFieldLooked = true;
-                driverStepField = typeof(OrbitDriver).GetField(
-                    "fdtLast",
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                if (driverStepField == null || driverStepField.FieldType != typeof(double))
-                {
-                    driverStepField = null;
-                    GonogoLog.WarnLimited("OrbitDriver.fdtLast is not readable, so the craft's orbit epoch is left out", null);
-                }
-            }
-
-            return driverStepField?.GetValue(driver) as double?;
-        }
-
-        internal static Dictionary<string, object?>? BuildOrbit(Orbit? orbit, double? describedEpoch = null)
+        internal static Dictionary<string, object?>? BuildOrbit(Orbit? orbit)
         {
             if (orbit == null)
             {
@@ -1411,7 +1364,7 @@ namespace Gonogo.KSP
                 ["lan"] = orbit.LAN,
                 ["argPe"] = orbit.argumentOfPeriapsis,
                 ["meanAnomalyAtEpoch"] = orbit.meanAnomalyAtEpoch,
-                ["epoch"] = describedEpoch ?? orbit.epoch,
+                ["epoch"] = OrbitEpochStamp.DescribedInstant(orbit.epoch),
                 ["mu"] = body != null ? (double?)body.gravParameter : null,
                 // ApA/PeA both dereference referenceBody.Radius internally -
                 // only safe to call once we know body != null.
@@ -1645,6 +1598,21 @@ namespace Gonogo.KSP
             return result;
         }
 
+        /// <summary>
+        /// The altitude of the craft's centre of mass above sea level, in metres,
+        /// or null where the game holds no finite centre of mass. The game's own
+        /// <c>Vessel.altitude</c> is read at the root part.
+        /// </summary>
+        private static double? CentreOfMassAltitude(Vessel vessel)
+        {
+            if (!vessel.loaded || vessel.mainBody == null)
+            {
+                return null;
+            }
+            var altitude = vessel.mainBody.GetAltitude(vessel.CoMD);
+            return double.IsNaN(altitude) || double.IsInfinity(altitude) ? (double?)null : altitude;
+        }
+
         private static Dictionary<string, object?> BuildFlight(Vessel vessel)
         {
             return new Dictionary<string, object?>
@@ -1655,6 +1623,7 @@ namespace Gonogo.KSP
                 ["latitude"] = vessel.latitude,
                 ["longitude"] = vessel.longitude,
                 ["altitudeAsl"] = vessel.altitude,
+                ["altitudeAslCentreOfMass"] = CentreOfMassAltitude(vessel),
                 // radarAltitude is KSP's actual height-above-terrain (AGL)
                 // reading - "altitudeTerrain" in the plan's naming.
                 ["altitudeTerrain"] = vessel.radarAltitude,

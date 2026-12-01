@@ -185,6 +185,32 @@ describe("BodyEphemeris", () => {
       ephemeris.read(body, parent, UT);
       expect(asks).toBe(2);
     });
+
+    it("is asked the same instants again, whichever of them is read first", () => {
+      const ephemeris = createBodyEphemeris();
+      const grids: number[][] = [];
+      ephemeris.setSource({
+        answersInline: true,
+        ask: (demands) => {
+          for (const demand of demands) {
+            const uts = ephemerisGrid(demand.body, demand.parent, demand.ut);
+            grids.push(uts);
+            ephemeris.refuse(demand, uts, "Still integrating.", 1000);
+          }
+        },
+      });
+      const { body, parent } = named("Duna");
+      ephemeris.read(body, parent, UT);
+      const [first] = grids;
+      /* A screen drawing the body reads it at many instants, the earliest first. */
+      for (let retry = 0; retry < 5; retry++) {
+        vi.advanceTimersByTime(1001);
+        for (const ut of grids[grids.length - 1])
+          ephemeris.read(body, parent, ut);
+      }
+      expect(grids).toHaveLength(6);
+      for (const grid of grids) expect(grid).toEqual(first);
+    });
   });
 
   it("asks a modelled body for the same instants while its fitted period moves", () => {

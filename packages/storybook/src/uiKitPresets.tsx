@@ -10,6 +10,7 @@ import type {
   ReckonedUnit,
   Stepper,
   Tape,
+  UnframedGraph,
 } from "@ksp-gonogo/ui-kit";
 import type { ComponentProps } from "react";
 import { absent, held, live, pending } from "./readings";
@@ -236,6 +237,30 @@ export const UI_KIT_PRESETS = {
       },
     },
   ] satisfies Presets<ComponentProps<typeof Graph>>,
+  UnframedGraph: [
+    {
+      name: "Altitude against time",
+      args: {
+        height: 200,
+        xKind: "value",
+        xDomain: [0, 6],
+        xAxisLabel: "Time (s)",
+        yAxisLabel: "Altitude (m)",
+        series: [
+          {
+            id: "alt",
+            label: "Altitude",
+            axis: "primary",
+            color: "var(--color-go-text)",
+            data: {
+              x: [0, 1, 2, 3, 4, 5, 6],
+              y: [0, 1, 4, 9, 16, 25, 36],
+            },
+          },
+        ],
+      },
+    },
+  ] satisfies Presets<ComponentProps<typeof UnframedGraph>>,
   ReadOnlyField: [
     {
       name: "Quantity",

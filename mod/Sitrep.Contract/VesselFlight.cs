@@ -56,6 +56,24 @@ public class VesselFlight
     [SitrepDisplayName("Altitude (sea level)")]
     public double AltitudeAsl { get; set; }
 
+    /// <summary>
+    /// Altitude of the vessel's centre of mass above sea level, metres. The centre
+    /// of mass is the point <c>vessel.orbit</c> describes, so this is the altitude
+    /// to set beside an orbit. <see cref="AltitudeAsl"/> is the altitude the game's
+    /// altimeter shows, read at the vessel's root part, and the two differ by up
+    /// to the distance between those points. <c>null</c> when the game gives no
+    /// finite centre of mass.
+    /// <internal>
+    /// Vessel.altitude comes from the root part's transform and OrbitDriver tracks
+    /// Vessel.CoMD, so a model flown from the orbit and measured against
+    /// AltitudeAsl misses by the root part's offset as it turns through the
+    /// vertical. Read here with CelestialBody.GetAltitude(Vessel.CoMD).
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepDisplayName("Altitude of the centre of mass (sea level)")]
+    public double? AltitudeAslCentreOfMass { get; set; }
+
     /// <summary>Height above terrain (AGL, KSP's <c>Vessel.radarAltitude</c>), metres. Not derivable from orbital elements, so it is streamed as measured.</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepDisplayName("Altitude (above terrain)")]

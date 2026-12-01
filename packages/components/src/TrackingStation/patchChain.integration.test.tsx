@@ -106,7 +106,7 @@ function wirePatch(
 function mount(
   patches: readonly unknown[],
   recordPlacedAt?: number,
-  opts: { ut?: number; targetSma?: number } = {},
+  opts: { ut?: number; targetSma?: number; orbitEpoch?: number } = {},
 ) {
   const fixture = setupStreamFixture({
     pinnedUt: opts.ut ?? 0,
@@ -131,7 +131,14 @@ function mount(
       situation: 3,
       parentBodyIndex: 1,
     });
-    fixture.emit("vessel.orbit", { ...NO_ENCOUNTER_ORBIT, patches });
+    if (opts.orbitEpoch === undefined)
+      fixture.emit("vessel.orbit", { ...NO_ENCOUNTER_ORBIT, patches });
+    else
+      fixture.emit(
+        "vessel.orbit",
+        { ...NO_ENCOUNTER_ORBIT, epoch: opts.orbitEpoch, patches },
+        { validAt: opts.ut ?? 0 },
+      );
     if (opts.targetSma !== undefined) {
       fixture.emit("vessel.target", {
         name: "Relay",
@@ -235,6 +242,25 @@ describe("TrackingStation's predicted patch chain", () => {
     expect(
       view.container.querySelector("[data-held-plan-caption]")?.textContent,
     ).toMatch(/held from the craft's report/);
+    await act(async () => {});
+  });
+
+  it("draws the craft from its report, not a record, when the record was taken with the report and the orbit is stamped a physics step before it", async () => {
+    const view = mount(
+      [
+        wirePatch("Kerbin", 0, ENCOUNTER_UT, 0, 3_000_000),
+        wirePatch("Mun", ENCOUNTER_UT, 60_000, 2, 400_000),
+      ],
+      100,
+      { ut: 100, orbitEpoch: 100 - 0.019999999552965164 },
+    );
+    await waitFor(() => {
+      expect(predictedArcs(view.container).length).toBeGreaterThan(0);
+    });
+    expect(
+      view.container.querySelector('[data-vessel-placed-by="record"]'),
+    ).toBeNull();
+    expect(view.container.querySelector("[data-route-held]")).toBeNull();
     await act(async () => {});
   });
 

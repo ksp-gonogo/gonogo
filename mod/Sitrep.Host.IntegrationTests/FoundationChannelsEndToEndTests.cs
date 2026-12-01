@@ -117,6 +117,7 @@ namespace Sitrep.Host.IntegrationTests
                             ["latitude"] = 0.5,
                             ["longitude"] = -74.0,
                             ["altitudeAsl"] = 72_000.0,
+                            ["altitudeAslCentreOfMass"] = 71_998.9,
                             ["altitudeTerrain"] = 71_400.0,
                             ["verticalSpeed"] = 3.2,
                             ["surfaceSpeed"] = 2_284.0,
@@ -150,6 +151,7 @@ namespace Sitrep.Host.IntegrationTests
             AssertLiveMeta(flight, VesselViewProvider.FlightTopic, ut);
             var flightPayload = Assert.IsType<Dictionary<string, object?>>(flight.Payload);
             Assert.Equal(72_000.0, flightPayload["altitudeAsl"]);
+            Assert.Equal(71_998.9, flightPayload["altitudeAslCentreOfMass"]);
         }
 
         [Fact]

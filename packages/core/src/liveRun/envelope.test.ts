@@ -50,6 +50,49 @@ describe("the measured spread of a live run", () => {
     expect(envelope.outside("air", 2, { altitudeAsl: 100 })).toBe(false);
   });
 
+  it("names each figure that is outside, with its miss, the spread and what the run was unsure by", () => {
+    const envelope = new ResidualEnvelope();
+    envelope.record("air", 5, { altitudeAsl: 3, orbitalSpeed: 0.2 });
+    expect(
+      envelope.outsideBy(
+        "air",
+        8,
+        { altitudeAsl: 4.5, orbitalSpeed: 0.1 },
+        { altitudeAsl: 1 },
+      ),
+    ).toEqual([{ figure: "altitudeAsl", miss: 4.5, spread: 3, unsure: 1 }]);
+  });
+
+  it("allows a figure what the run is unsure of it by, and no other figure", () => {
+    const envelope = new ResidualEnvelope();
+    envelope.record("air", 5, { altitudeAsl: 3, orbitalSpeed: 0.2 });
+    const unsure = { altitudeAsl: 1 };
+    expect(envelope.outside("air", 8, { altitudeAsl: 4 }, unsure)).toBe(false);
+    expect(envelope.outside("air", 8, { altitudeAsl: 4.1 }, unsure)).toBe(true);
+    expect(envelope.outside("air", 8, { orbitalSpeed: 0.3 }, unsure)).toBe(
+      true,
+    );
+  });
+
+  it("is never outside for a miss that creeps up with each reading and is no more than the run is unsure by", () => {
+    const envelope = new ResidualEnvelope();
+    let miss = 0.014;
+    let outside = 0;
+    let outsideIfSure = 0;
+    /* A height drawn straight between two samples misses by an amount that follows the radial pull on the craft, which rose from 0.014 to 0.074 m/s2 over ten minutes of readings a second apart, each a new largest. */
+    for (let reading = 0; reading < 600; reading++) {
+      const residuals = { altitudeAsl: miss };
+      if (envelope.outside("vacuum", 1.04, residuals, { altitudeAsl: miss }))
+        outside++;
+      if (envelope.outside("vacuum", 1.04, residuals)) outsideIfSure++;
+      envelope.record("vacuum", 1.04, residuals);
+      miss *= 1.0028;
+    }
+    expect(miss).toBeGreaterThan(0.07);
+    expect(outside).toBe(0);
+    expect(outsideIfSure).toBe(599);
+  });
+
   it("drops a measurement that can never change an answer", () => {
     const envelope = new ResidualEnvelope();
     envelope.record("air", 2, { altitudeAsl: 5 });

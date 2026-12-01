@@ -185,13 +185,14 @@ describe("useOrbitTrajectory when the provider is asked again for a curve it has
 describe("useOrbitTrajectory for a craft whose elements are fitted again with every reading", () => {
   afterEach(() => vi.useRealTimers());
 
-  /** The orbit as a later reading of a coasting craft gives it: the low point turned by `turn` radians and the craft the same angle back along it, with the size moved by `grow`. */
+  /** The orbit as a later reading of a coasting craft gives it, taken at the instant on screen: the low point turned by `turn` radians and the craft the same angle back along it, with the size moved by `grow`. */
   const fitted = (turn: number, grow = 0, untilUt = 1e9) => ({
     ...orbit(untilUt),
     ecc: 0.0002,
     sma: 850_000 * (1 + grow),
     argPe: (turn * 180) / Math.PI,
-    meanAnomalyAtEpoch: -turn,
+    meanAnomalyAtEpoch: Math.sqrt(KERBIN_MU / 850_000 ** 3) * 100.1 - turn,
+    epoch: 100.1,
   });
 
   function mountCounting(firstUntilUt?: number) {

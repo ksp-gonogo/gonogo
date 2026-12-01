@@ -1,4 +1,6 @@
+import { logger } from "@ksp-gonogo/logger";
 import {
+  carryStart,
   loadEphemeris,
   loadOrientations,
   loadVesselPaths,
@@ -13,6 +15,7 @@ import {
   type CommsContacts,
   type CommsGroundStations,
   type CommsOcclusion,
+  dynamicValue,
   type PendingEntry,
   Situation,
   type StageDeltaVEntry,
@@ -33,12 +36,15 @@ import {
 import {
   type LiveRunState,
   onLiveRunAskedPast,
+  onLiveRunRead,
   setLiveRun,
 } from "@ksp-gonogo/sitrep-sdk/spine";
+import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { num } from "../planning/editorAdapter";
 import { flightPredictionInput } from "../planning/flightAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { stockCommsBuiltin } from "../planning/stockComms";
+import { bodyPlacesKey, heldBodyPlaces } from "./bodyPlaces";
 import { followCommsModel, type ModuleLoader } from "./commsModel";
 import {
   type DelayColumns,
@@ -50,7 +56,9 @@ import {
   relayAsks,
 } from "./delay";
 import {
+  FIGURE_UNITS,
   type Figure,
+  type Outside,
   ResidualEnvelope,
   type Residuals,
   regimeFor,
@@ -58,7 +66,14 @@ import {
 import { liveHoldOf } from "./hold";
 import { labData } from "./labModel";
 import { delayWords, reasons } from "./reasons";
-import { type LiveRunFlown, liveRunOf, noRun, type RunMade } from "./runOf";
+import {
+  type LiveRunFlown,
+  liveRunOf,
+  noRun,
+  placeOn,
+  placesApart,
+  type RunMade,
+} from "./runOf";
 import { spanOf } from "./span";
 import { storesOf } from "./stores";
 import { targetAsked, targetColumnsOf } from "./target";
@@ -83,7 +98,13 @@ export interface LiveRunContext {
   terrain?: () => TerrainSource | undefined;
   /** Loads the module a registered comms model names. Absent, the page imports its URL. */
   loadModule?: ModuleLoader;
+  /** Whether the run is read somewhere other than this page's own readings, such as on a station it is sent on to. Absent, it is read nowhere else. */
+  readElsewhere?: () => boolean;
+  /** Calls `onChange` when a reader somewhere else arrives, until the returned function is called. */
+  watchReadElsewhere?: (onChange: () => void) => () => void;
 }
+
+const flightLog = logger.tag("liveRun");
 
 /** What the controller has heard of the craft, as it arrived. */
 interface Heard {
@@ -158,14 +179,11 @@ const AT_REST = new Set<number>([
   Situation.PreLaunch,
 ]);
 
-/** The tau the orbit's mean anomaly turns through. */
-const TAU = 2 * Math.PI;
-
-/** The difference of two angles in radians, as a distance from 0 to pi. */
-const angleBetween = (a: number, b: number) => {
-  const d = Math.abs(a - b) % TAU;
-  return d > Math.PI ? TAU - d : d;
-};
+/** The reading that lay outside the spread: the seconds the run had flown when it was taken, and each figure that was outside. */
+interface Missed {
+  lead: number;
+  figures: readonly Outside[];
+}
 
 /**
  * Flies the craft forward from its latest readings with its controls held and
@@ -178,6 +196,12 @@ const angleBetween = (a: number, b: number) => {
  * when a reading lies outside the spread of what the run was measured to miss
  * by; or when a reading wants a value past a run that ended for want of time.
  * Never once per reading.
+ *
+ * It flies only while the run is read: by a reading on this page that takes a
+ * modelled value from it, or somewhere the page says it is read. A flight that
+ * comes due with no reader is not flown, and the run that stands is taken
+ * away, so the first reader to arrive is shown nothing modelled until a run
+ * flown from the readings of that moment is in.
  */
 export function startLiveRun(context: LiveRunContext): () => void {
   const heard: Heard = {};
@@ -194,6 +218,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
   let lastBase: number | undefined;
   /** A run is wanted but the orbit it would start from is the one the last run did. */
   let waiting = false;
+  /** The reading that was outside the spread when the wait began, for the log. */
+  let waitingFor: Missed | undefined;
   let flights = 0;
   let stopped = false;
 
@@ -221,6 +247,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   /** The comms model registered for the craft, whose answer for a link carries its strength. */
   let comms: ReturnType<typeof followCommsModel> | undefined;
+
+  const bodyPlaces = heldBodyPlaces();
 
   let generation = 0;
   let relayedSteps = "";
@@ -431,7 +459,58 @@ export function startLiveRun(context: LiveRunContext): () => void {
     }
   };
 
-  const fly = async () => {
+  /** Flights started and not yet ended, the ones a later flight took over from among them. */
+  let inAir = 0;
+
+  /** A reading on this page has read the run, or found none, since the last flight began. */
+  let read = false;
+  /** Why a flight is due that was not flown for want of a reader. */
+  let owed: { because: string; outside?: Missed } | undefined;
+  const isRead = () => read || context.readElsewhere?.() === true;
+
+  /**
+   * Flies a run from the latest readings. `because` is what asked for it,
+   * written to the log under the `liveRun` tag with the game time it starts
+   * at and, for a reading outside the spread, each figure that was, with its
+   * miss, the spread and what the run was unsure by, and the seconds the run
+   * had flown when the reading was taken.
+   */
+  const fly = async (because: string, outside?: Missed) => {
+    if (!isRead()) {
+      owed = { because, ...(outside ? { outside } : {}) };
+      if (current !== undefined) publish(undefined);
+      return;
+    }
+    owed = undefined;
+    read = false;
+    flightLog.debug("flight started", {
+      because,
+      baseUt: heard.orbitAt,
+      inAir,
+      ...(outside
+        ? {
+            leadSeconds: outside.lead,
+            outside: outside.figures.map((o) => {
+              const unit = FIGURE_UNITS[o.figure];
+              return {
+                figure: o.figure,
+                miss: writeQuantity(dynamicValue(unit, o.miss)),
+                spread: writeQuantity(dynamicValue(unit, o.spread)),
+                unsure: writeQuantity(dynamicValue(unit, o.unsure)),
+              };
+            }),
+          }
+        : {}),
+    });
+    inAir++;
+    try {
+      await flight();
+    } finally {
+      inAir--;
+    }
+  };
+
+  const flight = async () => {
     const { orbit, orbitAt, parts, model, structure, identity, bodies } = heard;
     const { control, attitude, flight } = heard;
     if (
@@ -535,16 +614,31 @@ export function startLiveRun(context: LiveRunContext): () => void {
     if (flying.length > 0) input = { ...input, models: flying };
     /* The target is asked of the provider with the bodies, and a target the provider refuses costs the run its target figures and nothing else. */
     const asked = targetAsked(heard.target, bodies);
+    const placesKey = bodyPlacesKey(bodies);
     let targetNote: string | undefined =
       "notKnown" in asked ? asked.notKnown : undefined;
     const withTarget = "vessel" in asked && asked.vessel ? [asked.vessel] : [];
     const placed = async (vessels: PredictionInput["vessels"]) => {
       const asking = { ...input, ...(vessels ? { vessels } : {}) };
-      const ephemeris = await loadEphemeris(asking, paths, span.seconds);
+      const ephemeris = await loadEphemeris(
+        asking,
+        paths,
+        span.seconds,
+        (system) => bodyPlaces(placesKey, system, paths, span.seconds),
+      );
       return asking.system
         ? { ...asking, system: { ...asking.system, ephemeris } }
         : asking;
     };
+    /* A craft in physics is read with its orbit's epoch a step before the reading, and the provider carries it from there to the run's start. */
+    try {
+      input = await carryStart(input, paths);
+    } catch (e) {
+      return seq === flights
+        ? publish(none(base, e instanceof Error ? e.message : String(e)))
+        : undefined;
+    }
+    if (seq !== flights || stopped) return;
     try {
       input = await placed(withTarget.length > 0 ? withTarget : undefined);
     } catch (e) {
@@ -787,19 +881,24 @@ export function startLiveRun(context: LiveRunContext): () => void {
   ) => {
     const run = current;
     if (!run || run.notKnown !== undefined || validAt === undefined)
-      return false;
+      return undefined;
     const state = run.stateAt(validAt);
     const lead = validAt - run.startUt;
-    if (!state || lead <= 0) return false;
+    if (!state || lead <= 0) return undefined;
     const residuals = residualsOf(state);
-    const outside = envelope.outside(regime, lead, residuals);
+    const figures = envelope.outsideBy(
+      regime,
+      lead,
+      residuals,
+      run.unsureAt?.(validAt),
+    );
     envelope.record(regime, lead, residuals);
     const steps = JSON.stringify(envelope.export());
     if (steps !== relayedSteps) {
       relayedSteps = steps;
       context.onRun?.(run);
     }
-    return outside;
+    return figures.length > 0 ? { lead, figures } : undefined;
   };
 
   /**
@@ -811,22 +910,32 @@ export function startLiveRun(context: LiveRunContext): () => void {
    */
   let retriedFor: LiveRunFlown | undefined;
   const retryEmpty = () => {
+    if (inAir > 0) return;
     if (!current || current.startUt !== current.endUt) return;
     if (retriedFor === current) return;
     retriedFor = current;
-    void fly();
+    void fly("empty run");
   };
 
-  const want = () => {
+  /**
+   * Flies again from newer readings of the same craft. While a flight is in
+   * the air this does nothing: that flight starts later than the run that
+   * stands and is flown against the same things, and a flight taken over
+   * gives the store no run, so taking over at every reading would leave the
+   * run that stands in place however old it grew.
+   */
+  const want = (because: string, outside?: Missed) => {
+    if (inAir > 0) return;
     if (
       lastBase !== undefined &&
       heard.orbitAt !== undefined &&
       heard.orbitAt <= lastBase
     ) {
       waiting = true;
+      waitingFor = outside;
       return;
     }
-    void fly();
+    void fly(because, outside);
   };
 
   const look = () => {
@@ -834,7 +943,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     if (next === undefined) return;
     /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
     if (next === key) {
-      if (lastBase === undefined) void fly();
+      if (lastBase === undefined) void fly("first readings");
       return;
     }
     const previous = key === undefined ? undefined : JSON.parse(key);
@@ -852,7 +961,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     )
       publish(undefined);
     craft = now[0];
-    void fly();
+    void fly("what the run is flown against changed");
   };
 
   const releases = TOPICS.map(([topic, field]) =>
@@ -873,27 +982,29 @@ export function startLiveRun(context: LiveRunContext): () => void {
       if (field === "flight" && heard.flight) {
         const flight = heard.flight;
         const asl = num(flight.altitudeAsl);
+        /* The run flies the craft's centre of mass, so its altitude is compared with that point's and never with the root part's, which lies up to the craft's own length away. */
+        const centre = num(flight.altitudeAslCentreOfMass);
         const speed = num(flight.orbitalSpeed);
         const regime = regimeOf(
           asl ?? 0,
           num(heard.control?.throttle) ?? 0,
           AT_REST.has(Number(heard.identity?.situation)),
         );
-        if (
-          measure(
+        {
+          const missed = measure(
             validAt,
             (s) => ({
-              ...(asl === undefined
+              ...(centre === undefined
                 ? {}
-                : { altitudeAsl: Math.abs(asl - s.altitudeAsl) }),
+                : { altitudeAsl: Math.abs(centre - s.altitudeAsl) }),
               ...(speed === undefined
                 ? {}
                 : { orbitalSpeed: Math.abs(speed - s.orbitalSpeed) }),
             }),
             regime,
-          )
-        )
-          want();
+          );
+          if (missed) want("flight reading outside the spread", missed);
+        }
       }
       if (field === "target" && heard.target) {
         const target = heard.target;
@@ -913,8 +1024,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         );
         const miss = (a: readonly number[], b: readonly number[]) =>
           Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-        if (
-          measure(
+        {
+          const missed = measure(
             validAt,
             () => {
               const modelled =
@@ -942,9 +1053,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
               };
             },
             regime,
-          )
-        )
-          want();
+          );
+          if (missed) want("target reading outside the spread", missed);
+        }
       }
       if (field === "labs" && heard.labs) {
         const labs = heard.labs;
@@ -953,8 +1064,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
           num(heard.control?.throttle) ?? 0,
           AT_REST.has(Number(heard.identity?.situation)),
         );
-        if (
-          measure(
+        {
+          const missed = measure(
             validAt,
             () => {
               /* Of the labs the run drains, the one the reading lies furthest from. */
@@ -972,9 +1083,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
               return furthest === undefined ? {} : { labData: furthest };
             },
             regime,
-          )
-        )
-          want();
+          );
+          if (missed) want("lab reading outside the spread", missed);
+        }
       }
       if (field === "orbit" && heard.orbit) {
         const orbit = heard.orbit;
@@ -987,29 +1098,51 @@ export function startLiveRun(context: LiveRunContext): () => void {
           num(heard.control?.throttle) ?? 0,
           AT_REST.has(Number(heard.identity?.situation)),
         );
+        const lan = num(orbit.lan);
+        const argPe = num(orbit.argPe);
+        const inc = num(orbit.inc);
+        const ecc = num(orbit.ecc);
         if (
           m !== undefined &&
           epoch !== undefined &&
           sma !== undefined &&
           mu !== undefined &&
-          validAt !== undefined &&
-          measure(
+          ecc !== undefined &&
+          lan !== undefined &&
+          argPe !== undefined &&
+          inc !== undefined &&
+          validAt !== undefined
+        ) {
+          const missed = measure(
             validAt,
             (s) => {
               const rate = Math.sqrt(mu / Math.abs(sma) ** 3);
-              const observed = m + rate * (validAt - epoch);
-              return {
-                meanAnomalyAtEpoch: angleBetween(
-                  observed,
-                  s.meanAnomalyAtEpoch,
+              /* Each place is the one its own elements give at that instant, so two orbits that count the craft's anomaly from different low points, or give the same low point a different eccentricity, are apart only by how far apart they put the craft. */
+              const apart = placesApart(
+                placeOn(
+                  {
+                    sma,
+                    ecc,
+                    inc,
+                    lan,
+                    argPe,
+                    meanAnomalyAtEpoch: m + rate * (validAt - epoch),
+                    mu,
+                  },
+                  validAt,
                 ),
-              } satisfies Partial<Record<Figure, number>>;
+                placeOn(s, validAt),
+              );
+              return (
+                apart === undefined ? {} : { meanAnomalyAtEpoch: apart }
+              ) satisfies Partial<Record<Figure, number>>;
             },
             regime,
-          )
-        )
-          want();
-        if (waiting) void fly();
+          );
+          if (missed) want("orbit reading outside the spread", missed);
+        }
+        if (waiting && inAir === 0)
+          void fly("a newer orbit reading", waitingFor);
         retryEmpty();
       }
       look();
@@ -1024,8 +1157,20 @@ export function startLiveRun(context: LiveRunContext): () => void {
     [stockCommsBuiltin],
   );
 
+  /* A flight that came due with no reader is flown as soon as one arrives. */
+  const flyOwed = () => {
+    if (stopped || !owed) return;
+    void fly(owed.because, owed.outside);
+  };
+  const unlistenRead = onLiveRunRead(() => {
+    read = true;
+    flyOwed();
+  });
+  const unwatchElsewhere = context.watchReadElsewhere?.(flyOwed);
+
   const unlistenPast = onLiveRunAskedPast(() => {
-    if (current && !current.terminal && current.notKnown === undefined) want();
+    if (current && !current.terminal && current.notKnown === undefined)
+      want("a reading past the run's end");
   });
 
   return () => {
@@ -1035,6 +1180,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
     models.stop();
     comms?.stop();
     unlistenPast();
+    unlistenRead();
+    unwatchElsewhere?.();
     craft = undefined;
     setLiveRun(undefined);
     context.onRun?.(undefined);

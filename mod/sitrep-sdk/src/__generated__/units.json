@@ -2349,6 +2349,7 @@
     },
     "VesselFlight": {
       "altitudeAsl": "m",
+      "altitudeAslCentreOfMass": "m",
       "altitudeTerrain": "m",
       "atmDensity": "kg/m³",
       "atmosphericTemperature": "K",
@@ -3149,6 +3150,7 @@
     },
     "vessel.flight": {
       "altitudeAsl": "m",
+      "altitudeAslCentreOfMass": "m",
       "altitudeTerrain": "m",
       "atmDensity": "kg/m³",
       "atmosphericTemperature": "K",
@@ -4885,6 +4887,7 @@
     },
     "VesselFlight": {
       "altitudeAsl": "Altitude (sea level)",
+      "altitudeAslCentreOfMass": "Altitude of the centre of mass (sea level)",
       "altitudeTerrain": "Altitude (above terrain)",
       "dynamicPressureKPa": "Dynamic pressure",
       "gForce": "G-force",

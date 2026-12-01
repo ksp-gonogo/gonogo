@@ -14541,6 +14541,15 @@ export interface VesselFlight
 	/** Altitude above sea level, metres (KSP's `Vessel.altitude`). */
 	altitudeAsl: Value<"m">;
 	/**
+	* Altitude of the vessel's centre of mass above sea level, metres. The centre
+	* of mass is the point `vessel.orbit` describes, so this is the altitude to
+	* set beside an orbit. `VesselFlight.altitudeAsl` is the altitude the game's
+	* altimeter shows, read at the vessel's root part, and the two differ by up to
+	* the distance between those points. `null` when the game gives no finite
+	* centre of mass.
+	*/
+	altitudeAslCentreOfMass?: Value<"m"> | null;
+	/**
 	* Height above terrain (AGL, KSP's `Vessel.radarAltitude`), metres. Not
 	* derivable from orbital elements, so it is streamed as measured.
 	*/

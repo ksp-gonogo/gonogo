@@ -66,22 +66,21 @@ async function statesOf(
   }
 }
 
+/** Where the provider puts each body by name, by its accurate answer and by its analytic one. */
+export type BodyPlaces = Pick<PredictionEphemeris, "bodies" | "analyticBodies">;
+
 /**
- * Asks the provider where every body and every other craft of the input will
- * be over the flight, or over `span` seconds when that is given for a flight
- * with no plan to size it by. Throws {@link PathRefused} with the provider's
- * words.
+ * Asks the provider where every body of `system` will be from the system's
+ * start, at the spacing a flight of `span` seconds is given, out to `reach`
+ * seconds, which is `span` unless more is asked for the flights after this
+ * one. Throws {@link PathRefused} with the provider's words.
  */
-export async function loadEphemeris(
-  input: PredictionInput,
+export async function loadBodyPlaces(
+  system: NonNullable<PredictionInput["system"]>,
   source: PathSource,
-  span: number = flightSpan(input),
-): Promise<PredictionEphemeris> {
-  const system = input.system;
-  if (!system)
-    throw new PathRefused(
-      "The game has not said where the bodies are, so nothing can say where the craft goes.",
-    );
+  span: number,
+  reach: number = span,
+): Promise<BodyPlaces> {
   const indexed = system.bodies.filter((b) => b.index !== undefined);
   const places = (answer: BodyAsk["answer"]) =>
     Promise.all(
@@ -94,8 +93,13 @@ export async function loadEphemeris(
           MOST_POINTS,
           Math.max(16, Math.ceil((span / period) * POINTS_PER_ORBIT) + 1),
         );
+        /* The grid keeps its spacing out to the reach, so a body at its most points over the span is placed as far as every other. */
+        const length = Math.max(
+          count,
+          Math.ceil(((count - 1) * reach) / span - 1e-9) + 1,
+        );
         const uts = Array.from(
-          { length: count },
+          { length },
           (_, i) => system.ut + (span * i) / (count - 1),
         );
         const ask: BodyAsk = {
@@ -116,17 +120,42 @@ export async function loadEphemeris(
     places("accurate"),
     places("analytic"),
   ]);
+  return {
+    bodies: Object.fromEntries(placed),
+    analyticBodies: Object.fromEntries(analyticPlaced),
+  };
+}
+
+/**
+ * Asks the provider where every body and every other craft of the input will
+ * be over the flight, or over `span` seconds when that is given for a flight
+ * with no plan to size it by. With `bodies`, the places of the bodies are
+ * taken from there and only the craft are asked. Throws {@link PathRefused}
+ * with the provider's words.
+ */
+export async function loadEphemeris(
+  input: PredictionInput,
+  source: PathSource,
+  span: number = flightSpan(input),
+  bodies?: (
+    system: NonNullable<PredictionInput["system"]>,
+  ) => Promise<BodyPlaces>,
+): Promise<PredictionEphemeris> {
+  const system = input.system;
+  if (!system)
+    throw new PathRefused(
+      "The game has not said where the bodies are, so nothing can say where the craft goes.",
+    );
+  const placed = await (bodies
+    ? bodies(system)
+    : loadBodyPlaces(system, source, span));
   const vessels = await loadVesselPaths(
     system,
     source,
     input.vessels ?? [],
     span,
   );
-  return {
-    bodies: Object.fromEntries(placed),
-    analyticBodies: Object.fromEntries(analyticPlaced),
-    vessels,
-  };
+  return { ...placed, vessels };
 }
 
 /**

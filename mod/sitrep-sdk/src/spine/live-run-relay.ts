@@ -87,9 +87,11 @@ function hermite(
 }
 
 /**
- * The craft's state `t` seconds into the run: the figures between the two
- * samples either side of it, drawn straight between them. `undefined` where
- * the run has no sample, or the body there is not one the game lists.
+ * The craft's state `t` seconds into the run, between the two samples either
+ * side of it: its place, height and speed by the cubic through both samples
+ * where the run states places, and drawn straight between them where it does
+ * not. `undefined` where the run has no sample, or the body there is not one
+ * the game lists.
  */
 export function stateAtColumns(
   c: SampleColumns,
@@ -105,13 +107,50 @@ export function stateAtColumns(
   const between = (column: readonly number[]) =>
     next ? column[i] + along * (column[j] - column[i]) : column[i];
   const closed = c.ecc[i] < 1 && c.sma[i] > 0;
-  /* The mean anomaly only ever grows, so a step that wraps is carried on past a full turn. */
-  const turned = next ? c.meanAnomalyAtEpoch[j] - c.meanAnomalyAtEpoch[i] : 0;
-  const advance = closed && turned < 0 ? turned + TAU : turned;
-  const raw = c.meanAnomalyAtEpoch[i] + along * advance;
+  /*
+   * The mean anomaly is carried on from the sample before at that sample's own
+   * mean motion, so it stays the anomaly of the elements given beside it. The
+   * next sample counts its anomaly from its own low point, and on an orbit
+   * near a circle the low point lies degrees away from one sample to the next,
+   * so an anomaly drawn towards the next sample's would put the craft
+   * somewhere it is not.
+   */
+  const meanMotion = Math.sqrt(c.mu[i] / Math.abs(c.sma[i]) ** 3);
+  const raw = c.meanAnomalyAtEpoch[i] + (next ? meanMotion * (t - c.t[i]) : 0);
+  const placed =
+    c.place && next
+      ? hermite(c.place, i, j, along, c.t[j] - c.t[i])
+      : undefined;
+  /*
+   * Between two samples the height and the speed are read off the same cubic
+   * as the place. A craft's distance from its body does not change in a
+   * straight line along an orbit, so a height drawn straight between two
+   * samples half a minute apart is a metre out on an orbit that is not a
+   * circle, by an amount that changes all the way round it.
+   */
+  const { place } = c;
+  const cubic =
+    place && placed
+      ? (() => {
+          const far = (k: number) =>
+            Math.hypot(place.px[k], place.py[k], place.pz[k]);
+          const fast = (k: number) =>
+            Math.hypot(place.vx[k], place.vy[k], place.vz[k]);
+          const straight = (at: (k: number) => number) =>
+            at(i) + along * (at(j) - at(i));
+          return {
+            altitudeAsl:
+              Math.hypot(...placed.position) -
+              straight((k) => far(k) - c.altitudeAsl[k]),
+            orbitalSpeed:
+              Math.hypot(...placed.velocity) -
+              straight((k) => fast(k) - c.orbitalSpeed[k]),
+          };
+        })()
+      : undefined;
   return {
-    altitudeAsl: between(c.altitudeAsl),
-    orbitalSpeed: between(c.orbitalSpeed),
+    altitudeAsl: cubic?.altitudeAsl ?? between(c.altitudeAsl),
+    orbitalSpeed: cubic?.orbitalSpeed ?? between(c.orbitalSpeed),
     referenceBodyIndex: index,
     sma: c.sma[i],
     ecc: c.ecc[i],
@@ -122,20 +161,18 @@ export function stateAtColumns(
     mu: c.mu[i],
     ...(c.place
       ? (() => {
-          const at = next
-            ? hermite(c.place, i, j, along, c.t[j] - c.t[i])
-            : {
-                position: [c.place.px[i], c.place.py[i], c.place.pz[i]] as [
-                  number,
-                  number,
-                  number,
-                ],
-                velocity: [c.place.vx[i], c.place.vy[i], c.place.vz[i]] as [
-                  number,
-                  number,
-                  number,
-                ],
-              };
+          const at = placed ?? {
+            position: [c.place.px[i], c.place.py[i], c.place.pz[i]] as [
+              number,
+              number,
+              number,
+            ],
+            velocity: [c.place.vx[i], c.place.vy[i], c.place.vz[i]] as [
+              number,
+              number,
+              number,
+            ],
+          };
           return at;
         })()
       : {}),

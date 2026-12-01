@@ -3,16 +3,21 @@ import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   type CommsEnd,
   clearCommsModels,
+  elementsFromState,
+  PropagationHorizonKind,
   registerCommsModel,
   SasMode,
   SpeedDisplayMode,
+  TrajectoryKind,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   labDataStore,
   labScienceStore,
+  liveRunForReading,
   liveRunNow,
   setLiveRun,
+  stateAtEpoch,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
@@ -30,6 +35,7 @@ const FLIGHT = {
   latitude: 0,
   longitude: 0,
   altitudeAsl: 100_000,
+  altitudeAslCentreOfMass: 100_000,
   orbitalSpeed: 2_246,
 };
 const KERBIN_RADIUS = 600_000;
@@ -100,6 +106,11 @@ let stop: () => void;
 
 let given: (LiveRunFlown | undefined)[];
 
+/** Whether the run is read somewhere other than this page, which every test but those of the readers themselves has it be. */
+let readElsewhere: boolean;
+/** Tells the controller a reader has arrived somewhere else. */
+let readerArrived: () => void;
+
 /** What the controller last asked the worker to fly. */
 let lastInput: PredictionInput | undefined;
 
@@ -110,6 +121,11 @@ function mount(
   predictions = 0;
   given = [];
   stop = startLiveRun({
+    readElsewhere: () => readElsewhere,
+    watchReadElsewhere: (onChange) => {
+      readerArrived = onChange;
+      return () => {};
+    },
     onRun: (run) => given.push(run),
     watch: h.watch,
     paths: () => keplerSource,
@@ -170,6 +186,8 @@ const FALLING = () => ({
 beforeEach(() => {
   setLiveRun(undefined);
   h = hub();
+  readElsewhere = true;
+  readerArrived = () => {};
 });
 
 afterEach(() => {
@@ -303,6 +321,120 @@ describe("the live run's controller", () => {
     expect(predictions).toBe(flown);
   });
 
+  describe("asking where the bodies are", () => {
+    let bodyAsks: number;
+
+    /** Mounts with a provider that counts each body it is asked to place over a flight, which is more than the one instant a body's turning is asked at. */
+    const mountCounting = () => {
+      bodyAsks = 0;
+      const counting = {
+        ...keplerSource,
+        bodies: (...args: Parameters<typeof keplerSource.bodies>) => {
+          if (args[0].uts.length > 1) bodyAsks += 1;
+          return keplerSource.bodies(...args);
+        },
+      };
+      predictions = 0;
+      given = [];
+      stop = startLiveRun({
+        readElsewhere: () => readElsewhere,
+        watch: h.watch,
+        paths: () => counting,
+        client: {
+          predict: async (request) => {
+            predictions += 1;
+            return predict(request.input, {
+              paths: request.paths,
+              batches: request.batches,
+              maxTime: request.maxTime,
+            });
+          },
+        },
+      });
+    };
+
+    /** The bodies with every orbit fitted again, as a provider that models them sends with each message. */
+    const refitted = (by: number) => {
+      const listed = bodies();
+      return {
+        ...listed,
+        bodies: listed.bodies.map((b) =>
+          "orbit" in b && b.orbit
+            ? {
+                ...b,
+                orbit: { ...b.orbit, sma: b.orbit.sma * (1 + by) },
+                horizon: {
+                  kind: PropagationHorizonKind.Until,
+                  trajectoryKind: TrajectoryKind.Integrated,
+                  untilUt: UT + 1e7,
+                },
+              }
+            : b,
+        ),
+      };
+    };
+
+    /** Has the run flown again from `at`, by a command sent then. */
+    const flyFrom = async (at: number) => {
+      h.say("trackingStation.bodies", refitted((at - UT) * 1e-12), at);
+      h.say("vessel.orbit", { ...craft()["vessel.orbit"], epoch: at }, at);
+      h.say(
+        "system.uplink.pending",
+        { pending: [pendingEntry({ id: String(at), dispatchedAt: at })] },
+        at,
+      );
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(at));
+    };
+
+    it("asks once for the flights that start and end inside what was answered, while every message fits the orbits again", async () => {
+      mountCounting();
+      hear({ bodies: refitted(0) });
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const asked = bodyAsks;
+      expect(asked).toBeGreaterThan(0);
+      for (const at of [UT + 1, UT + 2, UT + 3, UT + 60]) await flyFrom(at);
+      expect(predictions).toBeGreaterThanOrEqual(5);
+      expect(bodyAsks).toBe(asked);
+      expect(liveRunNow()?.notKnown).toBeUndefined();
+    });
+
+    it("asks again for a flight that ends past what was answered", async () => {
+      mountCounting();
+      hear({ bodies: refitted(0) });
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const asked = bodyAsks;
+      /* One turn of the craft's orbit is under 2,000 s, and the bodies were asked over two of them. */
+      await flyFrom(UT + 10_000);
+      /* Kerbin and the Mun, each by the accurate answer and by the analytic one. */
+      expect(bodyAsks - asked).toBeGreaterThanOrEqual(4);
+    });
+
+    it("asks again when the game lists other bodies", async () => {
+      mountCounting();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const asked = bodyAsks;
+      const listed = bodies();
+      h.say(
+        "trackingStation.bodies",
+        { ...listed, bodies: listed.bodies.slice(0, -1) },
+        UT + 1,
+      );
+      h.say(
+        "vessel.orbit",
+        { ...craft()["vessel.orbit"], epoch: UT + 1 },
+        UT + 1,
+      );
+      h.say(
+        "system.uplink.pending",
+        { pending: [pendingEntry({ id: "other", dispatchedAt: UT + 1 })] },
+        UT + 1,
+      );
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 1));
+      expect(bodyAsks).toBeGreaterThan(asked);
+    });
+  });
+
   it("flies again when a command is sent, and applies it when it arrives", async () => {
     mount();
     hear();
@@ -355,14 +487,20 @@ describe("the live run's controller", () => {
     /* The first miss at a lead is the first thing measured, so it cannot be outside anything. */
     h.say(
       "vessel.flight",
-      { ...FLIGHT, altitudeAsl: FLIGHT.altitudeAsl + 2 },
+      {
+        ...FLIGHT,
+        altitudeAslCentreOfMass: FLIGHT.altitudeAslCentreOfMass + 2,
+      },
       UT + 20,
     );
     const flown = predictions;
     /* A later reading that misses by more is outside what was measured before. */
     h.say(
       "vessel.flight",
-      { ...FLIGHT, altitudeAsl: FLIGHT.altitudeAsl + 900 },
+      {
+        ...FLIGHT,
+        altitudeAslCentreOfMass: FLIGHT.altitudeAslCentreOfMass + 900,
+      },
       UT + 40,
     );
     await new Promise((r) => setTimeout(r, 30));
@@ -371,6 +509,468 @@ describe("the live run's controller", () => {
     h.say("vessel.orbit", { ...orbit, epoch: UT + 60 }, UT + 60);
     await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 60));
+  });
+
+  describe("with nothing reading the run", () => {
+    const settle = () => new Promise((r) => setTimeout(r, 40));
+
+    it("flies nothing and asks the provider nothing, whatever the readings do", async () => {
+      readElsewhere = false;
+      mount();
+      hear();
+      await settle();
+      hear({ control: control({ throttle: 1 }) }, UT + 5);
+      await settle();
+      expect(predictions).toBe(0);
+      expect(liveRunNow()).toBeUndefined();
+    });
+
+    it("flies from the readings of that moment as soon as a reading takes a value, which is shown nothing modelled until the run is in", async () => {
+      readElsewhere = false;
+      mount();
+      hear();
+      const orbit = craft()["vessel.orbit"] as {
+        mu: number;
+        sma: number;
+        meanAnomalyAtEpoch: number;
+      };
+      const rate = Math.sqrt(Number(orbit.mu) / Number(orbit.sma) ** 3);
+      h.say(
+        "vessel.orbit",
+        {
+          ...orbit,
+          epoch: UT + 30,
+          meanAnomalyAtEpoch: Number(orbit.meanAnomalyAtEpoch) + rate * 30,
+        },
+        UT + 30,
+      );
+      await settle();
+      expect(predictions).toBe(0);
+
+      /* The first reading finds no run, and its asking is what flies one. */
+      expect(liveRunForReading()).toBeUndefined();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 30));
+      expect(predictions).toBe(1);
+    });
+
+    it("takes the run that stands away when a flight comes due unread, so a later reader is shown none of a spent run", async () => {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = predictions;
+      readElsewhere = false;
+      hear({ control: control({ throttle: 1 }) }, UT + 5);
+      await settle();
+      expect(predictions).toBe(flown);
+      expect(liveRunNow()).toBeUndefined();
+
+      expect(liveRunForReading()).toBeUndefined();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 5));
+      expect(predictions).toBe(flown + 1);
+    });
+
+    it("keeps flying while a reading on this page takes its values", async () => {
+      readElsewhere = false;
+      mount();
+      hear();
+      liveRunForReading();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = predictions;
+      liveRunForReading();
+      hear({ control: control({ throttle: 1 }) }, UT + 5);
+      await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
+      await vi.waitFor(() => expect(liveRunNow()).toBeDefined());
+    });
+
+    it("flies at once when a station is attached", async () => {
+      readElsewhere = false;
+      mount();
+      hear();
+      await settle();
+      expect(predictions).toBe(0);
+      readElsewhere = true;
+      readerArrived();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    });
+  });
+
+  describe("a craft whose root part lies away from its centre of mass", () => {
+    /** Metres from the centre of mass to the root part, where the game reads its altimeter. */
+    const ROOT_OFFSET = 1.119;
+    /** Metres the centre of mass's altitude read differed from the orbit's own, reading by reading. */
+    const READ_NOISE = [0.0022, 0.0037, 0.0075, 0.0011, 0.003, 0.0019, 0.0026];
+
+    /** A reading each second of the craft going round with its attitude held, so the root part turns through the vertical once an orbit. */
+    const goRound = async (seconds: number, centreOfMass: boolean) => {
+      const orbit = craft()["vessel.orbit"] as {
+        sma: number;
+        mu: number;
+        meanAnomalyAtEpoch: number;
+      };
+      const rate = Math.sqrt(Number(orbit.mu) / Number(orbit.sma) ** 3);
+      for (let s = 1; s <= seconds; s++) {
+        const at = UT + s;
+        h.say(
+          "vessel.orbit",
+          {
+            ...orbit,
+            epoch: at,
+            meanAnomalyAtEpoch: Number(orbit.meanAnomalyAtEpoch) + rate * s,
+          },
+          at,
+        );
+        const centre = FLIGHT.altitudeAsl + READ_NOISE[s % READ_NOISE.length];
+        const root = centre + ROOT_OFFSET * Math.sin(rate * (s + 300));
+        h.say(
+          "vessel.flight",
+          {
+            ...FLIGHT,
+            orbitalSpeed: Math.sqrt(Number(orbit.mu) / Number(orbit.sma)),
+            altitudeAsl: root,
+            altitudeAslCentreOfMass: centreOfMass ? centre : null,
+          },
+          at,
+        );
+        await new Promise((r) => setTimeout(r, 15));
+      }
+    };
+
+    it("does not fly again at each reading as the root part turns through the vertical", async () => {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = predictions;
+      await goRound(90, true);
+      /* Measured against the root part's altitude this flies again at two readings in three. */
+      expect(predictions - flown).toBeLessThan(90 / 4);
+      const spread = liveRunNow()?.spreadAt(UT + 90)?.altitudeAsl;
+      expect(spread).toBeLessThan(0.1);
+    });
+
+    it("measures no altitude where the centre of mass is not read, and never the root part's in its place", async () => {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      await goRound(20, false);
+      const run = liveRunNow();
+      expect(
+        run?.spreadAt((run?.startUt ?? UT) + 1)?.altitudeAsl,
+      ).toBeUndefined();
+    });
+  });
+
+  it("does not fly again for an orbit reading that counts the same place from another low point, and does for one further round", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const orbit = craft()["vessel.orbit"];
+    const meanAnomaly = Number(orbit.meanAnomalyAtEpoch);
+    const turn = (5 * Math.PI) / 180;
+    /* A first reading a ten-thousandth of a radian round from the run gives the spread something to hold. */
+    h.say(
+      "vessel.orbit",
+      { ...orbit, meanAnomalyAtEpoch: meanAnomaly + 1e-4 },
+      UT + 20,
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    const flown = predictions;
+    /* On an orbit near a circle the next reading puts the low point five degrees on and the craft five degrees less far from it: the same place. */
+    h.say(
+      "vessel.orbit",
+      {
+        ...orbit,
+        argPe: Number(orbit.argPe) + 5,
+        meanAnomalyAtEpoch: meanAnomaly - turn,
+      },
+      UT + 40,
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    expect(predictions).toBe(flown);
+    h.say(
+      "vessel.orbit",
+      { ...orbit, meanAnomalyAtEpoch: meanAnomaly + 0.01 },
+      UT + 60,
+    );
+    await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
+  });
+
+  it("does not fly again for an orbit reading that puts the craft in the same place on an orbit of another eccentricity", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const orbit = craft()["vessel.orbit"];
+    /* A first reading a millionth of a radian round from the run gives the spread something to hold. */
+    h.say(
+      "vessel.orbit",
+      {
+        ...orbit,
+        meanAnomalyAtEpoch: Number(orbit.meanAnomalyAtEpoch) + 1e-6,
+      },
+      UT + 20,
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    const flown = predictions;
+    const run = liveRunNow()?.stateAt(UT + 40);
+    const there = run && stateAtEpoch({ ...run, epoch: UT + 40 });
+    if (!run || !there) throw new Error("the run places the craft nowhere");
+    /*
+     * The craft where the run has it, falling towards the body faster by
+     * 7.75 millionths of its speed, which is how far a craft's eccentricity
+     * about a moon moved in three seconds of one captured flight. Its mean
+     * anomaly and low point are then 15 millionths of a radian round from the
+     * run's, and the craft is not.
+     */
+    const far = Math.hypot(...there.pos);
+    const fast = Math.hypot(...there.vel);
+    const read = elementsFromState(
+      {
+        position: there.pos,
+        velocity: [
+          there.vel[0] - (7.75e-6 * fast * there.pos[0]) / far,
+          there.vel[1] - (7.75e-6 * fast * there.pos[1]) / far,
+          there.vel[2] - (7.75e-6 * fast * there.pos[2]) / far,
+        ],
+      },
+      run.mu,
+      UT + 40,
+    );
+    const degrees = 180 / Math.PI;
+    h.say(
+      "vessel.orbit",
+      {
+        ...orbit,
+        sma: read.sma,
+        ecc: read.ecc,
+        inc: read.inc * degrees,
+        lan: read.lan * degrees,
+        argPe: read.argPe * degrees,
+        meanAnomalyAtEpoch: read.meanAnomalyAtEpoch,
+        epoch: UT + 40,
+      },
+      UT + 40,
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    expect(predictions).toBe(flown);
+  });
+
+  it("flies a craft whose orbit is stamped a physics step before the reading it came in", async () => {
+    mount();
+    const orbit = craft()["vessel.orbit"];
+    const step = 0.019999999552965164;
+    const rate = Math.sqrt(Number(orbit.mu) / Number(orbit.sma) ** 3);
+    /* The game stamps the orbit of a craft in physics one step before the instant it is read at. */
+    hear({
+      orbit: {
+        ...orbit,
+        epoch: UT - step,
+        meanAnomalyAtEpoch: Number(orbit.meanAnomalyAtEpoch) - rate * step,
+      },
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const run = liveRunNow();
+    expect(run?.notKnown).toBeUndefined();
+    expect(run?.endUt).toBeGreaterThan(UT);
+    /* The run starts where the reading puts the craft at the reading's instant, not where it was at the stamp. */
+    const began = run?.stateAt(UT);
+    const there = stateAtEpoch({ ...orbit, epoch: UT } as never);
+    const placed = began && stateAtEpoch({ ...began, epoch: UT });
+    if (!there || !placed) throw new Error("the run places the craft nowhere");
+    const stamped = stateAtEpoch({
+      ...orbit,
+      meanAnomalyAtEpoch: Number(orbit.meanAnomalyAtEpoch) - rate * step,
+      epoch: UT - step,
+    } as never);
+    if (!stamped) throw new Error("the orbit places the craft nowhere");
+    const from = (p: readonly number[]) =>
+      Math.hypot(
+        p[0] - placed.pos[0],
+        p[1] - placed.pos[1],
+        p[2] - placed.pos[2],
+      );
+    expect(from(there.pos)).toBeLessThan(from(stamped.pos));
+  });
+
+  it("does not fly again for orbit readings of a craft a second body pulls off the orbit its last sample had", async () => {
+    /*
+     * One captured flight about a moon read its craft 3.463e-10 rad from the
+     * run 1.04 s after the run began and 1.372e-9 rad from it at 2.08 s: the
+     * parent's pull along the craft's way, which the run's provider follows
+     * and an orbit carried on from the run's first sample does not. The pull
+     * here moves this craft by that first angle in 1.04 s.
+     */
+    const far = KERBIN_RADIUS + FLIGHT.altitudeAsl;
+    const pull = (2 * 3.463e-10 * far) / 1.04 ** 2;
+    const pulled = (
+      at: { pos: readonly number[]; vel: readonly number[] },
+      along: readonly number[],
+      dt: number,
+    ) => {
+      const fast = Math.hypot(...along);
+      const push = along.map((a) => (pull * a) / fast);
+      return {
+        pos: at.pos.map((x, k) => x + 0.5 * push[k] * dt ** 2),
+        vel: at.vel.map((v, k) => v + push[k] * dt),
+      } as { pos: [number, number, number]; vel: [number, number, number] };
+    };
+    predictions = 0;
+    given = [];
+    stop = startLiveRun({
+      readElsewhere: () => readElsewhere,
+      onRun: (run) => given.push(run),
+      watch: h.watch,
+      paths: () => ({
+        ...keplerSource,
+        paths: async (asks) =>
+          (await keplerSource.paths(asks))?.map((answer, k) =>
+            answer === undefined || answer.kind === "refused" || asks[k].burn
+              ? answer
+              : {
+                  ...answer,
+                  states: answer.states.map((state) => ({
+                    ut: state.ut,
+                    ...pulled(state, asks[k].vel, state.ut - asks[k].ut),
+                  })),
+                },
+          ),
+      }),
+      client: {
+        predict: async (request) => {
+          predictions += 1;
+          return predict(request.input, {
+            paths: request.paths,
+            batches: request.batches,
+            maxTime: request.maxTime,
+          });
+        },
+      },
+    });
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const orbit = craft()["vessel.orbit"];
+    const began = liveRunNow()?.stateAt(UT);
+    const start = began && stateAtEpoch({ ...began, epoch: UT });
+    if (!began || !start) throw new Error("the run places the craft nowhere");
+    const degrees = 180 / Math.PI;
+    /** The orbit the game reads for the pulled craft `lead` seconds after the run began. */
+    const reading = (lead: number) => {
+      const carried = stateAtEpoch({
+        ...began,
+        meanAnomalyAtEpoch:
+          began.meanAnomalyAtEpoch +
+          Math.sqrt(began.mu / began.sma ** 3) * lead,
+        epoch: UT + lead,
+      });
+      if (!carried) throw new Error("the orbit places the craft nowhere");
+      const there = pulled(carried, start.vel, lead);
+      const read = elementsFromState(
+        { position: there.pos, velocity: there.vel },
+        began.mu,
+        UT + lead,
+      );
+      return {
+        ...orbit,
+        sma: read.sma,
+        ecc: read.ecc,
+        inc: read.inc * degrees,
+        lan: read.lan * degrees,
+        argPe: read.argPe * degrees,
+        meanAnomalyAtEpoch: read.meanAnomalyAtEpoch,
+        epoch: UT + lead,
+      };
+    };
+    const flown = predictions;
+    /* The first reading is the first thing measured, and the second is four times as far from the carried-on orbit. */
+    h.say("vessel.orbit", reading(1.04), UT + 1.04);
+    await new Promise((r) => setTimeout(r, 30));
+    h.say("vessel.orbit", reading(2.08), UT + 2.08);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(predictions).toBe(flown);
+  });
+
+  it("lets a flight in the air land when a reading misses the run that stands by more than before", async () => {
+    let release: (() => void) | undefined;
+    predictions = 0;
+    given = [];
+    stop = startLiveRun({
+      readElsewhere: () => readElsewhere,
+      onRun: (run) => given.push(run),
+      watch: h.watch,
+      paths: () => keplerSource,
+      client: {
+        predict: async (request) => {
+          predictions += 1;
+          /* The second flight stays in the air until the test lets it land. */
+          if (predictions === 2)
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+          return predict(request.input, {
+            paths: request.paths,
+            batches: request.batches,
+            maxTime: request.maxTime,
+          });
+        },
+      },
+    });
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const orbit = craft()["vessel.orbit"];
+    const miss = (by: number, at: number) =>
+      h.say(
+        "vessel.flight",
+        {
+          ...FLIGHT,
+          altitudeAslCentreOfMass: FLIGHT.altitudeAslCentreOfMass + by,
+        },
+        at,
+      );
+    miss(2, UT + 20);
+    miss(900, UT + 40);
+    h.say("vessel.orbit", { ...orbit, epoch: UT + 60 }, UT + 60);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    /* The run that stands is the first one still, and each reading is further from it than the last. */
+    miss(1_800, UT + 70);
+    h.say("vessel.orbit", { ...orbit, epoch: UT + 80 }, UT + 80);
+    miss(3_600, UT + 90);
+    h.say("vessel.orbit", { ...orbit, epoch: UT + 100 }, UT + 100);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(predictions).toBe(2);
+    release?.();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 60));
+  });
+
+  it("flies again at the second orbit reading when the provider's first answer is an empty run", async () => {
+    predictions = 0;
+    given = [];
+    stop = startLiveRun({
+      readElsewhere: () => readElsewhere,
+      onRun: (run) => given.push(run),
+      watch: h.watch,
+      paths: () => keplerSource,
+      client: {
+        predict: async (request) => {
+          predictions += 1;
+          const answer = await predict(request.input, {
+            paths: request.paths,
+            batches: request.batches,
+            maxTime: request.maxTime,
+          });
+          if (!answer || predictions > 1) return answer;
+          return {
+            ...answer,
+            runs: answer.runs.map((r) => ({ ...r, samples: [] })),
+          };
+        },
+      },
+    });
+    hear();
+    await vi.waitFor(() => expect(liveRunForReading()?.notKnown).toBeDefined());
+    expect(liveRunNow()?.startUt).toBe(liveRunNow()?.endUt);
+    const orbit = craft()["vessel.orbit"];
+    h.say("vessel.orbit", { ...orbit, epoch: UT + 10 }, UT + 10);
+    await vi.waitFor(() => expect(liveRunNow()?.notKnown).toBeUndefined());
+    expect(liveRunNow()?.endUt).toBeGreaterThan(liveRunNow()?.startUt ?? 0);
+    expect(predictions).toBe(2);
   });
 
   it("hands the run the craft's roll with a bank to the right positive, which is the wire's roll turned about", async () => {
@@ -580,6 +1180,7 @@ describe("the live run's controller", () => {
     predictions = 0;
     given = [];
     stop = startLiveRun({
+      readElsewhere: () => readElsewhere,
       onRun: (run) => given.push(run),
       watch: h.watch,
       paths: () => ({

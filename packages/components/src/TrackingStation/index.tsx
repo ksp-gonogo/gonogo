@@ -35,11 +35,12 @@ import {
   useSystemInstant,
   useViewUt,
 } from "@ksp-gonogo/sitrep-client";
-import type {
-  ControlFrame,
-  OrbitStatesInput,
-  SystemEntityOrbitPosition,
-  VesselOrbit,
+import {
+  type ControlFrame,
+  type OrbitStatesInput,
+  observedAt,
+  type SystemEntityOrbitPosition,
+  type VesselOrbit,
 } from "@ksp-gonogo/sitrep-sdk";
 import { Panel, useElementSize } from "@ksp-gonogo/ui";
 import {
@@ -457,16 +458,19 @@ function TrackingStationComponent({
     },
     [craftStates, universalTime],
   );
+  /* The instant the craft's report was taken, which is not its orbit's epoch: the game stamps the orbit of a craft in physics a step before the report. */
+  const reportedAt =
+    orbitObserved === undefined ? undefined : observedAt(orbitReading);
   const recorded = recordedFlownCraft({
     entry: flownRecord,
-    reportEpoch: orbitObserved?.epoch ?? undefined,
+    reportEpoch: reportedAt,
     nameOf: (index) => nameByIndex.get(index),
     muOf: muOfBody,
     anomalyAt,
   });
   const reportAge =
-    recorded !== null && viewUt !== undefined && orbitObserved?.epoch != null
-      ? viewUt.minus(orbitObserved.epoch).max(0)
+    recorded !== null && viewUt !== undefined && reportedAt !== undefined
+      ? viewUt.minus(reportedAt).max(0)
       : undefined;
   // The record can place the craft newer than its report on one update and not the next, so the line's row stays once the craft has a record that could.
   const flownEntry =
@@ -477,7 +481,7 @@ function TrackingStationComponent({
     flownEntry !== undefined && !restsOnBody(flownEntry.situation);
   const reportAnswer = useOrbitSolveAt(
     targetOrbit ?? undefined,
-    orbitObserved?.epoch ?? undefined,
+    reportedAt,
     undefined,
   );
   const targetThen = targetAtReport(
