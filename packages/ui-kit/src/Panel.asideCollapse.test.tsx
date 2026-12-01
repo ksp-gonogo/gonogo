@@ -157,6 +157,37 @@ describe("Panel header aside expand box", () => {
     expect(dots[0]).toHaveAccessibleName("Simulating");
   });
 
+  it.each([
+    ["draws", "the title and the dot both fit", 200, false],
+    ["leaves out", "the dot would take room the title needs", 130, true],
+  ])("%s the neutral dot in a collapsed header where %s", async (_verb, _when, row, hidden) => {
+    /* The aside never fits at either width, so the header is collapsed in both. */
+    Element.prototype.getBoundingClientRect = function measured(this: Element) {
+      let width = 400;
+      if (this.tagName === "H3") width = 100;
+      if (this.tagName === "SUMMARY") width = 40;
+      if (this.hasAttribute("data-panel-header")) width = row;
+      return { ...pristineRect.call(this), width } as DOMRect;
+    };
+    render(
+      <PanelStatusStoreProvider>
+        <Panel
+          panelTitle="THERMAL"
+          panelBadges={[{ id: "state", label: "Unknown", tone: "neutral" }]}
+        >
+          body
+        </Panel>
+      </PanelStatusStoreProvider>,
+    );
+    const toggles = watchToggles();
+    await waitFor(() => expect(toggles.count).toBeGreaterThan(0));
+    const dot = summary().querySelector("[data-panel-status-dot]");
+    expect(dot?.hasAttribute("hidden")).toBe(hidden);
+    expect(summary()).toHaveAccessibleName(
+      "Unknown. Panel status and controls",
+    );
+  });
+
   it("carries the hidden summary badge's status as a dot on the expand control", () => {
     // The store the dashboard puts round every widget, which the summary badge and the dots both read.
     render(

@@ -8,6 +8,8 @@ export interface PanelStatusDotProps {
   severity: Severity | Extract<Tone, "neutral">;
   /** The dot's accessible name in place of its tone's, for a dot standing for badges by their labels. */
   label?: string;
+  /** Takes the dot out of the layout. */
+  hidden?: boolean;
   /**
    * How many contributors sit at this severity. The number is shown inside the
    * dot only when greater than 1; a single contributor is just the coloured dot.
@@ -33,12 +35,14 @@ export function PanelStatusDot({
   severity,
   count = 1,
   label,
+  hidden,
 }: PanelStatusDotProps) {
   const withCount = count > 1;
   return (
     <PanelStatusDot__Root
       data-panel-status-dot=""
       data-severity={severity}
+      hidden={hidden}
       role="img"
       aria-label={
         label ??
@@ -73,6 +77,9 @@ const PanelStatusDot__Root = styled.span<{
   position: relative;
   flex: 0 0 auto;
   display: inline-flex;
+  &[hidden] {
+    display: none;
+  }
   align-items: center;
   justify-content: center;
   /* One fixed diameter whether or not a count is shown; the count is out of flow, so it cannot affect this box's size. */

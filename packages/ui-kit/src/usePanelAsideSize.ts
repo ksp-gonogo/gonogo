@@ -82,6 +82,9 @@ export function nextAsideCollapsed(
  * that the aside never collapsed to let it grow back.
  *
  * Inserted and removed in one synchronous call so nothing observes the clone.
+ * `prepare` changes the clone before it is measured, for a state the live
+ * element is not in.
+ *
  * Returns `0`, which `nextAsideCollapsed` treats as unmeasured, where nothing
  * is laid out (jsdom).
  */
@@ -89,6 +92,7 @@ function measureNaturalElementWidth(
   el: HTMLElement | null,
   restyle: Partial<CSSStyleDeclaration> = {},
   text?: string,
+  prepare?: (clone: HTMLElement) => void,
 ): number {
   const parent = el?.parentNode;
   if (!el || !parent) return 0;
@@ -106,6 +110,7 @@ function measureNaturalElementWidth(
     ...restyle,
   });
   clone.setAttribute("aria-hidden", "true");
+  prepare?.(clone);
   parent.insertBefore(clone, el.nextSibling);
   const width = clone.getBoundingClientRect().width;
   parent.removeChild(clone);
@@ -123,6 +128,15 @@ const ASIDE_INLINE: Partial<CSSStyleDeclaration> = {
   border: "0",
 };
 
+/** Marks the collapsed summary's dot for neutral badges, which is drawn only where the title fits beside it. */
+export const NEUTRAL_DOT_SELECTOR =
+  '[data-panel-status-dot][data-severity="neutral"]';
+
+/** The collapsed summary's layout with its neutral dot drawn, restated on its clone. */
+function withNeutralDot(clone: HTMLElement): void {
+  clone.querySelector(NEUTRAL_DOT_SELECTOR)?.removeAttribute("hidden");
+}
+
 /** A computed length, or 0 for one that is not a plain number (jsdom). */
 function px(value: string): number {
   return Number.parseFloat(value) || 0;
@@ -130,7 +144,8 @@ function px(value: string): number {
 
 /**
  * The measured-fit collapse `Panel.Header` runs to decide whether its aside
- * belongs inline or behind the dots and expand box. Useful for keeping an
+ * belongs inline or behind the dots and expand box, and whether the collapsed
+ * summary has room for its neutral dot. Useful for keeping an
  * aside visible to the operator whenever it fits. Used by {@link Panel}'s
  * header.
  *
@@ -148,6 +163,11 @@ function px(value: string): number {
  * itself small enough that the aside never collapsed, locking the short form
  * in for good.
  *
+ * `neutralDotFits` is whether the title's natural width still fits beside the
+ * summary at `summaryRef` with the neutral dot drawn. It is worked out with the
+ * dot drawn on a clone, so the answer is the same whether the live dot is shown
+ * or hidden. It is `true` where nothing is measured.
+ *
  * Content changes are read from a `MutationObserver`'s pending records after
  * each render rather than by comparing the `title` and `aside` nodes, which are
  * new on every render and would force a layout each time.
@@ -157,8 +177,10 @@ export function useHeaderAsideFit(
   titleRef: RefObject<HTMLElement | null>,
   asideRef: RefObject<HTMLElement | null>,
   fullTitle?: string,
-): boolean {
+  summaryRef?: RefObject<HTMLElement | null>,
+): { collapsed: boolean; neutralDotFits: boolean } {
   const [collapsed, setCollapsed] = useState(false);
+  const [neutralDotFits, setNeutralDotFits] = useState(true);
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
   const neededRef = useRef<number | undefined>(undefined);
@@ -193,6 +215,26 @@ export function useHeaderAsideFit(
           px(asideBoxStyle?.paddingLeft ?? "") +
           px(asideBoxStyle?.paddingRight ?? "") +
           aside;
+    const summary = summaryRef?.current ?? null;
+    if (summary?.querySelector(NEUTRAL_DOT_SELECTOR) && available > 0) {
+      const width = measureNaturalElementWidth(
+        summary,
+        { display: "inline-flex" },
+        undefined,
+        withNeutralDot,
+      );
+      if (width > 0) {
+        setNeutralDotFits(
+          title === 0 ||
+            title +
+              px(rowStyle.columnGap) +
+              px(asideBoxStyle?.paddingLeft ?? "") +
+              px(asideBoxStyle?.paddingRight ?? "") +
+              width <=
+              available,
+        );
+      }
+    }
     const was = collapsedRef.current;
     // An unmeasured row (a tile not laid out) is not a narrower one.
     const narrowed =
@@ -215,7 +257,7 @@ export function useHeaderAsideFit(
       collapsedRef.current = next;
       setCollapsed(next);
     }
-  }, [rowRef, titleRef, asideRef]);
+  }, [rowRef, titleRef, asideRef, summaryRef]);
 
   const watched = useRef<{
     title: HTMLElement | null;
@@ -246,6 +288,15 @@ export function useHeaderAsideFit(
           });
         }
       }
+      /* Children and text only: showing or hiding the neutral dot is an attribute, and must not ask the question again. */
+      const summary = summaryRef?.current;
+      if (summary) {
+        w.observer?.observe(summary, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+      }
       recompute();
       return;
     }
@@ -269,7 +320,7 @@ export function useHeaderAsideFit(
     return () => ro.disconnect();
   }, [rowRef, asideRef, recompute]);
 
-  return collapsed;
+  return { collapsed, neutralDotFits };
 }
 
 const PanelAsideSizeContext = createContext<PanelAsideSize>("full");

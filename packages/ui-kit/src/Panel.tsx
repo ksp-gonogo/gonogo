@@ -374,7 +374,8 @@ const MENU_CROSSING_MS = 120;
 /*
  * The labels of the header badges that report no severity. They put nothing in
  * the status store, so without these a folded header holding only such badges
- * would show no sign of them.
+ * would show no sign of them. Their dot yields to the title where both do not
+ * fit, and the summary's name and tip carry the labels either way.
  */
 const NeutralBadgeLabels = createContext<readonly string[]>([]);
 
@@ -398,7 +399,8 @@ function describeBreakdown(
  *
  * When the title and aside no longer fit side by side, the aside collapses to
  * the panel's per-severity status dots (worst first) plus a chevron, and the
- * full aside floats open on toggle. A hand-composed header gets this too.
+ * full aside floats open on toggle. Badges with no severity add a neutral dot
+ * where the title fits beside it. A hand-composed header gets this too.
  */
 export function PanelHeader({
   title,
@@ -422,11 +424,14 @@ export function PanelHeader({
   const rowRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const asideFullRef = useRef<HTMLDivElement>(null);
-  const collapsed = useHeaderAsideFit(
+  const expandRef = useRef<HTMLDetailsElement>(null);
+  const summaryRef = useRef<HTMLElement>(null);
+  const { collapsed, neutralDotFits } = useHeaderAsideFit(
     rowRef,
     titleRef,
     asideFullRef,
     typeof title === "string" ? title : undefined,
+    summaryRef,
   );
 
   /**
@@ -443,8 +448,6 @@ export function PanelHeader({
    */
   const [hovering, setHovering] = useState(false);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const expandRef = useRef<HTMLDetailsElement>(null);
-  const summaryRef = useRef<HTMLElement>(null);
   const cancelLeave = useCallback(() => {
     if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
     leaveTimer.current = null;
@@ -574,6 +577,7 @@ export function PanelHeader({
                   severity="neutral"
                   count={neutral.length}
                   label={neutral.join(", ")}
+                  hidden={!neutralDotFits}
                 />
               ) : null}
               <span data-panel-aside-chevron="" aria-hidden="true" />
