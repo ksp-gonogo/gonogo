@@ -171,6 +171,9 @@ const PAGE_SCRIPT = `(() => {
         // A tab strip draws which tab is selected as a hidden mark that slides to it, which belongs to the tab pressed; the tabs beside it stay put.
         const strip = control.closest('[role="tablist"]');
         if (strip && strip.contains(el) && el.getAttribute("aria-hidden") === "true") continue;
+        // A two-sided switch lights its chosen side with the same kind of mark: empty, hidden, laid beside the sides.
+        if (el.parentElement === control.parentElement && el.getAttribute("aria-hidden") === "true" &&
+            el.textContent === "" && getComputedStyle(el).position === "absolute") continue;
         // What a summary reveals is the summary's own: the disclosure around it opens.
         const disclosure = control.tagName === "SUMMARY" ? control.parentElement : null;
         if (disclosure && disclosure.tagName === "DETAILS" && disclosure.contains(el)) continue;
