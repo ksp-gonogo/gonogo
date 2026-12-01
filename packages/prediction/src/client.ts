@@ -49,6 +49,8 @@ export interface PredictionRequest {
   /** The runs to fly, by their own numbers, 0 for the main run. Absent flies them all. The answer then holds these runs alone, in the order asked. */
   runs?: readonly number[];
   onProgress?: (done: number, of: number) => void;
+  /** Called as each run flies, with the run's number and its seconds of flight so far, and once more with `ended` true when it has finished. */
+  onFlown?: (run: number, seconds: number, ended: boolean) => void;
   /** Called with the prediction so far: after its main run, then after each batch of drawn runs. */
   onPartial?: (prediction: Prediction) => void;
 }
@@ -116,6 +118,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           reject: (error: Error) => void;
         };
         onProgress?: (done: number, of: number) => void;
+        onFlown?: (run: number, seconds: number, ended: boolean) => void;
         onPartial?: (prediction: Prediction<AnyRun>) => void;
         relay?: (message: unknown) => Promise<unknown>;
         paths?: CoastSource;
@@ -192,6 +195,10 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       current.onProgress?.(data.done, data.of);
       return;
     }
+    if (data.type === "flown") {
+      current.onFlown?.(data.run, data.seconds, data.ended);
+      return;
+    }
     if (data.type === "partial") {
       current.latest = {
         ...data.prediction,
@@ -235,6 +242,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     maxTime,
     runs,
     onProgress,
+    onFlown,
     onPartial,
     ...rest
   }: PredictionRequest | FramedRequest): Promise<
@@ -247,6 +255,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         id,
         settle: { resolve, reject },
         onProgress,
+        onFlown,
         onPartial: onPartial as (prediction: Prediction<AnyRun>) => void,
         relay,
         paths,

@@ -40,7 +40,7 @@ export function keyOf(
   request: AnyRequest,
 ): { key: string; bytes: Uint8Array[] } | undefined {
   if (request.relay) return undefined;
-  const { onPartial, onProgress, relay, paths, ...asked } = request;
+  const { onPartial, onProgress, onFlown, relay, paths, ...asked } = request;
   const bytes: Uint8Array[] = [];
   const key = JSON.stringify([sourceId(paths), asked], (_k, value) => {
     if (ArrayBuffer.isView(value)) bytes.push(bytesOf(value));
@@ -120,7 +120,7 @@ export function predictedOnce(client: PredictionClient): PredictionClient {
     predict: predict as PredictionClient["predict"],
     full(run) {
       if (answered) {
-        const { onPartial, onProgress, ...again } = answered;
+        const { onPartial, onProgress, onFlown, ...again } = answered;
         answered = undefined;
         /* The client flies the request again in the background, so the run is flown from the same input as the rest of what was shown. */
         void client.predict(again as FramedRequest).catch(() => undefined);

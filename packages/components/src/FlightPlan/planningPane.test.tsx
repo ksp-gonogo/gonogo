@@ -193,6 +193,7 @@ function byHand() {
   const asks: {
     steps: readonly string[];
     partial: (p: object) => void;
+    flown: (run: number, seconds: number, ended: boolean) => void;
     answer: (p: object) => void;
   }[] = [];
   const predict = (request: FramedRequest) =>
@@ -200,6 +201,7 @@ function byHand() {
       asks.push({
         steps: request.input.plan.steps.map((s) => s.id),
         partial: (p) => request.onPartial?.(p as Prediction<FramedRun>),
+        flown: (run, seconds, ended) => request.onFlown?.(run, seconds, ended),
         answer: (p) => resolve(p as Prediction<FramedRun>),
       });
     });
@@ -576,6 +578,40 @@ describe("the Flight Plan's planning pane", () => {
       await waitFor(() =>
         expect(within(heading()).queryByText(/^Simulating/)).toBeNull(),
       );
+    });
+
+    it("counts each run still flying as the part of the main run's length it has flown", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      /* Runs flown before the main run has ended have no length to be measured against yet. */
+      await act(async () => {
+        for (let run = 1; run <= 24; run++) asks[0].flown(run, 100, false);
+      });
+      expect(await within(heading()).findByText("Simulating")).toBeTruthy();
+      await act(async () => {
+        asks[0].flown(0, 200, true);
+        asks[0].partial(predictionOf(["go"], ["go"], 1, 97));
+      });
+      /* The main run, and 24 runs each half flown: 13 of 97. */
+      expect(
+        await within(heading()).findByText(/^Simulating 13%$/),
+      ).toBeTruthy();
+      await act(async () => {
+        for (let run = 1; run <= 24; run++) asks[0].flown(run, 400, false);
+      });
+      /* A run flying past the main run's length is not yet a whole run: 1 + 24 x 0.95 of 97. */
+      expect(
+        await within(heading()).findByText(/^Simulating 25%$/),
+      ).toBeTruthy();
+      await act(async () => {
+        for (let run = 1; run <= 24; run++) asks[0].flown(run, 400, true);
+        asks[0].flown(25, 20, false);
+        asks[0].flown(25, 10, false);
+      });
+      expect(
+        await within(heading()).findByText(/^Simulating 26%$/),
+      ).toBeTruthy();
     });
 
     it("says Simulating in place of On plan while runs still fly, and no word once they are done", async () => {

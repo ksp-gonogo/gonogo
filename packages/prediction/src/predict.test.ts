@@ -116,7 +116,13 @@ describe("the worker", () => {
     ]);
     expect(partials.map((p) => p.prediction.planned)).toEqual([17, 17, 17]);
     /* The main run answers before any drawn run is flown. */
-    expect(answers[1].type).toBe("partial");
+    const main = answers.findIndex((a) => a.type === "partial");
+    expect(
+      answers.slice(0, main).every((a) => a.type !== "flown" || a.run === 0),
+    ).toBe(true);
+    expect(answers.filter((a) => a.type === "flown" && a.ended)).toHaveLength(
+      17,
+    );
     expect(answers[answers.length - 1]).toEqual({ type: "result", id: 7 });
   });
 
@@ -261,6 +267,28 @@ describe("the client", () => {
     ]);
     expect(progress).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(grown).toEqual([1, 9]);
+  });
+
+  it("reports each run's seconds of flight as it flies, and once more when it has ended", async () => {
+    const client = createPredictionClient(fakeWorker());
+    const flown: [number, number, boolean][] = [];
+    const prediction = await client.predict({
+      input: input(),
+      onFlown: (run, seconds, ended) => flown.push([run, seconds, ended]),
+    });
+    const ends = flown.filter(([, , ended]) => ended);
+    expect(ends.map(([run]) => run).sort((a, b) => a - b)).toEqual(
+      prediction?.runs.map((r) => r.run ?? 0),
+    );
+    for (const [run, last] of ends) {
+      const seconds = flown
+        .filter(([n, , e]) => n === run && !e)
+        .map(([, s]) => s);
+      expect(seconds.length).toBeGreaterThan(1);
+      expect(seconds).toEqual([...seconds].sort((a, b) => a - b));
+      expect(seconds.at(-1)).toBe(last);
+      expect(flown.filter(([n]) => n === run).at(-1)?.[2]).toBe(true);
+    }
   });
 
   it("hands a linked pilot's messages to the relay, with a batch's runs asking together", async () => {

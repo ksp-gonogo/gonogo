@@ -232,11 +232,19 @@ interface State {
   outOfDate: boolean;
 }
 
-/** How far a prediction being flown has got: how many of its runs have flown, of how many it will have. Both are absent until its first batch is back. */
+/**
+ * How far a prediction being flown has got: how many of its runs have flown,
+ * of how many it will have. A run still flying counts as the part of the main
+ * run's length it has flown, so `runs` is seldom whole. Both are absent until
+ * the main run is back.
+ */
 export interface PlanningSimulating {
   runs?: number;
   of?: number;
 }
+
+/** The most a run still flying counts as, of one run: a drawn run can fly longer than the main run and has not finished until it says so. */
+const MOST_OF_A_RUN_FLYING = 0.95;
 
 /** The bodies and the craft the tracking station lists, by name, for a "Pick target" step. */
 export interface PlanningTargetNames {
@@ -2349,9 +2357,41 @@ function newRound(of: RoundOf) {
       latest = prediction;
       noteRefusals(prediction);
       say({ status: "ready", prediction }, reading);
-      set({
-        simulating: { runs: prediction.runs.length, of: prediction.planned },
-      });
+      planned = prediction.planned;
+      flownRuns = Math.max(flownRuns, prediction.runs.length);
+      progressed();
+    };
+    /* How far each run still flying has flown, in seconds, and the runs that have ended. */
+    const flownSeconds = new Map<number, number>();
+    const ended = new Set<number>();
+    /* The main run's length, which every other run is measured against, since they fly the same plan. */
+    let mainSeconds: number | undefined;
+    let planned: number | undefined;
+    let flownRuns = 0;
+    let saidPercent: number | undefined;
+    /* Said only when the whole percentage moves, since the runs report many times a second. */
+    const progressed = () => {
+      if (planned === undefined) return;
+      const percent = Math.round((100 * flownRuns) / planned);
+      if (percent === saidPercent) return;
+      saidPercent = percent;
+      set({ simulating: { runs: flownRuns, of: planned } });
+    };
+    const flown = (run: number, seconds: number, done: boolean) => {
+      if (stale) return;
+      if (done) {
+        ended.add(run);
+        flownSeconds.delete(run);
+        if (run === 0) mainSeconds = seconds;
+      }
+      if (!done && !ended.has(run)) flownSeconds.set(run, seconds);
+      let runs = ended.size;
+      if (mainSeconds)
+        for (const s of flownSeconds.values())
+          runs += Math.min(s / mainSeconds, MOST_OF_A_RUN_FLYING);
+      /* A run that goes back over a stretch never takes the share back. */
+      flownRuns = Math.max(flownRuns, runs);
+      progressed();
     };
     /* Set while the runs are being flown again down to their ground, with the run asked for meanwhile. */
     let regrounding = false;
@@ -2520,6 +2560,7 @@ function newRound(of: RoundOf) {
         return flying.predict({
           input: placed,
           onPartial: take,
+          onFlown: flown,
           ...pilot,
           paths,
           frames: of.frameAsk,

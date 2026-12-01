@@ -106,6 +106,12 @@ export interface PredictOptions {
   maxTime?: number;
   /** Called as each run finishes, with how many are done of how many. */
   onProgress?: (done: number, of: number) => void;
+  /**
+   * Called as each run flies, with the run's number and its seconds of flight
+   * so far, and once more with `ended` true when it has finished. A run that
+   * goes back over a stretch reports those seconds again.
+   */
+  onFlown?: (run: number, seconds: number, ended: boolean) => void;
   /** Called with the prediction so far: after the main run, then after each batch. The last call carries the finished prediction. */
   onPartial?: (prediction: Prediction) => void;
   /** Checked between runs: a prediction that is no longer wanted stops and answers `undefined`. */
@@ -218,6 +224,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const fly = async (
     run: number,
     record: "full" | "track",
+    onFlown?: (seconds: number) => void,
   ): Promise<PredictionRun> => {
     if (run === 0)
       return turned(
@@ -234,6 +241,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
           ground: ground?.[0],
           paths,
           maxTime: options.maxTime,
+          onFlown,
         }),
       );
     const draws = drawn[run - 1];
@@ -249,6 +257,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       record,
       paths,
       maxTime: options.maxTime,
+      onFlown,
       conditions: {
         aero: draws.aero,
         rolling: draws.rolling,
@@ -356,12 +365,20 @@ export async function predict(
     const numbers = order.slice(at, at + count);
     let done = runs.length;
     const flown = await Promise.all(
-      numbers.map((n) =>
-        fly(n, n === 0 ? "full" : "track").then((r) => {
+      numbers.map((n) => {
+        let seconds = 0;
+        const flown =
+          options.onFlown &&
+          ((s: number) => {
+            seconds = Math.max(seconds, s);
+            options.onFlown?.(n, seconds, false);
+          });
+        return fly(n, n === 0 ? "full" : "track", flown).then((r) => {
+          options.onFlown?.(n, seconds, true);
           options.onProgress?.(++done, planned);
           return r;
-        }),
-      ),
+        });
+      }),
     );
     runs.push(...flown);
     for (const n of numbers) {

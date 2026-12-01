@@ -129,6 +129,8 @@ export type WorkerRequest =
  */
 export type WorkerResponse =
   | { type: "progress"; id: number; done: number; of: number }
+  /** How many seconds of its flight one run has flown, and `ended` once it has finished. */
+  | { type: "flown"; id: number; run: number; seconds: number; ended: boolean }
   | {
       type: "partial";
       id: number;
@@ -351,6 +353,8 @@ export function createRequestHandler(
         ...(request.runs ? { runs: request.runs } : {}),
         cancelled: () => cancelled.has(id),
         onProgress: (done, of) => post({ type: "progress", id, done, of }),
+        onFlown: (run, seconds, ended) =>
+          post({ type: "flown", id, run, seconds, ended }),
         onPartial: ({ runs, ...prediction }) => {
           const fresh = runs.slice(sent);
           post({

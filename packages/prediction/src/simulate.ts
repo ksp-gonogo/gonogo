@@ -147,6 +147,8 @@ export interface SimulateOptions {
   maxTime?: number;
   /** Seconds between samples. */
   sampleInterval?: number;
+  /** Called as the run flies, with its seconds of flight so far, once for each {@link FLOWN_EVERY} seconds it passes. */
+  onFlown?: (seconds: number) => void;
   /**
    * The height of the ground where the craft comes down on the launch body,
    * in metres above sea level. The run ends when the craft falls to it, and
@@ -392,6 +394,9 @@ function lastOrbitEnd(
   if (orbit.ecc >= 1 || orbit.periapsis <= depth) return undefined;
   return t + 2 * Math.PI * Math.sqrt((orbit.sma * orbit.sma * orbit.sma) / mu);
 }
+
+/** Seconds of flight between two reports a run makes of how far it has flown. */
+export const FLOWN_EVERY = 5;
 
 /**
  * One run of the prediction. Where a model names the two ends of a figure it
@@ -1377,10 +1382,15 @@ async function simulateOnce(
       `${orbitsBySentence()} has not carried the craft from its orbit's epoch to the run's start.`,
     );
   let uncontrolledLook = UNCONTROLLED_LOOK;
+  let flownNext = FLOWN_EVERY;
   while (
     !uncarried &&
     ((t < maxTime && typeof geometry !== "string") || (await rewound()))
   ) {
+    if (options.onFlown && t >= flownNext) {
+      options.onFlown(t);
+      flownNext = t + FLOWN_EVERY;
+    }
     if (!midCoast && window && t >= window.until && (await rewound())) continue;
     /* A plan that has made its orbit is followed on along it. */
     if (!followed && system && orbitSteps.some((id) => run.reached.has(id))) {

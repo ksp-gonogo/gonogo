@@ -65,7 +65,7 @@ export function createPredictionPool(
     cancel();
     const mine = { cancelled: false, fulls: new Map() };
     round = mine;
-    const { onPartial, onProgress, runs: _runs, ...rest } = request;
+    const { onPartial, onProgress, onFlown, runs: _runs, ...rest } = request;
     const handOn = onPartial as
       | ((prediction: Prediction<AnyRun>) => void)
       | undefined;
@@ -79,6 +79,9 @@ export function createPredictionPool(
         ...rest,
         runs,
         onProgress: progress,
+        onFlown: (run: number, seconds: number, ended: boolean) => {
+          if (!mine.cancelled) onFlown?.(run, seconds, ended);
+        },
       } as FramedRequest) as Promise<Prediction<AnyRun> | undefined>;
 
     try {
