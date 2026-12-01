@@ -31,7 +31,7 @@ Every screen has a seat. A **station** is a screen at mission control, so it see
 
 ## Planning
 
-<img src="docs/assets/planning.png" alt="Planning mode for a craft in the VAB: a Flight Plan of five steps, Ground Track with the predicted path and landing zone, Landing and Fuel Δv readouts, and the Timeline partway through the flight" />
+<img src="docs/assets/planning.png" alt="Planning mode for a craft in the VAB: a Flight Plan of five steps, Ground Track with the predicted paths and landing zone, Atmosphere Profile, Vessel Schematic, a Graph of altitude with its predicted spread, and the Timeline partway through the flight" />
 
 Planning lets you try a flight before you launch it. Build a craft in the VAB or SPH and give it a Flight Plan, made of steps such as launch, wait, stage, fire an action group, burn at a maneuver node or run a kOS script. Gonogo simulates that flight many times with small differences, and your widgets show the predicted flight in place of live data: its path and likely landing on Ground Track, the Δv left at each step, when the craft can reach home, and where it comes down. Drag the Timeline to look at any moment of it.
 

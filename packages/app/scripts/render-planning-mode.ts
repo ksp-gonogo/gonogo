@@ -29,6 +29,8 @@ const SRC = process.env.RENDER_SRC ?? "src";
 const ENTRY = join(HERE, "probe", "planning-mode-probe-entry.tsx");
 const HTML = join(HERE, "probe", "planning-mode-probe.html");
 const TOKENS = resolve(HERE, "../../theme/src/tokens.css");
+/* The stylesheets the app's own entry imports, in its order. */
+const APP_STYLES = resolve(HERE, "../src/styles");
 const OUT = resolve(
   HERE,
   "../../../.renders",
@@ -184,11 +186,11 @@ async function page(): Promise<string> {
     },
   });
   const js = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-  const tokens = await readFile(TOKENS, "utf8");
+  const styles = await appStyles();
   const html = (await readFile(HTML, "utf8"))
     .replace(
-      '<style id="probe-theme">/* injected by the render driver from packages/theme/src/tokens.css */</style>',
-      () => `<style id="probe-theme">${tokens}</style>`,
+      '<style id="app-styles">/* injected by the render driver from packages/app/src/styles */</style>',
+      () => `<style id="app-styles">${styles}</style>`,
     )
     .replace(
       '<script type="module" src="./planning-mode-probe-entry.bundle.js"></script>',
@@ -200,6 +202,22 @@ async function page(): Promise<string> {
   );
   await writeFile(file, html, "utf8");
   return file;
+}
+
+/** The app's document styles and fonts, bundled from the app's own files with each font inlined. */
+async function appStyles(): Promise<string> {
+  const result = await build({
+    stdin: {
+      contents: '@import "./fonts.css";\n@import "./global.css";',
+      resolveDir: APP_STYLES,
+      loader: "css",
+    },
+    bundle: true,
+    write: false,
+    loader: { ".woff": "dataurl", ".woff2": "dataurl" },
+    alias: { "@ksp-gonogo/theme/tokens.css": TOKENS },
+  });
+  return result.outputFiles[0].text;
 }
 
 const screen = { w: 1560, h: 1120 };
@@ -362,10 +380,29 @@ const SCENES: Record<string, Record<string, unknown>> = {
     screen: { w: 1400, h: 760 },
     css: '[data-tile="flight-plan"]{position:absolute!important;visibility:hidden!important}[role="tablist"],[role="tabpanel"]{display:none!important}',
     tiles: [
-      { id: "ground-track", w: 960, h: 380 },
+      { id: "ground-track", w: 984, h: 360 },
       { id: "flight-plan", w: 10, h: 10 },
-      { id: "landing-status", w: 478, h: 300 },
-      { id: "fuel-status", w: 478, h: 300 },
+      {
+        id: "atmosphere-profile",
+        w: 320,
+        h: 296,
+        units: { w: 6, h: 7 },
+      },
+      {
+        id: "vessel-schematic",
+        w: 240,
+        h: 296,
+        units: { w: 6, h: 8 },
+      },
+      {
+        id: "graph",
+        w: 408,
+        h: 296,
+        units: { w: 8, h: 8 },
+        config: {
+          series: [{ id: "altitude", key: "vessel.flight.altitudeAsl" }],
+        },
+      },
     ],
   },
   "balance-good-plane": { ...takeoff, tiles: balanceTiles },
@@ -1606,6 +1643,10 @@ try {
     if (workerFile)
       await tab.addInitScript("globalThis.__realPredictionWorker = true;");
     await tab.goto(`${origin}/`);
+    /* Loaded up front, so text drawn into a canvas has its face too. */
+    await tab.evaluate(async () => {
+      await Promise.all([...document.fonts].map((face) => face.load()));
+    });
     await tab
       .waitForFunction(() => "__renderPlanning" in window)
       .catch((e) => {

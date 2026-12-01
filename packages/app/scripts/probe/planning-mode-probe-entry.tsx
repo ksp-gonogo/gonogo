@@ -57,10 +57,7 @@ import {
   useTelemetryClientOptional,
   useTelemetryStoreOptional,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import {
-  harnessTheme,
-  setupStreamFixture,
-} from "@ksp-gonogo/sitrep-sdk/testing";
+import { setupStreamFixture } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ReplaySessionProvider } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import {
@@ -71,7 +68,6 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ThemeProvider } from "styled-components";
 import armRoverEditor from "../../../core/src/planning/__fixtures__/editor-bg-arm-rover.json";
 import heliElectricEditor from "../../../core/src/planning/__fixtures__/editor-bg-heli-electric.json";
 import heliEngineEditor from "../../../core/src/planning/__fixtures__/editor-bg-heli-engine.json";
@@ -95,6 +91,7 @@ import {
   PlannerLinkProvider,
 } from "../../src/modes/planners";
 import { usePlanningCentreOnLandings } from "../../src/telemetry/usePlanningCentreOnLandings";
+import { ThemeHost } from "../../src/theme/ThemeHost";
 import { worldEmitOptions } from "./capture";
 import world from "./planning-mode-world.json";
 import {
@@ -2111,7 +2108,7 @@ async function render(scene: Scene): Promise<void> {
   }
   root = createRoot(host);
   root.render(
-    <ThemeProvider theme={harnessTheme}>
+    <ThemeHost>
       <DomainAvailabilityContext.Provider value={domains}>
         <ScreenProvider value="main">
           <ModalProvider>
@@ -2180,7 +2177,7 @@ async function render(scene: Scene): Promise<void> {
           </ModalProvider>
         </ScreenProvider>
       </DomainAvailabilityContext.Provider>
-    </ThemeProvider>,
+    </ThemeHost>,
   );
   await new Promise((r) => setTimeout(r, 50));
 
