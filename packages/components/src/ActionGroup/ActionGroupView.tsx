@@ -39,7 +39,7 @@ const NAME_FIELD_STYLE: CSSProperties = {
   position: "absolute",
   insetInline: 0,
   top: 0,
-  zIndex: 1,
+  zIndex: "var(--z-sticky)",
 };
 
 export interface ActionGroupViewProps
