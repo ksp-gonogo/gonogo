@@ -55,6 +55,9 @@ runs:
             need_apt=false
           else
             echo "::warning::cached packages did not install, falling back to apt"
+            # A cached package newer than the image's leaves dpkg half configured, and apt refuses every install until that is repaired
+            sudo apt-get update
+            sudo apt-get --fix-broken install -y
           fi
         fi
 
