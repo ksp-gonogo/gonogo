@@ -735,7 +735,14 @@ export function clearPilots(): void {
   changed();
 }
 
-/** Every registered pilot, in the order registered. */
+/**
+ * Every pilot registered so far, in the order registered. Useful for a test
+ * that checks an Uplink registered the pilot that flies a predicted run for
+ * the operator's Flight Plan. Used by the planning source that builds the
+ * prediction.
+ *
+ * @category Prediction
+ */
 export function getPilots(): readonly (Omit<PilotDefinition, "module"> & {
   module: Required<PilotModule>;
 })[] {

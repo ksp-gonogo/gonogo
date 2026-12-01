@@ -82,7 +82,11 @@ function slot(): Slot {
 
 /**
  * Sets the resources of the predicted run the planning tiles read, or clears
- * them with `undefined`. Called by the planning source.
+ * them with `undefined`. Useful for a test that gives a Planning tile the
+ * supplies the operator's plan predicts, with no planning source mounted. Called
+ * by the planning source that builds the Flight Plan's prediction.
+ *
+ * @category Prediction
  */
 export function setPlanningResources(
   next: PlanningResources | undefined,

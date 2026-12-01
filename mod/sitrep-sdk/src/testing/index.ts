@@ -34,6 +34,9 @@ export * from "@testing-library/react";
 // Forwarded here as well as from the root barrel, because a test is the only caller
 // of a `clear` and wants it from the same import as `render`.
 export { clearActionHandlers } from "../api/action-dispatch";
+// The observation half of the prediction registrations, and the planning source's one write, for a test of what an Uplink registers for the Flight Plan or draws in a Planning tile.
+export { getBiomeKnowledge } from "../api/biome-knowledge";
+export { getFlightSources } from "../api/flight-sources";
 // The registry-observation half. `getAugmentsForSlot` is on the root barrel next to
 // `registerAugment`, since reading a slot's augments is something a widget does too;
 // `clearAugments` is test-only and so lives here rather than on the author surface.
@@ -45,9 +48,12 @@ export {
   getAugmentsForSlot,
 } from "../api/index";
 export { clearMapPoiProviders } from "../api/map-poi";
+export { getPilots } from "../api/pilots";
+export { setPlanningResources } from "../api/planning-resources";
 // The observation half of `registerStationBroker`, for a test asserting its Uplink registered a broker.
 export { watchStationBrokers } from "../api/station-brokers";
 export { clearUplinkHandles } from "../api/uplink-handles";
+export { getWaitEnds } from "../api/wait-ends";
 // The transport double. It named nothing above this leaf (wire messages, `Meta`,
 // `wrapTopicPayload`), so its old home in the unpublished `@ksp-gonogo/sitrep-client`
 // was the only reason an Uplink's `sentCommands`/`isSubscribed` assertions needed a

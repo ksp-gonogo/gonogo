@@ -276,7 +276,14 @@ export function clearWaitEnds(): void {
   changed();
 }
 
-/** Every registered wait-end rule, in the order registered. */
+/**
+ * Every wait-end rule registered so far, in the order registered. Useful for a
+ * test that checks an Uplink registered the rule that ends a wait step when its
+ * target is reached, which the operator sees as the step's predicted end. Used
+ * by the planning source that builds the Flight Plan's prediction.
+ *
+ * @category Prediction
+ */
 export function getWaitEnds(): readonly (Omit<WaitEndDefinition, "module"> & {
   module: Required<PilotModule>;
 })[] {

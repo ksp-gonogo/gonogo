@@ -103,7 +103,14 @@ export function clearBiomeKnowledge(): void {
   changed();
 }
 
-/** Every registered definition of biome knowledge, in the order registered. */
+/**
+ * Every definition of biome knowledge registered so far, in the order
+ * registered. Useful for a test that checks an Uplink registered the read of
+ * which biomes of a body the operator has surveyed. Used by the planning source
+ * that offers biome targets in the Flight Plan.
+ *
+ * @category Prediction
+ */
 export function getBiomeKnowledge(): readonly BiomeKnowledgeDefinition[] {
   return [...state().entries.values()];
 }

@@ -50661,6 +50661,22 @@
         "note": "The path source a stream fixture installs, the stand-in unless given, none with null"
       },
       {
+        "key": "sitrep-sdk ./testing getBiomeKnowledge",
+        "note": "Lets a test see the biome knowledge an Uplink registered"
+      },
+      {
+        "key": "sitrep-sdk ./testing getFlightSources",
+        "note": "Lets a test see the flight sources an Uplink registered"
+      },
+      {
+        "key": "sitrep-sdk ./testing getPilots",
+        "note": "Lets a test see the pilots an Uplink registered"
+      },
+      {
+        "key": "sitrep-sdk ./testing getWaitEnds",
+        "note": "Lets a test see the wait ends an Uplink registered"
+      },
+      {
         "key": "sitrep-sdk ./testing harnessThemeFull",
         "note": "New: the whole generated test theme, beside harnessTheme which keeps its original shape"
       },
@@ -50709,12 +50725,56 @@
         "note": "the roster range model, registered only by a test of it"
       },
       {
+        "key": "sitrep-sdk ./testing setPlanningResources",
+        "note": "Lets a test give a Planning tile the predicted resources"
+      },
+      {
         "key": "sitrep-sdk ./testing solveOrbit",
         "note": "the conic solve at a view time, registered only by tests"
       },
       {
         "key": "sitrep-sdk ./testing ~AugmentDefinition#planning?",
         "note": "The component an augment is drawn by in planning mode, in place of its own, given the plan"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeCoverage",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeCoverage#cells",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeCoverage#height",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeCoverage#width",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeKnowledgeDefinition",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeKnowledgeDefinition#id",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeKnowledgeDefinition#known",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeKnowledgeDefinition#owner?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeKnowledgeDefinition#requires?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~BiomeKnowledgeDefinition#topicsFor",
+        "note": "Type of the registrations a test reads through ./testing"
       },
       {
         "key": "sitrep-sdk ./testing ~BodyAnswer",
@@ -50911,6 +50971,42 @@
       {
         "key": "sitrep-sdk ./testing ~FigureEntry#unit?",
         "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#deps",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#id",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#module",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#owner?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#relay?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#requires?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#settings",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~FlightSourceSettingsTopics",
+        "note": "Type of the registrations a test reads through ./testing"
       },
       {
         "key": "sitrep-sdk ./testing ~ListedBody",
@@ -51207,6 +51303,54 @@
       {
         "key": "sitrep-sdk ./testing ~PathState#vel",
         "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#deps",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#id",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#module",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#relay?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#requires?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#settings",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#steps",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotModule",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotModule#export",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotModule#url?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotSettingsTopics",
+        "note": "Type of the registrations a test reads through ./testing"
       },
       {
         "key": "sitrep-sdk ./testing ~PinnedPlanStep",
@@ -51613,6 +51757,78 @@
         "note": "Where the star is overhead on a body at a moment, in degrees, as a planning component is given it"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#condition?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#consequence?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#label",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#latestUt?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#possible?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#priority?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#projected?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#tone?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceMark#ut",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceSample",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceSample#amounts",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResourceSample#ut",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResources",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResources#launchUt?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResources#marks",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResources#planEndUt?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanningResources#samples",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanningSlotProps",
         "note": "The props of an augment's planning component: the slot's own props and the plan"
       },
@@ -51899,6 +52115,46 @@
       {
         "key": "sitrep-sdk ./testing ~VesselSchematicOverlayContext#project?",
         "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#deps",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#id",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#module",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#owner?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#relay?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#requires?",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#settings",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#steps",
+        "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndSettingsTopics",
+        "note": "Type of the registrations a test reads through ./testing"
       },
       {
         "key": "sitrep-sdk ./testing ~WireOrbitElements",

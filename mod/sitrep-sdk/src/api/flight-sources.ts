@@ -192,7 +192,14 @@ export function clearFlightSources(): void {
   changed();
 }
 
-/** Every registered flight source, in the order registered. */
+/**
+ * Every flight source registered so far, in the order registered. Useful for a
+ * test that checks an Uplink registered the source that flies a craft along a
+ * step the operator planned. Used by the planning source that builds the
+ * Flight Plan's prediction.
+ *
+ * @category Prediction
+ */
 export function getFlightSources(): readonly (Omit<
   FlightSourceDefinition,
   "module"
