@@ -82,7 +82,31 @@ namespace Sitrep.Host
         private void AwaitLoadedWorld()
         {
             _worldWait = WorldWait.Loading;
-            _heldUntilWorldStands.Clear();
+            // What was published while the reset was owed is already of the new timeline, and goes out with its first frames.
+            if (!_timelineOwed)
+            {
+                _heldUntilWorldStands.Clear();
+            }
+            _timelineOwed = false;
+        }
+
+        /// <summary>
+        /// Courier thread: whether the game's clock has gone back under a load mark,
+        /// the game is still loading and the reset is still to come. What it says meanwhile belongs to a
+        /// timeline that has no epoch yet, so no state channel speaks: sent under the
+        /// current epoch it would name a moment the old timeline has already passed.
+        /// </summary>
+        private bool _timelineOwed;
+
+        private void NoteTimelineOwed(bool owed)
+        {
+            if (_timelineOwed && !owed && _worldWait == WorldWait.None)
+            {
+                _timelineOwed = false;
+                ReleaseHeldUntilWorldStands();
+                return;
+            }
+            _timelineOwed = owed;
         }
 
         /*
@@ -115,14 +139,19 @@ namespace Sitrep.Host
          */
         private void SettleFirstFrames()
         {
+            ReleaseHeldUntilWorldStands();
+            _courier.ReissueRetainedAfterReset(
+                topic => DeclarationOf(topic)?.Kind != SampleKind.Event,
+                topic => _channelSources.ContainsKey(topic));
+        }
+
+        private void ReleaseHeldUntilWorldStands()
+        {
             foreach (var held in _heldUntilWorldStands.Values.ToList())
             {
                 ProcessPublish(held);
             }
             _heldUntilWorldStands.Clear();
-            _courier.ReissueRetainedAfterReset(
-                topic => DeclarationOf(topic)?.Kind != SampleKind.Event,
-                topic => _channelSources.ContainsKey(topic));
         }
 
         /// <summary>
@@ -131,11 +160,11 @@ namespace Sitrep.Host
         /// </summary>
         private bool HoldUntilWorldStands(PublishJob publish)
         {
-            if (_worldWait == WorldWait.None)
+            if (_worldWait == WorldWait.None && !_timelineOwed)
             {
                 return false;
             }
-            if (_worldWait == WorldWait.Loading && DeclarationOf(publish.Topic)?.Kind != SampleKind.Event)
+            if ((_worldWait == WorldWait.Loading || _timelineOwed) && DeclarationOf(publish.Topic)?.Kind != SampleKind.Event)
             {
                 _heldUntilWorldStands[publish.Topic] = publish;
                 return true;

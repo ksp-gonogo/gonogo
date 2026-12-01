@@ -589,9 +589,15 @@ export class TelemetryClient {
   private newestDelivered:
     | { ut: number; epoch: number; seq: number | undefined }
     | undefined;
-  /** How far the client's timeline epoch runs ahead of the wire's, for rewinds the mod did not announce with a new epoch. */
-  private epochShift = 0;
+  /**
+   * How many rewinds the client has inferred on the mod's current epoch. They
+   * lie between that epoch and the next, so an inference can never take the
+   * number the mod's next timeline arrives under.
+   */
+  private inferredRewinds = 0;
   private lastWireEpoch = 0;
+  /** What the mod's newest timeline reset kept: readings of an older epoch validated later than this are of the timeline it abandoned. */
+  private newestReset: { epoch: number; keptThroughUt: number } | undefined;
   /** The mod's run this client last heard from, empty until it has. */
   private wireBootId = "";
   private readonly timelineListeners = new Set<() => void>();
@@ -673,6 +679,7 @@ export class TelemetryClient {
         this.followTimeline(incoming);
         const message = replayed ? incoming : this.followRewind(incoming);
         if (message.type === "stream-data") this.restoreUnchanged(message);
+        if (!replayed && this.isOfAnAbandonedTimeline(incoming)) return;
         const asSent = stampedAsSent(message, incoming);
         for (const listener of this.rawMessageListeners) listener(asSent);
         this.handleMessage(message, replayed);
@@ -2149,13 +2156,14 @@ export class TelemetryClient {
    * Gives a live sample the timeline epoch the client holds it under.
    *
    * A quickload or revert starts a new timeline, which the mod announces with
-   * a higher epoch. When a load was seen and the next live sample's UT is
-   * behind the game's UT already seen on the same epoch, no epoch came, and
-   * the sample is the new timeline: the client bumps its own epoch so every
-   * store and the view clock drop the abandoned one. The game's own load is
-   * what tells this apart from samples that merely arrive out of order within
-   * one timeline, which are still refused. A later epoch from the mod is
-   * absorbed into the shift so the two never add up.
+   * a higher epoch, and that epoch decides. Only when a load has ended with no
+   * new epoch, and a live sample's UT is behind the game's UT already seen on
+   * the same epoch, is the sample taken as a new timeline: the client moves to
+   * an epoch of its own, after the mod's and before the mod's next, so every
+   * store and the view clock drop the abandoned one and the mod's next epoch
+   * still replaces it. While a load runs nothing is inferred, because the mod
+   * announces its epoch before it says the game is ready and the frames of both
+   * timelines can be interleaved until then.
    */
   private followRewind(message: ServerMessage): ServerMessage {
     if (message.type !== "stream-data" && message.type !== "stream-binary") {
@@ -2164,7 +2172,7 @@ export class TelemetryClient {
     const meta = message.meta;
     const wire = meta.timelineEpoch ?? 0;
     this.absorbWireEpoch(wire);
-    let epoch = wire + this.epochShift;
+    let epoch = this.heldEpoch(wire);
     /*
      * Behind what has actually been delivered on this timeline, not behind the
      * clock's estimate of the game's UT. The estimate runs on through a dialog
@@ -2198,10 +2206,10 @@ export class TelemetryClient {
       epoch === delivered.epoch &&
       Number.isFinite(meta.deliveredAt) &&
       meta.deliveredAt < delivered.ut - REWIND_TOLERANCE_SECONDS;
-    const rewound = this.loadSinceLastSample && behind;
+    const rewound = this.loadSinceLastSample && !this.gameLoading && behind;
     if (rewound) {
-      this.epochShift += 1;
-      epoch += 1;
+      this.inferredRewinds += 1;
+      epoch = this.heldEpoch(wire);
       /* Every Topic starts again on a rewind, so the frame that made the call is named, to be found when one was not a rewind at all. */
       console.warn(
         `[sitrep] read a load as a rewind from ${message.topic} (source ${String(meta.source)}, ` +
@@ -2212,8 +2220,8 @@ export class TelemetryClient {
     if (
       Number.isFinite(meta.deliveredAt) &&
       (delivered === undefined ||
-        epoch !== delivered.epoch ||
-        meta.deliveredAt > delivered.ut)
+        epoch > delivered.epoch ||
+        (epoch === delivered.epoch && meta.deliveredAt > delivered.ut))
     ) {
       this.newestDelivered = {
         ut: meta.deliveredAt,
@@ -2226,6 +2234,30 @@ export class TelemetryClient {
     }
     if (epoch === wire) return message;
     return { ...message, meta: { ...meta, timelineEpoch: epoch } };
+  }
+
+  /** The epoch the client holds a frame of the mod's epoch `wire` under. */
+  private heldEpoch(wire: number): number {
+    return wire === this.lastWireEpoch
+      ? wire + this.inferredRewinds / (this.inferredRewinds + 1)
+      : wire;
+  }
+
+  /**
+   * Whether a live sample is of the timeline the mod's newest reset abandoned.
+   * What the reset kept is the new timeline's own past, whatever epoch it was
+   * recorded under, so a sample from no later than that is still taken.
+   */
+  private isOfAnAbandonedTimeline(message: ServerMessage): boolean {
+    if (message.type !== "stream-data" && message.type !== "stream-binary") {
+      return false;
+    }
+    const reset = this.newestReset;
+    return (
+      reset !== undefined &&
+      (message.meta.timelineEpoch ?? 0) < reset.epoch &&
+      message.meta.validAt > reset.keptThroughUt
+    );
   }
 
   /**
@@ -2241,7 +2273,16 @@ export class TelemetryClient {
       return;
     }
     if (message.type === "event" && message.name === "timeline-reset") {
-      this.absorbWireEpoch(message.meta.timelineEpoch ?? 0);
+      const epoch = message.meta.timelineEpoch ?? 0;
+      this.absorbWireEpoch(epoch);
+      if (epoch >= (this.newestReset?.epoch ?? 0)) {
+        const kept: unknown = message.keptThroughUt;
+        this.newestReset = {
+          epoch,
+          keptThroughUt:
+            typeof kept === "number" ? kept : Number.NEGATIVE_INFINITY,
+        };
+      }
     }
   }
 
@@ -2252,23 +2293,21 @@ export class TelemetryClient {
     this.wireBootId = bootId;
     if (!restarted) return;
     this.lastWireEpoch = 0;
-    this.epochShift = 0;
+    this.inferredRewinds = 0;
+    this.newestReset = undefined;
+    this.newestDelivered = undefined;
     this.notifyTimeline();
   }
 
-  /** Takes a wire epoch, absorbing a rewind the client had inferred for itself into the shift so the two never add up. */
+  /** Takes a wire epoch, which replaces any rewind the client had inferred for itself. */
   private absorbWireEpoch(wire: number): void {
     if (wire <= this.lastWireEpoch) return;
-    this.epochShift = Math.max(
-      0,
-      this.epochShift - (wire - this.lastWireEpoch),
-    );
+    this.inferredRewinds = 0;
     this.lastWireEpoch = wire;
     /*
      * The mod has announced the timeline the load started, so the load needs no
      * inferring. Left set, a frame delayed to an earlier UT than another on the
-     * new epoch reads as a second rewind and the client ends one epoch ahead of
-     * every frame the mod sends.
+     * new epoch reads as a second rewind.
      */
     this.loadSinceLastSample = false;
     this.notifyTimeline();

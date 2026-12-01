@@ -188,6 +188,7 @@ import { PeerTransport } from "../telemetry/PeerTransport";
 import { SitrepPeerRelay } from "../telemetry/SitrepPeerRelay";
 import { SitrepTelemetryProvider } from "../telemetry/SitrepTelemetryProvider";
 import { approveStation } from "../test/approveStation";
+import { REVERT_TO_EDITOR } from "./fixtures/revertToEditor";
 
 /**
  * Every `TelemetryProvider` this file mounts builds its own `ViewClock`, whose
@@ -826,6 +827,48 @@ describe("station Sitrep-stream forwarding: two-screen proof", () => {
     stopReading();
     stationTransport.dispose();
     stationClient.dispose();
+  });
+
+  it("ends a recorded revert to the VAB on the craft open there and the clock the game went back to, as the main screen does", async () => {
+    const { peerHost, hostTransport } = setupHost();
+    await peerHost.start();
+    await waitForHostPeerId(peerHost);
+    const clientSvc = await connectStationService(peerHost);
+    stationServices.push(clientSvc);
+    render(<StationApp clientSvc={clientSvc} extraTopic="editor.craft" />);
+    const stationStore = [...liveStores].at(-1);
+
+    const loadStarts = REVERT_TO_EDITOR.findIndex(
+      (m) => m.type === "game-state",
+    );
+    const flying = REVERT_TO_EDITOR.slice(0, loadStarts);
+    await emitUntilArrived(
+      () => {
+        for (const frame of flying) hostTransport.emitRaw(frame);
+      },
+      () =>
+        expect(screen.getByTestId("station-identity").textContent).toContain(
+          "Pad Trial",
+        ),
+      8000,
+    );
+
+    expect(stationStore?.clock.viewUt()).toBeCloseTo(365.58, 1);
+    for (const frame of REVERT_TO_EDITOR.slice(loadStarts)) {
+      await act(async () => hostTransport.emitRaw(frame));
+      stationStore?.clock.viewUt();
+    }
+
+    await waitFor(() =>
+      expect(screen.getByTestId("station-extra").textContent).toContain(
+        "Pad Trial Two",
+      ),
+    );
+    expect(screen.getByTestId("station-identity").textContent).not.toContain(
+      "Pad Trial",
+    );
+    expect(stationStore?.clock.viewUt()).toBeCloseTo(313.5, 1);
+    await act(async () => {});
   });
 
   it("replies to a sitrep command over the dispatching station's own connection only, a second, idle station never sees it", async () => {

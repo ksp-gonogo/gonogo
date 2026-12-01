@@ -11888,6 +11888,7 @@ namespace Sitrep.Host
             {
                 _lowestTickWhileMarked = double.PositiveInfinity;
             }
+            NoteTimelineOwed(loadMarkHeld && tick.GameLoading && tick.Ut < _clock.Now());
             AdvanceWorldWait(tick.GameLoading);
 
             var activeVesselId = VesselViewProvider.TryGetActiveVesselId(tick.Snapshot);
@@ -12092,7 +12093,7 @@ namespace Sitrep.Host
                 timing.EndOne(ref timing.Channels, ref timing.SlowestChannel, timing.Topic);
                 timing.Topic = topic;
                 // Ahead of the cadence and Decide, so the keyframe the reset forced is still owed when the world stands.
-                if (_worldWait == WorldWait.Loading)
+                if (_worldWait == WorldWait.Loading || _timelineOwed)
                 {
                     continue;
                 }

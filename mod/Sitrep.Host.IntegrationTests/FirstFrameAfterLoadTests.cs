@@ -49,6 +49,75 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// A revert to the editor: the load is marked, the clock goes back, and the
+        /// reset comes only when the editor stands. The ticks in between belong to
+        /// the timeline the reset starts, so nothing of them goes out under the old epoch.
+        /// </summary>
+        [Fact]
+        public async Task NothingOfTheLoadedWorldGoesOutUnderTheOldEpochWhileAMarkedLoadsResetIsOwed()
+        {
+            using var engine = NewEngine(out var uplink);
+            try
+            {
+                await using var client = await Subscribed(engine, LoadWorldUplink.Sampled);
+                await SubscribeAsync(client, LoadWorldUplink.Pushed, Timeout);
+                await PlayUntilTheLoad(engine, client);
+
+                engine.NoteLoadStarted();
+                engine.SetGameState(GamePhase.Loading, "EDITOR");
+                Tick(engine, 2.0, value: "editor");
+                uplink.Push("editor", 2.0);
+                Tick(engine, 2.0, value: "editor");
+                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+
+                engine.NoteLoadAbandoned();
+                Tick(engine, 1.5, value: "editor");
+                engine.SetGameState(GamePhase.Ready, "EDITOR");
+                Tick(engine, 1.5, value: "editor");
+                Tick(engine, 1.5, value: "editor");
+
+                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                Assert.All(frames, frame => Assert.Equal(1, frame.Meta.TimelineEpoch));
+                Assert.All(frames, frame => Assert.Equal(1.5, frame.Meta.ValidAt));
+                Assert.All(frames, frame => Assert.Equal("editor", frame.Payload));
+                Assert.Contains(frames, frame => frame.Topic == LoadWorldUplink.Sampled);
+                Assert.Contains(frames, frame => frame.Topic == LoadWorldUplink.Pushed);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>What a push said while the reset was owed goes out when the game passes the old clock and no reset comes.</summary>
+        [Fact]
+        public async Task APushHeldForAResetThatNeverComesGoesOutWhenTheLoadEnds()
+        {
+            using var engine = NewEngine(out var uplink);
+            try
+            {
+                await using var client = await Subscribed(engine, LoadWorldUplink.Pushed);
+                await PlayUntilTheLoad(engine, client);
+
+                engine.NoteLoadStarted();
+                engine.SetGameState(GamePhase.Loading, "FLIGHT");
+                Tick(engine, 2.0, value: null);
+                uplink.Push("loaded", 2.0);
+                Tick(engine, 2.0, value: null);
+                Assert.Empty(await DrainAllStreamDataAsync(client, Quiet));
+                engine.SetGameState(GamePhase.Ready, "FLIGHT");
+                Tick(engine, 50.0, value: null);
+                Tick(engine, 51.0, value: null);
+
+                Assert.Equal("loaded", Assert.Single(await DrainAllStreamDataAsync(client, Quiet)).Payload);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         [Fact]
         public async Task ASampledChannelsRealNullStillGoesOutOnceTheWorldStands()
         {

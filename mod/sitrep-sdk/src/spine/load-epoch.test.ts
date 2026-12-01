@@ -36,6 +36,21 @@ const frame = (
   meta: makeMeta({ timelineEpoch, deliveredAt }),
 });
 
+/** The load ends with no epoch from the mod, the one case in which a rewind is inferred. */
+const readyWithNoNewEpoch: ServerMessage = {
+  type: "game-state",
+  state: "ready",
+  scene: "FLIGHT",
+  bootId: "b",
+  timelineEpoch: 1,
+};
+
+/** An inferred timeline is after the mod's own epoch 1 and before its next, which must still replace it. */
+function expectInferredAfterEpochOne(viewClock: ViewClock): void {
+  expect(viewClock.getEpoch()).toBeGreaterThan(1);
+  expect(viewClock.getEpoch()).toBeLessThan(2);
+}
+
 describe("a quickload the mod announces", () => {
   it("keeps the epoch the mod stamped on the frames that follow it", () => {
     const wire = new Wire();
@@ -269,6 +284,7 @@ describe("a load that does not rewind the game, as a switch of craft is", () => 
       bootId: "b",
       timelineEpoch: 1,
     });
+    wire.deliver(readyWithNoNewEpoch);
     wire.deliver(frame("vessel.target", 1, 7134));
 
     const said = warn.mock.calls.map((call) => String(call[0])).join("\n");
@@ -307,8 +323,9 @@ describe("a load that does not rewind the game, as a switch of craft is", () => 
     wire.deliver(numbered(7135, 10));
     expect(viewClock.getEpoch()).toBe(1);
 
+    wire.deliver(readyWithNoNewEpoch);
     wire.deliver(numbered(7134, 30));
-    expect(viewClock.getEpoch()).toBe(2);
+    expectInferredAfterEpochOne(viewClock);
   });
 
   it("still reads a load that goes back by a second as a rewind", () => {
@@ -338,7 +355,8 @@ describe("a load that does not rewind the game, as a switch of craft is", () => 
       bootId: "b",
       timelineEpoch: 1,
     });
+    wire.deliver(readyWithNoNewEpoch);
     wire.deliver(frame("vessel.target", 1, 7134));
-    expect(viewClock.getEpoch()).toBe(2);
+    expectInferredAfterEpochOne(viewClock);
   });
 });
