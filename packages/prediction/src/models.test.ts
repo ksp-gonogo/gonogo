@@ -55,12 +55,16 @@ const input = (...models: PredictionModel[]): PredictionInput => ({
   models,
 });
 
-const fly = (i: PredictionInput) =>
+const fly = (i: PredictionInput, maxTime?: number) =>
   simulate(i, {
     paths: keplerPaths,
     aero: stockAero,
     pilot: planPilot(i.body, i.system),
+    maxTime,
   });
+
+/** Seconds of the ascent that take in its first staging, at about 73 s, and the steering before it. */
+const PAST_FIRST_STAGING = 90;
 
 const flyInstant = (i: PredictionInput) =>
   simulate(i, {
@@ -175,20 +179,29 @@ describe("a model's resource rates and conditions", () => {
   }, 30_000);
 
   it("stops the next stage firing while a condition takes staging away", async () => {
-    const free = await fly(input());
-    const held = await fly(input(outOfPower(-1_000, ["no-staging"])));
+    const free = await fly(input(), PAST_FIRST_STAGING);
+    const held = await fly(
+      input(outOfPower(-1_000, ["no-staging"])),
+      PAST_FIRST_STAGING,
+    );
     expect(free.stages.length).toBeGreaterThan(1);
     expect(held.stages.map((s) => s.stage)).toEqual([free.stages[0].stage]);
   }, 30_000);
 
   it("leaves the craft unsteered while a condition takes steering away, and steered while a part keeps control", async () => {
-    const drift = await fly(input(outOfPower(-1_000, ["no-steering"])));
+    const drift = await fly(
+      input(outOfPower(-1_000, ["no-steering"])),
+      PAST_FIRST_STAGING,
+    );
     const after = drift.samples.filter((s) => s.t > 1);
     expect(
       after.every((s) => s.control.pitch === 0 && s.control.yaw === 0),
     ).toBe(true);
 
-    const held = await fly(input(outOfPower(-1_000, ["no-steering"], [PROBE])));
+    const held = await fly(
+      input(outOfPower(-1_000, ["no-steering"], [PROBE])),
+      PAST_FIRST_STAGING,
+    );
     expect(
       held.samples.some(
         (s) => s.t > 1 && (s.control.pitch !== 0 || s.control.yaw !== 0),
@@ -197,8 +210,11 @@ describe("a model's resource rates and conditions", () => {
   }, 30_000);
 
   it("takes no command while control is lost: the throttle stays, nothing stages and nothing steers", async () => {
-    const free = await fly(input());
-    const lost = await fly(input(outOfPower(-1_000, ["no-control"])));
+    const free = await fly(input(), PAST_FIRST_STAGING);
+    const lost = await fly(
+      input(outOfPower(-1_000, ["no-control"])),
+      PAST_FIRST_STAGING,
+    );
     expect(lost.stages.map((s) => s.stage)).toEqual([free.stages[0].stage]);
     const after = lost.samples.filter((s) => s.t > 1);
     expect(after.every((s) => s.control.throttle === 1)).toBe(true);
@@ -716,16 +732,15 @@ describe("a model's limits on engines", () => {
   });
 
   it("gives each drawn run a draw of its own for the relights, and the main run none", async () => {
-    const prediction = await predict(input(ullage()), {
-      paths: keplerPaths,
-      batches: 1,
-    });
+    /* The draws are made before the flight, so ten seconds of it carry them all. */
+    const options = { paths: keplerPaths, batches: 1, maxTime: 10 };
+    const prediction = await predict(input(ullage()), options);
     const drawn = (prediction?.runs ?? []).filter((r) => r.weight > 0);
     expect(drawn.length).toBeGreaterThan(1);
     expect(drawn.every((r) => r.draws.ullage !== undefined)).toBe(true);
-    const plain = await predict(input(), { paths: keplerPaths, batches: 1 });
+    const plain = await predict(input(), options);
     expect(plain?.runs[1].draws.ullage).toBeUndefined();
-  }, 60_000);
+  });
 });
 
 describe("sunlight", () => {
@@ -3332,7 +3347,7 @@ describe("a flight given the link's rate along it", () => {
       },
     };
     const ids = async (i: PredictionInput) =>
-      (await predict(i, { paths: keplerPaths, batches: 1 }))?.modelGaps?.map(
+      (await predict(i, { paths: keplerPaths, runs: [0] }))?.modelGaps?.map(
         (g) => g.id,
       );
     expect(await ids(input(noted))).toEqual(["as-range"]);
