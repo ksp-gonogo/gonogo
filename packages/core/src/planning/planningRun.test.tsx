@@ -16,7 +16,11 @@ import {
   setRunFramer,
   type WorkerResponse,
 } from "@ksp-gonogo/prediction/worker";
-import { recordedModeFrames } from "@ksp-gonogo/sitrep-client";
+import {
+  recordedModeFrames,
+  stampedSummary,
+  stripEpochs,
+} from "@ksp-gonogo/sitrep-client";
 import {
   clearAeroModels,
   clearCommsModels,
@@ -73,11 +77,7 @@ import {
   usePlanningRun,
   usePlanningTargetNames,
 } from "./planningRun";
-import {
-  type PlanningFrameAsk,
-  planningFrames,
-  runFrames,
-} from "./predictedFrames";
+import { planningFrameAsk, planningFrames, runFrames } from "./predictedFrames";
 
 const PAD_UT = 50_000;
 
@@ -2975,7 +2975,7 @@ describe("a run's frames built in the prediction worker", () => {
 
   /** A client over the worker's own request handler, every message crossing a structured clone as `postMessage` makes it, with each request it posts kept. */
   const overTheWorker = () => {
-    setRunFramer((ask, run) => runFrames(ask as PlanningFrameAsk, run));
+    setRunFramer((ask, run) => runFrames(planningFrameAsk(ask), run));
     const asked: (PredictionRequest | FramedRequest)[] = [];
     let listener: ((event: { data: WorkerResponse }) => void) | undefined;
     const handle = createRequestHandler((response) =>
@@ -3010,12 +3010,28 @@ describe("a run's frames built in the prediction worker", () => {
     });
     const run = whole?.runs[whole.centre];
     if (!run) throw new Error("the run did not fly");
-    const { mode, ...ask } = last.frames as PlanningFrameAsk;
+    const { mode, ...ask } = planningFrameAsk(last.frames);
     const published = host?.published.at(-1)?.frames ?? [];
     const passedOn = recordedModeFrames("planning", published);
     /* The host passes the list on as it is, without reading it again. */
     expect(mode).toBe("planning");
     expect(passedOn).toBe(published);
+    /* The summary the list is marked with is what reading every frame gives. */
+    const read = published.map(
+      (f): { topic: string; meta: { validAt: number } } => JSON.parse(f),
+    );
+    expect(stampedSummary("planning", published)).toEqual({
+      topics: [...new Set(read.map((f) => f.topic))],
+      firstValidAt: Math.min(...read.map((f) => f.meta.validAt)),
+    });
+    /* The layer, and the station relay, carry this list; the replay takes it unstripped, which reads the same as stripped. */
+    const epochs = passedOn.map(
+      (f): number | undefined => JSON.parse(f).meta.timelineEpoch,
+    );
+    expect(epochs.every((epoch) => epoch === 0)).toBe(true);
+    expect(
+      stripEpochs({ subscribedTopics: [], frames: passedOn }).frames,
+    ).toEqual(passedOn);
     return {
       page: recordedModeFrames(
         "planning",

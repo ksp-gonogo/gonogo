@@ -12,6 +12,7 @@ import { flyRun, type PredictOptions, predict } from "./predict";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
 import type {
   FramedRun,
+  FrameSummary,
   Prediction,
   PredictionCraft,
   PredictionInput,
@@ -166,7 +167,10 @@ async function provider<T>(ref: ProviderModule): Promise<T> {
 }
 
 /** Builds the frames of a run flown with full samples, from what the page's request gave in `frames`. */
-export type RunFramer = (ask: unknown, run: PredictionRun) => readonly string[];
+export type RunFramer = (
+  ask: unknown,
+  run: PredictionRun,
+) => { frames: readonly string[]; summary?: FrameSummary };
 
 let framer: RunFramer | undefined;
 

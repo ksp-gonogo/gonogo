@@ -34,8 +34,15 @@ export const TIMELINE_HEIGHT_PX = 79;
 /** The Timeline's height on a phone, where the slider and its marks take a row of their own above the times and controls. */
 export const TIMELINE_COMPACT_PX = 113;
 
-/** Seconds between two places the slider can stop. */
-const SLIDER_STEP = 0.1;
+/** Seconds an arrow key moves the slider. */
+const KEY_STEP = 0.1;
+/** Which way each arrow key moves the slider. */
+const ARROWS: Readonly<Record<string, 1 | -1>> = {
+  ArrowRight: 1,
+  ArrowUp: 1,
+  ArrowLeft: -1,
+  ArrowDown: -1,
+};
 
 const duration = (seconds: number) =>
   writeQuantity(value("s", Math.max(0, seconds)));
@@ -366,6 +373,9 @@ function Events({
       const to = band.open ? end : Math.min(band.endUt, end);
       return to > from ? [{ from, to, band }] : [];
     });
+  /* The timeline's own end or start for a moment at or beyond it, since the browser hands the slider's ends back a rounding error out. */
+  const seekWithin = (to: number) =>
+    timeline.seek(to > end - 1e-6 ? end : to < start + 1e-6 ? start : to);
   /* A band lies over the slider, so a press or drag on it moves the Timeline as one on the track does. */
   const scrub = (e: PointerEvent<HTMLSpanElement>) => {
     const track = e.currentTarget.parentElement?.getBoundingClientRect();
@@ -520,12 +530,15 @@ function Events({
           aria-label="Timeline"
           min={start}
           max={end}
-          step={SLIDER_STEP}
+          /* A fixed step counts from the start, so the end of a run that is not a whole number of them could not be reached. */
+          step="any"
           value={at}
-          onChange={(e) => {
-            const to = Number(e.currentTarget.value);
-            // The slider stops on its steps, and the last of them can fall short of the end: dragged there, the moment is the end.
-            timeline.seek(to + SLIDER_STEP > end + 1e-6 ? end : to);
+          onChange={(e) => seekWithin(Number(e.currentTarget.value))}
+          onKeyDown={(e) => {
+            const way = ARROWS[e.key];
+            if (way === undefined) return;
+            e.preventDefault();
+            seekWithin(at + way * KEY_STEP);
           }}
         />
         {events.map((event, i) => (

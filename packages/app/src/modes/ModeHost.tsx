@@ -1,10 +1,13 @@
 import { logger } from "@ksp-gonogo/logger";
 import {
+  joinedSummary,
+  type LayerSummary,
   type ModeLayer,
   modeFrames,
   modeRuns,
   recordedModeFrames,
   setModeLayer,
+  stampedSummary,
   useTelemetryClientOptional,
 } from "@ksp-gonogo/sitrep-client";
 import {
@@ -36,6 +39,19 @@ interface LayerRelay {
  * its layer is sent to no station and its range is held on this screen. With
  * `ownOnly`, as on a station, that is the only mode it runs.
  */
+
+/* The summary of a layer made of `parts` in order, where every part with frames has one. */
+function layerSummary(
+  parts: readonly [readonly string[], LayerSummary | undefined][],
+): LayerSummary | undefined {
+  let joined: LayerSummary | undefined;
+  for (const [frames, summary] of parts) {
+    if (frames.length === 0) continue;
+    if (!summary) return undefined;
+    joined = joined ? joinedSummary(joined, summary) : summary;
+  }
+  return joined;
+}
 export function ModeHost({
   relay,
   ownOnly = false,
@@ -86,12 +102,14 @@ export function ModeHost({
           samples: ModeSourceOutput["samples"];
           recorded: ModeSourceOutput["frames"];
           frames: string[];
+          summary: LayerSummary | undefined;
           revision: number;
           range: string;
         }
       | undefined;
     const publish = (output: ModeSourceOutput): string | undefined => {
       let frames = last?.frames;
+      let summary = last?.summary;
       let revision = last?.revision ?? 0;
       if (
         !last ||
@@ -103,10 +121,12 @@ export function ModeHost({
           logger.warn(`[modes] ${mode} source refused: ${built.refused}`);
           return built.refused;
         }
-        frames = [
-          ...recordedModeFrames(mode, output.frames ?? []),
-          ...built.frames,
-        ];
+        const recorded = output.frames ?? [];
+        frames = [...recordedModeFrames(mode, recorded), ...built.frames];
+        summary = layerSummary([
+          [recorded, stampedSummary(mode, recorded)],
+          [built.frames, built.summary],
+        ]);
         revision += 1;
       }
       const runs = modeRuns(output.runs);
@@ -116,6 +136,7 @@ export function ModeHost({
         modelled,
         frames: frames ?? [],
         revision,
+        ...(summary ? { summary } : {}),
         ...(runs.length > 0 ? { runs } : {}),
         ...(output.bands && output.bands.length > 0
           ? { bands: output.bands }
@@ -149,6 +170,7 @@ export function ModeHost({
         samples: output.samples,
         recorded: output.frames,
         frames: frames ?? [],
+        summary,
         revision,
         range: said,
       };

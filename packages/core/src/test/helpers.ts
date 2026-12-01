@@ -9,7 +9,7 @@ import {
   type Prediction,
   type PredictionRun,
 } from "@ksp-gonogo/prediction";
-import { type PlanningFrameAsk, runFrames } from "../planning/predictedFrames";
+import { planningFrameAsk, runFrames } from "../planning/predictedFrames";
 
 export { memoryStorage } from "@ksp-gonogo/sitrep-sdk/testing";
 
@@ -25,7 +25,9 @@ export function asTheWorkerHandsOn(request: object): {
   run: (run: PredictionRun | undefined) => FramedRun | undefined;
 } {
   const ask =
-    "frames" in request ? (request.frames as PlanningFrameAsk) : undefined;
+    "frames" in request && request.frames !== undefined
+      ? planningFrameAsk(request.frames)
+      : undefined;
   const framed = new WeakMap<PredictionRun, FramedRun>();
   const run = (whole: PredictionRun | undefined) => {
     if (!whole || !ask) return whole;

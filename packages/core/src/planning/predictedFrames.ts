@@ -184,15 +184,41 @@ export interface PlanningFramesInput {
   steps?: readonly PlanStep[];
 }
 
+/** {@link planningFrames}' frames, with what they hold: the Topics in the order they first appear and the earliest `validAt`. Every frame reads epoch 0. */
+export interface PlanningFrames extends ReplayFixture {
+  summary?: { topics: readonly string[]; firstValidAt: number };
+}
+
 /** What a run's frames are built from besides the run: everything {@link planningFrames} takes but the run itself. It survives a structured clone once its values are restored. */
 export type PlanningFrameAsk = Omit<PlanningFramesInput, "run">;
+
+function isPlanningFrameAsk(ask: unknown): ask is PlanningFrameAsk {
+  return (
+    typeof ask === "object" &&
+    ask !== null &&
+    "baseUt" in ask &&
+    typeof ask.baseUt === "number" &&
+    "craft" in ask &&
+    typeof ask.craft === "object" &&
+    "parts" in ask &&
+    typeof ask.parts === "object"
+  );
+}
+
+/** `ask` as the frame ask a request carries, throwing where it lacks what {@link runFrames} cannot do without: the start of the run, the craft and its parts. */
+export function planningFrameAsk(ask: unknown): PlanningFrameAsk {
+  if (!isPlanningFrameAsk(ask))
+    throw new Error("the request carries no start, craft and parts for frames");
+  return ask;
+}
 
 /** The frames of `run` flown from `ask`'s craft, as {@link planningFrames} builds them. The prediction worker's frame builder. */
 export function runFrames(
   ask: PlanningFrameAsk,
   run: PredictionRun,
-): readonly string[] {
-  return planningFrames({ ...ask, run }).frames;
+): Pick<PlanningFrames, "frames" | "summary"> {
+  const { frames, summary } = planningFrames({ ...ask, run });
+  return { frames, ...(summary ? { summary } : {}) };
 }
 
 /**
@@ -205,11 +231,18 @@ export function runFrames(
  * another body's sphere of influence says so from then on, in
  * `vessel.identity`'s parent body and `vessel.orbit`'s reference body.
  */
-export function planningFrames(input: PlanningFramesInput): ReplayFixture {
+export function planningFrames(input: PlanningFramesInput): PlanningFrames {
   const { baseUt, craft, parts, body, run, flying, mode } = input;
   const resourceNames = input.resourceNames ?? {};
   const frames: string[] = [];
   let seq = 0;
+  /* What the frames hold, for a screen that replays them without reading each one for it. */
+  const framed = new Set<string>();
+  let earliest = Number.NaN;
+  const summed = () =>
+    frames.length === 0
+      ? {}
+      : { summary: { topics: [...framed], firstValidAt: earliest } };
   /* From when each resource is not known, so the readings of it carry no figure. */
   const unknownFrom = new Map(
     (run?.unknown ?? []).map((u) => [u.resource, u.from] as const),
@@ -232,6 +265,8 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
     if (mode !== undefined && isDashboardTopic(topic)) return;
     seq += 1;
     const at = baseUt + t;
+    framed.add(topic);
+    if (!(earliest <= at)) earliest = at;
     frames.push(
       JSON.stringify({
         type: "stream-data",
@@ -343,7 +378,7 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
       resources: withActive(stocked, unknownFrom, 0, resourceNames),
     });
     padDv();
-    return { subscribedTopics: topics, frames };
+    return { subscribedTopics: topics, frames, ...summed() };
   }
   const burnDone = new Map(
     run.steps.flatMap((s) =>
@@ -616,5 +651,5 @@ export function planningFrames(input: PlanningFramesInput): ReplayFixture {
         : (indexOf.get(on) ?? null),
     );
   }
-  return { subscribedTopics: topics, frames };
+  return { subscribedTopics: topics, frames, ...summed() };
 }

@@ -941,6 +941,14 @@ export interface MomentSample {
 export interface FramedRun extends Omit<PredictionRun, "samples"> {
   samples: readonly MomentSample[];
   frames?: readonly string[];
+  /** What `frames` hold, from the frame builder: the Topics in the order they first appear and the earliest `validAt`. */
+  frameSummary?: FrameSummary;
+}
+
+/** What a run's frames hold, as their builder worked it out. */
+export interface FrameSummary {
+  topics: readonly string[];
+  firstValidAt: number;
 }
 
 /** The runs of a prediction over one craft and plan, finished or still arriving. */

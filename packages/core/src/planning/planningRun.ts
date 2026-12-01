@@ -28,7 +28,10 @@ import {
   type TrackPoint,
   type WaitEndRef,
 } from "@ksp-gonogo/prediction";
-import { stampedModeFrames } from "@ksp-gonogo/sitrep-client";
+import {
+  type LayerSummary,
+  stampedModeFrames,
+} from "@ksp-gonogo/sitrep-client";
 import {
   type CommsConfiguration,
   type CommsEditorLinks,
@@ -1507,10 +1510,10 @@ export function stepSpans(
 
 function newRound(of: RoundOf) {
   /* The craft alone is built here once; a run's frames come built from the worker. */
-  let alone: readonly string[] | undefined;
+  let alone: { frames: readonly string[]; summary?: LayerSummary } | undefined;
   const framesOf = (run: FramedRun | undefined) => {
-    if (run?.frames) return run.frames;
-    alone ??= planningFrames(of.frameAsk).frames;
+    if (run?.frames) return { frames: run.frames, summary: run.frameSummary };
+    alone ??= planningFrames(of.frameAsk);
     return alone;
   };
   const tracks = new WeakMap<FramedRun, ModeRun["samples"]>();
@@ -1908,6 +1911,7 @@ function newRound(of: RoundOf) {
       const steps = runStepSpans(planSteps, r, of.baseUt);
       return steps ? { steps } : {};
     };
+    const layerFrames = framesOf(reading);
     of.publish({
       startUt: of.baseUt,
       endUt,
@@ -1916,7 +1920,11 @@ function newRound(of: RoundOf) {
       ...(reading && planSteps.length > 0
         ? { steps: stepSpans(planSteps, reading, of.baseUt, endUt) }
         : {}),
-      frames: stampedModeFrames(PLANNING_MODE, framesOf(reading)),
+      frames: stampedModeFrames(
+        PLANNING_MODE,
+        layerFrames.frames,
+        layerFrames.summary,
+      ),
       ...(drawn.length > 0
         ? {
             runs: drawn.map((r) => ({

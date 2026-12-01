@@ -32,7 +32,7 @@ import { ViewClock } from "./view-clock";
  * `ReplaySessionController`) is untouched, this only runs inside
  * `buildFullHistoryStore`'s own throwaway `TimelineStore`.
  */
-function stripEpochs(fixture: ReplayFixture): ReplayFixture {
+export function stripEpochs(fixture: ReplayFixture): ReplayFixture {
   return {
     ...fixture,
     frames: fixture.frames.map((raw) => {
@@ -144,6 +144,7 @@ export function buildFullHistoryStore(fixture: ReplayFixture): TimelineStore {
 export function buildFullHistory(
   fixture: ReplayFixture,
   mode?: TimelineStoreOptions["mode"],
+  epochs: "strip" | "all-zero" = "strip",
 ): {
   client: TelemetryClient;
   store: TimelineStore;
@@ -171,9 +172,13 @@ export function buildFullHistory(
   // stripEpochs runs first so a fixture spanning an in-game revert (multiple
   // distinct timelineEpoch values) doesn't trip the live-view ghost-data
   // sweep on ingest: see stripEpochs' doc comment.
-  const transport = new ReplayTransport(stripEpochs(fixture), {
-    clock: instantClock,
-  });
+  // A caller that has read every frame's epoch as 0, in frames written by JSON.stringify, passes "all-zero": stripping such a frame gives back the same text.
+  const transport = new ReplayTransport(
+    epochs === "all-zero" ? fixture : stripEpochs(fixture),
+    {
+      clock: instantClock,
+    },
+  );
   const client = new TelemetryClient(transport);
   client.attachStore(store);
 

@@ -335,17 +335,52 @@ describe("Timeline", () => {
     expect(seek).toHaveBeenLastCalledWith(1_200);
   });
 
-  it("reaches the end when dragged to the slider's last step, which can fall short of it", () => {
+  it.each([
+    ["a whole number of tenths long", 20.1],
+    ["between two tenths", 20.14],
+    ["shorter than a tenth", 0.04],
+  ])("stops at the exact end of a run %s", (_, length) => {
+    const start = 1_350_000.3;
+    const end = start + length;
     const seek = vi.fn();
-    render(
-      <Timeline timeline={{ start: 1_000, end: 1_350.34, at: 1_000, seek }} />,
+    const { rerender } = render(
+      <Timeline timeline={{ start, end, at: start, seek }} />,
     );
+    const slider = screen.getByRole<HTMLInputElement>("slider", {
+      name: "Timeline",
+    });
+    // A browser holds a stepped slider to whole steps from its start, which this DOM does not.
+    expect(slider.step).toBe("any");
+    fireEvent.change(slider, { target: { value: String(end - 1e-9) } });
+    expect(seek).toHaveBeenLastCalledWith(end);
+    rerender(<Timeline timeline={{ start, end, at: end, seek }} />);
+    expect(Number(slider.value)).toBe(end);
+  });
+
+  it("moves a tenth of a second with each arrow key, stopping at either end", () => {
+    const seek = vi.fn();
+    const at = (moment: number) => (
+      <Timeline timeline={{ start: 1_000, end: 1_020, at: moment, seek }} />
+    );
+    const { rerender } = render(at(1_010));
     const slider = screen.getByRole("slider", { name: "Timeline" });
-    // 1350.3 is the last place a slider stepping in tenths from 1000 can stop.
-    fireEvent.change(slider, { target: { value: "1350.3" } });
-    expect(seek).toHaveBeenLastCalledWith(1_350.34);
-    fireEvent.change(slider, { target: { value: "1350.2" } });
-    expect(seek).toHaveBeenLastCalledWith(1_350.2);
+    for (const [key, to] of [
+      ["ArrowRight", 1_010.1],
+      ["ArrowUp", 1_010.1],
+      ["ArrowLeft", 1_009.9],
+      ["ArrowDown", 1_009.9],
+    ] as const) {
+      // A key the Timeline answers is not also the browser's to answer.
+      expect(fireEvent.keyDown(slider, { key })).toBe(false);
+      expect(seek).toHaveBeenLastCalledWith(to);
+    }
+    rerender(at(1_019.95));
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(seek).toHaveBeenLastCalledWith(1_020);
+    rerender(at(1_000.05));
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(seek).toHaveBeenLastCalledWith(1_000);
+    expect(fireEvent.keyDown(slider, { key: "End" })).toBe(true);
   });
 
   it("ticks each stage the craft fired on the track beside the mode's marks, each once, and moves to the one pressed", async () => {

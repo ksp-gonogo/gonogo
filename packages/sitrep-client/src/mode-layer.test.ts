@@ -1,6 +1,7 @@
 import { readingSource } from "@ksp-gonogo/sitrep-sdk";
 import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
+import { stripEpochs } from "./full-history-replay";
 import {
   applyLayerDelta,
   buildModeLayer,
@@ -364,5 +365,79 @@ describe("frames a source built already stamped", () => {
     const raw = [frame("vessel.flight", { validAt: 1, timelineEpoch: 0 })];
     const once = recordedModeFrames("planning", raw);
     expect(recordedModeFrames("planning", [...once])).toEqual(once);
+  });
+});
+
+describe("a mode's frames on their way to the replay", () => {
+  const built = modeFrames("replay", [
+    { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
+    { topic: "vessel.orbit", validAt: 2000, payload: orbit(900_000) },
+  ]);
+  if (!("frames" in built)) throw new Error(built.refused);
+
+  it("read the same unstripped as stripped where every frame's epoch is 0", () => {
+    expect(
+      stripEpochs({ subscribedTopics: [], frames: built.frames }).frames,
+    ).toEqual(built.frames);
+  });
+
+  it("are stripped where one frame's epoch is not 0, so the replay keeps the frames before it", () => {
+    const [early, late] = built.frames;
+    const later: { meta: Record<string, unknown> } = JSON.parse(late);
+    later.meta.timelineEpoch = 3;
+    const overlay = buildModeLayer({
+      mode: "replay",
+      entry: 1,
+      modelled: false,
+      frames: [early, JSON.stringify(later)],
+    });
+    expect(
+      overlay?.store.sampleRange("vessel.orbit", 0, Number.POSITIVE_INFINITY),
+    ).toHaveLength(2);
+  });
+});
+
+describe("a layer's summary", () => {
+  const built = modeFrames("replay", [
+    { topic: "vessel.orbit", validAt: 2000, payload: orbit(900_000) },
+    { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
+  ]);
+  if (!("frames" in built)) throw new Error(built.refused);
+
+  it("is what reading every frame of a mode's samples gives", () => {
+    expect(built.summary).toEqual({
+      topics: ["vessel.orbit"],
+      firstValidAt: 1000,
+    });
+  });
+
+  it("is left out of a layer sent without its frames, and put back from the one the station holds", () => {
+    const layer: ModeLayer = {
+      mode: "replay",
+      entry: 1,
+      modelled: false,
+      revision: 1,
+      frames: built.frames,
+      ...(built.summary ? { summary: built.summary } : {}),
+    };
+    const delta = layerDelta(layer, { ...layer, runs: [] });
+    expect(delta.reuse?.frames).toBe(true);
+    expect(delta.layer.summary).toBeUndefined();
+    expect(
+      delta.reuse && applyLayerDelta(layer, delta.layer, delta.reuse)?.summary,
+    ).toEqual(built.summary);
+  });
+
+  it("is not used in a shape this screen does not read, and the frames are read instead", () => {
+    const overlay = buildModeLayer({
+      mode: "replay",
+      entry: 1,
+      modelled: false,
+      frames: built.frames,
+      summary: { topics: "vessel.orbit", firstValidAt: 1000 } as never,
+    });
+    expect(
+      overlay?.store.sampleRange("vessel.orbit", 0, Number.POSITIVE_INFINITY),
+    ).toHaveLength(2);
   });
 });

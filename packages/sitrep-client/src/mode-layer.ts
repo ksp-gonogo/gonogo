@@ -47,6 +47,37 @@ export interface ModeLayer {
     unknown?: boolean;
     unmet?: boolean;
   }[];
+  /** What `frames` hold, from where they were built, so a screen replays them without reading each one for it. Absent where the frames were not built so. */
+  summary?: LayerSummary;
+}
+
+/**
+ * What a layer's frames hold, worked out by what built them: the Topics in
+ * the order they first appear, and the earliest `validAt`. Given only for
+ * frames that each read epoch 0, written by JSON.stringify.
+ */
+export interface LayerSummary {
+  topics: readonly string[];
+  firstValidAt: number;
+}
+
+/** `a`'s frames followed by `b`'s, as one summary. */
+export function joinedSummary(a: LayerSummary, b: LayerSummary): LayerSummary {
+  return {
+    topics: [...new Set([...a.topics, ...b.topics])],
+    firstValidAt: Math.min(a.firstValidAt, b.firstValidAt),
+  };
+}
+
+/* A summary sent from another screen is used only in the shape this one reads; otherwise the frames are read for it. */
+function summaryOf(layer: ModeLayer): LayerSummary | undefined {
+  const s = layer.summary;
+  return s &&
+    Array.isArray(s.topics) &&
+    s.topics.every((t) => typeof t === "string") &&
+    Number.isFinite(s.firstValidAt)
+    ? s
+    : undefined;
 }
 
 /** One alternative run on a layer: its weight and its samples, as plain values a station is sent. */
@@ -134,9 +165,10 @@ export function layerDelta(
   /* A layer that lost runs is sent whole: a station only ever adds to what it holds. */
   if (runs < before.length) runs = 0;
   if (!frames && runs === 0) return { layer: next };
+  const { summary: _left, ...rest } = next;
   return {
     layer: {
-      ...next,
+      ...(frames ? rest : next),
       frames: frames ? [] : next.frames,
       ...(next.runs ? { runs: now.slice(runs) } : {}),
     },
@@ -160,9 +192,12 @@ export function applyLayerDelta(
   const kept = held.runs ?? [];
   if (kept.length < reuse.runs) return undefined;
   const runs = [...kept.slice(0, reuse.runs), ...(layer.runs ?? [])];
+  const summary = reuse.frames ? held.summary : layer.summary;
+  const { summary: _sent, ...rest } = layer;
   return {
-    ...layer,
+    ...rest,
     frames: reuse.frames ? held.frames : layer.frames,
+    ...(summary ? { summary } : {}),
     ...(runs.length > 0 ? { runs } : {}),
   };
 }
@@ -193,8 +228,9 @@ export function missingTopicField(
 export function modeFrames(
   mode: string,
   samples: readonly ModeSample[],
-): { frames: string[] } | { refused: string } {
+): { frames: string[]; summary?: LayerSummary } | { refused: string } {
   const frames: string[] = [];
+  const topics = new Set<string>();
   const ordered = [...samples].sort((a, b) => a.validAt - b.validAt);
   for (const [index, sample] of ordered.entries()) {
     if (isDashboardTopic(sample.topic)) {
@@ -229,8 +265,14 @@ export function modeFrames(
         },
       }),
     );
+    topics.add(sample.topic);
   }
-  return { frames };
+  return ordered.length === 0
+    ? { frames }
+    : {
+        frames,
+        summary: { topics: [...topics], firstValidAt: ordered[0].validAt },
+      };
 }
 
 /* A frame is the text of one stream message, which is a JSON object. */
@@ -242,8 +284,11 @@ function frameOf<T extends object>(raw: string): T {
   return value as T;
 }
 
-/* Frame lists a source built already stamped, by the mode they were stamped for. */
-const stamped = new WeakMap<readonly string[], string>();
+/* Frame lists a source built already stamped, by the mode they were stamped for, with their summary where the source gave one. */
+const stamped = new WeakMap<
+  readonly string[],
+  { mode: string; summary?: LayerSummary }
+>();
 
 /**
  * Marks `frames` as already a layer's frames for `mode`: each one's meta
@@ -254,9 +299,19 @@ const stamped = new WeakMap<readonly string[], string>();
 export function stampedModeFrames(
   mode: string,
   frames: readonly string[],
+  summary?: LayerSummary,
 ): readonly string[] {
-  stamped.set(frames, mode);
+  stamped.set(frames, { mode, ...(summary ? { summary } : {}) });
   return frames;
+}
+
+/** The summary `frames` were marked with by {@link stampedModeFrames} for `mode`, if any. */
+export function stampedSummary(
+  mode: string,
+  frames: readonly string[],
+): LayerSummary | undefined {
+  const marked = stamped.get(frames);
+  return marked?.mode === mode ? marked.summary : undefined;
 }
 
 /**
@@ -269,7 +324,7 @@ export function recordedModeFrames(
   mode: string,
   frames: readonly string[],
 ): readonly string[] {
-  if (stamped.get(frames) === mode) return frames;
+  if (stamped.get(frames)?.mode === mode) return frames;
   const kept: string[] = [];
   for (const raw of frames) {
     const message = frameOf<{
@@ -424,6 +479,27 @@ export function withModeRuns(
   return { ...overlay };
 }
 
+/* A layer's frames read one by one, for a layer without a summary: its Topics in the order they first appear, its earliest frame, and whether every frame reads epoch 0. */
+function readFrames(frames: readonly string[]): {
+  topics: string[];
+  first?: { validAt: number; epoch: number };
+  allZero: boolean;
+} {
+  const topics = new Set<string>();
+  let first: { validAt: number; epoch: number } | undefined;
+  let allZero = true;
+  for (const raw of frames) {
+    const frame = frameOf<LayerFrame>(raw);
+    topics.add(frame.topic);
+    if (frame.meta?.timelineEpoch !== 0) allZero = false;
+    const at = frame.meta?.validAt;
+    if (typeof at !== "number") continue;
+    if (first === undefined || at < first.validAt)
+      first = { validAt: at, epoch: frame.meta?.timelineEpoch ?? 0 };
+  }
+  return { topics: [...topics], ...(first ? { first } : {}), allZero };
+}
+
 /**
  * A layer as the second stream a screen reads the game from, or `undefined`
  * when the layer holds no sample at all. A mode answers for the whole craft
@@ -443,7 +519,8 @@ export function buildModeLayer(
   world?: LiveWorld,
 ): TelemetryOverlay | undefined {
   if (layer.frames.length === 0) return undefined;
-  const parsed = layer.frames.map((frame) => frameOf<LayerFrame>(frame));
+  const summary = summaryOf(layer);
+  const read = summary ? undefined : readFrames(layer.frames);
   /*
    * The runs beside the main one. They are held outside the store, which is
    * filled from the main run alone, so they can be replaced as more arrive
@@ -453,17 +530,18 @@ export function buildModeLayer(
   let runsVersion = 0;
   const runsOf = (topic: string): readonly OverlayRun[] =>
     runs.get(topic) ?? [];
-  const topics = [...new Set(parsed.map((frame) => frame.topic))];
-  const borrowed = world
-    ? borrowedWorld(layer.mode, parsed, topics, world)
-    : [];
+  const topics = summary?.topics ?? read?.topics ?? [];
+  const first = summary
+    ? { validAt: summary.firstValidAt, epoch: 0 }
+    : read?.first;
+  const borrowed =
+    world && first ? borrowedWorld(layer.mode, first, topics, world) : [];
+  /* Every frame of a layer is written by JSON.stringify, so where each one's epoch reads 0 the replay's stripping would give back the same text. The borrowed frames carry the epoch of the layer's first frame. */
+  const allZero = summary !== undefined || read?.allZero === true;
   const built = buildFullHistory(
     {
-      subscribedTopics: [
-        ...topics,
-        ...borrowed.map((frame) => frameOf<LayerFrame>(frame).topic),
-      ],
-      frames: [...borrowed, ...layer.frames],
+      subscribedTopics: [...topics, ...borrowed.map((b) => b.topic)],
+      frames: [...borrowed.map((b) => b.frame), ...layer.frames],
     },
     {
       id: layer.mode,
@@ -471,6 +549,7 @@ export function buildModeLayer(
       bands: (topic, validAt) => bandsAcross(runsOf(topic), validAt),
       bandsVersion: () => runsVersion,
     },
+    allZero ? "all-zero" : "strip",
   );
   runSetters.set(built.store, (next) => {
     runs = runsByTopic(next);
@@ -521,18 +600,11 @@ export function buildModeLayer(
 /** The live game's world Topics the layer lacks, as frames stamped with the layer's first moment and its timeline. */
 function borrowedWorld(
   mode: string,
-  parsed: readonly LayerFrame[],
+  first: { validAt: number; epoch: number },
   topics: readonly string[],
   world: LiveWorld,
-): string[] {
-  let first: LayerFrame | undefined;
-  for (const frame of parsed) {
-    const at = frame.meta?.validAt;
-    if (typeof at !== "number") continue;
-    if (first === undefined || at < (first.meta?.validAt ?? at)) first = frame;
-  }
-  const start = first?.meta?.validAt;
-  if (start === undefined) return [];
+): { topic: string; frame: string }[] {
+  const start = first.validAt;
   const has = new Set(topics);
   return world.held
     .filter(
@@ -541,8 +613,9 @@ function borrowedWorld(
         !isDashboardTopic(frame.topic) &&
         world.isWorld(frame.topic),
     )
-    .map((frame) =>
-      JSON.stringify({
+    .map((frame) => ({
+      topic: frame.topic,
+      frame: JSON.stringify({
         type: "stream-data",
         topic: frame.topic,
         payload: frame.payload,
@@ -550,11 +623,11 @@ function borrowedWorld(
           ...frame.meta,
           validAt: start,
           deliveredAt: start,
-          timelineEpoch: first?.meta?.timelineEpoch ?? 0,
+          timelineEpoch: first.epoch,
           mode,
         },
       }),
-    );
+    }));
 }
 
 /* The screen's own source's layer is shown over the host's, so neither clears the other's. */

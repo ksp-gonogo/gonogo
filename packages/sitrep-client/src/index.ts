@@ -240,6 +240,7 @@ export {
   buildFullHistory,
   buildFullHistoryStore,
   InstantClock,
+  stripEpochs,
 } from "./full-history-replay";
 export type { HeartbeatTrackerOptions } from "./heartbeat-tracker";
 export {
@@ -335,8 +336,10 @@ export {
   buildModeLayer,
   getModeLayer,
   getRelayedModeLayer,
+  joinedSummary,
   type LayerReuse,
   type LayerRun,
+  type LayerSummary,
   layerDelta,
   type ModeLayer,
   missingTopicField,
@@ -348,6 +351,7 @@ export {
   setModeLayer,
   setRelayedModeLayer,
   stampedModeFrames,
+  stampedSummary,
   withModeRuns,
 } from "./mode-layer";
 export type { NeverReckonable } from "./never-reckonable";

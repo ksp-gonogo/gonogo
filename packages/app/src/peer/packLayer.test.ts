@@ -6,9 +6,11 @@ import {
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
+  buildModeLayer,
   getModeLayer,
   layerDelta,
   type ModeLayer,
+  recordedModeFrames,
   setRelayedModeLayer,
 } from "@ksp-gonogo/sitrep-client";
 import {
@@ -309,5 +311,71 @@ describe("the host sending a mode's layer to a station", () => {
       { timeout: 30_000 },
     );
     expect(crowded.now()).toBeGreaterThan(5_000);
+  }, 60_000);
+
+  it("gives a station a layer it replays from its summary, its frames as the host stamped them before, through a batch that leaves the frames out", async () => {
+    const { run, layers } = await firstLayer(JSON.parse(SCRIPTED), [up]);
+    const craft = wrapTopicPayload<EditorCraft>(
+      "editor.craft",
+      JSON.parse(SCRIPTED).craft,
+    );
+    const parts = wrapTopicPayload<EditorParts>(
+      "editor.parts",
+      JSON.parse(SCRIPTED).parts,
+    );
+    const ask = { baseUt: 50_000, craft, parts, run, steps: [up] };
+    const stamped = planningFrames({ ...ask, mode: "planning" });
+    const today = recordedModeFrames("planning", planningFrames(ask).frames);
+    expect(stamped.frames).toEqual(today);
+    const layer: ModeLayer = {
+      ...layers[0],
+      frames: stamped.frames,
+      ...(stamped.summary ? { summary: stamped.summary } : {}),
+    };
+    const quiet = joinedUp();
+    quiet.host.layerPause = async (ms) => quiet.advance(ms);
+    quiet.host.setModeLayer(layer);
+    quiet.host.setModeLayer({ ...layers[1], ...layer, runs: layers[1].runs });
+    await vi.waitFor(() => expect(getModeLayer()?.runs).toHaveLength(8), {
+      timeout: 30_000,
+    });
+    const held = getModeLayer();
+    expect(held?.frames).toEqual(today);
+    expect(held?.summary).toEqual(stamped.summary);
+    /* Replayed from the summary, the store reads what it reads from the frames read one by one. */
+    /* The live game holds one world Topic the frames carry and one they do not, which the layer borrows from its first moment on. */
+    const world = {
+      isWorld: () => true,
+      held: [
+        { topic: "vessel.orbit", payload: {}, meta: { validAt: 0 } },
+        {
+          topic: "trackingStation.bodies",
+          payload: { bodies: [] },
+          meta: { validAt: 0 },
+        },
+      ],
+    };
+    const fromSummary = held && buildModeLayer(held, world);
+    const { summary: _s, ...unsummed } = held ?? layer;
+    const fromFrames = buildModeLayer(unsummed, world);
+    const borrowed = (overlay: typeof fromFrames) =>
+      overlay?.store
+        .sampleRange("trackingStation.bodies", 0, Number.POSITIVE_INFINITY)
+        ?.map((x) => x.validAt);
+    expect(borrowed(fromFrames)).toEqual([50_000]);
+    expect(borrowed(fromSummary)).toEqual(borrowed(fromFrames));
+    const at = 50_000 + run.outcome.t / 2;
+    for (const overlay of [fromSummary, fromFrames]) {
+      overlay?.store.clock.scrubTo(at);
+      overlay?.store.beginFrame();
+    }
+    expect(fromSummary?.store.sampleReading("vessel.flight")).toEqual(
+      fromFrames?.store.sampleReading("vessel.flight"),
+    );
+    const orbits = (overlay: typeof fromFrames) =>
+      overlay?.store.sampleRange("vessel.orbit", 0, Number.POSITIVE_INFINITY)
+        ?.length;
+    expect(orbits(fromFrames)).toBeGreaterThan(10);
+    expect(orbits(fromSummary)).toBe(orbits(fromFrames));
   }, 60_000);
 });
