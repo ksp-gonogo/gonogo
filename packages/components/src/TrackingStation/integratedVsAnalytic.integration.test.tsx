@@ -5,7 +5,10 @@ import { TrajectoryFrameKindLike } from "@ksp-gonogo/sitrep-client";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { setupStreamFixture } from "../test/setupStreamFixture";
+import {
+  type StreamFixture,
+  setupStreamFixture,
+} from "../test/setupStreamFixture";
 import { TrackingStationComponent } from "./index";
 
 /**
@@ -51,17 +54,24 @@ function WithContributions({ children }: { children: ReactNode }) {
   );
 }
 
-/** Mounts the widget and replays one fixture's emits exactly as the probe entry does; `omitChannel` drops one emit for the starve control. */
+let unmountLast: (() => void) | undefined;
+
+/** Mounts the widget in place of any this file mounted before, and replays one fixture's emits exactly as the probe entry does; `omitChannel` drops one emit for the starve control. */
 async function mountFixture(
   name: string,
   omitChannel?: string,
 ): Promise<HTMLElement> {
   const { _stream: stream } = loadFixture(name);
-  const fixture = setupStreamFixture({
-    pinnedUt: stream.pinnedUt,
-    suspendFrames: true,
+  /* Making a fixture replaces the shared path source, and the orbit path retry redraws whatever is mounted, so the last widget goes first. */
+  unmountLast?.();
+  let fixture!: StreamFixture;
+  act(() => {
+    fixture = setupStreamFixture({
+      pinnedUt: stream.pinnedUt,
+      suspendFrames: true,
+    });
   });
-  const { container } = render(
+  const { container, unmount } = render(
     <fixture.Provider>
       <WithContributions>
         <TrackingStationComponent config={{}} id={`sv-${name}`} w={14} h={14} />
@@ -75,6 +85,7 @@ async function mountFixture(
     }
   });
   await act(async () => {});
+  unmountLast = unmount;
   return container;
 }
 
