@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => restore());
 
 describe("a figure of a resource the prediction draws as a range", () => {
-  it("draws the range the run holds, not the one figure before the ends part", () => {
+  it("draws the range the run holds, not the one figure before the ends part", async () => {
     const fixture = setupStreamFixture({ pinnedUt: START + 80 });
     setPlanningResources({
       samples: [
@@ -72,6 +72,8 @@ describe("a figure of a resource the prediction draws as a range", () => {
       );
       fixture.store.beginFrame();
     });
+    /* The chart measures itself from a MutationObserver, which reports a microtask after the samples are drawn. */
+    await act(async () => {});
     const ticks = [...container.querySelectorAll("text")]
       .map((t) => Number(t.textContent))
       .filter(Number.isFinite);
