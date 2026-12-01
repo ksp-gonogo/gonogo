@@ -294,7 +294,7 @@ describe("scorePlan", () => {
       ...plan,
       steps: [
         { id: "hand", kind: "manual", inputs: {} },
-        { id: "rest", kind: "wait-time", inputs: {} },
+        { id: "rest", kind: "wait", inputs: {} },
       ],
     };
     const state = (done: string[], notKnown: string[]) =>
@@ -307,6 +307,17 @@ describe("scorePlan", () => {
     it("reads not known, though the step needs no Δv", () => {
       expect(state([], ["hand"])).toEqual({ kind: "unknown" });
       expect(state(["rest"], ["hand"])).toEqual({ kind: "unknown" });
+    });
+
+    it("marks each such step not done as not known, so its row says so, and the step after it current", () => {
+      const scored = scorePlan(watched, live(), {
+        doneAt: new Map(),
+        notKnown: new Set(["hand"]),
+        vacuumDvAtLaunch: undefined,
+      });
+      expect(scored.steps[0]?.endNotKnown).toBe(true);
+      expect(scored.steps[1]?.endNotKnown).toBeUndefined();
+      expect(scored.steps[1]?.status).toEqual({ kind: "current" });
     });
 
     it("reads on plan with every such step done since, or none", () => {

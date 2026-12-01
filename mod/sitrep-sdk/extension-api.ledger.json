@@ -42721,6 +42721,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotRun#stalled?",
+        "note": "A pilot says its current step can be taken no further, so a predicted run left to it ends an orbit on"
+      },
+      {
         "key": "sitrep-sdk . PilotRun#step",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -43265,8 +43269,16 @@
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
+        "key": "sitrep-sdk . PlanStepInput#faultFor?",
+        "note": "New: what is wrong with a listed input's value given the rest of the step, shown beside the input"
+      },
+      {
         "key": "sitrep-sdk . PlanStepInput#label",
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepInput#onPick?",
+        "note": "New: called when the operator picks a name for a listed input, so the Uplink can answer it"
       },
       {
         "key": "sitrep-sdk . PlanStepInput#optional?",
@@ -43283,6 +43295,10 @@
       {
         "key": "sitrep-sdk . PlanStepInput#optionsFromDevices?",
         "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepInput#optionsSource?",
+        "note": "New: a step input can take its names from a source its Uplink reads itself"
       },
       {
         "key": "sitrep-sdk . PlanStepKind",
@@ -43331,6 +43347,26 @@
       {
         "key": "sitrep-sdk . PlanStepKind#target?",
         "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepOptionSource",
+        "note": "New: the names an Uplink offers a step input, read and watched outside React"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepOptionSource#read",
+        "note": "The names offered now, or undefined while not known"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepOptionSource#subscribe",
+        "note": "Calls back when the names change"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepPickActions",
+        "note": "New: what a step input's onPick may do in reply to a pick"
+      },
+      {
+        "key": "sitrep-sdk . PlanStepPickActions#openDialog",
+        "note": "New: opens the Uplink's own dialog over the step's editor"
       },
       {
         "key": "sitrep-sdk . PlanStepSpan",
@@ -44315,6 +44351,10 @@
       {
         "key": "sitrep-sdk . SectionStatus#label",
         "note": "A mode section's state, shown beside its heading"
+      },
+      {
+        "key": "sitrep-sdk . SectionStatus#progress?",
+        "note": "Work under way a mode section reports beside its state, shown on the heading's line or below it when there is no room"
       },
       {
         "key": "sitrep-sdk . SectionStatus#tone",
@@ -46765,8 +46805,16 @@
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
+        "key": "sitrep-sdk ./registry ~PlanStepInput#faultFor?",
+        "note": "New: what is wrong with a listed input's value given the rest of the step, shown beside the input"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PlanStepInput#label",
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepInput#onPick?",
+        "note": "New: called when the operator picks a name for a listed input, so the Uplink can answer it"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepInput#optional?",
@@ -46783,6 +46831,10 @@
       {
         "key": "sitrep-sdk ./registry ~PlanStepInput#optionsFromDevices?",
         "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepInput#optionsSource?",
+        "note": "New: a step input can take its names from a source its Uplink reads itself"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepKind",
@@ -46831,6 +46883,26 @@
       {
         "key": "sitrep-sdk ./registry ~PlanStepKind#target?",
         "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepOptionSource",
+        "note": "New: the names an Uplink offers a step input, read and watched outside React"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepOptionSource#read",
+        "note": "The names offered now, or undefined while not known"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepOptionSource#subscribe",
+        "note": "Calls back when the names change"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepPickActions",
+        "note": "New: what a step input's onPick may do in reply to a pick"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PlanStepPickActions#openDialog",
+        "note": "New: opens the Uplink's own dialog over the step's editor"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanStepValue",
@@ -47791,6 +47863,10 @@
       {
         "key": "sitrep-sdk ./registry ~SectionStatus#label",
         "note": "A mode section's state, shown beside its heading"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~SectionStatus#progress?",
+        "note": "Work under way a mode section reports beside its state, shown on the heading's line or below it when there is no room"
       },
       {
         "key": "sitrep-sdk ./registry ~SectionStatus#tone",
@@ -50137,8 +50213,16 @@
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
+        "key": "sitrep-sdk ./spine ~PlanStepInput#faultFor?",
+        "note": "New: what is wrong with a listed input's value given the rest of the step, shown beside the input"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PlanStepInput#label",
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepInput#onPick?",
+        "note": "New: called when the operator picks a name for a listed input, so the Uplink can answer it"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepInput#optional?",
@@ -50155,6 +50239,10 @@
       {
         "key": "sitrep-sdk ./spine ~PlanStepInput#optionsFromDevices?",
         "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepInput#optionsSource?",
+        "note": "New: a step input can take its names from a source its Uplink reads itself"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepKind",
@@ -50203,6 +50291,26 @@
       {
         "key": "sitrep-sdk ./spine ~PlanStepKind#target?",
         "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepOptionSource",
+        "note": "New: the names an Uplink offers a step input, read and watched outside React"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepOptionSource#read",
+        "note": "The names offered now, or undefined while not known"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepOptionSource#subscribe",
+        "note": "Calls back when the names change"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepPickActions",
+        "note": "New: what a step input's onPick may do in reply to a pick"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PlanStepPickActions#openDialog",
+        "note": "New: opens the Uplink's own dialog over the step's editor"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanStepSpan",
@@ -51213,8 +51321,16 @@
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
       },
       {
+        "key": "sitrep-sdk ./testing ~PlanStepInput#faultFor?",
+        "note": "New: what is wrong with a listed input's value given the rest of the step, shown beside the input"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PlanStepInput#label",
         "note": "One input a Flight Plan step kind takes, whose default is a Value carrying the unit it is edited in"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepInput#onPick?",
+        "note": "New: called when the operator picks a name for a listed input, so the Uplink can answer it"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepInput#optional?",
@@ -51231,6 +51347,10 @@
       {
         "key": "sitrep-sdk ./testing ~PlanStepInput#optionsFromDevices?",
         "note": "Optional flag: the names of the craft's switchable devices join a step input's options"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepInput#optionsSource?",
+        "note": "New: a step input can take its names from a source its Uplink reads itself"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepKind",
@@ -51279,6 +51399,26 @@
       {
         "key": "sitrep-sdk ./testing ~PlanStepKind#target?",
         "note": "New: a step kind can write its own target line and be marked as pinned"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepOptionSource",
+        "note": "New: the names an Uplink offers a step input, read and watched outside React"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepOptionSource#read",
+        "note": "The names offered now, or undefined while not known"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepOptionSource#subscribe",
+        "note": "Calls back when the names change"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepPickActions",
+        "note": "New: what a step input's onPick may do in reply to a pick"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PlanStepPickActions#openDialog",
+        "note": "New: opens the Uplink's own dialog over the step's editor"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanStepSpan",
@@ -51419,6 +51559,10 @@
       {
         "key": "sitrep-sdk ./testing ~SectionStatus#label",
         "note": "A mode section's state, shown beside its heading"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SectionStatus#progress?",
+        "note": "Work under way a mode section reports beside its state, shown on the heading's line or below it when there is no room"
       },
       {
         "key": "sitrep-sdk ./testing ~SectionStatus#tone",
@@ -51835,6 +51979,10 @@
       {
         "key": "ui-kit . GroupedFilterListProps#label",
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
+      },
+      {
+        "key": "ui-kit . GroupedFilterListProps#labelHidden?",
+        "note": "New: keeps the label as the filter box's name without drawing it, for a list inside a disclosure whose trigger reads the same"
       },
       {
         "key": "ui-kit . GroupedFilterListProps#maxHeight?",

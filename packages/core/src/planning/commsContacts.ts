@@ -74,8 +74,16 @@ export interface ContactRelay {
   id: string;
   /** The craft's name, as the Comms tab's chart labels its row. */
   name: string;
-  /** The body it orbits, by name. */
+  /** The body it orbits or rests on, by name. */
   about: string;
+  /**
+   * Where a craft landed, splashed or on the pad rests on `about`: degrees of
+   * latitude and longitude and metres above the body's radius. Absent for a
+   * craft in flight, which the system's tables place. A figure left out is one
+   * the game did not give, and the craft then has no place, so a link through
+   * it is not known.
+   */
+  surface?: { latitude?: number; longitude?: number; altitude?: number };
 }
 
 /**
@@ -129,7 +137,7 @@ export interface PlanningContacts {
   }[];
   /** The stretches in which some of the drawn runs are in contact and some are not, so the prediction cannot say which. Empty when the runs agree, and before any drawn run has flown. */
   uncertain: readonly { from: number; to: number }[];
-  /** The stretches, in game time, of which nothing can be said: the provider gives no orientation for the launch body, so the stations' places are not known, or no station reaches the craft and at least one cannot be answered for, by the comms model or because the game gave it no height. They count as out of contact. Absent when every stretch is known. */
+  /** The stretches, in game time, of which nothing can be said: the provider gives no orientation for the launch body, so the stations' places are not known, or no station reaches the craft and at least one cannot be answered for, by the comms model or because the game gave it no height, or the samples either side are more than `MAX_SAMPLE_GAP_SECONDS` apart. They are neither contact nor a loss of signal, and count towards neither the covered time nor the losses. Absent when every stretch is known. */
   notKnown?: readonly { from: number; to: number }[];
   /** The one-way delay in seconds along the flight, to the nearest station that reaches the craft, `null` where none does. Empty when signal delay is off. */
   delay: readonly { ut: number; seconds: number | null }[];
@@ -400,6 +408,41 @@ export function onRunAxes(
   const c = Math.cos(back);
   const s = Math.sin(back);
   return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
+}
+
+/**
+ * Where a craft resting on `body` at `surface` is at run time `t` on the run's
+ * axes, or `undefined` where a figure of its place is missing or the provider
+ * does not turn the body at `t`.
+ */
+function restingAt(
+  system: SolarSystem,
+  body: string,
+  surface: NonNullable<ContactRelay["surface"]>,
+  t: number,
+): Vec3 | undefined {
+  const { latitude, longitude, altitude } = surface;
+  const radius = system.body(body)?.radius;
+  if (
+    latitude === undefined ||
+    longitude === undefined ||
+    altitude === undefined ||
+    radius === undefined
+  )
+    return undefined;
+  const fixed = onRunAxes(
+    system,
+    body,
+    t,
+    place(latitude, longitude, radius + altitude),
+  );
+  if (!fixed) return undefined;
+  if (body === system.launchBody) return fixed;
+  try {
+    return add(system.relativeToLaunch(body, t).pos, fixed);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -852,6 +895,7 @@ function systemFrame(
   const sceneAt = (t: number, craft: Vec3): Scene => {
     const stations = stationsAt(world, system, t);
     const relays = (world.relays ?? []).map((r): Vec3 | undefined => {
+      if (r.surface) return restingAt(system, r.about, r.surface, t);
       /* A craft the tables do not hold at `t` has no place, and a link to it is not known. */
       try {
         const about = system.craftAbout(r.about, t, r.id);
@@ -1026,6 +1070,14 @@ const BISECTIONS = 14;
 const SWEEP_STEP_SECONDS = 5;
 
 /**
+ * The most seconds between two samples of a sweep over which contact is
+ * interpolated. The run samples a coast at least once a minute, so a stretch
+ * with no sample for longer than twice that was not looked at, and says
+ * nothing of contact.
+ */
+const MAX_SAMPLE_GAP_SECONDS = 120;
+
+/**
  * The game times, by body, the provider's orientation is needed at to sweep
  * `tracks` for contact and to state their delay every `delayEvery` seconds:
  * the launch body, which the stations stand on, at every sample, and a body a
@@ -1100,12 +1152,31 @@ function spansOf(
   home: readonly Placed[],
   baseUt: number,
   at: (i: number) => boolean = (i) => test(home[i].t, home[i].craft),
+  /** What a stretch between samples further apart than {@link MAX_SAMPLE_GAP_SECONDS} is taken as, since nothing was looked at in it. */
+  unsampled = false,
 ): ContactSpan[] {
   const spans: ContactSpan[] = [];
   let start = home[0].t;
   let now = at(0);
   for (let i = 1; i < home.length; i++) {
     const next = at(i);
+    if (home[i].t - home[i - 1].t > MAX_SAMPLE_GAP_SECONDS) {
+      const before = home[i - 1].t;
+      if (before > start)
+        spans.push({
+          startUt: baseUt + start,
+          endUt: baseUt + before,
+          inContact: now,
+        });
+      spans.push({
+        startUt: baseUt + before,
+        endUt: baseUt + home[i].t,
+        inContact: unsampled,
+      });
+      start = home[i].t;
+      now = next;
+      continue;
+    }
     if (next === now) continue;
     const edge = edgeBetween(test, home[i - 1], home[i], now);
     spans.push({
@@ -1182,6 +1253,7 @@ function notKnownOf(
     home,
     baseUt,
     at,
+    true,
   )
     .filter((s) => s.inContact)
     .map((s) => ({ from: s.startUt, to: s.endUt }));
@@ -1344,7 +1416,14 @@ export function sweepContacts(
       megabytesPerSecond: facts[i].rate,
     })),
     coveredSeconds: last - home[0].t - notKnownSeconds,
-    lossCount: gaps.length,
+    /* A stretch out of contact that only resumes after one not known is the same loss, not another. */
+    lossCount: gaps.filter(
+      (g, k) =>
+        k === 0 ||
+        !(unknown.notKnown ?? []).some(
+          (u) => u.from === gaps[k - 1].endUt && u.to === g.startUt,
+        ),
+    ).length,
     contactSeconds: spans
       .filter((s) => s.inContact)
       .reduce((sum, s) => sum + (s.endUt - s.startUt), 0),
@@ -1427,13 +1506,11 @@ export function outOfContactBetween(
   from: number,
   to: number,
 ): number {
-  return contacts.spans
-    .filter((s) => !s.inContact)
-    .reduce(
-      (sum, s) =>
-        sum + Math.max(0, Math.min(s.endUt, to) - Math.max(s.startUt, from)),
-      0,
-    );
+  return knownGaps(contacts).reduce(
+    (sum, s) =>
+      sum + Math.max(0, Math.min(s.endUt, to) - Math.max(s.startUt, from)),
+    0,
+  );
 }
 
 /**
@@ -1527,10 +1604,14 @@ function withinNotKnown(
   contacts: Pick<PlanningContacts, "notKnown">,
   points: ChartPoints,
 ): boolean {
-  const middle = (points.x[0] + points.x[points.x.length - 1]) / 2;
-  return (contacts.notKnown ?? []).some(
-    (u) => u.from <= middle && middle <= u.to,
-  );
+  const starts = [0, ...points.breaks];
+  return starts.every((from, k) => {
+    const to = (starts[k + 1] ?? points.x.length) - 1;
+    const middle = (points.x[from] + points.x[to]) / 2;
+    return (contacts.notKnown ?? []).some(
+      (u) => u.from <= middle && middle <= u.to,
+    );
+  });
 }
 
 /** What a loss of signal is put down to: the cause a comms model gave, a plain statement where it gave none, and behind the body only for the sweep's own line of sight. */
@@ -1551,11 +1632,15 @@ function gapEdges(
   );
   const span = contacts.spans[i];
   /* The start of the flight is no loss, and neither is the moment a stretch not known gives way to one out of contact. */
+  const unknown = contacts.notKnown ?? [];
   const label =
-    i > 0 && gap.startUt === span.startUt
+    i > 0 &&
+    gap.startUt === span.startUt &&
+    !unknown.some((u) => u.to === gap.startUt)
       ? `Loss of signal: ${lossReason(span.cause, contacts.body)}`
       : "No contact";
-  if (gap.endUt < span.endUt) return { label, endLabel: "Contact not known" };
+  if (gap.endUt < span.endUt || unknown.some((u) => u.from === gap.endUt))
+    return { label, endLabel: "Contact not known" };
   if (i < contacts.spans.length - 1)
     return { label, endLabel: "Acquisition of signal" };
   if (contacts.flightEnds)
@@ -1646,10 +1731,12 @@ function pieces(
   let open: number | undefined | null = null;
   trace.forEach((p, i) => {
     const g = group(p.carrier);
-    if (open !== p.carrier) {
+    /* Samples further apart than the sweep looks at say nothing between them, so no line joins them. */
+    const unsampled = i > 0 && p.ut - trace[i - 1].ut > MAX_SAMPLE_GAP_SECONDS;
+    if (open !== p.carrier || unsampled) {
       /* A piece starts from the sample before it, so it meets the piece it follows, and a hole comes between its own stretches. */
       if (g.x.length > 0) g.breaks.push(g.x.length);
-      if (i > 0) {
+      if (i > 0 && !unsampled) {
         g.x.push(trace[i - 1].ut);
         g.y.push(trace[i - 1].distance);
       }

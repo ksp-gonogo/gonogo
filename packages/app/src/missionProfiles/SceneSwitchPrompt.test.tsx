@@ -40,7 +40,39 @@ const LAYOUT: Layout = [
   { i: "a", x: 0, y: 0, w: 8, h: 14, moved: false, static: false },
 ];
 
-function setup() {
+/** The default layouts as 1.0 stored them: the Space Center one claims the Editor too. */
+function oneOhDefaults(spaceCentre: Record<string, unknown> = {}): Storage {
+  const storage = memoryStorage();
+  const stored = [
+    {
+      id: "fl",
+      name: "Flight",
+      screen: "main",
+      items: ITEMS,
+      layout: LAYOUT,
+      sceneBindings: ["Flight"],
+      autoSwitch: true,
+      updatedAt: 1,
+    },
+    {
+      id: "sc",
+      name: "Space Center",
+      screen: "main",
+      items: ITEMS,
+      layout: LAYOUT,
+      sceneBindings: ["SpaceCenter", "TrackingStation", "Editor"],
+      autoSwitch: true,
+      updatedAt: 2,
+      ...spaceCentre,
+    },
+  ];
+  storage.setItem("gonogo.missionProfiles.main", JSON.stringify(stored));
+  storage.setItem("gonogo.missionProfiles.current.main", JSON.stringify("sc"));
+  storage.setItem("gonogo.missionProfiles.schema.main", "2");
+  return storage;
+}
+
+function setup(storage?: Storage) {
   const wall = createFakeWallClock();
   const transport = new StubTransport();
   const client = new TelemetryClient(transport);
@@ -51,8 +83,8 @@ function setup() {
   });
   const store = new TimelineStore(clock);
   clock.scrubTo(10);
-  const svc = new MissionProfilesService("main", memoryStorage());
-  const ascent = svc.save("Ascent", ITEMS, LAYOUT, ["Flight"]);
+  const svc = new MissionProfilesService("main", storage ?? memoryStorage());
+  const ascent = svc.get("fl") ?? svc.save("Ascent", ITEMS, LAYOUT, ["Flight"]);
   const dashboard = new ProfileDashboard(svc, () => {}, {
     items: [],
     layout: [],
@@ -186,6 +218,78 @@ describe("SceneSwitchPrompt", () => {
         screen.queryByRole("button", { name: /Switch to layout/ }),
       ).toBeNull();
     });
+  });
+});
+
+describe("SceneSwitchPrompt with the default layouts 1.0 saved", () => {
+  const current = (svc: MissionProfilesService) => svc.getCurrent()?.name;
+
+  it("follows the game into the Editor and back", () => {
+    const fixture = setup(oneOhDefaults());
+
+    fixture.emitScene("SpaceCenter");
+    fixture.emitScene("Editor");
+    expect(current(fixture.svc)).toBe("Planning");
+    expect(fixture.svc.getCurrent()?.entersMode).toBe("planning");
+
+    fixture.emitScene("SpaceCenter");
+    expect(current(fixture.svc)).toBe("Space Center");
+  });
+
+  it("asks first where the Space Center layout was set to ask", () => {
+    const fixture = setup(oneOhDefaults({ autoSwitch: undefined }));
+
+    fixture.emitScene("SpaceCenter");
+    fixture.emitScene("Editor");
+
+    expect(
+      screen.getByText("Now in the Editor: switch to Planning?"),
+    ).toBeTruthy();
+    expect(current(fixture.svc)).toBe("Space Center");
+  });
+
+  it("leaves the Editor to a layout already made for it, adding none", () => {
+    const storage = oneOhDefaults();
+    const seeded = new MissionProfilesService("main", memoryStorage());
+    const mine = seeded.save("VAB", ITEMS, LAYOUT, ["Editor"], true);
+    const stored = JSON.parse(
+      storage.getItem("gonogo.missionProfiles.main") as string,
+    );
+    storage.setItem(
+      "gonogo.missionProfiles.main",
+      JSON.stringify([...stored, { ...mine, updatedAt: 0 }]),
+    );
+    const fixture = setup(storage);
+
+    fixture.emitScene("SpaceCenter");
+    fixture.emitScene("Editor");
+
+    expect(current(fixture.svc)).toBe("VAB");
+    expect(fixture.svc.list()).toHaveLength(3);
+  });
+
+  it("changes a saved set once, so an Editor binding made afterwards stays", () => {
+    const storage = oneOhDefaults();
+    const first = new MissionProfilesService("main", storage);
+    first.remove(first.findForScene("Editor")?.id as string);
+    first.update("sc", {
+      sceneBindings: ["SpaceCenter", "TrackingStation", "Editor"],
+    });
+
+    const again = new MissionProfilesService("main", storage);
+
+    expect(again.findForScene("Editor")?.id).toBe("sc");
+    expect(again.list()).toHaveLength(2);
+  });
+
+  it.each([
+    ["renamed", { name: "Base" }],
+    ["bound to other scenes", { sceneBindings: ["SpaceCenter", "Editor"] }],
+  ])("keeps a Space Center layout the operator %s as it is", (_, change) => {
+    const svc = new MissionProfilesService("main", oneOhDefaults(change));
+
+    expect(svc.findForScene("Editor")?.id).toBe("sc");
+    expect(svc.list()).toHaveLength(2);
   });
 });
 

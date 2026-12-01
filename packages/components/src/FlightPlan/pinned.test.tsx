@@ -102,6 +102,8 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
     ).toHaveAttribute("aria-disabled", "true");
     expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    /* A pinned step's card carries no tag of its group. */
+    expect(screen.queryByText("Pin test", { selector: "span" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "+ Land" }));
     await waitFor(() =>
@@ -113,7 +115,7 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
     await act(async () => {});
   });
 
-  it("is listed at the head of the Save and Apply sheets, marked with its group, and never saved", async () => {
+  it("is listed at the head of the Save and Apply sheets, with no tag of its group, and never saved", async () => {
     savePlan(plan);
     applyHere("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
@@ -138,7 +140,8 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
       fireEvent.click(screen.getByRole("button", { name: open }));
       const dialog = await screen.findByRole("dialog");
       const text = visibleText(dialog);
-      expect(text).toMatch(/1\s*Boot files\s*flight · boot\.ks\s*Pin test/);
+      expect(text).toMatch(/1\s*Boot files\s*flight · boot\.ks/);
+      expect(text).not.toContain("Pin test");
       expect(text).toMatch(/2\s*Launch/);
       fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

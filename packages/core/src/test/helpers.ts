@@ -3,12 +3,19 @@
 // reaching through `@ksp-gonogo/core/test` to get it.
 //
 // Re-exported so this subpath's importers keep their import site.
+
 import {
   type FramedRun,
   framedRun,
   type Prediction,
   type PredictionRun,
 } from "@ksp-gonogo/prediction";
+import {
+  type ContactSweeper,
+  type ContactSweepResponse,
+  createContactSweeper,
+  createContactSweepHandler,
+} from "../planning/contactSweeps";
 import { planningFrameAsk, runFrames } from "../planning/predictedFrames";
 
 export { memoryStorage } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -51,4 +58,42 @@ export function asTheWorkerHandsOn(request: object): {
     return made;
   };
   return { each: each as never, run };
+}
+
+/**
+ * A contact sweeper that answers on this thread, through the handler the
+ * contact worker answers with and a copy of every message as a worker would
+ * receive it. `idle` settles once every sweep asked for has been answered.
+ */
+export function inThreadContactSweeper(): ContactSweeper & {
+  idle: () => Promise<void>;
+  /** How many sweeps have been asked for. */
+  asked: () => number;
+} {
+  let asked = 0;
+  let answered = 0;
+  const listeners: ((event: { data: ContactSweepResponse }) => void)[] = [];
+  const handle = createContactSweepHandler((response) => {
+    answered += 1;
+    const data = structuredClone(response);
+    for (const listener of listeners) listener({ data });
+  });
+  const sweeper = createContactSweeper({
+    postMessage: (message) => {
+      if (message.type === "sweep") asked += 1;
+      const copy = structuredClone(message);
+      queueMicrotask(() => handle(copy));
+    },
+    addEventListener: (_type, listener) => {
+      listeners.push(listener);
+    },
+    terminate: () => {},
+  });
+  return {
+    ...sweeper,
+    asked: () => asked,
+    idle: async () => {
+      while (answered < asked) await new Promise((r) => setTimeout(r, 0));
+    },
+  };
 }

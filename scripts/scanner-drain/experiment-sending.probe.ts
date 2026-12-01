@@ -107,7 +107,7 @@ beforeAll(async () => {
       },
       {
         id: "wait",
-        kind: "wait-time",
+        kind: "wait",
         inputs: { duration: value("s", 3_000) },
       },
     ]);

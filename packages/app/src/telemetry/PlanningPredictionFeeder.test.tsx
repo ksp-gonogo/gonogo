@@ -8,6 +8,23 @@ import {
   PlanningPredictionFeeder,
 } from "./PlanningPredictionFeeder";
 
+/** A stream the test closes and opens. */
+class SwitchedTransport extends StubTransport {
+  private readonly heard = new Set<(status: StubTransport["status"]) => void>();
+
+  onStatusChange(
+    listener: (status: StubTransport["status"]) => void,
+  ): () => void {
+    this.heard.add(listener);
+    return () => this.heard.delete(listener);
+  }
+
+  turn(status: StubTransport["status"]): void {
+    Object.defineProperty(this, "status", { value: status, writable: true });
+    for (const listener of this.heard) listener(status);
+  }
+}
+
 describe("the paths the game is asked for", () => {
   it("says an unanswered ask for the bodies is worth asking again", async () => {
     const transport = new StubTransport();
@@ -72,5 +89,48 @@ describe("the paths the game is asked for", () => {
       await vi.advanceTimersByTimeAsync(400);
     });
     expect(asked).toBe(GAME_ASKS_PER_SECOND * 2);
+  });
+
+  it("holds an ask while there is no connection to the game, and sends it once when there is", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 120_000);
+    const transport = new SwitchedTransport();
+    let asked = 0;
+    transport.setCommandHandler(() => {
+      asked++;
+      return { success: true, payload: { solved: false, refusal: "no" } };
+    });
+    const client = new TelemetryClient(transport);
+    client.setDelaySource(() => 0);
+    render(
+      <TelemetryProvider client={client}>
+        <PlanningPredictionFeeder />
+      </TelemetryProvider>,
+    );
+    await act(async () => transport.turn("disconnected"));
+
+    let answer: unknown;
+    await act(async () => {
+      void getPathSource()
+        ?.bodies({
+          bodyIndex: 2,
+          centreBodyIndex: 1,
+          uts: [0],
+          answer: "analytic",
+        })
+        .then((a) => {
+          answer = a;
+        });
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(asked).toBe(0);
+    expect(answer).toBeUndefined();
+
+    await act(async () => {
+      transport.turn("connected");
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(asked).toBe(1);
+    expect(answer).toMatchObject({ kind: "refused" });
   });
 });

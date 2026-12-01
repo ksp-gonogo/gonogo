@@ -27,8 +27,27 @@ const APPLIED_KEY = "gonogo.flightPlans.applied";
 const APPLIED_AT_KEY = "gonogo.flightPlans.editorAppliedAt";
 const CARRIED_KEY = "gonogo.flightPlans.editorCarried";
 const APPLIES_KEY = "gonogo.flightPlans.applies";
+const EDITOR_CRAFT_KEY = "gonogo.flightPlans.editorCraft";
 const listeners = new Set<() => void>();
 let cache: readonly FlightPlan[] | undefined;
+/* Stored entries that cannot be read, kept as stored: a save writes them back, so only the operator discards one. */
+let unreadable: readonly UnreadablePlan[] = [];
+
+/** A stored plan this screen cannot read, with as much of what it says of itself as can be. */
+export interface UnreadablePlan {
+  raw: unknown;
+  id?: string;
+  name?: string;
+  /** The game save it says it belongs to. */
+  save?: string;
+}
+
+function unreadableEntry(raw: unknown): UnreadablePlan {
+  const said = (raw ?? {}) as Record<string, unknown>;
+  const text = (key: string) =>
+    typeof said[key] === "string" ? (said[key] as string) : undefined;
+  return { raw, id: text("id"), name: text("name"), save: text("save") };
+}
 
 /** A plan read back from JSON, with each quantity in it given its methods again. */
 function hydratePlan(plan: FlightPlan): FlightPlan {
@@ -77,6 +96,8 @@ export interface FlightPlanSet {
   latches?: Readonly<Record<string, StoredLatch>>;
   /** The plan as last sent to each craft, by `appliedKey`: what the craft is flying, which edits since have not changed. Absent from a host that keeps none. */
   sent?: Readonly<Record<string, FlightPlan>>;
+  /** The name of the craft each game save's editor plan was applied to, by save. A save absent here applies its editor plan to any craft in the editor. */
+  editorCraft?: Readonly<Record<string, string>>;
 }
 
 /** A craft of one game save, which is what a plan is applied to: copied saves share vessel ids. */
@@ -85,6 +106,8 @@ export interface PlanCraft {
   save: string;
   /** The craft's vessel id in flight, or `"editor"` for the craft in the editor. */
   craft: string;
+  /** For the craft in the editor, its name as the editor shows it, once the editor has said it. */
+  name?: string;
 }
 
 /** The key a craft's applied plan is kept under. A folder name holds no `/`. */
@@ -160,15 +183,23 @@ function joined(): boolean {
 function read(): readonly FlightPlan[] {
   if (remote) return remote.plans;
   if (cache) return cache;
+  const plans: FlightPlan[] = [];
+  const failed: UnreadablePlan[] = [];
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    cache = Array.isArray(parsed)
-      ? (parsed as FlightPlan[]).flatMap(readable)
-      : [];
+    /* What each entry really holds is settled by reading it, one at a time. */
+    const entries: FlightPlan[] = Array.isArray(parsed) ? parsed : [];
+    for (const entry of entries) {
+      const [plan] = readable(entry);
+      if (plan) plans.push(plan);
+      else failed.push(unreadableEntry(entry));
+    }
   } catch {
-    cache = [];
+    // Storage that cannot be read at all holds no plans.
   }
+  cache = plans;
+  unreadable = failed;
   return cache;
 }
 
@@ -176,7 +207,10 @@ function write(plans: readonly FlightPlan[]): void {
   if (remote) return;
   cache = plans;
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(plans));
+    globalThis.localStorage?.setItem(
+      KEY,
+      JSON.stringify([...plans, ...unreadable.map((u) => u.raw)]),
+    );
   } catch {
     // A refused write leaves the plans in memory for this session.
   }
@@ -232,7 +266,8 @@ function adoptAppliedWithNoSave(): void {
  * not only by the ones listed.
  */
 export function unusedPlanId(from: number): string {
-  const taken = new Set(read().map((p) => p.id));
+  const taken = new Set<string | undefined>(read().map((p) => p.id));
+  for (const u of unreadable) taken.add(u.id);
   let n = from;
   while (taken.has(`plan-${n}`)) n += 1;
   return `plan-${n}`;
@@ -296,8 +331,10 @@ export function readFlightPlanSet(): FlightPlanSet {
   const fired = readPlanFires();
   const latches = readSharedLatches();
   const sent = readSent();
+  const editorCraft = readEditorCraft();
   if (
     lastSet &&
+    lastSet.editorCraft === editorCraft &&
     lastSet.plans === plans &&
     lastSet.applied === applied &&
     lastSet.applies === applies &&
@@ -306,7 +343,7 @@ export function readFlightPlanSet(): FlightPlanSet {
     lastSet.sent === sent
   )
     return lastSet;
-  lastSet = { plans, applied, applies, fired, latches, sent };
+  lastSet = { plans, applied, applies, fired, latches, sent, editorCraft };
   return lastSet;
 }
 
@@ -325,10 +362,12 @@ export function subscribeFlightPlanSet(cb: () => void): () => void {
 /** For tests: forget the cached list so the next read comes from storage. */
 export function resetPlanStoreCache(): void {
   cache = undefined;
+  unreadable = [];
   loadedSave = undefined;
   appliedCache = undefined;
   appliesCache = undefined;
   sentCache = undefined;
+  editorCraftCache = undefined;
   editorAppliedAtCache.clear();
   editorCarriedCache.clear();
 }
@@ -350,7 +389,7 @@ export function useLoadedSave(): string | undefined {
 }
 
 /** Whether a plan is one the loaded save shows: while that save is not known, every plan is. */
-const shownIn = (plan: FlightPlan, save: string | undefined): boolean =>
+const shownIn = (plan: { save?: string }, save: string | undefined): boolean =>
   save === undefined || plan.save === undefined || plan.save === save;
 
 /**
@@ -414,6 +453,10 @@ export function applyPlan(
     read().find((p) => p.id === planId),
   );
   if (target.craft === EDITOR) {
+    writeEditorCraft(
+      target.save,
+      planId === undefined ? undefined : target.name,
+    );
     writeEditorCarried(target.save, false);
     writeEditorAppliedAt(
       target.save,
@@ -430,6 +473,8 @@ export interface LaunchedCraft {
   /** The game save the vessel is in, by its folder name. */
   save: string;
   vesselId: string;
+  /** The vessel's name, empty while the game has not said it. */
+  name: string;
   onPad: boolean;
   /** When it left the pad, in UT seconds; `undefined` while it is still on it. */
   launchUt: number | undefined;
@@ -437,8 +482,9 @@ export interface LaunchedCraft {
 
 /**
  * Gives the craft launched from the editor the plan applied there in the same
- * save: a vessel on the pad, or one that left the pad at or after the plan was
- * applied. A vessel that already has a plan keeps it. The editor keeps its own
+ * save: a vessel of the name the plan was applied to, on the pad or having left
+ * it at or after the plan was applied. A vessel that already has a plan keeps
+ * it. The editor keeps its own
  * plan, so a craft reverted to the editor still has it, and it is given once
  * until the editor is reopened (`reopenEditorPlan`): a later vessel does not
  * take it. Returns whether it gave one.
@@ -459,6 +505,9 @@ export function carryEditorPlan(craft: LaunchedCraft): boolean {
   ) {
     return false;
   }
+  /* The game launches a craft under its name in the editor, and can launch one the editor never opened. */
+  const appliedTo = readEditorCraft()[save];
+  if (appliedTo !== undefined && craft.name !== appliedTo) return false;
   const appliedAt = readEditorAppliedAt(save);
   const launchedSince =
     craft.launchUt !== undefined &&
@@ -645,10 +694,82 @@ export function useSentPlan(
   return target === undefined ? undefined : sent[appliedKey(target)];
 }
 
+/* A joined screen shows the host's plans, so what its own storage cannot read is no part of what it lists. */
+function readUnreadable(): readonly UnreadablePlan[] {
+  if (remote) return NONE_UNREADABLE;
+  read();
+  return unreadable;
+}
+
+const NONE_UNREADABLE: readonly UnreadablePlan[] = [];
+
+/** The stored plans of the loaded save that cannot be read, and so are not among those `useFlightPlans` lists. */
+export function useUnreadablePlans(): readonly UnreadablePlan[] {
+  const save = useLoadedSave();
+  const all = useSyncExternalStore(subscribe, readUnreadable, readUnreadable);
+  return useMemo(() => all.filter((p) => shownIn(p, save)), [all, save]);
+}
+
+/** Deletes the stored plans that cannot be read, of those the loaded save shows. */
+export function discardUnreadablePlans(): void {
+  if (joined()) return;
+  const plans = read();
+  unreadable = unreadable.filter((p) => !shownIn(p, loadedSave));
+  write(plans);
+}
+
 /** The id of the plan applied to a craft, or `undefined`. */
 export function useAppliedPlanId(
   target: PlanCraft | undefined,
 ): string | undefined {
   const applied = useSyncExternalStore(subscribe, readApplied, readApplied);
-  return target === undefined ? undefined : applied[appliedKey(target)];
+  const editorCraft = useSyncExternalStore(
+    subscribe,
+    readEditorCraft,
+    readEditorCraft,
+  );
+  if (target === undefined) return undefined;
+  /* Another craft loaded in the editor does not take the plan of the one before it, so an edit made for it cannot change that plan. */
+  const appliedTo =
+    target.craft === EDITOR ? editorCraft[target.save] : undefined;
+  if (
+    appliedTo !== undefined &&
+    target.name !== undefined &&
+    appliedTo !== target.name
+  )
+    return undefined;
+  return applied[appliedKey(target)];
+}
+
+let editorCraftCache: Readonly<Record<string, string>> | undefined;
+
+function readEditorCraft(): Readonly<Record<string, string>> {
+  if (remote) return remote.editorCraft ?? NO_EDITOR_CRAFT;
+  if (editorCraftCache) return editorCraftCache;
+  try {
+    const raw = globalThis.localStorage?.getItem(EDITOR_CRAFT_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    editorCraftCache =
+      parsed && typeof parsed === "object"
+        ? (parsed as Record<string, string>)
+        : {};
+  } catch {
+    editorCraftCache = {};
+  }
+  return editorCraftCache;
+}
+
+const NO_EDITOR_CRAFT: Readonly<Record<string, string>> = {};
+
+function writeEditorCraft(save: string, name: string | undefined): void {
+  const { [save]: _, ...rest } = readEditorCraft();
+  editorCraftCache = name === undefined ? rest : { ...rest, [save]: name };
+  try {
+    globalThis.localStorage?.setItem(
+      EDITOR_CRAFT_KEY,
+      JSON.stringify(editorCraftCache),
+    );
+  } catch {
+    // Kept for this session only.
+  }
 }

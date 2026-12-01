@@ -7219,6 +7219,16 @@ namespace Sitrep.Host
                     "Nothing is set to work out where a body is."));
             }
 
+            if (provider is KeplerProvider { AwaitingBodies: true })
+            {
+                return ToWire(new BodyStatesReply
+                {
+                    Solved = false,
+                    Refusal = "The game has not loaded its bodies yet.",
+                    StillWorking = true,
+                });
+            }
+
             if (bound.Certification == PropagationCertification.CertifiedOnly)
             {
                 return ToWire(AccurateBodyStates(provider, bound, UpdateWords(provider), PropagationAuthor(provider)));

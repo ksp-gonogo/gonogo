@@ -6,6 +6,7 @@ import {
   usePlanningDeviceNames,
   usePlanningEngineTitles,
   usePlanningSettles,
+  WAIT_INPUTS,
 } from "@ksp-gonogo/core";
 import { CELESTIAL_FACTS, useProcessor } from "@ksp-gonogo/sitrep-client";
 import {
@@ -13,6 +14,7 @@ import {
   isValue,
   type PlanStepInput,
   type PlanStepKind,
+  type PlanStepPickActions,
   type PlanStepValue,
   type Value,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -22,7 +24,9 @@ import {
   type ComboboxOption,
   DataLine,
   DataLineGroup,
+  Disclosure,
   Field,
+  FieldHint,
   FieldLabel,
   type FilterGroup,
   GroupedFilterList,
@@ -33,12 +37,20 @@ import {
   Select,
   Stack,
   SuggestField,
+  Text,
   TextField,
   UnitInput,
   useModal,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { aboardProgram } from "./aboardProgram";
 import { EditActionGroup } from "./actionGroupEditor";
 import { stepName } from "./format";
@@ -53,6 +65,11 @@ import { updatePlan } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
 import type { PlanLive, ScoredPlan } from "./scoring";
 import { stepKind, useStepKinds } from "./stepKinds";
+import {
+  maneuverNodeChoices,
+  unknownNodeOf,
+  unknownTargetOf,
+} from "./stepSuggestions";
 import { targetChoices, useBodyNames, useTargetChoices } from "./targetChoices";
 
 /** Whether an input is a quantity, which carries its unit in its default. */
@@ -70,6 +87,61 @@ function parsedText(
   if (typeof input.default === "string") return text.trim();
   const n = Number(text);
   return text.trim() !== "" && Number.isFinite(n) ? n : undefined;
+}
+
+/** The names each input's `optionsSource` offers now, by input key, leaving out a source whose names are not known or that has none, so that input takes any name. */
+function readSources(
+  inputs: Readonly<Record<string, PlanStepInput>>,
+): Readonly<Record<string, readonly string[]>> {
+  return Object.fromEntries(
+    Object.entries(inputs).flatMap(([k, input]) => {
+      const names = input.optionsSource?.read();
+      return names && names.length > 0 ? [[k, names]] : [];
+    }),
+  );
+}
+
+/** The names each input's `optionsSource` offers, kept current while the step's editor is open. */
+function useSourcedOptions(
+  inputs: Readonly<Record<string, PlanStepInput>>,
+): Readonly<Record<string, readonly string[]>> {
+  const [names, setNames] = useState(() => readSources(inputs));
+  useEffect(() => {
+    const update = () => setNames(readSources(inputs));
+    const stops = Object.values(inputs).flatMap((input) =>
+      input.optionsSource ? [input.optionsSource.subscribe(update)] : [],
+    );
+    update();
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [inputs]);
+  return names;
+}
+
+/** The inputs that hold a value, as a step keeps them: an empty one is left out. */
+function filled(
+  values: Readonly<Record<string, PlanStepValue | undefined>>,
+): Record<string, PlanStepValue> {
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      (e): e is [string, PlanStepValue] => e[1] !== undefined && e[1] !== "",
+    ),
+  );
+}
+
+/** A dialog an input's `onPick` opened, which tells the step's editor when it goes, however it is closed. */
+function PickDialog({
+  content,
+  close,
+  onGone,
+}: {
+  content: (close: () => void) => ReactNode;
+  close: () => void;
+  onGone: () => void;
+}) {
+  useEffect(() => onGone, [onGone]);
+  return <>{content(close)}</>;
 }
 
 /** An id not yet used by any step of the plan. */
@@ -109,9 +181,22 @@ export function addObjectiveStep(
   };
 }
 
+/** A step kind's inputs a step shows and keeps: every one of its kind's, except that a wait has only those that what ends it reads. */
+function shownInputs(
+  def: PlanStepKind,
+  until: PlanStepValue | undefined,
+): [string, PlanStepKind["inputs"][string]][] {
+  const all = Object.entries(def.inputs);
+  if (def.id !== CORE_STEPS.wait.id) return all;
+  const reads = (WAIT_INPUTS as Readonly<Record<string, readonly string[]>>)[
+    String(until ?? def.inputs.until?.default ?? "")
+  ];
+  return all.filter(([k]) => k === "until" || (reads ?? []).includes(k));
+}
+
 function newStep(def: PlanStepKind, id: string): PlanStep {
   const inputs = Object.fromEntries(
-    Object.entries(def.inputs)
+    shownInputs(def, undefined)
       .filter(([, i]) => !i.optional)
       .map(([k, i]) => [k, i.default]),
   );
@@ -301,6 +386,7 @@ export function PlanEditor({
                                   step={s.step}
                                   targets={targets}
                                   bodies={bodies}
+                                  steps={plan.steps}
                                   onSave={(step) => {
                                     replace((steps) =>
                                       steps.map((x) =>
@@ -348,7 +434,7 @@ export function PlanEditor({
 
 /**
  * Every step kind the plan can take, as an open list of buttons grouped by the
- * source it comes from (core's steps, the waits, then each Uplink's group),
+ * source it comes from (core's steps, then each Uplink's group),
  * narrowed by the filter above it.
  */
 export function AddStep({
@@ -406,14 +492,67 @@ export function AddStep({
       })),
     });
   }
+  /* Disclosure keeps its own open state, so the turn a click or Escape is about to make is read off its trigger as the event reaches it. */
+  const holder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    const turned = (e: Event) => {
+      const trigger = el.querySelector("button[aria-expanded]");
+      if (!trigger) return;
+      const open = trigger.getAttribute("aria-expanded") === "true";
+      if (e.type === "click" && trigger.contains(e.target as Node)) {
+        rememberAddStepOpen(!open);
+        return;
+      }
+      if (e instanceof KeyboardEvent && e.key === "Escape" && open)
+        rememberAddStepOpen(false);
+    };
+    el.addEventListener("click", turned, true);
+    el.addEventListener("keydown", turned, true);
+    return () => {
+      el.removeEventListener("click", turned, true);
+      el.removeEventListener("keydown", turned, true);
+    };
+  }, []);
   return (
-    <GroupedFilterList
-      groups={groups}
-      label="Add step"
-      placeholder="Filter steps..."
-      emptyLabel="No step matches the filter"
-    />
+    <div ref={holder}>
+      <Disclosure
+        label="Add step"
+        variant="inline"
+        panelHeight="auto"
+        defaultOpen={addStepOpen()}
+      >
+        <GroupedFilterList
+          groups={groups}
+          label="Add step"
+          labelHidden
+          placeholder="Filter steps..."
+          emptyLabel="No step matches the filter"
+        />
+      </Disclosure>
+    </div>
   );
+}
+
+/* Where this screen keeps whether Add step was left open. */
+const ADD_STEP_OPEN_KEY = "gonogo.flightPlan.addStepOpen";
+
+/** Whether this screen last left Add step open, which it is until it is closed. */
+function addStepOpen(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(ADD_STEP_OPEN_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function rememberAddStepOpen(open: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(ADD_STEP_OPEN_KEY, open ? "1" : "0");
+  } catch {
+    /* A screen that cannot keep it opens Add step each time. */
+  }
 }
 
 /** A pinned step opened from the plan: its inputs as they are set where it comes from, which the plan cannot change or remove. */
@@ -429,7 +568,7 @@ function PinnedStep({
   return (
     <Stack gap="related">
       <DataLineGroup>
-        {Object.entries(def.inputs).map(([k, input]) => (
+        {shownInputs(def, step.inputs.until).map(([k, input]) => (
           <DataLine key={k} label={input.label}>
             {shownInput(step.inputs[k])}
           </DataLine>
@@ -455,12 +594,15 @@ function EditStep({
   step,
   targets,
   bodies,
+  steps,
   onSave,
   onRemove,
   onCancel,
 }: {
   def: PlanStepKind;
   step: PlanStep;
+  /** The plan's own steps, whose Maneuver steps are the nodes a Wait can name. */
+  steps: readonly PlanStep[];
   /** The names a "Pick target" step offers, read where the editor opens it, since a modal is drawn outside the stream's reach. */
   targets: readonly ComboboxOption[];
   /** The bodies an input that names a body offers, read where the editor opens it for the same reason. */
@@ -472,14 +614,36 @@ function EditStep({
   const idBase = useId();
   const engines = usePlanningEngineTitles();
   const devices = usePlanningDeviceNames();
+  const sourced = useSourcedOptions(def.inputs);
+  const modal = useModal();
+  /* Bumped when a dialog an input's onPick opened goes, so each input's fault is read again. */
+  const [, setDialogsGone] = useState(0);
+  const pickActions = useMemo<PlanStepPickActions>(
+    () => ({
+      openDialog: (content, { title }) => {
+        let id = "";
+        id = modal.open(
+          <PickDialog
+            content={content}
+            close={() => modal.close(id)}
+            onGone={() => setDialogsGone((n) => n + 1)}
+          />,
+          { title },
+        );
+      },
+    }),
+    [modal],
+  );
   const bodyChoices = useMemo(() => targetChoices(bodies, []), [bodies]);
-  const optionsOf = (input: PlanStepKind["inputs"][string]) =>
-    input.options || input.optionsFrom || input.optionsFromDevices
+  const nodeChoices = useMemo(() => maneuverNodeChoices(steps), [steps]);
+  const optionsOf = (k: string, input: PlanStepKind["inputs"][string]) =>
+    input.options || input.optionsFrom || input.optionsFromDevices || sourced[k]
       ? [
           ...new Set([
             ...(input.options ?? []),
             ...(input.optionsFrom === "engines" ? engines : []),
             ...(input.optionsFromDevices ? devices : []),
+            ...(sourced[k] ?? []),
           ]),
         ]
       : undefined;
@@ -500,9 +664,17 @@ function EditStep({
     Object.fromEntries(
       Object.entries(def.inputs)
         .filter(([, input]) => !isQuantity(input))
-        .map(([k]) => [k, String(step.inputs[k] ?? "")]),
+        .map(([k, input]) => [
+          k,
+          /* A wait keeps only the inputs its "until" reads, so one it does not hold starts from the kind's default when "until" changes to one that reads it. */
+          String(
+            step.inputs[k] ??
+              (def.id === CORE_STEPS.wait.id ? input.default : ""),
+          ),
+        ]),
     ),
   );
+  const shown = shownInputs(def, text.until);
   /* An optional input left empty has no value, and is not a mistake. */
   const empty = (k: string) => {
     const input = def.inputs[k];
@@ -512,7 +684,7 @@ function EditStep({
       : (text[k] ?? "").trim() === "";
   };
   const values = Object.fromEntries(
-    Object.entries(def.inputs)
+    shown
       .filter(([k]) => !empty(k))
       .map(([k, input]) => [
         k,
@@ -523,13 +695,53 @@ function EditStep({
             : parsedText(input, text[k] ?? ""),
       ]),
   );
-  const invalid = Object.values(values).some(
-    (v) =>
-      v === undefined || v === "" || (isValue(v) && !hydrate(v).isFinite()),
-  );
+  /* A sourced input's value that its source no longer offers, such as a file since deleted, is kept on show but cannot be saved. */
+  const unlisted = Object.entries(def.inputs).find(([k, input]) => {
+    const v = values[k];
+    return (
+      sourced[k] !== undefined &&
+      typeof v === "string" &&
+      v !== "" &&
+      !(optionsOf(k, input) ?? []).includes(v)
+    );
+  });
+  /* Advice on a typed name or number the game or the plan does not hold: it is kept, and saved if the operator wants it. */
+  const drafted = { kind: def.id, inputs: filled(values) };
+  const unknownTarget = unknownTargetOf(drafted, targets);
+  const unknownNode = unknownNodeOf(drafted, steps);
+  const advice = (k: string): string | undefined => {
+    if (def.id === CORE_STEPS.target.id && k === "target")
+      return unknownTarget === undefined
+        ? undefined
+        : `No body or craft named "${unknownTarget}"`;
+    if (def.id === CORE_STEPS.wait.id && k === "node")
+      return unknownNode === undefined
+        ? undefined
+        : `No maneuver node ${unknownNode}`;
+    const body = namesABody(def.id, k) ? values[k] : undefined;
+    return typeof body === "string" &&
+      body !== "" &&
+      bodies.length > 0 &&
+      !bodies.includes(body)
+      ? `No body named "${body}"`
+      : undefined;
+  };
+  const faults: Readonly<Record<string, string | undefined>> =
+    Object.fromEntries(
+      Object.entries(def.inputs).map(([k, input]) => [
+        k,
+        input.faultFor?.(filled(values)),
+      ]),
+    );
+  const invalid =
+    unlisted !== undefined ||
+    Object.values(values).some(
+      (v) =>
+        v === undefined || v === "" || (isValue(v) && !hydrate(v).isFinite()),
+    );
   return (
     <Stack gap="related">
-      {Object.entries(def.inputs).map(([k, input]) =>
+      {shown.map(([k, input]) =>
         isQuantity(input) ? (
           <Stack key={k} gap="related-dense">
             <UnitInput
@@ -554,44 +766,74 @@ function EditStep({
               </Inline>
             ) : null}
           </Stack>
-        ) : optionsOf(input) ? (
+        ) : optionsOf(k, input) ? (
           <Field key={k}>
             <FieldLabel htmlFor={`${idBase}-${k}`}>{input.label}</FieldLabel>
             <Select
               id={`${idBase}-${k}`}
               value={text[k] ?? ""}
+              aria-describedby={
+                faults[k] === undefined ? undefined : `${idBase}-${k}-fault`
+              }
               onChange={(e) => {
                 const v = e.target.value;
                 setText((t) => ({ ...t, [k]: v }));
+                if (v !== "")
+                  input.onPick?.(v, { ...filled(values), [k]: v }, pickActions);
               }}
             >
               {/* Without a choice for "nothing", a list with no value shows its first name, which is not what Save keeps. */}
               {input.optional || !text[k] ? (
                 <option value="">{NULL_DISPLAY}</option>
               ) : null}
-              {(optionsOf(input) ?? []).map((o) => (
+              {/* A value the list no longer offers stays on show, so the operator sees what is set. */}
+              {text[k] && !(optionsOf(k, input) ?? []).includes(text[k]) ? (
+                <option value={text[k]}>{text[k]}</option>
+              ) : null}
+              {(optionsOf(k, input) ?? []).map((o) => (
                 <option key={o} value={o}>
                   {o}
                 </option>
               ))}
             </Select>
+            {faults[k] === undefined ? null : (
+              <FieldHint id={`${idBase}-${k}-fault`}>
+                <Text size="xs" tone="warn">
+                  {faults[k]}
+                </Text>
+              </FieldHint>
+            )}
           </Field>
-        ) : def.id === "target" && k === "target" ? (
-          <SuggestField
-            key={k}
-            label={input.label}
-            value={text[k] ?? ""}
-            onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
-            suggestions={targets}
-          />
-        ) : namesABody(def.id, k) ? (
-          <SuggestField
-            key={k}
-            label={input.label}
-            value={text[k] ?? ""}
-            onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
-            suggestions={bodyChoices}
-          />
+        ) : (def.id === CORE_STEPS.target.id && k === "target") ||
+          (def.id === CORE_STEPS.wait.id && k === "node") ||
+          namesABody(def.id, k) ? (
+          <Stack key={k} gap="related-dense">
+            <SuggestField
+              label={input.label}
+              value={text[k] ?? ""}
+              onChange={(v) => setText((t) => ({ ...t, [k]: v }))}
+              suggestions={
+                k === "target"
+                  ? targets
+                  : k === "node"
+                    ? nodeChoices
+                    : bodyChoices
+              }
+              invalid={
+                k === "node" &&
+                !empty(k) &&
+                values[k] === undefined &&
+                typeof input.default === "number"
+                  ? "Not a number"
+                  : undefined
+              }
+            />
+            {advice(k) === undefined ? null : (
+              <Text size="xs" tone="warn">
+                {advice(k)}
+              </Text>
+            )}
+          </Stack>
         ) : (
           <TextField
             key={k}
@@ -618,7 +860,11 @@ function EditStep({
         <Button
           variant="primary"
           disabled={invalid}
-          disabledReason="Every input needs a value"
+          disabledReason={
+            unlisted
+              ? `${unlisted[1].label} "${String(values[unlisted[0]])}" is not one of its choices`
+              : "Every input needs a value"
+          }
           onClick={() => {
             const inputs = values as Record<string, PlanStepValue>;
             onSave({

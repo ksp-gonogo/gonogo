@@ -28,7 +28,12 @@ namespace Gonogo.KSP.SilenceTracking
             new InstantSnapshot<IReadOnlyList<SystemBody>>(Read, table => table.Count > 0);
 
         /// <summary>The table, or an empty one before the game has bodies. Never null.</summary>
-        public static IReadOnlyList<SystemBody> Current() => Snapshot.At(GameTime());
+        public static IReadOnlyList<SystemBody> Current()
+        {
+            var time = GameTime();
+            /* With neither a planetarium nor a game the game is still loading, and asking it for its bodies throws. */
+            return time.HasValue ? Snapshot.At(time) : new SystemBody[0];
+        }
 
         /// <summary>The universal time, or null in a scene with neither a planetarium nor a game to read it from.</summary>
         private static double? GameTime()
@@ -43,7 +48,8 @@ namespace Gonogo.KSP.SilenceTracking
 
         private static IReadOnlyList<SystemBody> Read()
         {
-            var bodies = FlightGlobals.Bodies;
+            /* The game's body list is read through its flight globals, which do not exist while it loads. */
+            var bodies = FlightGlobals.fetch != null ? FlightGlobals.fetch.bodies : null;
             if (bodies == null || bodies.Count == 0)
             {
                 return new SystemBody[0];

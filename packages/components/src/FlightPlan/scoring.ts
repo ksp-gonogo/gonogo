@@ -3,6 +3,7 @@ import {
   actionGroupOf,
   CORE_STEPS,
   timedHold,
+  waitUntil,
 } from "@ksp-gonogo/core";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { quantityOf, textOf } from "./inputs";
@@ -60,6 +61,8 @@ export interface PlanProgress {
 export interface PredictedStep {
   met: number;
   of: number;
+  /** True when `of` counts the drawn runs, which leave out the main run, rather than the main run alone. */
+  drawn?: true;
   /** True when a run does not know whether it met the step: no verdict is drawn for it. */
   unknown?: true;
   /** The Δv left in vacuum, in m/s, when the runs that met the step reached it: their median and the lowest and highest. */
@@ -77,7 +80,7 @@ export type StepStatus =
   | { kind: "met" }
   | { kind: "marginal" }
   | { kind: "short"; by: Value<"m/s"> }
-  | { kind: "likely-to-fail"; met: number; of: number }
+  | { kind: "likely-to-fail"; met: number; of: number; drawn?: true }
   | { kind: "unscored" };
 
 export interface ScoredStep {
@@ -91,6 +94,8 @@ export interface ScoredStep {
   notFlown?: true;
   /** True when the prediction does not know whether the step is met. */
   unknown?: true;
+  /** True for a step the flight has got to and cannot tell the end of, such as a script's, which the plan is flown past without a verdict. */
+  endNotKnown?: true;
   /** For a step the run did not reach because an earlier step is not known: that step's number. Such a step has no verdict. */
   behindUnknown?: number;
   /** The Δv left when the step starts, for a step still ahead. */
@@ -249,9 +254,12 @@ export function stepReached(
       const c = live.altitude.compare(value("m", spec.limit));
       return spec.op === ">=" ? c >= 0 : c <= 0;
     }
-    case CORE_STEPS.waitTime.id:
-    case CORE_STEPS.waitUt.id:
-      return timeReached(step, live, startedAt);
+    case CORE_STEPS.wait.id: {
+      const until = waitUntil(step);
+      return until === "time elapsed" || until === "game time"
+        ? timeReached(step, live, startedAt)
+        : undefined;
+    }
     default:
       return undefined;
   }
@@ -322,6 +330,18 @@ export function scorePlan(
         : planned;
     const late = isLate(plan, progress, live, step, i, current);
     const flagged = late;
+    if (
+      progress.notKnown?.has(step.id) &&
+      !progress.doneAt.has(step.id) &&
+      !progress.failedAt?.has(step.id)
+    )
+      return {
+        step,
+        status: { kind: "unscored" },
+        flagged,
+        late,
+        endNotKnown: true,
+      };
     let has: Value<"m/s"> | undefined;
     let status: StepStatus = positionStatus(
       progress.doneAt.get(step.id),
@@ -387,7 +407,7 @@ export function scorePlan(
       p.met / p.of < 0.5 &&
       (status.kind === "met" || status.kind === "marginal")
     ) {
-      status = { kind: "likely-to-fail", met: p.met, of: p.of };
+      status = likelyToFail(p);
     }
     /*
      * A take-off has no Δv of its own, so its state is the prediction's: met
@@ -404,7 +424,7 @@ export function scorePlan(
         p.met === p.of
           ? { kind: "met" }
           : p.met / p.of < 0.5
-            ? { kind: "likely-to-fail", met: p.met, of: p.of }
+            ? likelyToFail(p)
             : { kind: "marginal" };
     }
     /* A step with no Δv of its own that fewer than half the runs got through fails on the prediction alone. */
@@ -415,7 +435,7 @@ export function scorePlan(
       p.of > 0 &&
       p.met / p.of < 0.5
     ) {
-      status = { kind: "likely-to-fail", met: p.met, of: p.of };
+      status = likelyToFail(p);
     }
     // Enough Δv is not a step met: with a prediction in hand, a step none of its runs flew has no result.
     if (predicted !== undefined && p === undefined && status.kind === "met") {
@@ -561,4 +581,16 @@ function stepRemaining(
    */
   const spent = atLaunch.minus(live.dvVacuum).max(0);
   return through.minus(spent).max(0).min(own);
+}
+
+/** A step fewer than half the runs met, with the count those runs were taken over. */
+function likelyToFail(
+  p: PredictedStep,
+): Extract<StepStatus, { kind: "likely-to-fail" }> {
+  return {
+    kind: "likely-to-fail",
+    met: p.met,
+    of: p.of,
+    ...(p.drawn ? { drawn: true as const } : {}),
+  };
 }

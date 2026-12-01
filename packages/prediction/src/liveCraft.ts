@@ -64,6 +64,8 @@ const partMass = (l: LivePart) =>
   l.part.dryMass +
   l.part.resources.reduce((s, r, i) => s + l.amounts[i] * r.density, 0);
 
+const NO_TANKS: { l: LivePart; i: number }[] = [];
+
 /** The craft as it changes through a run: what is still attached, lit and stocked. */
 export class LiveCraft {
   private readonly parts: LivePart[];
@@ -83,6 +85,29 @@ export class LiveCraft {
     string,
     { capacity: number; amount: number }
   >();
+
+  /* Every part that has a tank of each resource, attached or not, in the craft's own order, with where the tank is in the part's list. Worked out on first use, since a part's tanks never change. */
+  private holders: Map<string, { l: LivePart; i: number }[]> | undefined;
+  /* The parts by id, in the craft's own order. */
+  private byId: Map<string, LivePart[]> | undefined;
+
+  private holdersOf(resource: string): { l: LivePart; i: number }[] {
+    if (!this.holders) {
+      this.holders = new Map();
+      for (const l of this.parts) {
+        const seen = new Set<string>();
+        l.part.resources.forEach((r, i) => {
+          /* Only the first tank of a name in a part is read, as a search of the part's list finds it. */
+          if (seen.has(r.name)) return;
+          seen.add(r.name);
+          const list = this.holders?.get(r.name) ?? [];
+          list.push({ l, i });
+          this.holders?.set(r.name, list);
+        });
+      }
+    }
+    return this.holders.get(resource) ?? NO_TANKS;
+  }
 
   constructor(
     source: PredictionCraft | LiveCraft,
@@ -382,7 +407,10 @@ export class LiveCraft {
        * The part's own inertia, as a uniform box of its bounding size. Its
        * axes are turned into the craft's frame one at a time.
        */
-      const [sx, sy, sz] = l.part.size;
+      const size = l.part.size;
+      const sx = size[0];
+      const sy = size[1];
+      const sz = size[2];
       const own = [
         (m / 12) * (sy * sy + sz * sz),
         (m / 12) * (sx * sx + sz * sz),
@@ -450,7 +478,18 @@ export class LiveCraft {
 
   /** True while the part is on the craft. */
   has(partId: string): boolean {
-    return this.parts.some((l) => l.attached && l.part.id === partId);
+    if (!this.byId) {
+      this.byId = new Map();
+      for (const l of this.parts) {
+        const list = this.byId.get(l.part.id) ?? [];
+        list.push(l);
+        this.byId.set(l.part.id, list);
+      }
+    }
+    const found = this.byId.get(partId);
+    if (!found) return false;
+    for (const l of found) if (l.attached) return true;
+    return false;
   }
 
   /**
@@ -469,11 +508,8 @@ export class LiveCraft {
   /** Units of the resource the craft can hold. */
   capacityOf(resource: string): number {
     let sum = this.stores.get(resource)?.capacity ?? 0;
-    for (const l of this.parts) {
-      if (!l.attached) continue;
-      const r = l.part.resources.find((x) => x.name === resource);
-      if (r) sum += r.maxAmount;
-    }
+    for (const { l, i } of this.holdersOf(resource))
+      if (l.attached) sum += l.part.resources[i].maxAmount;
     return sum;
   }
 
@@ -513,11 +549,8 @@ export class LiveCraft {
   /** Units of the resource on the craft. */
   amountOf(resource: string): number {
     let sum = this.stores.get(resource)?.amount ?? 0;
-    for (const l of this.parts) {
-      if (!l.attached) continue;
-      const i = l.part.resources.findIndex((r) => r.name === resource);
-      if (i >= 0) sum += l.amounts[i];
-    }
+    for (const { l, i } of this.holdersOf(resource))
+      if (l.attached) sum += l.amounts[i];
     return sum;
   }
 
@@ -528,23 +561,23 @@ export class LiveCraft {
    * proportion to what it holds. No part goes below empty or above full.
    */
   adjust(resource: string, units: number): void {
-    const holders = this.parts.flatMap((l) => {
-      if (!l.attached) return [];
-      const i = l.part.resources.findIndex((r) => r.name === resource);
-      return i >= 0 ? [{ l, i, max: l.part.resources[i].maxAmount }] : [];
-    });
+    const holders = this.holdersOf(resource);
     const share = (h: (typeof holders)[number]) =>
-      units > 0 ? h.max - h.l.amounts[h.i] : h.l.amounts[h.i];
+      units > 0
+        ? h.l.part.resources[h.i].maxAmount - h.l.amounts[h.i]
+        : h.l.amounts[h.i];
     const store = this.stores.get(resource);
     const storeShare = store
       ? units > 0
         ? store.capacity - store.amount
         : store.amount
       : 0;
-    const total = holders.reduce((sum, h) => sum + share(h), storeShare);
+    let total = storeShare;
+    for (const h of holders) if (h.l.attached) total += share(h);
     if (total <= 0) return;
     const fraction = Math.min(1, Math.abs(units) / total);
     for (const h of holders) {
+      if (!h.l.attached) continue;
       const before = h.l.amounts[h.i];
       h.l.amounts[h.i] += Math.sign(units) * share(h) * fraction;
       this.amountMoved(h.l, h.i, before);

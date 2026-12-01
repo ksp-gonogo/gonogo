@@ -2,6 +2,7 @@ import type { PredictionModel } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { stockAero } from "../aero/stock";
+import type { Pilot, PilotRun, PilotState } from "../providers";
 import { simulate } from "../simulate";
 import { munCraft } from "../test/fixtures";
 import { stockSystem } from "../test/system";
@@ -99,5 +100,35 @@ describe("a step that switches a device", () => {
     const run = await fly([launch, device("off", "Radar scanner", "Half")]);
     const note = run.events.find((e) => e.step === "off");
     expect(note?.text).toBe("Half is not On or Off");
+  });
+});
+
+/** A pilot that stops at once without reaching any of its steps, as one does when it cannot carry out the first. */
+const halts: Pilot = {
+  id: "core",
+  begin: () =>
+    ({
+      reached: new Map<string, number>(),
+      covers: new Set(["up"]),
+      events: [],
+      finished: true,
+      error: undefined,
+      step: () => ({ throttle: 0 }),
+    }) satisfies PilotRun,
+};
+
+describe("a device step after a step the pilot stops before", () => {
+  it("lets the run finish where the pilot stopped instead of keeping it flying", () => {
+    const run = withDeviceSteps(halts).begin([
+      launch,
+      {
+        id: "scan",
+        kind: "switch-device",
+        inputs: { device: "Radar scanner", state: "On" },
+      },
+    ]);
+    run.step({ t: 0 } as PilotState);
+    expect(run.reached.has("scan")).toBe(false);
+    expect(run.finished).toBe(true);
   });
 });

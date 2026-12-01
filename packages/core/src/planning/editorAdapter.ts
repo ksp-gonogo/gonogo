@@ -24,10 +24,38 @@ import {
   type EditorPhysics,
   isValue,
   KspEditorFacility,
+  Situation,
   type SystemBodies,
   type TrackingStationCatalog,
   type VesselPart,
 } from "@ksp-gonogo/sitrep-sdk";
+import type { ContactRelay } from "./commsContacts";
+
+type CatalogEntry = TrackingStationCatalog["entries"][number];
+
+/* A craft on the ground or the water has no orbit: the game gives it one with no size, which no solver can place it by. */
+const RESTING = new Set<Situation>([
+  Situation.Landed,
+  Situation.Splashed,
+  Situation.PreLaunch,
+]);
+
+/**
+ * Where a craft resting on its body is, from the catalog: its latitude and
+ * longitude, and its height above the body's radius where it is known. A
+ * craft on the water floats at the sea's height, the body's radius. The
+ * catalog gives no height for a craft on the ground.
+ */
+function surfaceOf(entry: CatalogEntry): NonNullable<ContactRelay["surface"]> {
+  const latitude = num(entry.latitude);
+  const longitude = num(entry.longitude);
+  if (latitude === undefined || longitude === undefined) return {};
+  return {
+    latitude,
+    longitude,
+    ...(entry.situation === Situation.Splashed ? { altitude: 0 } : {}),
+  };
+}
 
 /** A figure off a reading, whether it arrived as a bare number or carrying its unit. */
 export function num(v: unknown): number | undefined {
@@ -100,8 +128,8 @@ function orbitOf(
  * The other craft the plan's "Pick target" steps name, from
  * `trackingStation.catalog`, each with the body it is about and its orbit. A
  * name that is a body's is left to the bodies. A craft whose orbit lacks a
- * figure, or whose body is not listed, is left out; of several craft with
- * one name, the first listed is taken.
+ * figure, one landed, splashed or on the pad, or one whose body is not listed
+ * is left out; of several craft with one name, the first listed is taken.
  */
 export function targetVesselsOf(
   catalog: TrackingStationCatalog | undefined,
@@ -122,7 +150,8 @@ export function targetVesselsOf(
     const entry = catalog.entries.find((e) => e.name === name);
     const about =
       entry?.bodyIndex == null ? undefined : bodyNames.get(entry.bodyIndex);
-    const orbit = orbitOf(entry?.orbit);
+    const orbit =
+      entry && !RESTING.has(entry.situation) ? orbitOf(entry.orbit) : undefined;
     return entry && about && orbit ? [{ name, about, orbit }] : [];
   });
 }
@@ -131,8 +160,10 @@ export function targetVesselsOf(
  * The other craft a comms model can pass the signal through, from the ids the
  * model lists and `trackingStation.catalog`: each as the provider is asked
  * where it will be, under its id, and as the contact sweep reads it. A craft
- * the catalog does not hold, whose orbit lacks a figure or whose body is not
- * listed is left out, since it cannot be placed.
+ * landed, splashed or on the pad rests where the catalog places it on its body
+ * and is not asked of the provider. A craft the catalog does not hold, whose
+ * orbit lacks a figure or whose body is not listed is left out, since it
+ * cannot be placed.
  */
 export function relayCraftOf(
   catalog: TrackingStationCatalog | undefined,
@@ -140,18 +171,23 @@ export function relayCraftOf(
   relayIds: readonly string[] | undefined,
 ): {
   vessels: PredictionVessel[];
-  relays: { id: string; name: string; about: string }[];
+  relays: ContactRelay[];
 } {
   const vessels: PredictionVessel[] = [];
-  const relays: { id: string; name: string; about: string }[] = [];
+  const relays: ContactRelay[] = [];
   if (!catalog || !bodies) return { vessels, relays };
   const bodyNames = new Map(bodies.bodies.map((b) => [b.index, b.name]));
   for (const id of new Set(relayIds ?? [])) {
     const entry = catalog.entries.find((e) => `vessel:${e.vesselId}` === id);
     const about =
       entry?.bodyIndex == null ? undefined : bodyNames.get(entry.bodyIndex);
-    const orbit = orbitOf(entry?.orbit);
-    if (!entry || !about || !orbit) continue;
+    if (!entry || !about) continue;
+    if (RESTING.has(entry.situation)) {
+      relays.push({ id, name: entry.name, about, surface: surfaceOf(entry) });
+      continue;
+    }
+    const orbit = orbitOf(entry.orbit);
+    if (!orbit) continue;
     vessels.push({ name: id, about, orbit });
     relays.push({ id, name: entry.name, about });
   }

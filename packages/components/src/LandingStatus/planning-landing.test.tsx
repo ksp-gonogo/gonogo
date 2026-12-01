@@ -14,6 +14,7 @@ import {
   resetScreenModeForTests,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -204,6 +205,34 @@ describe("LandingStatus in planning mode", () => {
       expect(screen.queryByText(absent)).toBeNull();
     }
     await act(async () => {});
+  });
+
+  it("keeps its readouts in their places, each with no value, until the first prediction is back", async () => {
+    await mount();
+    await act(async () => {
+      setPredictionClient({
+        ...answering,
+        predict: (() => new Promise(() => undefined)) as never,
+      });
+      setPathSource(keplerSource);
+      setPlanningSteps([
+        {
+          id: "up",
+          kind: "launch",
+          inputs: { heading: 90, clearAltitude: 10_000 },
+        },
+      ]);
+      stop = startPlanning();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    for (const label of ["Latitude", "Longitude", "Time", "Speed"])
+      expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getAllByText(NULL_DISPLAY).length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByText("No simulated run")).toBeNull();
+    await act(async () => {
+      stop?.();
+      stop = undefined;
+    });
   });
 
   it("shows where, when and how fast the predicted flight comes down, with the spread, and no terrain", async () => {

@@ -138,7 +138,7 @@ describe("the editor Topics as the flight model's input", () => {
     ).toBe("no-thrust");
     expect(
       typeof predictionInput(craft, parts, engineless, launch, body, [
-        { id: "w", kind: "wait-time", inputs: { duration: value("s", 60) } },
+        { id: "w", kind: "wait", inputs: { duration: value("s", 60) } },
       ]),
     ).toBe("object");
     expect(

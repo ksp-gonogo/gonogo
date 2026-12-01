@@ -5,6 +5,7 @@ import {
   EDITOR,
   type PlanCraft,
   useAppliedPlanId,
+  useFlightPlan,
   useLoadedSave,
 } from "./planStore";
 
@@ -24,13 +25,16 @@ export function useCraftKey(): PlanCraft | undefined {
   const lastHeard = useRef<string | undefined>(undefined);
   if (!identity?.vesselId && scene !== "Flight") lastHeard.current = undefined;
   if (identity?.vesselId) lastHeard.current = identity.vesselId;
+  const built = stillTrue(useTelemetry("editor.craft"), undefined);
   const craft = scene === "Editor" ? EDITOR : lastHeard.current;
-  return save === undefined || craft === undefined
-    ? undefined
+  if (save === undefined || craft === undefined) return undefined;
+  return craft === EDITOR && built !== undefined
+    ? { save, craft, name: built.name }
     : { save, craft };
 }
 
-/** The id of the plan applied to the craft. */
+/** The id of the plan applied to the craft, or `undefined` where none is, or where the applied one is not among the saved plans. */
 export function useCraftPlanId(): string | undefined {
-  return useAppliedPlanId(useCraftKey());
+  const applied = useAppliedPlanId(useCraftKey());
+  return useFlightPlan(applied)?.id;
 }

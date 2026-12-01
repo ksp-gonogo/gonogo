@@ -1,5 +1,6 @@
 import { chutesOf, resolveAero } from "./aero/resolve";
 import { modelsLinked } from "./bounded";
+import { bytesAsDigest } from "./bytesDigest";
 import {
   drawRuns,
   ERROR_SOURCES,
@@ -18,9 +19,10 @@ import { handOver } from "./pilot/handOver";
 import { holdPilot } from "./pilot/holdPilot";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot, type WaitEndRule } from "./pilot/planPilot";
+import { withStageSteps } from "./pilot/stageSteps";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
 import { keepTurns } from "./resourceTurns";
-import { judgedRuns } from "./runsFlown";
+import { flownDrawnRuns, judgedRuns } from "./runsFlown";
 import { settleGaps } from "./settle";
 import { type FlightSourceRule, simulate } from "./simulate";
 import type {
@@ -108,6 +110,14 @@ export interface PredictOptions {
   onPartial?: (prediction: Prediction) => void;
   /** Checked between runs: a prediction that is no longer wanted stops and answers `undefined`. */
   cancelled?: () => boolean;
+  /**
+   * The runs to fly, by their own numbers, in place of every run: 0 is the
+   * main run and a number above it a drawn run. Each is the run the whole
+   * prediction flies at that number, so the runs of one prediction can be
+   * shared among workers and put back together in order. Absent flies them
+   * all.
+   */
+  runs?: readonly number[];
 }
 
 /* Lets a waiting message in between two runs, which is how a cancel reaches a prediction that is flying. */
@@ -117,6 +127,29 @@ const draw = (draws: Readonly<Record<string, number>>, id: string) =>
   draws[id] ?? 0;
 
 /** The aero model, the pilot and the draws of a prediction, with the way to fly any one of its runs. */
+/**
+ * The text a prediction's runs are seeded from: its input, less the ground,
+ * the provider's places, the game's numbering of the bodies and their air, so
+ * the runs draw the same values with them as without them. A byte array is
+ * written as its digest.
+ */
+export function seedText(input: PredictionInput): string {
+  return JSON.stringify(
+    {
+      ...input,
+      ground: undefined,
+      system: input.system && {
+        ...input.system,
+        ephemeris: undefined,
+        bodies: input.system.bodies.map(
+          ({ index: _index, atmosphere: _atmosphere, ...body }) => body,
+        ),
+      },
+    },
+    (_k, value) => bytesAsDigest(value),
+  );
+}
+
 function flights(input: PredictionInput, options: PredictOptions) {
   const aero = resolveAero(input.craft.aerodynamics, options.aero);
   if (!aero)
@@ -135,8 +168,10 @@ function flights(input: PredictionInput, options: PredictOptions) {
       ? holdPilot(held, input.start?.throttle ?? 0)
       : withDeviceSteps(
           withActionGroupSteps(
-            withInstantSteps(
-              planPilot(input.body, input.system, options.waitEnds),
+            withStageSteps(
+              withInstantSteps(
+                planPilot(input.body, input.system, options.waitEnds),
+              ),
             ),
           ),
         );
@@ -153,20 +188,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
   );
   const settling = settlesPropellant(input.models ?? []);
   const { ground } = input;
-  /* The ground, the provider's places, the game's numbering of the bodies and their air are left out of the seed, so the runs draw the same values with them as without them. */
-  const seed = seedOf(
-    JSON.stringify({
-      ...input,
-      ground: undefined,
-      system: input.system && {
-        ...input.system,
-        ephemeris: undefined,
-        bodies: input.system.bodies.map(
-          ({ index: _index, atmosphere: _atmosphere, ...body }) => body,
-        ),
-      },
-    }),
-  );
+  const seed = seedOf(seedText(input));
   const batches = options.batches ?? BATCHES;
   const drawn = drawRuns(sources, seed, batches, RUNS_PER_BATCH);
   /* Drawn from a sequence of its own, so the other sources draw the same values with it as without it. */
@@ -324,26 +346,30 @@ export async function predict(
   let latest = soFar();
   /* With a link or a provider to wait on, the runs of a batch fly together, so their requests share a tick; otherwise one after another. */
   const together = options.link || options.paths ? RUNS_PER_BATCH : 1;
-  for (let run = 0; run < planned; ) {
-    if (run > 0) await breathe();
+  const order =
+    options.runs?.filter((n) => Number.isInteger(n) && n >= 0 && n < planned) ??
+    Array.from({ length: planned }, (_, n) => n);
+  for (let at = 0; at < order.length; ) {
+    if (at > 0) await breathe();
     if (options.cancelled?.()) return undefined;
-    const count = run === 0 ? 1 : Math.min(together, planned - run);
+    const count = order[at] === 0 ? 1 : Math.min(together, order.length - at);
+    const numbers = order.slice(at, at + count);
     let done = runs.length;
     const flown = await Promise.all(
-      Array.from({ length: count }, (_, i) =>
-        fly(run + i, run + i === 0 ? "full" : "track").then((r) => {
+      numbers.map((n) =>
+        fly(n, n === 0 ? "full" : "track").then((r) => {
           options.onProgress?.(++done, planned);
           return r;
         }),
       ),
     );
     runs.push(...flown);
-    for (let n = run; n < run + count; n++) {
+    for (const n of numbers) {
       if (n % RUNS_PER_BATCH !== 0) continue;
       latest = soFar();
       options.onPartial?.(latest);
     }
-    run += count;
+    at += count;
   }
   return latest;
 }
@@ -380,11 +406,12 @@ export async function flyRun(
  * once any has flown, and the main run alone until then. A run a provider
  * refused before its last step is not counted.
  */
-function feasibilityOf(
-  input: PredictionInput,
-  all: readonly PredictionRun[],
+export function feasibilityOf(
+  input: Pick<PredictionInput, "plan">,
+  all: readonly Omit<PredictionRun, "samples">[],
 ): StepFeasibility[] {
   const runs = judgedRuns(all);
+  const drawn = flownDrawnRuns(all).length > 0;
   const feasibility: StepFeasibility[] = [];
   for (const step of input.plan.steps) {
     const judged = runs.filter((r) =>
@@ -431,6 +458,7 @@ function feasibilityOf(
       met: judged.filter((r) =>
         r.steps.some((s) => s.stepId === step.id && s.reachedAt !== undefined),
       ).length,
+      ...(drawn ? { drawn: true as const } : {}),
       ...(judged.some((r) =>
         r.steps.some((s) => s.stepId === step.id && s.unknown),
       )

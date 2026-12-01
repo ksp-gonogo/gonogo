@@ -6,11 +6,17 @@ import {
   setPathSource,
   setPredictionClient,
 } from "@ksp-gonogo/core";
+import type {
+  FramedRequest,
+  FramedRun,
+  Prediction,
+} from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   clearPredictionModels,
   getModeSource,
   registerPredictionModel,
+  type SectionStatus,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { resetScreenModeForTests } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -23,13 +29,19 @@ import {
   within,
 } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
+import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
-import { readFlightPlanSet, resetPlanStoreCache, savePlan } from "./planStore";
+import {
+  readFlightPlanSet,
+  resetPlanStoreCache,
+  savePlan,
+  updatePlan,
+} from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
@@ -60,8 +72,149 @@ const launch: FlightPlan = {
   ],
 };
 
-/** The planning source started as the hosting screen starts it, hearing the editor's craft and bodies. */
-function startPlanning(): () => void {
+/** One run of a prediction that flew `steps`, meeting each of `met` and reaching none of the rest. */
+const runOf = (
+  run: number,
+  steps: readonly string[],
+  met: readonly string[],
+  events: readonly unknown[] = [],
+) => ({
+  run,
+  weight: run === 0 ? 0 : 1,
+  draws: {},
+  track: [],
+  samples: [],
+  stages: [{ t: 2, stage: 1, activated: [], dropped: [] }],
+  apex: { t: 20, altitude: 9_000 },
+  outcome: {
+    kind: "impact",
+    t: 60,
+    latitude: -0.1,
+    longitude: -74,
+    speed: 212,
+  },
+  steps: steps.map((stepId) => ({
+    stepId,
+    covered: true,
+    ...(met.includes(stepId) ? { reachedAt: 30 } : {}),
+  })),
+  events,
+  maxAngleOfAttack: 0,
+});
+
+/** A prediction of `planned` runs, of which those given have flown, every one meeting the steps in `met`. */
+const predictionOf = (
+  steps: readonly string[],
+  met: readonly string[],
+  flown: number,
+  planned: number,
+  events: readonly unknown[] = [],
+) => ({
+  runs: Array.from({ length: flown }, (_, i) => runOf(i, steps, met, events)),
+  centre: 0,
+  planned,
+  aeroModel: "stock",
+  pilot: "plan",
+  /* As the prediction counts: the drawn runs once any has flown, without the main run, and the main run alone until then. */
+  feasibility: steps.map((stepId) => {
+    const of = flown > 1 ? flown - 1 : flown;
+    return {
+      stepId,
+      met: met.includes(stepId) ? of : 0,
+      of,
+      ...(flown > 1 ? { drawn: true as const } : {}),
+    };
+  }),
+  gaps: [],
+});
+
+/**
+ * What the pane is built of, without its words: each element's tag and role
+ * and the elements in it. jsdom lays nothing out, so a pane whose shape this
+ * gives the same draws its boxes in the same places.
+ */
+/** The section under a heading that shows what it reports: its state, and the work under way beside it. */
+function Headed({
+  reportStatus,
+}: {
+  reportStatus?: (status: SectionStatus | undefined) => void;
+}) {
+  const [status, setStatus] = useState<SectionStatus | undefined>();
+  const report = useCallback(
+    (next: SectionStatus | undefined) => {
+      setStatus(next);
+      reportStatus?.(next);
+    },
+    [reportStatus],
+  );
+  return (
+    <>
+      <div data-testid="pane-heading">
+        <span>{status?.label}</span>
+        <span>{status?.progress}</span>
+      </div>
+      <FlightPlanSection reportStatus={report} />
+    </>
+  );
+}
+
+function shapeOf(element: Element): string {
+  const role = element.getAttribute("role");
+  return `<${element.tagName.toLowerCase()}${role ? ` ${role}` : ""}>${[
+    ...element.children,
+  ]
+    /* The dashboard tile beside the pane is not the pane: its header drops its badge for a plan on plan. */
+    .filter((child) => child.getAttribute("data-testid") !== "plan-tile")
+    .map(shapeOf)
+    .join("")}</>`;
+}
+
+/** A client the test answers by hand: each ask is kept, with the steps it was asked to fly. */
+/** Text with the kit's unbreakable spaces, between a figure and its unit, read as plain ones. */
+const spaced = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ");
+
+/** The row of the plan's step `n`, counted from 1: the smallest element holding both its remove control and its name. */
+function step(n: number): HTMLElement {
+  const remove = screen.getByRole("button", { name: `Remove step ${n}` });
+  const names = ["Launch", "Reach orbit"];
+  let row: HTMLElement | null = remove.parentElement;
+  while (
+    row &&
+    !names.some((name) =>
+      within(row as HTMLElement).queryByRole("button", { name }),
+    )
+  )
+    row = row.parentElement;
+  if (!row) throw new Error(`no row for step ${n}`);
+  return row;
+}
+
+function byHand() {
+  const asks: {
+    steps: readonly string[];
+    partial: (p: object) => void;
+    answer: (p: object) => void;
+  }[] = [];
+  const predict = (request: FramedRequest) =>
+    new Promise<Prediction<FramedRun> | undefined>((resolve) => {
+      asks.push({
+        steps: request.input.plan.steps.map((s) => s.id),
+        partial: (p) => request.onPartial?.(p as Prediction<FramedRun>),
+        answer: (p) => resolve(p as Prediction<FramedRun>),
+      });
+    });
+  const client: Client = {
+    predict: predict as Predict,
+    balance: () => Promise.resolve(undefined),
+    full: () => Promise.resolve(undefined),
+    cancel: () => undefined,
+    dispose: () => undefined,
+  };
+  return { client, asks };
+}
+
+/** The planning source started as the hosting screen starts it, hearing the editor's craft and bodies, all but the topics `unheard` names. */
+function startPlanning(unheard: readonly string[] = []): () => void {
   const watchers = new Map<
     string,
     (payload: unknown, validAt: number, current: boolean) => void
@@ -76,8 +229,9 @@ function startPlanning(): () => void {
     },
     publish: () => undefined,
   });
-  const say = (topic: string, payload: unknown) =>
-    watchers.get(topic)?.(payload, PAD_UT, true);
+  const say = (topic: string, payload: unknown) => {
+    if (!unheard.includes(topic)) watchers.get(topic)?.(payload, PAD_UT, true);
+  };
   say("spaceCenter.scene", { scene: "Editor" });
   say("trackingStation.bodies", {
     bodies: [
@@ -153,16 +307,23 @@ describe("the Flight Plan's planning pane", () => {
     clearPredictionModels();
   });
 
-  const open = async (plan: FlightPlan, client: Client = silent) => {
+  const open = async (
+    plan: FlightPlan,
+    client: Client = silent,
+    reportStatus?: (status: SectionStatus | undefined) => void,
+    unheard: readonly string[] = [],
+  ) => {
     setPredictionClient(client);
     savePlan(plan);
     applyHere("editor", plan.id);
     const view = render(
       <stream.Provider>
         <ModalProvider>
-          <FlightPlanSection />
+          <Headed reportStatus={reportStatus} />
           <DashboardItemContext.Provider value={{ instanceId: "plan-tile" }}>
-            <FlightPlanComponent config={{}} id="plan-tile" h={12} />
+            <div data-testid="plan-tile">
+              <FlightPlanComponent config={{}} id="plan-tile" h={12} />
+            </div>
           </DashboardItemContext.Provider>
         </ModalProvider>
       </stream.Provider>,
@@ -170,7 +331,7 @@ describe("the Flight Plan's planning pane", () => {
     act(() => loadSave(stream.emit));
     await act(async () => {
       stream.emit("spaceCenter.scene", { scene: "Editor" });
-      stop = startPlanning();
+      stop = startPlanning(unheard);
       await new Promise((r) => setTimeout(r, 0));
     });
     return view;
@@ -227,6 +388,44 @@ describe("the Flight Plan's planning pane", () => {
     });
   });
 
+  describe("the Add step list", () => {
+    it("opens by default and folds away under its own Add step control", async () => {
+      await open(launch);
+      const toggle = await screen.findByRole("button", { name: "Add step" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("button", { name: "+ Launch" })).toBeTruthy();
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("button", { name: "+ Launch" })).toBeNull();
+      await act(async () => {});
+    });
+
+    it("reads Add step once, on its control, with the filter box still named by it", async () => {
+      await open(launch);
+      await screen.findByRole("button", { name: "Add step" });
+      const drawn = screen
+        .getAllByText(/^add step$/i)
+        .filter((el) => getComputedStyle(el).position !== "absolute");
+      expect(drawn).toHaveLength(1);
+      expect(drawn[0].closest("button")).toBeTruthy();
+      expect(screen.getByRole("searchbox", { name: "Add step" })).toBeTruthy();
+      await act(async () => {});
+    });
+
+    it("stays as this screen last left it", async () => {
+      const first = await open(launch);
+      fireEvent.click(await screen.findByRole("button", { name: "Add step" }));
+      act(() => stop?.());
+      stop = undefined;
+      first.unmount();
+      await open(launch);
+      const toggle = await screen.findByRole("button", { name: "Add step" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("button", { name: "+ Launch" })).toBeNull();
+      await act(async () => {});
+    });
+  });
+
   describe("an input that names a body", () => {
     const toOrbit = (body: string): FlightPlan => ({
       ...launch,
@@ -276,6 +475,342 @@ describe("the Flight Plan's planning pane", () => {
         ).toBe("Kerbin"),
       );
       await act(async () => {});
+    });
+  });
+
+  describe("an input with names to suggest", () => {
+    const withStep = (step: FlightPlan["steps"][number]): FlightPlan => ({
+      ...launch,
+      steps: [...launch.steps, step],
+    });
+
+    it("offers the known bodies for a Pick target step and advises on a name it does not know, which still saves", async () => {
+      await open(
+        withStep({
+          id: "target-2",
+          kind: "target",
+          inputs: { target: "Kerbin" },
+        }),
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Pick target" }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      const field = within(dialog).getByRole("combobox", { name: "Target" });
+      fireEvent.focus(field);
+      expect(
+        within(dialog).getByRole("option", { name: "Kerbin" }),
+      ).toBeTruthy();
+      expect(within(dialog).queryByText(/No body or craft named/)).toBeNull();
+      fireEvent.change(field, { target: { value: "Moon" } });
+      expect(
+        within(dialog).getByText('No body or craft named "Moon"'),
+      ).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(
+          readFlightPlanSet().plans.find((p) => p.id === launch.id)?.steps[1]
+            ?.inputs.target,
+        ).toBe("Moon"),
+      );
+      expect(
+        await screen.findByText('No body or craft named "Moon"'),
+      ).toBeTruthy();
+      await act(async () => {});
+    });
+
+    it("offers the plan's Maneuver steps for a Wait until a maneuver node and advises on a node the plan does not hold", async () => {
+      await open({
+        ...launch,
+        steps: [
+          ...launch.steps,
+          {
+            id: "maneuver-2",
+            kind: "maneuver",
+            inputs: { at: value("s", 600), prograde: value("m/s", 10) },
+          },
+          {
+            id: "wait-3",
+            kind: "wait",
+            inputs: { until: "maneuver node", node: 1 },
+          },
+        ],
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Wait" }));
+      const dialog = await screen.findByRole("dialog");
+      const field = within(dialog).getByRole("combobox", { name: "Node" });
+      fireEvent.focus(field);
+      expect(within(dialog).getByRole("option", { name: "1" })).toBeTruthy();
+      expect(within(dialog).queryByText(/No maneuver node/)).toBeNull();
+      fireEvent.change(field, { target: { value: "2" } });
+      expect(within(dialog).getByText("No maneuver node 2")).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(
+          readFlightPlanSet().plans.find((p) => p.id === launch.id)?.steps[2]
+            ?.inputs.node,
+        ).toBe(2),
+      );
+      await act(async () => {});
+    });
+  });
+
+  describe("while a prediction is flown", () => {
+    const heading = () => screen.getByTestId("pane-heading");
+    it("says it is simulating, with the share of runs flown once a batch is back", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      expect(await within(heading()).findByText("Simulating")).toBeTruthy();
+      await act(async () => {
+        asks[0].partial(predictionOf(["go"], ["go"], 1, 97));
+      });
+      expect(
+        await within(heading()).findByText(/^Simulating 1%$/),
+      ).toBeTruthy();
+      await act(async () => {
+        const done = predictionOf(["go"], ["go"], 97, 97);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      await waitFor(() =>
+        expect(within(heading()).queryByText(/^Simulating/)).toBeNull(),
+      );
+    });
+
+    it("says Simulating in place of On plan while runs still fly, and no word once they are done", async () => {
+      const { client, asks } = byHand();
+      const said: (SectionStatus | undefined)[] = [];
+      await open(launch, client, (status) => said.push(status));
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await waitFor(() =>
+        expect(said.at(-1)).toMatchObject({
+          label: "Simulating",
+          progress: "",
+        }),
+      );
+      await act(async () => {
+        asks[0].partial(predictionOf(["go"], ["go"], 33, 97));
+      });
+      await waitFor(() =>
+        expect(spaced(said.at(-1)?.label ?? null)).toBe("Simulating 34%"),
+      );
+      expect(said.at(-1)?.progress ?? "").toBe("");
+      await act(async () => {
+        const done = predictionOf(["go"], ["go"], 97, 97);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      await waitFor(() =>
+        expect(said.at(-1)).toMatchObject({ label: "", progress: "" }),
+      );
+      expect(said.map((s) => s?.label)).not.toContain("On plan");
+    });
+
+    it("says Simulating beside a failing verdict while runs still fly", async () => {
+      const { client, asks } = byHand();
+      const said: (SectionStatus | undefined)[] = [];
+      await open(launch, client, (status) => said.push(status));
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        asks[0].partial(predictionOf(["go"], [], 33, 97));
+      });
+      await waitFor(() =>
+        expect(said.at(-1)?.label).toMatch(/^Exp\. fail at step 1$/),
+      );
+      expect(spaced(said.at(-1)?.progress ?? null)).toBe("Simulating 34%");
+    });
+
+    it("has the dashboard tile say Simulating beside its verdict while runs still fly", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        asks[0].partial(predictionOf(["go"], [], 33, 97));
+      });
+      const tile = () => screen.getByTestId("plan-tile");
+      await waitFor(() =>
+        expect(within(tile()).getByText(/^Exp\. fail at step 1$/)).toBeTruthy(),
+      );
+      expect(within(tile()).getByText(/^Simulating 34%$/)).toBeTruthy();
+    });
+
+    it("claims no verdict in the pane or the tile before anything of the plan has been predicted", async () => {
+      const said: (string | undefined)[] = [];
+      await open(launch, silent, (status) => said.push(status?.label), [
+        "editor.physics",
+      ]);
+      const tile = () => screen.getByTestId("plan-tile");
+      await waitFor(() =>
+        expect(within(tile()).getByText("Simulating")).toBeTruthy(),
+      );
+      expect(within(tile()).queryByText("On plan")).toBeNull();
+      expect(within(heading()).getByText("Simulating")).toBeTruthy();
+      expect(said).not.toContain("On plan");
+    });
+
+    it("has the dashboard tile say Simulating while the prediction is not back, and never On plan while planning", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      const tile = () => screen.getByTestId("plan-tile");
+      await waitFor(() =>
+        expect(within(tile()).getByText("Simulating")).toBeTruthy(),
+      );
+      expect(within(tile()).queryByText("On plan")).toBeNull();
+      await act(async () => {
+        const done = predictionOf(["go"], ["go"], 3, 3);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      await waitFor(() =>
+        expect(within(tile()).queryByText(/^Simulating/)).toBeNull(),
+      );
+      expect(within(tile()).queryByText("On plan")).toBeNull();
+    });
+
+    it("keeps the last prediction on show while the next is flown, a step added since not known", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        const done = predictionOf(["go"], [], 3, 3);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      await waitFor(() =>
+        expect(within(step(1)).getByText("Likely to fail")).toBeTruthy(),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "+ Reach orbit" }));
+      expect(await within(heading()).findByText("Out of date")).toBeTruthy();
+      await waitFor(() => expect(asks).toHaveLength(2));
+      expect(
+        within(heading()).getByText("Out of date · Simulating"),
+      ).toBeTruthy();
+      expect(within(step(1)).getByText("Likely to fail")).toBeTruthy();
+      expect(within(step(2)).getByText("Not known")).toBeTruthy();
+      await act(async () => {
+        asks[1].partial(predictionOf(asks[1].steps, [], 1, 3));
+      });
+      await waitFor(() =>
+        expect(within(step(2)).getByText("Likely to fail")).toBeTruthy(),
+      );
+      expect(within(heading()).getByText(/^Simulating 33%$/)).toBeTruthy();
+    });
+
+    it("keeps the pane's shape from one prediction to the next, and claims no verdict for a prediction out of date or not yet back", async () => {
+      const { client, asks } = byHand();
+      const said: (string | undefined)[] = [];
+      const view = await open(launch, client, (status) =>
+        said.push(status?.label),
+      );
+      await waitFor(() => expect(asks).toHaveLength(1));
+      const before = shapeOf(view.container);
+      /* The heading claims no verdict from the time the prediction is asked for until it is back. */
+      await waitFor(() => expect(said.at(-1)).toBe("Simulating"));
+      const asked = said.length - 1;
+      await act(async () => {
+        const done = predictionOf(["go"], ["go"], 3, 3);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      await waitFor(() => expect(said.at(-1)).toBe(""));
+      expect(said).not.toContain("On plan");
+      const shown = shapeOf(view.container);
+      expect(shown).toEqual(before);
+      act(() =>
+        updatePlan(launch.id, (p) => ({
+          ...p,
+          steps: p.steps.map((s) => ({
+            ...s,
+            inputs: { ...s.inputs, clearAltitude: value("m", 12_000) },
+          })),
+        })),
+      );
+      expect(await within(heading()).findByText("Out of date")).toBeTruthy();
+      expect(said.at(-1)).toBe("Out of date");
+      expect(shapeOf(view.container)).toEqual(shown);
+      await waitFor(() => expect(asks).toHaveLength(2));
+      expect(
+        within(heading()).getByText("Out of date · Simulating"),
+      ).toBeTruthy();
+      expect(shapeOf(view.container)).toEqual(shown);
+      await act(async () => {
+        const done = predictionOf(["go"], ["go"], 3, 3);
+        asks[1].partial(done);
+        asks[1].answer(done);
+      });
+      await waitFor(() => expect(said.at(-1)).toBe(""));
+      expect(
+        within(heading()).queryByText(/Out of date|Simulating/),
+      ).toBeNull();
+      expect(shapeOf(view.container)).toEqual(shown);
+    });
+  });
+
+  describe("a step likely to fail", () => {
+    const flownOnce = async (events: readonly unknown[] = []) => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        const done = predictionOf(["go"], [], 97, 97, events);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      return within(step(1)).findByText("Likely to fail");
+    };
+
+    it("says on its badge how many runs met it and how the main run ended", async () => {
+      const badge = await flownOnce();
+      expect(spaced(badge.getAttribute("aria-description"))).toBe(
+        "Met in 0 of 96 drawn runs. Main run came down at 212 m/s",
+      );
+      fireEvent.focus(badge);
+      /* The tip drawn is hidden from assistive technology, which reads the badge's description. */
+      await waitFor(() =>
+        expect(
+          spaced(
+            document.querySelector("[data-tooltip-tip]")?.textContent ?? null,
+          ),
+        ).toBe("Met in 0 of 96 drawn runs. Main run came down at 212 m/s"),
+      );
+    });
+
+    it("names the main run where it is the only run flown", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        asks[0].partial(predictionOf(["go"], [], 1, 97));
+      });
+      const badge = await within(step(1)).findByText("Likely to fail");
+      expect(spaced(badge.getAttribute("aria-description"))).toBe(
+        "Not met in the main run, which came down at 212 m/s",
+      );
+    });
+
+    it("counts the drawn runs a step was met in while the Simulating chip says the share of runs flown", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        asks[0].partial(predictionOf(["go"], [], 33, 97));
+      });
+      const badge = await within(step(1)).findByText("Likely to fail");
+      expect(screen.getAllByText(/^Simulating 34%$/).length).toBeGreaterThan(0);
+      expect(spaced(badge.getAttribute("aria-description"))).toBe(
+        "Met in 0 of 32 drawn runs. Main run came down at 212 m/s",
+      );
+    });
+
+    it("gives the main run's own reason for the step where the pilot left one", async () => {
+      const badge = await flownOnce([
+        { t: 10, kind: "note", step: "go", text: "Engine would not light" },
+      ]);
+      expect(badge.getAttribute("aria-description")).toBe(
+        "Met in 0 of 96 drawn runs. Main run: Engine would not light",
+      );
     });
   });
 });

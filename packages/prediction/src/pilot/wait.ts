@@ -5,31 +5,15 @@ import type { PilotState } from "../providers";
 import type { PlanStep } from "../types";
 import {
   CORE_STEPS,
-  type OrbitMoment,
   quantityInput as qty,
   stringInput as str,
+  waitUntil,
 } from "./stepVocabulary";
 
-const {
-  waitTime: WAIT_TIME,
-  waitUt: WAIT_UT,
-  waitOrbit: WAIT_ORBIT,
-  waitNode: WAIT_NODE,
-  waitAltitude: WAIT_ALTITUDE,
-  waitPhase: WAIT_PHASE,
-  manual: MANUAL,
-} = CORE_STEPS;
+const { wait: WAIT, manual: MANUAL } = CORE_STEPS;
 
 /** The step kinds that hold a craft in flight on its path until a time or a condition. */
-export const WAIT_KINDS: ReadonlySet<string> = new Set([
-  WAIT_TIME.id,
-  WAIT_UT.id,
-  WAIT_ORBIT.id,
-  WAIT_ALTITUDE.id,
-  WAIT_PHASE.id,
-  WAIT_NODE.id,
-  MANUAL.id,
-]);
+export const WAIT_KINDS: ReadonlySet<string> = new Set([WAIT.id, MANUAL.id]);
 
 /**
  * How long a step that holds the craft for a time asks it to, as seconds from
@@ -40,14 +24,15 @@ export const WAIT_KINDS: ReadonlySet<string> = new Set([
 export function timedHold(
   step: PlanStep,
 ): { duration: number } | { ut: number } | undefined {
-  if (step.kind === WAIT_TIME.id) {
-    const duration = qty(step, WAIT_TIME, "duration", "s");
+  const until = waitUntil(step);
+  if (until === "time elapsed") {
+    const duration = qty(step, WAIT, "duration", "s");
     return duration === undefined
       ? undefined
       : { duration: Math.max(0, duration) };
   }
-  if (step.kind === WAIT_UT.id) {
-    const ut = qty(step, WAIT_UT, "ut", "ut");
+  if (until === "game time") {
+    const ut = qty(step, WAIT, "ut", "ut");
     return ut === undefined ? undefined : { ut };
   }
   if (step.kind === MANUAL.id) {
@@ -156,20 +141,16 @@ export function waitEnd(
       return step.kind === MANUAL.id ? s.t : undefined;
     return Math.max(s.t, hold.ut - ctx.startUt);
   }
-  if (step.kind === WAIT_TIME.id || step.kind === WAIT_UT.id) return undefined;
+  const at = waitUntil(step);
+  if (at === "time elapsed" || at === "game time") return undefined;
   /* A manual step with no time passes at once. */
   if (step.kind === MANUAL.id) return s.t;
-  if (step.kind === WAIT_ORBIT.id) {
-    const at = str(step, WAIT_ORBIT, "at") as OrbitMoment | undefined;
-    if (at === "apoapsis")
-      return s.timeToApoapsis === undefined
-        ? undefined
-        : s.t + s.timeToApoapsis;
-    if (at === "periapsis")
-      return s.timeToPeriapsis === undefined
-        ? undefined
-        : s.t + s.timeToPeriapsis;
-  }
+  if (at === "apoapsis")
+    return s.timeToApoapsis === undefined ? undefined : s.t + s.timeToApoapsis;
+  if (at === "periapsis")
+    return s.timeToPeriapsis === undefined
+      ? undefined
+      : s.t + s.timeToPeriapsis;
   return searched(step, s, ctx);
 }
 
@@ -201,12 +182,13 @@ async function searchedFor(
   const read = (t: number) => along.at(s, t);
   const firstChange = (sign: (state: State, t: number) => number) =>
     changeFrom({ pos: s.position, vel: s.velocity }, s.t, ctx, sign, read);
-  if (step.kind === WAIT_ALTITUDE.id) {
-    const wanted = qty(step, WAIT_ALTITUDE, "altitude", "m");
+  const until = waitUntil(step);
+  if (until === "altitude") {
+    const wanted = qty(step, WAIT, "altitude", "m");
     if (wanted === undefined) return undefined;
     const side = (state: State) =>
       Math.sign(length(state.pos) - ctx.radius - wanted);
-    const direction = str(step, WAIT_ALTITUDE, "direction");
+    const direction = str(step, WAIT, "direction");
     if (direction !== "rising" && direction !== "falling")
       return firstChange(side);
     /*
@@ -226,9 +208,9 @@ async function searchedFor(
     }
     return undefined;
   }
-  if (step.kind === WAIT_PHASE.id) {
-    const target = str(step, WAIT_PHASE, "to");
-    const wanted = qty(step, WAIT_PHASE, "angle", "°");
+  if (until === "phase angle") {
+    const target = str(step, WAIT, "to");
+    const wanted = qty(step, WAIT, "angle", "°");
     const system = ctx.system;
     const goal = target ? system?.body(target) : undefined;
     if (!system || !goal || wanted === undefined) return undefined;
@@ -269,8 +251,8 @@ async function searchedFor(
     }
     return undefined;
   }
-  if (step.kind === WAIT_ORBIT.id) {
-    const at = str(step, WAIT_ORBIT, "at") as OrbitMoment | undefined;
+  {
+    const at = until;
     if (at === "ascending node" || at === "descending node") {
       /* The craft crosses the equator going north at the ascending node and south at the descending one, so the second crossing is taken when the first goes the other way. */
       const north = at === "ascending node";
@@ -286,18 +268,36 @@ async function searchedFor(
     if (at === "sunlight" || at === "shadow") {
       const system = ctx.system;
       if (!system) return undefined;
+      const wantLit = at === "sunlight";
+      const litNow = litAt(system, s.body, s.position, s.t);
+      if (litNow === wantLit) return s.t;
+      /* About the star the light never changes, and with no star listed it is not known, so the wait does not end. */
+      if (!system.star(s.body, s.position, s.t)) return undefined;
       const lit = (state: State, t: number) =>
-        system.star(s.body, state.pos, t)?.shadowed === false ? 1 : 0;
-      const wantLit = at === "sunlight" ? 1 : 0;
-      if (lit({ pos: s.position, vel: s.velocity }, s.t) === wantLit)
-        return s.t;
+        litAt(system, s.body, state.pos, t) ? 1 : 0;
       return firstChange(lit);
     }
   }
   return undefined;
 }
 
+/**
+ * Whether a craft at `pos` about `body` at run time `t` is in the star's
+ * light: always about the star itself, where no body casts a shadow, and
+ * `undefined` with no star listed.
+ */
+export function litAt(
+  system: SolarSystem,
+  body: string,
+  pos: State["pos"],
+  t: number,
+): boolean | undefined {
+  const star = system.star(body, pos, t);
+  if (star) return !star.shadowed;
+  const about = system.body(body);
+  return about && !about.parent ? true : undefined;
+}
+
 /** True for a wait that ends when the craft passes into another body's sphere of influence. */
 export const waitsForSphere = (step: PlanStep): boolean =>
-  step.kind === WAIT_ORBIT.id &&
-  str(step, WAIT_ORBIT, "at") === "sphere change";
+  waitUntil(step) === "sphere change";

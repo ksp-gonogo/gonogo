@@ -16,7 +16,7 @@ import {
   sphereAt,
   timeToPeriapsis,
 } from "./conic";
-import { deepCopy, reachable } from "./copy";
+import { deepCopy, sharedWith } from "./copy";
 import {
   type CoastSource,
   FlightPaths,
@@ -57,14 +57,15 @@ import {
   ZERO,
 } from "./math";
 import { ModelRun, type ModelStep, type UnheardDevice } from "./models";
-import { orbitOf } from "./orbit";
+import { fallFor, orbitOf } from "./orbit";
 import {
   ACTION_GROUP_KIND,
   actionGroupOf,
   type WatchingCommand,
 } from "./pilot/actionGroupSteps";
+import type { LeftToScript } from "./pilot/handOver";
 import { amount, text } from "./pilot/inputs";
-import { CORE_STEPS } from "./pilot/stepVocabulary";
+import { CORE_STEPS, waitUntil } from "./pilot/stepVocabulary";
 import { timedHold } from "./pilot/wait";
 import type {
   AeroModel,
@@ -162,11 +163,29 @@ export interface SimulateOptions {
   paths?: CoastSource;
 }
 
+/** Whether `next` asks for anything the command a coast step flies under does not already give. */
+const asksForMore = (next: PilotCommand, under: PilotCommand): boolean =>
+  next.throttle !== under.throttle ||
+  (next.stage ?? 0) > 0 ||
+  next.parachutes === true ||
+  [
+    next.actionGroups,
+    next.groups,
+    next.switches,
+    next.ownSwitches,
+    next.partActions,
+    next.unknown,
+  ].some((asked) => (asked?.length ?? 0) > 0) ||
+  (next.attitude !== under.attitude &&
+    JSON.stringify(next.attitude) !== JSON.stringify(under.attitude));
+
 /** The most seconds a run from flight goes on past its last burn: 72 hours. */
 export const FLIGHT_COAST_LIMIT = 72 * 3_600;
 
 /** The least a coast step is cut to at a change of light, so the step that lands on a boundary does not stop short of it again and again. */
 const LIGHT_STEP_LEAST = 0.05;
+/** Seconds within which a moment of the run and the end of a provider's path are the same moment. */
+const PATH_END_SLACK = 1e-6;
 /** Seconds a run without control first goes before looking at whether control is back, and the most it goes between looks as the loss goes on. */
 const UNCONTROLLED_LOOK = 30;
 const UNCONTROLLED_LOOK_MOST = 300;
@@ -218,6 +237,11 @@ const LIFT_OFF_PITCH = 10;
 /** The speed, in m/s, the lift of the wings is read at to scale it to the lift-off speed. */
 const LIFT_PROBE = 50;
 
+/** The share of the nose that must lie along the horizon for a compass heading to be read from it: below it the nose is straight up or down to within a fifth of an arcsecond. */
+const LEVEL_ENOUGH = 1e-6;
+/** Degrees short of 360 that a heading read from the craft's underside counts as due north. */
+const NORTH_AGAIN = 1e-9;
+
 /** Seconds between two points of a take-off's speed and height profile. */
 const PROFILE_INTERVAL = 0.25;
 
@@ -260,16 +284,31 @@ function firstMoment(
 }
 
 /** The shortest rotation that turns the unit vector `from` onto `to`. */
-function rotationBetween(from: Vec3, to: Vec3): Quat {
+/** Radians a second a craft holding a direction turns at through a coast: a half turn in the 30 seconds a plan allows for a turn. */
+const COAST_TURN_RATE = Math.PI / 30;
+
+function rotationBetween(
+  from: Vec3,
+  to: Vec3,
+  /** The largest angle to turn, in radians: short of `to` when it is further. */
+  most = Math.PI,
+): Quat {
   const axis = cross(from, to);
   const sine = length(axis);
   const cosine = dot(from, to);
   if (sine < 1e-12) {
     if (cosine > 0) return [0, 0, 0, 1];
     const any = perpendicular(from);
-    return [any[0], any[1], any[2], 0];
+    if (most >= Math.PI) return [any[0], any[1], any[2], 0];
+    const h = most / 2;
+    return normalizeQuat([
+      any[0] * Math.sin(h),
+      any[1] * Math.sin(h),
+      any[2] * Math.sin(h),
+      Math.cos(h),
+    ]);
   }
-  const half = Math.atan2(sine, cosine) / 2;
+  const half = Math.min(Math.atan2(sine, cosine), most) / 2;
   const s = Math.sin(half) / sine;
   return normalizeQuat([axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(half)]);
 }
@@ -481,14 +520,17 @@ async function simulateOnce(
     if (hold && "duration" in hold) return sum + hold.duration;
     if (hold) return Math.max(sum, hold.ut - (input.system?.ut ?? 0));
     if (step.kind === CORE_STEPS.manual.id) return sum;
-    return flying && step.kind.startsWith("wait-")
+    return flying && step.kind === CORE_STEPS.wait.id
       ? sum + FLIGHT_COAST_LIMIT
       : sum;
   }, 0);
   const ruled = plan.steps.filter((s) => options.waitKinds?.has(s.kind)).length;
   const waitsOnly =
     plan.steps.length > 0 &&
-    plan.steps.every((s) => s.kind === "wait-time" || s.kind === "wait-ut");
+    plan.steps.every((s) => {
+      const until = waitUntil(s);
+      return until === "time elapsed" || until === "game time";
+    });
   let maxTime =
     options.maxTime ??
     3_600 +
@@ -501,6 +543,8 @@ async function simulateOnce(
   const root = craft.parts.find((p) => p.id === craft.rootPartId);
   const rootRotation: Quat = root?.rotation ?? [0, 0, 0, 1];
   const forward = rotate(rootRotation, [0, 1, 0]);
+  /* The craft's underside: the root part's +Z, opposite where the editor puts a craft's top. */
+  const belly = rotate(rootRotation, [0, 0, 1]);
   const runway = flying ? undefined : launch.runway;
   const geometry: RollGeometry | string | undefined = runway
     ? rollGeometry(
@@ -796,9 +840,9 @@ async function simulateOnce(
   let nextTrack = 0;
   const track: TrackPoint[] = [];
   /*
-   * The vacuum Δv the craft has left at each sample, so a step's figure is read
-   * at the moment it was reached and not at whichever pass the pilot reported
-   * it on, which a pilot answered ahead of time reports later.
+   * The vacuum Δv the craft has left at each sample. A step's figure is read
+   * from the craft when the pass that reports it is the moment it was reached,
+   * and from here when a pilot answered ahead of time reports it on a later one.
    */
   const dvTotal = () =>
     live.remainingDv(0).reduce((sum, row) => sum + row.dvVac, 0);
@@ -819,9 +863,10 @@ async function simulateOnce(
       }
     for (const [id, at] of [...run.reached].sort((x, y) => x[1] - y[1])) {
       if (dvLeftAt.has(id)) continue;
-      /* A pilot answered ahead of time can report a step reached at a moment the run has not flown to, so it waits until the samples up to that moment exist. */
-      if (!final && at >= t) break;
-      const left = dvAt(at);
+      /* A pilot answered ahead of time can report a step reached at a moment the run has not flown to, so it waits until the run is there. */
+      if (!final && at > t) break;
+      /* The craft is as it was at this moment. An earlier one is read from the samples. */
+      const left = at >= t ? dvTotal() : dvAt(at);
       const before = Math.min(dvStart, ...dvLeftAt.values());
       dvLeftAt.set(id, left);
       dvUsedAt.set(id, Math.max(0, before - left));
@@ -982,13 +1027,14 @@ async function simulateOnce(
    * every piece of state the loop changes, so a run that goes back flies on
    * exactly as it first did.
    */
-  const inputs = reachable(
-    input,
+  /* By the input's own fields, which every run shares even where a run is given its own copy of the input object. */
+  const inputs = sharedWith(
+    ...Object.values(input),
     options.aero,
     options.aeroData,
     options.pilotSettings,
   );
-  const shared = (o: object) => inputs.has(o) || o instanceof SolarSystem;
+  const shared = (o: object) => inputs(o) || o instanceof SolarSystem;
   const save = () => ({
     ...{ t, pos, vel, attitude, rate, onPad, command, control, apex, arrival },
     ...{ nextAsk, nextSample, nextTrack, body, depth, airKnown },
@@ -1015,10 +1061,12 @@ async function simulateOnce(
       rollUp,
     },
     ...{ maxPitchUp, tailStruck, fastFor, travelled, nextProfile },
-    ...{ flownThrottle, heldThrottle },
+    ...{ flownThrottle, heldThrottle, lastOrbitTo },
     ...{ liftedAt, liftedSpeed, liftOffSpeed, massNow },
     effects: new Set(effects),
     aims: new Map(aims),
+    nodeAhead: new Map(nodeAhead),
+    ...{ pushedSoFar, offPathAt },
     dvLeft: new Map(dvLeftAt),
     dvUsed: new Map(dvUsedAt),
     thrusting,
@@ -1063,9 +1111,12 @@ async function simulateOnce(
     ({ rolling, along, groundSpeed, pitchUp, pitchRate } = saved);
     ({ pivot, ahead, rollUp, maxPitchUp, tailStruck } = saved);
     ({ fastFor, travelled, nextProfile, liftedAt } = saved);
-    ({ flownThrottle, heldThrottle } = saved);
+    ({ flownThrottle, heldThrottle, lastOrbitTo } = saved);
     ({ liftedSpeed, liftOffSpeed, massNow } = saved);
     nodeAhead.clear();
+    for (const [id, read] of saved.nodeAhead) nodeAhead.set(id, read);
+    ({ pushedSoFar, offPathAt } = saved);
+    midCoast = undefined;
     ({ live, models, hold, coast, burnFlown } = saved.state);
     coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
     burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
@@ -1085,6 +1136,8 @@ async function simulateOnce(
     | undefined;
   /* Seconds the pilot's last answer may be flown ahead on, or 0 when it is to be asked each step. */
   let flownAhead = 0;
+  /* The answer a pilot reviewed later gave part way through a coast step, which the step ends at: the next look is its answer, already given. */
+  let midCoast: PilotCommand | undefined;
   /* Asks the pilot whether the window's answers stand, and goes back if they do not. True when the run went back. */
   const rewound = async (): Promise<boolean> => {
     const open = window;
@@ -1247,10 +1300,52 @@ async function simulateOnce(
     return nodes.length > 0 ? { nodes } : {};
   };
 
+  /* What a pilot is shown `after` seconds into a coast step that began with the look `from`. */
+  const coastTick = (
+    from: PathedState,
+    { pos: p, vel: v }: State,
+    after: number,
+    time: number,
+  ): PathedState => {
+    const there = geo(p, time);
+    const airVel = sub(v, cross(spin, p));
+    const soon = (seconds: number | undefined) =>
+      seconds === undefined ? undefined : seconds - after;
+    const targetAt =
+      from.target &&
+      add(from.target.position, scale(from.target.velocity, after));
+    return {
+      ...from,
+      t: time,
+      position: p,
+      velocity: v,
+      surfaceVelocity: airVel,
+      timeToApoapsis: soon(from.timeToApoapsis),
+      timeToPeriapsis: soon(from.timeToPeriapsis),
+      altitude: there.altitude,
+      latitude: there.latitude,
+      longitude: there.longitude,
+      verticalSpeed: dot(v, p) / length(p),
+      surfaceSpeed: length(airVel),
+      orbitalSpeed: length(v),
+      ...(from.target && targetAt
+        ? {
+            target: {
+              ...from.target,
+              position: targetAt,
+              distance: length(targetAt),
+            },
+          }
+        : {}),
+    };
+  };
+
   const orbitSteps = plan.steps
     .filter((step) => step.kind === CORE_STEPS.reachOrbit.id)
     .map((step) => step.id);
   let followed = false;
+  /* When a run left to a script alone ends, if it has not by then. */
+  let lastOrbitTo: number | undefined;
   /* A millisecond: an epoch closer than this to the run's start is the same moment. */
   const SAME_INSTANT = 1e-3;
   const uncarried =
@@ -1266,13 +1361,13 @@ async function simulateOnce(
     !uncarried &&
     ((t < maxTime && typeof geometry !== "string") || (await rewound()))
   ) {
-    if (window && t >= window.until && (await rewound())) continue;
+    if (!midCoast && window && t >= window.until && (await rewound())) continue;
     /* A plan that has made its orbit is followed on along it. */
     if (!followed && system && orbitSteps.some((id) => run.reached.has(id))) {
       followed = true;
       maxTime = Math.max(maxTime, t + FLIGHT_COAST_LIMIT);
     }
-    if (!window && flownAhead > 0)
+    if (!midCoast && !window && flownAhead > 0)
       window = { saved: save(), until: t + flownAhead, asks: 0 };
     const here = geo(pos, t);
     if (!airKnown && here.altitude < depth) {
@@ -1290,11 +1385,43 @@ async function simulateOnce(
     const mach = air.soundSpeed > 0 ? airSpeed / air.soundSpeed : 0;
     const mass = live.massProperties();
     const orbit = orbitOf(pos, vel, body.mu, body.radius, t);
+    /*
+     * A craft held on the ground has no speed up or down for as long as it is
+     * held, so it stands at an apsis of the path its velocity gives: the
+     * apoapsis below the speed of a circular orbit there, the periapsis above
+     * it. The time to that apsis is nothing, where the path's own figure is
+     * the rounding either side of it, nothing or a whole period from step to step.
+     */
+    const heldLow = onPad && dot(vel, vel) < body.mu / length(pos);
+    const heldHigh = onPad && !heldLow;
+    const toApoapsis =
+      heldLow && orbit.timeToApoapsis !== undefined ? 0 : orbit.timeToApoapsis;
+    const toPeriapsis =
+      heldHigh && orbit.timeToPeriapsis !== undefined
+        ? 0
+        : orbit.timeToPeriapsis;
     const nose = rotate(attitude, forward);
     const pitchNow = Math.asin(clamp(dot(nose, up), -1, 1)) / DEG;
-    const headingNow =
-      (((Math.atan2(dot(nose, east), dot(nose, north)) / DEG) % 360) + 360) %
+    /*
+     * A nose straight up or down has no compass heading of its own, and read
+     * from the rounding left along the horizon it swings between east and west
+     * from step to step. The heading is then where the craft's underside faces
+     * under a nose straight up, and where its top faces under a nose straight
+     * down: the heading a nose tipped a little off the vertical reads with no roll.
+     */
+    const level = Math.hypot(dot(nose, east), dot(nose, north)) > LEVEL_ENOUGH;
+    const underside = rotate(attitude, belly);
+    const pointer = level
+      ? nose
+      : dot(nose, up) > 0
+        ? underside
+        : scale(underside, -1);
+    const bearing =
+      (((Math.atan2(dot(pointer, east), dot(pointer, north)) / DEG) % 360) +
+        360) %
       360;
+    /* Due north read from rounding is a hair either side of it, which is 0 and not a hair under 360. */
+    const headingNow = !level && 360 - bearing < NORTH_AGAIN ? 0 : bearing;
     const verticalSpeed = dot(vel, up);
     if (roll && t >= nextProfile) {
       nextProfile = t + PROFILE_INTERVAL;
@@ -1357,7 +1484,9 @@ async function simulateOnce(
       );
       modelledTo = t;
       effects = models.effects();
-      untilCondition = models.untilNextCondition(live, modelStep);
+      /* Only a craft held on the ground or coasting out of the air hops to the next change in what the models run at, so a craft off the ground in moving air is not asked when that is. */
+      if (onPad || !(air.density > 0 && airSpeed > 0.01))
+        untilCondition = models.untilNextCondition(live, modelStep);
     }
     const intake = { density: air.density, mach };
     const atFull = live.burns(1, pressureAtm, intake);
@@ -1380,6 +1509,18 @@ async function simulateOnce(
       nextAsk = t + uncontrolledLook;
       uncontrolledLook = Math.min(uncontrolledLook * 2, UNCONTROLLED_LOOK_MOST);
     }
+    /* A script that never ends is followed one orbit past the end of the plan, or past the moment the plan stalls on it. */
+    if ((run as Partial<LeftToScript>).leftToScript !== true)
+      lastOrbitTo = undefined;
+    else if (
+      lastOrbitTo === undefined &&
+      orbit.ecc < 1 &&
+      orbit.periapsis > depth
+    )
+      lastOrbitTo =
+        t +
+        2 * Math.PI * Math.sqrt((orbit.sma * orbit.sma * orbit.sma) / body.mu);
+    let looked: PathedState | undefined;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
       if (
         burnSteps.length > 0 &&
@@ -1406,12 +1547,11 @@ async function simulateOnce(
         position: pos,
         velocity: vel,
         surfaceVelocity: airVel,
-        timeToPeriapsis:
-          orbit.timeToPeriapsis ?? timeToPeriapsis({ pos, vel }, body.mu),
+        timeToPeriapsis: toPeriapsis ?? timeToPeriapsis({ pos, vel }, body.mu),
         altitude: here.altitude,
         apoapsis: orbit.apoapsis,
         periapsis: orbit.periapsis,
-        timeToApoapsis: orbit.timeToApoapsis,
+        timeToApoapsis: toApoapsis,
         verticalSpeed,
         surfaceSpeed: airSpeed,
         orbitalSpeed: length(vel),
@@ -1461,11 +1601,14 @@ async function simulateOnce(
        * the devices as the group left them, so a rule that keeps the state it
        * began from keeps the right one.
        */
+      looked = state;
       let flightStopped = false;
       let looksTaken = 0;
       let stagedFirst = 0;
       for (;;) {
-        const answer = run.step(state);
+        const given = midCoast;
+        midCoast = undefined;
+        const answer = given ?? run.step(state);
         command = answer instanceof Promise ? await answer : answer;
         noteReached();
         const stopped = run.cannotFollow ?? refusal;
@@ -1507,7 +1650,7 @@ async function simulateOnce(
         for (const action of command.partActions ?? [])
           models.devices.act(action.partId, action.label, action.on);
         for (const id of command.unknown ?? []) models.devices.forgetDevice(id);
-        if (window) window.asks++;
+        if (window && !given) window.asks++;
         flownAhead = run.review ? (command.ahead ?? 0) : 0;
         if (looksTaken++ > 0) {
           command = { ...command, stage: stagedFirst };
@@ -1834,7 +1977,10 @@ async function simulateOnce(
       here.altitude > depth &&
       orbit.periapsis > depth &&
       (orbit.ecc < 1 || run.finished || run.error !== undefined) &&
-      (run.finished || run.error !== undefined || (available <= 0 && !waiting));
+      (run.finished ||
+        run.error !== undefined ||
+        (available <= 0 && !waiting) ||
+        (lastOrbitTo !== undefined && t >= lastOrbitTo));
     if (full && (t >= nextSample || inOrbit)) {
       nextSample = longCoast
         ? Math.min(t + coastEvery, nextAsk)
@@ -1875,8 +2021,8 @@ async function simulateOnce(
           lan: orbit.lan,
           argPe: orbit.argPe,
           meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch,
-          timeToAp: orbit.timeToApoapsis,
-          timeToPe: orbit.timeToPeriapsis,
+          timeToAp: toApoapsis,
+          timeToPe: toPeriapsis,
           apoapsis: orbit.apoapsis,
           periapsis: orbit.periapsis,
           mu: body.mu,
@@ -2067,23 +2213,34 @@ async function simulateOnce(
         );
         rate = ZERO;
       }
-      const ahead =
-        Math.min(
-          nextAsk,
-          full ? nextSample : Number.POSITIVE_INFINITY,
-          nextTrack,
-          periapsisDue ?? Number.POSITIVE_INFINITY,
-          t + Math.max(untilCondition, 1),
-          maxTime,
-          t + LONGEST_COAST,
-        ) - t;
-      const wantedStep = Math.max(ahead, 1e-3);
+      const due = Math.min(
+        nextAsk,
+        full ? nextSample : Number.POSITIVE_INFINITY,
+        nextTrack,
+        periapsisDue ?? Number.POSITIVE_INFINITY,
+        t + Math.max(untilCondition, 1),
+        maxTime,
+        t + LONGEST_COAST,
+      );
+      const wantedEnd = Math.max(due, t + 1e-3);
       if (!flightPaths) {
         refused(NO_PROVIDER);
         if (await rewound()) continue;
         break;
       }
-      if (!coast.path || (coast.path.states.at(-1)?.t ?? t) < t + wantedStep) {
+      const held = coast.path?.states.at(-1);
+      if (!coast.path || !held || held.t <= t + PATH_END_SLACK) {
+        /*
+         * A coast that has outlived a path is asked on from that path's own
+         * last point, the provider's, never from a state read between its
+         * points. The craft rides each path to its end before the next is
+         * asked, so the paths a coast is flown on are the same however often
+         * the run stops along them to record.
+         */
+        const start =
+          held && Math.abs(t - held.t) <= PATH_END_SLACK
+            ? { t: held.t, body: body.name, pos: held.pos, vel: held.vel }
+            : { t, body: body.name, pos, vel };
         /*
          * A path is asked as far as the pilot's next look, past which the
          * craft may burn. A coast that has outlived a path is asked twice as
@@ -2091,15 +2248,14 @@ async function simulateOnce(
          * costs the provider a request an hour of flight, not one a look.
          */
         const reach = Math.max(
-          wantedStep,
+          wantedEnd - start.t,
           Math.min(
-            Math.max(nextAsk - t, 2 * (coast.asked ?? 0)),
+            Math.max(nextAsk - start.t, 2 * (coast.asked ?? 0)),
             COAST_LOOK_AHEAD,
           ),
         );
         coast.asked = reach;
-        const start = { t, body: body.name, pos, vel };
-        const answer = await flightPaths.coast(start, t + reach);
+        const answer = await flightPaths.coast(start, start.t + reach);
         if (answer.kind === "refused") {
           refused(answer.refusal);
           if (await rewound()) continue;
@@ -2109,7 +2265,7 @@ async function simulateOnce(
       }
       const supplied = coast.path;
       const pathEnd = supplied.states.at(-1)?.t ?? t;
-      if (pathEnd <= t + 1e-6) {
+      if (pathEnd <= t + PATH_END_SLACK) {
         refused(`${orbitsBySentence()}'s path ends here.`);
         if (await rewound()) continue;
         break;
@@ -2121,19 +2277,23 @@ async function simulateOnce(
             body.name,
             supplied,
             t,
-            t + wantedStep,
+            wantedEnd,
           )
         : undefined;
-      const step = Math.min(
-        wantedStep,
-        pathEnd - t,
+      /* The step ends at a moment of the run's clock, which the craft is placed at exactly, so the moment it lands on does not depend on where the step began. */
+      const endAt = Math.min(
+        wantedEnd <= pathEnd + PATH_END_SLACK ? wantedEnd : pathEnd,
         lightChange === undefined
           ? Number.POSITIVE_INFINITY
-          : Math.max(lightChange - t, LIGHT_STEP_LEAST),
+          : Math.max(lightChange, t + LIGHT_STEP_LEAST),
       );
+      const step = endAt - t;
       /* The craft rides the provider's path, and the last point stands for a step that lands on its end. */
       const ride = (at: number): State =>
-        stateOnCoast(supplied, Math.min(t + at, pathEnd)) ?? { pos, vel };
+        stateOnCoast(
+          supplied,
+          Math.min(at === step ? endAt : t + at, pathEnd),
+        ) ?? { pos, vel };
       const entering = sphereAt(system, body.name, ride(step), t + step);
       if (
         !supplied.about &&
@@ -2230,7 +2390,7 @@ async function simulateOnce(
         : sphereAt(system, body.name, next, t + dt);
       pos = next.pos;
       vel = next.vel;
-      t += dt;
+      t = dt === step ? endAt : t + dt;
       coast.seed.until = t;
       /* The moment the craft meets the air is sampled, and the samples in air run on from it. */
       if (entersAir !== undefined) {
@@ -2318,7 +2478,45 @@ async function simulateOnce(
 
     /* A step flown here, burning, in air or with the pilot looking, ends the coast under way. */
     coast = undefined;
-    const dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
+    let dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
+    /*
+     * A pilot reviewed later is shown every tick of a coast step, as a script
+     * reads the craft every tick in the game, and the step ends at the tick it
+     * asks for something else. A tick of a coast is its conic alone, so showing
+     * it one costs little.
+     */
+    if (
+      run.review &&
+      looked &&
+      coasting &&
+      !onPad &&
+      lastFelt === 0 &&
+      nextAsk <= t &&
+      !run.finished &&
+      !run.error
+    ) {
+      /* The window its next answers are reviewed in opens at the next step, so nothing is shown before it. */
+      if (!window && flownAhead > 0) dt = dtFlight;
+      let place = { pos, vel };
+      for (let tick = 1; tick * dtFlight < dt - PATH_END_SLACK; tick++) {
+        place = fallFor(place.pos, place.vel, body.mu, dtFlight);
+        const answer = run.step(
+          coastTick(looked, place, tick * dtFlight, t + tick * dtFlight),
+        );
+        const next = answer instanceof Promise ? await answer : answer;
+        if (window) window.asks++;
+        if (
+          !asksForMore(next, command) &&
+          !run.finished &&
+          !run.error &&
+          run.cannotFollow === undefined
+        )
+          continue;
+        dt = tick * dtFlight;
+        midCoast = next;
+        break;
+      }
+    }
     /* A burn in vacuum is gathered into windows for a provider to fly, and rides the path it flew when one was supplied. */
     const burningInVacuum = burns.length > 0 && !inAir && !!system;
     if (!burningInVacuum && burnFlown && !(await endBurn(t))) {
@@ -2353,8 +2551,13 @@ async function simulateOnce(
     live.consume(burns, dt);
     pushedSoFar = add(pushedSoFar, scale(felt, dt));
     offPathAt = t + dt;
-    vel = add(vel, scale(add(felt, gravity), dt));
-    pos = add(pos, scale(vel, dt));
+    /* With nothing acting on the craft but gravity the step keeps to its conic, so a long coast taken a step at a time does not wander off it. */
+    if (coasting && lastFelt === 0) {
+      ({ pos, vel } = fallFor(pos, vel, body.mu, dt));
+    } else {
+      vel = add(vel, scale(add(felt, gravity), dt));
+      pos = add(pos, scale(vel, dt));
+    }
     if (burnFlown) {
       burnFlown.seed.until = t + dt;
       if (
@@ -2378,6 +2581,20 @@ async function simulateOnce(
     if (!dynamic && wanted && !coasting) {
       attitude = normalizeQuat(
         multiply(rotationBetween(rotate(attitude, forward), wanted), attitude),
+      );
+      rate = ZERO;
+    }
+    /* A craft holding a direction through a coast turns to it as it coasts, as it does in the game, at no more than a turn the plan allows for. */
+    if (wanted && coasting && !onPad) {
+      attitude = normalizeQuat(
+        multiply(
+          rotationBetween(
+            rotate(attitude, forward),
+            wanted,
+            COAST_TURN_RATE * dt,
+          ),
+          attitude,
+        ),
       );
       rate = ZERO;
     }

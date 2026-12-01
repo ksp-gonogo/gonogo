@@ -47,6 +47,28 @@ describe("a grouped filter list", () => {
     expect(screen.getByRole("button", { name: /Reach space/ })).toBeTruthy();
   });
 
+  it("names its filter box without drawing the name when the label is hidden", async () => {
+    const { container } = render(
+      <GroupedFilterList groups={groups} label="Add step" labelHidden />,
+    );
+    const box = screen.getByRole("searchbox", { name: "Add step" });
+    const label = (box as HTMLInputElement).labels?.[0];
+    expect(label?.textContent).toBe("Add step");
+    expect(container.querySelectorAll("label")).toHaveLength(1);
+    expect(getComputedStyle(label as Element).position).toBe("absolute");
+    expect(getComputedStyle(label as Element).clip).toMatch(
+      /^rect\(0(px)?, 0(px)?, 0(px)?, 0(px)?\)$/,
+    );
+    await expectNoA11yViolations(container);
+  });
+
+  it("draws its filter box's name by default", () => {
+    render(<GroupedFilterList groups={groups} label="Add step" />);
+    const box = screen.getByRole("searchbox", { name: "Add step" });
+    const label = (box as HTMLInputElement).labels?.[0];
+    expect(getComputedStyle(label as Element).position).not.toBe("absolute");
+  });
+
   it("shows every choice under its group's heading, and presses one", async () => {
     const { container } = render(
       <GroupedFilterList groups={groups} label="Add step" />,

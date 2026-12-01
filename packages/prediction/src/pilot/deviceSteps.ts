@@ -6,6 +6,13 @@ import {
   type PlanStep,
 } from "../types";
 import { text } from "./inputs";
+import {
+  activeSince,
+  type CatchesUp,
+  caughtUp,
+  handedInward,
+  wrapped,
+} from "./stepChain";
 import { CORE_STEPS } from "./stepVocabulary";
 
 /** The step kind a device step is flown as: the operator's own switch of one device, by the name the models give it. */
@@ -16,7 +23,7 @@ type Ask =
   | { devices: readonly string[]; on: boolean; name: string }
   | { reason: string };
 
-class Switches implements PilotRun {
+class Switches implements PilotRun, CatchesUp {
   private readonly at = new Map<string, number>();
   private readonly own: PilotEvent[] = [];
   private started: number | undefined;
@@ -42,12 +49,22 @@ class Switches implements PilotRun {
     return [...this.inner.events, ...this.own].sort((a, b) => a.t - b.t);
   }
 
-  /* Not finished until its steps are reached, so a schedule asks it at least once to reach them. */
+  /* Not finished until it has been asked once, nor while a step whose step before it is reached has yet to be reached itself. A step after one the run never reaches is left. */
   get finished(): boolean {
     return (
       this.inner.finished &&
-      this.plan.every((s) => s.kind !== DEVICE_KIND || this.at.has(s.id))
+      this.plan.every(
+        (s, i) =>
+          s.kind !== DEVICE_KIND ||
+          this.at.has(s.id) ||
+          (this.started !== undefined && this.anchor(i) === undefined),
+      )
     );
+  }
+
+  /** When the step at `index` became active: when the step before it in the whole plan was reached, or the run's start for the plan's first. */
+  private anchor(index: number): number | undefined {
+    return activeSince(this, this.plan, this.plan[index].id, this.started);
   }
 
   get error(): string | undefined {
@@ -80,12 +97,7 @@ class Switches implements PilotRun {
     const set: { id: string; on: boolean }[] = [];
     for (const [i, step] of this.plan.entries()) {
       if (step.kind !== DEVICE_KIND || this.at.has(step.id)) continue;
-      const before =
-        i === 0
-          ? this.started
-          : (this.inner.reached.get(this.plan[i - 1].id) ??
-            this.at.get(this.plan[i - 1].id));
-      if (before === undefined) continue;
+      if (this.anchor(i) === undefined) continue;
       this.at.set(step.id, state.t);
       const ask = this.ask(step, state);
       if ("reason" in ask) {
@@ -109,17 +121,27 @@ class Switches implements PilotRun {
     return set;
   }
 
+  catchUp(state: PilotState, c: PilotCommand): PilotCommand {
+    return withSwitches(c, this.settle(state));
+  }
+
   step(state: PilotState) {
     const before = this.settle(state);
     const command = this.inner.step(state);
-    const add = (c: PilotCommand): PilotCommand => {
-      const switches = [...before, ...this.settle(state)];
-      return switches.length === 0
-        ? c
-        : { ...c, ownSwitches: [...(c.ownSwitches ?? []), ...switches] };
-    };
+    const add = (c: PilotCommand): PilotCommand =>
+      caughtUp(this, state, this.catchUp(state, withSwitches(c, before)));
     return command instanceof Promise ? command.then(add) : add(command);
   }
+}
+
+/** `c` setting `switches` as well. */
+function withSwitches(
+  c: PilotCommand,
+  switches: readonly { id: string; on: boolean }[],
+): PilotCommand {
+  return switches.length === 0
+    ? c
+    : { ...c, ownSwitches: [...(c.ownSwitches ?? []), ...switches] };
 }
 
 /**
@@ -133,11 +155,12 @@ export function withDeviceSteps(pilot: Pilot): Pilot {
     begin(plan, hand, flying, settings, link) {
       if (!plan.some((s) => s.kind === DEVICE_KIND))
         return pilot.begin(plan, hand, flying, settings, link);
-      const flown = plan.filter((s) => s.kind !== DEVICE_KIND);
-      return new Switches(
-        pilot.begin(flown, hand, flying, settings, link),
-        plan as readonly PlanStep[],
+      const flown = handedInward(
+        plan,
+        plan.filter((s) => s.kind !== DEVICE_KIND),
       );
+      const inner = pilot.begin(flown, hand, flying, settings, link);
+      return wrapped(inner, new Switches(inner, plan as readonly PlanStep[]));
     },
   };
 }

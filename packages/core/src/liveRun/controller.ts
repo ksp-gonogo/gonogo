@@ -40,6 +40,7 @@ import {
   setLiveRun,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
+import type { ContactSweeper } from "../planning/contactSweeps";
 import { num } from "../planning/editorAdapter";
 import { flightPredictionInput } from "../planning/flightAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
@@ -48,10 +49,10 @@ import { bodyPlacesKey, heldBodyPlaces } from "./bodyPlaces";
 import { followCommsModel, type ModuleLoader } from "./commsModel";
 import {
   type DelayColumns,
-  type DelayWorld,
+  type DelayWorldHeard,
   delayColumnsOf,
   delayTimes,
-  minRelayTechLevelOf,
+  delayWorldWith,
   orientationAsk,
   relayAsks,
 } from "./delay";
@@ -65,7 +66,7 @@ import {
 } from "./envelope";
 import { liveHoldOf } from "./hold";
 import { labData } from "./labModel";
-import { delayWords, reasons } from "./reasons";
+import { delayWords, noteDelayReason, reasons } from "./reasons";
 import {
   type LiveRunFlown,
   liveRunOf,
@@ -98,6 +99,8 @@ export interface LiveRunContext {
   terrain?: () => TerrainSource | undefined;
   /** Loads the module a registered comms model names. Absent, the page imports its URL. */
   loadModule?: ModuleLoader;
+  /** Works out the delay along the route home away from the page's own thread. Absent, the controller works it out itself. */
+  delays?: Pick<ContactSweeper, "delay">;
   /** Whether the run is read somewhere other than this page's own readings, such as on a station it is sent on to. Absent, it is read nowhere else. */
   readElsewhere?: () => boolean;
   /** Calls `onChange` when a reader somewhere else arrives, until the returned function is called. */
@@ -320,26 +323,17 @@ export function startLiveRun(context: LiveRunContext): () => void {
     });
 
   /** The comms Topics as the delay pass reads them. */
-  const delayWorld = (bodies: SystemBodies, vesselId: string): DelayWorld => {
+  const delayWorld = (
+    bodies: SystemBodies,
+    vesselId: string,
+  ): DelayWorldHeard => {
     const speed = heard.occlusion?.signalSpeedMetersPerSecond;
-    const configuration = comms?.current();
-    const minRelay = minRelayTechLevelOf(configuration);
     return {
       ownId: `vessel:${vesselId}`,
       contacts: heard.contacts,
       stations: heard.stations,
       catalog: heard.catalog,
       bodies,
-      ...(configuration
-        ? { linkAt: configuration.linkAt.bind(configuration) }
-        : {}),
-      ...(minRelay === undefined ? {} : { minRelayTechLevel: minRelay }),
-      ...(configuration?.routeSearch
-        ? { routeSearch: configuration.routeSearch }
-        : {}),
-      ...(configuration?.linkOrder
-        ? { linkOrder: configuration.linkOrder }
-        : {}),
       signalSpeed:
         heard.occlusion === undefined || speed === undefined
           ? undefined
@@ -364,7 +358,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
     vesselId: string,
   ): Promise<DelayColumns | { notKnown: string } | undefined> => {
     if (!input.system) return undefined;
-    const world = delayWorld(bodies, vesselId);
+    const heardWorld = delayWorld(bodies, vesselId);
+    const world = delayWorldWith(heardWorld, comms?.current());
     const times = delayTimes(r.samples, r.samples.at(-1)?.t ?? 0);
     const asks = relayAsks(world);
     const relayKey = JSON.stringify([asks.vessels, seconds, made.baseUt]);
@@ -409,6 +404,28 @@ export function startLiveRun(context: LiveRunContext): () => void {
         },
       },
     };
+    /* The pass asks the comms model of every link at every sample, so it is made away from the page's own thread where the page gave somewhere to make it. */
+    if (context.delays) {
+      const worked = await context.delays.delay({
+        world: heardWorld,
+        ...(comms?.current() && comms.source()
+          ? { model: comms.source() }
+          : {}),
+        samples: r.samples.map((s) => ({
+          t: s.t,
+          body: s.body,
+          state: s.state,
+          propulsion: { currentThrust: s.propulsion.currentThrust },
+        })),
+        times,
+        placed: { body: withTables.body, system: withTables.system },
+        turns,
+        baseUt: made.baseUt,
+        relays: placedAsks,
+      });
+      for (const reason of worked.unworded) noteDelayReason(reason);
+      return worked.delay;
+    }
     const system = SolarSystem.of(withTables)?.withOrientations(turns);
     if (!system) return undefined;
     try {
@@ -419,6 +436,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         system,
         made.baseUt,
         placedAsks,
+        noteDelayReason,
       );
     } catch (e) {
       return {

@@ -18,6 +18,10 @@
     "./planning-frames": {
       "types": "./dist/planning/predictedFrames.d.ts",
       "import": "./dist/planning/predictedFrames.js"
+    },
+    "./contact-sweeps": {
+      "types": "./dist/planning/contactSweeps.d.ts",
+      "import": "./dist/planning/contactSweeps.js"
     }
   },
   "scripts": {

@@ -7,10 +7,13 @@ import {
   ACTION_GROUP_KIND,
   ACTION_GROUP_READINGS,
   actionGroupOf,
+  CORE_STEPS,
   FIXED_DV_BURN,
   SIMULATED_RUNS,
+  type StepMiss,
   shareOfRuns,
   timedHold,
+  waitUntil,
 } from "@ksp-gonogo/core";
 import {
   type Tone,
@@ -95,7 +98,9 @@ export function stepName(step: PlanStep): string {
 /** A wait's duration spelled whole when its target writes it short, what is missing from a target that cannot be written, or `undefined` for a step with nothing more to say. */
 export function stepTargetHint(step: PlanStep): string | undefined {
   const duration =
-    step.kind === "wait-time" ? quantityOf(step, "duration") : undefined;
+    waitUntil(step) === "time elapsed"
+      ? quantityOf(step, "duration")
+      : undefined;
   return duration === undefined ? undefined : speakFullDuration(duration);
 }
 
@@ -143,32 +148,8 @@ export function stepTarget(
             : writeQuantity(value("ut", time.ut));
       return [textOf(step, "label"), when].filter(Boolean).join(" · ");
     }
-    case "wait-time":
-      return quantity("duration");
-    case "wait-ut": {
-      const ut = quantityOf(step, "ut");
-      return ut === undefined ? undefined : writeQuantity(ut);
-    }
-    case "wait-orbit":
-      return textOf(step, "at");
-    case "wait-node": {
-      const node = countOf(step, "node");
-      return node === undefined ? undefined : `node ${node}`;
-    }
-    case "wait-altitude": {
-      const height = quantity("altitude");
-      const way = textOf(step, "direction");
-      return height !== undefined && (way === "rising" || way === "falling")
-        ? `${height} ${way}`
-        : height;
-    }
-    case "wait-phase": {
-      const to = textOf(step, "to");
-      const angle = quantity("angle", WHOLE);
-      return angle !== undefined && to !== undefined
-        ? `${angle} to ${to}`
-        : undefined;
-    }
+    case CORE_STEPS.wait.id:
+      return waitTarget(step, quantity);
     case "settle-propellant": {
       const source = textOf(step, "source");
       const time =
@@ -267,10 +248,13 @@ export const NOT_KNOWN_BADGE = { label: "Not known", tone: "neutral" } as const;
 /* A failing verdict is a forecast from Δv or from predicted runs, so it is worded as one. */
 const FAIL_LABEL = "Exp. fail at step";
 
+/** The verdict for a plan flown as planned. */
+const ON_PLAN = "On plan";
+
 export function planBadge(state: PlanState): { label: string; tone: Tone } {
   switch (state.kind) {
     case "on-plan":
-      return { label: "On plan", tone: "go" };
+      return { label: ON_PLAN, tone: "go" };
     case "marginal":
       return { label: "Marginal", tone: "caution" };
     case "off-plan":
@@ -309,6 +293,26 @@ export function planVerdict(
   return planBadge(state);
 }
 
+/**
+ * A plan's badge, and the work under way said beside it. While planning, the
+ * prediction under way is said in place of a verdict until one is known, a
+ * plan on plan has no badge but that work, and any other verdict keeps its
+ * badge with the work beside it. In flight the verdict stands alone.
+ */
+export function planningBadge(
+  verdict: { label: string; tone: Tone },
+  planning: boolean,
+  pending: string | undefined,
+  progress: string | undefined,
+): { badge?: { label: string; tone: Tone }; beside?: string } {
+  if (!planning) return { badge: verdict };
+  if (pending !== undefined)
+    return { badge: { label: pending, tone: "neutral" } };
+  if (verdict.label === ON_PLAN)
+    return progress ? { badge: { label: progress, tone: "neutral" } } : {};
+  return { badge: verdict, beside: progress };
+}
+
 /** True when some step of the plan needs Δv, so its Need, Left, Margin and Reserve say something. */
 export const needsAnyDv = (steps: readonly { step: PlanStep }[]): boolean =>
   steps.some((s) => s.step.needsDv?.isPositive() === true);
@@ -324,4 +328,100 @@ export function unknownReason(
 ): string {
   const names = [...new Set(unknown.map((u) => u.name ?? u.resource))];
   return `${names.join(", ")} not known`;
+}
+
+/** What the planning pane says while the prediction on show was flown for the plan or craft as they were before the last change. */
+export const OUT_OF_DATE = "Out of date";
+
+/** What the planning pane says while a prediction is flown: the share of its runs flown once a batch is back. */
+export function simulatingLabel(simulating: {
+  runs?: number;
+  of?: number;
+}): string {
+  return simulating.runs === undefined || simulating.of === undefined
+    ? "Simulating"
+    : `Simulating ${shareOfRuns(simulating.runs, simulating.of) ?? ""}`.trimEnd();
+}
+
+/** How a run ended, as words that follow the run's name. */
+function endedAs(outcome: Extract<StepMiss, { outcome: unknown }>["outcome"]) {
+  switch (outcome.kind) {
+    case "impact":
+      return `came down at ${writeQuantity(value("m/s", outcome.speed), WHOLE)}${outcome.body ? ` on ${outcome.body}` : ""}`;
+    case "orbit":
+      return Number.isFinite(outcome.apoapsis)
+        ? `ended in orbit, periapsis ${writeQuantity(value("m", outcome.periapsis).in("km"))}`
+        : "ended on an escape path";
+    case "flying":
+      return "was still flying when it ended";
+    case "resting":
+      return "never left the ground";
+    case "off-runway":
+      return `ran off the runway at ${writeQuantity(value("m/s", outcome.speed), WHOLE)}`;
+  }
+}
+
+/**
+ * Why a step is likely to fail, as a badge's tip: how many runs met it, then
+ * why the run the tiles read did not reach it, where it did not. `run` is that
+ * run's number, 0 for the main run. The count names its runs: the drawn runs,
+ * which leave out the main run, or the main run where it is the only run flown.
+ */
+export function likelyToFailTip(
+  status: { met: number; of: number; drawn?: true },
+  miss: StepMiss | undefined,
+  run: number,
+): string {
+  const name = run === 0 ? "Main run" : `Run ${run}`;
+  if (!status.drawn && status.of === 1 && run === 0) {
+    const share = `${status.met === 1 ? "Met" : "Not met"} in the main run`;
+    if (!miss) return share;
+    return "reason" in miss
+      ? `${share}: ${miss.reason}`
+      : `${share}, which ${endedAs(miss.outcome)}`;
+  }
+  const runs = status.of === 1 ? "run" : "runs";
+  const share = `Met in ${status.met} of ${status.of} ${status.drawn ? `drawn ${runs}` : runs}`;
+  if (!miss) return share;
+  return "reason" in miss
+    ? `${share}. ${name}: ${miss.reason}`
+    : `${share}. ${name} ${endedAs(miss.outcome)}`;
+}
+
+/* What ends a wait, drawn beside its name: the time, the moment of the orbit, or the condition's own figure. */
+function waitTarget(
+  step: PlanStep,
+  quantity: (k: string, options?: typeof WHOLE) => string | undefined,
+): string | undefined {
+  const until = waitUntil(step);
+  switch (until) {
+    case undefined:
+      return undefined;
+    case "time elapsed":
+      return quantity("duration");
+    case "game time": {
+      const ut = quantityOf(step, "ut");
+      return ut === undefined ? undefined : writeQuantity(ut);
+    }
+    case "maneuver node": {
+      const node = countOf(step, "node");
+      return node === undefined ? undefined : `node ${node}`;
+    }
+    case "altitude": {
+      const height = quantity("altitude");
+      const way = textOf(step, "direction");
+      return height !== undefined && (way === "rising" || way === "falling")
+        ? `${height} ${way}`
+        : height;
+    }
+    case "phase angle": {
+      const to = textOf(step, "to");
+      const angle = quantity("angle", WHOLE);
+      return angle !== undefined && to !== undefined
+        ? `${angle} to ${to}`
+        : undefined;
+    }
+    default:
+      return until;
+  }
 }

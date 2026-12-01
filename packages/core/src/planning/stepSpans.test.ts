@@ -3,9 +3,9 @@ import { runStepSpans, stepSpans } from "./planningRun";
 
 const steps = [
   { id: "a", kind: "launch" },
-  { id: "b", kind: "wait-time" },
+  { id: "b", kind: "wait" },
   { id: "c", kind: "survey.scan-altimetry-low" },
-  { id: "d", kind: "wait-time" },
+  { id: "d", kind: "wait" },
 ];
 const run = (
   flown: { stepId: string; covered?: boolean; reachedAt?: number }[],
@@ -29,14 +29,14 @@ describe("the stretch each step covers", () => {
       ),
     ).toEqual([
       { id: "a", kind: "launch", fromUt: 1_000, toUt: 1_100 },
-      { id: "b", kind: "wait-time", fromUt: 1_100, toUt: 5_000 },
+      { id: "b", kind: "wait", fromUt: 1_100, toUt: 5_000 },
       {
         id: "c",
         kind: "survey.scan-altimetry-low",
         fromUt: 5_000,
         toUt: 6_000,
       },
-      { id: "d", kind: "wait-time", fromUt: 6_000, toUt: 7_000 },
+      { id: "d", kind: "wait", fromUt: 6_000, toUt: 7_000 },
     ]);
   });
 
@@ -55,7 +55,7 @@ describe("the stretch each step covers", () => {
       ),
     ).toEqual([
       { id: "a", kind: "launch", fromUt: 0, toUt: 100 },
-      { id: "b", kind: "wait-time", fromUt: 100, toUt: 400 },
+      { id: "b", kind: "wait", fromUt: 100, toUt: 400 },
       {
         id: "c",
         kind: "survey.scan-altimetry-low",
@@ -98,7 +98,7 @@ describe("the stretch each step covers", () => {
         0,
         100,
       ),
-    ).toEqual([{ id: "b", kind: "wait-time", fromUt: 0, toUt: 50 }]);
+    ).toEqual([{ id: "b", kind: "wait", fromUt: 0, toUt: 50 }]);
   });
 });
 
@@ -106,10 +106,10 @@ describe("a plan with an Action group step among its others", () => {
   const plan = [
     { id: "up", kind: "launch" },
     { id: "orbit", kind: "reach-orbit" },
-    { id: "settle", kind: "wait-time" },
+    { id: "settle", kind: "wait" },
     { id: "group", kind: "action-group" },
     { id: "scan", kind: "survey.scan-altimetry-low" },
-    { id: "hold", kind: "wait-time" },
+    { id: "hold", kind: "wait" },
   ];
   const times = [79.7, 760.9, 810, 1_500, 840, 19_740];
   const spans = (met: (number | undefined)[]) =>

@@ -80,7 +80,7 @@ const fly = (
 };
 
 const waits = (seconds: number): PlanStep[] => [
-  { id: "w", kind: "wait-time", inputs: { duration: value("s", seconds) } },
+  { id: "w", kind: "wait", inputs: { duration: value("s", seconds) } },
 ];
 
 describe("the models carried on past the end of a flight", () => {
@@ -134,7 +134,7 @@ describe("a wait with only resource processes", () => {
 
   it("is refused with a reason when its duration cannot be read, never waited out as no time", async () => {
     const run = await fly([
-      { id: "w", kind: "wait-time", inputs: { duration: 40_000 as never } },
+      { id: "w", kind: "wait", inputs: { duration: 40_000 as never } },
     ]);
     expect(run.error).toBe("A wait step has no duration to wait for.");
     /* A refused flight is not carried on: no coast, so no crew lost from it. */

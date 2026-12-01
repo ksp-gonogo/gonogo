@@ -37,6 +37,11 @@ export interface BuiltinCommsModel {
   }) => CommsModelInput | null;
 }
 
+/** A comms model by where it is found, a registered model's module or the id of one the app carries, with what it is set up with. */
+export type CommsModelSource =
+  | { module: { url: string; export: string }; value: unknown }
+  | { builtin: string; value: unknown };
+
 /** A Topic's payload as a widget reads it, with its quantities in their units; a flag or anything else that is not an object stays as sent. */
 function heard(topic: string, payload: unknown): unknown {
   if (typeof payload !== "object" || payload === null || !isTopicId(topic))
@@ -73,8 +78,14 @@ export function followCommsModel(
   onChange: () => void,
   load: ModuleLoader = importModule,
   builtins: readonly BuiltinCommsModel[] = [],
-): { current: () => CommsConfiguration | undefined; stop: () => void } {
+): {
+  current: () => CommsConfiguration | undefined;
+  /** Where the model `current` was set up from is found and what it was set up with, for setting the same one up on another thread. */
+  source: () => CommsModelSource | undefined;
+  stop: () => void;
+} {
   let configuration: CommsConfiguration | undefined;
+  let source: CommsModelSource | undefined;
   let stopped = false;
   let key: string | undefined;
   const payloads = new Map<string, unknown>();
@@ -115,6 +126,10 @@ export function followCommsModel(
       void modelOf(model.module.url, model.module.export).then((loaded) => {
         if (stopped || key !== next) return;
         configuration = loaded?.configure(input.value);
+        source = configuration && {
+          module: { url: model.module.url, export: model.module.export },
+          value: input.value,
+        };
         onChange();
       });
       return;
@@ -126,12 +141,14 @@ export function followCommsModel(
       if (next === key) return;
       key = next;
       configuration = builtin.model.configure(input.value);
+      source = { builtin: builtin.id, value: input.value };
       onChange();
       return;
     }
     if (key !== undefined) {
       key = undefined;
       configuration = undefined;
+      source = undefined;
       onChange();
     }
   };
@@ -163,6 +180,7 @@ export function followCommsModel(
 
   return {
     current: () => configuration,
+    source: () => source,
     stop: () => {
       stopped = true;
       unlisten();

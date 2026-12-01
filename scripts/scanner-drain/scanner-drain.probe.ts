@@ -238,7 +238,7 @@ beforeAll(async () => {
       : [
           {
             id: "to-start",
-            kind: "wait-time",
+            kind: "wait",
             inputs: { duration: value("s", WAIT_ON) },
           },
           {
@@ -256,7 +256,7 @@ beforeAll(async () => {
       ? [
           {
             id: "to-stop",
-            kind: "wait-time",
+            kind: "wait",
             inputs: { duration: value("s", stopAfter) },
           },
           {
@@ -268,7 +268,7 @@ beforeAll(async () => {
       : []),
     {
       id: "wait",
-      kind: "wait-time",
+      kind: "wait",
       inputs: {
         duration: value("s", radar === "off" ? WAIT_END - stopAfter : WAIT_END),
       },

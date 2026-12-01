@@ -91,7 +91,7 @@ const fly = async (
           kind: "reach-orbit",
           inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
         },
-        { id: "wait", kind: "wait-time", inputs: { duration: value("s", 60) } },
+        { id: "wait", kind: "wait", inputs: { duration: value("s", 60) } },
         {
           id: "group",
           kind: "action-group",

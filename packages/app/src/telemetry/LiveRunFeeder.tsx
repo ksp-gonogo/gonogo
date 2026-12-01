@@ -1,4 +1,9 @@
-import { getPathSource, startLiveRun } from "@ksp-gonogo/core";
+import {
+  createContactSweeper,
+  getPathSource,
+  startLiveRun,
+} from "@ksp-gonogo/core";
+import { logger } from "@ksp-gonogo/logger";
 import { createPredictionClient } from "@ksp-gonogo/prediction";
 import { useTelemetryClientOptional } from "@ksp-gonogo/sitrep-client";
 import { Staleness } from "@ksp-gonogo/sitrep-sdk";
@@ -25,6 +30,16 @@ export function LiveRunFeeder() {
         type: "module",
       }),
     );
+    /* The delay along the route home asks the comms model of every link at every sample, so it is worked out in a worker too. */
+    const delays = createContactSweeper(
+      new Worker(new URL("./contactWorker.ts", import.meta.url), {
+        type: "module",
+      }),
+      (message) =>
+        logger.warn("The live run's delay could not be worked out", {
+          message,
+        }),
+    );
     const stop = startLiveRun({
       watch: (topic, onValue) =>
         client.subscribeFrames(topic, (payload, meta) =>
@@ -35,6 +50,7 @@ export function LiveRunFeeder() {
           ),
         ),
       client: predictions,
+      delays,
       paths: getPathSource,
       terrain: () => terrain,
       onRun: publishLiveRun,
@@ -46,6 +62,7 @@ export function LiveRunFeeder() {
     return () => {
       stop();
       predictions.dispose();
+      delays.dispose();
     };
   }, [client, terrain]);
   return null;

@@ -1,0 +1,156 @@
+import type {
+  BodyAnswer,
+  CoastAnswer,
+  CoastAsk,
+  PathSource,
+} from "@ksp-gonogo/prediction";
+import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
+import type { TerrainSource } from "./planningRun";
+
+/** The most answers kept for one source of each kind, the oldest let go first. */
+export const MOST_ANSWERS_KEPT = 4_096;
+
+/* An ask that is sent and not yet answered: the answer, or `undefined` when the send as a whole failed. */
+type Pending<T> = Promise<T | undefined>;
+
+/**
+ * Answers kept by what was asked, with an ask still on its way shared by
+ * whoever asks the same again meanwhile.
+ */
+class Answers<T> {
+  private readonly kept = new Map<string, T>();
+  private readonly pending = new Map<string, Pending<T>>();
+
+  had(key: string): T | Pending<T> | undefined {
+    return this.kept.get(key) ?? this.pending.get(key);
+  }
+
+  sending(key: string, answer: Pending<T>, keep: (answer: T) => boolean) {
+    this.pending.set(key, answer);
+    void answer.then((got) => {
+      if (this.pending.get(key) === answer) this.pending.delete(key);
+      if (got === undefined || !keep(got)) return;
+      this.kept.set(key, got);
+      if (this.kept.size > MOST_ANSWERS_KEPT) {
+        const oldest = this.kept.keys().next().value;
+        if (oldest !== undefined) this.kept.delete(oldest);
+      }
+    });
+  }
+}
+
+/*
+ * A path or a body's places from the same state and times is the same answer
+ * every time the same provider is asked, so it is kept by what was asked and
+ * by the provider. A refusal is not kept: one that is still working wants
+ * asking again, and the others are cheap to ask again.
+ */
+const pathAnswers = new WeakMap<PathSource, PathSource>();
+
+/**
+ * `source` asking the game each path and each body's places only once: an ask
+ * answered before is answered from what was kept, and one still on its way is
+ * shared by whoever asks the same meanwhile. Only the asks not yet answered
+ * are sent, together, in the order asked. Gives the same object for the same
+ * source, so every prediction and every worker shares what it has kept.
+ */
+export function askedOnce(source: PathSource): PathSource {
+  const had = pathAnswers.get(source);
+  if (had) return had;
+  const paths = new Answers<CoastAnswer>();
+  const bodies = new Answers<BodyAnswer>();
+  const made: PathSource = {
+    paths: async (asks) => {
+      const by = orbitsBy();
+      const keys = asks.map((ask) => JSON.stringify([by, ask]));
+      const fresh: CoastAsk[] = [];
+      const freshKeys = new Set<string>();
+      for (const [i, key] of keys.entries()) {
+        if (paths.had(key) !== undefined || freshKeys.has(key)) continue;
+        fresh.push(asks[i]);
+        freshKeys.add(key);
+      }
+      if (fresh.length > 0) {
+        const sent = Promise.resolve()
+          .then(() => source.paths(fresh))
+          .catch(() => undefined);
+        for (const [i, key] of [...freshKeys].entries())
+          paths.sending(
+            key,
+            sent.then((answers) => answers?.[i]),
+            (a) => a.kind !== "refused",
+          );
+        /* A send that failed as a whole fails every ask it carried. */
+        if ((await sent) === undefined) return undefined;
+      }
+      const answers = await Promise.all(keys.map((key) => paths.had(key)));
+      return answers;
+    },
+    bodies: (ask, listed) => {
+      const key = JSON.stringify([orbitsBy(), ask, listed ?? null]);
+      const had = bodies.had(key);
+      if (had !== undefined) return Promise.resolve(had).then(orRefused);
+      const sent = source.bodies(ask, listed);
+      bodies.sending(
+        key,
+        sent.catch(() => undefined),
+        (a) => a.kind === "states",
+      );
+      return sent;
+    },
+  };
+  pathAnswers.set(source, made);
+  return made;
+}
+
+/* A shared ask whose send failed reads as one the provider could not answer, as the send itself does. */
+const orRefused = (answer: BodyAnswer | undefined): BodyAnswer =>
+  answer ?? {
+    kind: "refused",
+    refusal: "The game did not answer where the bodies are.",
+    stillWorking: true,
+  };
+
+const heightAnswers = new WeakMap<TerrainSource, TerrainSource>();
+
+/**
+ * `source` asking the height of the ground at each place on a body only once,
+ * in the way {@link askedOnce} asks for paths. The ground does not move, so a
+ * place asked again by another flight of the same craft is answered from what
+ * was kept. Gives the same object for the same source.
+ */
+export function heightsOnce(source: TerrainSource): TerrainSource {
+  const had = heightAnswers.get(source);
+  if (had) return had;
+  const heights = new Answers<number>();
+  const made: TerrainSource = {
+    label: source.label,
+    heights: async (body, points) => {
+      const keys = points.map((p) =>
+        JSON.stringify([body, p.latitude, p.longitude]),
+      );
+      const fresh: (typeof points)[number][] = [];
+      const freshKeys = new Set<string>();
+      for (const [i, key] of keys.entries()) {
+        if (heights.had(key) !== undefined || freshKeys.has(key)) continue;
+        fresh.push(points[i]);
+        freshKeys.add(key);
+      }
+      if (fresh.length > 0) {
+        const sent = Promise.resolve()
+          .then(() => source.heights(body, fresh))
+          .catch(() => undefined);
+        for (const [i, key] of [...freshKeys].entries())
+          heights.sending(
+            key,
+            sent.then((answers) => answers?.[i]),
+            () => true,
+          );
+        if ((await sent) === undefined) return undefined;
+      }
+      return Promise.all(keys.map((key) => heights.had(key)));
+    },
+  };
+  heightAnswers.set(source, made);
+  return made;
+}

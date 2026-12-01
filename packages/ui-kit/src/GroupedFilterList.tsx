@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import styled from "styled-components";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Inline } from "./Inline";
@@ -7,6 +8,7 @@ import { Stack } from "./Stack";
 import { Tag } from "./Tag";
 import { Text } from "./Text";
 import { FilterRegion, type TermSegment, useRowFilter } from "./useRowFilter";
+import { visuallyHiddenRules } from "./VisuallyHidden";
 
 /**
  * One choice in a {@link GroupedFilterList}: the words on its button, what
@@ -54,8 +56,10 @@ export interface FilterGroup {
 export interface GroupedFilterListProps {
   /** The groups, in display order. A group none of whose items match is left out. */
   groups: readonly FilterGroup[];
-  /** The filter box's accessible name, such as "Add step". */
+  /** The filter box's accessible name, such as "Add step", drawn above the box unless `labelHidden` is set. */
   label: string;
+  /** Keeps `label` as the filter box's name without drawing it, for a list whose heading is already on show, such as inside a disclosure whose trigger reads the same. Defaults to `false`. */
+  labelHidden?: boolean;
   /** The filter box's placeholder. Defaults to "Filter...". */
   placeholder?: string;
   /** The tallest the list grows before it scrolls, as a CSS length. Defaults to `14rem`. */
@@ -87,6 +91,7 @@ export interface GroupedFilterListProps {
 export function GroupedFilterList({
   groups,
   label,
+  labelHidden = false,
   placeholder = "Filter...",
   maxHeight = "14rem",
   maxLines = 4,
@@ -103,30 +108,39 @@ export function GroupedFilterList({
     return items.length > 0 ? [{ ...g, items }] : [];
   });
   return (
-    <FilterRegion filter={filter}>
-      <ScrollArea framed maxHeight={maxHeight} aria-label={label}>
-        <Stack gap="related-compact">
-          {shown.length === 0 ? (
-            <EmptyState>{emptyLabel}</EmptyState>
-          ) : (
-            shown.map((g) => (
-              <Stack key={g.id} gap="related-dense">
-                <Text size="xs" level="muted">
-                  {g.label}
-                </Text>
-                <CappedRun
-                  items={g.items}
-                  maxLines={maxLines}
-                  unbounded={filter.active}
-                />
-              </Stack>
-            ))
-          )}
-        </Stack>
-      </ScrollArea>
-    </FilterRegion>
+    <GroupedFilterList__Root data-label-hidden={labelHidden ? "" : undefined}>
+      <FilterRegion filter={filter}>
+        <ScrollArea framed maxHeight={maxHeight} aria-label={label}>
+          <Stack gap="related-compact">
+            {shown.length === 0 ? (
+              <EmptyState>{emptyLabel}</EmptyState>
+            ) : (
+              shown.map((g) => (
+                <Stack key={g.id} gap="related-dense">
+                  <Text size="xs" level="muted">
+                    {g.label}
+                  </Text>
+                  <CappedRun
+                    items={g.items}
+                    maxLines={maxLines}
+                    unbounded={filter.active}
+                  />
+                </Stack>
+              ))
+            )}
+          </Stack>
+        </ScrollArea>
+      </FilterRegion>
+    </GroupedFilterList__Root>
   );
 }
+
+/* With labelHidden, the filter box's label leaves the layout but stays its accessible name. The list itself holds no label element, so only the filter box's is hidden. */
+const GroupedFilterList__Root = styled.div`
+  &[data-label-hidden] label {
+    ${visuallyHiddenRules}
+  }
+`;
 
 /** One group's buttons, cut to `maxLines` lines as they wrap with the last line ending in a "Show N more" button. */
 function CappedRun({

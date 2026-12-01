@@ -2,7 +2,10 @@ import {
   unknownBodyOf,
   useGameContext,
   usePlanningFeasibility,
+  usePlanningFlownFor,
+  usePlanningOutOfDate,
   usePlanningRefusedMainRun,
+  usePlanningSimulating,
   usePlanningUnflown,
   useTelemetry,
 } from "@ksp-gonogo/core";
@@ -66,6 +69,9 @@ export function usePlanScore(
   // With no vessel in the editor, the craft's Δv is the game's own figure for the craft being built.
   const built = stillTrue(useTelemetry("editor.craft"), undefined)?.deltaV;
   const bodies = useBodyNames();
+  const simulating = usePlanningSimulating();
+  const outOfDate = usePlanningOutOfDate();
+  const flownFor = usePlanningFlownFor();
   if (!planning) {
     return {
       planning,
@@ -104,9 +110,17 @@ export function usePlanScore(
       markDone,
     };
   }
-  /* A step naming a body the pilot does not know is not flown, so it has no verdict and neither has the plan. */
+  /*
+   * A step naming a body the pilot does not know is not flown, so it has no
+   * verdict and neither has the plan. Nor has a step added since the
+   * prediction on show was flown, while the next one is.
+   */
+  const shown =
+    (simulating || outOfDate) && flownFor ? new Set(flownFor) : undefined;
   const notFlown = new Set(
-    plan.steps.flatMap((s) => (unknownBodyOf(s, bodies) ? [s.id] : [])),
+    plan.steps.flatMap((s) =>
+      unknownBodyOf(s, bodies) || (shown && !shown.has(s.id)) ? [s.id] : [],
+    ),
   );
   const forecast = scorePlan(
     plan,
@@ -133,7 +147,8 @@ export function usePlanScore(
         step.status.kind === "done" ||
         step.status.kind === "failed" ||
         step.status.kind === "current" ||
-        step.notFlown
+        step.notFlown ||
+        step.endNotKnown
       ) {
         return step;
       }

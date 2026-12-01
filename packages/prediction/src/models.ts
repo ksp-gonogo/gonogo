@@ -274,6 +274,60 @@ export interface UnheardDevice {
   because?: string;
 }
 
+/**
+ * Amounts of resources by name, read and written as a map of numbers is, and
+ * iterated in the order the names were first set. They are held in one typed
+ * array, so adding to an amount puts no new number on the heap; every set of
+ * one model run shares its slots, so a name is looked up and never copied.
+ */
+class Amounts {
+  private values = new Float64Array(0);
+  private held = new Uint8Array(0);
+  private readonly order: string[] = [];
+
+  constructor(private readonly slots: Map<string, number>) {}
+
+  get(name: string): number | undefined {
+    const i = this.slots.get(name);
+    return i !== undefined && this.held[i] === 1 ? this.values[i] : undefined;
+  }
+
+  set(name: string, amount: number): void {
+    let i = this.slots.get(name);
+    if (i === undefined) {
+      i = this.slots.size;
+      this.slots.set(name, i);
+    }
+    if (i >= this.values.length) {
+      const size = Math.max(16, (i + 1) * 2);
+      const values = new Float64Array(size);
+      values.set(this.values);
+      this.values = values;
+      const held = new Uint8Array(size);
+      held.set(this.held);
+      this.held = held;
+    }
+    if (this.held[i] !== 1) {
+      this.held[i] = 1;
+      this.order.push(name);
+    }
+    this.values[i] = amount;
+  }
+
+  /** Empties the set, keeping its room. */
+  clear(): void {
+    for (const name of this.order) {
+      const i = this.slots.get(name);
+      if (i !== undefined) this.held[i] = 0;
+    }
+    this.order.length = 0;
+  }
+
+  *[Symbol.iterator](): IterableIterator<[string, number]> {
+    for (const name of this.order) yield [name, this.get(name) ?? 0];
+  }
+}
+
 export class ModelRun {
   private readonly rates: PredictionResourceRate[];
   /** The craft's switchable devices, which a rate or process names by `switch`. */
@@ -291,6 +345,32 @@ export class ModelRun {
   private readonly changers: PredictionSwitch[];
   /* The gate each gated rate and process runs under, from its own model's gates; a gate the model does not declare is taken as not known. */
   private readonly gateOf = new Map<object, PredictionGate | null>();
+  /* What each gate answered at the step and craft it was last asked for. */
+  private readonly gatesAt: {
+    step?: ModelStep;
+    live?: LiveCraft;
+    shape?: number;
+  } = {};
+  /**
+   * What each gate held, as the stamp of the step it was read at times four,
+   * plus 0 for false, 1 for true and 2 for not known. An answer from an
+   * earlier stamp is stale. Stamped rather than cleared, since clearing makes
+   * a new table at every step and the table outlives a step awaiting a pilot.
+   */
+  private readonly gatesHeld = new Map<PredictionGate, number>();
+  private gatesStamp = 0;
+  /* The step last given a temperature, and the step it became. */
+  private warmed: { from: ModelStep; to: ModelStep } | undefined;
+  /* The points of each body's air temperature curve, by the body's name. */
+  private readonly airCurves = new Map<string, { x: number; y: number }[]>();
+  /* The stores each process key stands for, by the step's biome and then the key. */
+  private readonly storesNamed = new Map<
+    string | undefined,
+    Map<string, string[]>
+  >();
+  /* What each process draws and makes with the biome put in its keys, by the step's biome, in the order of the processes. */
+  private readonly recipes = new Map<string | undefined, Recipe[]>();
+  private readonly storeNames: ReadonlySet<string>;
   private readonly lastSeen = new Map<string, boolean | undefined>();
   private readonly changedAt = new Map<string, number>();
   private readonly processes: PredictionProcess[];
@@ -308,6 +388,16 @@ export class ModelRun {
     return this.recording === "whole" ? this.whole : this.turns.kept;
   }
   private readonly rules = new Map<string, PredictionEngineRule>();
+  /** Each process's share still to run, worked in place by `executeProcesses` at every tick. */
+  private shareLeft = new Float64Array(0);
+  /** The slot each resource's amount takes in every {@link Amounts} of the run. */
+  private readonly slots = new Map<string, number>();
+  /** What a tick makes and draws, a second, cleared and filled again at every tick. */
+  private readonly tickMade = new Amounts(this.slots);
+  private readonly tickDrawn = new Amounts(this.slots);
+  /** The same, for working out rates away from a tick. */
+  private readonly ratesMade = new Amounts(this.slots);
+  private readonly ratesDrawn = new Amounts(this.slots);
   private readonly conditions: PredictionCondition[];
   private readonly ignitionsLeft = new Map<string, number>();
   /* Engines burning at the last step, and those held dark until their throttle next closes. */
@@ -393,6 +483,7 @@ export class ModelRun {
     this.environment = inForce.find((m) => m.environment)?.environment;
     this.panelFlux = inForce.find((m) => m.panelFlux)?.panelFlux;
     this.stores = inForce.flatMap((m) => m.stores ?? []);
+    this.storeNames = new Set(this.stores.map((st) => st.resource));
     this.names = {
       ...Object.fromEntries(
         this.stores.flatMap((st) =>
@@ -662,8 +753,15 @@ export class ModelRun {
         this.felt.push(step.pushed);
       while (this.felt.length > SMOOTHING_FRAMES) this.felt.shift();
     }
-    const sum = this.felt.reduce<Vec3>((total, v) => add(total, v), ZERO);
-    this.perturbation = add(scale(sum, 1 / SMOOTHING_FRAMES), step.lag);
+    let x = ZERO[0];
+    let y = ZERO[1];
+    let z = ZERO[2];
+    for (const v of this.felt) {
+      x += v[0];
+      y += v[1];
+      z += v[2];
+    }
+    this.perturbation = add(scale([x, y, z], 1 / SMOOTHING_FRAMES), step.lag);
   }
 
   /** How the craft moves in the frame of the engine `partId`, which pushes it along the engine's axis. */
@@ -756,13 +854,15 @@ export class ModelRun {
   /** Notes each device's state at run second `t`, where it differs from the last note. */
   private noteDevices(t: number): void {
     if (!this.devices.any) return;
-    for (const d of this.devices.snapshot()) {
-      const entry = this.deviceLog.get(d.id) ?? { label: d.label, changes: [] };
+    this.devices.each((id, label, on) => {
+      let entry = this.deviceLog.get(id);
+      if (!entry) {
+        entry = { label, changes: [] };
+        this.deviceLog.set(id, entry);
+      }
       const last = entry.changes.at(-1);
-      if (last === undefined || last.on !== d.on)
-        entry.changes.push({ t, on: d.on });
-      this.deviceLog.set(d.id, entry);
-    }
+      if (last === undefined || last.on !== on) entry.changes.push({ t, on });
+    });
   }
 
   /**
@@ -837,9 +937,20 @@ export class ModelRun {
       this.trackHistory.set(partId, seen);
     }
     /* Netted per resource, so what one part makes covers what another draws over the same step. */
-    const made = new Map<string, number>();
-    const drawn = new Map<string, number>();
-    const byPart: Record<string, Record<string, number>> = {};
+    const made = this.tickMade;
+    const drawn = this.tickDrawn;
+    made.clear();
+    drawn.clear();
+    const noted = this.series[this.series.length - 1];
+    const recordNow =
+      this.recording &&
+      (!noted ||
+        step.t - noted.t >= SERIES_EVERY ||
+        (force && noted.t < step.t));
+    /* What each part makes and draws is kept for the series alone, so it is gathered only on a tick the series records. */
+    const byPart: Record<string, Record<string, number>> | undefined = recordNow
+      ? {}
+      : undefined;
     for (const rate of this.rates) {
       if (!live.has(rate.partId)) continue;
       if (
@@ -852,6 +963,7 @@ export class ModelRun {
       if (units === 0) continue;
       const into = units > 0 ? made : drawn;
       into.set(rate.resource, (into.get(rate.resource) ?? 0) + Math.abs(units));
+      if (!byPart) continue;
       const part = byPart[rate.partId] ?? {};
       part[rate.resource] = (part[rate.resource] ?? 0) + units;
       byPart[rate.partId] = part;
@@ -882,6 +994,7 @@ export class ModelRun {
         change.resource,
         (into.get(change.resource) ?? 0) + Math.abs(units),
       );
+      if (!byPart) continue;
       const part = byPart[s.partId] ?? {};
       part[change.resource] = (part[change.resource] ?? 0) + units;
       byPart[s.partId] = part;
@@ -985,13 +1098,7 @@ export class ModelRun {
         amounts.set(c.resource, live.amountOf(c.resource));
       this.history.push({ t: step.t, amounts });
     }
-    const noted = this.series[this.series.length - 1];
-    if (
-      this.recording &&
-      (!noted ||
-        step.t - noted.t >= SERIES_EVERY ||
-        (force && noted.t < step.t))
-    )
+    if (recordNow && byPart)
       (this.recording === "whole" ? this.whole : this.turns).push({
         t: step.t,
         amounts: Object.fromEntries(
@@ -1275,11 +1382,9 @@ export class ModelRun {
         const unsure =
           !this.switchesKnown(p) ||
           this.biomeUnknown(p, step, live) ||
-          (this.couldRun(p, step, live) &&
-            Object.keys(p.inputs)
-              .filter((k) => !ignoresInput(p, k, step))
-              .flatMap((k) => this.storesFor(k, step.biome))
-              .some((r) => this.unknownSince.has(r))) ||
+          (this.unknownSince.size > 0 &&
+            this.couldRun(p, step, live) &&
+            this.drawsOnUnknown(p, step)) ||
           (this.switchesGate(p) > 0 &&
             live.has(p.partId) &&
             this.gateHolds(p, step, live) === undefined) ||
@@ -1291,20 +1396,38 @@ export class ModelRun {
             live.has(p.partId) &&
             this.switchesGate(p) > 0 &&
             this.gateHolds(p, step, live) === true &&
-            (p.factors ?? []).every((f) => this.factorShare(f, step) > 0) &&
-            p.notKnownWhile.every((f) => this.factorShare(f, step) > 0));
+            this.allFactorsRun(p.factors, step) &&
+            this.allFactorsRun(p.notKnownWhile, step));
         if (!unsure) continue;
-        const touched = [
-          ...Object.keys(p.inputs),
-          ...Object.keys(p.outputs),
-        ].flatMap((k) => this.storesFor(k, step.biome));
-        for (const r of touched)
-          if (!this.unknownSince.has(r)) {
-            this.loseTrack(r, t);
-            grew = true;
-          }
+        for (const side of [p.inputs, p.outputs])
+          for (const k in side)
+            for (const r of this.storesFor(k, step.biome))
+              if (!this.unknownSince.has(r)) {
+                this.loseTrack(r, t);
+                grew = true;
+              }
       }
     }
+  }
+
+  /** Whether every one of `factors` lets its process run at the step, true when there are none. */
+  private allFactorsRun(
+    factors: PredictionProcess["factors"],
+    step: ModelStep,
+  ): boolean {
+    if (!factors) return true;
+    for (const f of factors) if (!(this.factorShare(f, step) > 0)) return false;
+    return true;
+  }
+
+  /** Whether an input the process draws at the step is a store whose amount is not known. */
+  private drawsOnUnknown(p: PredictionProcess, step: ModelStep): boolean {
+    for (const k in p.inputs) {
+      if (ignoresInput(p, k, step)) continue;
+      for (const r of this.storesFor(k, step.biome))
+        if (this.unknownSince.has(r)) return true;
+    }
+    return false;
   }
 
   /** Whether the device with this switch id is on: `undefined` where its state is not known or no model declares it. */
@@ -1334,15 +1457,51 @@ export class ModelRun {
    * name that body does not have.
    */
   private storesFor(key: string, biome: string | undefined): string[] {
+    let named = this.storesNamed.get(biome);
+    if (!named) {
+      named = new Map();
+      this.storesNamed.set(biome, named);
+    }
+    let found = named.get(key);
+    if (!found) {
+      found = this.storesMeant(key, biome);
+      named.set(key, found);
+    }
+    return found;
+  }
+
+  private storesMeant(key: string, biome: string | undefined): string[] {
     if (!key.includes(BIOME_KEY)) return [key];
     if (biome !== undefined) {
       const filled = key.replace(BIOME_KEY, biome);
-      return this.stores.some((s) => s.resource === filled) ? [filled] : [];
+      return this.storeNames.has(filled) ? [filled] : [];
     }
     const [head, tail] = key.split(BIOME_KEY);
     return this.stores
       .map((s) => s.resource)
       .filter((r) => r.startsWith(head) && r.endsWith(tail));
+  }
+
+  /** Each process's rates by resource at a step with this biome, in the order of the processes. */
+  private recipesAt(biome: string | undefined): Recipe[] {
+    let found = this.recipes.get(biome);
+    if (!found) {
+      found = this.processes.map((p) => ({
+        inputs: resolved(p.inputs, biome).map(([resource, rate], n) => ({
+          resource,
+          rate,
+          perLink: p.perLinkRate?.includes(Object.keys(p.inputs)[n]) ?? false,
+        })),
+        outputs: resolved(p.outputs, biome).map(([resource, rate]) => ({
+          resource,
+          rate,
+          dumped: p.dumps?.includes(resource) ?? false,
+        })),
+        named: resolvable(p, biome),
+      }));
+      this.recipes.set(biome, found);
+    }
+    return found;
   }
 
   /** Whether a process that could run now names a biome the step does not know. */
@@ -1400,54 +1559,62 @@ export class ModelRun {
     live: LiveCraft,
     step: ModelStep,
     window: number,
-    made: Map<string, number>,
-    drawn: Map<string, number>,
+    made: Amounts,
+    drawn: Amounts,
     byPart?: Record<string, Record<string, number>>,
   ): void {
     const pool = (resource: string) =>
       live.amountOf(resource) +
       ((made.get(resource) ?? 0) - (drawn.get(resource) ?? 0)) * window;
-    const left = this.processes.map((p) =>
-      (p.gate !== undefined && this.gateHolds(p, step, live) !== true) ||
-      !resolvable(p, step.biome)
-        ? 0
-        : (p.factors ?? []).reduce(
-            (share, f) => share * this.factorShare(f, step),
-            this.switchesGate(p) *
-              linkShare(p, step) *
-              (p.scaledBy === undefined ? 1 : live.amountOf(p.scaledBy)),
-          ),
-    );
+    const recipes = this.recipesAt(step.biome);
+    const processes = this.processes;
+    if (this.shareLeft.length < processes.length)
+      this.shareLeft = new Float64Array(processes.length);
+    const left = this.shareLeft;
+    let anyLeft = false;
+    for (let i = 0; i < processes.length; i++) {
+      const p = processes[i];
+      let share = 0;
+      if (
+        !(p.gate !== undefined && this.gateHolds(p, step, live) !== true) &&
+        recipes[i].named
+      ) {
+        share =
+          this.switchesGate(p) *
+          linkShare(p, step) *
+          (p.scaledBy === undefined ? 1 : live.amountOf(p.scaledBy));
+        if (p.factors)
+          for (const f of p.factors) share *= this.factorShare(f, step);
+      }
+      left[i] = share;
+      if (!(share <= SHARE_EPSILON)) anyLeft = true;
+    }
+    if (!anyLeft) return;
+    const linked = Math.max(step.linkRate ?? 0, 0);
     for (let pass = 0; pass < PROCESS_PASSES; pass++) {
       let progressed = false;
-      this.processes.forEach((p, i) => {
-        if (!live.has(p.partId) || left[i] <= SHARE_EPSILON) return;
-        const named = resolved(p.inputs, step.biome);
-        const inputs = Object.keys(p.inputs).map((key, n): [string, number] => [
-          named[n][0],
-          named[n][1] *
-            (p.perLinkRate?.includes(key)
-              ? Math.max(step.linkRate ?? 0, 0)
-              : 1),
-        ]);
-        const outputs = resolved(p.outputs, step.biome);
+      for (let i = 0; i < processes.length; i++) {
+        const p = processes[i];
+        if (left[i] <= SHARE_EPSILON || !live.has(p.partId)) continue;
+        const { inputs, outputs } = recipes[i];
         let share = left[i];
         if (outputs.length > 0)
-          for (const [resource, rate] of inputs) {
-            const need = rate * window;
-            if (need > 0) share = Math.min(share, pool(resource) / need);
+          for (const input of inputs) {
+            const need = input.rate * (input.perLink ? linked : 1) * window;
+            if (need > 0) share = Math.min(share, pool(input.resource) / need);
           }
         if (inputs.length > 0)
-          for (const [resource, rate] of outputs) {
-            const make = rate * window;
-            if (make > 0 && !p.dumps?.includes(resource))
+          for (const output of outputs) {
+            const make = output.rate * window;
+            if (make > 0 && !output.dumped)
               share = Math.min(
                 share,
-                (live.capacityOf(resource) - pool(resource)) / make,
+                (live.capacityOf(output.resource) - pool(output.resource)) /
+                  make,
               );
           }
         share = clamp(share, 0, left[i]);
-        if (share <= SHARE_EPSILON) return;
+        if (share <= SHARE_EPSILON) continue;
         left[i] -= share;
         progressed = true;
         let part: Record<string, number> | undefined;
@@ -1455,15 +1622,25 @@ export class ModelRun {
           part = byPart[p.partId] ?? {};
           byPart[p.partId] = part;
         }
-        for (const [resource, rate] of inputs) {
-          drawn.set(resource, (drawn.get(resource) ?? 0) + rate * share);
-          if (part) part[resource] = (part[resource] ?? 0) - rate * share;
+        for (const input of inputs) {
+          const rate = input.rate * (input.perLink ? linked : 1);
+          drawn.set(
+            input.resource,
+            (drawn.get(input.resource) ?? 0) + rate * share,
+          );
+          if (part)
+            part[input.resource] = (part[input.resource] ?? 0) - rate * share;
         }
-        for (const [resource, rate] of outputs) {
-          made.set(resource, (made.get(resource) ?? 0) + rate * share);
-          if (part) part[resource] = (part[resource] ?? 0) + rate * share;
+        for (const output of outputs) {
+          made.set(
+            output.resource,
+            (made.get(output.resource) ?? 0) + output.rate * share,
+          );
+          if (part)
+            part[output.resource] =
+              (part[output.resource] ?? 0) + output.rate * share;
         }
-      });
+      }
       if (!progressed) break;
     }
   }
@@ -1562,6 +1739,16 @@ export class ModelRun {
   private withTemperature(step: ModelStep): ModelStep {
     const env = this.environment;
     if (!env || step.temperature !== undefined) return step;
+    if (this.warmed?.from === step) return this.warmed.to;
+    const to = this.temperatureFor(step, env);
+    this.warmed = { from: step, to };
+    return to;
+  }
+
+  private temperatureFor(
+    step: ModelStep,
+    env: PredictionEnvironment,
+  ): ModelStep {
     if (step.landed && step.body === env.homeBody)
       return { ...step, temperature: env.survivalTemperature };
     const body = env.bodies[step.body];
@@ -1587,13 +1774,13 @@ export class ModelRun {
       env.backgroundFlux;
     const blackBody = (total / env.stefanBoltzmann) ** 0.25;
     /* Inside the air the game mixes in the body's own air temperature by the share of the air's depth the craft has climbed. */
-    const air =
-      body.airAltitude && body.airTemperature
-        ? interpolate(
-            body.airAltitude.map((x, i) => ({ x, y: body.airTemperature![i] })),
-            step.altitude,
-          )
-        : step.airTemperature;
+    let curve = this.airCurves.get(step.body);
+    if (!curve && body.airAltitude && body.airTemperature) {
+      const temperatures = body.airTemperature;
+      curve = body.airAltitude.map((x, i) => ({ x, y: temperatures[i] }));
+      this.airCurves.set(step.body, curve);
+    }
+    const air = curve ? interpolate(curve, step.altitude) : step.airTemperature;
     const climbed =
       body.atmosphereDepth > 0 && air !== undefined
         ? clamp(step.altitude / body.atmosphereDepth, 0, 1)
@@ -1641,31 +1828,57 @@ export class ModelRun {
     if (x.gate === undefined) return true;
     const gate = this.gateOf.get(x);
     if (!gate) return undefined;
+    /* A gate reads the step and which parts are aboard and nothing else, so its answer stands for as long as both do. */
+    if (
+      this.gatesAt.step !== step ||
+      this.gatesAt.live !== live ||
+      this.gatesAt.shape !== live.shapeVersion
+    ) {
+      this.gatesAt.step = step;
+      this.gatesAt.live = live;
+      this.gatesAt.shape = live.shapeVersion;
+      this.gatesStamp += 1;
+    }
+    const seen = this.gatesHeld.get(gate);
+    if (seen !== undefined && Math.floor(seen / 4) === this.gatesStamp) {
+      const held = seen % 4;
+      return held === 2 ? undefined : held === 1;
+    }
     let unknown = false;
+    let found: boolean | undefined;
     for (const term of gate.anyOf) {
       const holds = termHolds(term, step, live);
-      if (holds === true) return true;
+      if (holds === true) {
+        found = true;
+        break;
+      }
       if (holds === undefined) unknown = true;
     }
-    return unknown ? undefined : false;
+    found ??= unknown ? undefined : false;
+    this.gatesHeld.set(
+      gate,
+      this.gatesStamp * 4 + (found === undefined ? 2 : found ? 1 : 0),
+    );
+    return found;
   }
 
   /** Whether every device a process is gated by has a known state. */
   private switchesKnown(p: PredictionProcess): boolean {
-    return (
-      this.devices.known(p.switch) &&
-      (p.alsoSwitches ?? []).every((id) => this.devices.known(id))
-    );
+    if (!this.devices.known(p.switch)) return false;
+    if (p.alsoSwitches)
+      for (const id of p.alsoSwitches)
+        if (!this.devices.known(id)) return false;
+    return true;
   }
 
   /** 1 while every device a process is gated by is on, else 0. One that stores what its device owes runs on while the device is stopped for want of room. */
   private switchesGate(p: PredictionProcess): number {
     const owed = this.devices.owedWhileHalted(p.switch);
     const storing = owed !== undefined && p.inputs[owed] !== undefined;
-    return (p.alsoSwitches ?? []).reduce(
-      (gate, id) => gate * this.devices.gate(id),
-      storing ? 1 : this.devices.gate(p.switch),
-    );
+    let gate = storing ? 1 : this.devices.gate(p.switch);
+    if (p.alsoSwitches)
+      for (const id of p.alsoSwitches) gate = gate * this.devices.gate(id);
+    return gate;
   }
 
   /** Units a second a rate runs at over the step: its rate times when it runs, no larger than its `upTo`, and nothing while its gate does not hold. */
@@ -1747,8 +1960,10 @@ export class ModelRun {
   untilNextCondition(live: LiveCraft, stepIn: ModelStep): number {
     const step = this.withTemperature(stepIn);
     let soonest = Number.POSITIVE_INFINITY;
-    const made = new Map<string, number>();
-    const drawn = new Map<string, number>();
+    const made = this.ratesMade;
+    const drawn = this.ratesDrawn;
+    made.clear();
+    drawn.clear();
     for (const r of this.rates) {
       if (!live.has(r.partId)) continue;
       const units = this.units(r, step, live);
@@ -1921,8 +2136,10 @@ export class ModelRun {
   differsAcross(live: LiveCraft, steps: readonly ModelStep[]): boolean {
     const nets = (stepIn: ModelStep) => {
       const step = this.withTemperature(stepIn);
-      const made = new Map<string, number>();
-      const drawn = new Map<string, number>();
+      const made = this.ratesMade;
+      const drawn = this.ratesDrawn;
+      made.clear();
+      drawn.clear();
       for (const r of this.rates) {
         if (!live.has(r.partId)) continue;
         const units = this.units(r, step, live);
@@ -1962,18 +2179,34 @@ function untilLevel(
   return rate < 0 ? (amount - c.atOrBelow) / -rate : undefined;
 }
 
+/** What a process draws and makes at a step, with the biome put in the keys that name it. */
+interface Recipe {
+  inputs: { resource: string; rate: number; perLink: boolean }[];
+  outputs: { resource: string; rate: number; dumped: boolean }[];
+  /** False where a key names a biome the step does not know. */
+  named: boolean;
+}
+
 /** Whether one situation of a gate holds at the step: false once any fact fails, else `undefined` while any fact is not known. */
 /** What a process key holds in place of the biome of the step. */
 const BIOME_KEY = "{biome}";
 
 /** Whether every key of a process can be named at a step with this biome. */
 function resolvable(p: PredictionProcess, biome: string | undefined): boolean {
-  return (
-    biome !== undefined ||
-    ![...Object.keys(p.inputs), ...Object.keys(p.outputs)].some((k) =>
+  return biome !== undefined || !namesBiome(p);
+}
+
+/* Whether a process names a store by its biome, worked out once for each process: it is asked of every process at every tick. */
+const biomeNamed = new WeakMap<PredictionProcess, boolean>();
+function namesBiome(p: PredictionProcess): boolean {
+  let named = biomeNamed.get(p);
+  if (named === undefined) {
+    named = [...Object.keys(p.inputs), ...Object.keys(p.outputs)].some((k) =>
       k.includes(BIOME_KEY),
-    )
-  );
+    );
+    biomeNamed.set(p, named);
+  }
+  return named;
 }
 
 /** Whether what a process draws and makes depends on the route home: it runs only in contact, or draws an input at the link's rate. */

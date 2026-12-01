@@ -94,6 +94,35 @@ describe("the bodies a flight is told about", () => {
   });
 });
 
+describe("the other craft a flight is told about", () => {
+  const orbit = {
+    sma: 700_000,
+    ecc: 0.01,
+    inc: 0,
+    lan: 0,
+    argPe: 0,
+    meanAnomalyAtEpoch: 0,
+    epoch: UT,
+  };
+  it("places every craft it can, and leaves out one no path can be worked out for rather than failing the flight", async () => {
+    const ephemeris = await loadEphemeris(
+      {
+        ...input(),
+        vessels: [
+          { name: "vessel:up", about: "Kerbin", orbit },
+          {
+            name: "vessel:down",
+            about: "Kerbin",
+            orbit: { ...orbit, sma: 0, ecc: 1 },
+          },
+        ],
+      },
+      keplerSource,
+    );
+    expect(Object.keys(ephemeris.vessels ?? {})).toEqual(["vessel:up"]);
+  });
+});
+
 describe("the provider's orientation of the bodies", () => {
   it("is asked once for each body, for every instant given", async () => {
     const asks: BodyAsk[] = [];

@@ -10,20 +10,25 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   DataLine,
   DataLineGroup,
+  NullValue,
   Panel,
   ScrollArea,
   Section,
   Unit,
 } from "@ksp-gonogo/ui-kit";
 
-/** Why the body has no landing to show, in the words the panel gives its empty body. */
+/**
+ * Why the body has no landing to show, in the words the panel gives its empty
+ * body. A prediction still on its way to its first result gives none: its
+ * readouts stand empty in their places meanwhile.
+ */
 export function planningLandingReason(
   run: PlanningRun,
   landing: PlanningLanding | undefined,
 ): string | undefined {
   if (run.status === "unsupported" && AERO_WORDS[run.why])
     return AERO_WORDS[run.why];
-  if (run.status === "running" && !landing) return "Simulating runs";
+  if (run.status === "running" && !landing) return undefined;
   if (run.status !== "ready" || !landing) return "No simulated run";
   return landing.touchdown ? undefined : "No simulated run comes down";
 }
@@ -44,6 +49,29 @@ function Range({
     </>
   );
 }
+
+/** The readouts a landing with no parachutes fills, each standing empty, so the panel keeps its shape until the first landing is back. */
+function Awaited() {
+  return (
+    <DataLineGroup>
+      {AWAITED.map((label) => (
+        <DataLine key={label} label={label} aligned>
+          <NullValue />
+        </DataLine>
+      ))}
+    </DataLineGroup>
+  );
+}
+
+const AWAITED = [
+  "Latitude",
+  "Longitude",
+  "Time",
+  "Speed",
+  "Comes down",
+  "Time spread",
+  "Speed spread",
+] as const;
 
 /** Every figure of the landing in one label and value grid, so the values share a column. */
 function Readouts({ landing }: Readonly<{ landing: PlanningLanding }>) {
@@ -117,11 +145,15 @@ export function PlanningLandingStatus() {
       inactive={reason}
       sections={
         <Section key="landing" fill>
-          {landing && (
+          {landing ? (
             <ScrollArea>
               <Readouts landing={landing} />
             </ScrollArea>
-          )}
+          ) : run.status === "running" ? (
+            <ScrollArea>
+              <Awaited />
+            </ScrollArea>
+          ) : null}
         </Section>
       }
     />

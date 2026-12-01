@@ -118,7 +118,7 @@ describe("a run's resource series, kept to its turns", () => {
       },
       {
         id: "wait",
-        kind: "wait-time",
+        kind: "wait",
         inputs: { duration: value("s", 259_200) },
       },
     ];
@@ -191,7 +191,7 @@ describe("a run's resource series, kept to its turns", () => {
       },
       {
         id: "wait",
-        kind: "wait-time",
+        kind: "wait",
         inputs: { duration: value("s", 86_400) },
       },
     ];

@@ -38,7 +38,7 @@ describe("a plan that opens with a wait for a time", () => {
   it("holds the craft on the pad for the wait, then flies the launch and the orbit as the same plan does without it", async () => {
     const without = await flown(toOrbit);
     const run = await flown([
-      { id: "wait", kind: "wait-time", inputs: { duration: value("s", 60) } },
+      { id: "wait", kind: "wait", inputs: { duration: value("s", 60) } },
       ...toOrbit,
     ]);
     /* Before the wait ends the craft has not moved. The wait is carried in hops, sampled at most every COAST_SAMPLE_LIMIT seconds. */
@@ -68,7 +68,7 @@ describe("a pad wait longer than the hour the run is otherwise given", () => {
     const run = await flown([
       {
         id: "wait",
-        kind: "wait-time",
+        kind: "wait",
         inputs: { duration: value("s", 7_200) },
       },
       ...toOrbit,
@@ -85,8 +85,8 @@ describe("a pad wait longer than the hour the run is otherwise given", () => {
 describe("a plan of waits alone", () => {
   it("holds the craft on the pad for the length of the waits and then ends", async () => {
     const run = await flown([
-      { id: "w1", kind: "wait-time", inputs: { duration: value("s", 120) } },
-      { id: "w2", kind: "wait-time", inputs: { duration: value("s", 180) } },
+      { id: "w1", kind: "wait", inputs: { duration: value("s", 120) } },
+      { id: "w2", kind: "wait", inputs: { duration: value("s", 180) } },
     ]);
     const last = run.samples[run.samples.length - 1];
     expect(last.t).toBeGreaterThanOrEqual(299);

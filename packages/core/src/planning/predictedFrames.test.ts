@@ -457,7 +457,7 @@ describe("a long coast as Topic frames", () => {
       ...steps,
       {
         id: "wait",
-        kind: "wait-time",
+        kind: "wait",
         inputs: { duration: value("s", n * 86_400) },
       },
     ];

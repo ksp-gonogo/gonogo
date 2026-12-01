@@ -43,7 +43,7 @@ function inOrbit(seconds: number): PredictionInput {
       steps: [
         {
           id: "w",
-          kind: "wait-time",
+          kind: "wait",
           inputs: { duration: value("s", seconds) },
         },
       ],

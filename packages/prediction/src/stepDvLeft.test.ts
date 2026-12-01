@@ -1,6 +1,9 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
+import { stockAero } from "./aero/stock";
 import { LiveCraft } from "./liveCraft";
+import { planPilot } from "./pilot/planPilot";
 import { predict } from "./predict";
+import { simulate } from "./simulate";
 import { munCraft, recordedCraft } from "./test/fixtures";
 import type { PredictionInput } from "./types";
 
@@ -40,6 +43,23 @@ describe("the Δv a run has left when it reaches a step", () => {
     });
     expect(step?.dvUsed).toBeCloseTo(padDv(input) - (step?.dvLeft ?? 0), 6);
     expect(prediction?.feasibility[0]?.dvUsed?.median).toBe(step?.dvUsed);
+  });
+
+  it("is the same however far apart the run's samples are, for a step reached mid-burn", async () => {
+    const input = flying(2_000);
+    const leftAt = async (sampleInterval: number) => {
+      const run = await simulate(input, {
+        aero: stockAero,
+        pilot: planPilot(input.body, input.system),
+        sampleInterval,
+      });
+      return run.steps.find((s) => s.stepId === "up")?.dvLeft ?? Number.NaN;
+    };
+    const everyTick = await leftAt(0.02);
+    expect(everyTick).toBeGreaterThan(0);
+    for (const apart of [0.5, 3.7]) {
+      expect(await leftAt(apart)).toBeCloseTo(everyTick, 6);
+    }
   });
 
   it("is absent for a step no run reached, rather than zero", async () => {

@@ -118,6 +118,40 @@ describe("FlightPlanSection", () => {
     ).toBeInTheDocument();
   });
 
+  it("says a stored plan could not be read, by name, until it is discarded", async () => {
+    localStorage.setItem(
+      "gonogo.flightPlans",
+      JSON.stringify([{ id: "old", name: "Old ascent" }]),
+    );
+    resetPlanStoreCache();
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    renderSection(fixture);
+    act(() => emitCraft(fixture, 5_030));
+    await waitFor(() =>
+      expect(visibleText()).toContain(
+        "Stored plan “Old ascent” could not be read",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(visibleText()).not.toContain("could not be read");
+    expect(localStorage.getItem("gonogo.flightPlans")).toBe("[]");
+  });
+
+  it("starts a new plan from the pad with Launch alone", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    renderSection(fixture);
+    act(() => emitCraft(fixture, 5_030));
+    fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    resetPlanStoreCache();
+    const made = readFlightPlanSet().plans;
+    expect(made.map((p) => p.steps.map((x) => x.kind))).toEqual([["launch"]]);
+    /* The plan it made is stored, and the tests after this one start with none. */
+    act(() => {
+      localStorage.clear();
+      resetPlanStoreCache();
+    });
+  });
+
   describe("New plan on a screen joined to the main screen", () => {
     afterEach(() => {
       act(() => {
@@ -560,18 +594,14 @@ describe("FlightPlanSection in the editor", () => {
       fixture.emit("spaceCenter.scene", { scene: "Editor" });
       emitCraft(fixture, 5_030);
     });
-    expect(
-      await screen.findByRole("button", { name: "+ Wait for" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "+ Wait" })).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Add step" }), {
-      target: { value: "phase" },
+      target: { value: "wait" },
     });
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "+ Wait for" })).toBeNull(),
+      expect(screen.queryByRole("button", { name: "+ Launch" })).toBeNull(),
     );
-    expect(
-      screen.getByRole("button", { name: "+ Wait until a phase angle" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "+ Wait" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "+ Land" })).toBeNull();
     await act(async () => {});
   });
@@ -1095,6 +1125,7 @@ describe("the plan's verdict in the vehicle editor, part-way through a predicted
         label: "Exp. fail at step 4",
         tone: expect.anything(),
         detail: undefined,
+        progress: "",
       }),
     );
     // The pane's verdict goes to its heading through `reportStatus`, so the one on screen is the tile's.

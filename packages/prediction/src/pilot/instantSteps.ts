@@ -1,10 +1,17 @@
-import type { Pilot, PilotRun, PilotState } from "../providers";
+import type { Pilot, PilotCommand, PilotRun, PilotState } from "../providers";
 import {
   type DeclinedCorrection,
   declinedCorrectionOf,
   type PilotEvent,
   type PlanStep,
 } from "../types";
+import {
+  activeSince,
+  type CatchesUp,
+  caughtUp,
+  handedInward,
+  wrapped,
+} from "./stepChain";
 import { CORE_STEPS } from "./stepVocabulary";
 
 /** Plan steps that take no flying: picking a target, and settling the propellant, which the models fly. They are reached the moment the step before them is. */
@@ -13,7 +20,7 @@ export const INSTANT_STEPS: ReadonlySet<string> = new Set([
   CORE_STEPS.settle.id,
 ]);
 
-class Instant implements PilotRun {
+class Instant implements PilotRun, CatchesUp {
   private readonly at = new Map<string, number>();
   private started: number | undefined;
 
@@ -37,12 +44,22 @@ class Instant implements PilotRun {
     return this.inner.events;
   }
 
-  /* Not finished until its instant steps are reached, so a schedule asks it at least once to reach them. */
+  /* Not finished until it has been asked once, nor while an instant step whose step before it is reached has yet to be reached itself. A step after one the run never reaches is left. */
   get finished(): boolean {
     return (
       this.inner.finished &&
-      this.plan.every((s) => !INSTANT_STEPS.has(s.kind) || this.at.has(s.id))
+      this.plan.every(
+        (s, i) =>
+          !INSTANT_STEPS.has(s.kind) ||
+          this.at.has(s.id) ||
+          (this.started !== undefined && this.anchor(i) === undefined),
+      )
     );
+  }
+
+  /** When the step at `index` became active: when the step before it in the whole plan was reached, or the run's start for the plan's first. */
+  private anchor(index: number): number | undefined {
+    return activeSince(this, this.plan, this.plan[index].id, this.started);
   }
 
   get error(): string | undefined {
@@ -62,25 +79,22 @@ class Instant implements PilotRun {
     this.started ??= t;
     for (const [i, step] of this.plan.entries()) {
       if (!INSTANT_STEPS.has(step.kind) || this.at.has(step.id)) continue;
-      const before =
-        i === 0
-          ? this.started
-          : (this.inner.reached.get(this.plan[i - 1].id) ??
-            this.at.get(this.plan[i - 1].id));
+      const before = this.anchor(i);
       if (before !== undefined) this.at.set(step.id, before);
     }
+  }
+
+  catchUp(state: PilotState, c: PilotCommand): PilotCommand {
+    this.settle(state.t);
+    return c;
   }
 
   step(state: PilotState) {
     this.settle(state.t);
     const command = this.inner.step(state);
-    if (command instanceof Promise)
-      return command.then((c) => {
-        this.settle(state.t);
-        return c;
-      });
-    this.settle(state.t);
-    return command;
+    const add = (c: PilotCommand): PilotCommand =>
+      caughtUp(this, state, this.catchUp(state, c));
+    return command instanceof Promise ? command.then(add) : add(command);
   }
 }
 
@@ -89,11 +103,12 @@ export function withInstantSteps(pilot: Pilot): Pilot {
   return {
     ...pilot,
     begin(plan, hand, flying, settings, link) {
-      const flown = plan.filter((s) => !INSTANT_STEPS.has(s.kind));
-      return new Instant(
-        pilot.begin(flown, hand, flying, settings, link),
-        plan as readonly PlanStep[],
+      const flown = handedInward(
+        plan,
+        plan.filter((s) => !INSTANT_STEPS.has(s.kind)),
       );
+      const inner = pilot.begin(flown, hand, flying, settings, link);
+      return wrapped(inner, new Instant(inner, plan as readonly PlanStep[]));
     },
   };
 }

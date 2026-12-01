@@ -1,9 +1,9 @@
 import {
   CORE_STEPS,
   CORE_UPLINK_CLIENT,
-  ORBIT_MOMENTS,
   type StepVocabulary,
   stringInput,
+  WAIT_UNTIL,
 } from "@ksp-gonogo/core";
 import {
   hydrate,
@@ -173,69 +173,35 @@ const CORE_KINDS: readonly PlanStepKind[] = [
       sustain: { label: "Sustain" },
     },
   }),
-  /* Waits hold a craft already flying on its path until a time or a moment of its orbit, so a plan can start in the future. */
-  kind(CORE_STEPS.waitTime, {
+  /* A wait holds a craft already flying on its path until a time, a moment of its orbit or a condition, so a plan can start in the future. Its editor shows only the inputs its "until" reads. */
+  kind(CORE_STEPS.wait, {
     represents: {
       widget: null,
       reason: "It holds the craft until a moment and solves no maneuver",
     },
-    name: "Wait for",
-    group: "Wait",
-    inputs: { duration: { label: "Time" } },
-  }),
-  kind(CORE_STEPS.waitUt, {
-    represents: {
-      widget: null,
-      reason: "It holds the craft until a moment and solves no maneuver",
-    },
-    name: "Wait until a game time",
-    group: "Wait",
-    inputs: { ut: { label: "Game time (UT)" } },
-  }),
-  kind(CORE_STEPS.waitOrbit, {
-    represents: {
-      widget: null,
-      reason: "It holds the craft until a moment and solves no maneuver",
-    },
-    name: "Wait until",
-    group: "Wait",
-    inputs: { at: { label: "Until", options: ORBIT_MOMENTS } },
-  }),
-  kind(CORE_STEPS.waitNode, {
-    represents: {
-      widget: null,
-      reason: "It holds the craft until a moment and solves no maneuver",
-    },
-    name: "Wait until a maneuver node",
-    group: "Wait",
-    inputs: { node: { label: "Node" } },
-  }),
-  kind(CORE_STEPS.waitAltitude, {
-    represents: {
-      widget: null,
-      reason: "It holds the craft until a moment and solves no maneuver",
-    },
-    name: "Wait until an altitude",
-    group: "Wait",
+    name: "Wait",
     inputs: {
+      until: { label: "Until", options: WAIT_UNTIL },
+      duration: { label: "Time" },
+      ut: { label: "Game time (UT)" },
+      node: { label: "Node" },
       altitude: { label: "Altitude" },
       direction: {
         label: "Crossing",
         options: ["either", "rising", "falling"],
       },
-    },
-  }),
-  kind(CORE_STEPS.waitPhase, {
-    represents: {
-      widget: null,
-      reason: "It holds the craft until a moment and solves no maneuver",
-    },
-    name: "Wait until a phase angle",
-    group: "Wait",
-    inputs: {
       to: { label: "To" },
       angle: { label: "Phase angle" },
     },
+  }),
+  /* A step the operator places where a stage must fire at a chosen moment, such as to release a satellite, beside the stagings the pilot makes by itself. */
+  kind(CORE_STEPS.stage, {
+    represents: {
+      widget: null,
+      reason: "It fires the next stage and solves nothing",
+    },
+    name: "Stage",
+    inputs: {},
   }),
   kind(CORE_STEPS.maneuver, {
     represents: {

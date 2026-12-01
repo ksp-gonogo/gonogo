@@ -33,8 +33,12 @@ describe("the mission test mapper", () => {
       op: ">=",
     });
     expect(mapped?.step).toEqual({
-      kind: "wait-altitude",
-      inputs: { altitude: value("m", 5000), direction: "rising" },
+      kind: "wait",
+      inputs: {
+        until: "altitude",
+        altitude: value("m", 5000),
+        direction: "rising",
+      },
     });
   });
 

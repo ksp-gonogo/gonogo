@@ -213,8 +213,13 @@ class StockConfiguration implements AeroConfiguration {
   }
 
   loads(flow: AirFlow): AeroLoads {
-    let force: Vec3 = ZERO;
-    let torque: Vec3 = ZERO;
+    /*
+     * The force and torque summed, x, y, z of each. They take a term from every
+     * part at every tick, so they are held in one array of numbers rather than
+     * as a new vector, or a number written through a closure, for each term.
+     */
+    const sums = new Float64Array(6);
+    const com = flow.centreOfMass;
     const { mach, density } = flow;
     const reynolds = evaluate(
       DRAG_PSEUDO_REYNOLDS,
@@ -225,18 +230,35 @@ class StockConfiguration implements AeroConfiguration {
     const wingLiftMach = evaluate(WING_LIFT_MACH, mach);
     const wingDragMach = evaluate(WING_DRAG_MACH, mach);
     const bodyLiftMach = evaluate(BODY_LIFT_MACH, mach);
-    const apply = (f: Vec3, at: Vec3) => {
-      force = add(force, f);
-      torque = add(torque, cross(sub(at, flow.centreOfMass), f));
+    /** Adds the force `(x, y, z)` acting at `at` to the sums, with its moment about the centre of mass. */
+    const apply = (x: number, y: number, z: number, at: Vec3) => {
+      sums[0] += x;
+      sums[1] += y;
+      sums[2] += z;
+      const rx = at[0] - com[0];
+      const ry = at[1] - com[1];
+      const rz = at[2] - com[2];
+      sums[3] += ry * z - rz * y;
+      sums[4] += rz * x - rx * z;
+      sums[5] += rx * y - ry * x;
     };
 
-    this.parts.forEach((prepared, index) => {
+    for (let index = 0; index < this.parts.length; index++) {
+      const prepared = this.parts[index];
       const { part, area, drag, toPart, liftPoint, pressurePoint } = prepared;
-      const arm = sub(part.position, flow.centreOfMass);
-      const velocity = add(flow.velocity, cross(flow.angularVelocity, arm));
-      const speed = length(velocity);
-      if (speed <= 0) return;
-      const along = scale(velocity, 1 / speed);
+      /* The air's velocity past the part: the craft's, and the turn of the craft at the part's arm. */
+      const at = part.position;
+      const ax = at[0] - com[0];
+      const ay = at[1] - com[1];
+      const az = at[2] - com[2];
+      const spinning = flow.angularVelocity;
+      const vx = flow.velocity[0] + (spinning[1] * az - spinning[2] * ay);
+      const vy = flow.velocity[1] + (spinning[2] * ax - spinning[0] * az);
+      const vz = flow.velocity[2] + (spinning[0] * ay - spinning[1] * ax);
+      const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      if (speed <= 0) continue;
+      const inverse = 1 / speed;
+      const along: Vec3 = [vx * inverse, vy * inverse, vz * inverse];
       const q = 0.0005 * density * speed * speed;
       const local = rotate(toPart, along);
 
@@ -244,7 +266,10 @@ class StockConfiguration implements AeroConfiguration {
        * The game damps each part's own spin by its angular drag times the
        * dynamic pressure, which takes that share of the craft's rotation.
        */
-      const [sx, sy, sz] = part.size;
+      const size = part.size;
+      const sx = size[0];
+      const sy = size[1];
+      const sz = size[2];
       const m = flow.partMass[index] / 12;
       const spin = rotate(toPart, flow.angularVelocity);
       const own: Vec3 = [
@@ -252,13 +277,12 @@ class StockConfiguration implements AeroConfiguration {
         m * (sx * sx + sz * sz) * spin[1],
         m * (sx * sx + sy * sy) * spin[2],
       ];
-      torque = sub(
-        torque,
-        scale(
-          rotate(part.rotation, own),
-          part.angularDrag * q * ATM_PER_KPA * ANGULAR_DRAG_MULTIPLIER,
-        ),
-      );
+      const damped = rotate(part.rotation, own);
+      const damping =
+        part.angularDrag * q * ATM_PER_KPA * ANGULAR_DRAG_MULTIPLIER;
+      sums[3] -= damped[0] * damping;
+      sums[4] -= damped[1] * damping;
+      sums[5] -= damped[2] * damping;
 
       const wing = part.liftingSurface;
       if (wing) {
@@ -305,7 +329,12 @@ class StockConfiguration implements AeroConfiguration {
           );
           lift = (1 - turned) * lift + turned * liftAt(deflected);
         }
-        apply(scale(normal, -lift), liftPoint);
+        apply(
+          normal[0] * -lift,
+          normal[1] * -lift,
+          normal[2] * -lift,
+          liftPoint,
+        );
         if (wing.internalDrag) {
           const wingDrag =
             evaluate(WING_DRAG, sine) *
@@ -313,48 +342,67 @@ class StockConfiguration implements AeroConfiguration {
             wing.liftCoefficient *
             pascals *
             LIFT_DRAG_MULTIPLIER;
-          apply(scale(along, -wingDrag), pressurePoint);
+          apply(
+            along[0] * -wingDrag,
+            along[1] * -wingDrag,
+            along[2] * -wingDrag,
+            pressurePoint,
+          );
         }
       }
 
-      if (!area || !drag) return;
+      if (!area || !drag) continue;
       let areaDrag = 0;
-      let lift: Vec3 = ZERO;
+      let lx = 0;
+      let ly = 0;
+      let lz = 0;
       for (let i = 0; i < 6; i++) {
         const facing = dot(local, FACES[i]);
         const cd = prepared.dragCd?.[i];
         const coefficient = cd !== undefined ? cd ** cdPower : drag[i];
         areaDrag += area[i] * faceCurve(facing, curves) * coefficient;
         if (facing > 0) {
-          lift = sub(
-            lift,
-            scale(
-              FACES[i],
-              facing * area[i] * drag[i] * evaluate(BODY_LIFT, facing),
-            ),
-          );
+          const face = FACES[i];
+          const k = facing * area[i] * drag[i] * evaluate(BODY_LIFT, facing);
+          lx -= face[0] * k;
+          ly -= face[1] * k;
+          lz -= face[2] * k;
         }
       }
+      const dragged =
+        -q * areaDrag * DRAG_CUBE_MULTIPLIER * reynolds * DRAG_MULTIPLIER;
       apply(
-        scale(
-          along,
-          -q * areaDrag * DRAG_CUBE_MULTIPLIER * reynolds * DRAG_MULTIPLIER,
-        ),
+        along[0] * dragged,
+        along[1] * dragged,
+        along[2] * dragged,
         pressurePoint,
       );
 
-      if (wing) return;
+      if (wing) continue;
       const liftScale =
         q *
         (part.bodyLiftMultiplier ?? 1) *
         BODY_LIFT_MULTIPLIER *
         bodyLiftMach;
-      if (liftScale === 0) return;
-      const pushed = rotate(part.rotation, scale(lift, liftScale));
+      if (liftScale === 0) continue;
+      const pushed = rotate(part.rotation, [
+        lx * liftScale,
+        ly * liftScale,
+        lz * liftScale,
+      ]);
       /* Body lift acts across the craft's motion only. */
-      apply(sub(pushed, scale(along, dot(pushed, along))), liftPoint);
-    });
-    return { force, torque };
+      const across = dot(pushed, along);
+      apply(
+        pushed[0] - along[0] * across,
+        pushed[1] - along[1] * across,
+        pushed[2] - along[2] * across,
+        liftPoint,
+      );
+    }
+    return {
+      force: [sums[0], sums[1], sums[2]],
+      torque: [sums[3], sums[4], sums[5]],
+    };
   }
 }
 

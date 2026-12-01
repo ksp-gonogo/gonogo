@@ -156,14 +156,14 @@ const reaching = (
   body
     ? {
         condition: { kind: "body", body },
-        step: { kind: "wait-orbit", inputs: { at: "sphere change" } },
+        step: { kind: "wait", inputs: { until: "sphere change" } },
       }
     : undefined;
 
 /** The altitude a step waits for, as the quantity its kind keeps. */
 const waitAltitude = (above: Value<"m">): ObjectiveMapping["step"] => ({
-  kind: "wait-altitude",
-  inputs: { altitude: above.in("m"), direction: "rising" },
+  kind: "wait",
+  inputs: { until: "altitude", altitude: above.in("m"), direction: "rising" },
 });
 
 /** The first stage a milestone is reached in the game's flight log, by its name. */

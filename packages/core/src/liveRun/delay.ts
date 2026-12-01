@@ -24,8 +24,8 @@ export {
 
 import { onRunAxes, place } from "../planning/commsContacts";
 import { num } from "../planning/editorAdapter";
+import { delayHover, delayReasons as reasons } from "./delayReasons";
 import { LinkOrderNetwork } from "./linkOrderRoute";
-import { delayWords, reasons } from "./reasons";
 
 type Vec3 = readonly [number, number, number];
 
@@ -106,6 +106,31 @@ export interface DelayWorld {
    * data does not say.
    */
   minRelayTechLevel?: number;
+}
+
+/** A {@link DelayWorld} before a comms model is set up for it: what the comms Topics said, and nothing a model states. */
+export type DelayWorldHeard = Omit<
+  DelayWorld,
+  "linkAt" | "routeSearch" | "linkOrder" | "minRelayTechLevel"
+>;
+
+/** The world the pass over the route home reads: what the comms Topics said, with what the comms model set up for the craft states, where there is one. */
+export function delayWorldWith(
+  heard: DelayWorldHeard,
+  configuration: CommsConfiguration | undefined,
+): DelayWorld {
+  const minRelay = minRelayTechLevelOf(configuration);
+  return {
+    ...heard,
+    ...(configuration
+      ? { linkAt: configuration.linkAt.bind(configuration) }
+      : {}),
+    ...(minRelay === undefined ? {} : { minRelayTechLevel: minRelay }),
+    ...(configuration?.routeSearch
+      ? { routeSearch: configuration.routeSearch }
+      : {}),
+    ...(configuration?.linkOrder ? { linkOrder: configuration.linkOrder } : {}),
+  };
 }
 
 /**
@@ -271,7 +296,13 @@ export function delayColumnsOf(
   system: SolarSystem,
   baseUt: number,
   relays: RelayAsks,
+  unworded?: (reason: string) => void,
 ): DelayColumns | { notKnown: string } {
+  const delayWords = (reason: string) => {
+    const words = delayHover(reason);
+    if (words === "" && reason !== "") unworded?.(reason);
+    return words;
+  };
   if (world.signalSpeed === undefined)
     return { notKnown: delayWords(reasons.delaySpeedUnread) };
   const out: DelayColumns = {
@@ -319,6 +350,22 @@ export function delayColumnsOf(
     world.bodies.bodies.find((b) => b.index === index)?.name ?? undefined;
   /* The sample the loop is on: a craft's place is known only at a sample's own time. */
   let current: { sample: DelaySample; t: number } | undefined;
+  /*
+   * A model reads every body's place for each link it is asked about, and a
+   * sample asks about every link of the plan, so each body is placed and
+   * turned once for a game time.
+   */
+  let held:
+    | {
+        ut: number;
+        places: Map<number, Vec3>;
+        turns: Map<number, ReturnType<SolarSystem["orientationAt"]>>;
+      }
+    | undefined;
+  const heldAt = (ut: number) => {
+    if (held?.ut !== ut) held = { ut, places: new Map(), turns: new Map() };
+    return held;
+  };
   const frames = (t0: number): CommsFrames => ({
     nodePosition: (id, ut) => {
       if (current === undefined || Math.abs(ut - t0 - current.t) > 1e-6)
@@ -327,12 +374,23 @@ export function delayColumnsOf(
       return "at" in got ? got.at : undefined;
     },
     bodyPosition: (index, ut) => {
+      const { places } = heldAt(ut);
+      const had = places.get(index);
+      if (had) return had;
       const name = nameOf(index);
-      return name ? system.relativeToLaunch(name, ut - t0).pos : [0, 0, 0];
+      const at: Vec3 = name
+        ? system.relativeToLaunch(name, ut - t0).pos
+        : [0, 0, 0];
+      places.set(index, at);
+      return at;
     },
     bodyOrientation: (index, ut) => {
+      const { turns } = heldAt(ut);
+      if (turns.has(index)) return turns.get(index);
       const name = nameOf(index);
-      return name ? system.orientationAt(name, ut - t0) : undefined;
+      const turned = name ? system.orientationAt(name, ut - t0) : undefined;
+      turns.set(index, turned);
+      return turned;
     },
     bodyRadius: (index) => {
       const name = nameOf(index);

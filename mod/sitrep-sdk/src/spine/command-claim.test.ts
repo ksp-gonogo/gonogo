@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FaultCode } from "../__generated__/error-codes";
 import type { Transport, TransportStatus } from "../api/transport";
 import type { ClientMessage, ServerMessage } from "../envelope";
@@ -106,6 +106,78 @@ describe("a client claims the answers to commands it still waits on", () => {
       meta: makeMeta(),
     });
     expect(store.held).toEqual([]);
+  });
+
+  it("stores a command whose arguments are large without them, so a stream of them writes kilobytes and not their whole size each time", () => {
+    let written = 0;
+    const store = new MemoryStore();
+    const counted: OutstandingCommandStore = {
+      read: () => store.read(),
+      write: (commands) => {
+        written += JSON.stringify(commands).length;
+        store.write(commands);
+      },
+    };
+    const transport = new FakeModTransport();
+    const client = newClient(transport, counted);
+    const body = "x".repeat(100_000);
+    const flying: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      flying.push(send(client, "kos.sim", { body }).requestId);
+      if (flying.length > 4) {
+        transport.deliver({
+          type: "command-response",
+          requestId: flying.shift() ?? "",
+          result: "ok",
+          meta: makeMeta(),
+        });
+      }
+    }
+    expect(store.held).toHaveLength(4);
+    expect(store.held[0]).toMatchObject({ command: "kos.sim" });
+    expect(store.held[0]?.args).toBeUndefined();
+    expect(written).toBeLessThan(1_000_000);
+    const small = send(client, "x.y", { n: 1 }, "Do it");
+    expect(
+      store.held.find((c) => c.requestId === small.requestId)?.args,
+    ).toEqual({ n: 1 });
+  });
+
+  it("tells a command's arguments are large without writing them out", () => {
+    const client = newClient(new FakeModTransport(), new MemoryStore());
+    const args = { body: "x".repeat(1_000_000) };
+    const written = vi.spyOn(JSON, "stringify");
+    try {
+      send(client, "kos.sim", args);
+      expect(
+        written.mock.calls.some(
+          ([v]) =>
+            typeof v === "object" &&
+            v !== null &&
+            Reflect.get(v, "body") === args.body,
+        ),
+      ).toBe(false);
+    } finally {
+      written.mockRestore();
+    }
+  });
+
+  it("lets go of a confirmed command's arguments, so the records kept of answered commands hold none", () => {
+    const transport = new FakeModTransport();
+    const client = newClient(transport, new MemoryStore());
+    const { requestId } = send(client, "kos.sim", {
+      body: "x".repeat(100_000),
+    });
+    transport.deliver({
+      type: "command-response",
+      requestId,
+      result: "ok",
+      meta: makeMeta(),
+    });
+    // biome-ignore lint/complexity/useLiteralKeys: reads the client's own private record of the command
+    const record = client["commands"].get(requestId);
+    expect(record?.status.phase).toBe("confirmed");
+    expect(record?.args).toBeUndefined();
   });
 
   it("claims what an earlier page left outstanding and is answered by it", async () => {

@@ -8,7 +8,7 @@ export interface StepVocabulary {
   readonly inputs: Readonly<Record<string, PlanStepValue | null>>;
 }
 
-/** What a `wait-orbit` step can wait for, as its `at` input names it. */
+/** The moments of an orbit a wait step can wait for, as its `until` input names them. */
 export const ORBIT_MOMENTS = [
   "apoapsis",
   "periapsis",
@@ -20,6 +20,34 @@ export const ORBIT_MOMENTS = [
 ] as const;
 
 export type OrbitMoment = (typeof ORBIT_MOMENTS)[number];
+
+/** What ends a wait step, as its `until` input names it: a time, a moment of the orbit, or a condition. */
+export const WAIT_UNTIL = [
+  "time elapsed",
+  "game time",
+  ...ORBIT_MOMENTS,
+  "maneuver node",
+  "altitude",
+  "phase angle",
+] as const;
+
+export type WaitUntil = (typeof WAIT_UNTIL)[number];
+
+/** The inputs beside `until` that a wait step reads for each thing that can end it. */
+export const WAIT_INPUTS: Readonly<Record<WaitUntil, readonly string[]>> = {
+  "time elapsed": ["duration"],
+  "game time": ["ut"],
+  apoapsis: [],
+  periapsis: [],
+  "ascending node": [],
+  "descending node": [],
+  "sphere change": [],
+  sunlight: [],
+  shadow: [],
+  "maneuver node": ["node"],
+  altitude: ["altitude", "direction"],
+  "phase angle": ["to", "angle"],
+};
 
 /** The step kinds core offers under Add step, by the name code refers to each with. */
 export const CORE_STEPS = {
@@ -66,6 +94,21 @@ export const CORE_STEPS = {
       sustain: value("s", 0),
     },
   },
+  wait: {
+    id: "wait",
+    inputs: {
+      until: "time elapsed",
+      duration: value("s", 600),
+      ut: value("ut", 0),
+      node: 1,
+      altitude: value("km", 100),
+      direction: "either",
+      to: "Mun",
+      angle: value("°", 110),
+    },
+  },
+  /** Fires the craft's next stage when the plan reaches it, such as to release a satellite. */
+  stage: { id: "stage", inputs: {} },
   /** A step an Uplink's device kind is flown as: the operator's own switch of one device. Never offered under Add step. */
   switchDevice: {
     id: "switch-device",
@@ -79,18 +122,6 @@ export const CORE_STEPS = {
       normal: value("m/s", 0),
       radial: value("m/s", 0),
     },
-  },
-  waitTime: { id: "wait-time", inputs: { duration: value("s", 600) } },
-  waitUt: { id: "wait-ut", inputs: { ut: value("ut", 0) } },
-  waitOrbit: { id: "wait-orbit", inputs: { at: ORBIT_MOMENTS[0] } },
-  waitNode: { id: "wait-node", inputs: { node: 1 } },
-  waitAltitude: {
-    id: "wait-altitude",
-    inputs: { altitude: value("km", 100), direction: "either" },
-  },
-  waitPhase: {
-    id: "wait-phase",
-    inputs: { to: "Mun", angle: value("°", 110) },
   },
 } as const satisfies Readonly<Record<string, StepVocabulary>>;
 
@@ -154,4 +185,19 @@ export function stringInput<Kind extends StepVocabulary>(
 ): string | undefined {
   const v = step?.inputs[key];
   return typeof v === "string" ? v : undefined;
+}
+
+/**
+ * What ends a wait step, or `undefined` for a step of another kind or one whose
+ * `until` names nothing a wait knows. A wait that names no `until` waits for its
+ * duration.
+ */
+export function waitUntil(
+  step: StepInputs & { kind: string },
+): WaitUntil | undefined {
+  if (step.kind !== CORE_STEPS.wait.id) return undefined;
+  const until = step.inputs.until ?? "time elapsed";
+  return (WAIT_UNTIL as readonly unknown[]).includes(until)
+    ? (until as WaitUntil)
+    : undefined;
 }

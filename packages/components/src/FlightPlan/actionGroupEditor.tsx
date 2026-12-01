@@ -16,6 +16,7 @@ import {
   Paddle,
   Select,
   Stack,
+  SuggestField,
   Text,
   TextField,
   Tooltip,
@@ -130,6 +131,16 @@ export function EditActionGroup({
     [fields],
   );
   const unit = ACTION_GROUP_READINGS[draft.reading ?? ""]?.unit ?? "m";
+  const chosen = groups.find((g) => g.index === draft.group);
+  const unlisted = groups.length > 0 && chosen === undefined;
+  /* The name the craft gives the chosen group, which is what a player usually calls it. */
+  const labels = useMemo(
+    () =>
+      chosen && chosen.name !== `AG${chosen.index}`
+        ? [{ key: chosen.name }]
+        : [],
+    [chosen],
+  );
   const thresholdInvalid =
     draft.when === "threshold" &&
     (draft.reading === undefined || draft.limit === undefined);
@@ -142,17 +153,29 @@ export function EditActionGroup({
           value={String(draft.group)}
           onChange={(e) => set({ group: Number(e.target.value) })}
         >
+          {/* A group the craft does not list stays on show, so the list never reads as another group. */}
+          {unlisted ? (
+            <option value={draft.group}>{`AG${draft.group}`}</option>
+          ) : null}
           {groups.map((g) => (
             <option key={g.index} value={g.index}>
               {g.name === `AG${g.index}` ? g.name : `${g.index}: ${g.name}`}
             </option>
           ))}
         </Select>
+        {unlisted ? (
+          <FieldHint>
+            <Text size="xs" tone="warn">
+              {`The craft has no action group ${draft.group}`}
+            </Text>
+          </FieldHint>
+        ) : null}
       </Field>
-      <TextField
+      <SuggestField
         label="Label"
         value={draft.label}
         onChange={(label) => set({ label })}
+        suggestions={labels}
       />
       <Field>
         <FieldLabel as="span" id={`${idBase}-armed`}>

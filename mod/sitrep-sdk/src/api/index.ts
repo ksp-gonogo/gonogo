@@ -539,6 +539,8 @@ export {
   type PlanStepConcept,
   type PlanStepInput,
   type PlanStepKind,
+  type PlanStepOptionSource,
+  type PlanStepPickActions,
   type PlanStepValue,
   registerMode,
   registerModeSource,

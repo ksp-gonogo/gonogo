@@ -39,6 +39,22 @@ export function bodyPlacesKey(bodies: SystemBodies): string {
 }
 
 /**
+ * What the provider's places of the bodies depend on, from the bodies as a
+ * flight flies among them: which body each is, what it orbits and its
+ * elements. A system whose elements move with every reading is another
+ * system each time.
+ */
+export function systemPlacesKey(system: System): string {
+  return JSON.stringify(
+    system.bodies.map((b) => [
+      b.index ?? null,
+      b.parent ?? null,
+      b.orbit ?? null,
+    ]),
+  );
+}
+
+/**
  * The provider's places of the bodies, asked once and kept for the flights
  * that follow while each starts and ends inside what was answered and `key`
  * stays the same. Flights that ask while an ask is on its way share its

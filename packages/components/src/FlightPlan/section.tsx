@@ -8,7 +8,10 @@ import {
   usePlanningControlLoss,
   usePlanningModelGaps,
   usePlanningNeverEnds,
+  usePlanningOutOfDate,
+  usePlanningRun,
   usePlanningSettleBurns,
+  usePlanningSimulating,
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { useManeuverNodes } from "@ksp-gonogo/data";
@@ -30,19 +33,23 @@ import {
   Grid,
   Inline,
   ModalProvider,
+  Notice,
   Row,
   Stack,
   Text,
   TextField,
   useModal,
-  writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useState } from "react";
 import {
   controlLossLabel,
   forecastDvDetail,
+  NOT_KNOWN_BADGE,
+  OUT_OF_DATE,
+  planningBadge,
   planVerdict,
   signed,
+  simulatingLabel,
   stepBadge,
   stepName,
   stepTarget,
@@ -52,6 +59,7 @@ import { quantityOf } from "./inputs";
 import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan, PlanStep } from "./plan";
 import { MANEUVER, totalNeed } from "./plan";
+import { usePlanningProgress } from "./planningProgress";
 import { relayNotice } from "./relayNotice";
 import "./coreFigures";
 import "./coreSteps";
@@ -65,6 +73,7 @@ import {
 } from "./maneuver";
 import {
   applyPlan,
+  discardUnreadablePlans,
   type PlanCraft,
   savePlan,
   sendPlan,
@@ -74,6 +83,7 @@ import {
   useFlightPlanChangeBlock,
   useFlightPlans,
   useSentPlan,
+  useUnreadablePlans,
 } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
 import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
@@ -152,7 +162,12 @@ export function useAppliedPlan(): {
   };
 }
 
-/** Reports the plan's state and margin for the section's heading. */
+/**
+ * Reports the plan's state and margin for the section's heading. `pending`
+ * names a prediction that is out of date or not yet back, which the heading
+ * shows in place of a verdict, since there is no prediction of the plan as it
+ * stands to give one.
+ */
 function useReportStatus(
   scored: ScoredPlan | undefined,
   report: ModeSectionProps["reportStatus"] | undefined,
@@ -160,12 +175,21 @@ function useReportStatus(
   loss: { runs: number; of: number } | undefined,
   noPrediction: string | undefined,
   neverEnds: boolean,
+  pending: string | undefined,
+  progress: string | undefined,
 ): void {
-  const badge = scored
-    ? planVerdict(scored.state, loss, noPrediction ?? false, neverEnds)
-    : undefined;
-  const label = badge?.label;
-  const tone: Tone | undefined = badge?.tone;
+  const shown = !scored
+    ? undefined
+    : planningBadge(
+        planVerdict(scored.state, loss, noPrediction ?? false, neverEnds),
+        planning,
+        noPrediction === undefined ? pending : undefined,
+        progress,
+      );
+  /* While planning a plan on plan has no badge, and its heading still says its figure. */
+  const label = shown && (shown.badge?.label ?? "");
+  const tone: Tone | undefined = shown && (shown.badge?.tone ?? "neutral");
+  const beside = planning ? (shown?.beside ?? "") : undefined;
   const detail = planning
     ? forecastDvDetail(scored?.steps ?? [])
     : scored?.margin === undefined
@@ -174,15 +198,20 @@ function useReportStatus(
   useEffect(() => {
     report?.(
       label !== undefined && tone !== undefined
-        ? { label, tone, detail }
+        ? {
+            label,
+            tone,
+            detail,
+            ...(beside !== undefined ? { progress: beside } : {}),
+          }
         : undefined,
     );
-  }, [label, tone, detail, report]);
+  }, [label, tone, detail, beside, report]);
 }
 
 const NO_CRAFT_FOR_PLAN = "No craft to apply a plan to";
 
-/** A plan built from the four core steps, to start from. */
+/** A plan to start from: the first step of a flight from the hangar it is built in. */
 function starterPlan(id: string, hangar: boolean): FlightPlan {
   return {
     id,
@@ -201,12 +230,6 @@ function starterPlan(id: string, hangar: boolean): FlightPlan {
             id: "s1",
             kind: "launch",
             inputs: { heading: value("°", 90) },
-          },
-          {
-            id: "s2",
-            kind: "reach-orbit",
-            inputs: { body: "Kerbin", periapsis: value("km", 80) },
-            needsDv: value("m/s", 3_400),
           },
         ],
   };
@@ -257,6 +280,8 @@ function FlightPlanSectionBody({
   const loss = usePlanningControlLoss();
   const noPrediction = useNoPredictionLabel();
   const neverEnds = usePlanningNeverEnds();
+  /* What the heading says beside the verdict, or in place of one while nothing of the plan as it stands has been predicted yet. */
+  const { progress, pending } = usePlanningProgress(planning);
   useReportStatus(
     scored,
     reportStatus,
@@ -264,6 +289,8 @@ function FlightPlanSectionBody({
     planning ? loss : undefined,
     noPrediction,
     planning && neverEnds,
+    pending,
+    progress,
   );
   const nodes = useManeuverNodes();
   const { open, close } = useModal();
@@ -283,6 +310,7 @@ function FlightPlanSectionBody({
   if (!plan || !scored) {
     return (
       <Stack gap="related-compact">
+        <UnreadablePlans />
         <EmptyState>No plan applied</EmptyState>
         <Inline gap="related-compact">
           <Button
@@ -352,6 +380,7 @@ function FlightPlanSectionBody({
   };
   return (
     <Stack gap="related-compact">
+      <UnreadablePlans />
       {planning && changeBlock === undefined ? (
         <PlanEditor plan={plan} scored={scored} live={live} />
       ) : (
@@ -370,7 +399,9 @@ function FlightPlanSectionBody({
                       label: s.flagged ? "Off plan" : "On plan",
                       tone: (s.flagged ? "caution" : "go") as Tone,
                     }
-                  : stepBadge(s.status);
+                  : s.notFlown || s.endNotKnown
+                    ? { ...NOT_KNOWN_BADGE, figure: undefined }
+                    : stepBadge(s.status);
               const movable =
                 changeBlock === undefined &&
                 s.step.pinned === undefined &&
@@ -475,6 +506,33 @@ function FlightPlanSectionBody({
   );
 }
 
+/** Says which stored plans could not be read, so one missing from the list is never missing without a word. */
+function UnreadablePlans() {
+  const plans = useUnreadablePlans();
+  if (plans.length === 0) return null;
+  return (
+    <Notice
+      tone="warn"
+      footer={
+        <Button variant="ghost" onClick={discardUnreadablePlans}>
+          Discard
+        </Button>
+      }
+    >
+      <Stack gap="related-dense">
+        {plans.map((p, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: an unreadable entry may have no id, and the list never reorders
+          <span key={i}>
+            {p.name
+              ? `Stored plan “${p.name}” could not be read`
+              : "A stored plan could not be read"}
+          </span>
+        ))}
+      </Stack>
+    </Notice>
+  );
+}
+
 /**
  * Saves the plan as it stands: its steps and the reserve. The pinned steps are
  * listed at its head as the plan shows them, and are never saved with it.
@@ -507,11 +565,6 @@ function SaveSheet({
           />
         ))}
       </Stack>
-      <DataLineGroup>
-        <DataLine label="Reserve">
-          {writeQuantity(value("%", plan.reserve * 100), { decimals: 0 })}
-        </DataLine>
-      </DataLineGroup>
       <Inline gap="related-compact">
         <Button variant="ghost" onClick={onDone}>
           Cancel
@@ -567,8 +620,10 @@ function ApplySheet({
         {plans.map((p) => (
           <Row
             key={p.id}
+            as="button"
             interactive
             selected={p.id === chosen}
+            aria-pressed={p.id === chosen}
             onClick={() => setChosen(p.id)}
           >
             {p.name}

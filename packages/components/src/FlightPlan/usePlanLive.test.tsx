@@ -250,7 +250,7 @@ describe("the plan's live flight", () => {
       kind: string,
       inputs: PlanStep["inputs"],
     ): PlanStep => ({ id, kind, inputs });
-    const minute = wait("hold", "wait-time", { duration: value("s", 60) });
+    const minute = wait("hold", "wait", { duration: value("s", 60) });
     const climb: PlanStep = { id: "up", kind: "launch", inputs: {} };
     const burn = wait("burn", "maneuver", { at: value("s", 100) });
     const of = (...steps: PlanStep[]): FlightPlan => ({ ...plan, steps });
@@ -281,7 +281,7 @@ describe("the plan's live flight", () => {
 
     it("starts a plan first seen on a craft already flying at that moment, so a first wait is done that long after", () => {
       const flight = mount(
-        of(wait("hold", "wait-time", { duration: value("s", 30) })),
+        of(wait("hold", "wait", { duration: value("s", 30) })),
       );
       flight.at(100);
       flight.at(129);
@@ -333,16 +333,16 @@ describe("the plan's live flight", () => {
     });
 
     it.each([
-      "wait-orbit",
-      "wait-node",
-      "wait-altitude",
-      "wait-phase",
-    ])("is passed over as not known where the flight cannot tell the end of a %s", (kind) => {
+      "apoapsis",
+      "maneuver node",
+      "altitude",
+      "phase angle",
+    ])("is passed over as not known where the flight cannot tell the end of a wait until %s", (until) => {
       const manual = wait("hand", "manual", {
         label: "Deploy",
         duration: value("s", 30),
       });
-      const flight = mount(of(climb, wait("hold", kind, {}), manual));
+      const flight = mount(of(climb, wait("hold", "wait", { until }), manual));
       flight.pad();
       flight.at(500);
       expect(flight.done()).toEqual(["up"]);
@@ -359,7 +359,11 @@ describe("the plan's live flight", () => {
         when: "none",
       });
       const flight = mount(
-        of(climb, wait("hold", "wait-node", { node: 1 }), fairing),
+        of(
+          climb,
+          wait("hold", "wait", { until: "maneuver node", node: 1 }),
+          fairing,
+        ),
       );
       flight.pad();
       flight.at(500);
@@ -418,7 +422,9 @@ describe("the plan's live flight", () => {
     });
 
     it("is the current step while nothing after it is left to fly", () => {
-      const flight = mount(of(climb, wait("hold", "wait-node", { node: 1 })));
+      const flight = mount(
+        of(climb, wait("hold", "wait", { until: "maneuver node", node: 1 })),
+      );
       flight.pad();
       flight.at(500);
       expect(flight.done()).toEqual(["up"]);
@@ -426,7 +432,7 @@ describe("the plan's live flight", () => {
     });
 
     it("keeps the steps the craft has done at their own times along a run predicted in flight, and takes the rest from the run", () => {
-      const rest = wait("rest", "wait-time", { duration: value("s", 60) });
+      const rest = wait("rest", "wait", { duration: value("s", 60) });
       const flown = of(climb, minute, rest);
       const flight = mount(flown);
       flight.pad();
@@ -458,7 +464,7 @@ describe("the plan's live flight", () => {
     const climb: PlanStep = { id: "up", kind: "launch", inputs: {} };
     const wait = (id: string, seconds: number): PlanStep => ({
       id,
-      kind: "wait-time",
+      kind: "wait",
       inputs: { duration: value("s", seconds) },
     });
     const of = (...steps: PlanStep[]): FlightPlan => ({ ...plan, steps });

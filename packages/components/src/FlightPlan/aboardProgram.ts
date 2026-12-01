@@ -4,6 +4,7 @@ import {
   actionGroupOf,
   CORE_STEPS,
   timedHold,
+  waitUntil,
 } from "@ksp-gonogo/core";
 import {
   hydrate,
@@ -100,6 +101,10 @@ export function aboardEndOf(
     case "target":
     case "settle-propellant":
       return { end: { kind: "now" } };
+    case CORE_STEPS.stage.id:
+      return {
+        blind: `Step ${n} fires the next stage, which the craft does not do by itself`,
+      };
     case "launch": {
       const clear = metres(step, "clearAltitude", CORE_STEPS.launch.inputs);
       return clear === undefined
@@ -133,33 +138,37 @@ export function aboardEndOf(
         SPLASHED,
         LANDED_HOLD_SECONDS,
       );
-    case "wait-altitude": {
-      const altitude = quantityOf(step, "altitude")?.in("m").valueOf();
-      const direction = textOf(step, "direction");
-      if (altitude === undefined) return notFlown;
-      if (direction === "rising")
-        return reading("vessel.flight", "altitudeAsl", ">=", altitude);
-      if (direction === "falling")
-        return reading("vessel.flight", "altitudeAsl", "<=", altitude);
-      return notFlown;
-    }
-    case "wait-orbit": {
-      const at = textOf(step, "at");
-      if (at === "apoapsis" || at === "periapsis")
+    case CORE_STEPS.wait.id: {
+      const until = waitUntil(step);
+      if (until === "altitude") {
+        const altitude = quantityOf(step, "altitude")?.in("m").valueOf();
+        const direction = textOf(step, "direction");
+        if (altitude === undefined) return notFlown;
+        if (direction === "rising")
+          return reading("vessel.flight", "altitudeAsl", ">=", altitude);
+        if (direction === "falling")
+          return reading("vessel.flight", "altitudeAsl", "<=", altitude);
+        return notFlown;
+      }
+      if (until === "apoapsis" || until === "periapsis")
         return {
           end: {
             kind: "instant",
             topic: "vessel.orbit",
-            field: at === "apoapsis" ? "apoapsisUt" : "periapsisUt",
+            field: until === "apoapsis" ? "apoapsisUt" : "periapsisUt",
           },
         };
-      if (at === "sunlight" || at === "shadow")
+      if (until === "sunlight" || until === "shadow")
         return reading(
           "vessel.light",
           "sunlit",
           "==",
-          at === "sunlight" ? 1 : 0,
+          until === "sunlight" ? 1 : 0,
         );
+      const hold = timedHold(step);
+      if (hold && "duration" in hold)
+        return { end: { kind: "delay", seconds: hold.duration } };
+      if (hold && "ut" in hold) return { end: { kind: "at", ut: hold.ut } };
       return notFlown;
     }
     case ACTION_GROUP_KIND: {

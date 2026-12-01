@@ -160,7 +160,7 @@ describe("a run from a craft already flying", async () => {
       inOrbit([
         {
           id: "hold",
-          kind: "wait-time",
+          kind: "wait",
           inputs: { duration: value("s", 3_000) },
         },
         {
@@ -183,8 +183,8 @@ describe("a run from a craft already flying", async () => {
       inOrbit([
         {
           id: "hold",
-          kind: "wait-ut",
-          inputs: { ut: value("ut", UT + 1_234) },
+          kind: "wait",
+          inputs: { until: "game time", ut: value("ut", UT + 1_234) },
         },
       ]),
     );
@@ -250,8 +250,8 @@ describe("a run from a craft already flying", async () => {
     const input = inOrbit([
       {
         id: "phase",
-        kind: "wait-phase",
-        inputs: { to: "Mun", angle: value("°", 110) },
+        kind: "wait",
+        inputs: { until: "phase angle", to: "Mun", angle: value("°", 110) },
       },
     ]);
     const run = await fly(input);
@@ -285,10 +285,10 @@ describe("a run from a craft already flying", async () => {
       const base = inOrbit([
         {
           id: "cross",
-          kind: "wait-altitude",
+          kind: "wait",
           inputs: direction
-            ? { altitude: value("m", 150_000), direction }
-            : { altitude: value("m", 150_000) },
+            ? { until: "altitude", altitude: value("m", 150_000), direction }
+            : { until: "altitude", altitude: value("m", 150_000) },
         },
       ]);
       return fly({
@@ -315,8 +315,8 @@ describe("a run from a craft already flying", async () => {
     const base = inOrbit([
       {
         id: "node",
-        kind: "wait-orbit",
-        inputs: { at: "ascending node" },
+        kind: "wait",
+        inputs: { until: "ascending node" },
       },
     ]);
     const speed = Math.sqrt(KERBIN_MU / ORBIT_RADIUS);
@@ -379,7 +379,7 @@ describe("a run's coasts and the paths a provider supplies for them", async () =
     expect(first.until).toBeCloseTo(run.outcome.t, 6);
   });
 
-  it("burns a node at its own time while the plan waits, and a wait for that node ends once its burn is done", async () => {
+  it("burns a node at its own time, then waits after it, since a plan's steps are flown in order, and a wait for that node ends once its burn is done", async () => {
     const input = inOrbit([]);
     const system = SolarSystem.of(input) as SolarSystem;
     const start = input.start as NonNullable<PredictionInput["start"]>;
@@ -408,25 +408,33 @@ describe("a run's coasts and the paths a provider supplies for them", async () =
         },
         {
           id: "long",
-          kind: "wait-time",
+          kind: "wait",
           inputs: { duration: value("s", plan.at + 600) },
         },
-        { id: "after", kind: "wait-node", inputs: { node: 1 } },
+        {
+          id: "after",
+          kind: "wait",
+          inputs: { until: "maneuver node", node: 1 },
+        },
       ]),
     );
     const burned = run.steps.find((s) => s.stepId === "node-1")?.reachedAt;
     const waited = run.steps.find((s) => s.stepId === "long")?.reachedAt;
     const after = run.steps.find((s) => s.stepId === "after")?.reachedAt;
-    /* The node burned inside the long wait, at its own time, not after it. */
+    /* The node burned at its own time, and the long wait after it began once the burn was done. */
     expect(burned).toBeDefined();
-    expect(burned).toBeLessThan(waited ?? 0);
     expect(Math.abs((burned ?? 0) - plan.at)).toBeLessThan(120);
+    expect(
+      Math.abs((waited ?? 0) - (burned ?? 0) - (plan.at + 600)),
+    ).toBeLessThan(1);
     expect(after).toBeGreaterThanOrEqual(waited ?? 0);
   });
 
   it("ends the plan with a note when it waits for a node the craft does not have", async () => {
     const run = await fly(
-      inOrbit([{ id: "w", kind: "wait-node", inputs: { node: 2 } }]),
+      inOrbit([
+        { id: "w", kind: "wait", inputs: { until: "maneuver node", node: 2 } },
+      ]),
     );
     expect(run.events.map((e) => e.text)).toContain("No maneuver node 2");
   });

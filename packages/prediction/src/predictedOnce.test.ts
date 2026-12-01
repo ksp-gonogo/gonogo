@@ -1,0 +1,138 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PredictionClient, PredictionRequest } from "./client";
+import { keyOf, MOST_PREDICTIONS_KEPT, predictedOnce } from "./predictedOnce";
+import { twoStageCraft } from "./test/fixtures";
+import type { Prediction } from "./types";
+
+const answer = (refused?: string, planned = 1): Prediction => ({
+  runs: [
+    {
+      run: 0,
+      weight: 0,
+      draws: {},
+      track: [],
+      samples: [],
+      stages: [],
+      apex: { t: 20, altitude: 9_000 },
+      outcome: { kind: "impact", t: 60, latitude: 0, longitude: 0, speed: 9 },
+      steps: [],
+      events: [],
+      maxAngleOfAttack: 0,
+      ...(refused !== undefined ? { refused } : {}),
+    },
+  ],
+  centre: 0,
+  planned,
+  aeroModel: "stock",
+  pilot: "core",
+  feasibility: [],
+  gaps: [],
+});
+
+function fake(made: () => Prediction = () => answer()) {
+  const predict = vi.fn(async (_r: PredictionRequest) => made());
+  const full = vi.fn(async (_run: number) => undefined);
+  const client: PredictionClient = {
+    predict: predict as PredictionClient["predict"],
+    full,
+    balance: async () => undefined,
+    cancel: () => undefined,
+    dispose: () => undefined,
+  };
+  return { client, predict, full };
+}
+
+const ask = (batches = 12): PredictionRequest => ({
+  input: { ...twoStageCraft(), plan: { steps: [] } },
+  batches,
+});
+
+describe("a prediction client that keeps what it answered", () => {
+  it("answers a request it answered whole with the same prediction, without flying it again", async () => {
+    const { client, predict } = fake();
+    const once = predictedOnce(client);
+    const first = await once.predict(ask());
+    const onPartial = vi.fn();
+    const again = await once.predict({ ...ask(), onPartial });
+    expect(predict).toHaveBeenCalledTimes(1);
+    expect(again).toBe(first);
+    expect(onPartial).toHaveBeenCalledWith(first);
+  });
+
+  it("flies a request that differs in anything it asks", async () => {
+    const { client, predict } = fake();
+    const once = predictedOnce(client);
+    await once.predict(ask(90));
+    await once.predict(ask(91));
+    await once.predict({ ...ask(90), paths: { paths: async () => [] } });
+    expect(predict).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps no prediction cut short, with a run refused, or asked of the game through a relay", async () => {
+    for (const [made, extra] of [
+      [() => answer(undefined, 97), {}],
+      [() => answer("The provider refused the path"), {}],
+      [() => answer(), { relay: async () => undefined }],
+    ] as const) {
+      const { client, predict } = fake(made);
+      const once = predictedOnce(client);
+      await once.predict({ ...ask(), ...extra });
+      await once.predict({ ...ask(), ...extra });
+      expect(predict).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("lets the oldest go past the most it keeps", async () => {
+    const { client, predict } = fake();
+    const once = predictedOnce(client);
+    for (let i = 0; i <= MOST_PREDICTIONS_KEPT; i += 1)
+      await once.predict(ask(i));
+    await once.predict(ask(0));
+    expect(predict).toHaveBeenCalledTimes(MOST_PREDICTIONS_KEPT + 2);
+  });
+
+  it("has the client fly a kept request again before it flies one of its runs in full", async () => {
+    const { client, predict, full } = fake();
+    const once = predictedOnce(client);
+    await once.predict(ask(90));
+    await once.predict(ask(91));
+    await once.predict(ask(90));
+    expect(predict).toHaveBeenCalledTimes(2);
+    await once.full(3);
+    expect(predict).toHaveBeenCalledTimes(3);
+    expect(predict.mock.calls[2][0].batches).toBe(90);
+    expect(full).toHaveBeenCalledWith(3);
+  });
+
+  it("keys a byte array by its length and a digest, and still flies a request whose bytes differ", async () => {
+    const { client, predict } = fake();
+    const once = predictedOnce(client);
+    const pixels = (fill: number) => new Uint8Array(4_000_000).fill(fill);
+    const withMap = (fill: number): PredictionRequest => ({
+      ...ask(),
+      input: {
+        ...ask().input,
+        biomeMaps: {
+          Kerbin: {
+            width: 2000,
+            height: 1000,
+            bytesPerPixel: 2,
+            exactSearch: false,
+            nonExactThreshold: -1,
+            neighborColorThresh: 0,
+            attributes: [],
+            palette: new Uint8Array(4),
+            pixels: pixels(fill),
+          },
+        },
+      },
+    });
+    const sized = (r: PredictionRequest) => keyOf(r)?.key.length ?? 0;
+    expect(sized(withMap(1)) - sized(ask())).toBeLessThan(1_000);
+    await once.predict(withMap(1));
+    await once.predict(withMap(1));
+    expect(predict).toHaveBeenCalledTimes(1);
+    await once.predict(withMap(2));
+    expect(predict).toHaveBeenCalledTimes(2);
+  });
+});

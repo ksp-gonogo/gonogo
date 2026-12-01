@@ -19,7 +19,7 @@ import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { FlightPlanComponent } from "./index";
 import { quantityOf, textOf } from "./inputs";
-import { maneuverStepOf } from "./maneuver";
+import { maneuverStepOf, MANEUVER_TIME_PASSED as PASSED } from "./maneuver";
 import { type FlightPlan, MANEUVER } from "./plan";
 import {
   resetPlanStoreCache,
@@ -249,6 +249,41 @@ describe("a Maneuver step", () => {
     await waitFor(() =>
       expect(stored()[0]?.steps[1]?.inputs.node).toBe("node-9"),
     );
+    await act(async () => {});
+  });
+
+  it("says in flight when its time from lift-off has already passed, and still places and saves it", async () => {
+    const plan = withManeuver({ at: 1, prograde: 100, normal: 0, radial: 0 });
+    savePlan(plan);
+    applyHere(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    mount(fixture);
+    act(() => inFlight(fixture));
+    fireEvent.click(await screen.findByRole("button", { name: "Maneuver" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
+    expect(within(dialog).getByText(PASSED)).toBeTruthy();
+    expect(
+      within(dialog).getByRole("button", { name: "Place node" }),
+    ).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
+    await act(async () => {});
+  });
+
+  it("says nothing of a time from lift-off still ahead", async () => {
+    const plan = withManeuver({
+      at: NOW - LAUNCH + 600,
+      prograde: 100,
+      normal: 0,
+      radial: 0,
+    });
+    savePlan(plan);
+    applyHere(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    mount(fixture);
+    act(() => inFlight(fixture));
+    fireEvent.click(await screen.findByRole("button", { name: "Maneuver" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
+    expect(within(dialog).queryByText(PASSED)).toBeNull();
     await act(async () => {});
   });
 

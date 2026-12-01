@@ -367,8 +367,15 @@ export interface Insets {
 /** Measures the plot area the chart draws, so a strip above it lines up to its edges whatever the tick labels' width. */
 export function usePlotInsets(container: React.RefObject<HTMLElement>) {
   const [insets, setInsets] = useState<Insets | undefined>(undefined);
+  /* The container may be drawn only after a first render that returned early, so each render looks for it, and watches it once it is there. */
+  const watched = useRef<{ el: HTMLElement; stop: () => void } | undefined>(
+    undefined,
+  );
   useLayoutEffect(() => {
     const el = container.current;
+    if (watched.current?.el === el) return;
+    watched.current?.stop();
+    watched.current = undefined;
     if (!el) return;
     const measure = () => {
       const area = el.querySelector("[data-plot-area]");
@@ -392,14 +399,29 @@ export function usePlotInsets(container: React.RefObject<HTMLElement>) {
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(el);
-    /* The chart draws its plot after it has measured its own box, so the plot appears in the container a moment after the container does. */
+    /* The chart draws its plot after it has measured its own box, so the plot appears in the container a moment after the container does, and moves when its tick labels change width. */
     const drawn = new MutationObserver(measure);
-    drawn.observe(el, { childList: true, subtree: true });
-    return () => {
-      resized.disconnect();
-      drawn.disconnect();
+    drawn.observe(el, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
+    watched.current = {
+      el,
+      stop: () => {
+        resized.disconnect();
+        drawn.disconnect();
+      },
     };
   });
+  useLayoutEffect(
+    () => () => {
+      watched.current?.stop();
+      watched.current = undefined;
+    },
+    [],
+  );
   return insets;
 }
 

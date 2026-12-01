@@ -76,7 +76,7 @@ describe("a wait written short", () => {
   it("has a screen reader read its whole duration, with no tab stop", () => {
     const wait: PlanStep = {
       id: "w",
-      kind: "wait-time",
+      kind: "wait",
       inputs: { duration: value("s", 22_645) },
     };
     card({ scored: { ...scored, step: wait } });

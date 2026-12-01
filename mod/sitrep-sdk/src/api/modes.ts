@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { type ReactNode, useMemo, useSyncExternalStore } from "react";
 import type {
   CareerContractParameter,
   MissionObjectiveTest,
@@ -203,12 +203,18 @@ export interface ModeScreenEntry {
  * @category Modes
  */
 export interface SectionStatus {
-  /** The state in words, such as "Fails at step 3". */
+  /** The state in words, such as "Fails at step 3", or an empty string for a section with no state to show beside its figure. */
   label: string;
   /** How good or bad the state is. */
   tone: Tone;
   /** A figure that goes with the state, such as "margin -120 m/s". */
   detail?: string;
+  /**
+   * Work under way beside the state, such as "Simulating 34 %", shown as a
+   * badge ahead of the state's badge. An empty string or absent while there
+   * is none.
+   */
+  progress?: string;
 }
 
 /**
@@ -261,6 +267,77 @@ export interface PlanStepInput {
   optionsFrom?: "engines";
   /** True to add the name of each switchable device the prediction models declare for the craft to `options`, such as a scanner. */
   optionsFromDevices?: boolean;
+  /**
+   * Names the Uplink reads itself and adds to `options`, such as the name tags
+   * of the craft's CPUs or the files in an Archive. While the source has names,
+   * the input is picked from the list and a step whose value is not among them
+   * cannot be saved; while it has none, the input takes any name.
+   */
+  optionsSource?: PlanStepOptionSource;
+  /**
+   * Called when the operator picks a name for a string input picked from a
+   * list, with the name, the step's inputs as the editor holds them with the
+   * new name in place, and what the Uplink may do in reply, such as ask
+   * whether to copy a file to a CPU. Not called when the input is emptied.
+   */
+  onPick?: (
+    value: string,
+    inputs: Readonly<Record<string, PlanStepValue>>,
+    actions: PlanStepPickActions,
+  ) => void;
+  /**
+   * What is wrong with the value of an input picked from a list, given the
+   * rest of the step, shown beside the input, such as a file the chosen CPU
+   * does not carry. Returns
+   * `undefined` for nothing wrong, and also when it is not known. A fault does
+   * not stop the step being saved. Read again each time the editor is drawn:
+   * when an input changes, when one of the step's option sources calls its
+   * `onChange`, and when a dialog opened from {@link PlanStepInput.onPick}
+   * closes.
+   */
+  faultFor?: (
+    inputs: Readonly<Record<string, PlanStepValue>>,
+  ) => string | undefined;
+}
+
+/**
+ * What a Flight Plan step input's `onPick` may do in reply to the operator's
+ * pick. Useful for asking the operator something about the name just picked
+ * without leaving the step's editor. Passed to {@link PlanStepInput}'s `onPick`.
+ *
+ * @category Flight plan
+ */
+export interface PlanStepPickActions {
+  /**
+   * Opens a dialog over the step's editor with the title given, showing what
+   * `content` draws. `content` is handed the function that closes the dialog.
+   * The dialog is drawn outside the stream's provider, so content that reads
+   * the stream takes the client from {@link getActiveTelemetryClient}.
+   */
+  openDialog: (
+    content: (close: () => void) => ReactNode,
+    options: { title: string },
+  ) => void;
+}
+
+/**
+ * Where a Flight Plan step input's names come from when the Uplink reads them
+ * itself, such as the name tags of the craft's CPUs. It is read outside any
+ * React tree, so it reads the stream through
+ * {@link getActiveTelemetryClient} rather than a hook. Useful for offering the
+ * operator only names that exist on the craft or in the game. Used in a
+ * {@link PlanStepInput}'s `optionsSource`.
+ *
+ * @category Flight plan
+ */
+export interface PlanStepOptionSource {
+  /**
+   * The names offered now, or `undefined` while they are not known, such as
+   * with no game connected. Returns the same array until the names change.
+   */
+  read: () => readonly string[] | undefined;
+  /** Calls `onChange` whenever the names change, until the returned function is called. */
+  subscribe: (onChange: () => void) => () => void;
 }
 
 /**

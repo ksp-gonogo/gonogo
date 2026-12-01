@@ -2,6 +2,7 @@ import { SolarSystem, type TrackPoint } from "@ksp-gonogo/prediction";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import {
+  type ContactRelay,
   type ContactWorld,
   contactBands,
   contactFrame,
@@ -50,6 +51,18 @@ describe("sweepContacts", () => {
       3600,
       6,
     );
+  });
+
+  it("counts a stretch between two samples further apart than the sweep's spacing as not known, never in contact", () => {
+    const day = 86_400;
+    const track: TrackPoint[] = [
+      ...orbit(361),
+      { t: 3600 + 9 * day, latitude: 0, longitude: 0, altitude: 100_000 },
+    ];
+    const contacts = sweepContacts(world(), track, 0);
+    expect(contacts.notKnown).toEqual([{ from: 3600, to: 3600 + 9 * day }]);
+    expect(contacts.contactSeconds).toBeLessThan(3600);
+    expect(contacts.coveredSeconds).toBeCloseTo(3600, 6);
   });
 
   it("places an edge between samples, not on one", () => {
@@ -1174,7 +1187,12 @@ describe("sweepContacts through another craft that passes the signal on", () => 
       };
     },
   });
-  const sweep = (link: ReturnType<typeof model>, placed = true, relay = true) =>
+  const sweep = (
+    link: ReturnType<typeof model>,
+    placed = true,
+    relay = true,
+    surface?: ContactRelay["surface"],
+  ) =>
     sweepContacts(
       world({
         system: systemWith(placed),
@@ -1191,13 +1209,41 @@ describe("sweepContacts through another craft that passes the signal on", () => 
         ],
         link,
         ...(relay
-          ? { relays: [{ id: RELAY, name: "Mun Probe", about: "Kerbin" }] }
+          ? {
+              relays: [
+                {
+                  id: RELAY,
+                  name: "Mun Probe",
+                  about: "Kerbin",
+                  ...(surface ? { surface } : {}),
+                },
+              ],
+            }
           : {}),
       }),
       flight,
       0,
     );
   const whole = [{ startUt: 0, endUt: 3600, inContact: true }];
+
+  it("places a craft resting on the launch body where it rests, and does not know a link through one with no height", () => {
+    const links = model({
+      [`craft>${RELAY}`]: { rate: 16_000_000 },
+      [`${RELAY}>ground:KSC`]: { rate: 4_000_000 },
+    });
+    const splashed = sweep(links, false, true, {
+      latitude: -0.2,
+      longitude: -74,
+      altitude: 0,
+    });
+    expect(splashed.spans).toEqual(whole);
+    expect(splashed.notKnown).toBeUndefined();
+    const landed = sweep(links, false, true, {
+      latitude: -0.2,
+      longitude: -74,
+    });
+    expect(landed.notKnown).toEqual([{ from: 0, to: 3600 }]);
+  });
 
   it("is in contact through a craft that reaches both the craft and a station, at the least of the two links' rates, and names that craft as carrying it", () => {
     const got = sweep(

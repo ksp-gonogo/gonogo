@@ -35,7 +35,7 @@ const steps: PlanStep[] = [
     kind: "reach-orbit",
     inputs: { body: "Mun", periapsis: value("m", 10_000) },
   },
-  { id: "wait", kind: "wait-time", inputs: { duration: value("s", 600) } },
+  { id: "wait", kind: "wait", inputs: { duration: value("s", 600) } },
 ];
 
 const input = (): PredictionInput => ({

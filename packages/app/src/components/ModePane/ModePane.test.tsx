@@ -11,9 +11,19 @@ import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModePane } from "./ModePane";
 
+/** The work under way the test plan section reports beside its verdict, or none. */
+let progress: string | undefined;
+/** The test plan section's verdict. */
+let verdict = "Fails at step 3";
+
 function Plan({ reportStatus }: ModeSectionProps) {
   useEffect(
-    () => reportStatus({ label: "Fails at step 3", tone: "nogo" }),
+    () =>
+      reportStatus({
+        label: verdict,
+        tone: "nogo",
+        ...(progress !== undefined ? { progress } : {}),
+      }),
     [reportStatus],
   );
   return <p>Steps here</p>;
@@ -66,6 +76,8 @@ function mockWidth(narrow: boolean) {
 }
 
 afterEach(() => {
+  progress = undefined;
+  verdict = "Fails at step 3";
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -104,6 +116,42 @@ describe("ModePane", () => {
     expect(heading.lastElementChild).toBeEmptyDOMElement();
     const bare = screen.getByRole("heading", { name: /Test Boot/ });
     expect(bare.children).toHaveLength(1);
+  });
+
+  it("puts the work under way in the heading's badge slot, ahead of the verdict, and shows nothing there while there is none", () => {
+    mockWidth(false);
+    progress = "Simulating 3 %";
+    const { unmount } = renderPane(DESIGN);
+    const heading = screen.getByRole("heading", { name: /Test Plan/ });
+    const chip = heading.querySelector("[data-progress]");
+    expect(chip).toHaveTextContent("Simulating 3 %");
+    expect(chip?.parentElement).toHaveAttribute("data-status");
+    expect(chip?.nextElementSibling).toHaveTextContent("Fails at step 3");
+    unmount();
+    progress = "";
+    renderPane(DESIGN);
+    expect(
+      screen
+        .getByRole("heading", { name: /Test Plan/ })
+        .querySelector("[data-progress]"),
+    ).toBeNull();
+  });
+
+  it("draws no badge for a section that reports no state in words, and keeps its detail row", () => {
+    mockWidth(false);
+    verdict = "";
+    renderPane(DESIGN);
+    const heading = screen.getByRole("heading", { name: /Test Plan/ });
+    expect(heading.querySelector("[data-status]")).toBeEmptyDOMElement();
+    expect(heading.children).toHaveLength(3);
+  });
+
+  it("gives no place to work under way for a section that reports none", () => {
+    mockWidth(false);
+    progress = undefined;
+    renderPane(DESIGN);
+    const heading = screen.getByRole("heading", { name: /Test Plan/ });
+    expect(heading.querySelector("[data-progress]")).toBeNull();
   });
 
   it("keeps the Timeline on screen in planning mode, saying so while there is no run", () => {

@@ -25,6 +25,7 @@ function useEditorPlanCarry(): void {
   const { scene } = useGameContext();
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   const vesselId = identity?.vesselId ?? undefined;
+  const name = identity?.name ?? "";
   const onPad = identity?.situation === Situation.PreLaunch;
   const launchUt =
     identity?.launchUt == null ? undefined : Number(identity.launchUt);
@@ -34,9 +35,9 @@ function useEditorPlanCarry(): void {
   }, [scene, save]);
   useEffect(() => {
     if (scene === "Flight" && vesselId && save !== undefined) {
-      carryEditorPlan({ save, vesselId, onPad, launchUt });
+      carryEditorPlan({ save, vesselId, name, onPad, launchUt });
     }
-  }, [scene, save, onPad, vesselId, launchUt]);
+  }, [scene, save, onPad, vesselId, name, launchUt]);
 }
 
 /** Latches the applied plan against the live flight, with the steps pinned to its head, as the Flight Plan widget does. */

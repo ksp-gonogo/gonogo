@@ -6,6 +6,13 @@ import {
   type PlanStep,
 } from "../types";
 import { quantityIn } from "./inputs";
+import {
+  activeSince,
+  type CatchesUp,
+  caughtUp,
+  handedInward,
+  wrapped,
+} from "./stepChain";
 import { CORE_STEPS } from "./stepVocabulary";
 
 /** The step kind that asks for an action group to be fired, at a time or at a reading. */
@@ -107,16 +114,17 @@ export function withActionGroupSteps(pilot: Pilot): Pilot {
       /* The wrapper's reads copy the inner run's maps on every tick, so a plan with no such step does not pay for them. */
       if (!plan.some((s) => s.kind === ACTION_GROUP_KIND))
         return pilot.begin(plan, hand, flying, settings, link);
-      const flown = plan.filter((s) => s.kind !== ACTION_GROUP_KIND);
-      return new Fires(
-        pilot.begin(flown, hand, flying, settings, link),
-        plan as readonly PlanStep[],
+      const flown = handedInward(
+        plan,
+        plan.filter((s) => s.kind !== ACTION_GROUP_KIND),
       );
+      const inner = pilot.begin(flown, hand, flying, settings, link);
+      return wrapped(inner, new Fires(inner, plan as readonly PlanStep[]));
     },
   };
 }
 
-class Fires implements PilotRun {
+class Fires implements PilotRun, CatchesUp {
   private readonly at = new Map<string, number>();
   private readonly own: PilotEvent[] = [];
   /** When each threshold step's condition began to hold, while it does. */
@@ -160,11 +168,9 @@ class Fires implements PilotRun {
     return declinedCorrectionOf(this.inner);
   }
 
-  /** When the step at `index` became active: when the step before it was reached, or the run's start for the first. */
+  /** When the step at `index` became active: when the step before it in the whole plan was reached, or the run's start for the plan's first. */
   private anchor(index: number): number | undefined {
-    if (index === 0) return this.started;
-    const before = this.plan[index - 1].id;
-    return this.at.get(before) ?? this.inner.reached.get(before);
+    return activeSince(this, this.plan, this.plan[index].id, this.started);
   }
 
   /** The groups whose steps are reached at this moment. */
@@ -226,16 +232,24 @@ class Fires implements PilotRun {
     const before = this.settle(state);
     const command = this.inner.step(state);
     const add = (c: PilotCommand): WatchingCommand => {
-      const after = this.settle(state);
-      const groups = [...before, ...after];
-      const held: WatchingCommand = {
-        ...c,
-        ...(this.watching() ? { watching: true as const } : {}),
-      };
-      return groups.length === 0
-        ? held
-        : { ...held, actionGroups: [...(c.actionGroups ?? []), ...groups] };
+      const caught = caughtUp(
+        this,
+        state,
+        this.catchUp(state, withGroups(c, before)),
+      );
+      return this.watching() ? { ...caught, watching: true } : caught;
     };
     return command instanceof Promise ? command.then(add) : add(command);
   }
+
+  catchUp(state: PilotState, c: PilotCommand): PilotCommand {
+    return withGroups(c, this.settle(state));
+  }
+}
+
+/** `c` firing `groups` as well. */
+function withGroups(c: PilotCommand, groups: readonly number[]): PilotCommand {
+  return groups.length === 0
+    ? c
+    : { ...c, actionGroups: [...(c.actionGroups ?? []), ...groups] };
 }

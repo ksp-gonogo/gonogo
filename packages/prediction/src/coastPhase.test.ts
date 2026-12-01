@@ -12,7 +12,7 @@ import type { PlanStep, PredictionInput } from "./types";
 const PROBE = "236635546";
 
 const toOrbit: PlanStep[] = [
-  { id: "wait", kind: "wait-time", inputs: { duration: value("s", 60) } },
+  { id: "wait", kind: "wait", inputs: { duration: value("s", 60) } },
   {
     id: "up",
     kind: "launch",

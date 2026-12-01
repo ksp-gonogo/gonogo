@@ -41,7 +41,15 @@ export function acceptFlightPlanWrites(
         removePlan(msg.id);
         break;
       case "flight-plan-apply":
-        applyPlan({ save: msg.save, craft: msg.craft }, msg.planId, msg.atUt);
+        applyPlan(
+          {
+            save: msg.save,
+            craft: msg.craft,
+            ...(msg.name === undefined ? {} : { name: msg.name }),
+          },
+          msg.planId,
+          msg.atUt,
+        );
         break;
       case "flight-plan-send":
         sendPlan({ save: msg.save, craft: msg.craft });

@@ -556,7 +556,9 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await waitFor(() =>
       expect(screen.getAllByText(refusedWords)).toHaveLength(1),
     );
-    expect(screen.queryByText("No prediction")).toBeNull();
+    /* A round flown for the craft before its last reading stays on show until the craft has stood for the settle. */
+    await waitFor(() => expect(screen.queryByText("No prediction")).toBeNull());
+    expect(screen.getAllByText(refusedWords)).toHaveLength(1);
     expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
     await act(async () => resetScreenModeForTests());
   });
@@ -575,7 +577,9 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await waitFor(() =>
       expect(screen.getAllByText(refusedWords)).toHaveLength(1),
     );
-    expect(screen.queryByText("No prediction")).toBeNull();
+    /* A round flown for the craft before its last reading stays on show until the craft has stood for the settle. */
+    await waitFor(() => expect(screen.queryByText("No prediction")).toBeNull());
+    expect(screen.getAllByText(refusedWords)).toHaveLength(1);
     expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
     await act(async () => resetScreenModeForTests());
   });

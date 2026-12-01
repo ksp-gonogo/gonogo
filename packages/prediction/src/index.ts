@@ -86,15 +86,22 @@ export {
   quantityInput,
   type StepVocabulary,
   stringInput,
+  WAIT_INPUTS,
+  WAIT_UNTIL,
+  type WaitUntil,
+  waitUntil,
 } from "./pilot/stepVocabulary";
 export { timedHold } from "./pilot/wait";
+export { createPredictionPool, predictionPoolSize } from "./pool";
 export {
   BATCHES,
+  feasibilityOf,
   flyRun,
   type PredictOptions,
   predict,
   RUNS_PER_BATCH,
 } from "./predict";
+export { MOST_PREDICTIONS_KEPT, predictedOnce } from "./predictedOnce";
 export * from "./providerReads";
 export type {
   AeroConfiguration,

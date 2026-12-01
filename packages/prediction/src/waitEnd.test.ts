@@ -97,7 +97,7 @@ describe("a step ended by a registered rule", () => {
     const run = await fly(
       inOrbit([
         { id: "a", kind: "scan", inputs: { after: 1_000 } },
-        { id: "b", kind: "wait-time", inputs: { duration: value("s", 500) } },
+        { id: "b", kind: "wait", inputs: { duration: value("s", 500) } },
       ]),
     );
     const a = run.steps.find((s) => s.stepId === "a")?.reachedAt ?? 0;
@@ -206,7 +206,7 @@ describe("a scanner that draws charge only through the scan step", () => {
     };
     const input = {
       ...inOrbit([
-        { id: "w", kind: "wait-time", inputs: { duration: value("s", 500) } },
+        { id: "w", kind: "wait", inputs: { duration: value("s", 500) } },
         { id: "s", kind: "scan", inputs: {} },
       ]),
       models: [model],
@@ -250,7 +250,7 @@ describe("a scanner that draws charge only through the scan step", () => {
     };
     const run = await fly(
       inOrbit([
-        { id: "w", kind: "wait-time", inputs: { duration: value("s", 100) } },
+        { id: "w", kind: "wait", inputs: { duration: value("s", 100) } },
         { id: "s", kind: "scan", inputs: {} },
       ]),
       unread,
@@ -299,7 +299,7 @@ describe("a scanner that stops itself for want of charge in the middle of the sc
     };
     const input = {
       ...inOrbit([
-        { id: "w", kind: "wait-time", inputs: { duration: value("s", 500) } },
+        { id: "w", kind: "wait", inputs: { duration: value("s", 500) } },
         { id: "s", kind: "scan", inputs: {} },
       ]),
       models: [model],
@@ -321,7 +321,7 @@ describe("a timed wait whose time cannot be read", () => {
   it("does not end, rather than ending at once, whether its duration is missing or is not a quantity", async () => {
     const unread: PlanStep["inputs"][] = [{}, { duration: "soon" }];
     for (const inputs of unread) {
-      const run = await fly(inOrbit([{ id: "w", kind: "wait-time", inputs }]));
+      const run = await fly(inOrbit([{ id: "w", kind: "wait", inputs }]));
       expect(run.steps.find((s) => s.stepId === "w")?.reachedAt).toBe(
         undefined,
       );
@@ -337,8 +337,8 @@ describe("a wait for a phase angle to a body whose place is not known", () => {
     const input = inOrbit([
       {
         id: "p",
-        kind: "wait-phase",
-        inputs: { to: "Minmus", angle: value("°", 110) },
+        kind: "wait",
+        inputs: { until: "phase angle", to: "Minmus", angle: value("°", 110) },
       },
     ]);
     const system = stockSystem(UT);

@@ -240,34 +240,39 @@ export function buildSegmentedPath(
   return out;
 }
 
-/** Closed band between a lower and upper y for each x. */
+/** Closed band between a lower and upper y for each x, one closed shape for each run between `breaks`. */
 export function buildBandPath(
   xs: number[],
   yLow: number[],
   yHigh: number[],
   scaleX: (v: number) => number,
   scaleY: (v: number) => number,
+  breaks: readonly number[] = [],
 ): string {
   if (xs.length === 0) return "";
   const n = Math.min(xs.length, yLow.length, yHigh.length);
-  const cols: number[] = [];
+  const runs: number[][] = [[]];
   for (let i = 0; i < n; i++) {
-    if (isPlottable(xs[i], yLow[i]) && Number.isFinite(yHigh[i])) cols.push(i);
+    if (breaks.includes(i) && runs[runs.length - 1].length > 0) runs.push([]);
+    if (isPlottable(xs[i], yLow[i]) && Number.isFinite(yHigh[i]))
+      runs[runs.length - 1].push(i);
   }
-  if (cols.length === 0) return "";
   const parts: string[] = [];
-  cols.forEach((i, k) => {
-    const x = scaleX(xs[i]).toFixed(2);
-    const y = scaleY(yHigh[i]).toFixed(2);
-    parts.push(`${k === 0 ? "M" : "L"}${x},${y}`);
-  });
-  for (let k = cols.length - 1; k >= 0; k--) {
-    const i = cols[k];
-    const x = scaleX(xs[i]).toFixed(2);
-    const y = scaleY(yLow[i]).toFixed(2);
-    parts.push(`L${x},${y}`);
+  for (const cols of runs) {
+    if (cols.length === 0) continue;
+    cols.forEach((i, k) => {
+      const x = scaleX(xs[i]).toFixed(2);
+      const y = scaleY(yHigh[i]).toFixed(2);
+      parts.push(`${k === 0 ? "M" : "L"}${x},${y}`);
+    });
+    for (let k = cols.length - 1; k >= 0; k--) {
+      const i = cols[k];
+      const x = scaleX(xs[i]).toFixed(2);
+      const y = scaleY(yLow[i]).toFixed(2);
+      parts.push(`L${x},${y}`);
+    }
+    parts.push("Z");
   }
-  parts.push("Z");
   return parts.join(" ");
 }
 

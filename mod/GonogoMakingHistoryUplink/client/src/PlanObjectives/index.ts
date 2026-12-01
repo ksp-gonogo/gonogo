@@ -35,8 +35,8 @@ function altitude(test: MissionObjectiveTest): ObjectiveMapping | undefined {
   return {
     condition: { kind: "value", quantity: "altitude", op: ">=", value: at },
     step: {
-      kind: "wait-altitude",
-      inputs: { altitude: at.in("m"), direction: "rising" },
+      kind: "wait",
+      inputs: { until: "altitude", altitude: at.in("m"), direction: "rising" },
     },
   };
 }

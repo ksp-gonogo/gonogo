@@ -66,8 +66,12 @@ describe("a contract objective mapped to a condition on the flight", () => {
       ],
     });
     expect(mapping?.step).toEqual({
-      kind: "wait-altitude",
-      inputs: { altitude: value("m", 70_000), direction: "rising" },
+      kind: "wait",
+      inputs: {
+        until: "altitude",
+        altitude: value("m", 70_000),
+        direction: "rising",
+      },
     });
   });
 
@@ -108,8 +112,8 @@ describe("a contract objective mapped to a condition on the flight", () => {
     );
     expect(mapping?.condition).toEqual({ kind: "body", body: "Mun" });
     expect(mapping?.step).toEqual({
-      kind: "wait-orbit",
-      inputs: { at: "sphere change" },
+      kind: "wait",
+      inputs: { until: "sphere change" },
     });
   });
 
@@ -261,8 +265,12 @@ CORE_UPLINK_CLIENT.registerContribution({
                 value: test.fields.altitude,
               },
               step: {
-                kind: "wait-altitude",
-                inputs: { altitude: 5000, direction: "rising" },
+                kind: "wait",
+                inputs: {
+                  until: "altitude",
+                  altitude: 5000,
+                  direction: "rising",
+                },
               },
             }
           : undefined,
@@ -361,7 +369,7 @@ describe("the objectives of the running mission", () => {
 
   it("map a test the mapper answers for, and leave a kind it does not, or no test, unmapped", () => {
     const list = planObjectives(undefined, MISSION);
-    expect(list[0]?.mapping?.step?.kind).toBe("wait-altitude");
+    expect(list[0]?.mapping?.step?.kind).toBe("wait");
     expect(list[1]?.mapping).toBeUndefined();
     expect(list[2]?.mapping).toBeUndefined();
   });

@@ -17,10 +17,10 @@ import { asFlown } from "./section";
 describe("the caution for a prediction whose runs lose control", () => {
   it("names the moment the first run loses control and the share that do", () => {
     expect(controlLossLabel({ at: 17.86, runs: 96, of: 96 })).toMatch(
-      /^Loses control at T\+18s in 100\s% of simulated runs$/,
+      /^Loses control at T\+18s in 100% of simulated runs$/,
     );
     expect(controlLossLabel({ at: 17.86, runs: 2, of: 96 })).toMatch(
-      /^Loses control at T\+18s in 2\s% of simulated runs$/,
+      /^Loses control at T\+18s in 2% of simulated runs$/,
     );
   });
 });
@@ -35,7 +35,7 @@ describe("a met step's badge", () => {
   it("carries the share when some did not", () => {
     expect(
       stepBadge({ kind: "met" } as never, { met: 88, of: 96 })?.figure,
-    ).toMatch(/^92\s%$/);
+    ).toMatch(/^92%$/);
   });
 });
 
@@ -49,7 +49,7 @@ describe("a likely-to-fail step's badge", () => {
   it("carries the share of simulated runs that met it when some did", () => {
     expect(
       stepBadge({ kind: "likely-to-fail", met: 24, of: 96 } as never)?.figure,
-    ).toMatch(/^25\s%$/);
+    ).toMatch(/^25%$/);
   });
 });
 

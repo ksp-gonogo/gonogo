@@ -348,7 +348,7 @@ describe("the plan pilot", () => {
         ...toOrbit.steps.slice(0, 2),
         {
           id: "wait",
-          kind: "wait-time",
+          kind: "wait",
           inputs: { duration: value("s", 3_000) },
         },
         { id: "after", kind: "action-group", inputs: { group: 3 } },
@@ -378,14 +378,14 @@ describe("the plan pilot", () => {
             when: "threshold",
             reading: "vessel.flight.altitudeAsl",
             op: "<=",
-            limit: value("m", 76_700),
+            limit: value("m", 77_000),
             sustain: value("s", 0),
             vantage: "scet",
           },
         },
         {
           id: "wait",
-          kind: "wait-time",
+          kind: "wait",
           inputs: { duration: value("s", 4_000) },
         },
       ],
@@ -401,7 +401,7 @@ describe("the plan pilot", () => {
     expect(fired).toBeLessThan(reached("wait") - 1_000);
     const altitudes = run?.samples ?? [];
     const first = altitudes.findIndex(
-      (x) => x.t > reached("orbit") && x.flight.altitudeAsl <= 76_700,
+      (x) => x.t > reached("orbit") && x.flight.altitudeAsl <= 77_000,
     );
     expect(Math.abs(fired - (altitudes[first]?.t ?? Number.NaN))).toBeLessThan(
       15,

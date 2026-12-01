@@ -154,7 +154,7 @@ const objective: PlanObjective = {
   optional: false,
   mapping: {
     condition: { kind: "body", body: "Mun" },
-    step: { kind: "wait-orbit", inputs: { at: "sphere change" } },
+    step: { kind: "wait", inputs: { until: "sphere change" } },
   },
 };
 
@@ -167,7 +167,7 @@ describe("Add step's Contract objectives group", () => {
         objectives={[
           {
             objective,
-            step: { kind: "wait-orbit", inputs: { at: "sphere change" } },
+            step: { kind: "wait", inputs: { until: "sphere change" } },
             manual: false,
           },
         ]}
@@ -179,7 +179,7 @@ describe("Add step's Contract objectives group", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "+ Reach the Mun: Get to the Mun" }),
     );
-    expect(added).toEqual([["1:0", "wait-orbit"]]);
+    expect(added).toEqual([["1:0", "wait"]]);
   });
 
   it("lists a mission objective in its own group, by its mission and title", () => {
@@ -205,7 +205,7 @@ describe("Add step's Contract objectives group", () => {
         objectives={[
           {
             objective,
-            step: { kind: "wait-orbit", inputs: {} },
+            step: { kind: "wait", inputs: { until: "sphere change" } },
             manual: false,
           },
           {
@@ -318,7 +318,7 @@ describe("the editor's Add step with a contract active", () => {
         screen.queryByRole("button", { name: "+ Fly high: Reach 70 km" }),
       ).toBeNull(),
     );
-    expect(visibleText()).toContain("Wait until an altitude");
+    expect(visibleText()).toContain("Wait70.0 km rising");
     expect(visibleText()).toContain("rising");
     await act(async () => {});
   });
@@ -331,7 +331,7 @@ describe("a step added for an objective", () => {
     reserve: 0.1,
     steps: [{ id: "s1", kind: "launch", inputs: { heading: 90 } }],
   };
-  const waitStep = { kind: "wait-orbit", inputs: { at: "sphere change" } };
+  const waitStep = { kind: "wait", inputs: { until: "sphere change" } };
 
   it("carries that one objective's key", () => {
     const next = addObjectiveStep(plan, objective, waitStep);

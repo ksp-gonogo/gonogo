@@ -282,7 +282,7 @@ const heliSteps = [
   },
   {
     id: "h2",
-    kind: "wait-time",
+    kind: "wait",
     inputs: { duration: { magnitude: 120, unit: "s" } },
     intents: [],
   },
@@ -291,7 +291,7 @@ const heliSteps = [
 const roverSteps = [
   {
     id: "r1",
-    kind: "wait-time",
+    kind: "wait",
     inputs: { duration: { magnitude: 600, unit: "s" } },
     intents: [],
   },
@@ -301,7 +301,7 @@ const roverSteps = [
 const rotorWaitSteps = [
   {
     id: "w1",
-    kind: "wait-time",
+    kind: "wait",
     inputs: { duration: { magnitude: 300, unit: "s" } },
     intents: [],
   },

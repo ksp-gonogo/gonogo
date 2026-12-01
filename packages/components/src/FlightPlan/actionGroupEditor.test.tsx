@@ -48,6 +48,31 @@ describe("the Action group step dialog", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("suggests the chosen group's own name as its label, and advises on a group the craft does not list while keeping it", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(
+      <EditActionGroup
+        groups={[
+          { index: 1, name: "AG1" },
+          { index: 37, name: "Solar" },
+        ]}
+        step={step({ group: 37, label: "" })}
+        onSave={onSave}
+        onRemove={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Label" }));
+    expect(screen.getByRole("option", { name: "Solar" })).toBeTruthy();
+    expect(screen.queryByText(/The craft has no action group/)).toBeNull();
+    dialog(step({ group: 12 }), onSave);
+    expect(screen.getByText("The craft has no action group 12")).toBeTruthy();
+    expect(screen.getAllByRole("combobox", { name: "Group" })[1]).toHaveValue(
+      "12",
+    );
+  });
+
   it("says beside Also wait for that the step watches it only once it is active", () => {
     dialog(step({ group: 2 }));
     expect(

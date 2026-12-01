@@ -22,6 +22,7 @@ import {
   controlLossLabel,
   missionClock,
   needsAnyDv,
+  planningBadge,
   planVerdict,
   signed,
   stepName,
@@ -34,6 +35,7 @@ import "./commsSection";
 import { useCraftPlanId } from "./craftPlan";
 import { usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan } from "./plan";
+import { usePlanningProgress } from "./planningProgress";
 import { useFlightPlan } from "./planStore";
 import type { ScoredPlan } from "./scoring";
 import { StepCard } from "./steps";
@@ -74,6 +76,9 @@ function FlightPlanComponent({
   const reason = useNoPredictionReason();
   const noPrediction = plan?.id === applied && reason !== undefined;
   const noPredictionLabel = useNoPredictionLabel();
+  const { pending, progress } = usePlanningProgress(
+    planning && plan?.id === applied,
+  );
   const refusedWords = usePlanningModelGaps().some((gap) =>
     gap.id.startsWith(PATH_REFUSED),
   );
@@ -89,17 +94,30 @@ function FlightPlanComponent({
       />
     );
   }
-  const badge = planVerdict(
-    scored.state,
-    loss,
-    (plan.id === applied && noPredictionLabel) || false,
-    plan.id === applied && neverEnds,
+  /* The tile follows the pane: no verdict while the plan as it stands has not been predicted. */
+  const { badge, beside } = planningBadge(
+    planVerdict(
+      scored.state,
+      loss,
+      (plan.id === applied && noPredictionLabel) || false,
+      plan.id === applied && neverEnds,
+    ),
+    planning && plan.id === applied,
+    noPredictionLabel === undefined ? pending : undefined,
+    progress,
   );
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
   return (
     <Panel
       panelTitle="FLIGHT PLAN"
-      panelBadges={[{ id: "state", label: badge.label, tone: badge.tone }]}
+      panelBadges={[
+        ...(badge
+          ? [{ id: "state", label: badge.label, tone: badge.tone }]
+          : []),
+        ...(beside
+          ? [{ id: "progress", label: beside, tone: "neutral" as const }]
+          : []),
+      ]}
       sections={
         small ? (
           <>
@@ -241,7 +259,7 @@ registerComponent<FlightPlanConfig>({
   description:
     "Your vessel's flight against the plan applied to it: the current step, and the Δv the remaining steps need.",
   tags: ["telemetry", "stages"],
-  defaultSize: { w: 9, h: 10 },
+  defaultSize: { w: 12, h: 10 },
   /* Narrower than this the header cuts the title short on a 900 px screen. */
   minSize: { w: 9, h: 4 },
   component: FlightPlanComponent,
@@ -288,6 +306,7 @@ export {
   applyPlan,
   carryEditorPlan,
   type FlightPlanSet,
+  type LaunchedCraft,
   type PlanCraft,
   readFlightPlanSet,
   removePlan,

@@ -124,10 +124,10 @@ describe("each step as a stretch of the prediction", () => {
     const plan: PlanStep[] = [
       { id: "up", kind: "launch", inputs: {} },
       { id: "orbit", kind: "reach-orbit", inputs: {} },
-      { id: "settle", kind: "wait-time", inputs: {} },
+      { id: "settle", kind: "wait", inputs: {} },
       { id: "group", kind: "action-group", inputs: {} },
       { id: "scan", kind: "survey.scan-altimetry-low", inputs: {} },
-      { id: "hold", kind: "wait-time", inputs: {} },
+      { id: "hold", kind: "wait", inputs: {} },
     ];
     const times = [79.7, 760.9, 810, 1_500, 840, 19_740];
     const phases = planPhases(
@@ -153,10 +153,36 @@ describe("each step as a stretch of the prediction", () => {
       from,
       to,
     });
-    const scan = phase("scan", "wait-time", 810, 840);
+    const scan = phase("scan", "wait", 810, 840);
     const group = phase("group", "action-group", 810, 1_500);
     expect(planAxis([group, scan])).toEqual({ phases: [scan], to: 1_500 });
     expect(planAxis([])).toEqual({ phases: [], to: undefined });
+  });
+
+  it("keeps a step met the moment the step before it was, as a stretch of no length", () => {
+    const plan: PlanStep[] = [
+      { id: "up", kind: "launch", inputs: {} },
+      { id: "drop", kind: "stage", inputs: {} },
+      { id: "hold", kind: "wait", inputs: {} },
+    ];
+    const phases = planPhases(
+      plan,
+      new Map([
+        ["up", 17],
+        ["drop", 17],
+        ["hold", 22],
+      ]),
+      0,
+    );
+    expect(phases.map((p) => [p.stepId, p.from, p.to])).toEqual([
+      ["up", 0, 17],
+      ["drop", 17, 17],
+      ["hold", 17, 22],
+    ]);
+    expect(planAxis(phases).phases.map((p) => p.stepId)).toEqual([
+      "up",
+      "hold",
+    ]);
   });
 
   it("leaves out a step the run did not reach", () => {

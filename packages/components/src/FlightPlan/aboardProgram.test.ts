@@ -144,13 +144,17 @@ describe("the aboard end of each step", () => {
   });
 
   it("ends a wait for a time that long after it became active", () => {
-    expect(
-      endOf(step("w", "wait-time", { duration: value("min", 10) })),
-    ).toEqual({ end: { kind: "delay", seconds: 600 } });
+    expect(endOf(step("w", "wait", { duration: value("min", 10) }))).toEqual({
+      end: { kind: "delay", seconds: 600 },
+    });
   });
 
   it("ends a wait until a time at that game time", () => {
-    expect(endOf(step("w", "wait-ut", { ut: value("ut", 123_456) }))).toEqual({
+    expect(
+      endOf(
+        step("w", "wait", { until: "game time", ut: value("ut", 123_456) }),
+      ),
+    ).toEqual({
       end: { kind: "at", ut: 123_456 },
     });
   });
@@ -158,7 +162,8 @@ describe("the aboard end of each step", () => {
   it("ends a wait for an altitude on the side it is set to cross towards", () => {
     expect(
       endOf(
-        step("w", "wait-altitude", {
+        step("w", "wait", {
+          until: "altitude",
           altitude: value("km", 100),
           direction: "falling",
         }),
@@ -169,7 +174,7 @@ describe("the aboard end of each step", () => {
   });
 
   it("ends a wait for an apsis at the instant of the next one, followed as it moves", () => {
-    expect(endOf(step("w", "wait-orbit", { at: "periapsis" }))).toEqual({
+    expect(endOf(step("w", "wait", { until: "periapsis" }))).toEqual({
       end: { kind: "instant", topic: "vessel.orbit", field: "periapsisUt" },
     });
     expect(
@@ -186,7 +191,7 @@ describe("the aboard end of each step", () => {
   });
 
   it("ends a wait for sunlight or shadow when the craft reads itself lit or not", () => {
-    expect(endOf(step("w", "wait-orbit", { at: "shadow" }))).toEqual({
+    expect(endOf(step("w", "wait", { until: "shadow" }))).toEqual({
       end: {
         kind: "reading",
         topic: "vessel.light",
@@ -201,6 +206,13 @@ describe("the aboard end of each step", () => {
   it("cannot end a manual step with neither a duration nor a time, since only the ground presses Done", () => {
     expect(endOf(step("m", "manual", { label: "Check" }))).toEqual({
       blind: "Step 1 ends when Done is pressed, which the craft cannot see",
+    });
+  });
+
+  it("cannot follow a Stage step aboard, since the craft does not stage by itself", () => {
+    expect(endOf(step("s", "stage"))).toEqual({
+      blind:
+        "Step 1 fires the next stage, which the craft does not do by itself",
     });
   });
 

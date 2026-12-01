@@ -4,6 +4,7 @@ import {
   type SystemBodies,
   type TrackingStationCatalog,
   VesselType,
+  value,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
@@ -123,5 +124,58 @@ describe("the other craft a comms model can pass the signal through", () => {
     ).toEqual(none);
     expect(relayCraftOf(CATALOG, BODIES, undefined)).toEqual(none);
     expect(relayCraftOf(undefined, BODIES, ["vessel:a"])).toEqual(none);
+  });
+
+  it("rests a landed or splashed craft on its body where the catalog places it, never on the orbit the game gives one", () => {
+    const resting = {
+      sma: 0,
+      ecc: 1,
+      inc: 0,
+      lan: 0,
+      argPe: 0,
+      meanAnomalyAtEpoch: 0,
+      epoch: 0,
+    };
+    const entry = (vesselId: string, situation: Situation, at: boolean) => ({
+      vesselId,
+      name: `Rover ${vesselId}`,
+      vesselType: VesselType.Rover,
+      situation,
+      bodyIndex: 1,
+      latitude: at ? value("°", -0.2) : null,
+      longitude: at ? value("°", -74) : null,
+      orbit: { ...resting },
+    });
+    const catalog = wrapTopicPayload<TrackingStationCatalog>(
+      "trackingStation.catalog",
+      {
+        entries: [
+          entry("s", Situation.Splashed, true),
+          entry("l", Situation.Landed, true),
+          entry("p", Situation.PreLaunch, false),
+        ],
+      } as never,
+    );
+    expect(
+      relayCraftOf(catalog, BODIES, ["vessel:s", "vessel:l", "vessel:p"]),
+    ).toEqual({
+      vessels: [],
+      relays: [
+        {
+          id: "vessel:s",
+          name: "Rover s",
+          about: "Kerbin",
+          surface: { latitude: -0.2, longitude: -74, altitude: 0 },
+        },
+        {
+          id: "vessel:l",
+          name: "Rover l",
+          about: "Kerbin",
+          surface: { latitude: -0.2, longitude: -74 },
+        },
+        { id: "vessel:p", name: "Rover p", about: "Kerbin", surface: {} },
+      ],
+    });
+    expect(targetVesselsOf(catalog, BODIES, pick("Rover s"))).toEqual([]);
   });
 });

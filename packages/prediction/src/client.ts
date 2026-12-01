@@ -46,6 +46,8 @@ export interface PredictionRequest {
   batches?: number;
   /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
   maxTime?: number;
+  /** The runs to fly, by their own numbers, 0 for the main run. Absent flies them all. The answer then holds these runs alone, in the order asked. */
+  runs?: readonly number[];
   onProgress?: (done: number, of: number) => void;
   /** Called with the prediction so far: after its main run, then after each batch of drawn runs. */
   onPartial?: (prediction: Prediction) => void;
@@ -231,6 +233,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     paths,
     batches,
     maxTime,
+    runs,
     onProgress,
     onPartial,
     ...rest
@@ -263,6 +266,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         ...(paths ? { pathed: true, orbitsBy: orbitsBy() } : {}),
         ...(batches === undefined ? {} : { batches }),
         ...(maxTime === undefined ? {} : { maxTime }),
+        ...(runs === undefined ? {} : { runs }),
         ...("frames" in rest ? { frames: rest.frames } : {}),
       });
     });

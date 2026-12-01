@@ -128,7 +128,9 @@ export class SolarSystem {
   }
 
   /** The system's figures for the build of a run, from the prediction's input, or `undefined` when it carries none. */
-  static of(input: PredictionInput): SolarSystem | undefined {
+  static of(
+    input: Pick<PredictionInput, "body" | "system">,
+  ): SolarSystem | undefined {
     const bodies = input.system?.bodies;
     if (!bodies?.some((b) => b.name === input.body.name)) return undefined;
     return new SolarSystem(
@@ -273,7 +275,10 @@ export class SolarSystem {
   ): { latitude: number; longitude: number } | undefined {
     const star = this.star(name, ZERO, t);
     if (!star) return undefined;
-    const [x, y, z] = star.direction;
+    const direction = star.direction;
+    const x = direction[0];
+    const y = direction[1];
+    const z = direction[2];
     const east = (Math.atan2(y, x) - this.meridian(name, t)) / DEG;
     return {
       latitude: Math.asin(Math.max(-1, Math.min(1, z))) / DEG,

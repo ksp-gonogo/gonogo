@@ -96,3 +96,29 @@ describe("a pilot that cannot say what the craft does next", () => {
     expect(run.outcome.t).toBeLessThan(3.1);
   });
 });
+
+/** A pilot that stops at once without reaching any of its steps, as one does when it cannot carry out the first. */
+const halts: Pilot = {
+  id: "core",
+  begin: () =>
+    ({
+      reached: new Map<string, number>(),
+      covers: new Set(["up"]),
+      events: [],
+      finished: true,
+      error: undefined,
+      step: () => ({ throttle: 0 }),
+    }) satisfies PilotRun,
+};
+
+describe("a step that takes no flying after a step the pilot stops before", () => {
+  it("lets the run finish where the pilot stopped instead of keeping it flying", () => {
+    const run = withInstantSteps(halts).begin([
+      step("up", "launch"),
+      step("pick", "target"),
+    ]);
+    run.step(at(0));
+    expect(run.reached.has("pick")).toBe(false);
+    expect(run.finished).toBe(true);
+  });
+});

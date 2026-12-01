@@ -92,6 +92,9 @@ function freshId(plan: FlightPlan): string {
 }
 
 /** The game time the craft launched at, which a Maneuver step's time counts from. */
+/** What a Maneuver step's editor says in flight when the step's time from lift-off is already behind the craft. */
+export const MANEUVER_TIME_PASSED = "This time has already passed";
+
 function useLaunchUt(): number | undefined {
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   return identity?.launchUt == null ? undefined : Number(identity.launchUt);
@@ -117,6 +120,13 @@ export function EditManeuver({
   const [draft, setDraft] = useState(() => draftOf(step));
   const launchUt = useLaunchUt();
   const flying = useGameContext().scene === "Flight";
+  const now = useViewUt();
+  /* Advice only: the operator may still place or keep a time that has passed. */
+  const passed =
+    flying &&
+    launchUt !== undefined &&
+    now !== undefined &&
+    now.greaterThan(value("ut", launchUt).plus(draft.time));
   const add = useCommand("vessel.maneuver.add");
   const save = (next: PlanStep) =>
     updatePlan(plan.id, (p) => ({
@@ -130,6 +140,11 @@ export function EditManeuver({
         onChange={setDraft}
         frame={ManeuverFrame.RadialNormalPrograde}
       />
+      {passed ? (
+        <Text size="xs" tone="warn">
+          {MANEUVER_TIME_PASSED}
+        </Text>
+      ) : null}
       <Inline gap="related-compact">
         <Button variant="ghost" onClick={onRemove}>
           Remove step

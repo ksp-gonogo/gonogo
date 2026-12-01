@@ -29,6 +29,33 @@ describe("a pilot's event as a Timeline mark", () => {
   });
 });
 
+describe("a script that ends waiting for something no step gives it", () => {
+  const ended = {
+    t: 0.06,
+    kind: "note" as const,
+    text: "boot/agwait.ks, line 3: waiting for action group 1",
+    waits: "action group 1",
+    source: "boot/agwait.ks",
+    holds: [],
+    ends: true,
+  };
+
+  it("is marked with its words, as a failure, since no step gives what it waits for", () => {
+    expect(markLabel(ended)).toBe(
+      "boot/agwait.ks, line 3: waiting for action group 1",
+    );
+    const [mark] = marksOf(
+      { stages: [], steps: [], events: [ended] },
+      1000,
+      [],
+    );
+    expect(mark).toMatchObject({
+      label: "boot/agwait.ks, line 3: waiting for action group 1",
+      tone: "no-go",
+    });
+  });
+});
+
 describe("the reason a step was left", () => {
   it("is the first note made for the step, by step id", () => {
     const reasons = stepReasons({
@@ -118,7 +145,7 @@ describe("what the Timeline marks of a run", () => {
     ]);
   });
 
-  it("marks a script waiting on the operator as a caution", () => {
+  it("marks a script waiting on the operator as a failure, since the plan stalls", () => {
     expect(
       drawn([
         {
@@ -129,7 +156,7 @@ describe("what the Timeline marks of a run", () => {
           source: "a",
         },
       ]).map((m) => [m.label, m.tone]),
-    ).toEqual([["a waits for a maneuver node", "caution"]]);
+    ).toEqual([["a waits for a maneuver node", "no-go"]]);
   });
 
   it("counts the same consequence for several at one moment into one mark", () => {

@@ -23,7 +23,7 @@ const plan: FlightPlan = {
   steps: [
     { id: "up", kind: "launch", inputs: {} },
     { id: "orbit", kind: "reach-orbit", inputs: {} },
-    { id: "wait", kind: "wait-time", inputs: {} },
+    { id: "wait", kind: "wait", inputs: {} },
   ],
 };
 

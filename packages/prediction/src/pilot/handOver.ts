@@ -1,3 +1,4 @@
+import { SolarSystem } from "../conic";
 import { deepCopy } from "../copy";
 import type {
   HandSlack,
@@ -29,7 +30,7 @@ const holdsOf = (lead: PilotCommand): ("throttle" | "attitude")[] => {
 /** A stretch of the plan flown by one pilot: the lead's steps, or a run of core's own. */
 type Segment =
   | { kind: "lead"; ids: readonly string[] }
-  | { kind: "core"; run: PilotRun };
+  | { kind: "core"; ids: readonly string[]; run: PilotRun };
 
 /** One command from two pilots flying together: the lead flies every control it does not leave to `core`. */
 function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
@@ -69,10 +70,14 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
   };
 }
 
-class Scheduled implements PilotRun {
+/** A run that can say nothing is left of the plan to fly but what a script alongside it may do: every step is done, or the plan is stalled on the script's. */
+export interface LeftToScript {
+  readonly leftToScript: boolean;
+}
+
+class Scheduled implements PilotRun, LeftToScript {
   private readonly segments: Segment[] = [];
   private at = 0;
-  private leadHolds: ("throttle" | "attitude")[] = [];
   review?: PilotRun["review"];
 
   constructor(
@@ -109,6 +114,7 @@ class Scheduled implements PilotRun {
         : i > 0;
       this.segments.push({
         kind: "core",
+        ids: steps.map((x) => x.id),
         run: second.begin(steps, hand, flying || offPad),
       });
     }
@@ -116,8 +122,14 @@ class Scheduled implements PilotRun {
   }
 
   private done(segment: Segment): boolean {
-    if (segment.kind === "core")
-      return segment.run.finished || segment.run.error !== undefined;
+    if (segment.kind === "core") {
+      if (segment.run.finished || segment.run.error !== undefined) return true;
+      /* A stretch of core's that hands the craft on to the other pilot ends with its own last step: following an orbit on after it is for the end of the plan. */
+      return (
+        segment !== this.segments.at(-1) &&
+        segment.ids.every((id) => segment.run.reached.has(id))
+      );
+    }
     return (
       this.lead.error !== undefined ||
       this.lead.finished ||
@@ -152,6 +164,19 @@ class Scheduled implements PilotRun {
     return planDone && (!this.alongside || this.lead.finished);
   }
 
+  get leftToScript(): boolean {
+    if (!this.alongside || this.lead.finished || this.lead.error !== undefined)
+      return false;
+    /* Core follows an orbit on after the plan's last step, which is no step of the plan's. */
+    const current = this.segments.find(
+      (s) => !this.done(s) && !s.ids.every((id) => this.reached.has(id)),
+    );
+    return (
+      current === undefined ||
+      (current.kind === "lead" && this.lead.stalled === true)
+    );
+  }
+
   get cannotFollow(): string | undefined {
     return this.lead.cannotFollow;
   }
@@ -182,27 +207,31 @@ class Scheduled implements PilotRun {
     }
     if (!current || current.kind === "lead" || this.done(current))
       return this.lead.step(state);
-    const asked: AlongsideState =
-      this.alongside && leadFlies && this.leadHolds.length > 0
-        ? { ...state, alongsideHolds: this.leadHolds }
-        : state;
-    const core = current.run.step(asked);
-    if (!this.alongside || !leadFlies) return core;
+    const run = current.run;
+    if (!this.alongside || !leadFlies) return run.step(state);
+    /* The pilot alongside is asked first, so core knows what it holds at this look: a script that takes the throttle as core would light flies the node. */
+    const withLead = (l: PilotCommand) => {
+      const holds = holdsOf(l);
+      const asked: AlongsideState =
+        holds.length > 0 ? { ...state, alongsideHolds: holds } : state;
+      const core = run.step(asked);
+      return core instanceof Promise
+        ? core.then((c) => merged(l, c))
+        : merged(l, core);
+    };
     const lead = this.lead.step(state);
-    if (lead instanceof Promise || core instanceof Promise)
-      return Promise.all([lead, core]).then(([l, c]) => {
-        this.leadHolds = holdsOf(l);
-        return merged(l, c);
-      });
-    this.leadHolds = holdsOf(lead);
-    return merged(lead, core);
+    return lead instanceof Promise ? lead.then(withLead) : withLead(lead);
   }
 
   snapshot(): PilotRun {
     const lead = this.lead.snapshot
       ? this.lead.snapshot()
       : deepCopy(this.lead, () => false);
-    const copy = deepCopy(this, (o) => o === this.lead);
+    /* The solar system is shared as the simulation's own save shares it: copied, every body would be copied at every review. */
+    const copy = deepCopy(
+      this,
+      (o) => o === this.lead || o instanceof SolarSystem,
+    );
     copy.lead = lead;
     if (copy.review) copy.review = () => lead.review?.() ?? Promise.reject();
     return copy;

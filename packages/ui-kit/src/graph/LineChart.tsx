@@ -1026,7 +1026,14 @@ export function LineChart({
             kind: "band" as const,
             color: s.color,
             opacity: s.fillOpacity ?? DEFAULT_BAND_OPACITY,
-            d: buildBandPath(s.data.x, s.data.y, s.data.y2, scaleX, scaleY),
+            d: buildBandPath(
+              s.data.x,
+              s.data.y,
+              s.data.y2,
+              scaleX,
+              scaleY,
+              s.data.breaks,
+            ),
           };
         }
         if (type === "scatter") {

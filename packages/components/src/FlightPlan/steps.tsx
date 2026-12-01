@@ -1,10 +1,13 @@
 import {
   actionGroupOf,
   unknownBodyOf,
+  usePlanningCentre,
   usePlanningEngineRefusals,
   usePlanningPilotFacts,
   usePlanningSettleBurns,
+  usePlanningStepMisses,
   usePlanningStepUnknown,
+  waitUntil,
 } from "@ksp-gonogo/core";
 import { getPilots } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
@@ -31,6 +34,7 @@ import {
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { DvLine, stepUsesDv } from "./dvLine";
 import {
+  likelyToFailTip,
   missionClock,
   NOT_KNOWN_BADGE,
   stepBadge,
@@ -46,7 +50,8 @@ import type { ObjectiveRow as CheckedObjective } from "./objectiveChecks";
 import type { PlanStep } from "./plan";
 import type { PlanLive, ScoredStep } from "./scoring";
 import { stepKind } from "./stepKinds";
-import { useBodyNames } from "./targetChoices";
+import { unknownTargetOf } from "./stepSuggestions";
+import { useBodyNames, useTargetChoices } from "./targetChoices";
 
 /** The badge of a step whose controls a pilot flying alongside the plan takes, named by the group its own steps are listed under, followed by "conflict". */
 function conflictLabel(): string {
@@ -122,8 +127,14 @@ export function StepCard({
   const refusals = usePlanningEngineRefusals();
   const burns = usePlanningSettleBurns();
   const unknownNow = usePlanningStepUnknown(step.id);
+  const misses = usePlanningStepMisses();
+  const centre = usePlanningCentre();
   const bodies = useBodyNames();
+  const targetChoices = useTargetChoices();
   const unknownBody = planning ? unknownBodyOf(step, bodies) : undefined;
+  const unknownTarget = planning
+    ? unknownTargetOf(step, targetChoices)
+    : undefined;
   const conflicts = planning
     ? facts.conflicts.filter((c) => c.stepId === step.id)
     : [];
@@ -145,7 +156,7 @@ export function StepCard({
   const badge =
     conflicts.length > 0
       ? { tone: "caution" as const, label: conflictLabel(), figure: undefined }
-      : scored.notFlown
+      : scored.notFlown || scored.endNotKnown
         ? { ...NOT_KNOWN_BADGE, figure: undefined }
         : scored.late
           ? { tone: "caution" as const, label: "Late", figure: undefined }
@@ -214,7 +225,7 @@ export function StepCard({
               {long ? null : hint ? (
                 <Tooltip text={hint} announce={false}>
                   <span>
-                    {step.kind === "wait-time" ? (
+                    {waitUntil(step) === "time elapsed" ? (
                       <SpokenAs words={hint}>{target}</SpokenAs>
                     ) : (
                       <>
@@ -227,9 +238,7 @@ export function StepCard({
               ) : target !== undefined ? (
                 <span>{target}</span>
               ) : null}
-              {step.pinned !== undefined && stepKind(step.kind)?.group ? (
-                <Tag label={stepKind(step.kind)?.group ?? ""} />
-              ) : current && step.script ? (
+              {current && step.script ? (
                 <Tag label={step.script.name} name />
               ) : null}
             </Inline>
@@ -246,9 +255,19 @@ export function StepCard({
                   <span>{badge.figure}</span>
                 ) : null}
                 {badge ? (
-                  <Badge size="sm" tone={badge.tone}>
-                    {badge.label}
-                  </Badge>
+                  <Tooltip
+                    text={
+                      status.kind === "likely-to-fail" &&
+                      badge.label === "Likely to fail"
+                        ? likelyToFailTip(status, misses.get(step.id), centre)
+                        : undefined
+                    }
+                    focusable
+                  >
+                    <Badge size="sm" tone={badge.tone}>
+                      {badge.label}
+                    </Badge>
+                  </Tooltip>
                 ) : null}
               </Cluster>
             ) : null}
@@ -267,6 +286,11 @@ export function StepCard({
         {unknownBody !== undefined ? (
           <Text size="xs" level="muted">
             {`No body named "${unknownBody}"`}
+          </Text>
+        ) : null}
+        {unknownTarget !== undefined ? (
+          <Text size="xs" level="muted">
+            {`No body or craft named "${unknownTarget}"`}
           </Text>
         ) : null}
         {scored.behindUnknown !== undefined ? (

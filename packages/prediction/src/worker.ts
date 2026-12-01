@@ -83,6 +83,8 @@ export type WorkerRequest =
       maxTime?: number;
       /** What the worker's frame builder builds each run's frames from, for a page that holds frames in place of samples. Absent hands on every run whole. */
       frames?: unknown;
+      /** The runs of the prediction to fly, by their own numbers, for a page that shares one prediction among workers. Absent flies them all. */
+      runs?: readonly number[];
     }
   | { type: "cancel"; id: number }
   | {
@@ -157,6 +159,7 @@ export type WorkerResponse =
       asks: readonly CoastAsk[];
     };
 
+/* The module loader keeps each module it has loaded, so a provider is loaded once for the worker's life and a later prediction starts without loading it again. */
 async function provider<T>(ref: ProviderModule): Promise<T> {
   const loaded: Record<string, T | undefined> = await import(
     /* @vite-ignore */ ref.url
@@ -345,6 +348,7 @@ export function createRequestHandler(
       };
       const options: PredictOptions = {
         ...loaded,
+        ...(request.runs ? { runs: request.runs } : {}),
         cancelled: () => cancelled.has(id),
         onProgress: (done, of) => post({ type: "progress", id, done, of }),
         onPartial: ({ runs, ...prediction }) => {

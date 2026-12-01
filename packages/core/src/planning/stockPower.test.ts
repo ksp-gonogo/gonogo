@@ -444,7 +444,7 @@ describe("a plan of waits alone on a craft that runs out of power", () => {
     );
     const launch: EditorLaunch = wrapTopicPayload("editor.launch", wire.launch);
     const steps: PlanStep[] = [
-      { id: "w1", kind: "wait-time", inputs: { duration: value("s", 300) } },
+      { id: "w1", kind: "wait", inputs: { duration: value("s", 300) } },
     ];
     const input = predictionInput(
       craft,

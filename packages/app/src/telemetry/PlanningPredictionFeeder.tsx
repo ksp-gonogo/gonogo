@@ -1,6 +1,8 @@
 import {
   type CoastAnswer,
   type CoastAsk,
+  createContactSweeper,
+  setContactSweeper,
   setPathSource,
   setPredictionClient,
   setTerrainSource,
@@ -8,8 +10,15 @@ import {
   usePlanningActive,
 } from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
-import { createPredictionClient } from "@ksp-gonogo/prediction";
-import { useCommand, useStream } from "@ksp-gonogo/sitrep-client";
+import {
+  createPredictionPool,
+  predictionPoolSize,
+} from "@ksp-gonogo/prediction";
+import {
+  useCommand,
+  useStream,
+  useTelemetryStoreOptional,
+} from "@ksp-gonogo/sitrep-client";
 import {
   orbitsBySentence,
   PropagationCertification,
@@ -22,6 +31,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { answeredRead, bodyStatesReply, statePathsReply } from "./answeredRead";
 import { askPacer } from "./askPacer";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
+
+type Store = ReturnType<typeof useTelemetryStoreOptional>;
 
 const warn = (message: string, context: Record<string, unknown>) =>
   logger.warn(message, context);
@@ -37,8 +48,27 @@ export const GAME_ASKS_PER_SECOND = 32;
 /* One queue for the page, because the command budget the asks count against is one for the page too. */
 const gameTurn = askPacer(GAME_ASKS_PER_SECOND);
 
-/** Sends one ask to the game when its turn comes, in the order asked. */
-async function inTurn<Reply>(send: () => Promise<Reply>): Promise<Reply> {
+/*
+ * An ask sent with no connection is refused without being sent, and a flight
+ * waiting on it asks again at once, so it waits here for the connection.
+ */
+function streamOpen(store: Store): Promise<void> {
+  if (!store || store.streamConnected()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = store.subscribeStreamConnected(() => {
+      if (!store.streamConnected()) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
+/** Sends one ask to the game once the stream to it is open and the ask's turn comes, in the order asked. */
+async function inTurn<Reply>(
+  store: Store,
+  send: () => Promise<Reply>,
+): Promise<Reply> {
+  await streamOpen(store);
   await gameTurn();
   return send();
 }
@@ -54,6 +84,8 @@ export function useGameTerrainSource(): TerrainSource {
   const heights = useCommand("system.terrain.heights", { rail: false });
   const send = useRef(heights.dangerouslySendWithoutInput);
   send.current = heights.dangerouslySendWithoutInput;
+  // gonogo:reads none
+  const store = useTelemetryStoreOptional();
   return useMemo<TerrainSource>(
     () => ({
       label: "terrain",
@@ -61,7 +93,7 @@ export function useGameTerrainSource(): TerrainSource {
         const out: number[] = [];
         for (let from = 0; from < points.length; from += PLACES_PER_CALL) {
           const batch = points.slice(from, from + PLACES_PER_CALL);
-          const reply = await inTurn(() =>
+          const reply = await inTurn(store, () =>
             send.current({
               body,
               points: batch.map((p) => ({
@@ -76,7 +108,7 @@ export function useGameTerrainSource(): TerrainSource {
         return out;
       },
     }),
-    [],
+    [store],
   );
 }
 
@@ -112,6 +144,8 @@ function useGamePaths(): void {
   const bodies = useCommand("trackingStation.bodies.statesAt", { rail: false });
   const bodiesNow = useRef(bodies);
   bodiesNow.current = bodies;
+  // gonogo:reads none
+  const store = useTelemetryStoreOptional();
   useEffect(() => {
     /* One request carries one certification, so the asks that accept the analytic answer travel apart from those that do not. */
     const askGroup = async (
@@ -120,7 +154,9 @@ function useGamePaths(): void {
     ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
       const reply = await answeredRead(
         (args) =>
-          inTurn(() => pathsNow.current.dangerouslySendWithoutInput(args)),
+          inTurn(store, () =>
+            pathsNow.current.dangerouslySendWithoutInput(args),
+          ),
         () => pathsNow.current,
         statePathsReply,
         {
@@ -209,7 +245,9 @@ function useGamePaths(): void {
       bodies: async ({ bodyIndex, centreBodyIndex, uts, answer }) => {
         const reply = await answeredRead(
           (args) =>
-            inTurn(() => bodiesNow.current.dangerouslySendWithoutInput(args)),
+            inTurn(store, () =>
+              bodiesNow.current.dangerouslySendWithoutInput(args),
+            ),
           () => bodiesNow.current,
           bodyStatesReply,
           {
@@ -259,7 +297,7 @@ function useGamePaths(): void {
       },
     });
     return () => setPathSource(undefined);
-  }, []);
+  }, [store]);
 }
 
 function Predicting() {
@@ -268,15 +306,29 @@ function Predicting() {
   useEffect(() => {
     // A browser without workers still shows the craft; it predicts nothing.
     if (typeof Worker === "undefined") return;
-    const client = createPredictionClient(
-      new Worker(new URL("./predictionWorker.ts", import.meta.url), {
+    /* The drawn runs are shared among the workers, each of which loads its providers once and keeps them from one prediction to the next. */
+    const client = createPredictionPool(
+      Array.from(
+        { length: predictionPoolSize(navigator.hardwareConcurrency) },
+        () =>
+          new Worker(new URL("./predictionWorker.ts", import.meta.url), {
+            type: "module",
+          }),
+      ),
+    );
+    const sweeper = createContactSweeper(
+      new Worker(new URL("./contactWorker.ts", import.meta.url), {
         type: "module",
       }),
+      (message) => warn("A contact sweep could not be made", { message }),
     );
+    setContactSweeper(sweeper);
     setPredictionClient(client, warn);
     return () => {
       setPredictionClient(undefined);
+      setContactSweeper(undefined);
       client.dispose();
+      sweeper.dispose();
     };
   }, []);
   return null;
@@ -284,8 +336,8 @@ function Predicting() {
 
 /**
  * Gives core the elected propagation provider's paths and body places for as
- * long as it is mounted, and planning mode's source the worker its predictions
- * fly in for as long as planning mode is on at mission control. Renders
+ * long as it is mounted, and planning mode's source the workers its
+ * predictions fly in for as long as planning mode is on at mission control. Renders
  * nothing. Mount it inside the telemetry provider.
  */
 export function PlanningPredictionFeeder() {

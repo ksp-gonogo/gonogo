@@ -68,6 +68,9 @@ namespace Sitrep.Propagation
 
         public string ProviderId => ProviderIdValue;
 
+        /// <summary>True while the body table this provider was given lists no body, as before the game has loaded its bodies. False for a provider given no table.</summary>
+        internal bool AwaitingBodies => _bodies != null && _bodies().Count == 0;
+
         public StateVector Solve(PropagationTarget target, PropagationFrame frame, double ut)
         {
             if (!CanPropagate(target, frame, ut, ut))

@@ -1,6 +1,7 @@
 import { logger } from "@ksp-gonogo/logger";
 import { orbitsBy, value } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
+import { delayHover, delayReasons } from "./delayReasons";
 
 /** What an operator calls the commands a run can end at, and the command's own id for any other. */
 const COMMAND_NAMES: Readonly<Record<string, string>> = {
@@ -15,22 +16,20 @@ function commandName(command: string): string {
   return COMMAND_NAMES[command] ?? command;
 }
 
-/** The hover where a relay on the route has no orbit to place it by. */
-const RELAY_UNTRACKED =
-  "Not known: a relay on the route hasn't been tracked yet";
+/** Writes the precise reason the run states no delay, which has no sentence an operator reads, to the debug log. */
+export function noteDelayReason(reason: string): void {
+  logger.debug(`[liveRun delay] not known: ${reason}`);
+}
 
 /**
  * What an operator reads on hover where the run states no delay, from the
- * precise reason it has. A burn, the plan's end and an untracked relay have a
- * sentence; every other reason is a plain "Not known" with no hover, its
- * precise words going to the debug log instead.
+ * precise reason it has, as {@link delayHover} gives it. A reason with no
+ * sentence goes to the debug log instead.
  */
 export function delayWords(reason: string): string {
-  if (reason === reasons.delayBurn) return "Not known during a burn";
-  if (reason === reasons.delayPlanEnds) return "Not known this far ahead";
-  if (reason === reasons.delayRelayUnplaced) return RELAY_UNTRACKED;
-  if (reason !== "") logger.debug(`[liveRun delay] not known: ${reason}`);
-  return "";
+  const words = delayHover(reason);
+  if (words === "" && reason !== "") noteDelayReason(reason);
+  return words;
 }
 
 /**
@@ -79,23 +78,7 @@ export const reasons = {
   commandValueUnknown: (command: string) =>
     `${commandName(command)} reaches the craft and the value it sets is not known`,
 
-  delaySpeedUnread: "how fast signals travel is not read",
-  delayNoPlan: "the contact plan is not read",
-  delayStationsUnread: "the ground stations are not read",
-  delayCraftNotInPlan: "the contact plan holds no link for this craft",
-  delayBurn:
-    "the craft burns, and the contact plan holds it on the orbit it was last heard in",
-  delayPlanEnds: "the contact plan ends here",
-  delayLinkUnknown: "the contact plan cannot say whether a link home is open",
-  delayMinRelayUnread:
-    "the lowest receiver tech level a relay is crossed at is not read",
-  delayRelayUnplaced:
-    "a relay's orbit is not read, so where it is cannot be placed",
-  delayStationUnplaced: (station: string) =>
-    `where ${station} stands is not read`,
-  delayBodyNotTurned: (body: string) =>
-    `the game gave no turning for ${body}, where a ground station stands`,
-  delayRouteRule: "Assumes the shortest route home",
+  ...delayReasons,
 
   oneOrbit: "one orbit ahead",
   oneTurn: "one turn of the body",

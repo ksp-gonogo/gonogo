@@ -4,6 +4,7 @@ import { LocalStorageStore } from "@ksp-gonogo/data";
 import type { InputBinding } from "@ksp-gonogo/serial";
 import type { Layout } from "react-grid-layout";
 import type { DashboardItem } from "../components/Dashboard";
+import { PLANNING_TEMPLATE, snapshotOf } from "./layoutTemplates";
 
 /**
  * Named dashboards: "Launch", "Orbit", "Rendezvous", etc.: scoped per-screen
@@ -97,8 +98,14 @@ export const DRAFT_NAME = "Unsaved layout";
 /** The name given to a screen's base dashboard when it is migrated into a profile. */
 const MIGRATED_BASE_NAME = "Layout";
 
-/** Bumped when the stored shape changes; see `migrate`. */
-const SCHEMA_VERSION = 2;
+/** Bumped when stored layouts need bringing forward; see `migrate`. */
+const SCHEMA_VERSION = 3;
+
+/** The name and scenes of the Space Center layout that "Add default layouts" made in 1.0. */
+const ONE_OH_SPACE_CENTRE = {
+  name: "Space Center",
+  scenes: ["SpaceCenter", "TrackingStation", "Editor"],
+} as const;
 
 type Listener = () => void;
 
@@ -506,6 +513,8 @@ export class MissionProfilesService {
   /**
    * Brings an older store forward, once per schema bump and whenever an old
    * per-scene dashboard slot is found (a restored backup can bring one back).
+   * A Space Center layout still named and bound as 1.0 made it hands the Editor
+   * to a Planning layout.
    * Each slot becomes an ordinary profile: a scene's slot is named after the
    * scene and bound to it with auto-switch, so a scene keeps the arrangement
    * it had without a prompt, and the screen's base slot becomes the current
@@ -514,10 +523,14 @@ export class MissionProfilesService {
    */
   private migrate(): void {
     let changed = false;
-    if (this.schemaStore.get() < SCHEMA_VERSION) {
-      this.profiles = this.profiles.map((p) =>
-        p.draft ? { ...p, draft: undefined } : p,
-      );
+    const schema = this.schemaStore.get();
+    if (schema < SCHEMA_VERSION) {
+      if (schema < 2) {
+        this.profiles = this.profiles.map((p) =>
+          p.draft ? { ...p, draft: undefined } : p,
+        );
+      }
+      this.giveEditorToPlanning();
       this.schemaStore.set(SCHEMA_VERSION);
       changed = true;
     }
@@ -562,6 +575,40 @@ export class MissionProfilesService {
       }
     }
     if (found.length > 0) this.migratedStore.set(stillHeld);
+  }
+
+  /*
+   * While the Space Center layout claims the Editor, arriving there from the
+   * Space Center finds the layout already current and nothing follows. A
+   * renamed or rebound one is the operator's own arrangement and keeps its
+   * scenes, as does an Editor layout of their own, which then needs no
+   * Planning one beside it.
+   */
+  private giveEditorToPlanning(): void {
+    const { name, scenes } = ONE_OH_SPACE_CENTRE;
+    const old = this.profiles.find(
+      (p) =>
+        p.name === name &&
+        p.sceneBindings?.length === scenes.length &&
+        scenes.every((s) => p.sceneBindings?.includes(s)),
+    );
+    if (!old) return;
+    this.profiles = this.profiles.map((p) =>
+      p === old
+        ? { ...p, sceneBindings: scenes.filter((s) => s !== "Editor") }
+        : p,
+    );
+    if (this.findForScene("Editor")) return;
+    this.profiles.push({
+      id: generateId(),
+      name: PLANNING_TEMPLATE.name,
+      screen: this.screen,
+      ...snapshotOf(PLANNING_TEMPLATE),
+      sceneBindings: [...PLANNING_TEMPLATE.scenes],
+      autoSwitch: old.autoSwitch,
+      entersMode: PLANNING_TEMPLATE.entersMode,
+      updatedAt: Date.now(),
+    });
   }
 
   private migrateSceneSlot(

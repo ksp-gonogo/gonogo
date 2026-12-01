@@ -1,11 +1,11 @@
-import { CORE_STEPS } from "@ksp-gonogo/prediction";
+import { CORE_STEPS, WAIT_INPUTS, waitUntil } from "@ksp-gonogo/prediction";
 
 /** The input of each core step kind that names a body, by the step kind's id. */
 const BODY_INPUTS: Readonly<Record<string, string>> = {
   [CORE_STEPS.reachOrbit.id]: "body",
   [CORE_STEPS.transfer.id]: "to",
   [CORE_STEPS.land.id]: "on",
-  [CORE_STEPS.waitPhase.id]: "to",
+  [CORE_STEPS.wait.id]: "to",
 };
 
 /** Whether the input `key` of a step of kind `kind` names a body, which the pilot matches to a body by its exact name. */
@@ -25,7 +25,12 @@ export function unknownBodyOf(
   },
   bodies: readonly string[],
 ): string | undefined {
-  const key = BODY_INPUTS[step.kind];
+  const until = waitUntil(step as Parameters<typeof waitUntil>[0]);
+  const key =
+    step.kind === CORE_STEPS.wait.id &&
+    (until === undefined || !WAIT_INPUTS[until].includes("to"))
+      ? undefined
+      : BODY_INPUTS[step.kind];
   const named = key === undefined ? undefined : step.inputs[key];
   if (typeof named !== "string" || bodies.length === 0) return undefined;
   return bodies.includes(named) ? undefined : named;

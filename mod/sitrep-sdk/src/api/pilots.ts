@@ -447,6 +447,13 @@ export interface PilotRun {
    */
   readonly cannotFollow?: string;
   /**
+   * True while the plan's current step is one this pilot can take no further,
+   * such as a script that waits for something no step of the plan gives it. A
+   * craft in orbit is then flown one orbit on and the run ends, rather than
+   * flying on for days. Absent is false.
+   */
+  readonly stalled?: boolean;
+  /**
    * Says how many of the steps asked since the last command that set
    * {@link PilotCommand.ahead} its answers stood for. After a review that
    * holds fewer than were asked, the run is asked those steps again and gives

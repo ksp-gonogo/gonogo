@@ -43,7 +43,10 @@ export const clamp = (x: number, lo: number, hi: number): number =>
 
 /** The vector rotated by the quaternion. */
 export function rotate(q: Quat, v: Vec3): Vec3 {
-  const [x, y, z, w] = q;
+  const x = q[0];
+  const y = q[1];
+  const z = q[2];
+  const w = q[3];
   const tx = 2 * (y * v[2] - z * v[1]);
   const ty = 2 * (z * v[0] - x * v[2]);
   const tz = 2 * (x * v[1] - y * v[0]);
@@ -134,7 +137,12 @@ export function mulMatVec(m: Mat3, v: Vec3): Vec3 {
 
 /** The inverse of a symmetric positive-definite matrix, as an inertia tensor is. */
 export function invertSymmetric(m: Mat3): Mat3 {
-  const [a, b, c, , d, e, , , f] = m;
+  const a = m[0];
+  const b = m[1];
+  const c = m[2];
+  const d = m[4];
+  const e = m[5];
+  const f = m[8];
   const A = d * f - e * e;
   const B = c * e - b * f;
   const C = b * e - c * d;

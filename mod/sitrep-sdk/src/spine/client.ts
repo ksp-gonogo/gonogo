@@ -159,6 +159,14 @@ const ANSWERED_COMMAND_CAP = 256;
 /** The record count at which the oldest answered commands are dropped, set above the cap so a sweep runs once per many dispatches and not on each. */
 const ANSWERED_COMMAND_SWEEP_AT = 2 * ANSWERED_COMMAND_CAP;
 
+/*
+ * The most characters of replies, as JSON, the records of confirmed commands
+ * hold together. A simulation asks hundreds of commands whose replies run to
+ * hundreds of kilobytes, so a count alone would keep a great deal more than a
+ * reader of a command's status needs.
+ */
+const ANSWERED_REPLIES_MOST = 4_000_000;
+
 /**
  * The phases nothing further can happen to. A command still in flight awaits
  * its reply, and one reported lost can still be found, so neither is here.
@@ -350,6 +358,48 @@ export interface OutstandingCommandStore {
  */
 export const OUTSTANDING_COMMAND_CAP = 256;
 
+/*
+ * The longest arguments, as JSON, an outstanding command is stored with. The
+ * list is written whole on every change to it, so a stream of commands with
+ * large arguments, such as a simulation's states, would write their whole size
+ * many times over. A claim needs only the request id, and the arguments only
+ * name what was sent.
+ */
+const STORED_ARGS_MOST = 4_096;
+
+/*
+ * True when `value` written as JSON is at most `most` characters, give or
+ * take its punctuation. It is asked of every command, and a simulation's
+ * arguments run to megabytes, so it counts as it walks and stops once past
+ * `most` rather than writing them out.
+ */
+function writesWithin(value: unknown, most: number): boolean {
+  return writtenSize(value, most) <= most;
+}
+
+/* About how many characters `value` writes as JSON, or just past `most` once it is past it, so a reply of megabytes is not walked whole. */
+function writtenSize(value: unknown, most: number): number {
+  let left = most;
+  const walk = (v: unknown): boolean => {
+    left -= sizeOfOwn(v);
+    if (left < 0 || typeof v !== "object" || v === null) return left >= 0;
+    if (Array.isArray(v)) return v.every(walk);
+    for (const k of Object.keys(v)) {
+      left -= k.length + 3;
+      if (left < 0 || !walk(Reflect.get(v, k))) return false;
+    }
+    return left >= 0;
+  };
+  return walk(value) ? most - left : most + 1;
+}
+
+/* What `v` adds to its JSON before anything it holds: a string's characters and quotes, a number's few digits, a bracket pair. */
+function sizeOfOwn(v: unknown): number {
+  if (typeof v === "string") return v.length + 2;
+  if (typeof v === "number" || typeof v === "boolean") return 8;
+  return typeof v === "object" && v !== null ? 2 : 0;
+}
+
 /**
  * Construction options for the Sitrep client: the prefix of the request ids it
  * mints and where it keeps its outstanding commands. Taken by `TelemetryClient`.
@@ -489,6 +539,10 @@ export class TelemetryClient {
   private readonly unsubscribeFromLost: () => void;
   private readonly commands = new Map<string, PendingCommand>();
   private readonly heldCommands = new Map<string, number>();
+  /** About how many characters of JSON the reply on each confirmed command's record writes, by request id. */
+  private readonly replySizes = new Map<string, number>();
+  /** The sum of `replySizes`. */
+  private answeredReplies = 0;
   private readonly outstandingStore: OutstandingCommandStore | undefined;
   private outstandingDirty = false;
   private lastOutstanding = "";
@@ -764,7 +818,10 @@ export class TelemetryClient {
       list.push({
         requestId,
         command: pending.command,
-        args: pending.args,
+        args:
+          pending.restored || writesWithin(pending.args, STORED_ARGS_MOST)
+            ? pending.args
+            : undefined,
         label: pending.label,
         replyDueUt: pending.replyDueUt,
       });
@@ -1532,8 +1589,29 @@ export class TelemetryClient {
       if (!FINAL_PHASES.has(pending.status.phase)) continue;
       if (this.heldCommands.has(requestId)) continue;
       if (pending.awaitingDelay) this.awaitingDelayCount -= 1;
+      this.answeredReplies -= this.replySizes.get(requestId) ?? 0;
+      this.replySizes.delete(requestId);
       this.commands.delete(requestId);
       excess -= 1;
+    }
+  }
+
+  /**
+   * Drops the records of the oldest confirmed commands while the replies they
+   * hold come to more than {@link ANSWERED_REPLIES_MOST}. A command still
+   * waiting, a refused one, one a reader holds, and `newest` keep theirs.
+   */
+  private dropOldestReplies(newest: string): void {
+    if (this.answeredReplies <= ANSWERED_REPLIES_MOST) return;
+    for (const [requestId, pending] of this.commands) {
+      if (this.answeredReplies <= ANSWERED_REPLIES_MOST) return;
+      const size = this.replySizes.get(requestId);
+      if (pending.status.phase !== "confirmed" || !size) continue;
+      if (requestId === newest || this.heldCommands.has(requestId)) continue;
+      if (pending.awaitingDelay) this.awaitingDelayCount -= 1;
+      this.answeredReplies -= size;
+      this.replySizes.delete(requestId);
+      this.commands.delete(requestId);
     }
   }
 
@@ -1647,6 +1725,8 @@ export class TelemetryClient {
     this.unownedListeners.clear();
     this.subscriberLabels.clear();
     this.commands.clear();
+    this.answeredReplies = 0;
+    this.replySizes.clear();
     this.awaitingDelayCount = 0;
     this.stores.clear();
   }
@@ -2421,6 +2501,12 @@ export class TelemetryClient {
     }
 
     pending.status = { phase: "confirmed", requestId, result };
+    /* Nothing reads a confirmed command's arguments again, and its record is kept with hundreds of others. */
+    pending.args = undefined;
+    const size = writtenSize(result, ANSWERED_REPLIES_MOST);
+    this.replySizes.set(requestId, size);
+    this.answeredReplies += size;
+    this.dropOldestReplies(requestId);
     this.traceSettled(pending);
     resolve(result);
     this.notifyStore();

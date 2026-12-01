@@ -1,0 +1,936 @@
+{
+  "id": "lifesupport.supplies",
+  "resources": [],
+  "processes": [
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.00013000000000000002
+      },
+      "outputs": {},
+      "factors": [
+        {
+          "kind": "temperature-difference",
+          "survival": 295,
+          "range": 5
+        }
+      ]
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "Food": 0.000012149461898148148
+      },
+      "outputs": {
+        "Waste": 0.000012149461898148148
+      },
+      "dumps": ["Waste"]
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "Water": 0.0000062210648148148144
+      },
+      "outputs": {
+        "WasteWater": 0.0000062210648148148144
+      },
+      "dumps": ["WasteWater"]
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "Oxygen": 0.00172379825
+      },
+      "outputs": {
+        "WasteAtmosphere": 0.00172379825
+      },
+      "dumps": ["WasteAtmosphere"],
+      "factors": [
+        {
+          "kind": "breathable",
+          "invert": true
+        }
+      ]
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.0025,
+        "WasteAtmosphere": 0.00172379825
+      },
+      "outputs": {
+        "CarbonDioxide": 0.00172379825
+      },
+      "dumps": ["CarbonDioxide"],
+      "switch": "device:2258325593:ProcessController:0"
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.001,
+        "Nitrogen": 0.0005
+      },
+      "outputs": {
+        "Atmosphere": 0.0005
+      },
+      "dumps": [],
+      "switch": "device:2258325593:ProcessController:0"
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.{biome}": 0.08333333333333333,
+        "lifesupport.drive.files": 0.08333333333333333
+      },
+      "switch": "device:2258325593:Experiment:0",
+      "gate": "experiment.device:2258325593:Experiment:0.Kerbin.SrfLanded"
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.{biome}": 0.08333333333333333,
+        "lifesupport.drive.files": 0.08333333333333333
+      },
+      "switch": "device:2258325593:Experiment:0",
+      "gate": "experiment.device:2258325593:Experiment:0.Kerbin.SrfSplashed"
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.{biome}": 0.08333333333333333,
+        "lifesupport.drive.files": 0.08333333333333333
+      },
+      "switch": "device:2258325593:Experiment:0",
+      "gate": "experiment.device:2258325593:Experiment:0.Kerbin.FlyingLow"
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingHigh": 0.08333333333333333,
+        "lifesupport.drive.files": 0.08333333333333333
+      },
+      "switch": "device:2258325593:Experiment:0",
+      "gate": "experiment.device:2258325593:Experiment:0.Kerbin.FlyingHigh"
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.InSpaceLow": 0.08333333333333333,
+        "lifesupport.drive.files": 0.08333333333333333
+      },
+      "switch": "device:2258325593:Experiment:0",
+      "gate": "experiment.device:2258325593:Experiment:0.Kerbin.InSpaceLow"
+    },
+    {
+      "partId": "2258325593",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.InSpaceHigh": 0.08333333333333333,
+        "lifesupport.drive.files": 0.08333333333333333
+      },
+      "switch": "device:2258325593:Experiment:0",
+      "gate": "experiment.device:2258325593:Experiment:0.Kerbin.InSpaceHigh"
+    },
+    {
+      "partId": "1177082014",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.{biome}": 0.08333333333333333,
+        "lifesupport.drive.samples": 0.08333333333333333
+      },
+      "switch": "device:1177082014:Experiment:0",
+      "gate": "experiment.device:1177082014:Experiment:0.Kerbin.SrfLanded"
+    },
+    {
+      "partId": "1177082014",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.{biome}": 0.08333333333333333,
+        "lifesupport.drive.samples": 0.08333333333333333
+      },
+      "switch": "device:1177082014:Experiment:0",
+      "gate": "experiment.device:1177082014:Experiment:0.Kerbin.SrfSplashed"
+    },
+    {
+      "partId": "1177082014",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.{biome}": 0.08333333333333333,
+        "lifesupport.drive.samples": 0.08333333333333333
+      },
+      "switch": "device:1177082014:Experiment:0",
+      "gate": "experiment.device:1177082014:Experiment:0.Kerbin.FlyingLow"
+    },
+    {
+      "partId": "1177082014",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingHigh": 0.08333333333333333,
+        "lifesupport.drive.samples": 0.08333333333333333
+      },
+      "switch": "device:1177082014:Experiment:0",
+      "gate": "experiment.device:1177082014:Experiment:0.Kerbin.FlyingHigh"
+    },
+    {
+      "partId": "1177082014",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.InSpaceLow": 0.08333333333333333,
+        "lifesupport.drive.samples": 0.08333333333333333
+      },
+      "switch": "device:1177082014:Experiment:0",
+      "gate": "experiment.device:1177082014:Experiment:0.Kerbin.InSpaceLow"
+    },
+    {
+      "partId": "1177082014",
+      "inputs": {
+        "ElectricCharge": 0.01
+      },
+      "outputs": {
+        "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.InSpaceHigh": 0.08333333333333333,
+        "lifesupport.drive.samples": 0.08333333333333333
+      },
+      "switch": "device:1177082014:Experiment:0",
+      "gate": "experiment.device:1177082014:Experiment:0.Kerbin.InSpaceHigh"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "out.ElectricCharge",
+      "resource": "ElectricCharge",
+      "atOrBelow": 0,
+      "effects": [],
+      "followedBy": {
+        "afterSeconds": 10989010.989010988,
+        "scaledBy": [
+          {
+            "kind": "temperature-difference",
+            "survival": 295,
+            "range": 5
+          }
+        ],
+        "recoversPerStep": 0.002,
+        "marks": [
+          {
+            "at": 0.33,
+            "mark": "Crew warning, no ElectricCharge for climatization"
+          },
+          {
+            "at": 0.66,
+            "mark": "Crew in danger, no ElectricCharge for climatization"
+          }
+        ],
+        "mark": "Crew lost, no ElectricCharge for climatization"
+      }
+    },
+    {
+      "id": "out.Food",
+      "resource": "Food",
+      "atOrBelow": 0,
+      "effects": [],
+      "mark": "Food out",
+      "followedBy": {
+        "afterSeconds": 324032.40324032406,
+        "recoversPerStep": 0.002,
+        "recoveryStepAtLeast": 10800,
+        "marks": [
+          {
+            "at": 0.33,
+            "mark": "Crew warning, no Food for eating"
+          },
+          {
+            "at": 0.66,
+            "mark": "Crew in danger, no Food for eating"
+          }
+        ],
+        "mark": "Crew lost, no Food for eating"
+      }
+    },
+    {
+      "id": "out.Water",
+      "resource": "Water",
+      "atOrBelow": 0,
+      "effects": [],
+      "mark": "Water out",
+      "followedBy": {
+        "afterSeconds": 64802.592103684154,
+        "recoversPerStep": 0.002,
+        "recoveryStepAtLeast": 5400,
+        "marks": [
+          {
+            "at": 0.33,
+            "mark": "Crew warning, no Water for drinking"
+          },
+          {
+            "at": 0.66,
+            "mark": "Crew in danger, no Water for drinking"
+          }
+        ],
+        "mark": "Crew lost, no Water for drinking"
+      }
+    },
+    {
+      "id": "out.Oxygen",
+      "resource": "Oxygen",
+      "atOrBelow": 0,
+      "effects": [],
+      "mark": "Oxygen out",
+      "followedBy": {
+        "afterSeconds": 180.00180001800018,
+        "scaledBy": [
+          {
+            "kind": "breathable",
+            "invert": true
+          }
+        ],
+        "recoversPerStep": 0.002,
+        "marks": [
+          {
+            "at": 0.33,
+            "mark": "Crew warning, no Oxygen for breathing"
+          },
+          {
+            "at": 0.66,
+            "mark": "Crew in danger, no Oxygen for breathing"
+          }
+        ],
+        "mark": "Crew lost, no Oxygen for breathing"
+      }
+    },
+    {
+      "id": "out.WasteAtmosphere",
+      "resource": "WasteAtmosphere",
+      "atOrBelow": 0,
+      "effects": [],
+      "mark": "WasteAtmosphere out"
+    },
+    {
+      "id": "out.Nitrogen",
+      "resource": "Nitrogen",
+      "atOrBelow": 0,
+      "effects": [],
+      "mark": "Nitrogen out"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "not-predicted.co2 poisoning",
+      "label": "Co2 poisoning is not predicted"
+    },
+    {
+      "id": "stress-not-known.the craft's comfort modules",
+      "label": "Stress is not known, as the craft's comfort modules were not read"
+    },
+    {
+      "id": "lifesupport.transmit",
+      "label": "Data sent home is not predicted, so the drives only fill"
+    }
+  ],
+  "switches": [
+    {
+      "id": "device:2258325593:ProcessController:0",
+      "partId": "2258325593",
+      "label": "Scrubber",
+      "initially": true
+    },
+    {
+      "id": "device:2258325593:ProcessController:0",
+      "partId": "2258325593",
+      "label": "Pressure control",
+      "initially": true
+    },
+    {
+      "id": "device:2258325593:Experiment:0",
+      "partId": "2258325593",
+      "label": "Crew Report",
+      "initially": true,
+      "actions": [
+        {
+          "label": "Start",
+          "sets": "on"
+        },
+        {
+          "label": "Stop",
+          "sets": "off"
+        }
+      ]
+    },
+    {
+      "id": "device:1177082014:Experiment:0",
+      "partId": "1177082014",
+      "label": "Mystery Goo Observation",
+      "initially": false,
+      "actions": [
+        {
+          "label": "Start",
+          "sets": "on"
+        },
+        {
+          "label": "Stop",
+          "sets": "off"
+        }
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "id": "experiment.device:2258325593:Experiment:0.Kerbin.SrfLanded",
+      "label": "Crew Report",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": true,
+          "altitudeMin": -5
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:2258325593:Experiment:0.Kerbin.SrfSplashed",
+      "label": "Crew Report",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": true,
+          "altitudeMax": -5
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:2258325593:Experiment:0.Kerbin.FlyingLow",
+      "label": "Crew Report",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": true,
+          "altitudeMax": 18000
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:2258325593:Experiment:0.Kerbin.FlyingHigh",
+      "label": "Crew Report",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": true,
+          "altitudeMin": 18000
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:2258325593:Experiment:0.Kerbin.InSpaceLow",
+      "label": "Crew Report",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": false,
+          "altitudeMax": 250000
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:2258325593:Experiment:0.Kerbin.InSpaceHigh",
+      "label": "Crew Report",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": false,
+          "altitudeMin": 250000
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:1177082014:Experiment:0.Kerbin.SrfLanded",
+      "label": "Mystery Goo Observation",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": true,
+          "altitudeMin": -5
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:1177082014:Experiment:0.Kerbin.SrfSplashed",
+      "label": "Mystery Goo Observation",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": true,
+          "altitudeMax": -5
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:1177082014:Experiment:0.Kerbin.FlyingLow",
+      "label": "Mystery Goo Observation",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": true,
+          "altitudeMax": 18000
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:1177082014:Experiment:0.Kerbin.FlyingHigh",
+      "label": "Mystery Goo Observation",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": true,
+          "altitudeMin": 18000
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:1177082014:Experiment:0.Kerbin.InSpaceLow",
+      "label": "Mystery Goo Observation",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": false,
+          "altitudeMax": 250000
+        }
+      ]
+    },
+    {
+      "id": "experiment.device:1177082014:Experiment:0.Kerbin.InSpaceHigh",
+      "label": "Mystery Goo Observation",
+      "anyOf": [
+        {
+          "bodyIn": ["Kerbin"],
+          "landed": false,
+          "inAtmosphere": false,
+          "altitudeMin": 250000
+        }
+      ]
+    }
+  ],
+  "stores": [
+    {
+      "resource": "lifesupport.drive.files",
+      "capacity": 100,
+      "label": "Data on the drives"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Water",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Water"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Grasslands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Grasslands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Highlands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Highlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Shores",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Shores"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Mountains",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Mountains"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Deserts",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Deserts"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Badlands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Badlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Tundra",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Tundra"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Ice Caps",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Ice Caps"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Northern Ice Shelf",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Northern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfLanded.Southern Ice Shelf",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Southern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Water",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Water"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Grasslands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Grasslands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Highlands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Highlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Shores",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Shores"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Mountains",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Mountains"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Deserts",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Deserts"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Badlands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Badlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Tundra",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Tundra"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Ice Caps",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Ice Caps"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Northern Ice Shelf",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Northern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.SrfSplashed.Southern Ice Shelf",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Southern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Water",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Water"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Grasslands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Grasslands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Highlands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Highlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Shores",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Shores"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Mountains",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Mountains"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Deserts",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Deserts"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Badlands",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Badlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Tundra",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Tundra"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Ice Caps",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Ice Caps"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Northern Ice Shelf",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Northern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingLow.Southern Ice Shelf",
+      "capacity": 5,
+      "label": "Crew Report data in Kerbin Southern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.FlyingHigh",
+      "capacity": 1.25,
+      "label": "Crew Report data"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.InSpaceLow",
+      "capacity": 1.25,
+      "label": "Crew Report data"
+    },
+    {
+      "resource": "lifesupport.subject.device:2258325593:Experiment:0.Kerbin.InSpaceHigh",
+      "capacity": 1.25,
+      "label": "Crew Report data"
+    },
+    {
+      "resource": "lifesupport.drive.samples",
+      "capacity": 1024,
+      "label": "Samples on the drives"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Water",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Water"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Grasslands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Grasslands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Highlands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Highlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Shores",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Shores"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Mountains",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Mountains"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Deserts",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Deserts"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Badlands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Badlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Tundra",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Tundra"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Ice Caps",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Ice Caps"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Northern Ice Shelf",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Northern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfLanded.Southern Ice Shelf",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Southern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Water",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Water"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Grasslands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Grasslands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Highlands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Highlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Shores",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Shores"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Mountains",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Mountains"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Deserts",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Deserts"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Badlands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Badlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Tundra",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Tundra"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Ice Caps",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Ice Caps"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Northern Ice Shelf",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Northern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.SrfSplashed.Southern Ice Shelf",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Southern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Water",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Water"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Grasslands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Grasslands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Highlands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Highlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Shores",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Shores"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Mountains",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Mountains"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Deserts",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Deserts"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Badlands",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Badlands"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Tundra",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Tundra"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Ice Caps",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Ice Caps"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Northern Ice Shelf",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Northern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingLow.Southern Ice Shelf",
+      "capacity": 5,
+      "label": "Mystery Goo Observation data in Kerbin Southern Ice Shelf"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.FlyingHigh",
+      "capacity": 1.25,
+      "label": "Mystery Goo Observation data"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.InSpaceLow",
+      "capacity": 1.25,
+      "label": "Mystery Goo Observation data"
+    },
+    {
+      "resource": "lifesupport.subject.device:1177082014:Experiment:0.Kerbin.InSpaceHigh",
+      "capacity": 1.25,
+      "label": "Mystery Goo Observation data"
+    }
+  ],
+  "environment": {
+    "survivalTemperature": 295,
+    "homeBody": "Kerbin",
+    "starFlux": 1360,
+    "starFluxDistance": 13600000000,
+    "backgroundFlux": 0.00000314,
+    "stefanBoltzmann": 5.670373e-8,
+    "bodies": {
+      "Kerbin": {
+        "albedo": 0.4,
+        "atmosphereDepth": 70000,
+        "bodyFlux": 30,
+        "airAltitude": [0, 70000],
+        "airTemperature": [288.15, 190]
+      }
+    }
+  },
+  "panelFlux": {
+    "referenceDistance": 13600000000
+  }
+}

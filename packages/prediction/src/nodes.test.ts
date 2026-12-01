@@ -7,6 +7,7 @@ import { planPilot } from "./pilot/planPilot";
 import type { Pilot, PilotCommand, PilotState } from "./providers";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
+import { remoteOf } from "./test/remotePilot";
 import { stockSystem } from "./test/system";
 import { keplerPaths } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
@@ -102,6 +103,46 @@ const byBurnVector = (s: PilotState): PilotCommand => {
 };
 
 describe("the plan's burns as manoeuvre nodes", () => {
+  it("asks for the same Δv past its time of a pilot flown ahead as of one asked every step", async () => {
+    const input = inOrbit();
+    const script = (asked: Map<number, number>): Pilot => ({
+      id: "script",
+      begin: () => {
+        let t = 0;
+        return {
+          covers: new Set([NODE.id]),
+          reached: new Map(),
+          events: [],
+          error: undefined,
+          get finished() {
+            return t > 640;
+          },
+          step: (s) => {
+            t = s.t;
+            const node = s.nodes?.[0];
+            if (node) asked.set(s.t, length(node.burnVector));
+            return byBurnVector(s);
+          },
+        };
+      },
+    });
+    const fly = async (ahead?: number) => {
+      const asked = new Map<number, number>();
+      const pilot = script(asked);
+      await simulate(input, {
+        paths: keplerPaths,
+        aero: stockAero,
+        pilot: ahead === undefined ? pilot : remoteOf(pilot, ahead).pilot,
+      });
+      return Math.min(...[...asked].filter(([t]) => t > 600).map(([, d]) => d));
+    };
+    const everyStep = await fly();
+    expect(everyStep).toBeLessThan(0.5);
+    for (const ahead of [0.5, 3]) {
+      expect(await fly(ahead)).toBeCloseTo(everyStep, 1);
+    }
+  });
+
   it("gives a node its time and its whole Δv, along the craft's orbit, while nothing burns", async () => {
     const { states } = await flown(() => ({ throttle: 0, holdFor: 30 }));
     const before = states.filter((s) => s.t < 600);
@@ -114,6 +155,14 @@ describe("the plan's burns as manoeuvre nodes", () => {
       expect(node?.radial).toBeCloseTo(0, 3);
       expect(length(node?.burnVector ?? [0, 0, 0])).toBeCloseTo(100, 3);
     }
+  });
+
+  it("keeps its whole Δv through a coast the pilot looks at every step of", async () => {
+    const { states } = await flown(() => ({ throttle: 0 }));
+    const before = states.filter((s) => s.t < 600);
+    expect(before.length).toBeGreaterThan(1_000);
+    const last = before.at(-1)?.nodes?.[0];
+    expect(length(last?.burnVector ?? [0, 0, 0])).toBeCloseTo(100, 3);
   });
 
   it("asks for less as a script burns toward it, and flown by its burn vector reaches the orbit core's own burn reaches", async () => {

@@ -9,13 +9,17 @@ import {
   registerDataSource,
   registerStockBodies,
   ScreenProvider,
+  setContactSweeper,
   setPathSource,
   setPlanningFrom,
   setPredictionClient,
   setTerrainSource,
   transferNodeFor,
 } from "@ksp-gonogo/core";
-import { asTheWorkerHandsOn } from "@ksp-gonogo/core/test";
+import {
+  asTheWorkerHandsOn,
+  inThreadContactSweeper,
+} from "@ksp-gonogo/core/test";
 import { CoverageMaskCacheProvider } from "@ksp-gonogo/data";
 import {
   type AeroModel,
@@ -427,8 +431,8 @@ const WAIT_PLAN = {
   steps: [
     {
       id: "w1",
-      kind: "wait-phase",
-      inputs: { to: "Mun", angle: value("°", 110) },
+      kind: "wait",
+      inputs: { until: "phase angle", to: "Mun", angle: value("°", 110) },
     },
     {
       id: "t1",
@@ -895,22 +899,26 @@ const ALL_PLANS = {
     id: "a-wait-with-no-duration",
     name: "A wait with no duration",
     reserve: 0.1,
-    steps: [
-      { id: "w1", kind: "wait-time", inputs: { duration: 40_000 as never } },
-    ],
+    steps: [{ id: "w1", kind: "wait", inputs: { duration: 40_000 as never } }],
   },
   "a-wait-with-no-time": {
     id: "a-wait-with-no-time",
     name: "A wait with no game time",
     reserve: 0.1,
-    steps: [{ id: "w1", kind: "wait-ut", inputs: { ut: 40_000 as never } }],
+    steps: [
+      {
+        id: "w1",
+        kind: "wait",
+        inputs: { until: "game time", ut: 40_000 as never },
+      },
+    ],
   },
   "a-long-wait": {
     id: "a-long-wait",
     name: "Eleven hours",
     reserve: 0.1,
     steps: [
-      { id: "w1", kind: "wait-time", inputs: { duration: value("s", 40_000) } },
+      { id: "w1", kind: "wait", inputs: { duration: value("s", 40_000) } },
     ],
   },
   "script-after-orbit": {
@@ -920,7 +928,7 @@ const ALL_PLANS = {
     steps: [
       ...TO_ORBIT.steps,
       { id: "k1", kind: SCRIPT_KIND, inputs: {} },
-      { id: "w1", kind: "wait-time", inputs: { duration: 600 } },
+      { id: "w1", kind: "wait", inputs: { duration: 600 } },
     ],
   },
   "script-after-target": {
@@ -935,7 +943,7 @@ const ALL_PLANS = {
         inputs: { target: "Kerbin Station" },
       },
       { id: "k1", kind: SCRIPT_KIND, inputs: {} },
-      { id: "w1", kind: "wait-time", inputs: { duration: 600 } },
+      { id: "w1", kind: "wait", inputs: { duration: 600 } },
     ],
   },
   "to-orbit-settled-motor": {
@@ -1438,6 +1446,8 @@ const pilotNow = () =>
   waitingScript ? waitingPilot : flownByScript ? twoStagePilot : undefined;
 /* The newest prediction asked for, which settles once every one of its runs has flown. */
 let flying: Promise<unknown> | undefined;
+/* The flights are swept for contact through the contact worker's own handler, in the page's thread, which the page waits on as it waits on a prediction. */
+const contactSweeper = inThreadContactSweeper();
 /* The pilot the newest prediction asked for, as the worker would be asked to load it. */
 let asked: Pick<
   PredictionRequest,
@@ -1964,6 +1974,7 @@ async function render(scene: Scene): Promise<void> {
           }
         : keplerSource,
   );
+  setContactSweeper(scene.wired ? contactSweeper : undefined);
   setPredictionClient(scene.wired ? predictionClient() : undefined);
   setTerrainSource(
     scene.terrain
@@ -2508,12 +2519,17 @@ async function render(scene: Scene): Promise<void> {
     if (Date.now() > until) break;
     await new Promise((r) => setTimeout(r, 100));
   }
-  /* Every run is in once the newest prediction asked for has settled. */
-  for (let asked = flying; asked; asked = flying) {
-    await asked.catch(() => undefined);
-    /* A prediction flown again down to its ground is asked for a moment after the first settles. */
+  /* Every run is in once the newest prediction asked for has settled, and its contacts once every sweep asked for is back. A sweep can have the plan flown again, and a flight is swept. */
+  for (let swept = -1; swept !== contactSweeper.asked(); ) {
+    swept = contactSweeper.asked();
+    for (let asked = flying; asked; asked = flying) {
+      await asked.catch(() => undefined);
+      /* A prediction flown again down to its ground is asked for a moment after the first settles. */
+      await new Promise((r) => setTimeout(r, 50));
+      if (asked === flying) break;
+    }
+    await contactSweeper.idle();
     await new Promise((r) => setTimeout(r, 50));
-    if (asked === flying) break;
   }
   await new Promise((r) => setTimeout(r, 300));
   const timelineBy = Date.now() + (scene.timelineWait ?? 0) * 1_000;

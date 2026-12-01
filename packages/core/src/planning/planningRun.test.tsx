@@ -41,8 +41,16 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { asTheWorkerHandsOn } from "../test/helpers";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
+import { asTheWorkerHandsOn, inThreadContactSweeper } from "../test/helpers";
 import { editorWire } from "./editorFixture";
 import { flightPredictionInput } from "./flightAdapter";
 import {
@@ -61,9 +69,11 @@ import {
   pilotFacts,
   rangeGapsKept,
   resetPlanningRun,
+  setContactSweeper,
   setPathSource,
   setPlanningCentre,
   setPlanningFrom,
+  setPlanningSettleForTests,
   setPlanningSteps,
   setPredictionClient,
   setTerrainSource,
@@ -82,6 +92,18 @@ import { planningFrameAsk, planningFrames, runFrames } from "./predictedFrames";
 const PAD_UT = 50_000;
 
 /** A prediction client that flies in this thread, two batches of drawn runs after the main run, counting what it is asked. */
+/*
+ * Every test sweeps its flights for contact through the contact worker's own
+ * handler, on this thread. It is set once: setting a sweeper has a source
+ * that is still running look at its craft again, and one test's source runs
+ * until the next test stops it.
+ */
+const sweeper = inThreadContactSweeper();
+beforeAll(() => setContactSweeper(sweeper));
+/* Each test awaits the round a change starts at once; how long a change waits to start one is tested on its own. */
+beforeAll(() => setPlanningSettleForTests(0));
+afterAll(() => setPlanningSettleForTests(undefined));
+
 function inThread(): PredictionClient & {
   asked: number;
   cancels: number;
@@ -624,6 +646,69 @@ describe("the planning mode's source", () => {
     await act(async () => {});
   });
 
+  it("asks how the launch body turns once for the run it reads and once for every drawn run, not once for each batch", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    let flying = false;
+    let turnsAsked = 0;
+    setPathSource({
+      paths: (asks) => {
+        flying = true;
+        return keplerSource.paths(asks);
+      },
+      bodies: (ask, listed) => {
+        if (flying) turnsAsked += 1;
+        return keplerSource.bodies(ask, listed);
+      },
+    });
+    setPlanningSteps(plan);
+    render(<Screen />);
+    const wire = editorWire();
+    wire.parts.parts[0].modules = [
+      ...wire.parts.parts[0].modules,
+      "ModuleDataTransmitter",
+    ];
+    const radius = Number(kerbin().bodies[0].radius);
+    await flown(client, () => {
+      host?.say("comms.occlusion", {
+        modelId: "commnet",
+        modelName: "CommNet",
+        bodies: [
+          {
+            index: 1,
+            name: "Kerbin",
+            radiusMeters: radius,
+            hasAtmosphere: true,
+            occludingRadiusMeters: radius * 0.75,
+          },
+        ],
+      });
+      host?.say("comms.groundStations", {
+        stations: [
+          {
+            id: "ksc",
+            name: "KSC",
+            bodyName: wire.launch.bodyName,
+            latitude: -0.1,
+            longitude: -74.5,
+            altitude: 0,
+          },
+        ],
+      });
+      host?.say("trackingStation.bodies", kerbinAboutTheSun());
+      host?.say("editor.craft", wire.craft);
+      host?.say("editor.parts", wire.parts);
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", wire.physics);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
+    expect(turnsAsked).toBe(2);
+  });
+
   it("keeps the contacts of the run it reads while it asks how the launch body turns for the drawn runs", async () => {
     host = started();
     const client = inThread();
@@ -1024,6 +1109,66 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
         stepId: "orbit",
         source: "rendezvous.ks",
         on: "a target",
+        from: 50,
+        to: 90,
+      },
+    ]);
+  });
+
+  it("marks no wait on a step the script waited through a single look of", () => {
+    const waited = (to: number) =>
+      pilotFacts(
+        {
+          ...run([], { boot: 30, up: 40, orbit: 200 }),
+          events: [
+            {
+              t: 35,
+              kind: "action",
+              text: "",
+              source: "node.ks",
+              waits: "a maneuver node",
+            },
+            { t: to, kind: "note", text: "", source: "node.ks" },
+          ],
+        },
+        steps,
+        new Set(["kos.boot-file"]),
+      ).waiting.map((w) => w.stepId);
+    expect(waited(40.02)).toEqual(["up"]);
+    expect(waited(40.5)).toEqual(["up"]);
+    expect(waited(41)).toEqual(["up", "orbit"]);
+  });
+
+  it("keeps a wait through a note that only says what the script holds, such as running holding nothing", () => {
+    const facts = pilotFacts(
+      {
+        ...run([], { boot: 30, up: 40, orbit: 200 }),
+        events: [
+          {
+            t: 50,
+            kind: "action",
+            text: "",
+            source: "node.ks",
+            waits: "a maneuver node",
+          },
+          { t: 50.04, kind: "note", text: "", source: "node.ks", holds: [] },
+          {
+            t: 90,
+            kind: "steer",
+            text: "",
+            source: "node.ks",
+            holds: ["attitude"],
+          },
+        ],
+      },
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+    expect(facts.waiting).toEqual([
+      {
+        stepId: "orbit",
+        source: "node.ks",
+        on: "a maneuver node",
         from: 50,
         to: 90,
       },
@@ -2311,15 +2456,30 @@ function Ground() {
 }
 
 /** Does `change` and lets every prediction that follows from it fly out, the second flight down to the ground included. */
+/** Waits, inside `act`, until every contact sweep asked for is back and none follows from one. */
+const sweptThrough = () =>
+  act(async () => {
+    for (let swept = -1; swept !== sweeper.asked(); ) {
+      swept = sweeper.asked();
+      await sweeper.idle();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+
 const flownToGround = (
   client: ReturnType<typeof inThread>,
   change: () => void,
 ) =>
   act(async () => {
     change();
-    for (let asked = -1; asked !== client.asked; ) {
+    for (
+      let asked = -1, swept = -1;
+      asked !== client.asked || swept !== sweeper.asked();
+    ) {
       asked = client.asked;
+      swept = sweeper.asked();
       await client.idle();
+      await sweeper.idle();
       await new Promise((r) => setTimeout(r, 0));
     }
   });
@@ -2367,11 +2527,40 @@ describe("the ground a planned flight comes down on", () => {
       }),
     );
     expect(asks).toEqual([{ body: "Kerbin", points: 17 }]);
-    expect(client.asked).toBe(3);
+    /* The flight before the ground is known is the one already flown, so only the flight down to the ground is asked of the worker. */
+    expect(client.asked).toBe(2);
     expect(screen.getByTestId("ground").textContent).toBe(
       "400 terrain terrain",
     );
     expect(Number(screen.getByTestId("down").textContent)).toBeLessThan(atSea);
+  });
+
+  it("shows a plan changed and changed back from what it flew, the flight down to the ground included, asking the worker nothing", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setTerrainSource({
+      label: "terrain",
+      heights: async (_, points) => points.map(() => 400),
+    });
+    setPlanningSteps(launchOnly);
+    render(<Ground />);
+    await flownToGround(client, () => editorOpen(host as never));
+    expect(client.asked).toBe(2);
+    const turned: PlanStep[] = [
+      {
+        ...launchOnly[0],
+        inputs: { ...launchOnly[0].inputs, heading: value("°", 90) },
+      },
+    ];
+    await flownToGround(client, () => setPlanningSteps(turned));
+    expect(client.asked).toBe(4);
+    await flownToGround(client, () => setPlanningSteps(launchOnly));
+    expect(client.asked).toBe(4);
+    expect(screen.getByTestId("ground").textContent).toBe(
+      "400 terrain terrain",
+    );
   });
 
   it("is sea level, and the runs are flown once, when every landing place is at sea", async () => {
@@ -2458,6 +2647,43 @@ describe("a planned flight asks the propagation provider", () => {
       expect(screen.getByTestId("gaps").textContent).toContain(
         "Orbit Lab's build is not available to integrate this.",
       ),
+    );
+  });
+
+  it("keeps the refusal on show while the next prediction flies, with the last one still drawn", async () => {
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource({
+      ...keplerSource,
+      paths: async (all) =>
+        all.map(() => ({
+          kind: "refused" as const,
+          refusal: "Orbit Lab's build is not available to integrate this.",
+          stillWorking: false,
+        })),
+    });
+    await flyInOrbit(client);
+    await waitFor(() =>
+      expect(screen.getByTestId("gaps").textContent).toContain(
+        "Orbit Lab's build is not available to integrate this.",
+      ),
+    );
+    /* A client that never answers keeps the next prediction flying. */
+    let asked = 0;
+    const flying: PredictionClient = {
+      ...client,
+      predict: (() => {
+        asked += 1;
+        return new Promise(() => undefined);
+      }) as PredictionClient["predict"],
+    };
+    await act(async () => {
+      setPredictionClient(flying);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(() => expect(asked).toBe(1));
+    expect(screen.getByTestId("gaps").textContent).toContain(
+      "Orbit Lab's build is not available to integrate this.",
     );
   });
 });
@@ -2575,7 +2801,7 @@ describe("a run that ended before a step", () => {
   });
   const plan = [
     { id: "a", kind: "launch", inputs: {} },
-    { id: "b", kind: "wait-time", inputs: {} },
+    { id: "b", kind: "wait", inputs: {} },
     { id: "c", kind: "manual", inputs: {} },
   ];
 
@@ -2682,10 +2908,13 @@ describe("a model that waits for the data rate of the route home", () => {
         ...(linked ? { linked: { id: "test.sender" } } : {}),
       }),
     });
+  /* The client the newest of these flights was flown through. */
+  let flying: ReturnType<typeof inThread> | undefined;
   /** The editor open on a craft with an antenna, beside one ground station. */
   const flownWithStation = async () => {
     host = started();
     const client = inThread();
+    flying = client;
     const inputs: PredictionInput[] = [];
     const predict = client.predict.bind(client);
     client.predict = (ask) => {
@@ -2748,6 +2977,30 @@ describe("a model that waits for the data rate of the route home", () => {
     expect(inputs[1].linkRate?.length).toBeGreaterThan(1);
   });
 
+  it("shows a plan changed and changed back from what it flew, its flights to the ground and at the link's rate included, asking the worker nothing", async () => {
+    rated();
+    sender(true);
+    setTerrainSource({
+      label: "terrain",
+      heights: async (_, points) => points.map(() => 400),
+    });
+    const inputs = await flownWithStation();
+    const first = inputs.length;
+    expect(inputs.some((i) => i.ground !== undefined)).toBe(true);
+    expect(inputs.some((i) => i.linkRate !== undefined)).toBe(true);
+    const client = flying as ReturnType<typeof inThread>;
+    const turned: PlanStep[] = [
+      { ...plan[0], inputs: { ...plan[0].inputs, heading: value("°", 90) } },
+      ...plan.slice(1),
+    ];
+    await flownToGround(client, () => setPlanningSteps(turned));
+    const second = inputs.length;
+    expect(second).toBeGreaterThan(first);
+    await flownToGround(client, () => setPlanningSteps(plan));
+    expect(inputs).toHaveLength(second);
+    setTerrainSource(undefined);
+  });
+
   it("solves no link again for a comms message that says what the last one said, and solves again for one that says otherwise", async () => {
     const counter = globalThis as { planningRunSolves?: number };
     counter.planningRunSolves = 0;
@@ -2805,6 +3058,69 @@ describe("a model that waits for the data rate of the route home", () => {
     });
     expect(counter.planningRunSolves).toBeGreaterThan(solved);
     delete counter.planningRunSolves;
+  });
+
+  it("says nothing of contact while the sweep of the run it reads is not back, and asks the comms model of no link on the page's own thread", async () => {
+    const counter = globalThis as { planningRunSolves?: number };
+    counter.planningRunSolves = 0;
+    registerCommsModel({
+      id: "test.counted",
+      module: {
+        url: `data:text/javascript,${encodeURIComponent(
+          "export const model={id:'test.counted',configure:()=>({linkAt:()=>{globalThis.planningRunSolves++;return{known:true,connected:true,rateBitsPerSecond:8000000}}})};",
+        )}`,
+        export: "model",
+      },
+      deps: [],
+      data: () => ({ value: {} }),
+    });
+    /* A sweeper that holds every sweep until it is let go, and then sweeps as the worker does. */
+    let letGo = () => {};
+    const held = new Promise<void>((go) => {
+      letGo = go;
+    });
+    let asked = 0;
+    setContactSweeper({
+      ...sweeper,
+      round: () => {
+        const round = sweeper.round();
+        return {
+          ...round,
+          sweep: (world, ask) => {
+            asked += 1;
+            return {
+              answer: held.then(() => round.sweep(world, ask).answer),
+              drop: () => {},
+            };
+          },
+        };
+      },
+      dispose: () => {},
+    });
+    try {
+      await flownWithStation();
+      expect(asked).toBeGreaterThan(0);
+      expect(screen.getByTestId("contacts").textContent).toBe("none");
+      expect(
+        host?.published
+          .at(-1)
+          ?.runs?.some((r) => r.samples.some((s) => s.topic === "comms.delay")),
+      ).toBe(false);
+      expect(counter.planningRunSolves).toBe(0);
+
+      if (!flying) throw new Error("no prediction client");
+      await flownToGround(flying, letGo);
+      expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
+      expect(counter.planningRunSolves).toBeGreaterThan(0);
+    } finally {
+      /* Setting a sweeper has a running source look again, so the source is stopped first. */
+      await act(async () => {
+        host?.stop();
+        host = undefined;
+        setContactSweeper(sweeper);
+      });
+      delete counter.planningRunSolves;
+    }
   });
 
   it("flies the plan again at the rate where it is known, and leaves a minute with no rate as a range", async () => {
@@ -2965,12 +3281,15 @@ describe("a run's frames built in the prediction worker", () => {
       reading = usePlanningRun();
       return null;
     }
-    render(<Reading />);
+    const { unmount } = render(<Reading />);
     await act(async () => open());
     await waitFor(() => expect(reading?.status).toBe("ready"), {
       timeout: 60_000,
     });
-    return reading?.status === "ready" ? reading.prediction : undefined;
+    return {
+      prediction: reading?.status === "ready" ? reading.prediction : undefined,
+      unmount,
+    };
   };
 
   /** A client over the worker's own request handler, every message crossing a structured clone as `postMessage` makes it, with each request it posts kept. */
@@ -3057,10 +3376,12 @@ describe("a run's frames built in the prediction worker", () => {
     setPathSource(keplerSource);
     setPlanningSteps(plan);
     host = started("Editor");
-    const held = await firstRun(() => {
+    const { prediction: held, unmount } = await firstRun(() => {
       if (host) editorOpen(host);
     });
     client.cancel();
+    await sweptThrough();
+    unmount();
     const { page, worker, samples } = await pageAndWorker(asked);
     expect(page.length).toBeGreaterThan(100);
     expect(worker).toEqual(page);
@@ -3076,7 +3397,7 @@ describe("a run's frames built in the prediction worker", () => {
     setPlanningSteps(plan);
     host = started("Flight");
     const node = await transferNodeFor(kerbinAndMun() as never, PAD_UT);
-    await firstRun(() => {
+    const { unmount } = await firstRun(() => {
       host?.say("trackingStation.bodies", kerbinAndMun());
       for (const [topic, payload] of Object.entries(
         flightWire(
@@ -3089,6 +3410,8 @@ describe("a run's frames built in the prediction worker", () => {
         host?.say(topic, payload);
     });
     client.cancel();
+    await sweptThrough();
+    unmount();
     const { page, worker } = await pageAndWorker(asked);
     expect(page.length).toBeGreaterThan(100);
     expect(page.some((f) => f.includes('"vessel.maneuver"'))).toBe(true);

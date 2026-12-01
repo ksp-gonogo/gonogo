@@ -105,6 +105,7 @@ describe("the saved plans of each game save", () => {
       carryEditorPlan({
         save: "Apollo",
         vesselId: "v3",
+        name: "Hopper",
         onPad: false,
         launchUt: 600,
       }),
@@ -114,7 +115,12 @@ describe("the saved plans of each game save", () => {
   it("gives a craft the plan applied in its own save's editor and no other", () => {
     savePlan(plan("a", "Apollo"));
     applyPlan({ save: "Apollo", craft: "editor" }, "a", 100);
-    const pad = { vesselId: "pad", onPad: true, launchUt: undefined };
+    const pad = {
+      vesselId: "pad",
+      name: "Hopper",
+      onPad: true,
+      launchUt: undefined,
+    };
 
     expect(carryEditorPlan({ ...pad, save: "Gemini" })).toBe(false);
     expect(carryEditorPlan({ ...pad, save: "Apollo" })).toBe(true);

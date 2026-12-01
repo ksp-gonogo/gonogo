@@ -161,8 +161,9 @@ export async function loadEphemeris(
 /**
  * Asks the provider where each of `vessels` will be over `span` seconds from
  * the system's start, by the name each is listed under. A craft whose body the
- * system does not list has no entry. Throws {@link PathRefused} with the
- * provider's words when it refuses one.
+ * system does not list, whose orbit cannot be solved, or whose path the
+ * provider refuses or does not give has no entry, so the rest are still placed
+ * and a reader of that craft finds no place for it.
  */
 export async function loadVesselPaths(
   system: NonNullable<PredictionInput["system"]>,
@@ -172,29 +173,38 @@ export async function loadVesselPaths(
 ): Promise<NonNullable<PredictionEphemeris["vessels"]>> {
   const placed = await Promise.all(
     vessels.map(async (vessel) => {
-      const about = system.bodies.find((b) => b.name === vessel.about);
-      if (about?.index === undefined) return undefined;
-      const at = stateOn(
-        elementsOf(vessel.orbit, about.mu),
-        vessel.orbit.epoch,
-      );
-      const ask: CoastAsk = {
-        bodyIndex: about.index,
-        mu: about.mu,
-        ut: vessel.orbit.epoch,
-        toUt: Math.max(system.ut + span, vessel.orbit.epoch + 1),
-        pos: at.pos,
-        vel: at.vel,
-        maxPoints: MOST_POINTS,
-      };
-      const [answer] = (await source.paths([ask])) ?? [];
-      if (!answer)
-        throw new PathRefused(`No path was given for ${vessel.name}.`);
-      if (answer.kind === "refused") throw new PathRefused(answer.refusal);
-      return [vessel.name, answer.states] as const;
+      try {
+        return await vesselPath(system, source, vessel, span);
+      } catch {
+        return undefined;
+      }
     }),
   );
   return Object.fromEntries(placed.flatMap((v) => (v ? [v] : [])));
+}
+
+/* One craft's path from the provider by its name, `undefined` where its body is not listed or the provider gives no path. Throws where its orbit cannot be solved. */
+async function vesselPath(
+  system: NonNullable<PredictionInput["system"]>,
+  source: PathSource,
+  vessel: NonNullable<PredictionInput["vessels"]>[number],
+  span: number,
+) {
+  const about = system.bodies.find((b) => b.name === vessel.about);
+  if (about?.index === undefined) return undefined;
+  const at = stateOn(elementsOf(vessel.orbit, about.mu), vessel.orbit.epoch);
+  const ask: CoastAsk = {
+    bodyIndex: about.index,
+    mu: about.mu,
+    ut: vessel.orbit.epoch,
+    toUt: Math.max(system.ut + span, vessel.orbit.epoch + 1),
+    pos: at.pos,
+    vel: at.vel,
+    maxPoints: MOST_POINTS,
+  };
+  const [answer] = (await source.paths([ask])) ?? [];
+  if (!answer || answer.kind === "refused") return undefined;
+  return [vessel.name, answer.states] as const;
 }
 
 /**

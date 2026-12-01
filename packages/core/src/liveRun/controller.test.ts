@@ -22,6 +22,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
+import { inThreadContactSweeper } from "../test/helpers";
 import { type LiveRunContext, startLiveRun } from "./controller";
 import { registerLabModel } from "./labModel";
 import { kerbolBodies } from "./recording";
@@ -117,6 +118,7 @@ let lastInput: PredictionInput | undefined;
 function mount(
   terrain?: LiveRunContext["terrain"],
   loadModule?: LiveRunContext["loadModule"],
+  delays?: LiveRunContext["delays"],
 ) {
   predictions = 0;
   given = [];
@@ -131,6 +133,7 @@ function mount(
     paths: () => keplerSource,
     terrain,
     ...(loadModule ? { loadModule } : {}),
+    ...(delays ? { delays } : {}),
     client: {
       predict: async (request) => {
         predictions += 1;
@@ -1363,6 +1366,31 @@ describe("the live run's controller", () => {
       /* The craft is 100 km up and the station is on the surface: nearest 100 km, farthest across the body. */
       expect(at.oneWaySeconds).toBeGreaterThan(100_000 / SPEED);
       expect(at.oneWaySeconds).toBeLessThan(1_400_000 / SPEED);
+    });
+
+    it("is worked out where the page gives somewhere to, with the same answer", async () => {
+      const sweeper = inThreadContactSweeper();
+      let passes = 0;
+      mount(undefined, undefined, {
+        delay: (ask) => {
+          passes += 1;
+          return sweeper.delay(ask);
+        },
+      });
+      hearComms({ speed: SPEED });
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
+      const away = liveRunNow()?.delayAt?.(UT + 600);
+      expect(passes).toBeGreaterThan(0);
+      stop();
+
+      mount();
+      hearComms({ speed: SPEED });
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.delayAt).toBeDefined());
+      const here = liveRunNow()?.delayAt?.(UT + 600);
+      expect(here).toMatchObject({ route: [own(), "ground:KSC"] });
+      expect(away).toEqual(here);
     });
 
     it("is not known, with no sentence, when the speed signals travel at is not read", async () => {

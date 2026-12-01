@@ -4,7 +4,7 @@ import {
   type OrbitElements,
   solveAnomalies,
 } from "@ksp-gonogo/sitrep-sdk/maths";
-import { DEG, type Vec3 } from "./math";
+import { add, DEG, length, scale, type Vec3 } from "./math";
 
 export interface Orbit {
   sma: number;
@@ -55,5 +55,34 @@ export function orbitOf(
     periapsis: apsides.periapsisAlt ?? Number.NaN,
     timeToApoapsis: times?.apoapsis,
     timeToPeriapsis: times?.periapsis,
+  };
+}
+
+const fall = (pos: Vec3, mu: number): Vec3 =>
+  scale(pos, -mu / length(pos) ** 3);
+
+/**
+ * Where a craft under a body's gravity alone is `dt` seconds on, for a step
+ * short beside its orbit. Stepped to fourth order, which over half a second
+ * keeps to the conic as closely as the numbers hold it, at any shape of orbit.
+ */
+export function fallFor(
+  pos: Vec3,
+  vel: Vec3,
+  mu: number,
+  dt: number,
+): { pos: Vec3; vel: Vec3 } {
+  const a1 = fall(pos, mu);
+  const v2 = add(vel, scale(a1, dt / 2));
+  const a2 = fall(add(pos, scale(vel, dt / 2)), mu);
+  const v3 = add(vel, scale(a2, dt / 2));
+  const a3 = fall(add(pos, scale(v2, dt / 2)), mu);
+  const v4 = add(vel, scale(a3, dt));
+  const a4 = fall(add(pos, scale(v3, dt)), mu);
+  const mean = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) =>
+    scale(add(add(a, scale(b, 2)), add(scale(c, 2), d)), dt / 6);
+  return {
+    pos: add(pos, mean(vel, v2, v3, v4)),
+    vel: add(vel, mean(a1, a2, a3, a4)),
   };
 }

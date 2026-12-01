@@ -36,7 +36,7 @@ const capture: PlanStep = {
 const land: PlanStep = { id: "land", kind: "land", inputs: { on: "Mun" } };
 const wait: PlanStep = {
   id: "wait",
-  kind: "wait-time",
+  kind: "wait",
   inputs: { duration: value("s", 600) },
 };
 

@@ -1,12 +1,10 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
-import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { describe, expect, it } from "vitest";
 import { shareOfRuns } from "./runShare";
 
-const pct = (n: number) => writeQuantity(value("%", n), { decimals: 0 });
+const pct = (n: number) => `${n}%`;
 
 describe("a share of the simulated runs", () => {
-  it("is a whole percentage", () => {
+  it("is a whole percentage, the sign written against the number", () => {
     expect(shareOfRuns(94, 96)).toBe(pct(98));
     expect(shareOfRuns(0, 96)).toBe(pct(0));
     expect(shareOfRuns(96, 96)).toBe(pct(100));

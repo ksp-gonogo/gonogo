@@ -19,6 +19,13 @@ export class PartState {
   private readonly held = new Set<string>();
   /* Devices that are off because they stopped themselves for want of room, which hear nothing until there is room again. */
   private readonly halted = new Set<string>();
+  /* The devices with each kind of rule, which the declarations fix for the whole flight. */
+  private stopping:
+    | { id: string; rule: NonNullable<PredictionSwitch["stopsWhenShort"]> }[]
+    | undefined;
+  private halting:
+    | { id: string; resource: string; owed?: string }[]
+    | undefined;
 
   /**
    * Two models may declare the same device, as two Uplinks do for
@@ -144,9 +151,10 @@ export class PartState {
     id: string;
     rule: NonNullable<PredictionSwitch["stopsWhenShort"]>;
   }[] {
-    return [...this.switches.values()].flatMap((s) =>
+    this.stopping ??= [...this.switches.values()].flatMap((s) =>
       s.stopsWhenShort ? [{ id: s.id, rule: s.stopsWhenShort }] : [],
     );
+    return this.stopping;
   }
 
   /** True while a device is off because it stopped itself, and so will start again once its resource recovers. */
@@ -156,9 +164,18 @@ export class PartState {
 
   /** The devices that stop themselves when the craft has no room left for a resource, each with the resource. */
   selfHalting(): { id: string; resource: string; owed?: string }[] {
-    return [...this.switches.values()].flatMap((s) =>
+    this.halting ??= [...this.switches.values()].flatMap((s) =>
       s.stopsWhenFull ? [{ id: s.id, ...s.stopsWhenFull }] : [],
     );
+    return this.halting;
+  }
+
+  /** Calls `seen` with each device's id, label and state, in the order they were declared. */
+  each(
+    seen: (id: string, label: string, on: boolean | undefined) => void,
+  ): void {
+    for (const s of this.switches.values())
+      seen(s.id, s.label, this.now.get(s.id));
   }
 
   /** The store a device stopped for want of room still owes into, which a process behind its switch goes on drawing. */

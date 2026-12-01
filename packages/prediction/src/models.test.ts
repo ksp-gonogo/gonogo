@@ -1728,7 +1728,7 @@ describe("a run that loses control in a coast", () => {
         ...toOrbit,
         {
           id: "wait",
-          kind: "wait-time",
+          kind: "wait",
           inputs: { duration: value("s", 7_200) },
         },
       ],

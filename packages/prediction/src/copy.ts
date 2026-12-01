@@ -21,6 +21,30 @@ export function reachable(...roots: unknown[]): WeakSet<object> {
   return seen;
 }
 
+/* Each input's reachable objects, walked once and kept while the input is: every run of a prediction reads the same inputs. */
+const walked = new WeakMap<object, WeakSet<object>>();
+
+/**
+ * Whether an object is reachable from one of `roots`, for {@link deepCopy}
+ * to share rather than copy. Each root is walked once, however many runs ask.
+ */
+export function sharedWith(...roots: unknown[]): (o: object) => boolean {
+  const sets: WeakSet<object>[] = [];
+  for (const root of roots) {
+    if (typeof root !== "object" || root === null) continue;
+    let set = walked.get(root);
+    if (!set) {
+      set = reachable(root);
+      walked.set(root, set);
+    }
+    sets.push(set);
+  }
+  return (o) => {
+    for (const set of sets) if (set.has(o)) return true;
+    return false;
+  };
+}
+
 /**
  * A deep copy of `value` that keeps each object's prototype, so a class
  * instance copies as an instance of its class with every field it holds.

@@ -7,6 +7,7 @@ import {
   carryStart,
   type FlightSourceRef,
   type FramedRun,
+  flightSpan,
   flownDrawnRuns,
   judgedRuns,
   loadEphemeris,
@@ -20,7 +21,9 @@ import {
   type PredictionClient,
   type PredictionInput,
   type ProviderModule,
+  predictedOnce,
   type RunDevice,
+  type RunOutcome,
   refusedBeforeLastStep,
   SolarSystem,
   type StepFeasibility,
@@ -83,7 +86,8 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
-import { followCommsModel } from "../liveRun/commsModel";
+import { heldBodyPlaces, systemPlacesKey } from "../liveRun/bodyPlaces";
+import { type CommsModelSource, followCommsModel } from "../liveRun/commsModel";
 import { STOCK_CUSTOM_GROUP_COUNT } from "../stockActionGroups";
 import {
   bodiesOfPlan,
@@ -94,20 +98,22 @@ import {
   watchBiomes,
 } from "./biomeMaps";
 import {
-  type ContactFrame,
   type ContactRelay,
+  type ContactSpan,
   type ContactWorld,
   contactBands,
-  contactFrame,
   contactInstants,
   contactsFor,
   contactWorld,
   hasAntenna,
   type PlanningContacts,
-  runDelay,
-  runSpans,
   uncertainSpans,
 } from "./commsContacts";
+import type {
+  ContactSweeper,
+  ContactSweepRound,
+  ContactWorldInputs,
+} from "./contactSweeps";
 import { controlBands, runStoppedBy } from "./controlBands";
 import {
   massDisagreement,
@@ -124,6 +130,7 @@ import {
   flightPredictionInput,
   type NoFlightPrediction,
 } from "./flightAdapter";
+import { askedOnce, heightsOnce } from "./gameAsks";
 import {
   type LandingGround,
   type PlanningLanding,
@@ -140,6 +147,7 @@ import {
   rememberPrediction,
   thin,
 } from "./predictionSnapshot";
+import { relayGround } from "./relayGround";
 import { stockEditorBuiltin } from "./stockComms";
 import { stockPowerModel } from "./stockPower";
 
@@ -186,6 +194,8 @@ const NO_PATHS: PathSource = {
 
 interface State {
   run: PlanningRun;
+  /** Whether a prediction client is set, so a plan with nothing predicted yet has a prediction to come. */
+  predicts: boolean;
   steps: readonly PlanStep[] | undefined;
   /** The number of the first of `steps` in the plan they come from, which is past 1 in flight once the craft has done the steps before it. */
   firstStep?: number;
@@ -212,6 +222,18 @@ interface State {
   engines: readonly string[];
   /** Whether a prediction model in force settles propellant, so a plan's relights can fail unsettled. */
   settles: boolean;
+  /** Set while a prediction is being flown. */
+  simulating: PlanningSimulating | undefined;
+  /** The ids of the plan steps the ready prediction was flown for, which a prediction kept on show while another is flown may lack. */
+  flownFor: readonly string[] | undefined;
+  /** True while the ready prediction on show was flown for a craft or plan that has changed since, until a prediction for them replaces it. */
+  outOfDate: boolean;
+}
+
+/** How far a prediction being flown has got: how many of its runs have flown, of how many it will have. Both are absent until its first batch is back. */
+export interface PlanningSimulating {
+  runs?: number;
+  of?: number;
 }
 
 /** The bodies and the craft the tracking station lists, by name, for a "Pick target" step. */
@@ -256,6 +278,7 @@ function noteSettles(models: Parameters<typeof settlesPropellant>[0]): void {
 
 const START: State = {
   run: { status: "none" },
+  predicts: false,
   steps: undefined,
   gaps: NO_GAPS,
   centre: 0,
@@ -269,8 +292,85 @@ const START: State = {
   devices: [],
   engines: [],
   settles: false,
+  simulating: undefined,
+  flownFor: undefined,
+  outOfDate: false,
 };
 let state: State = START;
+
+/** How long the craft and plan must stand unchanged, in milliseconds, before a new prediction is flown for them while another is on show or flying. */
+export const PLANNING_SETTLE_MS = 500;
+let settleMs = PLANNING_SETTLE_MS;
+
+/** Sets how long planning mode waits for the craft and plan to stand unchanged, for a test. `undefined` puts back {@link PLANNING_SETTLE_MS}. */
+export function setPlanningSettleForTests(ms: number | undefined): void {
+  settleMs = ms ?? PLANNING_SETTLE_MS;
+}
+
+/**
+ * When a source starts a new round of predictions, and whether the prediction
+ * on show is out of date. A round starts at once while nothing is on show or
+ * flying. Otherwise it waits until the craft and plan have stood unchanged
+ * for the settle, while the round in flight goes on and the prediction on
+ * show stays, marked out of date. A change back to what the round in hand
+ * was started for starts nothing.
+ */
+class Settle {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private waiting: string | undefined;
+  private due = false;
+  /* The craft and plan as last looked at, and as the round on show was started for, each as the source's key. */
+  private wanted: string | undefined;
+  private shownFor: string | undefined;
+
+  constructor(private readonly look: () => void) {}
+
+  /** Whether a round for `next` starts now, given the key of the round in hand and whether one is on show or flying. */
+  starts(next: string, inHand: string | undefined, busy: boolean): boolean {
+    this.wanted = next;
+    if (next === inHand || this.due || !busy || settleMs <= 0) {
+      this.stop();
+      this.note();
+      return next !== inHand;
+    }
+    if (next !== this.waiting) {
+      this.stop();
+      this.waiting = next;
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.waiting = undefined;
+        this.due = true;
+        try {
+          this.look();
+        } finally {
+          this.due = false;
+        }
+      }, settleMs);
+    }
+    this.note();
+    return false;
+  }
+
+  /** Told each time a round says where its prediction stands, with the key it was started for. */
+  shown(key: string): void {
+    this.shownFor = key;
+    this.note();
+  }
+
+  stop(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.waiting = undefined;
+  }
+
+  private note(): void {
+    const outOfDate =
+      state.run.status === "ready" &&
+      this.shownFor !== undefined &&
+      this.shownFor !== this.wanted;
+    if (outOfDate !== state.outOfDate) set({ outOfDate });
+  }
+}
 let client: PredictionClient | undefined;
 /* Counts each client given, so a prediction is flown again on a new one. */
 let clientCount = 0;
@@ -296,7 +396,13 @@ export interface TerrainSource {
 }
 
 let terrain: TerrainSource | undefined;
+/* The ground's height under each relay resting on a body, asked of the terrain source in force. */
+let groundUnder = relayGround(undefined);
+/* What sweeps the predicted flights for contact, away from this thread. */
+let contactSweeper: ContactSweeper | undefined;
 let pathSource: PathSource | undefined;
+/* The bodies' places, kept for the predictions that follow while each flight starts and ends inside what was asked, so an edit that lengthens the plan a little does not ask for every body again. */
+let bodyPlaces = heldBodyPlaces();
 const listeners = new Set<() => void>();
 /* Set while the planning source runs: has it look again at what it was given. */
 let refresh: (() => void) | undefined;
@@ -338,9 +444,23 @@ export function setPredictionClient(
   next: PredictionClient | undefined,
   onWarning?: (message: string, context: Record<string, unknown>) => void,
 ): void {
-  client = next;
+  /* An edit undone asks for a prediction already flown, which is answered from what was kept. */
+  client = next && predictedOnce(next);
   clientCount += 1;
   warn = onWarning;
+  set({ predicts: client !== undefined });
+  refresh?.();
+}
+
+/**
+ * Gives planning mode what sweeps its predicted flights for contact. The
+ * sweeps are made away from the page's own thread, and without a sweeper a
+ * prediction says nothing of contact where a comms model would have to be
+ * asked.
+ */
+export function setContactSweeper(next: ContactSweeper | undefined): void {
+  contactSweeper = next;
+  clientCount += 1;
   refresh?.();
 }
 
@@ -353,6 +473,7 @@ export function setPredictionClient(
  */
 export function setTerrainSource(next: TerrainSource | undefined): void {
   terrain = next;
+  groundUnder = relayGround(next && heightsOnce(next));
   clientCount += 1;
   refresh?.();
 }
@@ -447,6 +568,30 @@ export function usePlanningDevices(): readonly PlanDevice[] | undefined {
 /** Where planning mode's prediction stands. */
 export function usePlanningRun(): PlanningRun {
   return usePlanningState().run;
+}
+
+/**
+ * How far the prediction being flown has got, or `undefined` while none is.
+ * The last ready prediction stays on show meanwhile, until the new one's first
+ * batch replaces it.
+ */
+export function usePlanningSimulating(): PlanningSimulating | undefined {
+  return usePlanningState().simulating;
+}
+
+/**
+ * True while the prediction on show was flown for the craft or plan as they
+ * were before the last change, and a prediction for them as they are now has
+ * not yet replaced it.
+ */
+export function usePlanningOutOfDate(): boolean {
+  return usePlanningState().outOfDate;
+}
+
+/** The ids of the plan steps the ready prediction was flown for. `undefined` without a ready prediction. */
+export function usePlanningFlownFor(): readonly string[] | undefined {
+  const { run, flownFor } = usePlanningState();
+  return run.status === "ready" ? flownFor : undefined;
 }
 
 /** How many of the prediction's runs met each plan step the model can fly, by step id. `undefined` without a prediction. */
@@ -549,6 +694,13 @@ export interface PilotWaiting {
 /** The plan steps that are manoeuvre nodes: a flight's own, and a step that makes one. */
 const NODE_STEPS: ReadonlySet<string> = new Set(["burn", "maneuver"]);
 
+/**
+ * Seconds between two looks of a coasting pilot, at most. A script is told of
+ * what the plan gives it at the look after, so a wait carried into a step for
+ * no longer than this is over as that step begins.
+ */
+const LONGEST_LOOK = 0.5 + 1e-6;
+
 export function pilotFacts(
   run: Pick<FramedRun, "events" | "steps" | "outcome">,
   steps: readonly PlanStep[],
@@ -559,12 +711,20 @@ export function pilotFacts(
   waiting: PilotWaiting[];
 } {
   const end = run.outcome.t;
-  /* A wait lasts from the event that names it to the next event of its source, or the run's end. */
+  /*
+   * A wait lasts from the event that names it to the next event of its
+   * source, or the run's end. A note that only says what the source holds,
+   * such as a script running holding nothing, is no sign the wait is over.
+   */
   const waits: Omit<PilotWaiting, "stepId">[] = [];
   const sorted = [...run.events].sort((a, b) => a.t - b.t);
+  const restates = (n: PilotEvent) =>
+    n.kind === "note" && n.holds !== undefined && !n.ends;
   for (const [i, e] of sorted.entries()) {
     if (e.waits === undefined || e.source === undefined) continue;
-    const next = sorted.slice(i + 1).find((n) => n.source === e.source);
+    const next = sorted
+      .slice(i + 1)
+      .find((n) => n.source === e.source && !restates(n));
     waits.push({
       source: e.source,
       on: e.waits,
@@ -617,7 +777,12 @@ export function pilotFacts(
     /* A step reached the moment it began, such as picking a target, is not flown, so nothing is taken from it. */
     if (stop <= start) continue;
     for (const w of waits)
-      if (w.from < stop && w.to > start && startedBefore(i, w.from))
+      if (
+        w.from < stop &&
+        w.to > start &&
+        !(w.from < start && w.to - start <= LONGEST_LOOK) &&
+        startedBefore(i, w.from)
+      )
         waiting.push({ stepId: step.id, ...w });
     const during = stretches.filter((s) => s.from < stop && s.to > start);
     for (const source of new Set(during.map((s) => s.source))) {
@@ -733,6 +898,44 @@ export function usePlanningStepReasons(): ReadonlyMap<string, string> {
 }
 
 const NO_REASONS: ReadonlyMap<string, string> = new Map();
+
+/** Why a run did not reach a plan step: the pilot's words for the step or for why it stopped, or else how the run ended. */
+export type StepMiss = { reason: string } | { outcome: RunOutcome };
+
+/**
+ * Why `run` did not reach each plan step it flew and did not reach, by step
+ * id: the pilot's reason for the step ({@link stepReasons}), else the fault
+ * the pilot stopped on, else how the run ended.
+ */
+export function stepMisses(
+  run: Pick<FramedRun, "events" | "steps" | "outcome" | "error">,
+): ReadonlyMap<string, StepMiss> {
+  const reasons = stepReasons(run);
+  const misses = new Map<string, StepMiss>();
+  for (const s of run.steps) {
+    if (!s.covered || s.reachedAt !== undefined) continue;
+    const reason = reasons.get(s.stepId) ?? run.error;
+    misses.set(
+      s.stepId,
+      reason !== undefined ? { reason } : { outcome: run.outcome },
+    );
+  }
+  return misses;
+}
+
+/** {@link stepMisses} of the run the planning tiles read. Empty without a ready prediction. */
+export function usePlanningStepMisses(): ReadonlyMap<string, StepMiss> {
+  const { run, centre } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return NO_MISSES;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    return reading ? stepMisses(reading) : NO_MISSES;
+  }, [run, centre]);
+}
+
+const NO_MISSES: ReadonlyMap<string, StepMiss> = new Map();
 
 /** {@link engineRefusals} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningEngineRefusals(): readonly EngineRefusal[] {
@@ -976,6 +1179,11 @@ export function usePlanningUnflown(): boolean {
   }, [run, steps]);
 }
 
+/** Whether planning has a prediction client, so a plan not yet predicted is to be. */
+export function usePlanningPredicts(): boolean {
+  return usePlanningState().predicts;
+}
+
 /** Whether the prediction's main run is a plan that can never end. `false` without a prediction. */
 export function usePlanningNeverEnds(): boolean {
   const { run } = usePlanningState();
@@ -1085,9 +1293,13 @@ const MARK_DECIMALS: Readonly<Record<string, number>> = { "m/s²": 3 };
 export function markLabel(event: PilotEvent): string | undefined {
   /* Each stage is marked from the run's own stage list, by number. */
   if (event.kind === "stage") return undefined;
-  /* A note is a mark only when it is for a plan step, such as the reason a step could not be carried out, or when it stops the plan. */
+  /* A note is a mark only when it is for a plan step, such as the reason a step could not be carried out, when it stops the plan, or when a source stops there waiting for something no step gives it. */
   if (event.kind === "note")
-    return event.step !== undefined || event.critical ? event.text : undefined;
+    return event.step !== undefined ||
+      event.critical ||
+      (event.ends && event.waits !== undefined)
+      ? event.text
+      : undefined;
   if (event.kind === "error") return event.text || "Pilot stopped";
   if (event.height !== undefined)
     return `${event.text} ${writeQuantity(value("m", event.height), { decimals: 1 })}`;
@@ -1162,9 +1374,12 @@ export function marksOf(
           ? { passing: true as const }
           : {}),
         ...(e.critical ? { priority: 2, tone: "no-go" as const } : {}),
-        /* A script waiting for something the operator has to give it stalls the plan. */
+        /* A script waiting for something the operator has to give it stalls the plan; one that stops there waiting lets the plan go on without it. */
         ...(e.waits !== undefined
-          ? { priority: 2, tone: e.tone ?? ("caution" as const) }
+          ? {
+              priority: 2,
+              tone: e.ends ? ("caution" as const) : ("no-go" as const),
+            }
           : {}),
         /* The reason a plan step could not be carried out is a failure unless it says otherwise, and it is never left unlabelled for a crowd. */
         ...(isStepReason(e)
@@ -1304,20 +1519,11 @@ interface RoundOf {
   commsOf?: () => {
     body: string;
     world: Parameters<typeof contactsFor>[0];
+    /** What the world was built from, as a sweeper builds the same world from it. */
+    inputs: ContactWorldInputs;
   };
-}
-
-/* The world with the prediction's system, the same object while neither changed. */
-const systemWorlds = new WeakMap<
-  ContactWorld,
-  { system: SolarSystem; world: ContactWorld }
->();
-function withSystem(world: ContactWorld, system: SolarSystem): ContactWorld {
-  const had = systemWorlds.get(world);
-  if (had && had.system === system) return had.world;
-  const made = { ...world, system };
-  systemWorlds.set(world, { system, world: made });
-  return made;
+  /** Told each time the round says where its prediction stands. */
+  shown?: () => void;
 }
 
 /**
@@ -1334,6 +1540,8 @@ function commsMemo(
     links: CommsEditorLinks | undefined;
     link?: CommsConfiguration | undefined;
     relays?: readonly ContactRelay[] | undefined;
+    /** Where `link` was set up from. */
+    model?: CommsModelSource | undefined;
   },
 ): NonNullable<RoundOf["commsOf"]> {
   let last:
@@ -1356,6 +1564,7 @@ function commsMemo(
         JSON.stringify(args.relays ?? [])
     )
       return last.out;
+    const antenna = hasAntenna(args.parts);
     const out = {
       body: args.body,
       world: contactWorld({
@@ -1365,8 +1574,17 @@ function commsMemo(
         links: args.links,
         link: args.link,
         relays: args.relays,
-        antenna: hasAntenna(args.parts),
+        antenna,
       }),
+      inputs: {
+        bodyName: args.body,
+        ...(args.occlusion ? { occlusion: args.occlusion } : {}),
+        ...(args.stations ? { stations: args.stations } : {}),
+        ...(args.links ? { links: args.links } : {}),
+        ...(args.relays ? { relays: args.relays } : {}),
+        antenna,
+        ...(args.link && args.model ? { model: args.model } : {}),
+      },
     };
     last = { args, out };
     return out;
@@ -1540,123 +1758,104 @@ function newRound(of: RoundOf) {
     return samples;
   };
   /*
-   * What the sweeps of one run made, for the comms world as it was heard, so
+   * What the sweeps of one run found, for the comms world as it was heard, so
    * the same contacts, spans and samples are handed back while nothing they
    * came from changed. A run is swept only once the provider has turned the
    * launch body for its own track, so what the provider says later for
-   * another run's track changes nothing in its contacts or its spans.
+   * another run's track changes nothing in it. Until a sweep is back nothing
+   * is said of the run's contact.
    */
   interface RunSweeps {
-    heard: ContactWorld | "no-model" | "no-stations";
+    heard: ContactWorld;
     contacts?: PlanningContacts;
-    spans?: ReturnType<typeof runSpans>;
-    /* The run's samples with its delay, the world they were made in, and whether the provider's orientation was held for every moment the delay reads, which is when a later orientation changes nothing in them. */
-    delay?: {
-      world: ContactWorld;
-      settled: boolean;
-      samples: ModeRun["samples"];
-    };
+    spans?: readonly ContactSpan[];
+    /* The run's path with its delay. */
+    samples?: ModeRun["samples"];
+    /* The sweeps asked for, answered or not, by whether they were for the run the tiles read. */
+    asked: Set<boolean>;
+    /* Those not yet answered, each with what says it is no longer wanted. */
+    waiting: Map<boolean, () => void>;
   }
+  /* The runs with a sweep asked for and not yet answered. */
+  const awaited = new Set<FramedRun>();
   const runSweeps = new WeakMap<FramedRun, RunSweeps>();
+  let sweepRound: ContactSweepRound | undefined;
+  let sweepsEnded = false;
+  const worlds = new WeakMap<ContactWorld, number>();
+  /**
+   * What the sweeps of `run` in the world `heard` have found so far. A sweep
+   * not yet made is asked for, as the run the tiles read when `reading`, and
+   * the contacts are said again when it is back.
+   */
   const sweepsOf = (
     run: FramedRun,
-    heard: ContactWorld | "no-model" | "no-stations",
-  ) => {
-    const had = runSweeps.get(run);
-    if (had && had.heard === heard) return had;
-    const made: RunSweeps = { heard };
-    runSweeps.set(run, made);
-    return made;
-  };
-  /* A run's samples: its path and, for a world that states a signal speed, its delay, read on `frame`. */
-  const delayedSamples = (
-    run: FramedRun,
-    world: ContactWorld,
-    frame: ContactFrame,
-  ) => {
-    const delay = runDelay(
-      world,
-      run.track,
-      of.baseUt,
-      DRAWN_DELAY_SECONDS,
-      frame,
-    );
-    const from = system;
-    const wanted =
-      from && launchBody
-        ? contactInstants(
-            launchBody,
-            [run.track],
-            of.baseUt,
-            DRAWN_DELAY_SECONDS,
-          )
-        : undefined;
-    return {
-      world,
-      settled:
-        from !== undefined &&
-        wanted !== undefined &&
-        Object.entries(wanted).every(([body, uts]) =>
-          uts.every((ut) => from.hasOrientationAt(body, ut)),
-        ),
-      samples:
-        delay.length === 0
+    heard: ContactWorld,
+    inputs: ContactWorldInputs,
+    reading: boolean,
+  ): RunSweeps => {
+    let kept = runSweeps.get(run);
+    if (!kept || kept.heard !== heard) {
+      kept = { heard, asked: new Set(), waiting: new Map() };
+      runSweeps.set(run, kept);
+    }
+    const found = kept;
+    const have = reading ? found.contacts : (found.spans ?? found.contacts);
+    if (have || found.asked.has(reading) || sweepsEnded || !contactSweeper)
+      return found;
+    sweepRound ??= contactSweeper.round();
+    let world = worlds.get(heard);
+    if (world === undefined) {
+      world = sweepRound.world(inputs);
+      worlds.set(heard, world);
+    }
+    const asked = sweepRound.sweep(world, {
+      track: run.track,
+      baseUt: of.baseUt,
+      delayEvery: DRAWN_DELAY_SECONDS,
+      reading,
+    });
+    found.asked.add(reading);
+    found.waiting.set(reading, asked.drop);
+    awaited.add(run);
+    void asked.answer.then((answer) => {
+      if (found.waiting.get(reading) === asked.drop) {
+        found.waiting.delete(reading);
+        if (found.waiting.size === 0) awaited.delete(run);
+      }
+      /* A sweep that could not be made is not asked for again: the run's contact stays not known. */
+      if (!answer || sweepsEnded) return;
+      if (answer.contacts) found.contacts = answer.contacts;
+      if (answer.spans) found.spans = answer.spans;
+      found.samples =
+        answer.delay.length === 0
           ? trackOf(run)
           : [
               ...trackOf(run),
-              ...delay.map((d) => ({
+              ...answer.delay.map((d) => ({
                 topic: "comms.delay",
                 validAt: d.ut,
                 payload: { oneWaySeconds: d.seconds },
               })),
-            ],
-    };
+            ];
+      resay?.();
+    });
+    return found;
   };
-  /* Whether a run's kept samples stand in `world`: they were made in it, or no later orientation changes them. */
-  const delayHolds = (kept: RunSweeps, world: ContactWorld) =>
-    kept.delay && (kept.delay.world === world || kept.delay.settled);
-  /* A run's delay is stated at moments its sweep tests, so each sweep makes the run's samples on its own frame. */
-  const sweepOnce = (
-    heard: ContactWorld | "no-model" | "no-stations",
-    world: ContactWorld | "no-model" | "no-stations",
+  /* The contacts of a world that names why it has none, which asks no comms model and is made here. */
+  const unswept = new WeakMap<
+    FramedRun,
+    { why: "no-model" | "no-stations"; contacts: PlanningContacts }
+  >();
+  const unsweptOf = (
+    why: "no-model" | "no-stations",
     body: string,
     reading: FramedRun,
   ) => {
-    const kept = sweepsOf(reading, heard);
-    if (kept.contacts) return kept.contacts;
-    if (typeof world === "string") {
-      kept.contacts = contactsFor(world, body, reading.track, of.baseUt);
-      return kept.contacts;
-    }
-    const frame = contactFrame(world, of.baseUt);
-    kept.contacts = contactsFor(world, body, reading.track, of.baseUt, frame);
-    if (!delayHolds(kept, world))
-      kept.delay = delayedSamples(reading, world, frame);
-    return kept.contacts;
-  };
-  const spansOfRun = (
-    heard: ContactWorld,
-    world: ContactWorld,
-    run: FramedRun,
-  ) => {
-    const kept = sweepsOf(run, heard);
-    if (kept.spans) return kept.spans;
-    const frame = contactFrame(world, of.baseUt);
-    kept.spans = runSpans(world, run.track, of.baseUt, frame);
-    if (!delayHolds(kept, world))
-      kept.delay = delayedSamples(run, world, frame);
-    return kept.spans;
-  };
-  const runSamples = (
-    run: FramedRun,
-    heard: ContactWorld | "no-model" | "no-stations",
-    world: ContactWorld | "no-model" | "no-stations",
-  ): ModeRun["samples"] => {
-    if (typeof world === "string") return trackOf(run);
-    const kept = sweepsOf(run, heard);
-    if (!delayHolds(kept, world))
-      kept.delay = delayedSamples(run, world, contactFrame(world, of.baseUt));
-    return kept.delay?.samples ?? trackOf(run);
+    const had = unswept.get(reading);
+    if (had && had.why === why) return had.contacts;
+    const contacts = contactsFor(why, body, reading.track, of.baseUt);
+    unswept.set(reading, { why, contacts });
+    return contacts;
   };
   /* The predicted delay of a sweep as the samples of the Topic, one array a sweep. */
   const delaySamples = new WeakMap<PlanningContacts, ModeSample[]>();
@@ -1750,6 +1949,7 @@ function newRound(of: RoundOf) {
         asking.pending = false;
         if (orientationAsk !== asking || !system) return;
         system = system.withOrientations(answer);
+        sweepRound?.orientations(answer);
         resay?.();
       },
       () => {
@@ -1759,6 +1959,20 @@ function newRound(of: RoundOf) {
       },
     );
     return false;
+  };
+  /**
+   * Whether the provider has answered for the moments the contact sweep of
+   * `track` reads, for a track it has been asked about every moment of. While
+   * an ask is out, the moments it asked about are not yet held.
+   */
+  const answeredFor = (track: readonly TrackPoint[]) => {
+    const from = system;
+    if (!orientationAsk?.pending || !from || !launchBody) return true;
+    return Object.entries(
+      contactInstants(launchBody, [track], of.baseUt, DRAWN_DELAY_SECONDS),
+    ).every(([body, uts]) =>
+      uts.every((ut) => from.hasOrientationAt(body, ut)),
+    );
   };
   /* The body the flying prediction launches from, whose sun the plan states. */
   let launchBody: string | undefined;
@@ -1777,8 +1991,24 @@ function newRound(of: RoundOf) {
   const say = (run: PlanningRun, reading?: FramedRun) => {
     const prediction = run.status === "ready" ? run.prediction : undefined;
     const drawn = flownDrawnRuns(prediction?.runs ?? []);
+    /* The same prediction said again, as each sweep or comms change does, keeps the run every figure is worked out from, so none is worked out again. */
+    const same =
+      prediction !== undefined &&
+      state.run.status === "ready" &&
+      state.run.prediction === prediction;
+    const flownFor = planSteps.map((s) => s.id);
     set({
-      run,
+      run: same ? state.run : run,
+      ...(prediction
+        ? {
+            flownFor:
+              same &&
+              state.flownFor !== undefined &&
+              state.flownFor.join("\n") === flownFor.join("\n")
+                ? state.flownFor
+                : flownFor,
+          }
+        : { flownFor: undefined, simulating: undefined }),
       startUt: of.baseUt,
       centre: reading?.run ?? 0,
       gaps: prediction ? of.gapsOf(prediction) : NO_GAPS,
@@ -1787,46 +2017,81 @@ function newRound(of: RoundOf) {
           ? summariseLanding(reading, drawn, chuteCount, groundOf(reading))
           : undefined,
     });
+    of.shown?.();
+    /* A run the prediction no longer draws is not swept: a plan flown again leaves the sweeps of its first flight waiting ahead of its second. */
+    for (const r of awaited) {
+      if (r === reading || drawn.includes(r)) continue;
+      const found = runSweeps.get(r);
+      /* A sweep dropped is asked for again if the run is drawn again. */
+      for (const [kind, drop] of found?.waiting ?? []) {
+        drop();
+        found?.asked.delete(kind);
+      }
+      found?.waiting.clear();
+      awaited.delete(r);
+    }
     const comms = of.commsOf?.();
-    const world =
-      comms && typeof comms.world !== "string" && system
-        ? withSystem(comms.world, system)
-        : comms?.world;
+    const asHeard =
+      comms && typeof comms.world !== "string" ? comms.world : undefined;
     /*
      * The run the tiles read is swept once the provider has turned the launch
      * body for its own track. A drawn run joins the uncertain stretches once
-     * it has for that run's track, so runs still being asked about take
-     * nothing away from what is already said.
+     * it has for that run's track and its sweep is back, so runs still being
+     * asked about or swept take nothing away from what is already said.
      */
-    const placed = comms !== undefined && typeof comms.world !== "string";
-    const heard = !reading || !placed || orientationHeld([reading.track]);
+    /* A run whose sweep in this world was asked for had the launch body turned for its track then, and what the provider has said is not taken back. */
+    const askedFor = (r: FramedRun) => {
+      const found = runSweeps.get(r);
+      return (
+        found !== undefined &&
+        found.heard === asHeard &&
+        (found.asked.size > 0 ||
+          found.spans !== undefined ||
+          found.contacts !== undefined)
+      );
+    };
+    const heard =
+      !reading ||
+      !asHeard ||
+      askedFor(reading) ||
+      (orientationHeld([reading.track]) && answeredFor(reading.track));
     const swept =
-      heard && reading && comms && world
-        ? sweepOnce(comms.world, world, comms.body, reading)
-        : undefined;
+      !heard || !reading || !comms
+        ? undefined
+        : typeof comms.world === "string"
+          ? unsweptOf(comms.world, comms.body, reading)
+          : sweepsOf(reading, comms.world, comms.inputs, true).contacts;
     if (swept && reading) onSwept?.(reading, swept);
     const others = drawn.filter((r) => r !== reading);
-    const agreeing =
-      heard && placed
-        ? others.filter((r) => orientationsLacking([r.track]) === undefined)
+    const lacking =
+      heard && asHeard
+        ? others.filter(
+            (r) => !askedFor(r) && orientationsLacking([r.track]) !== undefined,
+          )
         : [];
-    if (heard && placed && agreeing.length < others.length)
-      orientationHeld(others.map((r) => r.track));
-    const asHeard = comms?.world;
+    /* The drawn runs' turns are asked for in one ask once every run is flown, so a prediction asks twice however many batches it flies. */
+    const allFlown =
+      prediction !== undefined && prediction.runs.length >= prediction.planned;
+    if (lacking.length > 0 && allFlown)
+      orientationHeld(lacking.map((r) => r.track));
+    const agreeing =
+      heard && asHeard
+        ? others.filter(
+            (r) =>
+              askedFor(r) || (!lacking.includes(r) && answeredFor(r.track)),
+          )
+        : [];
+    const back =
+      comms && asHeard
+        ? agreeing.flatMap((r) => {
+            const found = sweepsOf(r, asHeard, comms.inputs, false);
+            const spans = found.spans ?? found.contacts?.spans;
+            return spans ? [spans] : [];
+          })
+        : [];
     const contacts =
-      swept &&
-      world &&
-      typeof world !== "string" &&
-      asHeard &&
-      typeof asHeard !== "string" &&
-      swept.state === "ready"
-        ? {
-            ...swept,
-            uncertain: uncertainSpans([
-              swept.spans,
-              ...agreeing.map((r) => spansOfRun(asHeard, world, r)),
-            ]),
-          }
+      swept && asHeard && swept.state === "ready"
+        ? { ...swept, uncertain: uncertainSpans([swept.spans, ...back]) }
         : swept;
     if (state.contacts !== contacts) set({ contacts });
     const shown =
@@ -1911,6 +2176,11 @@ function newRound(of: RoundOf) {
       const steps = runStepSpans(planSteps, r, of.baseUt);
       return steps ? { steps } : {};
     };
+    /* A run's delay is stated once its sweep in the world as heard is back. */
+    const samplesOf = (r: FramedRun) => {
+      const found = runSweeps.get(r);
+      return (found?.heard === asHeard && found?.samples) || trackOf(r);
+    };
     const layerFrames = framesOf(reading);
     of.publish({
       startUt: of.baseUt,
@@ -1935,8 +2205,7 @@ function newRound(of: RoundOf) {
               ...stepsOf(r),
               landed:
                 r.outcome.kind === "impact" && r.outcome.body === undefined,
-              samples:
-                comms && world ? runSamples(r, comms.world, world) : trackOf(r),
+              samples: samplesOf(r),
             })),
           }
         : {}),
@@ -1967,13 +2236,15 @@ function newRound(of: RoundOf) {
     orientationAsk = undefined;
     launchBody = input.body.name;
     planSteps = input.plan.steps;
-    say({ status: "running" });
+    /* The last ready prediction stays on show until the first batch of this one replaces it. */
+    if (state.run.status !== "ready") say({ status: "running" });
+    set({ simulating: {} });
     let stale = false;
     let latest: Prediction<FramedRun> | undefined;
     /* The run the tiles read, and the number last asked for. */
     let reading: FramedRun | undefined;
     let wanted = 0;
-    const paths = pathSource ?? NO_PATHS;
+    const paths = askedOnce(pathSource ?? NO_PATHS);
     /* A flight a provider refused ended there, and the Flight Plan says why in the provider's words. */
     const noteRefusals = (prediction: Prediction<FramedRun>) => {
       const added = [
@@ -1990,12 +2261,21 @@ function newRound(of: RoundOf) {
           ],
         });
     };
+    /* The last prediction's refusals stay on show with it until this one has a batch to show in its place. */
+    let shown = false;
     const take = (prediction: Prediction<FramedRun> | undefined) => {
       if (stale || !prediction || prediction === latest) return;
+      if (!shown) {
+        shown = true;
+        set({ coastGaps: [] });
+      }
       reading ??= prediction.runs[prediction.centre];
       latest = prediction;
       noteRefusals(prediction);
       say({ status: "ready", prediction }, reading);
+      set({
+        simulating: { runs: prediction.runs.length, of: prediction.planned },
+      });
     };
     /* Set while the runs are being flown again down to their ground, with the run asked for meanwhile. */
     let regrounding = false;
@@ -2030,9 +2310,8 @@ function newRound(of: RoundOf) {
       if (!stale && latest)
         say({ status: "ready", prediction: latest }, reading);
     };
-    const source = terrain;
+    const source = terrain && heightsOnce(terrain);
     ground = source ? undefined : "assumed";
-    set({ coastGaps: [] });
     /*
      * Where a run comes down is not known until it has flown, so the ground
      * is asked for once every run has, and the runs are then flown again,
@@ -2145,7 +2424,11 @@ function newRound(of: RoundOf) {
     carryStart(input, paths)
       .then((carried) => {
         placed = carried;
-        return stale ? undefined : loadEphemeris(carried, paths);
+        if (stale) return undefined;
+        const span = flightSpan(carried);
+        return loadEphemeris(carried, paths, span, (system) =>
+          bodyPlaces(systemPlacesKey(system), system, paths, span),
+        );
       })
       .then((ephemeris) => {
         if (stale) return undefined;
@@ -2153,6 +2436,8 @@ function newRound(of: RoundOf) {
           placed = { ...placed, system: { ...placed.system, ephemeris } };
         /* The contact sweep reads the bodies from the same answers as the flight. */
         system = SolarSystem.of(placed);
+        sweepRound ??= contactSweeper?.round();
+        sweepRound?.placed({ body: placed.body, system: placed.system });
         orientationAsk = placed.system
           ? { placed: placed.system, paths, asked: new Set(), pending: false }
           : undefined;
@@ -2167,7 +2452,9 @@ function newRound(of: RoundOf) {
       .then(
         (prediction) => {
           take(prediction);
-          if (!prediction || stale) return;
+          if (stale) return;
+          set({ simulating: undefined });
+          if (!prediction) return;
           void reground(latest ?? prediction).then(() => {
             if (stale) return;
             settled = true;
@@ -2193,6 +2480,8 @@ function newRound(of: RoundOf) {
     return () => {
       stale = true;
       if (onSwept === relink) onSwept = undefined;
+      sweepsEnded = true;
+      sweepRound?.end();
       flying.cancel();
     };
   };
@@ -2544,6 +2833,13 @@ export function watchModels(
  */
 function startEditor({ watch, publish }: ModeSourceContext): () => void {
   const heard: Heard = {};
+  /*
+   * The contact sweeps are kept against the reading they were made from, so a
+   * message that says what the last one said leaves that reading in place and
+   * nothing is swept again. The stream sends every Topic again when it
+   * reconnects.
+   */
+  const commsSaid = new Map<string, string>();
   let stopped = false;
   let key: string | undefined;
   const models = watchModels(watch, OWN_TOPICS, () => look());
@@ -2569,6 +2865,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
   commsNow = comms.current;
   /* Ends whatever the craft and plan as they were had in flight. */
   let endRound: (() => void) | undefined;
+  const settle = new Settle(() => look());
 
   const look = () => {
     if (stopped) return;
@@ -2616,6 +2913,10 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       heard.bodies,
       comms.current()?.relayIds,
     );
+    /* A relay on the ground is placed once the terrain says how high the ground is under it, and the contacts are said again then. */
+    void groundUnder.ask(relayCraft.relays).then((found) => {
+      if (found && !stopped) resay?.();
+    });
     const vessels = [
       ...targetVesselsOf(heard.catalog, heard.bodies, steps),
       ...relayCraft.vessels,
@@ -2648,7 +2949,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       vessels,
       clientCount,
     ]);
-    if (next === key) return;
+    if (!settle.starts(next, key, endRound !== undefined)) return;
     key = next;
     endRound?.();
     endRound = undefined;
@@ -2681,6 +2982,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       marksOf: (reading) => marksOf(reading, baseUt, steps),
       controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       keepFor: craft.name,
+      shown: () => settle.shown(next),
       ...(launch
         ? {
             commsOf: commsMemo(() => ({
@@ -2690,7 +2992,8 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
               stations: heard.stations,
               links: heard.links,
               link: comms.current(),
-              relays: relayCraft.relays,
+              relays: groundUnder.placed(relayCraft.relays),
+              model: comms.source(),
             })),
           }
         : {}),
@@ -2698,7 +3001,9 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
     const say = round.say;
 
     const planned = steps && steps.length > 0 ? steps : undefined;
+    /* A craft that is not predicted draws no balance, so the last craft's marks are not left on the schematic. It is cleared without telling the readers, since what is said next tells them. */
     if (!physics || !launch || !planned || !client) {
+      state = { ...state, balance: undefined };
       say({ status: "none" });
       return;
     }
@@ -2707,6 +3012,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       figures.mu === undefined ||
       figures.rotationPeriod === undefined
     ) {
+      state = { ...state, balance: undefined };
       say({ status: "none" });
       return;
     }
@@ -2743,6 +3049,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
         key = undefined;
         return;
       }
+      state = { ...state, balance: undefined };
       say({ status: "unsupported", why: input });
       return;
     }
@@ -2789,9 +3096,16 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
           hangar,
           aero: aeroChoice.aero,
         })
-        .then((balance) => {
-          if (!stopped && key === asked) set({ balance });
-        });
+        .then(
+          (balance) => {
+            if (!stopped && key === asked) set({ balance });
+          },
+          (e: unknown) => {
+            warn?.("The craft's balance could not be worked out", {
+              error: e instanceof Error ? e.message : String(e),
+            });
+          },
+        );
     } else {
       set({ balance: balanceOf(input.craft, undefined, hangar) });
     }
@@ -2816,6 +3130,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       if (field === "craft") heard.craftAt = validAt;
       if (field === "craft" && payload == null) {
         key = undefined;
+        settle.stop();
         endRound?.();
         endRound = undefined;
         choose = undefined;
@@ -2825,6 +3140,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
           centre: 0,
           landing: undefined,
           balance: undefined,
+          outOfDate: false,
         });
         publish({
           startUt: 0,
@@ -2836,13 +3152,6 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       }
       look();
     };
-  /*
-   * The contact sweeps are kept against the reading they were made from, so a
-   * message that says what the last one said leaves that reading in place and
-   * nothing is swept again. The stream sends every Topic again when it
-   * reconnects.
-   */
-  const commsSaid = new Map<string, string>();
   const hearComms =
     <K extends "occlusion" | "links" | "stations">(topic: string, field: K) =>
     (payload: unknown, _validAt: number | undefined, current: boolean) => {
@@ -2878,6 +3187,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
 
   return () => {
     stopped = true;
+    settle.stop();
     models.stop();
     biomes.stop();
     biomeKnowledge.stop();
@@ -2893,6 +3203,8 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       centre: 0,
       landing: undefined,
       balance: undefined,
+      simulating: undefined,
+      outOfDate: false,
     });
   };
 }
@@ -2947,6 +3259,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   let stopped = false;
   let key: string | undefined;
   let endRound: (() => void) | undefined;
+  const settle = new Settle(() => look());
   const models = watchModels(watch, FLIGHT_TOPICS, () => look());
   const biomes = watchBiomes(watch, () => look());
   const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
@@ -2964,8 +3277,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
         ? [
             {
               id: PLAN_FROM,
-              kind: "wait-ut",
-              inputs: { ut: value("ut", from) },
+              kind: "wait",
+              inputs: { until: "game time", ut: value("ut", from) },
             },
           ]
         : []),
@@ -3013,7 +3326,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       vessels,
       clientCount,
     ]);
-    if (next === key) return;
+    if (!settle.starts(next, key, endRound !== undefined)) return;
     key = next;
     endRound?.();
     endRound = undefined;
@@ -3089,6 +3402,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       gapsOf: (prediction) =>
         gapsFor(prediction, flightBoundGroups(parts, heard.control), steps),
       launchUtOf: () => launchUt,
+      shown: () => settle.shown(next),
       controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       marksOf: (reading) =>
         [
@@ -3175,6 +3489,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
 
   return () => {
     stopped = true;
+    settle.stop();
     models.stop();
     biomes.stop();
     biomeKnowledge.stop();
@@ -3191,6 +3506,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       from: undefined,
       contacts: undefined,
       balance: undefined,
+      simulating: undefined,
+      outOfDate: false,
     });
   };
 }
@@ -3242,7 +3559,9 @@ registerModeSource(PLANNING_MODE, { start });
 export function resetPlanningRun(): void {
   client = undefined;
   terrain = undefined;
+  groundUnder = relayGround(undefined);
   pathSource = undefined;
+  bodyPlaces = heldBodyPlaces();
   setPagePathSource(undefined);
   warn = undefined;
   setPlanningResources(undefined);

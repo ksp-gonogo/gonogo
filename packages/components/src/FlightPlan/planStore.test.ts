@@ -5,11 +5,14 @@ import { quantityOf } from "./inputs";
 import type { FlightPlan } from "./plan";
 import {
   applyPlan,
+  discardUnreadablePlans,
   resetPlanStoreCache,
   savePlan,
   sendPlan,
+  unusedPlanId,
   useFlightPlans,
   useSentPlan,
+  useUnreadablePlans,
 } from "./planStore";
 
 const plan: FlightPlan = {
@@ -69,6 +72,45 @@ describe("the saved plans", () => {
         .in("m/s")
         .valueOf(),
     ).toBe(1);
+  });
+});
+
+describe("a stored plan that cannot be read", () => {
+  const bare = {
+    ...plan,
+    id: "bare",
+    name: "Old ascent",
+    steps: [{ ...plan.steps[0], needsDv: 3_400 }],
+  };
+  const stored = (): { id: string }[] =>
+    JSON.parse(localStorage.getItem("gonogo.flightPlans") ?? "[]");
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem("gonogo.flightPlans", JSON.stringify([bare, plan]));
+    resetPlanStoreCache();
+  });
+
+  it("is named, and stays stored through a later save, until it is discarded", () => {
+    const { result } = renderHook(() => useUnreadablePlans());
+    expect(result.current.map((p) => p.name)).toEqual(["Old ascent"]);
+
+    act(() => savePlan({ ...plan, id: "q", name: "Other" }));
+    act(() => resetPlanStoreCache());
+    expect(stored().map((p) => p.id)).toEqual(["p", "q", "bare"]);
+
+    act(() => discardUnreadablePlans());
+    expect(result.current).toEqual([]);
+    expect(stored().map((p) => p.id)).toEqual(["p", "q"]);
+  });
+
+  it("keeps its id taken, so a new plan does not share it", () => {
+    localStorage.setItem(
+      "gonogo.flightPlans",
+      JSON.stringify([{ ...bare, id: "plan-1" }]),
+    );
+    resetPlanStoreCache();
+    expect(unusedPlanId(1)).toBe("plan-2");
   });
 });
 

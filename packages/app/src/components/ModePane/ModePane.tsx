@@ -269,7 +269,7 @@ export function ModePane({
     <ModePane__Title>
       <ModePane__Name>{title}</ModePane__Name>
       {/* The state shows once: in its section's heading, or here on a minimised sheet, where the section is out of sight. */}
-      {status && sheet && detent === "peek" ? (
+      {status?.label && sheet && detent === "peek" ? (
         <Badge size="sm" tone={status.tone}>
           {status.label}
         </Badge>
@@ -444,7 +444,8 @@ function PaneSection({
       setStatus((prev) =>
         prev?.label === next?.label &&
         prev?.tone === next?.tone &&
-        prev?.detail === next?.detail
+        prev?.detail === next?.detail &&
+        prev?.progress === next?.progress
           ? prev
           : next,
       );
@@ -460,10 +461,17 @@ function PaneSection({
       <ModePane__SectionHeading data-lead={lead}>
         {tabbed ? <span /> : <span>{augment.label}</span>}
         {status ? (
-          <ModePane__Status>
-            <Badge size="sm" tone={status.tone}>
-              {status.label}
-            </Badge>
+          <ModePane__Status data-status>
+            {status.progress ? (
+              <Badge size="sm" tone="neutral" data-progress>
+                {status.progress}
+              </Badge>
+            ) : null}
+            {status.label ? (
+              <Badge size="sm" tone={status.tone}>
+                {status.label}
+              </Badge>
+            ) : null}
           </ModePane__Status>
         ) : null}
         {status ? (

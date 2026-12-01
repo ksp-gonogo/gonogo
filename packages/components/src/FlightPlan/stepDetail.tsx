@@ -229,7 +229,8 @@ export function readoutOf(
  * The compact figure a step's contribution asks for at the end of its row: a
  * label, one figure of the step and a small trend, such as thrust-to-weight on
  * Launch. Shown whether or not the step is opened. Draws nothing for a step
- * with no such figure or no prediction.
+ * with no such figure. Until a prediction places the step, the label stands
+ * with the null token in the figure's place, so the row keeps its shape.
  */
 export function StepRowFigure({
   kind,
@@ -247,9 +248,10 @@ export function StepRowFigure({
     phase?.from ?? 0,
     phase?.to ?? 0,
   );
-  if (!entry?.row || !phase) return null;
+  if (!entry?.row) return null;
   const first = entry.series[0];
-  const samples = first ? figureSamples(first, data, startUt) : undefined;
+  const samples =
+    first && phase ? figureSamples(first, data, startUt) : undefined;
   const text = samples
     ? readoutOf(
         samples.y,

@@ -893,7 +893,10 @@ export interface RunDevice {
 export interface StepFeasibility {
   stepId: string;
   met: number;
+  /** How many runs the count is taken over: the drawn runs that flew the plan, or the main run alone until any has. */
   of: number;
+  /** True when `of` counts the drawn runs, which leave out the main run; absent when it counts the main run alone, or every run where a provider refused them all. */
+  drawn?: true;
   /** True when a run does not know whether it met the step, because a resource it depends on stopped being known before the step ended. The step is then given no verdict. */
   unknown?: true;
   /** The Δv left in vacuum, in m/s, at the moment the runs that met the step reached it: their median and the lowest and highest. Absent when none did. */

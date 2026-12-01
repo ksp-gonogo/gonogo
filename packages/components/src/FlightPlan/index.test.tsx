@@ -282,7 +282,7 @@ describe("FlightPlanComponent", () => {
       steps: [
         { id: "s1", kind: "launch", inputs: { heading: value("°", 90) } },
         { id: "m1", kind: "maneuver", inputs: { at: value("s", 120) } },
-        { id: "w1", kind: "wait-time", inputs: { duration: value("s", 60) } },
+        { id: "w1", kind: "wait", inputs: { duration: value("s", 60) } },
       ],
     };
     const craft = scene === "Editor" ? "editor" : "v1";

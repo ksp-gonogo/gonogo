@@ -233,6 +233,8 @@ export type PeerMessage =
       /** The game save the craft is in, by its folder name. */
       save: string;
       craft: string;
+      /** For the craft in the editor, its name as the editor shows it, once known. */
+      name?: string;
       planId?: string;
       atUt?: number;
     }
@@ -247,6 +249,7 @@ export type PeerMessage =
       craft: {
         save: string;
         vesselId: string;
+        name: string;
         onPad: boolean;
         launchUt?: number;
       };
@@ -258,6 +261,7 @@ export type PeerMessage =
       applies: import("@ksp-gonogo/components").FlightPlanSet["applies"];
       fired: import("@ksp-gonogo/components").FlightPlanSet["fired"];
       latches?: import("@ksp-gonogo/components").FlightPlanSet["latches"];
+      editorCraft?: import("@ksp-gonogo/components").FlightPlanSet["editorCraft"];
     }
   // Station → host on connect and whenever the user renames the station.
   // Host keys peer id → name for grid attribution and abort reporting.
