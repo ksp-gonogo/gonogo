@@ -50,6 +50,8 @@
           "lan": 12.0,
           "argPe": 0,
           "meanAnomalyAtEpoch": 0,
+          "timeToAp": 1196.187,
+          "timeToPe": 0.0,
           "epoch": 250000,
           "mu": 3531600000000.0,
           "horizon": {

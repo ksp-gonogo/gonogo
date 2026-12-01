@@ -571,6 +571,8 @@
           "lan": 10.0353196731341,
           "argPe": 21.1297371831436,
           "meanAnomalyAtEpoch": 4.26730930024485,
+          "timeToAp": 2150.679,
+          "timeToPe": 840.614,
           "epoch": 315659.475086983,
           "mu": 3531600000000,
           "encounter": null,

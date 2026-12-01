@@ -183,6 +183,8 @@
           "argPe": 185.804298723466,
           "mu": 3531600000000.0,
           "meanAnomalyAtEpoch": 0.0,
+          "timeToAp": 312.35,
+          "timeToPe": 647.639,
           "epoch": 43274.2794794121,
           "patches": [],
           "horizon": {

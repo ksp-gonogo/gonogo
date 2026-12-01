@@ -44,13 +44,6 @@ export const COINCIDENTAL: readonly string[] = [
    * `vessel.identity`'s `kind` now that the widget reads that topic.
    */
   /*
-   * `const timeToAp = solve?.timeToAp ?? undefined;` and its `timeToPe` twin:
-   * the orbital SOLVE's countdowns out of `useOrbitSolve`, not a read of
-   * `vessel.orbit`'s own fields of the same names. The widget never
-   * dereferences the payload's.
-   */
-  "packages/components/src/ManeuverPlanner#timeToAp",
-  /*
    * `timeToAp: solve?.timeToAp ?? undefined,` and its `timeToPe` twin in the
    * Maneuver step's editor: the orbital solve of the orbit the prediction has
    * at the step, not a read of `vessel.orbit`'s own fields of the same names.
