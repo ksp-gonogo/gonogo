@@ -12,7 +12,7 @@ namespace Sitrep.Transport
     /// transport seam. Nothing outside this file (and <see cref="FleckTransportListener"/>)
     /// should ever touch a <c>Sitrep.Vendor.Fleck</c> type directly.
     /// </summary>
-    internal sealed class FleckTransportConnection : ITransportConnection
+    internal sealed class FleckTransportConnection : ITransportConnection, IPromptSends
     {
         private readonly IWebSocketConnection _socket;
 
@@ -196,6 +196,21 @@ namespace Sitrep.Transport
                 {
                     _closed -= value;
                 }
+            }
+        }
+
+        public void SendPromptly()
+        {
+            try
+            {
+                if (_socket is WebSocketConnection connection)
+                {
+                    connection.Socket.NoDelay = true;
+                }
+            }
+            catch (Exception)
+            {
+                // The socket closed under the call, and a closed socket has nothing left to send.
             }
         }
 

@@ -113,6 +113,65 @@ namespace Sitrep.Core
         /// </summary>
         public void SetNotCarriedByTheNode(Func<string, bool> topic) => _notCarriedByTheNode = topic;
 
+        private Func<string, bool>? _sentAtOnce;
+
+        /// <summary>
+        /// Names the topics whose deliveries <see cref="HandOverRecorded"/> may
+        /// be asked for. Only their deliveries are kept findable by topic, so a
+        /// topic not named here costs nothing and is never handed over.
+        /// </summary>
+        public void SetSentAtOnce(Func<string, bool> topic) => _sentAtOnce = topic;
+
+        private readonly Dictionary<(string Node, string Topic), List<ScheduledDelivery>> _awaitingHandOver =
+            new Dictionary<(string, string), List<ScheduledDelivery>>();
+
+        /// <summary>
+        /// C#-only addition (no TS reference). Delivers, without moving the
+        /// clock, the deliveries of one topic that are due by
+        /// <paramref name="throughUt"/>, in the order they were scheduled, and
+        /// returns how many. For a caller that has just recorded a sample of a
+        /// topic named through <see cref="SetSentAtOnce"/> and will not wait
+        /// for the next advance of the clock to fire it.
+        ///
+        /// <para>A delivery due later than <paramref name="throughUt"/> stays
+        /// on the clock, so a sample recorded under a delay is never handed
+        /// over before that delay has passed, and no delivery of any other
+        /// topic is touched.</para>
+        /// </summary>
+        public int HandOverRecorded(string node, string topic, double throughUt)
+        {
+            if (!_awaitingHandOver.TryGetValue((node, topic), out var waiting) || waiting.Count == 0)
+            {
+                return 0;
+            }
+
+            // A delivery can schedule another of this topic, so the list is settled before anything fires.
+            var due = new List<ScheduledDelivery>();
+            var kept = 0;
+            for (var i = 0; i < waiting.Count; i++)
+            {
+                var delivery = waiting[i];
+                if (delivery.Fired)
+                {
+                    continue;
+                }
+                if (delivery.FireUt > throughUt)
+                {
+                    waiting[kept++] = delivery;
+                    continue;
+                }
+                due.Add(delivery);
+            }
+            waiting.RemoveRange(kept, waiting.Count - kept);
+
+            foreach (var delivery in due)
+            {
+                delivery.Cancel?.Invoke();
+                Fire(delivery);
+            }
+            return due.Count;
+        }
+
         private Func<string, string, bool>? _aboard;
 
         /// <summary>
@@ -514,6 +573,7 @@ namespace Sitrep.Core
             // of the run.
             _owedScenes.Clear();
             _deliveries.Clear();
+            _awaitingHandOver.Clear();
             _shortenings.Clear();
             _deliveriesFired = 0;
             _newestDelivered.Clear();
@@ -924,7 +984,7 @@ namespace Sitrep.Core
                             return;
                         }
                         DeliverSample(node, topic, subscriber, forwarded, fireAt);
-                    });
+                    }, node, topic);
                 }
                 else
                 {
@@ -938,7 +998,7 @@ namespace Sitrep.Core
                             return;
                         }
                         Deliver(node, topic, subscriber, fireAt, delay, sampleInstant: validAtUt);
-                    });
+                    }, node, topic);
                 }
             }
         }
@@ -1235,7 +1295,7 @@ namespace Sitrep.Core
                         return;
                     }
                     Deliver(node, topic, subscriber, fireAt, sampleDelay, sampleInstant: owedScene, asEpoch: asEpoch);
-                });
+                }, node, topic);
             }
         }
 
@@ -2480,25 +2540,36 @@ namespace Sitrep.Core
         private long _deliverySeq;
         private int _deliveriesFired;
 
-        private void ScheduleDelivery(double fireUt, Action<double> fire)
+        private void ScheduleDelivery(double fireUt, Action<double> fire, string? node = null, string? topic = null)
         {
             var delivery = new ScheduledDelivery { Seq = ++_deliverySeq, FireUt = fireUt, Fire = fire };
             _deliveries.Add(delivery);
+            if (node != null && topic != null && _sentAtOnce != null && _sentAtOnce(topic))
+            {
+                if (!_awaitingHandOver.TryGetValue((node, topic), out var waiting))
+                {
+                    waiting = new List<ScheduledDelivery>();
+                    _awaitingHandOver[(node, topic)] = waiting;
+                }
+                waiting.Add(delivery);
+            }
             PutOnClock(delivery);
         }
 
         private void PutOnClock(ScheduledDelivery delivery)
         {
-            delivery.Cancel = _clock.Schedule(delivery.FireUt, () =>
+            delivery.Cancel = _clock.Schedule(delivery.FireUt, () => Fire(delivery));
+        }
+
+        private void Fire(ScheduledDelivery delivery)
+        {
+            delivery.Fired = true;
+            if (++_deliveriesFired > 512 && _deliveriesFired * 2 > _deliveries.Count)
             {
-                delivery.Fired = true;
-                if (++_deliveriesFired > 512 && _deliveriesFired * 2 > _deliveries.Count)
-                {
-                    _deliveries.RemoveAll(d => d.Fired);
-                    _deliveriesFired = 0;
-                }
-                delivery.Fire(delivery.FireUt);
-            });
+                _deliveries.RemoveAll(d => d.Fired);
+                _deliveriesFired = 0;
+            }
+            delivery.Fire(delivery.FireUt);
         }
 
         /// <summary>

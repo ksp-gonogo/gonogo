@@ -1974,6 +1974,7 @@ namespace Sitrep.Host
                 (command, args, node, vantage, craft) => RunArrived(command, args, vantage, craft));
             // A craft whose own link is down when a command lands, out of contact or with no electric charge to run its radio, never receives it.
             _courier.SetAboard((node, vantage) => IsOwnSeat(vantage, node));
+            _courier.SetSentAtOnce(IsSentAtOnce);
             _courier.SetArrivalCheck(
                 (node, vantage) => IsOwnSite(vantage, node) || IsOwnSeat(vantage, node) || SubjectConnected(node),
                 requestId => _courierJobs.Remove(requestId));
@@ -2465,6 +2466,8 @@ namespace Sitrep.Host
             // guaranteeing FIFO drain processes it.
             _listener.Stop();
 
+            // Before the sentinel, so the Courier still answers each command the worker never reached.
+            FailQueuedWorkerCommands();
             EnqueueJob(new StopJob());
             // F2-fix (Fix #2): raise the shutdown gate BEFORE the flush so any
             // command the Courier dequeues after FailPendingMainThreadCommands
@@ -2490,6 +2493,7 @@ namespace Sitrep.Host
                 }
                 LogHost(failure);
             }
+            JoinCommandWorker();
 
             foreach (var session in _sessions.Values)
             {
@@ -2571,6 +2575,21 @@ namespace Sitrep.Host
                         + " a channel that follows the active craft is kept on each craft's own node and read after that craft's delay");
                     return;
                 }
+                var sentAtOnce = SentAtOnceContradiction("channel \"" + channel.Topic + "\"", channel);
+                if (sentAtOnce != null)
+                {
+                    MarkUplinkUnavailable(id, sentAtOnce);
+                    return;
+                }
+            }
+            foreach (var command in uplink.Manifest.Commands)
+            {
+                var offMainThread = OffMainThreadContradiction(command);
+                if (offMainThread != null)
+                {
+                    MarkUplinkUnavailable(id, offMainThread);
+                    return;
+                }
             }
 
             var taken = TakenByAnother(id, uplink.Manifest);
@@ -2625,6 +2644,10 @@ namespace Sitrep.Host
             {
                 _commandDeclarations[command.Command] = command;
                 _commandOwner[command.Command] = id;
+                if (command.OffMainThread)
+                {
+                    _offMainThreadCommands.Add(command.Command);
+                }
             }
             AcceptErrorCodes(id, uplink.Manifest.ErrorCodes);
 
@@ -4774,6 +4797,11 @@ namespace Sitrep.Host
             {
                 throw new ArgumentException(NoEmission("namespace \"" + prefix + "\""), nameof(template));
             }
+            var sentAtOnce = SentAtOnceContradiction("namespace \"" + prefix + "\"", template);
+            if (sentAtOnce != null)
+            {
+                throw new ArgumentException(sentAtOnce, nameof(template));
+            }
             if (template.PerLensNode && (template.PerVesselNode || template.HeldAtHome))
             {
                 throw new ArgumentException(
@@ -4909,6 +4937,7 @@ namespace Sitrep.Host
                 Delay = template.Delay,
                 IsKeyframe = template.IsKeyframe,
                 Requires = template.Requires,
+                SentAtOnce = template.SentAtOnce,
             };
             _channelOwner[fullTopic] = _dynamicNamespaceOwner[prefix];
         }
@@ -12599,6 +12628,7 @@ namespace Sitrep.Host
                 // lose its number by it: Emit snoops the value on the way past,
                 // before the horizon is consulted.
                 Emit(publish.Topic, decision.Value, ut, stampedAtPublish: publish.Ut < nowUt);
+                HandOverIfSentAtOnce(publish.Topic, ut);
             }
         }
 
@@ -12913,7 +12943,7 @@ namespace Sitrep.Host
                 // Courier.SetCommandHandler) so a throwing handler is
                 // refused, and takes down only itself, instead of killing
                 // the Courier thread.
-                if (HandToMainThread(job.Command, job.Args, job.Vantage, handed => Carry(job, handed)))
+                if (HandToWorker(job) || HandToMainThread(job.Command, job.Args, job.Vantage, handed => Carry(job, handed)))
                 {
                     return;
                 }
@@ -13731,6 +13761,11 @@ namespace Sitrep.Host
                     // Said once this subscription stands, so a screen that opens at the main menu learns the mode with no tick to carry it.
                     SayModesSoon();
                 }
+            }
+
+            if (_channelDeclarations[topic].SentAtOnce)
+            {
+                (session.Connection as IPromptSends)?.SendPromptly();
             }
 
             var vantage = ObservationVantageFor(topic, VantageOf(session));

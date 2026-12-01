@@ -501,6 +501,29 @@ namespace Sitrep.Contract
         /// </internal>
         /// </summary>
         public bool Addressed { get; set; } = false;
+
+        /// <summary>
+        /// Whether a value published on this channel is sent to the screens
+        /// reading it as soon as it is published, without waiting for the
+        /// game's next frame. Useful for showing the operator the answer to a
+        /// request that is answered many times a second, where a frame's wait
+        /// on each answer would set the pace.
+        ///
+        /// <para>Only for a <see cref="DelayRole.TrueNow"/> channel that is on
+        /// no node of its own. It cannot be combined with
+        /// <see cref="PerVesselNode"/>, <see cref="PerLensNode"/>,
+        /// <see cref="FollowsActiveCraft"/>, <see cref="HeldAtHome"/>,
+        /// <see cref="KeptAtHome"/> or <see cref="Addressed"/>, and Gonogo
+        /// refuses an Uplink that declares it with any of them.</para>
+        ///
+        /// <para>Applies to a value published through
+        /// <see cref="IChannelPublisher.Publish"/>, from any thread. Values of
+        /// one channel still reach a screen in the order they were published.
+        /// No other channel is sent any sooner because of it.</para>
+        ///
+        /// <para>Defaults to <c>false</c>.</para>
+        /// </summary>
+        public bool SentAtOnce { get; set; } = false;
     }
 
     /// <summary>
@@ -602,6 +625,31 @@ namespace Sitrep.Contract
         /// unset.</para>
         /// </summary>
         public bool FollowsActiveVessel { get; set; } = false;
+
+        /// <summary>
+        /// Whether this command's handler runs on a worker thread of Gonogo's
+        /// instead of the game's main thread, so its answer does not wait for
+        /// the game's next frame. Useful for a command sent many times a
+        /// second whose work is the Uplink's own, such as stepping a
+        /// simulation the Uplink runs itself.
+        ///
+        /// <para>The handler must touch no game object: it is not on the
+        /// game's main thread, where every read of the game has to happen.
+        /// Commands that set this run one at a time, in the order they
+        /// arrived, across every Uplink, so a handler that takes long holds
+        /// the ones behind it.</para>
+        ///
+        /// <para>Only for a <see cref="DelayRole.TrueNow"/> command with no
+        /// <see cref="Subject"/> that does not set
+        /// <see cref="FollowsActiveVessel"/>. Gonogo refuses an Uplink that
+        /// declares it on any other command. A requirement in
+        /// <see cref="Requires"/> is still checked on the game's main thread
+        /// before the handler runs, which costs the frame this saves, so
+        /// leave <see cref="Requires"/> empty.</para>
+        ///
+        /// <para>Defaults to <c>false</c>.</para>
+        /// </summary>
+        public bool OffMainThread { get; set; } = false;
     }
 
     /// <summary>

@@ -23,6 +23,44 @@ namespace Sitrep.Transport.Tests
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
+        /// <summary>
+        /// A connection holds small writes as the socket always did until it is
+        /// asked not to, and asking a closed one is harmless.
+        /// </summary>
+        [Fact]
+        public async Task AConnectionSendsPromptlyOnlyOnceAsked()
+        {
+            var listener = new FleckTransportListener("ws://127.0.0.1:0");
+            var connectedTcs = new TaskCompletionSource<ITransportConnection>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            listener.ClientConnected += connection => connectedTcs.TrySetResult(connection);
+            listener.Start();
+            try
+            {
+                using var client = new ClientWebSocket();
+                using var connectCts = new CancellationTokenSource(Timeout);
+                await client.ConnectAsync(new Uri($"ws://127.0.0.1:{listener.BoundPort}/"), connectCts.Token);
+                var serverConnection = await connectedTcs.Task.WaitAsync(Timeout);
+
+                var socket = ((WebSocketConnection)serverConnection.GetType()
+                    .GetField("_socket", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(serverConnection)!).Socket;
+                Assert.False(socket.NoDelay);
+
+                var prompt = Assert.IsAssignableFrom<IPromptSends>(serverConnection);
+                prompt.SendPromptly();
+                Assert.True(socket.NoDelay);
+
+                serverConnection.Close(1000, "done");
+                socket.Dispose();
+                prompt.SendPromptly();
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
         [Fact]
         public async Task ClientServer_RoundTripsMessagesAndClosesCleanly()
         {

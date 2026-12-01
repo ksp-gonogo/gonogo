@@ -55,6 +55,23 @@ namespace Sitrep.Transport
     }
 
     /// <summary>
+    /// A connection that can stop holding a small write back until the peer
+    /// has acknowledged the one before it. A transport that has no such hold
+    /// does not implement this.
+    /// </summary>
+    public interface IPromptSends
+    {
+        /// <summary>
+        /// From now on every write on this connection leaves as it is made.
+        /// Two small frames written one after the other otherwise reach the
+        /// peer as far apart as the peer's delayed acknowledgement, tens to
+        /// hundreds of milliseconds. Safe from any thread, and does nothing on
+        /// a connection that has closed.
+        /// </summary>
+        void SendPromptly();
+    }
+
+    /// <summary>
     /// A listener that accepts inbound WebSocket connections and hands each one
     /// off as an <see cref="ITransportConnection"/>.
     /// </summary>
