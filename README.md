@@ -29,6 +29,16 @@ Gonogo features an _optional_ signal delay, on by default. Signals in the game a
 
 Every screen has a seat. A **station** is a screen at mission control, so it sees the active vessel with the signal delay. A **pilot** is a screen on the active vessel, so it sees the vessel with no delay, as if from the cockpit. Any number of either can join. Pilots share one Commcast name and cannot push widgets to the main screen. See [Starting a game](#starting-a-game) and [Joining a game](#joining-a-game).
 
+## Planning
+
+<img src="docs/assets/planning.png" alt="Planning mode for a craft in the VAB: a Flight Plan of five steps, Ground Track with the predicted path and landing zone, Landing and Fuel Δv readouts, and the Timeline partway through the flight" />
+
+Planning lets you try a flight before you launch it. Build a craft in the VAB or SPH and give it a Flight Plan, made of steps such as launch, wait, stage, fire an action group, burn at a maneuver node or run a kOS script. Gonogo simulates that flight many times with small differences, and your widgets show the predicted flight in place of live data: its path and likely landing on Ground Track, the Δv left at each step, when the craft can reach home, and where it comes down. Drag the Timeline to look at any moment of it.
+
+Launch the craft and the plan goes with it, so you can follow your progress through the steps. A plan doesn't fly the craft for you: the only thing it sends to the game is a maneuver node, when you press Place node.
+
+Uplinks add their own mods to the prediction. Kerbalism's life support, power and science, FAR's aerodynamics, RealAntennas' links, SCANsat's coverage, MechJeb's ascent guidance, Principia's n-body physics and kOS scripts are all simulated when their Uplinks are installed.
+
 ## Uplinks
 
 Uplinks are the name for Gonogo's own mod support. They can extend and modify core behaviour and widgets, and add their own. Uplinks are generally used for creating integrations with other KSP mods. Uplinks currently exist for mods like [kOS](https://github.com/ksp-gonogo/gonogo-uplinks/blob/main/uplinks/kos/README.md), [SCANSat](https://github.com/ksp-gonogo/gonogo-uplinks/blob/main/uplinks/scansat/README.md), [Kerbcast](https://github.com/ksp-gonogo/gonogo-uplinks/blob/main/uplinks/kerbcast/README.md), [RP-1](https://github.com/ksp-gonogo/gonogo-uplinks/blob/main/uplinks/rp1/README.md), and [Principia](https://github.com/ksp-gonogo/gonogo-uplinks/blob/main/uplinks/principia/README.md).

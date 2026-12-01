@@ -304,6 +304,8 @@ interface Scene {
   };
   /** A Breaking Ground craft's editor payloads, in place of the two-stage craft. */
   craft?: "heli-electric" | "heli-engine" | "arm-rover";
+  /** The name the screen's frame shows, in place of the editor craft's. */
+  title?: string;
   /** Gaps-only models, registered as an Uplink for an n-body mod or a failure mod registers its own. */
   gapModels?: ("nbody" | "nbody-integrated" | "failures")[];
   /** Domains whose `<id>.available` Topic reads true, so a model an extra module registers for that domain is built. */
@@ -2136,11 +2138,13 @@ async function render(scene: Scene): Promise<void> {
                       titleFor={() =>
                         scene.flight
                           ? "Two Stage"
-                          : scene.craft
-                            ? scene.craft
-                            : scene.plane
-                              ? "Test plane"
-                              : baseEditor.craft.name
+                          : scene.title
+                            ? scene.title
+                            : scene.craft
+                              ? scene.craft
+                              : scene.plane
+                                ? "Test plane"
+                                : baseEditor.craft.name
                       }
                     >
                       {scene.flight ? (

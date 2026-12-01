@@ -307,7 +307,67 @@ const rotorWaitSteps = [
   },
 ];
 
+const readmeSteps = [
+  {
+    id: "a",
+    kind: "launch",
+    inputs: {
+      heading: { magnitude: 90, unit: "°" },
+      clearAltitude: { magnitude: 26_000, unit: "m" },
+    },
+  },
+  {
+    id: "b",
+    kind: "wait",
+    inputs: { duration: { magnitude: 15, unit: "s" } },
+  },
+  {
+    id: "c",
+    kind: "action-group",
+    inputs: {
+      group: 1,
+      label: "Drop the fairing",
+      when: "after",
+      delay: { magnitude: 0, unit: "s" },
+    },
+  },
+  {
+    id: "d",
+    kind: "wait",
+    inputs: { duration: { magnitude: 40, unit: "s" } },
+  },
+  {
+    id: "e",
+    kind: "action-group",
+    inputs: {
+      group: 2,
+      label: "Open the chute",
+      when: "after",
+      delay: { magnitude: 0, unit: "s" },
+    },
+  },
+];
+
 const SCENES: Record<string, Record<string, unknown>> = {
+  /* The README's picture: five ordinary steps, the Timeline near the end of the flight. The Flight Plan tile is kept but hidden, because the prediction runs from it. */
+  "readme-planning": {
+    ...base,
+    plan: "none",
+    steps: readmeSteps,
+    cursor: 200,
+    title: "Pad Trial",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    timelineWait: 30,
+    screenOnly: true,
+    screen: { w: 1400, h: 760 },
+    css: '[data-tile="flight-plan"]{position:absolute!important;visibility:hidden!important}[role="tablist"],[role="tabpanel"]{display:none!important}',
+    tiles: [
+      { id: "ground-track", w: 960, h: 380 },
+      { id: "flight-plan", w: 10, h: 10 },
+      { id: "landing-status", w: 478, h: 300 },
+      { id: "fuel-status", w: 478, h: 300 },
+    ],
+  },
   "balance-good-plane": { ...takeoff, tiles: balanceTiles },
   "balance-aft-gear-plane": {
     ...takeoff,
@@ -1753,7 +1813,7 @@ try {
     const button = tab.locator("[data-plan-button]");
     if ((await button.count()) > 0)
       await button.screenshot({ path: join(OUT, `${name}--plan-button.png`) });
-    for (const tile of typeof scene.click === "string"
+    for (const tile of typeof scene.click === "string" || scene.screenOnly
       ? []
       : ((scene.tiles as typeof tiles | undefined) ?? tiles)) {
       await tab.locator(`[data-tile="${tile.id}"]`).screenshot({
