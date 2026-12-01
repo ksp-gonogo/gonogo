@@ -8,7 +8,7 @@ import {
   TimelineStore,
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
-import { CommandErrorCode, value } from "@ksp-gonogo/sitrep-sdk";
+import { CommandErrorCode, Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { orbitLiveRun, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +32,52 @@ const ORBIT = {
   patches: [],
   // Without a stated horizon the service has no conic to plan against.
   horizon: ANALYTIC_UNBOUNDED_HORIZON,
+};
+
+const quantities = (sma: number, meanAnomalyAtEpoch: number) => ({
+  sma,
+  ecc: 0,
+  inc: 0,
+  lan: 0,
+  argPe: 0,
+  meanAnomalyAtEpoch,
+  epoch: 0,
+});
+
+const TRANSFER_BODIES = [
+  {
+    index: 1,
+    name: "Kerbin",
+    parentIndex: null,
+    radius: 600_000,
+    gravParameter: 3.5316e12,
+    sphereOfInfluence: 84_159_286,
+  },
+  {
+    index: 2,
+    name: "Mun",
+    parentIndex: 1,
+    radius: 200_000,
+    gravParameter: 6.5138398e10,
+    sphereOfInfluence: 2_429_559,
+    orbit: quantities(12_000_000, 1.7),
+  },
+];
+
+const IN_ORBIT = {
+  vesselId: "test-vessel",
+  name: "Test Vessel",
+  vesselType: 0,
+  situation: Situation.Orbiting,
+  parentBodyIndex: 1,
+};
+
+const PARKING_ORBIT = {
+  ...ORBIT,
+  sma: 700_000,
+  ecc: 0,
+  meanAnomalyAtEpoch: 0.4,
+  mu: 3.5316e12,
 };
 
 function fixture() {
@@ -475,6 +521,66 @@ describe("LocalManeuverTriggerService", () => {
     } finally {
       svc.dispose();
     }
+  });
+
+  it("searches for a transfer at the instant it fires, and sends the node found", async () => {
+    setPathSource({
+      ...keplerSource,
+      bodies: async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return keplerSource.bodies(...args);
+      },
+    });
+    const { emit, calls } = fixture();
+    emit("trackingStation.bodies", { bodies: TRANSFER_BODIES });
+    emit("vessel.orbit", PARKING_ORBIT);
+    emit("vessel.identity", IN_ORBIT);
+    const svc = new LocalManeuverTriggerService();
+
+    svc.arm({
+      dataKey: "vessel.orbit.sma",
+      op: ">",
+      value: 0,
+      inputs: { ...FROZEN, preset: "transfer-to-body", transferBody: "Mun" },
+    });
+
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].command).toBe("vessel.maneuver.add");
+    expect(Reflect.get(Object(calls[0].args), "ut")).toBeGreaterThan(PINNED_UT);
+    await vi.waitFor(() => expect(svc.snapshot().triggers).toHaveLength(0));
+    svc.dispose();
+  });
+
+  it("carries the provider's refusal of a transfer search into the failure", async () => {
+    setPathSource({
+      ...keplerSource,
+      bodies: async () => ({
+        kind: "refused",
+        refusal: "The ephemeris for Kerbin is still loading.",
+      }),
+    });
+    const { emit, calls } = fixture();
+    emit("trackingStation.bodies", { bodies: TRANSFER_BODIES });
+    emit("vessel.orbit", PARKING_ORBIT);
+    emit("vessel.identity", IN_ORBIT);
+    const svc = new LocalManeuverTriggerService();
+
+    svc.arm({
+      dataKey: "vessel.orbit.sma",
+      op: ">",
+      value: 0,
+      inputs: { ...FROZEN, preset: "transfer-to-body", transferBody: "Mun" },
+    });
+
+    await vi.waitFor(() =>
+      expect(svc.snapshot().triggers[0]?.failure).toEqual({
+        kind: "no-plan",
+        reason: "not-computable",
+        refusal: "The ephemeris for Kerbin is still loading.",
+      }),
+    );
+    expect(calls).toHaveLength(0);
+    svc.dispose();
   });
 
   it("holds no fired id for a trigger that is no longer listed", async () => {

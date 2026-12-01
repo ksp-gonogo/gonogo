@@ -44,6 +44,8 @@ export interface FrozenPlanInputs {
   targetInclination: number;
   targetAltitudeKm: number;
   standoffMeters: number;
+  /** The body a transfer is planned to, by name. */
+  transferBody?: string;
 }
 
 export interface ArmedTrigger {

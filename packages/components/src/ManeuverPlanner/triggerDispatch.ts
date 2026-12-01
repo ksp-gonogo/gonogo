@@ -4,7 +4,11 @@ import {
   ProviderRefused,
   Unanswered,
 } from "@ksp-gonogo/prediction";
-import { dispatchActiveCommandTopic } from "@ksp-gonogo/sitrep-client";
+import {
+  dispatchActiveCommandTopic,
+  getActiveTimelineEpoch,
+  getVesselIdentity,
+} from "@ksp-gonogo/sitrep-client";
 import {
   classifyCommandRejection,
   dehydrateArgs,
@@ -17,6 +21,7 @@ import type {
   CommandUndeliveredEntry,
 } from "@ksp-gonogo/ui-kit";
 import { askBurnPath, pathEnd } from "./burnPath";
+import { liveTransferContext } from "./liveTransfer";
 import {
   burnInstant,
   computePlan,
@@ -24,7 +29,8 @@ import {
   type PlanInputs,
   type PlanResult,
 } from "./planning";
-import { type PresetId, usesBurnPath } from "./presets";
+import { type PresetId, usesBodyTransfer, usesBurnPath } from "./presets";
+import { searchFiredTransfer } from "./transferSearch";
 import type { NoPlanReason, TriggerFailure } from "./triggerTypes";
 
 const ADD_NODE = "vessel.maneuver.add";
@@ -46,7 +52,7 @@ const TARGET_PRESETS: ReadonlySet<PresetId> = new Set([
  */
 export function fireTriggerPlan(
   triggerId: string,
-  inputs: PlanInputs,
+  inputs: PlanInputs & { transferBody?: string },
   onSettled: (failure: TriggerFailure | undefined) => void,
   source: PathSource | undefined = getPathSource(),
 ): void {
@@ -68,6 +74,19 @@ export function fireTriggerPlan(
       TARGET_PRESETS.has(inputs.preset) &&
       inputs.targetInclinationLive === undefined
     );
+  if (usesBodyTransfer(inputs.preset)) {
+    const epoch = getActiveTimelineEpoch();
+    void planWithTransfer(inputs, source).then((planned) => {
+      /* A game loaded during the search leaves a node nobody on this flight asked for. */
+      const now = getActiveTimelineEpoch();
+      const loaded =
+        epoch !== undefined &&
+        now?.store === epoch.store &&
+        now.epoch > epoch.epoch;
+      settle(loaded ? { reason: "not-computable" } : planned);
+    });
+    return;
+  }
   if (!needsPath) {
     settle(planFor(inputs));
     return;
@@ -78,6 +97,33 @@ export function fireTriggerPlan(
 type Planned =
   | { plan: PlanResult }
   | { reason: NoPlanReason; refusal?: string };
+
+/**
+ * A transfer to another body is searched for when the trigger fires, so one
+ * fired with no provider, or one that refuses, plans nothing and says so. A
+ * craft other than the one it fired on gets no node.
+ */
+async function planWithTransfer(
+  inputs: PlanInputs & { transferBody?: string },
+  source: PathSource | undefined,
+): Promise<Planned> {
+  const { transferBody, targetAltitudeKm } = inputs;
+  const vesselId = getVesselIdentity()?.vesselId;
+  const read = () => {
+    const ctx = transferBody
+      ? liveTransferContext(transferBody, targetAltitudeKm * 1000)
+      : null;
+    return ctx?.vesselId === vesselId ? ctx : null;
+  };
+  if (!source || !inputs.currentOrbit || !read())
+    return { reason: noPlanReason(inputs) };
+  const result = await searchFiredTransfer(read, source);
+  if (result.kind === "plan")
+    return planFor({ ...inputs, transferPlan: result.plan });
+  if (result.kind === "refused")
+    return { reason: "not-computable", refusal: result.refusal };
+  return { reason: noPlanReason(inputs) };
+}
 
 /**
  * A burn that is projected from where the craft is at the burn instant asks the
