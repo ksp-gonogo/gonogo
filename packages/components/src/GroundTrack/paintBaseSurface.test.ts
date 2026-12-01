@@ -270,3 +270,51 @@ describe("baseSurfacePainted", () => {
     ).toBe(false);
   });
 });
+
+describe("paintBaseSurface texture sharpness", () => {
+  function recordingCtx(scale: number) {
+    const smoothingAtDraw: Record<string, boolean | undefined> = {};
+    const ctx = {
+      fillStyle: "",
+      imageSmoothingEnabled: true,
+      getTransform: () => ({ a: scale }),
+      drawImage(src: { __id?: string }) {
+        smoothingAtDraw[src.__id ?? "?"] = ctx.imageSmoothingEnabled;
+      },
+      fillRect() {},
+    };
+    return { ctx, smoothingAtDraw };
+  }
+
+  function paint(scale: number, textureWidth: number) {
+    const { ctx, smoothingAtDraw } = recordingCtx(scale);
+    const texture = { __id: "stock", width: textureWidth };
+    paintBaseSurface(ctx as never, {
+      textureImage: texture as never,
+      wash: "wash",
+      sketch: null,
+      bodyColor: undefined,
+      suppressVanilla: false,
+      layers: [layer("over")],
+      worldW: 4096,
+      worldH: 2048,
+    });
+    return { ctx, smoothingAtDraw };
+  }
+
+  it("draws a texture pixel that covers more than one canvas pixel without smoothing", () => {
+    const { smoothingAtDraw } = paint(1, 2048);
+    expect(smoothingAtDraw.stock).toBe(false);
+  });
+
+  it("keeps smoothing when a texture pixel covers one canvas pixel or fewer", () => {
+    expect(paint(0.5, 2048).smoothingAtDraw.stock).toBe(true);
+    expect(paint(0.25, 2048).smoothingAtDraw.stock).toBe(true);
+  });
+
+  it("restores the smoothing it found and leaves the layer blits alone", () => {
+    const { ctx, smoothingAtDraw } = paint(2, 2048);
+    expect(ctx.imageSmoothingEnabled).toBe(true);
+    expect(smoothingAtDraw.over).toBe(true);
+  });
+});

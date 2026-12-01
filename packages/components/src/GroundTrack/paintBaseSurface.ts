@@ -14,6 +14,8 @@
 export interface BaseSurfaceCtx {
   fillStyle: string | CanvasGradient | CanvasPattern;
   globalAlpha?: number;
+  imageSmoothingEnabled?: boolean;
+  getTransform?(): { a: number };
   drawImage(image: CanvasImageSource, dx: number, dy: number): void;
   drawImage(
     image: CanvasImageSource,
@@ -127,6 +129,18 @@ function paintInkSketch(
   g.globalAlpha = kept;
 }
 
+/** Whether one texture pixel, drawn `worldW` wide under the context's current transform, covers more than one canvas pixel. */
+function isMagnified(
+  ctx: BaseSurfaceCtx,
+  texture: CanvasImageSource,
+  worldW: number,
+): boolean {
+  const textureW = (texture as { width?: number }).width;
+  const scale = ctx.getTransform?.()?.a;
+  if (!textureW || !scale) return false;
+  return (scale * worldW) / textureW > 1;
+}
+
 /** The stock texture under a dimming wash, else a colour wash, else nothing. */
 function paintVanilla(
   ctx: BaseSurfaceCtx,
@@ -137,7 +151,11 @@ function paintVanilla(
   worldH: number,
 ): void {
   if (textureImage) {
+    const kept = ctx.imageSmoothingEnabled;
+    if (kept !== undefined && isMagnified(ctx, textureImage, worldW))
+      ctx.imageSmoothingEnabled = false;
     ctx.drawImage(textureImage, 0, 0, worldW, worldH);
+    if (kept !== undefined) ctx.imageSmoothingEnabled = kept;
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, worldW, worldH);
     return;
