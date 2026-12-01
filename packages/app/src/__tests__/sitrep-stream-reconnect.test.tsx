@@ -265,6 +265,8 @@ describe("Sitrep stream recovers across a game restart without a reload", () => 
     await act(async () => {
       connections[0].client.send(controlFrame(true, 5, 1000));
     });
+    /* Delivery takes a turn of the clock, and the paddle drawn from it must commit inside act. */
+    await advance(100);
     const toggle = await screen.findByRole("group", { name: "Toggle SAS" });
     const side = (name: "ON" | "OFF") =>
       within(toggle).getByRole("button", { name });

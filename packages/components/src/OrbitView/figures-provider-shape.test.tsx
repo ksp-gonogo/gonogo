@@ -1,4 +1,4 @@
-import { waitFor } from "@ksp-gonogo/test-utils";
+import { act, waitFor } from "@ksp-gonogo/test-utils";
 import {
   expectNoA11yViolations,
   visibleText,
@@ -46,6 +46,8 @@ async function waitForDiagram(container: HTMLElement): Promise<void> {
       throw new Error("diagram has not rendered yet");
     }
   });
+  /* The effects of the render that drew the diagram are still queued when the wait resolves, and they set state. */
+  await act(async () => {});
 }
 
 async function waitForText(
