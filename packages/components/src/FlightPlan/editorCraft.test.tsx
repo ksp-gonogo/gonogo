@@ -93,15 +93,20 @@ describe("a plan applied in the editor", () => {
   ])("passes at launch only to a vessel of its own craft's name, where %s", async (_when, last) => {
     const { load } = inEditor();
     load("Stock hop", 1);
-    applyPlan({ save: "Apollo", craft: EDITOR, name: "Stock hop" }, "p", 0);
+    act(() =>
+      applyPlan({ save: "Apollo", craft: EDITOR, name: "Stock hop" }, "p", 0),
+    );
     load(last, 2);
     const launch = { save: "Apollo", onPad: true, launchUt: undefined };
-    expect(
-      carryEditorPlan({ ...launch, vesselId: "v1", name: "Stock hop Two" }),
-    ).toBe(false);
-    expect(
-      carryEditorPlan({ ...launch, vesselId: "v2", name: "Stock hop" }),
-    ).toBe(true);
+    const carried = (vesselId: string, name: string) => {
+      let passed: boolean | undefined;
+      act(() => {
+        passed = carryEditorPlan({ ...launch, vesselId, name });
+      });
+      return passed;
+    };
+    expect(carried("v1", "Stock hop Two")).toBe(false);
+    expect(carried("v2", "Stock hop")).toBe(true);
     await act(async () => {});
   });
 });
