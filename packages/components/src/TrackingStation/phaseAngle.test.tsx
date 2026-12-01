@@ -283,7 +283,7 @@ describe("phase angles under signal delay", () => {
       delaySeconds: owlt,
       suspendFrames: true,
     });
-    const { result } = renderHook(
+    const { result, unmount } = renderHook(
       () => {
         const bodies = useCelestialBodies();
         const mun = bodies.find((b) => b.name === "Mun") ?? null;
@@ -307,7 +307,10 @@ describe("phase angles under signal delay", () => {
     await act(async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 50));
     });
-    return result.current;
+    const read = result.current;
+    /* The orbit paths are asked for at most once a second, and the retry that waits that out redraws any hook still mounted. */
+    unmount();
+    return read;
   }
 
   it("measures the observation at the received edge, not at the craft's present", async () => {
