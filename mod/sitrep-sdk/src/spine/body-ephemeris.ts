@@ -80,8 +80,27 @@ const AHEAD = 64;
 /** How close to the far end of what is held a read may come before the next stretch is asked. */
 const REFILL_MARGIN = 16;
 
-/** The most instants held per body; the ones furthest from the latest read go first. */
-const MOST_HELD = 512;
+/**
+ * The most instants held per body. An instant is two three-vectors and a
+ * number, about 150 bytes held, so a body at the bound is about 0.6 MB. Only
+ * bodies a reader has asked about hold anything, and a stock system has
+ * seventeen, so the whole table stays near 10 MB; {@link MOST_BODIES} bounds
+ * the worst case a catalogue could force.
+ *
+ * Four thousand instants cover a craft's whole orbit about any moon in the
+ * rotating frame of the planet's pair (a Minmus-sized orbit is about 2100 steps
+ * of a planet's grid). A reader that needs more is answered for the part that
+ * fits and not at all for the rest, and is not asked again until room is free.
+ */
+const MOST_HELD = 4096;
+
+/**
+ * How long an instant counts as in use after it was last read. An instant read
+ * within this is never evicted to make room for another, so a reader that
+ * needs more than the table holds cannot evict what it has just read and ask
+ * for it again.
+ */
+const IN_USE_MS = 2000;
 
 /** The most bodies held, which a catalogue that changes under the page could otherwise grow without end. */
 const MOST_BODIES = 256;
@@ -195,6 +214,14 @@ interface Held {
   knownFrom: number | null;
   /** {@link kindOf} the body when the provider last refused or said where it holds from. */
   refusedAs: string | null;
+  /** `performance.now()` at the last read of each instant in `uts`, or minus infinity for one never read. */
+  readAt: number[];
+  /**
+   * The stretch an answer had no room for, because every instant held was read
+   * within {@link IN_USE_MS}. It is not asked for again until room is free,
+   * which is looked for at most once per {@link IN_USE_MS}.
+   */
+  full: { from: number; to: number; checkedAt: number } | null;
 }
 
 /**
@@ -365,11 +392,14 @@ class EphemerisTable implements BodyEphemeris {
       entry.refusedAs = null;
     }
     const step = gridStep(body, parent);
+    const now = performance.now();
     const found =
-      entry === undefined || step === null ? null : stateIn(entry, ut, step);
+      entry === undefined || step === null
+        ? null
+        : stateIn(entry, ut, step, now);
     if (
       step !== null &&
-      this.needsAsking(entry, ut, step, found !== null, horizonUt(body))
+      this.needsAsking(entry, ut, step, found !== null, horizonUt(body), now)
     ) {
       const knownFromUt = entry?.knownFrom ?? undefined;
       const again =
@@ -386,7 +416,7 @@ class EphemerisTable implements BodyEphemeris {
       );
       if (found === null && this.source?.answersInline) {
         const answered = this.held.get(identity);
-        return answered === undefined ? null : stateIn(answered, ut, step);
+        return answered === undefined ? null : stateIn(answered, ut, step, now);
       }
     }
     return found;
@@ -402,20 +432,51 @@ class EphemerisTable implements BodyEphemeris {
     entry.asking = false;
     entry.retryAfterMs = null;
     entry.retryUt = null;
-    const byUt = new Map<number, EphemerisState>();
+    const byUt = new Map<number, { state: EphemerisState; readAt: number }>();
     for (let i = 0; i < entry.uts.length; i++)
-      byUt.set(entry.uts[i], entry.states[i]);
-    for (let i = 0; i < uts.length && i < states.length; i++)
-      byUt.set(uts[i], states[i]);
+      byUt.set(entry.uts[i], {
+        state: entry.states[i],
+        readAt: entry.readAt[i],
+      });
+    const arrived = new Set<number>();
+    for (let i = 0; i < uts.length && i < states.length; i++) {
+      const was = byUt.get(uts[i]);
+      if (was === undefined) arrived.add(uts[i]);
+      byUt.set(uts[i], {
+        state: states[i],
+        readAt: was?.readAt ?? Number.NEGATIVE_INFINITY,
+      });
+    }
     let ordered = [...byUt.keys()].sort((a, b) => a - b);
     if (ordered.length > MOST_HELD) {
-      ordered = ordered
-        .sort((a, b) => Math.abs(a - nearUt) - Math.abs(b - nearUt))
-        .slice(0, MOST_HELD)
-        .sort((a, b) => a - b);
+      /*
+       * Only instants not read lately make room, the furthest from this ask
+       * first. The ones in use are at most what was held before, so there are
+       * always enough of the rest. An arrived instant that made no room is
+       * left out, and the stretch it was for is noted as full.
+       */
+      const idleBefore = performance.now() - IN_USE_MS;
+      const idle = ordered
+        .filter(
+          (ut) => (byUt.get(ut) as { readAt: number }).readAt < idleBefore,
+        )
+        .sort((a, b) => Math.abs(b - nearUt) - Math.abs(a - nearUt));
+      const out = new Set(idle.slice(0, ordered.length - MOST_HELD));
+      const left = [...out].filter((ut) => arrived.has(ut));
+      ordered = ordered.filter((ut) => !out.has(ut));
+      if (left.length > 0) {
+        const from = Math.min(...left, entry.full?.from ?? Infinity);
+        const to = Math.max(...left, entry.full?.to ?? -Infinity);
+        entry.full = { from, to, checkedAt: performance.now() };
+      }
     }
     entry.uts = ordered;
-    entry.states = ordered.map((ut) => byUt.get(ut) as EphemerisState);
+    entry.states = ordered.map(
+      (ut) => (byUt.get(ut) as { state: EphemerisState }).state,
+    );
+    entry.readAt = ordered.map(
+      (ut) => (byUt.get(ut) as { readAt: number }).readAt,
+    );
     if (
       entry.refused !== null &&
       uts.length > 0 &&
@@ -477,6 +538,8 @@ class EphemerisTable implements BodyEphemeris {
       retryUt: null,
       knownFrom: null,
       refusedAs: null,
+      readAt: [],
+      full: null,
     };
     this.held.set(identity, fresh);
     // Map order is insertion order, so the first key is the body asked about longest ago.
@@ -493,6 +556,7 @@ class EphemerisTable implements BodyEphemeris {
     step: number,
     answered: boolean,
     until: number | null,
+    now: number,
   ): boolean {
     if (entry === undefined) return true;
     if (entry.asking) return false;
@@ -504,16 +568,42 @@ class EphemerisTable implements BodyEphemeris {
         );
       }
     }
+    if (entry.full !== null && this.stillFull(entry, now)) {
+      if (!answered && ut >= entry.full.from && ut <= entry.full.to)
+        return false;
+    }
     if (!answered) return true;
     const last = entry.uts[entry.uts.length - 1];
     const first = entry.uts[0];
     const endsAtHorizon = until !== null && last >= until;
     const startsWhereKnown =
       entry.knownFrom !== null && first <= entry.knownFrom;
+    /* The side a full table had no room for is not refilled, which would only be refused again. */
+    const fullAhead = entry.full !== null && entry.full.to > last;
+    const fullBehind = entry.full !== null && entry.full.from < first;
     return (
-      (!endsAtHorizon && ut > last - REFILL_MARGIN * step) ||
-      (!startsWhereKnown && ut < first + step)
+      (!endsAtHorizon && !fullAhead && ut > last - REFILL_MARGIN * step) ||
+      (!startsWhereKnown && !fullBehind && ut < first + step)
     );
+  }
+
+  /**
+   * Whether the table is still too full to answer the stretch it had no room
+   * for. It looks again at most once per {@link IN_USE_MS}, and lifts the note
+   * once a whole ask's worth of instants has gone unread for that long.
+   */
+  private stillFull(entry: Held, now: number): boolean {
+    const full = entry.full;
+    if (full === null) return false;
+    if (now - full.checkedAt < IN_USE_MS) return true;
+    const idleBefore = now - IN_USE_MS;
+    const room = entry.readAt.filter((at) => at < idleBefore).length;
+    if (room >= BEHIND + AHEAD + 1) {
+      entry.full = null;
+      return false;
+    }
+    full.checkedAt = now;
+    return true;
   }
 
   private demand(demand: BodyEphemerisDemand): void {
@@ -539,8 +629,13 @@ class EphemerisTable implements BodyEphemeris {
 }
 
 /** The state at `ut` from the held answers, or null when `ut` is not between two neighbouring ones. */
-function stateIn(entry: Held, ut: number, step: number): EphemerisState | null {
-  const { uts, states } = entry;
+function stateIn(
+  entry: Held,
+  ut: number,
+  step: number,
+  now: number,
+): EphemerisState | null {
+  const { uts, states, readAt } = entry;
   if (uts.length === 0 || ut < uts[0] || ut > uts[uts.length - 1]) return null;
   let lo = 0;
   let hi = uts.length - 1;
@@ -549,10 +644,18 @@ function stateIn(entry: Held, ut: number, step: number): EphemerisState | null {
     if (uts[mid] <= ut) lo = mid;
     else hi = mid;
   }
-  if (uts[lo] === ut) return states[lo];
-  if (uts[hi] === ut) return states[hi];
+  if (uts[lo] === ut) {
+    readAt[lo] = now;
+    return states[lo];
+  }
+  if (uts[hi] === ut) {
+    readAt[hi] = now;
+    return states[hi];
+  }
   // Two answers further apart than one step came from separate asks with a gap between them, and nothing is read across it.
   if (uts[hi] - uts[lo] > step * 1.0001) return null;
+  readAt[lo] = now;
+  readAt[hi] = now;
   return between(uts[lo], states[lo], uts[hi], states[hi], ut);
 }
 

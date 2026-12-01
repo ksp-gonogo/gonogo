@@ -3,6 +3,7 @@ import {
   PropagationHorizonKind,
   TrajectoryKind,
 } from "../__generated__/contract";
+import { PerfBudget } from "../perf/PerfBudget";
 import { standInFor } from "../testing/body-ephemeris-stand-in";
 import { stockBodies } from "./__fixtures__/stock-catalogue";
 import {
@@ -667,5 +668,105 @@ describe("the page's path source as the ephemeris's source", () => {
     await settle();
     expect(BODY_EPHEMERIS.read(moving, parent, UT)).toBeNull();
     expect(asks.map((a) => a.answer)).toEqual(["accurate"]);
+  });
+});
+
+describe("a reader that needs more instants than the table holds", () => {
+  /** An inline source that counts its asks, as the stand-in the test harness installs does. */
+  function countingSource(ephemeris: BodyEphemeris) {
+    const asks = { count: 0 };
+    ephemeris.setSource({
+      answersInline: true,
+      ask: (demands) => {
+        for (const demand of demands) {
+          asks.count++;
+          const elements = elementsOf(demand.body, demand.parent);
+          if (!elements) throw new Error("no elements");
+          const uts = ephemerisGrid(demand.body, demand.parent, demand.ut);
+          ephemeris.answer(
+            demand,
+            uts,
+            uts.map((ut) => solve(elements, ut)),
+          );
+        }
+      },
+    });
+    return asks;
+  }
+
+  /** The spacing of the instants the table asks for a body. */
+  const gridStepOf = (
+    body: ReturnType<typeof named>["body"],
+    parent: ReturnType<typeof named>["parent"],
+  ) => {
+    const [first, second] = ephemerisGrid(body, parent, UT);
+    return second - first;
+  };
+
+  /** One render's reads: `steps` instants a whole grid step apart, as a rotating-frame arc reads a planet. */
+  function readArc(
+    ephemeris: BodyEphemeris,
+    steps: number,
+  ): { answered: number } {
+    const { body, parent } = named("Ike");
+    const step = gridStepOf(body, parent);
+    let answered = 0;
+    for (let i = 0; i < steps; i++)
+      if (ephemeris.read(body, parent, UT + i * step) !== null) answered++;
+    return { answered };
+  }
+
+  it("holds a whole arc that fits, and reads it again with no ask", () => {
+    const ephemeris = createBodyEphemeris();
+    const asks = countingSource(ephemeris);
+    expect(readArc(ephemeris, 3000).answered).toBe(3000);
+    asks.count = 0;
+    const before = ephemeris.revision();
+    expect(readArc(ephemeris, 3000).answered).toBe(3000);
+    expect(asks.count).toBe(0);
+    expect(ephemeris.revision()).toBe(before);
+  });
+
+  afterEach(() => {
+    for (const budget of PerfBudget.getAll()) budget.reset();
+  });
+
+  it("answers the part that fits and settles, never asking again and again for the rest", () => {
+    const ephemeris = createBodyEphemeris();
+    const asks = countingSource(ephemeris);
+    let revisions = 0;
+    let asked = 0;
+    let last = { answered: 0 };
+    for (let render = 0; render < 20; render++) {
+      const revision = ephemeris.revision();
+      const count = asks.count;
+      last = readArc(ephemeris, 9000);
+      revisions += ephemeris.revision() - revision;
+      asked += asks.count - count;
+      if (render >= 2) {
+        expect(asks.count - count).toBe(0);
+        expect(ephemeris.revision()).toBe(revision);
+      }
+    }
+    expect(last.answered).toBeGreaterThan(0);
+    expect(last.answered).toBeLessThan(9000);
+    expect(asked).toBeLessThan(400);
+    expect(revisions).toBeLessThan(400);
+  });
+
+  it("makes room for a window it has not read lately, so a reader that moves on is answered", () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    try {
+      const ephemeris = createBodyEphemeris();
+      countingSource(ephemeris);
+      readArc(ephemeris, 9000);
+      vi.advanceTimersByTime(10_000);
+      const { body, parent } = named("Ike");
+      const step = gridStepOf(body, parent);
+      const later = UT + 20_000 * step;
+      expect(ephemeris.read(body, parent, later)).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
