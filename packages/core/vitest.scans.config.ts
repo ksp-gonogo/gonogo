@@ -52,6 +52,8 @@ export default defineConfig({
     // Every scan reads files and shells out to git; none renders. The package's
     // jsdom default costs seconds of setup per file, a third of this suite's CPU.
     environment: "node",
+    // Some scans build a git repository in a hook, which a busy machine takes over ten seconds to do.
+    hookTimeout: 60_000,
     include: selection ? selection.run : all,
     exclude: ["dist/**", "node_modules/**"],
     // Repeated under the summary, where a verdict is read, so a fast green cannot be taken for the whole-tree one.
