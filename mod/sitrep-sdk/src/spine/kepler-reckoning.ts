@@ -17,7 +17,7 @@ import {
   solveAnomalies,
   TrajectoryKindLike,
 } from "./kepler";
-import { orbitsBy } from "./path-source";
+import { orbitsBy } from "./path-source-state";
 
 /**
  * The conic, in one place, for every path that reaches it.

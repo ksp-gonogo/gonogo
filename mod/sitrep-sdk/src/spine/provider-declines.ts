@@ -1,5 +1,5 @@
 import type { ReckoningDecline } from "../reading";
-import { orbitsBy } from "./path-source";
+import { orbitsBy } from "./path-source-state";
 
 /*
  * Every sentence shown while what works out where a craft or body goes has not
