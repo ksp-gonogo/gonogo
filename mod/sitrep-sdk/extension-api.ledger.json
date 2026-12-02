@@ -48977,6 +48977,10 @@
         "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
+        "key": "sitrep-sdk ./spine DelaySubscribable#onRawMessage?",
+        "note": "New optional member on DelaySubscribable: a tap on every raw frame, which DelayAuthority reads for the timeline epoch"
+      },
+      {
         "key": "sitrep-sdk ./spine EPHEMERIS_SAMPLES_PER_ORBIT",
         "note": "The body table's grid spacing, chosen from the measured error between answers"
       },
@@ -53437,6 +53441,10 @@
       {
         "key": "sitrep-sdk ./spine BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./spine DelayAuthority#observeEpoch",
+        "note": "New method on DelayAuthority: tells it the timeline epoch of each frame so a revert with no craft drops the old craft's signal delay"
       },
       {
         "key": "sitrep-sdk ./spine Reckoning",

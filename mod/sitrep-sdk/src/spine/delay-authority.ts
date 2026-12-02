@@ -1,4 +1,5 @@
 import type { CommsDelay } from "../__generated__/contract";
+import type { ServerMessage } from "../envelope";
 import { isValue } from "../unit-system/value";
 import { ROUTE_TOPIC, readRouteDelays } from "./comms-route";
 
@@ -46,6 +47,8 @@ export interface DelaySubscribable {
   readonly selectedVantage?: string;
   /** The centre the latest ordinary frame was delayed from. */
   readonly observedVantage?: string;
+  /** Taps every raw frame, which is where the timeline epoch of each is read. */
+  onRawMessage?(listener: (message: ServerMessage) => void): () => void;
 }
 
 /**
@@ -235,6 +238,10 @@ export class DelayAuthority {
   /** Whether `comms.delay` has already moved to another craft since `vessel.identity` last changed. */
   private delayMovedCraft = false;
   private ownCraftVantage = false;
+  /** The newest timeline epoch a frame has carried. */
+  private seenEpoch: number | undefined;
+  /** Whether the timeline has started over since a craft was last named. */
+  private epochAwaitsCraft = false;
   private centreDelays: ReadonlyMap<string, number> = new Map();
   /** Each centre's own delay as last listed, kept after its row goes. */
   private readonly lastCentreDelays = new Map<string, number>();
@@ -354,6 +361,35 @@ export class DelayAuthority {
   }
 
   /**
+   * Feed the timeline epoch a frame carries. When the timeline starts over (a
+   * revert, a quickload) and no craft is active in the new one, the delay held
+   * for the craft of the old timeline is forgotten: it times nothing, and a
+   * stopped game clock would otherwise stand that far in the past for good.
+   * Useful for a revert to the vehicle assembly building from a flight with a
+   * real signal delay. Called by `attach` for every frame its client receives.
+   *
+   * Where a craft is still named, its own delay is re-measured as it arrives
+   * and the held figure stands until then.
+   */
+  observeEpoch(epoch: number): void {
+    if (this.seenEpoch === undefined || epoch <= this.seenEpoch) {
+      this.seenEpoch ??= epoch;
+      return;
+    }
+    this.seenEpoch = epoch;
+    if (this.identityWithdrawn) this.forgetEpoch();
+    else this.epochAwaitsCraft = true;
+  }
+
+  private forgetEpoch(): void {
+    this.epochAwaitsCraft = false;
+    this.forgetCraft();
+    this.oneWaySeconds = 0;
+    this.standIn = true;
+    this.measuredCraft = undefined;
+  }
+
+  /**
    * Feed one `vessel.identity` payload. A change to another craft forgets every
    * delay held for the craft before it, as a `comms.delay` naming another craft
    * does, unless `comms.delay` has already moved on: the two can arrive in
@@ -368,9 +404,11 @@ export class DelayAuthority {
     const craft = readIdentityCraft(payload);
     if (craft === null) {
       if (this.identityCraft !== undefined) this.identityWithdrawn = true;
+      if (this.epochAwaitsCraft) this.forgetEpoch();
       return;
     }
     this.identityWithdrawn = false;
+    this.epochAwaitsCraft = false;
     const previous = this.identityCraft;
     this.identityCraft = craft;
     if (previous === undefined || previous === craft) return;
@@ -565,7 +603,13 @@ export class DelayAuthority {
     const detachIdentity = client.subscribe(IDENTITY_TOPIC, (payload) =>
       this.observeIdentity(payload),
     );
+    const detachEpochs = client.onRawMessage?.((message) => {
+      if (message.type === "stream-data") {
+        this.observeEpoch(message.meta.timelineEpoch);
+      }
+    });
     return () => {
+      detachEpochs?.();
       detachIdentity();
       detachRoster();
       detachRoutes();
