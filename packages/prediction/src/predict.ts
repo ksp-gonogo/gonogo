@@ -244,6 +244,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
           pilot,
           pilotSettings,
           link,
+          cancelled: options.cancelled,
           waitKinds,
           flightSources,
           record,
@@ -261,6 +262,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       pilot,
       pilotSettings,
       link,
+      cancelled: options.cancelled,
       waitKinds,
       flightSources,
       record,
@@ -373,7 +375,8 @@ export async function predict(
     const count = order[at] === 0 ? 1 : Math.min(together, order.length - at);
     const numbers = order.slice(at, at + count);
     let done = runs.length;
-    const flown = await Promise.all(
+    /* Every run of the batch is waited for, the ones that threw too, so none is still closing when the batch is given up. */
+    const settled = await Promise.allSettled(
       numbers.map((n) => {
         let seconds = 0;
         const flown =
@@ -395,6 +398,11 @@ export async function predict(
         });
       }),
     );
+    const flown: PredictionRun[] = [];
+    for (const run of settled) {
+      if (run.status === "rejected") throw run.reason;
+      flown.push(run.value);
+    }
     if (!options.asRunsEnd) runs.push(...flown);
     for (const n of options.asRunsEnd ? [] : numbers) {
       if (n % RUNS_PER_BATCH !== 0) continue;
@@ -426,6 +434,7 @@ export async function flyRun(
     | "paths"
     | "batches"
     | "flightSources"
+    | "cancelled"
   > = {},
 ): Promise<PredictionRun | undefined> {
   const { planned, fly } = flights(input, options);

@@ -388,6 +388,8 @@ describe("the client", () => {
       open,
       opens: 0,
       refused: 0,
+      /* The op of every message the relay was given, in order. */
+      ops: [] as string[],
       hold: (settings: string) => {
         host.release();
         held = `${settings}-`;
@@ -403,6 +405,7 @@ describe("the client", () => {
             : "";
         const op = field("op");
         const key = field("key");
+        host.ops.push(op);
         if (op === "close") {
           closed.add(key);
           open.delete(key);
@@ -490,6 +493,56 @@ describe("the client", () => {
     expect(await full).toBeUndefined();
     await vi.waitFor(() => expect([...host.open]).toEqual([]));
     expect(host.refused).toBe(0);
+  });
+
+  /* A pilot whose answers stand for seconds of flight and are then reviewed over the link, for as long as the run flies. */
+  const REVIEWED_PILOT = `let next = 1;
+    export const reviewed = {
+      id: "reviewed",
+      begin(plan, hand, flying, settings, link) {
+        const key = settings + "-" + next++;
+        let opened = false;
+        return {
+          reached: new Map(), covers: new Set(plan.map((s) => s.id)), events: [],
+          finished: false, error: undefined, cannotFollow: undefined,
+          step() {
+            if (opened) return { throttle: 0, ahead: 5 };
+            opened = true;
+            return link.send({ op: "open", key }).then(() => ({ throttle: 0, ahead: 5 }));
+          },
+          review() {
+            return link.send({ op: "review", key }).then(() => ({ held: 1e9 }));
+          },
+          close() {
+            if (opened) link.send({ op: "close", key }).catch(() => {});
+          },
+        };
+      },
+    };`;
+
+  it("sends nothing but each run's close once a prediction is cancelled, however long its runs would have flown", async () => {
+    const host = sessionHost(12);
+    const client = createPredictionClient(fakeWorker());
+    host.hold("p");
+    void client.predict({
+      input: input(),
+      pilot: {
+        url: `data:text/javascript,${encodeURIComponent(REVIEWED_PILOT)}`,
+        export: "reviewed",
+      },
+      pilotSettings: "p",
+      relay: host.relay,
+    });
+    await vi.waitFor(() => expect(host.ops).toContain("review"));
+    const before = host.ops.length;
+    client.cancel();
+    host.release();
+    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    /* Time for anything a run still flying would send. */
+    await new Promise((r) => setTimeout(r, 50));
+    const after = host.ops.slice(before);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.filter((op) => op !== "close")).toEqual([]);
   });
 
   it("closes the runs in flight when the client is disposed, and only then ends the worker", async () => {

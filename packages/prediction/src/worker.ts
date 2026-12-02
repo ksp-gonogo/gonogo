@@ -6,6 +6,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { resolveAero } from "./aero/resolve";
 import { type Balance, balanceOf } from "./balance";
+import { closingRun } from "./closing";
 import type { CoastAnswer, CoastAsk, CoastSource } from "./flightPaths";
 import { framedRun } from "./framedRun";
 import { cutTrack, flyRun, type PredictOptions, predict } from "./predict";
@@ -250,8 +251,8 @@ export function createRequestHandler(
       new Promise((resolve, reject) => {
         const ask = nextAsk++;
         if (cancelled.has(id)) {
-          /* Still sent, so a run closing after the cancel can let go of what it holds outside the app. Nothing waits for its answer. */
-          post({ type: "pilot-send", id, ask, message });
+          /* What a run sends as it closes is still sent, so it can let go of what it holds outside the app. Nothing waits for its answer, and nothing else a cancelled run sends leaves the worker. */
+          if (closingRun.now) post({ type: "pilot-send", id, ask, message });
           reject(new Error("the prediction was cancelled"));
           return;
         }
@@ -321,7 +322,10 @@ export function createRequestHandler(
     const { input, options, frames } = latest;
     fulls.set(id, (fulls.get(id) ?? 0) + 1);
     try {
-      const run = await flyRun(input, number, options);
+      const run = await flyRun(input, number, {
+        ...options,
+        cancelled: () => cancelled.has(id),
+      });
       post({
         type: "run",
         id,

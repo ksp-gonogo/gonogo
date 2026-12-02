@@ -9,6 +9,7 @@ import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { airAt, KPA_PER_ATM, warmed } from "./body";
 import { orbitPeriod } from "./bodyTransfer";
 import { hasBounds, mergeBounds, modelsAt, modelsLinked } from "./bounded";
+import { closingRun } from "./closing";
 import {
   periapsisRadius,
   SolarSystem,
@@ -132,6 +133,8 @@ export interface SimulateOptions {
   pilotSettings?: unknown;
   /** The way to the page for a pilot whose registration has a relay. */
   link?: PilotLink;
+  /** True once the prediction the flight is part of was cancelled. The flight then stops at its next step, by throwing. */
+  cancelled?: () => boolean;
   /** The kinds of the plan's steps that a wait-end rule ends, each of which may hold the craft for as long as a coast may go. */
   waitKinds?: ReadonlySet<string>;
   /** What the run flies at in place of the model's own figures. A multiple left out is 1. */
@@ -452,7 +455,12 @@ async function simulateOnce(
     });
   } finally {
     /* Closed however the flight ended, so a run that threw or was cancelled lets go of what it holds too. */
-    flight.run?.().close?.();
+    closingRun.now = true;
+    try {
+      flight.run?.().close?.();
+    } finally {
+      closingRun.now = false;
+    }
   }
 }
 
@@ -1194,6 +1202,8 @@ async function flyOnce(
   let flownAhead = 0;
   /* The answer a pilot reviewed later gave part way through a coast step, which the step ends at: the next look is its answer, already given. */
   let midCoast: PilotCommand | undefined;
+  /* True once a review could not be had. The flight ends there: flown on, it would ask for a review at every window with none to wait for. */
+  let unreviewed = false;
   /* Asks the pilot whether the window's answers stand, and goes back if they do not. True when the run went back. */
   const rewound = async (): Promise<boolean> => {
     const open = window;
@@ -1205,6 +1215,7 @@ async function flyOnce(
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
       outcome = { kind: "flying", t };
+      unreviewed = true;
       return false;
     }
     if (held >= open.asks) return false;
@@ -1416,8 +1427,10 @@ async function flyOnce(
   let flownNext = FLOWN_EVERY;
   while (
     !uncarried &&
+    !unreviewed &&
     ((t < maxTime && typeof geometry !== "string") || (await rewound()))
   ) {
+    if (options.cancelled?.()) throw new Error("the prediction was cancelled");
     if (options.onFlown && t >= flownNext) {
       options.onFlown(t, track);
       flownNext = t + FLOWN_EVERY;
