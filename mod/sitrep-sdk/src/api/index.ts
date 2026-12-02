@@ -508,7 +508,6 @@ export {
   getModes,
   type ModeBand,
   type ModeDefinition,
-  type ModeForming,
   type ModeId,
   type ModePlayback,
   type ModeRegistry,

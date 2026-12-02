@@ -1,7 +1,6 @@
 import {
   enumerateTopicFields,
   type ModeBand,
-  type ModeForming,
   type ModeRun,
   type ModeSample,
   type PlanDevice,
@@ -35,8 +34,6 @@ export interface ModeLayer {
   revision?: number;
   /** Alternative runs of the craft beside the one in `frames`. See `ModeSourceOutput.runs`. */
   runs?: readonly LayerRun[];
-  /** The runs still being worked out. See `ModeSourceOutput.forming`. */
-  forming?: ModeForming;
   /** Stretches of the timeline the Timeline shades. See `ModeSourceOutput.bands`. */
   bands?: readonly ModeBand[];
   /** Where the star is overhead along the timeline. See `ModeSourceOutput.subsolar`. */
@@ -591,7 +588,6 @@ export function buildModeLayer(
         }
       : {}),
     runs: runsOf,
-    ...(layer.forming ? { forming: layer.forming } : {}),
     ...(layer.subsolar && layer.subsolar.length > 0
       ? { subsolar: layer.subsolar }
       : {}),

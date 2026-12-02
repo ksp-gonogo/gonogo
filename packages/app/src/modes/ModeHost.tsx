@@ -138,7 +138,6 @@ export function ModeHost({
         revision,
         ...(summary ? { summary } : {}),
         ...(runs.length > 0 ? { runs } : {}),
-        ...(output.forming ? { forming: output.forming } : {}),
         ...(output.bands && output.bands.length > 0
           ? { bands: output.bands }
           : {}),

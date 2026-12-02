@@ -296,45 +296,6 @@ describe("a layer as it is sent to a station that holds the one before", () => {
   });
 });
 
-describe("a layer of a result still being worked out", () => {
-  it("carries the runs still being worked out, which the station is sent whole with each layer", () => {
-    const recorded = modeFrames("replay", [
-      { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
-    ]);
-    if ("refused" in recorded) throw new Error(recorded.refused);
-    const forming = {
-      superseded: false,
-      paths: [{ main: true, places: [{ latitude: 1, longitude: 2 }] }],
-    };
-    const of = (places: number): ModeLayer => ({
-      mode: "replay",
-      entry: 1,
-      modelled: false,
-      frames: recorded.frames,
-      revision: 1,
-      forming: {
-        ...forming,
-        paths: [
-          {
-            main: true,
-            places: Array.from({ length: places }, () => ({
-              latitude: 1,
-              longitude: 2,
-            })),
-          },
-        ],
-      },
-    });
-    expect(buildModeLayer(of(1))?.forming).toEqual(forming);
-    const { layer: part, reuse } = layerDelta(of(1), of(2));
-    expect(part.frames).toEqual([]);
-    expect(reuse && applyLayerDelta(of(1), part, reuse)).toEqual(of(2));
-    expect(
-      buildModeLayer({ ...of(1), forming: undefined })?.forming,
-    ).toBeUndefined();
-  });
-});
-
 describe("a run's own steps in a layer", () => {
   it("are carried with the run, and a run that states none carries none", () => {
     const steps = [{ id: "a", kind: "wait", fromUt: 0, toUt: 10 }];

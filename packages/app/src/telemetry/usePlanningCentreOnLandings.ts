@@ -4,11 +4,7 @@ import {
   middleLanding,
 } from "@ksp-gonogo/components";
 import { setPlanningCentre, usePlanningRun } from "@ksp-gonogo/core";
-import {
-  type FramedRun,
-  flownDrawnRuns,
-  RUNS_PER_BATCH,
-} from "@ksp-gonogo/prediction";
+import { type FramedRun, flownDrawnRuns } from "@ksp-gonogo/prediction";
 import { useEffect, useRef } from "react";
 
 /** Whether a run ends on the ground of the body it started from. A run that comes down on another body comes down off this map. */
@@ -18,8 +14,7 @@ function comesDown(run: FramedRun): boolean {
 
 /**
  * Keeps planning mode's tiles on the run that comes down where most of the
- * prediction's runs do, looked at again as each batch of runs arrives, however
- * the runs of a prediction still forming are handed over. A run
+ * prediction's runs do, looked at again as each batch of runs arrives. A run
  * already chosen is kept until another comes down on clearly stronger ground,
  * so the tiles do not change run with every batch. A prediction whose main
  * run does not come down on this body (it stays in orbit, or leaves) is left
@@ -30,8 +25,6 @@ export function usePlanningCentreOnLandings(): void {
   const prediction =
     planning.status === "ready" ? planning.prediction : undefined;
   const kept = useRef<FramedRun | undefined>(undefined);
-  /* The batches that were in when the landings were last looked at. */
-  const looked = useRef(0);
   useEffect(() => {
     if (!prediction) return;
     const main = prediction.runs[prediction.centre];
@@ -41,10 +34,6 @@ export function usePlanningCentreOnLandings(): void {
       return;
     }
     const drawn = flownDrawnRuns(prediction.runs);
-    const batches = Math.floor(drawn.length / RUNS_PER_BATCH);
-    const forming = prediction.runs.length < prediction.planned;
-    if (forming && (batches === 0 || batches === looked.current)) return;
-    looked.current = batches;
     const runs = drawn.map((run) => {
       const last = run.track[run.track.length - 1];
       return {
