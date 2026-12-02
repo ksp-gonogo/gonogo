@@ -28,14 +28,22 @@ function closedConics(container: HTMLElement): number {
   return container.querySelectorAll("svg ellipse").length;
 }
 
-async function waitForDiagram(container: HTMLElement): Promise<void> {
+async function waitForSettled(
+  ready: () => boolean,
+  waitingFor: string,
+): Promise<void> {
   await waitFor(() => {
-    if (container.querySelector("svg") === null) {
-      throw new Error("diagram has not rendered yet");
-    }
+    if (!ready()) throw new Error(`${waitingFor} has not rendered yet`);
   });
-  /* The effects of the render that drew the diagram are still queued when the wait resolves, and they set state. */
+  /* The effects of the render that satisfied the wait are still queued when it resolves, and they set state. */
   await act(async () => {});
+}
+
+async function waitForDiagram(container: HTMLElement): Promise<void> {
+  await waitForSettled(
+    () => container.querySelector("svg") !== null,
+    "diagram",
+  );
 }
 
 describe("OrbitView draws the shape the provider states", () => {
@@ -78,11 +86,10 @@ describe("OrbitView draws the shape the provider states", () => {
       { ...LKO, horizon: UNBOUNDED_HORIZON },
     );
     // `Unspecified` is what a producer that dropped the field sends, so it must not read as conic.
-    await waitFor(() => {
-      if (!visibleText(container).includes("CANNOT MODEL")) {
-        throw new Error("shape-refusal has not rendered yet");
-      }
-    });
+    await waitForSettled(
+      () => visibleText(container).includes("CANNOT MODEL"),
+      "shape-refusal",
+    );
     expect(closedConics(container)).toBe(0);
     expect(container.querySelector("svg path[data-trajectory]")).toBeNull();
   });
@@ -93,11 +100,10 @@ describe("OrbitView draws the shape the provider states", () => {
       { w: 9, h: 18 },
       { ...LKO, horizon: integratedHorizon(-100) },
     );
-    await waitFor(() => {
-      if (!visibleText(container).includes("NOT YET COMPUTED")) {
-        throw new Error("horizon-refusal has not rendered yet");
-      }
-    });
+    await waitForSettled(
+      () => visibleText(container).includes("NOT YET COMPUTED"),
+      "horizon-refusal",
+    );
     expect(closedConics(container)).toBe(0);
   });
 
@@ -107,11 +113,10 @@ describe("OrbitView draws the shape the provider states", () => {
       { w: 3, h: 3 },
       { ...LKO, horizon: integratedHorizon(500) },
     );
-    await waitFor(() => {
-      if (!/orbit|orbital|escape/i.test(visibleText(container))) {
-        throw new Error("status pill has not resolved yet");
-      }
-    });
+    await waitForSettled(
+      () => /orbit|orbital|escape/i.test(visibleText(container)),
+      "status pill",
+    );
     expect(visibleText(container)).not.toContain("CANNOT MODEL");
     expect(container.querySelector("svg")).toBeNull();
   });
@@ -121,11 +126,10 @@ describe("OrbitView draws the shape the provider states", () => {
       { w: 9, h: 18 },
       { ...LKO, horizon: UNBOUNDED_HORIZON },
     );
-    await waitFor(() => {
-      if (container.querySelector('[role="status"]') === null) {
-        throw new Error("refusal has not rendered yet");
-      }
-    });
+    await waitForSettled(
+      () => container.querySelector('[role="status"]') !== null,
+      "refusal",
+    );
     await expectNoA11yViolations(container);
   });
 });
