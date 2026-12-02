@@ -2,5 +2,9 @@
   {
     "version": "2.0.0-rc.23",
     "reason": "published as a 2.0 candidate when the first release is 1.0.0; unpublished from npm and unlisted on nuget.org"
+  },
+  {
+    "version": "2.0.0-rc.51",
+    "reason": "published as a 2.0 candidate when the next release is 1.1.0; to be unpublished from npm and unlisted on nuget.org"
   }
 ]
