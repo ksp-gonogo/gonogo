@@ -3,9 +3,7 @@ import { renderHook } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const centre = vi.fn();
-let prediction:
-  | { runs: PredictionRun[]; centre: number; planned?: number }
-  | undefined;
+let prediction: { runs: PredictionRun[]; centre: number } | undefined;
 
 vi.mock("@ksp-gonogo/core", () => ({
   setPlanningCentre: (run: number) => centre(run),
@@ -58,32 +56,5 @@ describe("usePlanningCentreOnLandings", () => {
     renderHook(() => usePlanningCentreOnLandings());
     expect(centre).toHaveBeenCalledTimes(1);
     expect(centre.mock.calls[0][0]).toBeGreaterThanOrEqual(0);
-  });
-
-  it("looks again only as another batch of runs is in, while the prediction forms", () => {
-    const landed = (count: number) => ({
-      centre: 0,
-      planned: 25,
-      /* The main run is not one of the drawn runs, so it carries no weight. */
-      runs: Array.from({ length: count + 1 }, (_, n) => ({
-        ...run(n, { kind: "impact" }, 10 + n / 100, 10),
-        weight: n === 0 ? 0 : 1,
-      })),
-    });
-    prediction = landed(7);
-    const view = renderHook(() => usePlanningCentreOnLandings());
-    expect(centre).not.toHaveBeenCalled();
-
-    prediction = landed(8);
-    view.rerender();
-    expect(centre).toHaveBeenCalledTimes(1);
-
-    prediction = landed(15);
-    view.rerender();
-    expect(centre).toHaveBeenCalledTimes(1);
-
-    prediction = landed(24);
-    view.rerender();
-    expect(centre).toHaveBeenCalledTimes(2);
   });
 });

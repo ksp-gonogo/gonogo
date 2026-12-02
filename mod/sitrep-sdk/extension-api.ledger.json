@@ -42085,18 +42085,6 @@
         "note": "A mode's name, when it is on and its timeline, passed to registerMode"
       },
       {
-        "key": "sitrep-sdk . ModeForming",
-        "note": "The runs of a result still being worked out, each with its path so far"
-      },
-      {
-        "key": "sitrep-sdk . ModeForming#paths",
-        "note": "The runs not yet finished, each with where the craft has been so far"
-      },
-      {
-        "key": "sitrep-sdk . ModeForming#superseded",
-        "note": "Says the rest of the output is still the result before"
-      },
-      {
         "key": "sitrep-sdk . ModeId",
         "note": "The id of a declared mode"
       },
@@ -42267,10 +42255,6 @@
       {
         "key": "sitrep-sdk . ModeSourceOutput#endUt",
         "note": "Everything a mode's source supplies: its samples and the timeline they lie on"
-      },
-      {
-        "key": "sitrep-sdk . ModeSourceOutput#forming?",
-        "note": "A source can publish its runs while they are still being worked out"
       },
       {
         "key": "sitrep-sdk . ModeSourceOutput#frames?",
@@ -49553,10 +49537,6 @@
         "note": "An overlay names the mode whose values it carries"
       },
       {
-        "key": "sitrep-sdk ./spine TelemetryOverlay#forming?",
-        "note": "An overlay carries the runs still forming, for a map to draw"
-      },
-      {
         "key": "sitrep-sdk ./spine TelemetryOverlay#isKeptAtHome?",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
       },
@@ -49999,18 +49979,6 @@
       {
         "key": "sitrep-sdk ./spine ~FigureEntry#unit?",
         "note": "New: a chart an Uplink adds to the Flight Plan, named by the Topics it draws"
-      },
-      {
-        "key": "sitrep-sdk ./spine ~ModeForming",
-        "note": "Reached through the overlay's runs still forming"
-      },
-      {
-        "key": "sitrep-sdk ./spine ~ModeForming#paths",
-        "note": "Reached through the overlay's runs still forming"
-      },
-      {
-        "key": "sitrep-sdk ./spine ~ModeForming#superseded",
-        "note": "Reached through the overlay's runs still forming"
       },
       {
         "key": "sitrep-sdk ./spine ~ModeId",

@@ -109,20 +109,11 @@ export interface PredictOptions {
   /**
    * Called as each run flies, with the run's number and its seconds of flight
    * so far, and once more with `ended` true when it has finished. A run that
-   * goes back over a stretch reports those seconds again. `track` is the
-   * run's track to that moment where it has one to give. It goes on growing,
-   * so a caller that keeps it takes a copy.
+   * goes back over a stretch reports those seconds again.
    */
-  onFlown?: (
-    run: number,
-    seconds: number,
-    ended: boolean,
-    track?: readonly TrackPoint[],
-  ) => void;
-  /** Called with the prediction so far: after the main run, then after each batch, or after each run with `asRunsEnd`. The last call carries the finished prediction. */
+  onFlown?: (run: number, seconds: number, ended: boolean) => void;
+  /** Called with the prediction so far: after the main run, then after each batch. The last call carries the finished prediction. */
   onPartial?: (prediction: Prediction) => void;
-  /** True hands the prediction on as each run ends, with the runs in the order of their numbers. */
-  asRunsEnd?: boolean;
   /** Checked between runs: a prediction that is no longer wanted stops and answers `undefined`. */
   cancelled?: () => boolean;
   /**
@@ -233,7 +224,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
   const fly = async (
     run: number,
     record: "full" | "track",
-    onFlown?: (seconds: number, track?: readonly TrackPoint[]) => void,
+    onFlown?: (seconds: number) => void,
   ): Promise<PredictionRun> => {
     if (run === 0)
       return turned(
@@ -378,25 +369,19 @@ export async function predict(
         let seconds = 0;
         const flown =
           options.onFlown &&
-          ((s: number, track?: readonly TrackPoint[]) => {
+          ((s: number) => {
             seconds = Math.max(seconds, s);
-            options.onFlown?.(n, seconds, false, track);
+            options.onFlown?.(n, seconds, false);
           });
         return fly(n, n === 0 ? "full" : "track", flown).then((r) => {
           options.onFlown?.(n, seconds, true);
           options.onProgress?.(++done, planned);
-          if (options.asRunsEnd) {
-            const after = runs.findIndex((x) => (x.run ?? 0) > n);
-            runs.splice(after < 0 ? runs.length : after, 0, r);
-            latest = soFar();
-            options.onPartial?.(latest);
-          }
           return r;
         });
       }),
     );
-    if (!options.asRunsEnd) runs.push(...flown);
-    for (const n of options.asRunsEnd ? [] : numbers) {
+    runs.push(...flown);
+    for (const n of numbers) {
       if (n % RUNS_PER_BATCH !== 0) continue;
       latest = soFar();
       options.onPartial?.(latest);
