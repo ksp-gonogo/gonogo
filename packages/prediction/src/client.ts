@@ -138,6 +138,8 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           {
             promise: Promise<AnyRun | undefined>;
             resolve: (run: AnyRun | undefined) => void;
+            /** Set once the worker has answered it. */
+            answered?: boolean;
           }
         >;
       }
@@ -241,7 +243,9 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       return;
     }
     if (data.type === "run") {
-      current.fulls.get(data.number)?.resolve(data.run);
+      const asked = current.fulls.get(data.number);
+      if (asked) asked.answered = true;
+      asked?.resolve(data.run);
       /* A run that could not be flown is not kept, so it can be asked for again. */
       if (!data.run) current.fulls.delete(data.number);
       return;
@@ -258,7 +262,11 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
 
   const cancel = () => {
     if (!current) return;
-    if (current.settle) {
+    /* A run asked for in full flies on after its prediction has been answered, and holds what any other run holds. */
+    const flying =
+      current.settle !== undefined ||
+      [...current.fulls.values()].some((full) => !full.answered);
+    if (flying) {
       if (current.relay) closing.set(current.id, current.relay);
       worker.postMessage({ type: "cancel", id: current.id });
     }

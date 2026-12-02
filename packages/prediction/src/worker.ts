@@ -228,6 +228,13 @@ export function createRequestHandler(
   const cancelled = new Set<number>();
   /* The predictions asked for and not yet ended. */
   const queued = new Set<number>();
+  /* How many runs asked for in full are still flying, by the prediction each is of. */
+  const fulls = new Map<number, number>();
+  /* Tells the page a cancelled prediction has closed its last run, once neither it nor a run of it asked for in full is still flying. */
+  const ended = (id: number) => {
+    if (queued.has(id) || fulls.has(id)) return;
+    if (cancelled.delete(id)) post({ type: "cancelled", id });
+  };
   /* The pilot messages waiting on the page, by ask number. */
   let nextAsk = 1;
   const waiting = new Map<
@@ -311,9 +318,10 @@ export function createRequestHandler(
       post({ type: "run", id, number, run: undefined });
       return;
     }
+    const { input, options, frames } = latest;
+    fulls.set(id, (fulls.get(id) ?? 0) + 1);
     try {
-      const run = await flyRun(latest.input, number, latest.options);
-      const frames = latest.frames;
+      const run = await flyRun(input, number, options);
       post({
         type: "run",
         id,
@@ -322,6 +330,11 @@ export function createRequestHandler(
       });
     } catch {
       post({ type: "run", id, number, run: undefined });
+    } finally {
+      const left = (fulls.get(id) ?? 1) - 1;
+      if (left > 0) fulls.set(id, left);
+      else fulls.delete(id);
+      ended(id);
     }
   };
 
@@ -422,15 +435,15 @@ export function createRequestHandler(
     } finally {
       queued.delete(id);
       /* Told once its runs have closed, so the page knows when it has heard the last of them. */
-      if (cancelled.delete(id)) post({ type: "cancelled", id });
+      ended(id);
     }
   };
 
   return (request) => {
     if (request.type === "cancel") {
-      /* A prediction that has already ended has no runs left to close, so the page is told at once. */
-      if (queued.has(request.id)) cancelled.add(request.id);
-      else post({ type: "cancelled", id: request.id });
+      /* A prediction that has ended, with no run of it asked for in full still flying, has no runs left to close, so the page is told at once. */
+      cancelled.add(request.id);
+      ended(request.id);
       /* The page answers only the prediction it is waiting on, so a message sent before the cancel reached it would hold the cancelled runs, and every request queued behind them, for good. */
       for (const [ask, pending] of waiting) {
         if (pending.id !== request.id) continue;

@@ -442,6 +442,27 @@ describe("the client", () => {
     expect(host.opens).toBeGreaterThan(9);
   });
 
+  it("closes a run asked for in full that is still flying when the next prediction starts", async () => {
+    const host = sessionHost(40);
+    const client = createPredictionClient(fakeWorker());
+    const request = {
+      input: input(),
+      pilot: sessionPilot,
+      pilotSettings: "p",
+      relay: host.relay,
+    };
+    await client.predict(request);
+    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    const full = client.full(1);
+    await vi.waitFor(() => expect(host.open.size).toBe(1), { interval: 1 });
+    /* As a pool does with its first worker, which goes on to its next batch while the run flies. */
+    const next = await client.predict({ ...request, pilotSettings: "q" });
+    expect(next?.runs).toHaveLength(9);
+    expect(await full).toBeUndefined();
+    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    expect(host.refused).toBe(0);
+  });
+
   it("closes the runs in flight when the client is disposed, and only then ends the worker", async () => {
     const host = sessionHost(12);
     const worker = fakeWorker();
