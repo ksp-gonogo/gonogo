@@ -47,9 +47,11 @@ import {
   type EditorPhysics,
   getPathSource,
   KspEditorFacility,
+  type ModeForming,
   type ModeRun,
   type ModeSample,
   type ModeSourceContext,
+  type ModeSourceOutput,
   type PlanDevice,
   type PlanningResourceMark,
   type PredictionControlRule,
@@ -1574,6 +1576,42 @@ interface Heard {
 /** The mode Planning is shown in, which its frames are stamped with. */
 const PLANNING_MODE = "planning";
 
+/** What planning mode last published, which the next round marks as superseded while it flies. */
+let onShow: ModeSourceOutput | undefined;
+
+/** The least time, in milliseconds, between two publishes of a result still forming. */
+const PLANNING_PUBLISH_SPACING_MS = 1000;
+let publishSpacingMs = PLANNING_PUBLISH_SPACING_MS;
+
+/** Sets the least time between two publishes of a result still forming, for a test. `undefined` puts back the usual one. */
+export function setPlanningPublishSpacingForTests(
+  ms: number | undefined,
+): void {
+  publishSpacingMs = ms ?? PLANNING_PUBLISH_SPACING_MS;
+}
+
+type FormingPlaces = NonNullable<
+  ModeForming | undefined
+>["paths"][number]["places"];
+
+const DEGREE_PLACES = 1e4;
+const formedPlaces = new WeakMap<readonly TrackPoint[], FormingPlaces>();
+
+/* A path still forming is only drawn, so it carries places alone, to about ten metres, which is what a station is sent each time it grows. */
+function placesOf(track: readonly TrackPoint[]): FormingPlaces {
+  const had = formedPlaces.get(track);
+  if (had) return had;
+  const round = (degrees: number) =>
+    Math.round(degrees * DEGREE_PLACES) / DEGREE_PLACES;
+  const places = track.flatMap((p) =>
+    p.body !== undefined
+      ? []
+      : [{ latitude: round(p.latitude), longitude: round(p.longitude) }],
+  );
+  formedPlaces.set(track, places);
+  return places;
+}
+
 /** How one round of predictions for a craft and plan is published. */
 interface RoundOf {
   /** The game time the run's start stands for. */
@@ -1801,6 +1839,36 @@ export function stepSpans(
 }
 
 function newRound(of: RoundOf) {
+  /*
+   * Set while this round's first flight is not finished: whether what is on
+   * show is still the result before it, the track of each run heard from, and
+   * the runs that have ended.
+   */
+  let forming:
+    | {
+        superseded: boolean;
+        tracks: Map<number, readonly TrackPoint[]>;
+        ended: Set<number>;
+      }
+    | undefined;
+  const formingOutput = (): ModeForming | undefined =>
+    forming && {
+      superseded: forming.superseded,
+      paths: [...forming.tracks].flatMap(([run, track]) => {
+        const places = placesOf(track);
+        return forming?.ended.has(run) || places.length === 0
+          ? []
+          : [{ ...(run === 0 ? { main: true } : {}), places }];
+      }),
+    };
+  /* The drawn runs in the order they were first published, which is kept so that a station is sent each of them once. */
+  const publishOrder = new Set<FramedRun>();
+  const inPublishOrder = (drawn: readonly FramedRun[]) => {
+    const now = new Set(drawn);
+    for (const run of publishOrder) if (!now.has(run)) publishOrder.delete(run);
+    for (const run of drawn) publishOrder.add(run);
+    return [...publishOrder];
+  };
   /* The craft alone is built here once; a run's frames come built from the worker. */
   let alone: { frames: readonly string[]; summary?: LayerSummary } | undefined;
   const framesOf = (run: FramedRun | undefined) => {
@@ -2279,9 +2347,10 @@ function newRound(of: RoundOf) {
         layerFrames.frames,
         layerFrames.summary,
       ),
+      ...(forming ? { forming: formingOutput() } : {}),
       ...(drawn.length > 0
         ? {
-            runs: drawn.map((r) => ({
+            runs: inPublishOrder(drawn).map((r) => ({
               weight: r.weight * share,
               ...(r.devices && r.devices.length > 0
                 ? { devices: deviceSpans(r.devices, of.baseUt) }
@@ -2320,7 +2389,12 @@ function newRound(of: RoundOf) {
     orientationAsk = undefined;
     launchBody = input.body.name;
     planSteps = input.plan.steps;
-    /* The last ready prediction stays on show until the first batch of this one replaces it. */
+    forming = {
+      superseded: true,
+      tracks: new Map(),
+      ended: new Set(),
+    };
+    /* The last ready prediction stays on show until the main run of this one replaces it. */
     if (state.run.status !== "ready") say({ status: "running" });
     set({ simulating: {} });
     let stale = false;
@@ -2347,6 +2421,50 @@ function newRound(of: RoundOf) {
     };
     /* The last prediction's refusals stay on show with it until this one has a batch to show in its place. */
     let shown = false;
+    /*
+     * A result still forming is published at most once in each spacing, the
+     * first change at once and the ones that follow together when the spacing
+     * is up. A change of runs is said whole; a change of paths alone publishes
+     * what is on show again with the new paths.
+     */
+    let spacing: ReturnType<typeof setTimeout> | undefined;
+    let runsDue = false;
+    let changed = false;
+    const stopSpacing = () => {
+      clearTimeout(spacing);
+      spacing = undefined;
+    };
+    const publishForming = () => {
+      if (stale || !forming) return;
+      if (runsDue && latest) {
+        runsDue = false;
+        say({ status: "ready", prediction: latest }, reading);
+        return;
+      }
+      if (onShow) of.publish({ ...onShow, forming: formingOutput() });
+    };
+    const formed = () => {
+      if (spacing !== undefined) {
+        changed = true;
+        return;
+      }
+      changed = false;
+      publishForming();
+      if (publishSpacingMs <= 0) return;
+      spacing = setTimeout(() => {
+        spacing = undefined;
+        if (changed) formed();
+      }, publishSpacingMs);
+    };
+    const finished = () => {
+      stopSpacing();
+      forming = undefined;
+    };
+    const tracked = (run: number, track: readonly TrackPoint[]) => {
+      if (stale || !forming) return;
+      forming.tracks.set(run, track);
+      formed();
+    };
     const take = (prediction: Prediction<FramedRun> | undefined) => {
       if (stale || !prediction || prediction === latest) return;
       if (!shown) {
@@ -2356,7 +2474,17 @@ function newRound(of: RoundOf) {
       reading ??= prediction.runs[prediction.centre];
       latest = prediction;
       noteRefusals(prediction);
-      say({ status: "ready", prediction }, reading);
+      if (!forming || prediction.runs.length >= prediction.planned) {
+        finished();
+        say({ status: "ready", prediction }, reading);
+      } else {
+        for (const r of prediction.runs) forming.ended.add(r.run);
+        /* The main run replaces what was on show as soon as it is back. */
+        if (forming.superseded) stopSpacing();
+        forming.superseded = false;
+        runsDue = true;
+        formed();
+      }
       planned = prediction.planned;
       flownRuns = Math.max(flownRuns, prediction.runs.length);
       progressed();
@@ -2557,9 +2685,12 @@ function newRound(of: RoundOf) {
         orientationAsk = placed.system
           ? { placed: placed.system, paths, asked: new Set(), pending: false }
           : undefined;
+        formed();
         return flying.predict({
           input: placed,
           onPartial: take,
+          asRunsEnd: true,
+          onTrack: tracked,
           onFlown: flown,
           ...pilot,
           paths,
@@ -2570,6 +2701,10 @@ function newRound(of: RoundOf) {
         (prediction) => {
           take(prediction);
           if (stale) return;
+          if (forming) {
+            finished();
+            if (latest) say({ status: "ready", prediction: latest }, reading);
+          }
           set({ simulating: undefined });
           if (!prediction) return;
           void reground(latest ?? prediction).then(() => {
@@ -2580,6 +2715,7 @@ function newRound(of: RoundOf) {
         },
         (e: unknown) => {
           if (stale) return;
+          finished();
           /* A provider that will not place the bodies refuses the whole flight, in its own words, as a refusal in flight does. */
           if (e instanceof Error && e.name === PATH_REFUSED_ERROR) {
             set({
@@ -2596,6 +2732,7 @@ function newRound(of: RoundOf) {
       );
     return () => {
       stale = true;
+      stopSpacing();
       if (onSwept === relink) onSwept = undefined;
       sweepsEnded = true;
       sweepRound?.end();
@@ -3644,6 +3781,14 @@ function wireNodeId(wire: unknown): string {
 function start(context: ModeSourceContext): () => void {
   let scene: "editor" | "flight" | undefined;
   let stop: (() => void) | undefined;
+  onShow = undefined;
+  const shown: ModeSourceContext = {
+    ...context,
+    publish: (output) => {
+      onShow = output;
+      return context.publish(output);
+    },
+  };
   const release = context.watch(
     "spaceCenter.scene",
     (payload, _validAt, current) => {
@@ -3662,7 +3807,7 @@ function start(context: ModeSourceContext): () => void {
       scene = next;
       stop?.();
       stop = undefined;
-      if (next) stop = (next === "flight" ? startFlight : startEditor)(context);
+      if (next) stop = (next === "flight" ? startFlight : startEditor)(shown);
     },
   );
   return () => {
@@ -3684,6 +3829,7 @@ export function resetPlanningRun(): void {
   warn = undefined;
   setPlanningResources(undefined);
   setPlanningPilotEvents(undefined);
+  onShow = undefined;
   set(START);
 }
 

@@ -65,7 +65,14 @@ export function createPredictionPool(
     cancel();
     const mine = { cancelled: false, fulls: new Map() };
     round = mine;
-    const { onPartial, onProgress, onFlown, runs: _runs, ...rest } = request;
+    const {
+      onPartial,
+      onProgress,
+      onFlown,
+      onTrack,
+      runs: _runs,
+      ...rest
+    } = request;
     const handOn = onPartial as
       | ((prediction: Prediction<AnyRun>) => void)
       | undefined;
@@ -74,10 +81,24 @@ export function createPredictionPool(
       if (!mine.cancelled) onProgress?.(++done, of);
     };
     /* Each worker's request differs only in the runs it flies. */
-    const fly = (client: PredictionClient, runs: readonly number[]) =>
+    const fly = (
+      client: PredictionClient,
+      runs: readonly number[],
+      ended?: (runs: readonly AnyRun[]) => void,
+    ) =>
       client.predict({
         ...rest,
         runs,
+        ...(onTrack
+          ? {
+              onTrack: (run, track) => {
+                if (!mine.cancelled) onTrack(run, track);
+              },
+            }
+          : {}),
+        ...(ended
+          ? { onPartial: (p: Prediction<AnyRun>) => ended(p.runs) }
+          : {}),
         onProgress: progress,
         onFlown: (run: number, seconds: number, ended: boolean) => {
           if (!mine.cancelled) onFlown?.(run, seconds, ended);
@@ -94,7 +115,27 @@ export function createPredictionPool(
         Math.floor((main.planned - 1) / RUNS_PER_BATCH),
       );
       const flown: (readonly AnyRun[] | undefined)[] = [];
-      const merged: AnyRun[] = [...main.runs];
+      let merged: AnyRun[] = [...main.runs];
+      const handOnMerged = () => {
+        latest = {
+          ...main,
+          runs: [...merged],
+          feasibility: feasibilityOf(request.input, merged),
+        };
+        handOn?.(latest);
+      };
+      /* With `asRunsEnd`, each run is handed on as it ends, put in the order of its number. */
+      const ended = request.asRunsEnd
+        ? (runs: readonly AnyRun[]) => {
+            if (mine.cancelled) return;
+            const fresh = runs.filter((r) => !merged.includes(r));
+            if (fresh.length === 0) return;
+            merged = [...merged, ...fresh].sort(
+              (a, b) => (a.run ?? 0) - (b.run ?? 0),
+            );
+            handOnMerged();
+          }
+        : undefined;
       let next = 1;
       let handed = 1;
       /* Hands the page each batch that follows the last one handed on, so the runs keep the order of a lone worker. */
@@ -103,12 +144,7 @@ export function createPredictionPool(
           merged.push(...runs);
           flown[handed] = undefined;
           handed += 1;
-          latest = {
-            ...main,
-            runs: [...merged],
-            feasibility: feasibilityOf(request.input, merged),
-          };
-          handOn?.(latest);
+          handOnMerged();
         }
       };
       await Promise.all(
@@ -120,8 +156,9 @@ export function createPredictionPool(
               { length: Math.min(RUNS_PER_BATCH, main.planned - from) },
               (_, i) => from + i,
             );
-            const got = await fly(client, numbers);
+            const got = await fly(client, numbers, ended);
             if (!got || mine.cancelled) return;
+            if (ended) continue;
             flown[batch] = got.runs;
             handOnInOrder();
           }

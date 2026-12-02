@@ -72,6 +72,7 @@ import {
   setPathSource,
   setPlanningCentre,
   setPlanningFrom,
+  setPlanningPublishSpacingForTests,
   setPlanningSettleForTests,
   setPlanningSteps,
   setPredictionClient,
@@ -85,6 +86,7 @@ import {
   usePlanningLanding,
   usePlanningModelGaps,
   usePlanningRun,
+  usePlanningSimulating,
   usePlanningTargetNames,
 } from "./planningRun";
 import { planningFrameAsk, planningFrames, runFrames } from "./predictedFrames";
@@ -3353,12 +3355,14 @@ describe("a run's frames built in the prediction worker", () => {
   };
 
   /** A client over the worker's own request handler, every message crossing a structured clone as `postMessage` makes it, with each request it posts kept. */
-  const overTheWorker = () => {
+  const overTheWorker = (batches?: number) => {
     setRunFramer((ask, run) => runFrames(planningFrameAsk(ask), run));
     const asked: (PredictionRequest | FramedRequest)[] = [];
     let listener: ((event: { data: WorkerResponse }) => void) | undefined;
-    const handle = createRequestHandler((response) =>
-      queueMicrotask(() => listener?.({ data: structuredClone(response) })),
+    const handle = createRequestHandler(
+      (response) =>
+        queueMicrotask(() => listener?.({ data: structuredClone(response) })),
+      batches === undefined ? {} : { batches },
     );
     const real = createPredictionClient({
       postMessage: (message) => handle(structuredClone(message)),
@@ -3429,6 +3433,140 @@ describe("a run's frames built in the prediction worker", () => {
       })),
     };
   };
+
+  /** Flies the plan, then a second plan over it, and gives back what the second published from the moment it was asked. */
+  const flownTwice = async (
+    client: PredictionClient = overTheWorker(1).client,
+  ) => {
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    const source = started("Editor");
+    host = source;
+    let reading: ReturnType<typeof usePlanningRun> | undefined;
+    let progress: ReturnType<typeof usePlanningSimulating> | undefined;
+    function Reading() {
+      reading = usePlanningRun();
+      progress = usePlanningSimulating();
+      return null;
+    }
+    const view = render(<Reading />);
+    const settled = () =>
+      waitFor(
+        () => {
+          expect(reading?.status).toBe("ready");
+          expect(progress).toBeUndefined();
+          expect(source.published.at(-1)?.runs).toHaveLength(8);
+        },
+        { timeout: 60_000 },
+      );
+    await act(async () => editorOpen(source));
+    await settled();
+    const first = source.published.at(-1);
+    const from = source.published.length;
+    await act(async () =>
+      setPlanningSteps([
+        {
+          ...plan[0],
+          inputs: { ...plan[0].inputs, heading: value("°", 90) },
+        },
+        plan[1],
+      ]),
+    );
+    await waitFor(
+      () => expect(source.published.at(-1)?.frames).not.toBe(first?.frames),
+      { timeout: 60_000 },
+    );
+    await settled();
+    view.unmount();
+    return { first, published: source.published.slice(from) };
+  };
+
+  it("publishes the paths of the runs still flying, marks the old result while it is the one on show, and drops both once done", async () => {
+    setPlanningPublishSpacingForTests(0);
+    try {
+      const { first, published } = await flownTwice();
+      expect(first?.forming).toBeUndefined();
+
+      const old = published.filter((p) => p.forming?.superseded);
+      expect(old.length).toBeGreaterThan(0);
+      for (const p of old) expect(p.frames).toBe(first?.frames);
+      const main = old.at(-1)?.forming?.paths.find((path) => path.main);
+      expect(main?.places.length).toBeGreaterThan(1);
+      expect(main?.places[0]).toEqual({
+        latitude: expect.any(Number),
+        longitude: expect.any(Number),
+      });
+
+      const growing = published.filter(
+        (p) => p.forming && !p.forming.superseded,
+      );
+      expect(growing.length).toBeGreaterThan(0);
+      const counts = growing.map((p) => p.runs?.length ?? 0);
+      expect(counts).toEqual([...counts].sort((a, b) => a - b));
+      expect(new Set(counts).size).toBeGreaterThan(3);
+      /* A run already published stays where it was in the list, so a station is sent each one once. */
+      const shown = published.filter((p) => !p.forming?.superseded);
+      expect(shown.at(-1)?.forming).toBeUndefined();
+      for (const [i, p] of shown.slice(1).entries()) {
+        const before = shown[i].runs ?? [];
+        expect(
+          (p.runs ?? []).slice(0, before.length).map((r) => r.samples),
+        ).toEqual(before.map((r) => r.samples));
+      }
+      expect(published.at(-1)?.forming).toBeUndefined();
+      await act(async () => {});
+    } finally {
+      setPlanningPublishSpacingForTests(undefined);
+    }
+  });
+
+  it("keeps a run where it was first published once the prediction is done, when it ended after runs of higher numbers", async () => {
+    setPlanningPublishSpacingForTests(0);
+    try {
+      const { client } = overTheWorker(1);
+      /* Run 1 is held back until every run has ended, as a run slower than the ones after it is. */
+      const late: PredictionClient = {
+        ...client,
+        predict: ((request: FramedRequest) =>
+          client.predict({
+            ...request,
+            onPartial: (p) =>
+              request.onPartial?.(
+                p.runs.length < p.planned
+                  ? { ...p, runs: p.runs.filter((r) => r.run !== 1) }
+                  : p,
+              ),
+          })) as PredictionClient["predict"],
+      };
+      const { published } = await flownTwice(late);
+      const shown = published.filter((p) => !p.forming?.superseded);
+      const before = shown.filter((p) => p.forming).at(-1)?.runs ?? [];
+      expect(before.length).toBeGreaterThan(1);
+      expect(
+        shown
+          .at(-1)
+          ?.runs?.slice(0, before.length)
+          .map((r) => r.samples),
+      ).toEqual(before.map((r) => r.samples));
+      await act(async () => {});
+    } finally {
+      setPlanningPublishSpacingForTests(undefined);
+    }
+  });
+
+  it("publishes a forming result no more often than its spacing", async () => {
+    setPlanningPublishSpacingForTests(60_000);
+    try {
+      const { published } = await flownTwice();
+      /* The old result marked as the round starts, and the main run as soon as it is back. */
+      expect(published.filter((p) => p.forming).length).toBeLessThanOrEqual(2);
+      expect(published.at(-1)?.forming).toBeUndefined();
+      await act(async () => {});
+    } finally {
+      setPlanningPublishSpacingForTests(undefined);
+    }
+  });
 
   it("are the frames the page built from the run whole and the host stamped, for the craft in the editor", async () => {
     const { client, asked } = overTheWorker();

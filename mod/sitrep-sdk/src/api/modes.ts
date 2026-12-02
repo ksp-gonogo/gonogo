@@ -961,6 +961,29 @@ export interface ModeSample {
 }
 
 /**
+ * The runs of a result a mode's source is still working out, each with its path
+ * so far. Useful for showing the operator a prediction as it forms. Used by a
+ * map, which draws each path as it grows. Passed in
+ * {@link ModeSourceOutput.forming}.
+ *
+ * A path here counts in no figure. Its run leaves `paths` when it ends and is
+ * then one of {@link ModeSourceOutput.runs}.
+ *
+ * @category Modes
+ */
+export interface ModeForming {
+  /** True while the rest of the output is still the result before the one being worked out. */
+  superseded: boolean;
+  /** The runs not yet finished that have somewhere to show, on the body the craft starts about. */
+  paths: readonly {
+    /** True for the run every tile will read. */
+    main?: boolean;
+    /** Where the craft has been so far in the run, in time order, in degrees. */
+    places: readonly { latitude: number; longitude: number }[];
+  }[];
+}
+
+/**
  * One alternative run of the craft, for a source that holds several, as a
  * prediction flown many times with its inputs varied does. Passed in
  * {@link ModeSourceOutput.runs}.
@@ -1042,6 +1065,11 @@ export interface ModeSourceOutput {
    * what is on screen stays as it is.
    */
   runs?: readonly ModeRun[];
+  /**
+   * The runs still being worked out, while the result is not finished. Absent
+   * once it is, and from a source that publishes finished results alone.
+   */
+  forming?: ModeForming;
   /**
    * Frames recorded off the stream, each the exact text the mod sent, in any
    * order. Useful for a recording, which is played back as it was received,

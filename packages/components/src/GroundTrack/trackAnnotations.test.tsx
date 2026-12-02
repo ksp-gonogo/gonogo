@@ -1,4 +1,7 @@
-import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type TelemetryOverlay,
+  TelemetryOverlayProvider,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { emitAt, KERBIN, MUN } from "../test/bodyEmits";
@@ -89,5 +92,142 @@ describe("the landing heat across the map's seam", () => {
     const height = Number.parseFloat(canvas?.style.height ?? "");
     expect(height).toBeGreaterThan(0);
     expect(width).toBeCloseTo(height, 6);
+  });
+});
+
+describe("a prediction as it forms", () => {
+  const project = (lat: number, lon: number) => ({ x: lon, y: -lat });
+  const run = (latitude: number, weight = 0.5) => ({
+    weight,
+    landed: true,
+    samples: [
+      { validAt: 1, payload: { latitude: 0, longitude: -60 } },
+      { validAt: 2, payload: { latitude, longitude: -50 } },
+    ],
+  });
+  const places = (latitude: number) => [
+    { latitude: 0, longitude: -70 },
+    { latitude, longitude: -65 },
+  ];
+
+  /** The map over a planned flight whose path the store holds, laid over again as the prediction goes on. */
+  function planned() {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const over = (
+      runs: ReturnType<typeof run>[],
+      forming?: TelemetryOverlay["forming"],
+    ) => (
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel"],
+            client: fixture.client,
+            store: fixture.store,
+            runs: () => runs,
+            ...(forming ? { forming } : {}),
+          }}
+        >
+          <TrackAnnotations project={project} period={360} />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>
+    );
+    const view = render(over([run(1), run(2)]));
+    fixture.client.subscribe("vessel.flight", () => {});
+    act(() => {
+      for (let i = 1; i <= 5; i++)
+        fixture.emit("vessel.flight", flight(i), {
+          validAt: i,
+          deliveredAt: i * 1000,
+        });
+      fixture.scrubTo(5);
+    });
+    const drawn = (kind: string) =>
+      view.container.querySelectorAll(`[data-track-line="${kind}"]`);
+    return { view, over, drawn };
+  }
+
+  it("draws the planned path as a clear line of its own", () => {
+    const { drawn } = planned();
+    expect(drawn("main")).toHaveLength(1);
+    expect(drawn("main")[0]?.getAttribute("stroke-opacity")).toBe("1");
+    expect(drawn("run")).toHaveLength(2);
+    expect(drawn("old-main")).toHaveLength(0);
+  });
+
+  it("fades what was on show and draws the paths being flown, while the old result is still the one published", () => {
+    const { view, over, drawn } = planned();
+    view.rerender(
+      over([run(1), run(2)], {
+        superseded: true,
+        paths: [{ main: true, places: places(3) }, { places: places(4) }],
+      }),
+    );
+    expect(drawn("old-main")).toHaveLength(1);
+    expect(drawn("old-run")).toHaveLength(2);
+    expect(drawn("main")).toHaveLength(1);
+    expect(drawn("main")[0]?.getAttribute("points")).toBe("-70,0 -65,-3");
+    expect(drawn("run")).toHaveLength(1);
+    expect(view.container.querySelector("canvas")?.dataset.trackHeat).toBe(
+      "old",
+    );
+  });
+
+  /** `count` finished runs of a prediction that draws 96. */
+  const finished = (count: number) =>
+    Array.from({ length: count }, (_, i) => run(5 + i / 10, 1 / 96));
+
+  it("keeps the old result faded beside the new one until the finished new runs are a twelfth of it", () => {
+    const { view, over, drawn } = planned();
+    view.rerender(over([run(1), run(2)], { superseded: true, paths: [] }));
+    view.rerender(
+      over([], { superseded: false, paths: [{ places: places(4) }] }),
+    );
+    expect(drawn("old-run")).toHaveLength(2);
+    expect(drawn("old-main")).toHaveLength(1);
+    expect(drawn("run")).toHaveLength(1);
+    /* No run of the new one has landed, so the old landing heat stays. */
+    expect(view.container.querySelector("canvas")?.dataset.trackHeat).toBe(
+      "old",
+    );
+
+    view.rerender(over(finished(7), { superseded: false, paths: [] }));
+    expect(view.container.querySelector("canvas")?.dataset.trackHeat).toBe(
+      "new",
+    );
+    expect(drawn("old-run")).toHaveLength(2);
+    expect(drawn("old-main")).toHaveLength(1);
+
+    view.rerender(over(finished(8), { superseded: false, paths: [] }));
+    expect(drawn("old-run")).toHaveLength(0);
+    expect(drawn("old-main")).toHaveLength(0);
+    expect(drawn("run")).toHaveLength(8);
+  });
+
+  it("drops the old landing heat with the old lines, though no new run has landed", () => {
+    const { view, over, drawn } = planned();
+    view.rerender(over([run(1), run(2)], { superseded: true, paths: [] }));
+    view.rerender(
+      over(
+        finished(8).map((r) => ({ ...r, landed: false })),
+        { superseded: false, paths: [] },
+      ),
+    );
+    expect(drawn("old-run")).toHaveLength(0);
+    expect(view.container.querySelector("[data-track-annotations]")).not.toBe(
+      null,
+    );
+    expect(
+      view.container.querySelector<HTMLElement>("canvas")?.style.display,
+    ).toBe("none");
+  });
+
+  it("drops the old result once the new one is finished", () => {
+    const { view, over, drawn } = planned();
+    view.rerender(over([run(1), run(2)], { superseded: true, paths: [] }));
+    view.rerender(over([run(5)]));
+    expect(drawn("old-run")).toHaveLength(0);
+    expect(drawn("old-main")).toHaveLength(0);
+    expect(drawn("run")).toHaveLength(1);
   });
 });

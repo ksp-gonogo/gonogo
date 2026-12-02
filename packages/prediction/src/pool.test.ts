@@ -136,6 +136,64 @@ describe("a prediction shared among workers", () => {
   });
 });
 
+describe("a prediction handed on as it forms", () => {
+  async function formed(workers: WorkerLike[]) {
+    const client = createPredictionPool(workers);
+    const partials: Prediction[] = [];
+    const tracks: [number, number, number][] = [];
+    const done = await client.predict({
+      input: input(),
+      paths: keplerSource,
+      asRunsEnd: true,
+      onPartial: (p) => partials.push(p),
+      onTrack: (run, track) =>
+        tracks.push([run, track.length, track.at(-1)?.t ?? 0]),
+    });
+    client.dispose();
+    return { partials, done, tracks };
+  }
+
+  it("hands each run on as it ends, in number order, and finishes with the very prediction it would have given", async () => {
+    const plain = await predicted([fakeWorker()], false);
+    const { partials, done } = await formed([
+      fakeWorker(4),
+      fakeWorker(),
+      fakeWorker(),
+    ]);
+    expect(done).toEqual(plain.done);
+    expect(partials.map((p) => p.runs.length)).toEqual(
+      Array.from({ length: 17 }, (_, i) => i + 1),
+    );
+    for (const partial of partials) {
+      const numbers = partial.runs.map((r) => r.run ?? 0);
+      expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+    }
+    expect(partials.at(-1)).toBe(done);
+  });
+
+  it("hands on the track of a run still in the air, no more points than the screen draws", async () => {
+    const { tracks, done } = await formed([fakeWorker(), fakeWorker()]);
+    const main = tracks.filter(([run]) => run === 0);
+    expect(main.length).toBeGreaterThan(0);
+    expect(main[0][2]).toBeLessThan(done?.runs[0].track.at(-1)?.t ?? 0);
+    for (const [run, points] of tracks)
+      expect(points).toBeLessThanOrEqual(run === 0 ? 150 : 48);
+  });
+
+  it("hands on no run early unless it is asked to", async () => {
+    const client = createPredictionPool([fakeWorker()]);
+    const grown: number[] = [];
+    await client.predict({
+      input: input(),
+      paths: keplerSource,
+      onPartial: (p) => grown.push(p.runs.length),
+      onFlown: () => {},
+    });
+    client.dispose();
+    expect(grown).toEqual([1, 9, 17]);
+  });
+});
+
 describe("how many prediction workers a page runs", () => {
   it("is one fewer than the machine's processors, at most four and at least one", () => {
     expect(predictionPoolSize(16)).toBe(MOST_PREDICTION_WORKERS);
