@@ -86,7 +86,7 @@ describe("a flight the provider refuses", () => {
     expect(seen.refused).toBe(1);
     expect(run.refused).toBe(WORDS);
     expect(seen.after).toBe(0);
-  }, 60_000);
+  });
 
   it("asks nothing more after a refusal the pilot heard", async () => {
     const { seen, source } = refusing((a) => a.analytic === true);
@@ -94,7 +94,7 @@ describe("a flight the provider refuses", () => {
     expect(seen.refused).toBeGreaterThan(0);
     expect(run.refused).toBe(WORDS);
     expect(seen.after).toBe(0);
-  }, 60_000);
+  });
 
   it("asks nothing more after a refusal that says where the provider holds from", async () => {
     const { seen, source } = refusing(
@@ -105,5 +105,5 @@ describe("a flight the provider refuses", () => {
     expect(seen.refused).toBe(1);
     expect(run.refused).toBe(WORDS);
     expect(seen.after).toBe(0);
-  }, 60_000);
+  });
 });

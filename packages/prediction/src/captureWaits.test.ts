@@ -118,12 +118,12 @@ describe("a wait the plan puts after a transfer", () => {
     );
     expect(waited - ruledAt).toBeGreaterThanOrEqual(600 - 1);
     expect(waited - ruledAt).toBeLessThan(620);
-  }, 60_000);
+  });
 
   it("asks a wait rule with the craft about the target", async () => {
     await wholeFlight();
     expect(new Set(bodiesAsked)).toEqual(new Set(["Mun"]));
-  }, 60_000);
+  });
 
   it("is flown between a capture and a landing", async () => {
     const run = await wholeFlight();
@@ -131,7 +131,7 @@ describe("a wait the plan puts after a transfer", () => {
       reachedAt(run, "wait") ?? Number.POSITIVE_INFINITY,
     );
     expect(run.outcome).toMatchObject({ kind: "impact", body: "Mun" });
-  }, 60_000);
+  });
 
   it("is flown after a capture from a craft already in orbit", async () => {
     const run = await fly(fromOrbit(capture, wait));
@@ -139,7 +139,7 @@ describe("a wait the plan puts after a transfer", () => {
     expect(reachedAt(run, "wait")).toBeGreaterThan(
       reachedAt(run, "capture") ?? Number.POSITIVE_INFINITY,
     );
-  }, 60_000);
+  });
 
   it("ends in the provider's words when it refuses the coast of the wait", async () => {
     const words = "Orbit Lab's build is not available to integrate this.";
@@ -155,7 +155,7 @@ describe("a wait the plan puts after a transfer", () => {
     expect(run.refused).toBe(words);
     expect(reachedAt(run, "capture")).toBeDefined();
     expect(reachedAt(run, "wait")).toBeUndefined();
-  }, 60_000);
+  });
 
   it("ends in the provider's words when it refuses the path about the target", async () => {
     const words = "Orbit Lab's build is not available to integrate this.";
@@ -166,12 +166,12 @@ describe("a wait the plan puts after a transfer", () => {
     expect(run.refused).toBe(words);
     expect(run.events.some((e) => e.text === "Enter Mun SOI")).toBe(false);
     expect(reachedAt(run, "capture")).toBeUndefined();
-  }, 60_000);
+  });
 
   it("stays unflown after a flyby with no capture", async () => {
     const run = await fly(fromPad(wait));
     const step = run.steps.find((s) => s.stepId === "wait");
     expect(step?.covered).toBe(false);
     expect(step?.reachedAt).toBeUndefined();
-  }, 60_000);
+  });
 });

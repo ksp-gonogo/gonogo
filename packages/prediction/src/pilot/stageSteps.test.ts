@@ -44,7 +44,7 @@ describe("a Stage step", () => {
         (e) => e.kind === "stage" && e.step === "drop" && e.text === "Stage",
       ),
     ).toBe(true);
-  }, 60_000);
+  });
 
   it("is flown by the prediction's own pilot", async () => {
     const base = twoStageCraft();
@@ -58,7 +58,7 @@ describe("a Stage step", () => {
     expect(staged?.reachedAt).toBe(
       main?.steps.find((s) => s.stepId === "up")?.reachedAt,
     );
-  }, 60_000);
+  });
 
   it("fires after a Wait that follows a suborbital Launch, the Wait flown as a coast", async () => {
     const wait: PlanStep = {
@@ -76,7 +76,7 @@ describe("a Stage step", () => {
     expect(waited).toBeDefined();
     expect(waited ?? 0).toBeGreaterThanOrEqual((launched ?? 0) + 10);
     expect(reachedAt("drop")).toBe(waited);
-  }, 60_000);
+  });
 
   it("adds its stage to one the pilot fires on the same tick, and keeps the run going until it has fired", () => {
     const reached = new Map<string, number>();

@@ -316,13 +316,13 @@ describe("a flight under a control rule", () => {
     expect(run.outcome.t).toBeGreaterThan(60);
     expect(run.controlBands?.[0]).toMatchObject({ cause: "over-limit" });
     expect(run.controlBands?.[0].from).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   it("leaves the pilot's throttle alone for a rule that does not hold it", async () => {
     const run = await fly({ units: [{ partId: PROBE, massLimit: 0.01 }] });
     expect(run.error).toBeUndefined();
     expect(run.outcome.t).toBeGreaterThan(60);
-  }, 60_000);
+  });
 
   it("shows no control from the moment the stage that holds the only unit is dropped", async () => {
     const run = await fly({
@@ -337,7 +337,7 @@ describe("a flight under a control rule", () => {
     expect(run.error).toBeUndefined();
     expect(run.outcome.t).toBeGreaterThan(dropped);
     expect(DECOUPLER).toBeDefined();
-  }, 60_000);
+  });
 
   it("marks where the flight first leaves the range of a unit on the craft and shows the craft not controlled from there until it is back inside", async () => {
     const run = await fly({
@@ -355,7 +355,7 @@ describe("a flight under a control rule", () => {
     const [first] = run.controlBands ?? [];
     expect(first).toMatchObject({ cause: "out-of-range" });
     expect(first.from).toBeCloseTo(left?.t ?? Number.NaN, 0);
-  }, 60_000);
+  });
 
   it("does not count as met the step being flown when control is lost, and leaves the steps before it", async () => {
     const run = await fly({
@@ -375,7 +375,7 @@ describe("a flight under a control rule", () => {
       ],
     );
     expect(run.steps[0].reachedAt).toBeLessThan(left);
-  }, 60_000);
+  });
 
   it("counts a launch met for a craft that cannot be steered, as it asks for a height, and leaves the step after it unmet", async () => {
     const run = await fly({
@@ -388,12 +388,12 @@ describe("a flight under a control rule", () => {
         ["orbit", false],
       ],
     );
-  }, 60_000);
+  });
 
   it("shows no band for a craft its unit controls from the pad to the orbit", async () => {
     const run = await fly({
       units: [{ partId: PROBE, massLimit: tonnes() + 1 }],
     });
     expect(run.controlBands).toBeUndefined();
-  }, 60_000);
+  });
 });

@@ -80,5 +80,5 @@ describe("an Action group step after a suborbital Launch and a Wait", () => {
       main?.events.find((e) => e.text === "AG1 seen")?.t ?? Number.NaN;
     expect(seen).toBeGreaterThanOrEqual(at("ag") ?? Number.POSITIVE_INFINITY);
     expect(at("w2")).toBeCloseTo((at("ag") ?? Number.NaN) + 30, 0);
-  }, 60_000);
+  });
 });

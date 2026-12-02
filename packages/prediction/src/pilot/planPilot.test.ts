@@ -169,7 +169,7 @@ describe("the plan pilot", () => {
     expect(run.stages[1].t).toBeGreaterThan(1);
     expect(run.stages[1].t).toBeLessThan(3);
     expect(run.apex?.altitude).toBeGreaterThan(100);
-  }, 60_000);
+  });
 
   it("drops the radial boosters once they are spent while the core engine still burns", async () => {
     const base = recordedCraft();
@@ -249,7 +249,7 @@ describe("the plan pilot", () => {
     expect(before?.propulsion.currentThrust).toBeGreaterThan(0);
     const after = run.samples.find((s) => s.t > (drop?.t ?? 0) + 1);
     expect(after?.propulsion.currentThrust).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   it("stops asking anything of the craft once a plan that ends at its launch is flown", async () => {
     const input = {

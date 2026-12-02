@@ -478,5 +478,5 @@ describe("a drawn run's track", () => {
     const { prediction, whole } = await flown(toOrbit);
     expect(whole.track.length).toBeLessThan(4_000);
     expect(prediction.runs[1].track).toEqual(whole.track);
-  }, 60_000);
+  });
 });

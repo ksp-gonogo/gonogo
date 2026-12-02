@@ -39,5 +39,5 @@ describe("a step that holds a bare number for a quantity", () => {
       run.steps.find((s) => s.stepId === "orbit")?.reachedAt,
     ).toBeDefined();
     expect(run.track.length).toBeLessThan(5_000);
-  }, 60_000);
+  });
 });

@@ -237,7 +237,7 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
       (before?.dv.summary.totalDvVac ?? 0) -
       (after?.dv.summary.totalDvVac ?? 0);
     expect(Math.abs(spent - HOHMANN.dv) / HOHMANN.dv).toBeLessThan(0.01);
-  }, 30_000);
+  });
 
   it("carries the frames across the sphere of influence into the Mun's", async () => {
     const input = toMun();
@@ -269,7 +269,7 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
     expect(
       run.track.filter((p) => p.body === undefined).at(-1)?.t,
     ).toBeLessThan(enter?.t ?? 0);
-  }, 30_000);
+  });
 
   it("captures into an orbit of the Mun and lands on it, where the plan has those next", async () => {
     const input = toMun(steps.capture, steps.land);
@@ -288,7 +288,7 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
       (s) => s.t >= (run.steps[3].reachedAt ?? 0),
     );
     expect(captured?.orbit.ecc).toBeLessThan(0.1);
-  }, 30_000);
+  });
 
   it("leaves a transfer to a body that does not orbit the launch body, or one with no bodies given, unflown", async () => {
     const input = toMun();
@@ -409,7 +409,7 @@ describe("circularising after a lofted climb", async () => {
     expect(run.outcome.periapsis).toBeGreaterThan(76_000);
     /* Held on prograde instead, the same draws drove the apoapsis to about 2,970 km. */
     expect(run.outcome.apoapsis).toBeLessThan(200_000);
-  }, 30_000);
+  });
 });
 
 describe("a transfer from a parking orbit tilted out of the Mun's plane", async () => {
@@ -570,5 +570,5 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", async 
     expect(Math.abs(soi(tilted) - soi(level))).toBeLessThan(
       MUN_PERIOD / 2 + parkingOrbit,
     );
-  }, 60_000);
+  });
 });

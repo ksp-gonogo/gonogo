@@ -94,7 +94,7 @@ describe("the models carried on past the end of a flight", () => {
     expect(run.events.some((e) => e.projected)).toBe(false);
     expect(run.coast?.end).toBe("failed");
     expect(run.coast?.to).toBeCloseTo(dry + 6_000, 3);
-  }, 30_000);
+  });
 
   it("says nothing lasts or fails where nothing is left to change", async () => {
     const lasting: PredictionModel = {
@@ -114,7 +114,7 @@ describe("the models carried on past the end of a flight", () => {
     const run = await fly(waits(100), [lasting]);
     expect(run.events.some((e) => e.text === "Out of power")).toBe(false);
     expect(run.coast?.end).toBe("steady");
-  }, 30_000);
+  });
 });
 
 describe("a wait with only resource processes", () => {
@@ -130,7 +130,7 @@ describe("a wait with only resource processes", () => {
     );
     expect(took).toBeLessThan(1_000);
     expect(run.samples.length).toBeLessThan(2_000);
-  }, 30_000);
+  });
 
   it("is refused with a reason when its duration cannot be read, never waited out as no time", async () => {
     const run = await fly([
@@ -143,7 +143,7 @@ describe("a wait with only resource processes", () => {
     expect(
       new Map(run.steps.map((s) => [s.stepId, s.reachedAt])).get("w"),
     ).toBeUndefined();
-  }, 30_000);
+  });
 });
 
 describe("a coast against the provider's tables of the bodies", () => {
@@ -161,7 +161,7 @@ describe("a coast against the provider's tables of the bodies", () => {
     );
     expect(run.coast?.end).toBe("failed");
     expect(run.coast?.to).toBeGreaterThan(5_000);
-  }, 30_000);
+  });
 
   it("leaves what follows the sun not known from the reach, and carries on with what does not", async () => {
     const mixed: PredictionModel = {
@@ -209,7 +209,7 @@ describe("a coast against the provider's tables of the bodies", () => {
     expect(lost?.from).toBeLessThan(5_000);
     expect(run.unknown?.some((u) => u.resource === WASTE)).toBeFalsy();
     expect(run.coast?.end).toBe("steady");
-  }, 30_000);
+  });
 
   it("says it could not go on where nothing follows the sun that can be left", async () => {
     const gated: PredictionModel = {
@@ -227,7 +227,7 @@ describe("a coast against the provider's tables of the bodies", () => {
     const run = await fly(waits(100), [gated], short());
     expect(run.unknown?.some((u) => u.resource === CHARGE)).toBe(true);
     expect(run.coast?.end).toBe("steady");
-  }, 30_000);
+  });
 });
 
 describe("what a step's result rests on", () => {
@@ -265,12 +265,12 @@ describe("what a step's result rests on", () => {
     expect(run.events.map((e) => e.text)).toContain("Sensor data not known");
     expect(run.steps[0].unknown).toBeUndefined();
     expect(run.steps[0].restsOn).toBeUndefined();
-  }, 30_000);
+  });
 
   it("rests a step on the charge a condition watches, and not on the store beside it", async () => {
     const run = await fly(waits(100), [sensor(true)]);
     expect(run.unknown?.map((u) => u.resource).sort()).toEqual([CHARGE, DATA]);
     expect(run.steps[0].unknown).toBe(true);
     expect(run.steps[0].restsOn).toEqual([CHARGE]);
-  }, 30_000);
+  });
 });

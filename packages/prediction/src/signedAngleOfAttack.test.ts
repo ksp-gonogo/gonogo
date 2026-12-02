@@ -22,5 +22,5 @@ describe("the angle of attack on a sample", () => {
       expect(a).not.toBeNull();
       expect(Math.abs(a ?? 0)).toBeLessThanOrEqual(180);
     }
-  }, 60_000);
+  });
 });

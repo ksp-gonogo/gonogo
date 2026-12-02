@@ -153,7 +153,7 @@ describe("a model's resource rates and conditions", () => {
     expect(flat?.t).toBeDefined();
     /* One unit a second from what the craft carries runs out at the charge in seconds; a coast through the top of the air is flown in half-second steps. */
     expect(Math.abs((flat?.t ?? 0) - CHARGE)).toBeLessThan(0.5);
-  }, 30_000);
+  });
 
   it("runs on along the orbit past the end of the flight with the attitude held, to where the charge runs out", async () => {
     const run = await fly(input(outOfPower(-0.05, [])));
@@ -165,7 +165,7 @@ describe("a model's resource rates and conditions", () => {
     /* The amounts end at the mark, or one least hop of a millisecond past it where rounding left a trace of charge there. */
     expect(run.resources?.at(-1)?.t).toBeCloseTo(flat?.t ?? 0, 2);
     expect(run.resources?.at(-1)?.amounts.ElectricCharge.current).toBe(0);
-  }, 30_000);
+  });
 
   it("carries the models on past the end of the flight to where the charge runs out, flown and not projected", async () => {
     const run = await fly(input(outOfPower(-0.005, [])));
@@ -176,7 +176,7 @@ describe("a model's resource rates and conditions", () => {
       Math.abs((out?.t ?? 0) - 200 * CHARGE) / (200 * CHARGE),
     ).toBeLessThan(1e-6);
     expect(run.coast?.end).toBe("steady");
-  }, 30_000);
+  });
 
   it("stops the next stage firing while a condition takes staging away", async () => {
     const free = await fly(input(), PAST_FIRST_STAGING);
@@ -186,7 +186,7 @@ describe("a model's resource rates and conditions", () => {
     );
     expect(free.stages.length).toBeGreaterThan(1);
     expect(held.stages.map((s) => s.stage)).toEqual([free.stages[0].stage]);
-  }, 30_000);
+  });
 
   it("leaves the craft unsteered while a condition takes steering away, and steered while a part keeps control", async () => {
     const drift = await fly(
@@ -207,7 +207,7 @@ describe("a model's resource rates and conditions", () => {
         (s) => s.t > 1 && (s.control.pitch !== 0 || s.control.yaw !== 0),
       ),
     ).toBe(true);
-  }, 30_000);
+  });
 
   it("takes no command while control is lost: the throttle stays, nothing stages and nothing steers", async () => {
     const free = await fly(input(), PAST_FIRST_STAGING);
@@ -219,7 +219,7 @@ describe("a model's resource rates and conditions", () => {
     const after = lost.samples.filter((s) => s.t > 1);
     expect(after.every((s) => s.control.throttle === 1)).toBe(true);
     expect(after.every((s) => s.control.pitch === 0)).toBe(true);
-  }, 30_000);
+  });
 
   it("scales a process by the value a place factor gives where it holds and where it does not", () => {
     const drawn = (landed: boolean, factor: object) => {
@@ -307,7 +307,7 @@ describe("a model's resource rates and conditions", () => {
     const run = prediction?.runs[0];
     expect(run?.stages.length).toBeGreaterThan(1);
     expect(prediction?.modelGaps).toEqual([{ id: "b", label: "Left out B" }]);
-  }, 30_000);
+  });
 });
 
 describe("a model's limits on engines", () => {
@@ -324,7 +324,7 @@ describe("a model's limits on engines", () => {
     expect(
       run.steps.find((s) => s.stepId === "orbit")?.reachedAt,
     ).toBeUndefined();
-  }, 30_000);
+  });
 
   it("does not light an engine again once its ignitions are spent", async () => {
     const run = await fly(
@@ -337,7 +337,7 @@ describe("a model's limits on engines", () => {
     /* The one ignition is the light at staging. The refused one is the burn to circularise, after the coast. */
     const staged = run.stages[1].t;
     expect(refused[0].t).toBeGreaterThan(staged + 30);
-  }, 30_000);
+  });
 
   const ullage = (
     over: Partial<PredictionUllageSettings> = {},
@@ -368,7 +368,7 @@ describe("a model's limits on engines", () => {
     expect(marks(dry, "ignition").map((e) => e.text)).toEqual([
       `Propellants floating: ${TERRIER_TITLE}`,
     ]);
-  }, 60_000);
+  });
 
   it("fails a relight in free fall on the main run when the coast has left the propellant unsettled, and lights it when the game's stability power makes failing unlikely", async () => {
     const failing = await fly(input(ullage()));
@@ -380,7 +380,7 @@ describe("a model's limits on engines", () => {
     expect(
       sturdy.steps.find((s) => s.stepId === "orbit")?.reachedAt,
     ).toBeDefined();
-  }, 60_000);
+  });
 
   it("judges each relight by the run's own draw: a propellant the coast left part-settled fails the light for a low draw and holds for a high one", () => {
     const still = { along: 0, across: 0, turn: 0, roll: 0 };
@@ -1719,20 +1719,20 @@ describe("a pilot and the craft's devices", () => {
   it("reads each device as predicted", async () => {
     const { before } = await flyWith(lamp(true), {});
     expect(before).toMatchObject({ has: true, on: true });
-  }, 60_000);
+  });
 
   it("changes a device through a part action by its label", async () => {
     const { after } = await flyWith(lamp(true), {
       partActions: [{ partId: PROBE, label: "Lamp Off" }],
     });
     expect(after).toMatchObject({ has: true, on: false });
-  }, 60_000);
+  });
 
   it("holds a device a pilot marks unknown as not known, never as off", async () => {
     const { after } = await flyWith(lamp(true), { unknown: ["lamp"] });
     expect(after?.has).toBe(true);
     expect(after?.on).toBeUndefined();
-  }, 60_000);
+  });
 });
 
 describe("a run that loses control in a coast", () => {
@@ -1771,7 +1771,7 @@ describe("a run that loses control in a coast", () => {
     /* The path is a point every few seconds at the finest, not every step of a 72 hour coast. */
     expect(lost.track.length).toBeLessThan(40_000);
     expect(lost.outcome.t).toBeGreaterThan(10_000);
-  }, 60_000);
+  });
 });
 
 describe("an action group fired in a flight", () => {

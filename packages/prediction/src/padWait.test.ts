@@ -60,7 +60,7 @@ describe("a plan that opens with a wait for a time", () => {
       (reached.get("orbit") ?? 0) - 60 - (asReached.get("orbit") ?? 0),
     ).toBeLessThan(2);
     expect(run.outcome.kind).toBe(without.outcome.kind);
-  }, 60_000);
+  });
 });
 
 describe("a pad wait longer than the hour the run is otherwise given", () => {
@@ -97,5 +97,5 @@ describe("a plan of waits alone", () => {
     expect(
       Math.max(...run.samples.map((s) => s.flight.altitudeAsl)),
     ).toBeCloseTo(run.samples[0].flight.altitudeAsl, 3);
-  }, 60_000);
+  });
 });

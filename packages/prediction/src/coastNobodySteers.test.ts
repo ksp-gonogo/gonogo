@@ -80,7 +80,7 @@ describe("a craft left to follow its aerodynamics", () => {
     const run = await fly(false);
     expect(run.maxAngleOfAttack).toBeGreaterThan(90);
     expect(run.departedAt).toBeUndefined();
-  }, 60_000);
+  });
 
   it("carries the angle on both sides of the airflow as the pod tumbles", async () => {
     const run = await fly(false);
@@ -89,10 +89,10 @@ describe("a craft left to follow its aerodynamics", () => {
     );
     expect(angles.some((a) => a > 90)).toBe(true);
     expect(angles.some((a) => a < -90)).toBe(true);
-  }, 60_000);
+  });
 
   it("is a departure when the pilot is holding it to an attitude it is pointed away from", async () => {
     const run = await fly(true);
     expect(run.departedAt).toBeDefined();
-  }, 60_000);
+  });
 });

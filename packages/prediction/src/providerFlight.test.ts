@@ -205,5 +205,5 @@ describe("a flight that asks the propagation provider", () => {
     expect(run.outcome.t - madeAt).toBeLessThan(2.2 * period);
     expect(run.track.at(-1)?.t).toBeCloseTo(run.outcome.t, 3);
     expect(length([run.outcome.apoapsis, 0, 0])).toBeGreaterThan(70_000);
-  }, 60_000);
+  });
 });

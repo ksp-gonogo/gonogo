@@ -66,7 +66,7 @@ describe("the pilot's landing burn", () => {
     expect(burning.exhaustVelocity).toBeLessThan(10_000);
     expect(burning.burnoutMass).toBeGreaterThan(0);
     expect(burning.burnoutMass).toBeLessThan(burning.mass);
-  }, 60_000);
+  });
 
   it("lights later than a constant deceleration would, as the craft lightens through the burn", async () => {
     const run = await simulate(input, {
@@ -86,5 +86,5 @@ describe("the pilot's landing burn", () => {
     expect(run.steps.find((s) => s.stepId === "land")?.reachedAt).toBeDefined();
     if (run.outcome.kind !== "impact") throw new Error(run.outcome.kind);
     expect(run.outcome.speed).toBeLessThan(6);
-  }, 60_000);
+  });
 });

@@ -72,5 +72,5 @@ describe("the coast the models follow past an orbit", () => {
     expect(
       Math.abs(middleOfIt - (end.t + (end.orbit.timeToPe ?? 0))),
     ).toBeLessThan(30);
-  }, 60_000);
+  });
 });
