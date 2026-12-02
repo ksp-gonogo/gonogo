@@ -178,19 +178,20 @@ namespace Sitrep.Host.IntegrationTests
                 while (!replied || !answered)
                 {
                     var message = EnvelopeCodec.ParseServerMessage(await client.ReceiveAsync(TestBudgets.Op));
+                    if (message is ErrorMsg error)
+                    {
+                        throw new InvalidOperationException("step " + id + " was refused: " + error.Message);
+                    }
                     if (message is CommandResponse<object?> response && response.RequestId == id)
                     {
                         replied = true;
                         lock (replies) replies.Add((Stopwatch.GetTimestamp() - sent) * 1000.0 / Stopwatch.Frequency);
+                        continue;
                     }
-                    else if (message is StreamData<object?> data && data.Topic == topic && (string?)data.Payload == id)
+                    if (message is StreamData<object?> data && data.Topic == topic && (string?)data.Payload == id)
                     {
                         answered = true;
                         lock (answers) answers.Add((Stopwatch.GetTimestamp() - sent) * 1000.0 / Stopwatch.Frequency);
-                    }
-                    else if (message is ErrorMsg error)
-                    {
-                        throw new InvalidOperationException("step " + id + " was refused: " + error.Message);
                     }
                 }
                 times.Add((Stopwatch.GetTimestamp() - sent) * 1000.0 / Stopwatch.Frequency);
