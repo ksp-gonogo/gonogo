@@ -77,9 +77,6 @@ export interface BalanceRequest {
 
 type AnyRun = PredictionRun | FramedRun;
 
-/** The longest a disposed client keeps its worker for the runs of a cancelled prediction to close. */
-const CLOSING_MILLISECONDS = 2_000;
-
 /** A prediction worker as a page holds it. Made by {@link createPredictionClient}. */
 export interface PredictionClient {
   /**
@@ -138,8 +135,6 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
           {
             promise: Promise<AnyRun | undefined>;
             resolve: (run: AnyRun | undefined) => void;
-            /** Set once the worker has answered it. */
-            answered?: boolean;
           }
         >;
       }
@@ -153,15 +148,6 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     current = undefined;
   };
 
-  /*
-   * The relays of the predictions cancelled while they flew, by prediction
-   * id, kept until the worker says their runs have closed. A run closing
-   * after the cancel sends through its link to let go of what it holds
-   * outside the app, and that message is still relayed.
-   */
-  const closing = new Map<number, (message: unknown) => Promise<unknown>>();
-  let disposed = false;
-
   /* Balance questions waiting on the worker, by request id. */
   const balances = new Map<number, (balance: Balance | undefined) => void>();
 
@@ -173,17 +159,6 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       const answer = balances.get(data.id);
       balances.delete(data.id);
       answer?.(data.type === "balance" ? data.balance : undefined);
-      return;
-    }
-    if (data.type === "cancelled") {
-      closing.delete(data.id);
-      if (disposed && closing.size === 0) worker.terminate();
-      return;
-    }
-    const leaving = closing.get(data.id);
-    if (leaving && data.type === "pilot-send") {
-      /* Nothing waits for the answer, and a relay that fails has nobody to tell. */
-      leaving(data.message).catch(() => {});
       return;
     }
     if (!current || data.id !== current.id) return;
@@ -243,9 +218,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       return;
     }
     if (data.type === "run") {
-      const asked = current.fulls.get(data.number);
-      if (asked) asked.answered = true;
-      asked?.resolve(data.run);
+      current.fulls.get(data.number)?.resolve(data.run);
       /* A run that could not be flown is not kept, so it can be asked for again. */
       if (!data.run) current.fulls.delete(data.number);
       return;
@@ -262,14 +235,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
 
   const cancel = () => {
     if (!current) return;
-    /* A run asked for in full flies on after its prediction has been answered, and holds what any other run holds. */
-    const flying =
-      current.settle !== undefined ||
-      [...current.fulls.values()].some((full) => !full.answered);
-    if (flying) {
-      if (current.relay) closing.set(current.id, current.relay);
-      worker.postMessage({ type: "cancel", id: current.id });
-    }
+    if (current.settle) worker.postMessage({ type: "cancel", id: current.id });
     drop();
   };
 
@@ -354,13 +320,10 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     },
     cancel,
     dispose() {
-      cancel();
+      drop();
       for (const answer of balances.values()) answer(undefined);
       balances.clear();
-      disposed = true;
-      /* A prediction cancelled in flight is given the time to close its runs, and no longer than that. */
-      if (closing.size === 0) worker.terminate();
-      else setTimeout(() => worker.terminate(), CLOSING_MILLISECONDS);
+      worker.terminate();
     },
   };
 }
