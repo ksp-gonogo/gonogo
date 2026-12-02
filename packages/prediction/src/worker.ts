@@ -8,7 +8,7 @@ import { resolveAero } from "./aero/resolve";
 import { type Balance, balanceOf } from "./balance";
 import type { CoastAnswer, CoastAsk, CoastSource } from "./flightPaths";
 import { framedRun } from "./framedRun";
-import { flyRun, type PredictOptions, predict } from "./predict";
+import { cutTrack, flyRun, type PredictOptions, predict } from "./predict";
 import type { AeroModel, Pilot, PilotLink } from "./providers";
 import type {
   FramedRun,
@@ -17,6 +17,7 @@ import type {
   PredictionCraft,
   PredictionInput,
   PredictionRun,
+  TrackPoint,
 } from "./types";
 
 /**
@@ -85,6 +86,10 @@ export type WorkerRequest =
       frames?: unknown;
       /** The runs of the prediction to fly, by their own numbers, for a page that shares one prediction among workers. Absent flies them all. */
       runs?: readonly number[];
+      /** True answers a `"partial"` as each run ends, in place of each batch. */
+      asRunsEnd?: boolean;
+      /** True answers `"track"` messages while the runs fly. */
+      tracked?: boolean;
     }
   | { type: "cancel"; id: number }
   | {
@@ -122,7 +127,9 @@ export type WorkerRequest =
 /**
  * What the prediction worker answers. A `"partial"` carries the runs flown
  * since the one before it and the rest of the prediction as it then stands:
- * the first has the main run, and each after it one batch of drawn runs.
+ * the first has the main run, and each after it one batch of drawn runs, or
+ * one run when the request asked for them as they end. `"track"` is a run
+ * still flying, with its track so far cut to what a screen draws of it.
  * `"result"` follows the last of them. A cancelled request gets no result.
  * `"run"` answers a `"full"` request with the run it asked for, or with
  * none when the prediction has no such run.
@@ -131,6 +138,12 @@ export type WorkerResponse =
   | { type: "progress"; id: number; done: number; of: number }
   /** How many seconds of its flight one run has flown, and `ended` once it has finished. */
   | { type: "flown"; id: number; run: number; seconds: number; ended: boolean }
+  | {
+      type: "track";
+      id: number;
+      run: number;
+      track: readonly TrackPoint[];
+    }
   | {
       type: "partial";
       id: number;
@@ -160,6 +173,12 @@ export type WorkerResponse =
       ask: number;
       asks: readonly CoastAsk[];
     };
+
+/** The least time in milliseconds between two tracks sent for one run. */
+const TRACK_SPACING_MS = 500;
+/* The most points of a track sent while its run flies: the main run is one clear line, and each drawn run one of many thin ones. */
+const MAIN_TRACK_POINTS = 150;
+const DRAWN_TRACK_POINTS = 48;
 
 /* The module loader keeps each module it has loaded, so a provider is loaded once for the worker's life and a later prediction starts without loading it again. */
 async function provider<T>(ref: ProviderModule): Promise<T> {
@@ -306,7 +325,22 @@ export function createRequestHandler(
     try {
       if (cancelled.has(id)) return;
       setOrbitsBy(request.orbitsBy);
-      let sent = 0;
+      const sent = new Set<PredictionRun>();
+      /* When each run's track was last sent. */
+      const trackedAt = new Map<number, number>();
+      const sendTrack = (run: number, track: readonly TrackPoint[]) => {
+        const now = performance.now();
+        if (now - (trackedAt.get(run) ?? -TRACK_SPACING_MS) < TRACK_SPACING_MS)
+          return;
+        trackedAt.set(run, now);
+        const most = run === 0 ? MAIN_TRACK_POINTS : DRAWN_TRACK_POINTS;
+        post({
+          type: "track",
+          id,
+          run,
+          track: cutTrack(track.slice(), most),
+        });
+      };
       const loaded = {
         ...defaults,
         ...(request.aero
@@ -351,19 +385,22 @@ export function createRequestHandler(
       const options: PredictOptions = {
         ...loaded,
         ...(request.runs ? { runs: request.runs } : {}),
+        ...(request.asRunsEnd ? { asRunsEnd: true } : {}),
         cancelled: () => cancelled.has(id),
         onProgress: (done, of) => post({ type: "progress", id, done, of }),
-        onFlown: (run, seconds, ended) =>
-          post({ type: "flown", id, run, seconds, ended }),
+        onFlown: (run, seconds, ended, track) => {
+          post({ type: "flown", id, run, seconds, ended });
+          if (request.tracked && !ended && track?.length) sendTrack(run, track);
+        },
         onPartial: ({ runs, ...prediction }) => {
-          const fresh = runs.slice(sent);
+          const fresh = runs.filter((r) => !sent.has(r));
           post({
             type: "partial",
             id,
             runs: frames ? fresh.map((r) => framed(r, frames.ask)) : fresh,
             prediction,
           });
-          sent = runs.length;
+          for (const r of fresh) sent.add(r);
         },
       };
       const prediction = await predict(request.input, options);

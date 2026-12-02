@@ -3,6 +3,7 @@ import {
   resetPlanningRun,
   setPathSource,
   setPlanningCentre,
+  setPlanningPublishSpacingForTests,
   setPlanningSteps,
   setPredictionClient,
   usePlanningCentre,
@@ -173,6 +174,7 @@ beforeEach(() => {
   setModeLayer(undefined);
   resetModeViewForTests();
   resetPlanningRun();
+  setPlanningPublishSpacingForTests(undefined);
 });
 
 describe("planning mode in the vehicle editor", () => {
@@ -402,6 +404,8 @@ describe("planning mode in the vehicle editor", () => {
     const client = inThread(batches);
     setPredictionClient(client);
     setPathSource(keplerSource);
+    /* One publish for each batch, however fast this machine flies them. */
+    setPlanningPublishSpacingForTests(0);
     setPlanningSteps([
       {
         id: "up",
@@ -463,6 +467,17 @@ describe("planning mode in the vehicle editor", () => {
       expect(size).toBeLessThan(200_000);
       expect(size).toBeLessThan(whole[i] / 5);
     }
+
+    /* Batches that end inside one publish spacing share a message, which still carries each run once and no frames. */
+    const main = flights[0];
+    const all = flights[flights.length - 1];
+    const together = layerDelta(main, all);
+    expect(together.reuse).toEqual({ frames: true, runs: 0 });
+    expect(together.layer.frames).toEqual([]);
+    expect(together.layer.runs).toHaveLength(batches * 8);
+    expect(bytes({ type: "mode-layer", ...together })).toBeLessThan(
+      parts.slice(1).reduce((sum, size) => sum + size, 0),
+    );
     await act(async () => {});
   }, 90_000);
 });

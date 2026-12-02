@@ -8,6 +8,7 @@ import { type ModeId, stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import {
   resetModeViewForTests,
   useTelemetry,
+  useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   act,
@@ -58,6 +59,15 @@ function Tile() {
   );
 }
 
+function Forming() {
+  const overlay = useTelemetryOverlay();
+  return (
+    <output aria-label="forming">
+      {overlay?.forming?.paths[0]?.places.length ?? "done"}
+    </output>
+  );
+}
+
 describe("a mode's layer sent again with more runs", () => {
   beforeEach(() => {
     setModeLayer(undefined);
@@ -74,6 +84,7 @@ describe("a mode's layer sent again with more runs", () => {
       <fixture.Provider>
         <ModeLayerProvider>
           <Tile />
+          <Forming />
         </ModeLayerProvider>
       </fixture.Provider>,
     );
@@ -100,6 +111,22 @@ describe("a mode's layer sent again with more runs", () => {
     });
 
     expect(screen.getByLabelText("orbit").textContent).toBe(sma);
+
+    const place = { latitude: 1, longitude: 2 };
+    await act(async () => {
+      setModeLayer({
+        ...layer([run(700_000)]),
+        forming: {
+          superseded: false,
+          paths: [{ main: true, places: [place, place] }],
+        },
+      });
+    });
+    expect(screen.getByLabelText("forming").textContent).toBe("2");
+    await act(async () => {
+      setModeLayer(layer([run(700_000)]));
+    });
+    expect(screen.getByLabelText("forming").textContent).toBe("done");
     expect(
       errors.mock.calls.filter((call) =>
         String(call[0]).includes("Cannot update a component"),
