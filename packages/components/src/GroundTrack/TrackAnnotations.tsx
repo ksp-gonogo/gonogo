@@ -14,11 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { TrackEventTarget } from "./GroundTrack.styles";
-import {
-  drawnRuns,
-  splitAtAntimeridian,
-  splitAtSeam,
-} from "./groundTrackPaths";
+import { drawnRuns, splitAtSeam } from "./groundTrackPaths";
 import {
   heatColour,
   LANDING_FIELD,
@@ -45,12 +41,6 @@ const LEGEND = `linear-gradient(to right, ${[0.06, 0.25, 0.5, 0.75, 1]
 /** How far either side of an event's moment a place on the path may be taken from, in seconds. */
 const NEAR_SECONDS = 5;
 const TICK_PX = 9;
-/** How strong what was on show before is drawn while a new result forms, against what it was drawn at. */
-const OLD_STRENGTH = 0.35;
-/** The share of a forming prediction its finished runs must stand for before what was on show before is taken away, one batch of 8 in 96. */
-const OLD_LEAVES_AT = 1 / 12;
-const NO_PATH: readonly RunPlace[] = [];
-const NO_RUNS: readonly WeightedRun[] = [];
 
 /* A latitude or longitude read straight off the store or a run, in degrees: a decoded field is a quantity, an undecoded one a bare number of degrees. */
 function num(v: unknown): number | undefined {
@@ -91,11 +81,6 @@ export const LANDING_SPREAD_RAMP = LEGEND;
  * What the map draws from the craft's history besides its path: the other
  * runs of a craft flown several ways, each to its end, and a
  * tick across the path at each event with what happened on the tick.
- *
- * Over a plan, the planned path is also drawn as a clear line. While the
- * plan's prediction is still forming, the paths being flown are drawn as they
- * grow, and what was on show before stays beside them, faded, until the
- * finished runs of the new prediction are a twelfth of it.
  *
  * The heat map is of landings only: where the runs that end on the ground
  * come down, the ground between neighbouring landings filled in, coloured
@@ -138,7 +123,7 @@ export function TrackAnnotations({
     path[0]?.ut ?? Number.POSITIVE_INFINITY,
     path[path.length - 1]?.ut ?? Number.NEGATIVE_INFINITY,
   );
-  const given = useMemo<WeightedRun[]>(
+  const runs = useMemo<WeightedRun[]>(
     () =>
       (overlay?.runs?.(FLIGHT) ?? [])
         .map((run) => ({
@@ -149,94 +134,21 @@ export function TrackAnnotations({
         .filter((run) => run.weight > 0 && run.path.length > 1),
     [overlay],
   );
-  /* A forming result lays the overlay again each time a path grows, with the same runs, which keep one identity so the heat is not worked out and painted again for them. */
-  const said = given
-    .map((r) => {
-      const end = r.path[r.path.length - 1];
-      return `${r.weight}:${r.landed}:${r.path.length}:${end?.lat}:${end?.lon}`;
-    })
-    .join();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `said` changes when the runs do, which is when they are taken again
-  const runs = useMemo(() => given, [said]);
-  const planning = overlay?.mode === "planning";
-  const forming = overlay?.forming;
-  const superseded = forming?.superseded === true;
-  const plannedPath = planning ? path : NO_PATH;
-  /*
-   * What was on show last while nothing newer had replaced any of it: the
-   * result before the one now forming, which is drawn faded beside it until
-   * enough of the new one is finished to stand on its own. Weights are shares
-   * of the whole, and sums of them are compared with a margin for rounding.
-   */
-  const before = useRef({ path: NO_PATH, runs: NO_RUNS });
-  if (
-    (!forming || superseded) &&
-    (before.current.path !== plannedPath || before.current.runs !== runs)
-  )
-    before.current = { path: plannedPath, runs };
-  const covered =
-    !superseded &&
-    runs.reduce((sum, r) => sum + r.weight, 0) > OLD_LEAVES_AT - 1e-9;
-  const old = forming && !covered ? before.current : undefined;
-  const freshRuns = superseded ? NO_RUNS : runs;
   // Where the runs come down. It does not wait for the Timeline: it is where the flight is expected to end.
-  const freshLandings = useMemo(
-    () => landingField(freshRuns, LANDING_FIELD),
-    [freshRuns],
-  );
-  const oldLandings = useMemo(
-    () => (old ? landingField(old.runs, LANDING_FIELD) : null),
-    [old],
-  );
-  const landings = freshLandings ?? oldLandings;
-  const oldHeat = !freshLandings && oldLandings !== null;
+  const landings = useMemo(() => landingField(runs, LANDING_FIELD), [runs]);
   const bounds = landings?.field.bounds;
   // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
-  const lines: { kind: string; points: { lat: number; lon: number }[] }[] = [
-    ...drawnRuns(old?.runs ?? NO_RUNS).pieces.map((points) => ({
-      kind: "old-run",
-      points,
-    })),
-    ...(old && old.path.length > 1
-      ? splitAtAntimeridian(old.path).map((points) => ({
-          kind: "old-main",
-          points,
-        }))
-      : []),
-  ];
-  const flying = (forming?.paths ?? []).map((p) => ({
-    main: p.main === true,
-    path: p.places.map(({ latitude, longitude }) => ({
-      lat: latitude,
-      lon: longitude,
-    })),
-  }));
-  const others = drawnRuns([...freshRuns, ...flying.filter((p) => !p.main)]);
-  const main =
-    flying.find((p) => p.main)?.path ?? (superseded ? NO_PATH : plannedPath);
-  lines.push(
-    ...others.pieces.map((points) => ({ kind: "run", points })),
-    ...(main.length > 1
-      ? splitAtAntimeridian(main).map((points) => ({ kind: "main", points }))
-      : []),
+  const { pieces: lines, count: runCount } = useMemo(
+    () => drawnRuns(runs),
+    [runs],
   );
-  const drawn = lines.flatMap(({ kind, points }) =>
+  const drawn = lines.flatMap((piece) =>
     splitAtSeam(
-      points.map((p) => project(p.lat, p.lon)),
+      piece.map((p) => project(p.lat, p.lon)),
       period,
-    ).map((at) => ({ kind, at })),
+    ),
   );
-  const oldCount = drawnRuns(old?.runs ?? NO_RUNS).count;
-  const STROKE: Record<string, { opacity: number; width: number }> = {
-    "old-run": {
-      opacity: runLineOpacity(oldCount) * OLD_STRENGTH,
-      width: 1.5,
-    },
-    "old-main": { opacity: OLD_STRENGTH, width: 2.5 },
-    run: { opacity: runLineOpacity(others.count), width: 1.5 },
-    main: { opacity: 1, width: 2.5 },
-  };
-  const predictedSpread = drawn.length > 0;
+  const predictedSpread = runCount > 0;
   const landingSpread = landings !== null;
   useEffect(() => {
     onKeys?.({ predictedSpread, landingSpread });
@@ -302,7 +214,7 @@ export function TrackAnnotations({
     return [{ event, here, across }];
   });
 
-  if (drawn.length === 0 && !bounds && ticks.length === 0) return null;
+  if (runCount === 0 && !bounds && ticks.length === 0) return null;
   return (
     <div
       data-track-annotations
@@ -317,9 +229,7 @@ export function TrackAnnotations({
     >
       <canvas
         ref={canvas}
-        data-track-heat={oldHeat ? "old" : "new"}
         style={{
-          opacity: oldHeat ? OLD_STRENGTH : 1,
           position: "absolute",
           display: corner && far ? "block" : "none",
           left: corner?.x,
@@ -337,16 +247,15 @@ export function TrackAnnotations({
           height: "100%",
         }}
       >
-        {drawn.map(({ kind, at }, index) => (
+        {drawn.map((run, index) => (
           <polyline
             // biome-ignore lint/suspicious/noArrayIndexKey: runs arrive in order and keep it for as long as the layer stands
             key={index}
-            data-track-line={kind}
-            points={at.map((p) => `${p.x},${p.y}`).join(" ")}
+            points={run.map((at) => `${at.x},${at.y}`).join(" ")}
             fill="none"
             stroke={RECKONING_MARK.modelled.color}
-            strokeOpacity={STROKE[kind]?.opacity}
-            strokeWidth={STROKE[kind]?.width}
+            strokeOpacity={runLineOpacity(runCount)}
+            strokeWidth={1.5}
             strokeLinecap="round"
             strokeLinejoin="round"
           />

@@ -119,14 +119,7 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     setWithRuns(built ? withModeRuns(built, runs) : undefined);
   }, [built, runs]);
-  const latest = built && withRuns?.store === built.store ? withRuns : built;
-  /* The paths still forming change what a map draws and nothing a store holds, so they are laid on the overlay without building it again. */
-  const forming = shown?.forming;
-  const overlay = useMemo(
-    () =>
-      latest && latest.forming !== forming ? { ...latest, forming } : latest,
-    [latest, forming],
-  );
+  const overlay = built && withRuns?.store === built.store ? withRuns : built;
   return (
     <TelemetryOverlayProvider overlay={overlay}>
       {overlay ? <ModeCursor overlay={overlay} /> : null}
