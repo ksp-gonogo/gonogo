@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { ModeId } from "../api/modes";
+import type { ModeForming, ModeId } from "../api/modes";
 import type { PlanDevice } from "../api/types";
 import { isWorldTopic } from "../delay-roles";
 import type { TelemetryClient } from "./client";
@@ -39,6 +39,13 @@ export interface TelemetryOverlay {
    * through the store. Empty where it holds one run only.
    */
   runs?: (topic: string) => readonly OverlayRun[];
+  /**
+   * The runs of a result still being worked out, as the mode's source states
+   * them. Useful for showing the operator a prediction as it forms. Used by a
+   * map, which draws each path as it grows. Absent once the result is
+   * finished.
+   */
+  forming?: ModeForming;
   /**
    * Where the star is straight overhead on the body the craft is about, at
    * moments along the overlay's timeline, in degrees and in time order. Absent

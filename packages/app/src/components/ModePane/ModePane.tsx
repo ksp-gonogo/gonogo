@@ -970,8 +970,10 @@ const ModePane__StatusDetail = styled.span`
   }
 `;
 
+/* A badge is taller than the title's line by its padding and border, so its box is held to one line of text, which they overflow evenly, and the heading does not move as a badge appears or goes. */
 const ModePane__Status = styled.span`
   display: inline-flex;
+  height: 1lh;
   align-items: center;
   gap: var(--gap-related-compact);
   white-space: nowrap;

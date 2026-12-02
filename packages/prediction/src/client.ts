@@ -7,6 +7,7 @@ import type {
   PredictionCraft,
   PredictionInput,
   PredictionRun,
+  TrackPoint,
 } from "./types";
 import type {
   AeroRef,
@@ -51,8 +52,12 @@ export interface PredictionRequest {
   onProgress?: (done: number, of: number) => void;
   /** Called as each run flies, with the run's number and its seconds of flight so far, and once more with `ended` true when it has finished. */
   onFlown?: (run: number, seconds: number, ended: boolean) => void;
-  /** Called with the prediction so far: after its main run, then after each batch of drawn runs. */
+  /** Called with the prediction so far: after its main run, then after each batch of drawn runs, or after each of them with `asRunsEnd`. */
   onPartial?: (prediction: Prediction) => void;
+  /** True hands the prediction on as each run ends, with the runs in the order of their numbers. The finished prediction is the same either way. */
+  asRunsEnd?: boolean;
+  /** Called while a run flies, with its track so far cut to what a screen draws of it, at most twice a second for each run. */
+  onTrack?: (run: number, track: readonly TrackPoint[]) => void;
 }
 
 /** A {@link PredictionRequest} answered with {@link FramedRun}s: `frames` is what the worker's frame builder builds each run's frames from, and must survive a structured clone. */
@@ -120,6 +125,8 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         onProgress?: (done: number, of: number) => void;
         onFlown?: (run: number, seconds: number, ended: boolean) => void;
         onPartial?: (prediction: Prediction<AnyRun>) => void;
+        asRunsEnd?: boolean;
+        onTrack?: (run: number, track: readonly TrackPoint[]) => void;
         relay?: (message: unknown) => Promise<unknown>;
         paths?: CoastSource;
         latest: Prediction<AnyRun> | undefined;
@@ -199,11 +206,14 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
       current.onFlown?.(data.run, data.seconds, data.ended);
       return;
     }
+    if (data.type === "track") {
+      current.onTrack?.(data.run, data.track);
+      return;
+    }
     if (data.type === "partial") {
-      current.latest = {
-        ...data.prediction,
-        runs: [...(current.latest?.runs ?? []), ...data.runs],
-      };
+      const runs = [...(current.latest?.runs ?? []), ...data.runs];
+      if (current.asRunsEnd) runs.sort((a, b) => (a.run ?? 0) - (b.run ?? 0));
+      current.latest = { ...data.prediction, runs };
       current.onPartial?.(current.latest);
       return;
     }
@@ -244,6 +254,8 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     onProgress,
     onFlown,
     onPartial,
+    asRunsEnd,
+    onTrack,
     ...rest
   }: PredictionRequest | FramedRequest): Promise<
     Prediction<AnyRun> | undefined
@@ -257,6 +269,8 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         onProgress,
         onFlown,
         onPartial: onPartial as (prediction: Prediction<AnyRun>) => void,
+        asRunsEnd,
+        onTrack,
         relay,
         paths,
         latest: undefined,
@@ -276,6 +290,8 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         ...(batches === undefined ? {} : { batches }),
         ...(maxTime === undefined ? {} : { maxTime }),
         ...(runs === undefined ? {} : { runs }),
+        ...(asRunsEnd ? { asRunsEnd } : {}),
+        ...(onTrack ? { tracked: true } : {}),
         ...("frames" in rest ? { frames: rest.frames } : {}),
       });
     });

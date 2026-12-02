@@ -100,6 +100,7 @@ export {
   setPathSource,
   setPlanningCentre,
   setPlanningFrom,
+  setPlanningPublishSpacingForTests,
   setPlanningSettleForTests,
   setPlanningSteps,
   setPredictionClient,

@@ -147,8 +147,13 @@ export interface SimulateOptions {
   maxTime?: number;
   /** Seconds between samples. */
   sampleInterval?: number;
-  /** Called as the run flies, with its seconds of flight so far, once for each {@link FLOWN_EVERY} seconds it passes. */
-  onFlown?: (seconds: number) => void;
+  /**
+   * Called as the run flies, with its seconds of flight so far and its track
+   * to that moment, once for each {@link FLOWN_EVERY} seconds it passes. The
+   * track is the run's own, which goes on growing, so a caller that keeps it
+   * takes a copy. A flight of one end of a model's bounds reports no track.
+   */
+  onFlown?: (seconds: number, track?: readonly TrackPoint[]) => void;
   /**
    * The height of the ground where the craft comes down on the launch body,
    * in metres above sea level. The run ends when the craft falls to it, and
@@ -417,10 +422,17 @@ export async function simulate(
     return simulateOnce(input, options);
   /* The three flights start from the same state, so they ask the provider the same paths. */
   const paths = options.paths && rememberedPaths(options.paths);
+  const { onFlown } = options;
   const at = (end: "nominal" | "least" | "most") =>
     simulateOnce(
       { ...input, models: modelsAt(input.models, end) },
-      { ...options, paths },
+      {
+        ...options,
+        paths,
+        ...(onFlown && end !== "nominal"
+          ? { onFlown: (seconds: number) => onFlown(seconds) }
+          : {}),
+      },
     );
   const nominal = await at("nominal");
   const least = await at("least");
@@ -1388,7 +1400,7 @@ async function simulateOnce(
     ((t < maxTime && typeof geometry !== "string") || (await rewound()))
   ) {
     if (options.onFlown && t >= flownNext) {
-      options.onFlown(t);
+      options.onFlown(t, track);
       flownNext = t + FLOWN_EVERY;
     }
     if (!midCoast && window && t >= window.until && (await rewound())) continue;
