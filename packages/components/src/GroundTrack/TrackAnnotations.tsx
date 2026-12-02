@@ -94,8 +94,10 @@ export const LANDING_SPREAD_RAMP = LEGEND;
  *
  * Over a plan, the planned path is also drawn as a clear line. While the
  * plan's prediction is still forming, the paths being flown are drawn as they
- * grow, and what was on show before stays beside them, faded, until the
- * finished runs of the new prediction are a twelfth of it.
+ * grow, and the last finished prediction stays beside them, faded, its lines
+ * and its landing heat together, until the finished runs of the new one are a
+ * twelfth of it. A prediction replaced before it finished is never the faded
+ * one.
  *
  * The heat map is of landings only: where the runs that end on the ground
  * come down, the ground between neighbouring landings filled in, coloured
@@ -163,14 +165,19 @@ export function TrackAnnotations({
   const superseded = forming?.superseded === true;
   const plannedPath = planning ? path : NO_PATH;
   /*
-   * What was on show last while nothing newer had replaced any of it: the
-   * result before the one now forming, which is drawn faded beside it until
-   * enough of the new one is finished to stand on its own. Weights are shares
-   * of the whole, and sums of them are compared with a margin for rounding.
+   * The last finished result, drawn faded beside the one now forming until
+   * enough of that one is finished to stand on its own. A result replaced
+   * while still forming never takes its place: it may hold the main run alone.
+   * A map first drawn during a prediction has seen no finished result, so it
+   * takes what is on show until the new one starts to replace it. Weights are
+   * shares of the whole, and sums of them are compared with a margin for
+   * rounding.
    */
   const before = useRef({ path: NO_PATH, runs: NO_RUNS });
+  const holdsNothing =
+    before.current.runs.length === 0 && before.current.path.length < 2;
   if (
-    (!forming || superseded) &&
+    (!forming || (superseded && holdsNothing)) &&
     (before.current.path !== plannedPath || before.current.runs !== runs)
   )
     before.current = { path: plannedPath, runs };
@@ -188,8 +195,9 @@ export function TrackAnnotations({
     () => (old ? landingField(old.runs, LANDING_FIELD) : null),
     [old],
   );
-  const landings = freshLandings ?? oldLandings;
-  const oldHeat = !freshLandings && oldLandings !== null;
+  /* One heat is drawn at a time, so the old one gives way when the old lines do. The new one's first few landings make a square too small to see. */
+  const oldHeat = oldLandings !== null;
+  const landings = oldLandings ?? freshLandings;
   const bounds = landings?.field.bounds;
   // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
   const lines: { kind: string; points: { lat: number; lon: number }[] }[] = [

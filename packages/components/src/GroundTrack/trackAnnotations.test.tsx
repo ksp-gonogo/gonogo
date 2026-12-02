@@ -191,17 +191,45 @@ describe("a prediction as it forms", () => {
       "old",
     );
 
-    view.rerender(over(finished(7), { superseded: false, paths: [] }));
+    /* Landed runs of the new one do not replace the old landing heat before the old lines go. */
+    for (const count of [1, 7]) {
+      view.rerender(over(finished(count), { superseded: false, paths: [] }));
+      expect(view.container.querySelector("canvas")?.dataset.trackHeat).toBe(
+        "old",
+      );
+      expect(drawn("old-run")).toHaveLength(2);
+      expect(drawn("old-main")).toHaveLength(1);
+    }
+
+    view.rerender(over(finished(8), { superseded: false, paths: [] }));
     expect(view.container.querySelector("canvas")?.dataset.trackHeat).toBe(
       "new",
     );
-    expect(drawn("old-run")).toHaveLength(2);
-    expect(drawn("old-main")).toHaveLength(1);
-
-    view.rerender(over(finished(8), { superseded: false, paths: [] }));
     expect(drawn("old-run")).toHaveLength(0);
     expect(drawn("old-main")).toHaveLength(0);
     expect(drawn("run")).toHaveLength(8);
+  });
+
+  it("shows the new landing heat at once where the old result had none", () => {
+    const { view, over } = planned();
+    view.rerender(over([]));
+    view.rerender(over(finished(1), { superseded: false, paths: [] }));
+    expect(view.container.querySelector("canvas")?.dataset.trackHeat).toBe(
+      "new",
+    );
+  });
+
+  it("keeps the last finished result as the old one when a forming one is itself replaced", () => {
+    const { view, over, drawn } = planned();
+    view.rerender(over([run(1), run(2)], { superseded: true, paths: [] }));
+    /* The new one has its main run back and none of the others, and is then replaced. */
+    view.rerender(over([], { superseded: false, paths: [] }));
+    view.rerender(over([], { superseded: true, paths: [] }));
+    expect(drawn("old-run")).toHaveLength(2);
+    expect(drawn("old-main")).toHaveLength(1);
+    const canvas = view.container.querySelector<HTMLCanvasElement>("canvas");
+    expect(canvas?.dataset.trackHeat).toBe("old");
+    expect(canvas?.style.display).toBe("block");
   });
 
   it("drops the old landing heat with the old lines, though no new run has landed", () => {
