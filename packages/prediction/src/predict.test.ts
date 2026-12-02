@@ -183,6 +183,7 @@ describe("the worker", () => {
     await settled;
     expect(answers.filter((a) => a.id === 1).map((a) => a.type)).toEqual([
       "pilot-send",
+      "cancelled",
     ]);
   });
 
@@ -201,7 +202,9 @@ describe("the worker", () => {
       handle({ type: "predict", id: 2, input: input() });
     });
     await settled;
-    expect(answers.some((a) => a.id === 1)).toBe(false);
+    expect(answers.filter((a) => a.id === 1).map((a) => a.type)).toEqual([
+      "cancelled",
+    ]);
   });
 
   it("reports a provider module it cannot load", async () => {
@@ -331,6 +334,132 @@ describe("the client", () => {
     expect(prediction?.runs).toHaveLength(9);
     expect(asked).toEqual(Array.from({ length: 9 }, () => ({ t: 0 })));
     expect(most).toBe(8);
+  });
+
+  /*
+   * A pilot whose runs each hold a session outside the app, as a pilot that
+   * flies in the game does: opened at the first step under a key of the run's
+   * own, asked at every step after, and let go when the run is closed.
+   */
+  const SESSION_PILOT = `let next = 1;
+    export const sessions = {
+      id: "sessions",
+      begin(plan, hand, flying, settings, link) {
+        const key = settings + "-" + next++;
+        let opened = false;
+        let asks = 0;
+        return {
+          reached: new Map(), covers: new Set(plan.map((s) => s.id)), events: [],
+          finished: false, error: undefined, cannotFollow: undefined,
+          step(s) {
+            if (!opened) {
+              opened = true;
+              return link.send({ op: "open", key }).then(
+                () => ({ throttle: 0 }),
+                (e) => { this.cannotFollow = e.message; return { throttle: 0 }; },
+              );
+            }
+            if (++asks > 3) {
+              this.finished = true;
+              return { throttle: 0 };
+            }
+            return link.send({ op: "ask", key }).then(() => ({ throttle: 0 }));
+          },
+          close() {
+            if (opened) link.send({ op: "close", key }).catch(() => {});
+          },
+        };
+      },
+    };`;
+
+  /* What holds the sessions: at most `limit` at once, each open and ask answered a little later, and an open past the limit refused. */
+  function sessionHost(limit: number) {
+    const open = new Set<string>();
+    const closed = new Set<string>();
+    const host = {
+      open,
+      opens: 0,
+      refused: 0,
+      relay: async (message: unknown): Promise<unknown> => {
+        const field = (name: string): string =>
+          typeof message === "object" && message !== null
+            ? String(Reflect.get(message, name))
+            : "";
+        const op = field("op");
+        const key = field("key");
+        if (op === "close") {
+          closed.add(key);
+          open.delete(key);
+          return {};
+        }
+        await new Promise((r) => setTimeout(r, 2));
+        if (op !== "open") return {};
+        /* A session closed before its open was answered is never held. */
+        if (closed.has(key)) return {};
+        if (open.size >= limit) {
+          host.refused++;
+          throw new Error("every session is in use");
+        }
+        host.opens++;
+        open.add(key);
+        return {};
+      },
+    };
+    return host;
+  }
+
+  const sessionPilot = {
+    url: `data:text/javascript,${encodeURIComponent(SESSION_PILOT)}`,
+    export: "sessions",
+  };
+
+  it("closes every run of a prediction, so several made in quick succession lose no run to sessions left open", async () => {
+    /* Room for the runs of one prediction in flight and a few more, and nowhere near the runs of six. */
+    const host = sessionHost(12);
+    const client = createPredictionClient(fakeWorker());
+    const made: Promise<unknown>[] = [];
+    let last: Awaited<ReturnType<typeof client.predict>>;
+    for (let i = 0; i < 6; i++) {
+      const asked = client.predict({
+        input: input(),
+        pilot: sessionPilot,
+        pilotSettings: `p${i}`,
+        relay: host.relay,
+      });
+      made.push(asked);
+      if (i === 5) last = await asked;
+      /* Long enough for the runs in flight to have opened, and short of their end. */ else
+        await new Promise((r) => setTimeout(r, 7));
+    }
+    expect((await Promise.all(made)).slice(0, 5)).toEqual(
+      Array.from({ length: 5 }, () => undefined),
+    );
+    expect(host.refused).toBe(0);
+    expect(last?.runs).toHaveLength(9);
+    expect(last?.runs.filter((r) => r.error !== undefined)).toEqual([]);
+    /* The closes of the last runs are still on their way to the page when the prediction is answered. */
+    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    expect(host.opens).toBeGreaterThan(9);
+  });
+
+  it("closes the runs in flight when the client is disposed, and only then ends the worker", async () => {
+    const host = sessionHost(12);
+    const worker = fakeWorker();
+    const client = createPredictionClient(worker);
+    void client.predict({
+      input: input(),
+      pilot: sessionPilot,
+      pilotSettings: "p",
+      relay: host.relay,
+    });
+    /* Looked at every millisecond, since a run is open for only a few. */
+    await vi.waitFor(() => expect(host.open.size).toBeGreaterThan(0), {
+      interval: 1,
+    });
+    client.dispose();
+    expect(worker.terminated).toBe(false);
+    await vi.waitFor(() => expect(worker.terminated).toBe(true));
+    expect([...host.open]).toEqual([]);
   });
 
   it("flies a run again in full when asked, during the prediction and after it, and answers the same object each time", async () => {

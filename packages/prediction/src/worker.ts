@@ -130,7 +130,8 @@ export type WorkerRequest =
  * the first has the main run, and each after it one batch of drawn runs, or
  * one run when the request asked for them as they end. `"track"` is a run
  * still flying, with its track so far cut to what a screen draws of it.
- * `"result"` follows the last of them. A cancelled request gets no result.
+ * `"result"` follows the last of them. A cancelled request gets no result,
+ * and a `"cancelled"` once its runs have closed.
  * `"run"` answers a `"full"` request with the run it asked for, or with
  * none when the prediction has no such run.
  */
@@ -158,6 +159,8 @@ export type WorkerResponse =
       run: PredictionRun | FramedRun | undefined;
     }
   | { type: "error"; id: number; message: string }
+  /** Answers a `"cancel"` once every run of the prediction it names has closed, after which the worker sends nothing more for it. */
+  | { type: "cancelled"; id: number }
   | { type: "balance"; id: number; balance: Balance | undefined }
   | {
       /** A message a pilot run sends through its link, for the page's relay to answer with a `"pilot-answer"` of the same `ask`. */
@@ -223,6 +226,8 @@ export function createRequestHandler(
   defaults: Pick<PredictOptions, "batches"> = {},
 ): (request: WorkerRequest) => void {
   const cancelled = new Set<number>();
+  /* The predictions asked for and not yet ended. */
+  const queued = new Set<number>();
   /* The pilot messages waiting on the page, by ask number. */
   let nextAsk = 1;
   const waiting = new Map<
@@ -236,11 +241,13 @@ export function createRequestHandler(
   const linkFor = (id: number): PilotLink => ({
     send: (message) =>
       new Promise((resolve, reject) => {
+        const ask = nextAsk++;
         if (cancelled.has(id)) {
+          /* Still sent, so a run closing after the cancel can let go of what it holds outside the app. Nothing waits for its answer. */
+          post({ type: "pilot-send", id, ask, message });
           reject(new Error("the prediction was cancelled"));
           return;
         }
-        const ask = nextAsk++;
         waiting.set(ask, { id, resolve, reject });
         post({ type: "pilot-send", id, ask, message });
       }),
@@ -413,13 +420,17 @@ export function createRequestHandler(
         message: e instanceof Error ? e.message : String(e),
       });
     } finally {
-      cancelled.delete(id);
+      queued.delete(id);
+      /* Told once its runs have closed, so the page knows when it has heard the last of them. */
+      if (cancelled.delete(id)) post({ type: "cancelled", id });
     }
   };
 
   return (request) => {
     if (request.type === "cancel") {
-      cancelled.add(request.id);
+      /* A prediction that has already ended has no runs left to close, so the page is told at once. */
+      if (queued.has(request.id)) cancelled.add(request.id);
+      else post({ type: "cancelled", id: request.id });
       /* The page answers only the prediction it is waiting on, so a message sent before the cancel reached it would hold the cancelled runs, and every request queued behind them, for good. */
       for (const [ask, pending] of waiting) {
         if (pending.id !== request.id) continue;
@@ -478,6 +489,7 @@ export function createRequestHandler(
       void full(request.id, request.run);
       return;
     }
+    queued.add(request.id);
     queue = queue.then(() => run(request));
   };
 }

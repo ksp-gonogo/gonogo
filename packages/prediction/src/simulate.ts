@@ -75,6 +75,7 @@ import type {
   PilotCommand,
   PilotLink,
   PilotNode,
+  PilotRun,
   PilotTarget,
   PilotTargetOrbit,
 } from "./providers";
@@ -444,6 +445,23 @@ async function simulateOnce(
   input: PredictionInput,
   options: SimulateOptions,
 ): Promise<PredictionRun> {
+  const flight: { run?: () => PilotRun } = {};
+  try {
+    return await flyOnce(input, options, (run) => {
+      flight.run = run;
+    });
+  } finally {
+    /* Closed however the flight ended, so a run that threw or was cancelled lets go of what it holds too. */
+    flight.run?.().close?.();
+  }
+}
+
+async function flyOnce(
+  input: PredictionInput,
+  options: SimulateOptions,
+  /* Given the way to read the pilot's run as it stands, once it has begun. */
+  began: (run: () => PilotRun) => void,
+): Promise<PredictionRun> {
   const { craft, body: home, launch, plan } = input;
   const system = SolarSystem.of(input);
   const dtFlight = options.dt ?? 0.02;
@@ -511,6 +529,7 @@ async function simulateOnce(
     options.pilotSettings,
     options.link,
   );
+  began(() => run);
   let models = new ModelRun(
     input.models ?? [],
     craft.parts,

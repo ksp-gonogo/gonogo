@@ -181,6 +181,10 @@ class Fires implements PilotRun, CatchesUp {
     return this.inner.cannotFollow;
   }
 
+  close(): void {
+    this.inner.close?.();
+  }
+
   get declinedCorrection(): DeclinedCorrection | undefined {
     return declinedCorrectionOf(this.inner);
   }
