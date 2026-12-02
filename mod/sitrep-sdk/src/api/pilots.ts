@@ -498,6 +498,14 @@ export interface PilotRun {
    * state is kept outside the app returns itself.
    */
   snapshot?(): PilotRun;
+  /**
+   * Called once, when the prediction will ask the run nothing more: its
+   * flight has ended, or the prediction was cancelled or replaced by a newer
+   * one. A run that holds something outside the app for its flight lets it go
+   * here, and a message it sends through its {@link PilotLink} from this call
+   * is delivered though it gets no answer.
+   */
+  close?(): void;
 }
 
 /**

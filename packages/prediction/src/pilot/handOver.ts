@@ -243,6 +243,10 @@ class Scheduled implements PilotRun, LeftToScript {
     return this.lead.cannotFollow;
   }
 
+  close(): void {
+    this.lead.close?.();
+  }
+
   get declinedCorrection(): DeclinedCorrection | undefined {
     return this.cores
       .map((r) => declinedCorrectionOf(r))

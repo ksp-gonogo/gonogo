@@ -42745,6 +42745,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotRun#close?",
+        "note": "New: a predicted run tells its pilot when it has ended, so the pilot can release what it holds for that run"
+      },
+      {
         "key": "sitrep-sdk . PilotRun#covers",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
