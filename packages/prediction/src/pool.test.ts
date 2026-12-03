@@ -17,9 +17,6 @@ import {
 
 const BATCHES = 2;
 
-/* The seconds a pool test flies: these prove how runs are shared and handed on, not where they end up. */
-const SECONDS = 10;
-
 /* A flight that coasts in vacuum, so every run asks the provider for paths. */
 const input = (): PredictionInput => ({
   ...munCraft(),
@@ -87,14 +84,15 @@ async function predicted(
 
 describe("a prediction shared among workers", () => {
   it("is the prediction one worker flies, run for run, with every partial in the same order, whichever worker flew which batch", async () => {
-    const alone = await predicted([fakeWorker()], false, SECONDS);
-    const one = await predicted([fakeWorker()], true, SECONDS);
+    const alone = await predicted([fakeWorker()], false);
+    const one = await predicted([fakeWorker()]);
     /* Workers that answer at different speeds finish their batches out of order. */
-    const four = await predicted(
-      [fakeWorker(0), fakeWorker(7), fakeWorker(1), fakeWorker(3)],
-      true,
-      SECONDS,
-    );
+    const four = await predicted([
+      fakeWorker(0),
+      fakeWorker(7),
+      fakeWorker(1),
+      fakeWorker(3),
+    ]);
     expect(alone.done?.runs).toHaveLength(1 + BATCHES * 8);
     expect(one.done).toEqual(alone.done);
     expect(four.done).toEqual(alone.done);
@@ -106,11 +104,11 @@ describe("a prediction shared among workers", () => {
     expect(one.partials).toEqual(alone.partials);
     /* The answer is the last partial handed on, the same object. */
     expect(four.done).toBe(four.partials.at(-1));
-  });
+  }, 180_000);
 
   it("flies the main run first in the first worker, then shares the batches among them all", async () => {
     const workers = [fakeWorker(), fakeWorker(), fakeWorker(5)];
-    await predicted(workers, true, SECONDS);
+    await predicted(workers);
     expect(workers[0].asked[0]).toEqual([0]);
     const batches = workers.flatMap((w) => w.asked).filter((r) => r[0] !== 0);
     expect(batches.map((r) => r[0]).sort((a, b) => a - b)).toEqual([1, 9]);
@@ -119,23 +117,11 @@ describe("a prediction shared among workers", () => {
 
   it("answers an older prediction with nothing once a newer one is made, and a cancelled one with nothing", async () => {
     const pool = createPredictionPool([fakeWorker(), fakeWorker()]);
-    const older = pool.predict({
-      input: input(),
-      paths: keplerSource,
-      maxTime: SECONDS,
-    });
-    const newer = pool.predict({
-      input: input(),
-      paths: keplerSource,
-      maxTime: SECONDS,
-    });
+    const older = pool.predict({ input: input(), paths: keplerSource });
+    const newer = pool.predict({ input: input(), paths: keplerSource });
     expect(await older).toBeUndefined();
     expect((await newer)?.runs).toHaveLength(1 + BATCHES * 8);
-    const cancelled = pool.predict({
-      input: input(),
-      paths: keplerSource,
-      maxTime: SECONDS,
-    });
+    const cancelled = pool.predict({ input: input(), paths: keplerSource });
     pool.cancel();
     expect(await cancelled).toBeUndefined();
     pool.dispose();
@@ -146,7 +132,6 @@ describe("a prediction shared among workers", () => {
     const prediction = await pool.predict({
       input: input(),
       paths: keplerSource,
-      maxTime: SECONDS,
     });
     const full = await pool.full(10);
     expect(full?.run).toBe(10);
@@ -157,7 +142,9 @@ describe("a prediction shared among workers", () => {
 });
 
 describe("a prediction handed on as it forms", () => {
-  /* Each run flies only its first seconds, long enough to report itself part way. */
+  /* What is proved here is how runs are handed on, so each flies only its first seconds, long enough to report itself part way. */
+  const SECONDS = 10;
+
   async function formed(workers: WorkerLike[]) {
     const client = createPredictionPool(workers);
     const partials: Prediction[] = [];

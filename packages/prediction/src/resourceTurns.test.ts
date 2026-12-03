@@ -119,7 +119,7 @@ describe("a run's resource series, kept to its turns", () => {
       {
         id: "wait",
         kind: "wait",
-        inputs: { duration: value("s", 86_400) },
+        inputs: { duration: value("s", 259_200) },
       },
     ];
     const base: PredictionInput = {
@@ -155,7 +155,7 @@ describe("a run's resource series, kept to its turns", () => {
           wholeSeries: true,
         })
       ).resources ?? [];
-    expect(all.length).toBeGreaterThan(5_000);
+    expect(all.length).toBeGreaterThan(20_000);
     const kept = keepTurns(all);
     expect(kept.length).toBeLessThan(all.length / 5);
     for (const s of all) {
@@ -175,7 +175,7 @@ describe("a run's resource series, kept to its turns", () => {
     expect(prediction.runs[prediction.centre].resources?.length).toBe(
       kept.length,
     );
-  });
+  }, 120_000);
 
   it("records a bounded flight's series to its turns as it flies, each amount and both ends of its range read back as recorded whole", async () => {
     const steps: PlanStep[] = [
@@ -192,7 +192,7 @@ describe("a run's resource series, kept to its turns", () => {
       {
         id: "wait",
         kind: "wait",
-        inputs: { duration: value("s", 43_200) },
+        inputs: { duration: value("s", 86_400) },
       },
     ];
     const base: PredictionInput = {
@@ -226,7 +226,7 @@ describe("a run's resource series, kept to its turns", () => {
       });
     const whole = (await fly(true)).resources ?? [];
     const turned = (await fly(false)).resources ?? [];
-    expect(whole.length).toBeGreaterThan(2_000);
+    expect(whole.length).toBeGreaterThan(5_000);
     expect(turned.length).toBeLessThan(whole.length / 5);
     expect(
       whole.some(
@@ -247,5 +247,5 @@ describe("a run's resource series, kept to its turns", () => {
         expect(Math.abs((now ?? Number.NaN) - was)).toBeLessThanOrEqual(slack);
       }
     }
-  });
+  }, 180_000);
 });

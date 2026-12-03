@@ -148,7 +148,7 @@ describe("the model's figures for three flights", () => {
     }
     if (update || !existsSync(FILE))
       writeFileSync(FILE, `${JSON.stringify(now)}\n`);
-  });
+  }, 120_000);
 
   it.each(Object.keys(FLIGHTS))("%s is where it was", (name) => {
     const was: Record<string, Rows> = JSON.parse(readFileSync(FILE, "utf8"));

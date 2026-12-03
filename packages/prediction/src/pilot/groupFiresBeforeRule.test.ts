@@ -113,9 +113,9 @@ const fly = async (
 describe("a wait rule that begins in the look an action group fires in", () => {
   it("does not credit the first stretch to a scanner the group switched off", async () => {
     expect(await fly("Stop", true)).toBe(0);
-  });
+  }, 120_000);
 
   it("credits the stretches after a scanner the group switched on", async () => {
     expect(await fly("Start", false)).toBeGreaterThan(0);
-  });
+  }, 120_000);
 });

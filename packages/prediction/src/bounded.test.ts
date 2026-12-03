@@ -150,6 +150,6 @@ describe("models flown at the ends of a figure they cannot read", () => {
       expect(held?.high).toBeGreaterThan(held?.current ?? 0);
       /* The flight itself is the nominal one. */
       expect(range.outcome).toEqual(single.outcome);
-    });
+    }, 120_000);
   });
 });

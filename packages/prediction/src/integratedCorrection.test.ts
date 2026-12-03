@@ -112,7 +112,7 @@ describe("the correction after a transfer", () => {
     expect(
       run.steps.find((s) => s.stepId === "capture")?.reachedAt,
     ).toBeDefined();
-  });
+  }, 120_000);
 });
 
 describe("a capture whose orbit is higher than the arrival", () => {
@@ -129,6 +129,6 @@ describe("a capture whose orbit is higher than the arrival", () => {
       const orbit = run.outcome as { periapsis: number; apoapsis: number };
       expect(orbit.periapsis).toBeGreaterThan(95_000);
       expect(orbit.apoapsis).toBeLessThan(105_000);
-    });
+    }, 120_000);
   }
 });

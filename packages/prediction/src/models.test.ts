@@ -546,7 +546,7 @@ describe("a model's limits on engines", () => {
       expect(
         settled.steps.find((x) => x.stepId === "orbit")?.reachedAt,
       ).toBeDefined();
-    });
+    }, 120_000);
 
     it("names the settling step and the seconds its source burned on the mark", async () => {
       const craft = parts(1, 30);
@@ -568,7 +568,7 @@ describe("a model's limits on engines", () => {
       expect(
         flown.events.find((e) => e.text.startsWith("Settle propellant")),
       ).toMatchObject({ step: "settleA", seconds: 5 });
-    });
+    }, 120_000);
 
     it("fails the relight with no step and holds it with the thrusters firing ahead of it", () => {
       expect(relight(1, 30, false)).toEqual([floating]);

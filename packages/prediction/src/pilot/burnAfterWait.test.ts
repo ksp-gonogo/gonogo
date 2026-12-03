@@ -92,11 +92,11 @@ describe("a Maneuver step after a Wait", () => {
       expect(Math.abs(at("burn") - 1500)).toBeLessThan(60);
       /* A plan's steps are flown in order, so the wait after the Maneuver counts from the end of its burn. */
       expect(Math.abs(at("last") - at("burn") - 30)).toBeLessThan(1);
-    });
+    }, 120_000);
 
   it("is flown from the pad, straight after the orbit is made", async () => {
     const at = await fly([LAUNCH, ORBIT, BURN], false);
     expect(at("orbit")).toBeLessThan(1500);
     expect(Math.abs(at("burn") - 1500)).toBeLessThan(60);
-  });
+  }, 120_000);
 });

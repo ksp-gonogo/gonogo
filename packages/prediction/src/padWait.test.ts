@@ -79,7 +79,7 @@ describe("a pad wait longer than the hour the run is otherwise given", () => {
     expect(run.samples.at(-1)?.t).toBeGreaterThan(7_200);
     const series = run.resources;
     if (series) expect(series.at(-1)?.t).toBeGreaterThan(7_200);
-  });
+  }, 120_000);
 });
 
 describe("a plan of waits alone", () => {

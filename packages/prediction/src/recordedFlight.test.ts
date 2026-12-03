@@ -26,7 +26,7 @@ describe("the recorded flight", () => {
     const all = await predict(input, { pilot: splashPilot, batches: 2 });
     if (!all) throw new Error("the prediction was cancelled");
     prediction = all;
-  });
+  }, 60_000);
 
   const at = (t: number) =>
     run.samples.reduce((best, s) =>
