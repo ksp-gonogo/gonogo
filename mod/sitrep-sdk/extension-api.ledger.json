@@ -41203,6 +41203,10 @@
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
       },
       {
+        "key": "sitrep-sdk ./testing ~TelemetryClient@mod/sitrep-sdk/src/spine/client#onConnectionChange",
+        "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
+      },
+      {
         "key": "ui-kit . Disclosure",
         "note": "Takes open and onOpenChange; printed as a retype because the parameter list gained two optional props, and every existing caller compiles unchanged"
       },
@@ -44511,6 +44515,10 @@
       {
         "key": "sitrep-sdk . SystemUplinkHealth#orbitsBy?",
         "note": "What a sentence calls whatever works out where a craft goes, read off the Uplink roster"
+      },
+      {
+        "key": "sitrep-sdk . TelemetryClient#onConnectionChange?",
+        "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
       },
       {
         "key": "sitrep-sdk . ThemeAlarmColors",
@@ -52145,6 +52153,10 @@
         "note": "~TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
+        "key": "sitrep-sdk ./testing ~TelemetryClient#onConnectionChange?",
+        "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
+      },
+      {
         "key": "sitrep-sdk ./testing ~TimelineStoreOptions#mode?",
         "note": "Marks a store as holding a mode's values, so its readings carry from and follow the mode's reckoning switch"
       },
@@ -53525,6 +53537,10 @@
       {
         "key": "sitrep-sdk ./spine ReplaySessionSnapshot#store",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./spine TelemetryClient#onConnectionChange",
+        "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
       },
       {
         "key": "sitrep-sdk ./spine getReplaySessionController",

@@ -533,6 +533,10 @@ export class TelemetryClient {
   private readonly observedVantageListeners = new Set<() => void>();
   private readonly unsubscribeFromTransport: () => void;
   private readonly unsubscribeFromTransportStatus: () => void;
+  private readonly connectionListeners = new Set<
+    (connected: boolean) => void
+  >();
+  private connected: boolean;
   /** No-op for a transport with no queue to strand anything in: see `Transport.onUndelivered`. */
   private readonly unsubscribeFromUndelivered: () => void;
   /** No-op for a transport carrying nobody else's verdict: see `Transport.onLost`. */
@@ -699,8 +703,10 @@ export class TelemetryClient {
           `command unconfirmed: ${command.reason}`,
         ),
       ) ?? (() => undefined);
+    this.connected = transport.status === "connected";
     this.unsubscribeFromTransportStatus = transport.onStatusChange((status) => {
       if (status === "connected") this.scheduleClaim();
+      this.setConnected(status === "connected");
       /* Every attached store reads link-down from here: a reading's grade is
          `disconnected` only while the transport says `connected` is false. */
       for (const store of this.stores) {
@@ -867,6 +873,25 @@ export class TelemetryClient {
       if (requestIds.length === 0) return;
       this.transport.send({ type: "claim", requestIds });
     });
+  }
+
+  private setConnected(connected: boolean): void {
+    if (this.connected === connected) return;
+    this.connected = connected;
+    for (const listener of [...this.connectionListeners]) listener(connected);
+  }
+
+  /**
+   * Calls `listener` with whether the stream to the game is connected, at once
+   * with the present state and again on every change. A drop and the reconnect
+   * after it arrive as `false` then `true`. A reconnect is a new connection to
+   * the game, which has no memory of what was asked of it before. Returns a
+   * function that stops the calls.
+   */
+  onConnectionChange(listener: (connected: boolean) => void): () => void {
+    this.connectionListeners.add(listener);
+    listener(this.connected);
+    return () => this.connectionListeners.delete(listener);
   }
 
   /**
@@ -1702,6 +1727,7 @@ export class TelemetryClient {
     this.disposed = true;
     this.unsubscribeFromTransport();
     this.unsubscribeFromTransportStatus();
+    this.connectionListeners.clear();
     this.unsubscribeFromUndelivered();
     this.unsubscribeFromLost();
     this.ownership?.dispose();

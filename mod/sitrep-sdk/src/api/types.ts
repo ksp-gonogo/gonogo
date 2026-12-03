@@ -2067,6 +2067,17 @@ export interface TelemetryClient {
     label?: string,
     topic?: string,
   ): { requestId: string; result: Promise<unknown> };
+  /**
+   * The stream between the command centre and the game as a connected or not
+   * flag: `cb` is called at once with the present state and again on every
+   * change, and the returned function stops the calls. A drop and the reconnect
+   * after it arrive as `false` then `true`, and a reconnect is a new connection
+   * to the game, which has no memory of what was asked of it before. Useful for
+   * ending a wait on an answer the game can no longer send. Used by a script
+   * terminal and by the prediction of a flight that runs a script. Absent on
+   * a client that cannot tell.
+   */
+  onConnectionChange?(cb: (connected: boolean) => void): () => void;
   /** Closes the connection and drops every subscription. */
   dispose(): void;
 }
