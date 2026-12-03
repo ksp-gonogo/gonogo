@@ -1,14 +1,13 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
 import {
-  KSP_EDITOR_FACILITY_NAMES,
   readingOf,
   stillTrue,
   VesselType,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { Panel, Section, Tooltip, Unit } from "@ksp-gonogo/ui-kit";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { magnitudeOf } from "../shared/magnitude";
 import { BoundPresses } from "./actions";
 import { CRAFT_MAP_MIN_COLS, CRAFT_MAP_MIN_ROWS } from "./CraftDiagram";
@@ -17,13 +16,7 @@ import { InFlightPanel } from "./InFlightPanel";
 import { LastRecovery } from "./LastRecovery";
 import { PadSection } from "./PadSection";
 import { awayBodyNames, orderPads, padSummary, parseLaunchSites } from "./pads";
-import {
-  craftForPad,
-  EDITOR_CRAFT_KEY,
-  liveEditorCraft,
-  parseSavedShips,
-  sortByLastLaunched,
-} from "./ships";
+import { craftForPad, parseSavedShips, sortByLastLaunched } from "./ships";
 import type { LaunchDirectorSlotContext } from "./slots";
 import { FundsReadout } from "./styles";
 import { TrackingStationPanel } from "./TrackingStationPanel";
@@ -105,13 +98,10 @@ export function LaunchDirectorComponent({
     useTelemetry("recovery.lastSummary"),
     undefined,
   );
-  // The craft open in the VAB or SPH: a fact until the editor closes, so a held sample still names it.
-  const editorCraftRaw = stillTrue(useTelemetry("editor.craft"), undefined);
   const flight = useFlightState();
   const {
     boundPresses,
     launchCmd,
-    launchEditorCmd,
     recoverCmd,
     recoverVesselCmd,
     revertLaunchCmd,
@@ -149,25 +139,6 @@ export function LaunchDirectorComponent({
   // A large tile draws the picked craft beside the list, which is then in launch order.
   const showCraftMap = cols >= CRAFT_MAP_MIN_COLS && rows >= CRAFT_MAP_MIN_ROWS;
   const launchable = craftForPad(activePad, ships);
-  // Offered only against a pad its editor launches from, so a runway list never offers a VAB craft.
-  const editorFacility =
-    scene === "Editor" && editorCraftRaw
-      ? KSP_EDITOR_FACILITY_NAMES.get(editorCraftRaw.facility)
-      : undefined;
-  const liveCraft =
-    editorFacility && (!activePad || activePad.facility === editorFacility)
-      ? liveEditorCraft({
-          name: editorCraftRaw?.name ?? "",
-          facility: editorFacility,
-          mass: editorCraftRaw?.mass ?? null,
-        })
-      : null;
-  const liveKey =
-    liveCraft === null ? null : `${editorFacility}/${liveCraft.name}`;
-  // The open craft is the one the operator most likely means to launch, so it is picked when the editor opens or the craft changes.
-  useEffect(() => {
-    if (liveKey !== null) setSelectedShip(EDITOR_CRAFT_KEY);
-  }, [liveKey]);
   const padCraft = showCraftMap ? sortByLastLaunched(launchable) : launchable;
 
   // Plain object, not a hook, so it can sit above the early return.
@@ -309,8 +280,6 @@ export function LaunchDirectorComponent({
                 split={showCraftMap}
                 narrow={cols <= NARROW_MAX_COLS}
                 launchCmd={launchCmd}
-                launchEditorCmd={launchEditorCmd}
-                liveCraft={liveCraft}
                 recoverVesselCmd={recoverVesselCmd}
                 revertEditorCmd={revertEditorCmd}
                 switchCmd={switchCmd}

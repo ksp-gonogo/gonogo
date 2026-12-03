@@ -64,15 +64,6 @@ export const COINCIDENTAL: readonly string[] = [
    * `key={e.key}` on a tech-graph edge and `<li key={result.key}>`.
    */
   "packages/components/src/LaunchDirector#key",
-  /*
-   * `useRef(...).current` in useLaunchCommands and the action registry, the React ref
-   * slot; `<StageNumber>Stage {s.stage}</StageNumber>` in CraftStages, a stage-stack
-   * entry's own number off the craft's topology, not `StageDeltaVEntry.stage`; and
-   * `max` from the `Math.max` clamp in flightFigures.
-   */
-  "packages/components/src/LaunchDirector#current",
-  "packages/components/src/LaunchDirector#stage",
-  "packages/components/src/LaunchDirector#max",
   "packages/components/src/ResearchAndDevelopment#key",
   "packages/components/src/ScienceData#key",
   // `reading.state`

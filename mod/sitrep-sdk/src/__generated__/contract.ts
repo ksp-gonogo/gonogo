@@ -6099,26 +6099,6 @@ export interface RecoverVesselArgs
 	vesselId: string;
 }
 /**
-* Launch the craft the editor currently holds, the way the editor's own Launch
-* button does: KSP runs its own part, size, mass, funds and facility checks on
-* it and refuses or asks the player itself. Refused with
-* `CommandErrorCode.WrongScene` outside an editor and with
-* `CommandErrorCode.NoVessel` when the editor holds no craft. A success means
-* the launch was started, not that KSP accepted the craft: a check that needs
-* an answer in the game is shown there.
-*
-* @category Command arguments
-*/
-export interface LaunchEditorCraftArgs
-{
-	/**
-	* The KSP launch site name to launch from, `"LaunchPad"` by default. Refused
-	* unless the sending command centre is in the same planetary system (a planet
-	* and its moons) as the site.
-	*/
-	site: string;
-}
-/**
 * Load a saved craft onto a launch site. The craft is identified by
 * `LaunchArgs.shipName` plus the `LaunchArgs.facility` it was saved from
 * (`"VAB"` or `"SPH"`, case-insensitive); Gonogo finds the `.craft` file

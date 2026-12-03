@@ -68,7 +68,6 @@ namespace Gonogo.KSP
                 Command(FlightOpsCommandProvider.RecoverCommand),
                 Command(FlightOpsCommandProvider.RecoverVesselCommand),
                 Command(FlightOpsCommandProvider.LaunchCommand),
-                Command(FlightOpsCommandProvider.LaunchEditorCraftCommand),
                 Command(FlightOpsCommandProvider.QuicksaveCommand),
                 Command(FlightOpsCommandProvider.QuickloadCommand),
             },
@@ -103,7 +102,6 @@ namespace Gonogo.KSP
             host.AddCommandHandler<object?, CommandResult>(FlightOpsCommandProvider.RecoverCommand, args => Guarded(() => FlightOpsCommandProvider.HandleRecover(_actuator, args)));
             host.AddCommandHandler<RecoverVesselArgs, CommandResult>(FlightOpsCommandProvider.RecoverVesselCommand, args => Guarded(() => FlightOpsCommandProvider.HandleRecoverVessel(_actuator, args)));
             host.AddCommandHandler<LaunchArgs, CommandResult>(FlightOpsCommandProvider.LaunchCommand, args => Guarded(() => FlightOpsCommandProvider.HandleLaunch(_actuator, args)));
-            host.AddCommandHandler<LaunchEditorCraftArgs, CommandResult>(FlightOpsCommandProvider.LaunchEditorCraftCommand, args => Guarded(() => FlightOpsCommandProvider.HandleLaunchEditorCraft(_actuator, args)));
             host.AddCommandHandler<object?, CommandResult<SaveWritten>>(FlightOpsCommandProvider.QuicksaveCommand, args => FlightOpsCommandProvider.HandleQuicksave(_actuator, args));
             host.AddCommandHandler<QuickloadArgs, CommandResult<LoadScheduled>>(FlightOpsCommandProvider.QuickloadCommand, args => FlightOpsCommandProvider.HandleQuickload(_actuator, args));
 

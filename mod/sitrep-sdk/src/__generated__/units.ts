@@ -1376,9 +1376,6 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     shipName: "text",
     site: "text",
   },
-  "LaunchEditorCraftArgs": {
-    site: "text",
-  },
   "LaunchSiteEntry": {
     bodyIndex: "id",
     displayName: "text",

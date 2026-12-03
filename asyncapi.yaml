@@ -4,7 +4,7 @@ info:
   version: 52.12.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
-    subscribes to and 102 commands it sends, each with its payload and what it
+    subscribes to and 101 commands it sends, each with its payload and what it
     means, all over one socket.
 
     ## Frames the mod sends
@@ -2045,24 +2045,6 @@ channels:
         $ref: "#/components/messages/commandRequest.ksp.launch"
       commandResponse:
         $ref: "#/components/messages/commandResponse.ksp.launch"
-  ksp.launchEditorCraft:
-    address: ksp.launchEditorCraft
-    description: |-
-      Launch the craft the editor currently holds, the way the editor's own Launch
-      button does: KSP runs its own part, size, mass, funds and facility checks on
-      it and refuses or asks the player itself. Refused with
-      `CommandErrorCode.WrongScene` outside an editor and with
-      `CommandErrorCode.NoVessel` when the editor holds no craft. A success means
-      the launch was started, not that KSP accepted the craft: a check that needs
-      an answer in the game is shown there.
-    servers:
-      - $ref: "#/servers/mod"
-    x-sitrep-delayed: false
-    messages:
-      commandRequest:
-        $ref: "#/components/messages/commandRequest.ksp.launchEditorCraft"
-      commandResponse:
-        $ref: "#/components/messages/commandResponse.ksp.launchEditorCraft"
   ksp.quickload:
     address: ksp.quickload
     description: |-
@@ -5264,20 +5246,6 @@ operations:
         $ref: "#/channels/ksp.launch"
       messages:
         - $ref: "#/channels/ksp.launch/messages/commandResponse"
-  dispatch:ksp.launchEditorCraft:
-    action: send
-    channel:
-      $ref: "#/channels/ksp.launchEditorCraft"
-    title: Dispatch ksp.launchEditorCraft
-    tags:
-      - name: ksp
-    messages:
-      - $ref: "#/channels/ksp.launchEditorCraft/messages/commandRequest"
-    reply:
-      channel:
-        $ref: "#/channels/ksp.launchEditorCraft"
-      messages:
-        - $ref: "#/channels/ksp.launchEditorCraft/messages/commandResponse"
   dispatch:ksp.quickload:
     action: send
     channel:
@@ -8007,21 +7975,6 @@ components:
                 const: ksp.launch
               args:
                 $ref: "#/components/schemas/LaunchArgs"
-    commandRequest.ksp.launchEditorCraft:
-      name: command-request
-      title: Dispatch ksp.launchEditorCraft
-      contentType: application/json
-      correlationId:
-        $ref: "#/components/correlationIds/requestId"
-      payload:
-        description: The `command-request` envelope for `ksp.launchEditorCraft`, with its typed `args`.
-        allOf:
-          - $ref: "#/components/schemas/CommandRequest"
-          - properties:
-              command:
-                const: ksp.launchEditorCraft
-              args:
-                $ref: "#/components/schemas/LaunchEditorCraftArgs"
     commandRequest.ksp.quickload:
       name: command-request
       title: Dispatch ksp.quickload
@@ -9478,19 +9431,6 @@ components:
         $ref: "#/components/correlationIds/requestId"
       payload:
         description: The `command-response` envelope for `ksp.launch`, with its typed `result`.
-        allOf:
-          - $ref: "#/components/schemas/CommandResponse"
-          - properties:
-              result:
-                $ref: "#/components/schemas/CommandResult"
-    commandResponse.ksp.launchEditorCraft:
-      name: command-response
-      title: Reply to ksp.launchEditorCraft
-      contentType: application/json
-      correlationId:
-        $ref: "#/components/correlationIds/requestId"
-      payload:
-        description: The `command-response` envelope for `ksp.launchEditorCraft`, with its typed `result`.
         allOf:
           - $ref: "#/components/schemas/CommandResponse"
           - properties:
@@ -23068,26 +23008,6 @@ components:
             type: string
             x-sitrep-unit: text
           description: Kerbal names to seat, in order. Empty to launch unmanned.
-    LaunchEditorCraftArgs:
-      type: object
-      description: |-
-        Launch the craft the editor currently holds, the way the editor's own Launch
-        button does: KSP runs its own part, size, mass, funds and facility checks on
-        it and refuses or asks the player itself. Refused with
-        `CommandErrorCode.WrongScene` outside an editor and with
-        `CommandErrorCode.NoVessel` when the editor holds no craft. A success means
-        the launch was started, not that KSP accepted the craft: a check that needs
-        an answer in the game is shown there.
-      required:
-        - site
-      properties:
-        site:
-          type: string
-          x-sitrep-unit: text
-          description: |-
-            The KSP launch site name to launch from, `"LaunchPad"` by default. Refused
-            unless the sending command centre is in the same planetary system (a planet
-            and its moons) as the site.
     LaunchSiteEntry:
       type: object
       description: |-

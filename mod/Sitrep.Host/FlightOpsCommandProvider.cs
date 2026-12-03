@@ -31,7 +31,6 @@ namespace Sitrep.Host
         public const string RecoverCommand = "ksp.recover";
         public const string RecoverVesselCommand = "ksp.recoverVessel";
         public const string LaunchCommand = "ksp.launch";
-        public const string LaunchEditorCraftCommand = "ksp.launchEditorCraft";
         public const string QuicksaveCommand = "ksp.quicksave";
         public const string QuickloadCommand = "ksp.quickload";
 
@@ -39,7 +38,7 @@ namespace Sitrep.Host
         private static readonly HashSet<string> SceneOperations = new HashSet<string>(StringComparer.Ordinal)
         {
             RevertToLaunchCommand, RevertToEditorCommand, ToTrackingStationCommand, ToSpaceCenterCommand,
-            SwitchVesselCommand, RecoverCommand, RecoverVesselCommand, LaunchCommand, LaunchEditorCraftCommand,
+            SwitchVesselCommand, RecoverCommand, RecoverVesselCommand, LaunchCommand,
             QuicksaveCommand, QuickloadCommand,
         };
 
@@ -158,14 +157,6 @@ namespace Sitrep.Host
             }
             return actuator.Launch(args.ShipName, facility, args.Site, args.Crew ?? new List<string>());
         }
-
-        /// <summary>
-        /// Launches the craft the editor holds. There is nothing to arg-gate but
-        /// the site, which the sender's authority gate has already judged; the
-        /// actuator, which has the editor in hand, owns every other refusal.
-        /// </summary>
-        public static CommandResult HandleLaunchEditorCraft(IFlightOpsActuator actuator, LaunchEditorCraftArgs args) =>
-            actuator.LaunchEditorCraft(string.IsNullOrEmpty(args?.Site) ? "LaunchPad" : args!.Site);
 
         private static EditorFacilityKind ParseEditorFacility(string? editor)
         {

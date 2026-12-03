@@ -103,32 +103,6 @@ public class RecoverVesselArgs
 }
 
 /// <summary>
-/// Launch the craft the editor currently holds, the way the editor's own Launch
-/// button does: KSP runs its own part, size, mass, funds and facility checks
-/// on it and refuses or asks the player itself. Refused with
-/// <see cref="CommandErrorCode.WrongScene"/> outside an editor and with
-/// <see cref="CommandErrorCode.NoVessel"/> when the editor holds no craft.
-/// A success means the launch was started, not that KSP accepted the craft:
-/// a check that needs an answer in the game is shown there.
-/// </summary>
-/// <category>Command arguments</category>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-[SitrepCommand("ksp.launchEditorCraft", Delay = DelayRole.TrueNow)]
-public class LaunchEditorCraftArgs
-{
-    /// <summary>
-    /// The KSP launch site name to launch from, <c>"LaunchPad"</c> by default.
-    /// Refused unless the sending command centre is in the same planetary
-    /// system (a planet and its moons) as the site.
-    /// </summary>
-    [SitrepUnit(Units.Text)]
-    public string Site { get; set; } = "LaunchPad";
-}
-
-/// <summary>
 /// Load a saved craft onto a launch site. The craft
 /// is identified by <see cref="ShipName"/> plus the <see cref="Facility"/> it
 /// was saved from (<c>"VAB"</c> or <c>"SPH"</c>, case-insensitive); Gonogo

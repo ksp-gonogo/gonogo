@@ -85,15 +85,6 @@ namespace Sitrep.Host
         CommandResult Launch(string shipName, EditorFacilityKind facility, string site, IReadOnlyList<string> crew);
 
         /// <summary>
-        /// Launches the craft the editor currently holds from
-        /// <paramref name="site"/> through the editor's own launch path, so
-        /// KSP's own launch checks run on it. Fails soft when the scene is not
-        /// an editor, the editor holds no craft, or a vessel from the last
-        /// flight is still in the world.
-        /// </summary>
-        CommandResult LaunchEditorCraft(string site);
-
-        /// <summary>
         /// Reads both ends of a launch: the active command centre
         /// <paramref name="vantage"/> names, the launch site
         /// <paramref name="site"/> names, and the planetary system each is in.
