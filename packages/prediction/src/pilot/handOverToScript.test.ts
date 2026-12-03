@@ -80,5 +80,5 @@ describe("a script step after the plan reaches orbit", () => {
     expect(Math.abs(at("wait") - at("script") - 600)).toBeLessThan(1);
     expect(seen[0]?.at).toBe(1500);
     expect(seen[0]?.t).toBeLessThan(1500);
-  }, 120_000);
+  });
 });

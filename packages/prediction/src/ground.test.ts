@@ -51,9 +51,10 @@ describe("a run that comes down on ground above sea level", () => {
 
 describe("a prediction given the ground under each run", () => {
   it("flies the same draws as without it, each run down to its own ground", async () => {
-    const plain = await predict(input, { batches: 1 });
+    const options = { batches: 1, runs: [0, 1, 2], asRunsEnd: true };
+    const plain = await predict(input, options);
     const grounded = { ...input, ground: [500, 1_200, undefined] };
-    const withGround = await predict(grounded, { batches: 1 });
+    const withGround = await predict(grounded, options);
     expect(withGround?.runs.map((r) => r.draws)).toEqual(
       plain?.runs.map((r) => r.draws),
     );
@@ -61,8 +62,7 @@ describe("a prediction given the ground under each run", () => {
     expect(ends?.[0]).toBeGreaterThan(490);
     expect(ends?.[1]).toBeGreaterThan(1_190);
     expect(ends?.[2]).toBeLessThan(1);
-    const again = await flyRun(grounded, 1, { batches: 1 });
+    const again = await flyRun(grounded, 1, options);
     expect(again?.outcome.t).toBe(withGround?.runs[1].outcome.t);
-    /* Two whole batches and a single run: about 20 s on an idle machine, so the 30 s default is lost the moment other files compete for the processor. */
-  }, 120_000);
+  });
 });

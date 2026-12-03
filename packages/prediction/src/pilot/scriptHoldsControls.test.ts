@@ -182,7 +182,7 @@ describe("a boot script and the plan's Launch on the pad", () => {
     for (const id of ["up", "first", "ag1", "last"])
       expect(reachedAt(id), id).toBeDefined();
     expect(run.outcome.kind).toBe("flying");
-  }, 120_000);
+  });
 
   it.each([
     ["after locking the controls", true],
@@ -228,7 +228,7 @@ describe("a boot script and the plan's Launch on the pad", () => {
     );
     expect(launches(planStages)).toEqual([]);
     expect(reachedAt("up")).toBeDefined();
-  }, 120_000);
+  });
 
   it("is pressed by the plan for a script held on a condition, whatever it stages later", async () => {
     const { planStages, reachedAt } = await fly(
@@ -238,7 +238,7 @@ describe("a boot script and the plan's Launch on the pad", () => {
     );
     expect(launches(planStages)).toHaveLength(1);
     expect(reachedAt("ag1")).toBeDefined();
-  }, 120_000);
+  });
 
   it("is not made, and not marked done, while a script with a stage it never reaches runs on", async () => {
     const { planStages, reachedAt } = await fly(
@@ -248,7 +248,7 @@ describe("a boot script and the plan's Launch on the pad", () => {
     );
     expect(planStages).toEqual([]);
     expect(reachedAt("up")).toBeUndefined();
-  }, 120_000);
+  });
 
   it("is flown on by the plan from where the script lets go, which stages the craft from then", async () => {
     const { planStages, reachedAt } = await fly(
@@ -260,7 +260,7 @@ describe("a boot script and the plan's Launch on the pad", () => {
     expect(planStages.length).toBeGreaterThan(0);
     expect(planStages.every((e) => e.t > 20)).toBe(true);
     expect(reachedAt("orbit")).toBeDefined();
-  }, 240_000);
+  });
 
   it("keeps a Stage step waiting until the script lets go", async () => {
     const steps = [
@@ -273,7 +273,7 @@ describe("a boot script and the plan's Launch on the pad", () => {
     expect(held.reachedAt("stage")).toBeUndefined();
     const let_go = await fly({ ...ASCENT, letsGoAt: 500 }, steps, 60);
     expect(let_go.reachedAt("stage")).toBeDefined();
-  }, 120_000);
+  });
 });
 
 describe("a plan step with only a script's steps before it", () => {
@@ -318,7 +318,7 @@ describe("a plan step with only a script's steps before it", () => {
     );
 
     expect(reachedAt("own")).toBeGreaterThan(1);
-  }, 120_000);
+  });
 });
 
 describe("a plan stalled on a script with the craft on the ground", () => {
@@ -331,7 +331,7 @@ describe("a plan stalled on a script with the craft on the ground", () => {
     const { run } = await fly({ stallsAt: 2, later: true }, stalled, 600);
 
     expect(run.outcome.t).toBeLessThan(10);
-  }, 120_000);
+  });
 
   it("flies on while a script is still going to stage", async () => {
     const { run } = await fly(
@@ -341,7 +341,7 @@ describe("a plan stalled on a script with the craft on the ground", () => {
     );
 
     expect(run.outcome.t).toBeGreaterThan(29);
-  }, 120_000);
+  });
 });
 
 describe("a craft a script staged before the plan came to Launch", () => {
@@ -384,7 +384,7 @@ describe("a craft a script staged and left before the plan came to Take off", ()
 
     expect(staged).toHaveLength(1);
     expect(planStages).toEqual([]);
-  }, 120_000);
+  });
 });
 
 describe("a script that stops on an error while holding a control", () => {
@@ -398,7 +398,7 @@ describe("a script that stops on an error while holding a control", () => {
     /* Coasting from five seconds up, it is soon back on the ground. */
     expect(run.outcome.kind).toBe("impact");
     expect(run.outcome.t).toBeLessThan(60);
-  }, 120_000);
+  });
 
   it("is not followed by a Launch press on the pad", async () => {
     const { planStages, reachedAt } = await fly(
@@ -410,7 +410,7 @@ describe("a script that stops on an error while holding a control", () => {
     expect(reachedAt("up")).toBeUndefined();
     expect(reachedAt("first")).toBeUndefined();
     expect(reachedAt("ag1")).toBeUndefined();
-  }, 120_000);
+  });
 
   it("still lets a wait for a time end and the Action group after it fire, once every step before them is met", async () => {
     /* Launch is met at 200 m, a few seconds before the error. */
@@ -420,7 +420,7 @@ describe("a script that stops on an error while holding a control", () => {
     expect(reachedAt("first")).toBeCloseTo(up + 5, 0);
     expect(reachedAt("ag1")).toBe(reachedAt("first"));
     expect(reachedAt("last")).toBeCloseTo(up + 10, 0);
-  }, 120_000);
+  });
 
   /* A wait that observes the craft ends when what it watches for comes true, whoever flies, and a step that needs flying is still never met. */
   it("ends a wait on a condition once it comes true, and fires the Action group after it", async () => {
@@ -445,7 +445,7 @@ describe("a script that stops on an error while holding a control", () => {
     expect(Math.abs(apo - run.apex.t)).toBeLessThan(1);
     expect(reachedAt("ag1")).toBe(apo);
     expect(reachedAt("orbit")).toBeUndefined();
-  }, 120_000);
+  });
 
   it("ends a wait a registered rule ends when the rule says so", async () => {
     const rule: WaitEndRule = {
@@ -459,7 +459,7 @@ describe("a script that stops on an error while holding a control", () => {
       [rule],
     );
     expect(reachedAt("later")).toBeCloseTo(12, 0);
-  }, 120_000);
+  });
 });
 
 describe("a wait for a change of sphere once nobody flies", () => {

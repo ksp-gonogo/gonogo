@@ -256,5 +256,5 @@ describe("a node a script flies after a long coast", () => {
     expect(dvLeft(1490) - dvLeft(1520)).toBeGreaterThan(45);
     expect(dvLeft(1490) - dvLeft(1520)).toBeLessThan(56);
     expect(at(2000).orbit?.periapsis).toBeGreaterThan(70_000);
-  }, 240_000);
+  });
 });
