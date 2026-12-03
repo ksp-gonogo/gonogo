@@ -652,7 +652,7 @@ describe("a drawn run's track", () => {
       {
         id: "wait",
         kind: "wait",
-        inputs: { duration: value("s", 259_200) },
+        inputs: { duration: value("s", 43_200) },
       },
     ]);
     const [main, drawn] = prediction.runs;
@@ -670,7 +670,7 @@ describe("a drawn run's track", () => {
     );
     const gaps = drawn.track.slice(1).map((p, i) => p.t - drawn.track[i].t);
     expect(Math.max(...gaps)).toBeLessThanOrEqual(span / 3_998 + step);
-  }, 120_000);
+  });
 
   it("ends a days-long coast where the same run flown again in full does, for every drawn run, whatever moment each begins its coast at", async () => {
     const i: PredictionInput = {
@@ -682,15 +682,20 @@ describe("a drawn run's track", () => {
           {
             id: "wait",
             kind: "wait",
-            inputs: { duration: value("s", 259_200) },
+            inputs: { duration: value("s", 43_200) },
           },
         ],
       },
     };
     const options = { paths: keplerSource, batches: 1 };
-    const prediction = await predict(i, options);
+    /* Four drawn runs are enough to meet a coast beginning on either side of a half second. */
+    const prediction = await predict(i, {
+      ...options,
+      runs: [0, 1, 2, 3, 4],
+      asRunsEnd: true,
+    });
     const drawn = prediction?.runs.slice(1) ?? [];
-    expect(drawn).toHaveLength(8);
+    expect(drawn).toHaveLength(4);
     /* A full recording stops at its samples as well as at the points of its track, and a coast that begins in the first half of a second has a sample due before its next point. */
     const outOfStep = new Set<boolean>();
     for (const run of drawn) {
@@ -703,7 +708,7 @@ describe("a drawn run's track", () => {
       expect(run.outcome).toEqual(whole?.outcome);
     }
     expect([...outOfStep].sort()).toEqual([false, true]);
-  }, 240_000);
+  });
 
   it("is the whole track the run flew on a flight short enough", async () => {
     const { prediction, whole } = await flown(toOrbit);

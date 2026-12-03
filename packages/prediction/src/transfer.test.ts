@@ -345,7 +345,7 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
       expect(aboutMun.every((s) => s.flight.altitudeAsl >= below)).toBe(true);
     }
     /* Three flights to the Mun, which a shared two-core machine takes about a minute over. */
-  }, 180_000);
+  });
 
   it("corrects every drawn run until the next correction is no smaller than the last, and meets the step in all of them", async () => {
     const prediction = await predict(toMun(), {
@@ -382,7 +382,7 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
       met: 8,
     });
     /* Eight flights to the Mun, each needed, which a shared two-core machine takes over a minute for. */
-  }, 240_000);
+  });
 });
 
 describe("circularising after a lofted climb", async () => {

@@ -70,7 +70,7 @@ describe("a craft with fuel lines burns the way the game drains it", () => {
         mass: s.propulsion.totalMass,
       }))
       .filter((s) => s.t >= 0 && s.t <= 81);
-  }, 60_000);
+  });
 
   const massAt = (t: number) => {
     const after = samples.findIndex((s) => s.t >= t);

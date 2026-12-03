@@ -81,7 +81,7 @@ describe("the plan pilot", () => {
       });
     }
     /* Nine flights to impact, all counted, which a shared two-core machine takes over 30 s for. */
-  }, 120_000);
+  });
 
   it("flies a craft with the Δv for it into the orbit the plan asks for", async () => {
     const input = { ...capable(), plan: toOrbit };
