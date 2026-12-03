@@ -119,7 +119,7 @@ const WIDGETS: WidgetRenderConfig[] = [
     outPath: "renders/ground-track-widget",
     modes: [
       // Minimum size: chrome thin, body fill dominates.
-      { name: "tiny-3x4", w: 3, h: 4 },
+      { name: "tiny-4x4", w: 4, h: 4 },
       // Square small: confirms aspect-fit doesn't squish the map.
       { name: "square-6x6", w: 6, h: 6 },
       // Default registered size.
@@ -992,7 +992,7 @@ const WIDGETS: WidgetRenderConfig[] = [
     outPath: "renders/launch-director-widget",
     modes: [
       // Minimum registered size: subtitle visible (h>=4), compact pad list.
-      { name: "min-4x6", w: 4, h: 6 },
+      { name: "min-5x6", w: 5, h: 6 },
       // Default registered size: pad list plus the open pad's craft and crew.
       { name: "default-7x10", w: 7, h: 10 },
       // Tall narrow: the whole pad list plus a long craft list under the open one.
@@ -1129,8 +1129,8 @@ const WIDGETS: WidgetRenderConfig[] = [
       // invisible: the auto-appended mobile / portrait / landscape modes carry
       // no click, and a widget with no craft picked never draws crew at all.
       {
-        name: "crew-min-4x6",
-        w: 4,
+        name: "crew-min-5x6",
+        w: 5,
         h: 6,
         clicks: [{ selector: "[data-ship-row]" }],
         forFixtures: ["crew-mixed-standings"],
