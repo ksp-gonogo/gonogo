@@ -1,6 +1,6 @@
 import { stockAero } from "./aero/stock";
 import { planPilot } from "./pilot/planPilot";
-import type { Pilot } from "./providers";
+import type { Pilot, PilotCommand } from "./providers";
 import { simulate } from "./simulate";
 import { munCraft, twoStageCraft } from "./test/fixtures";
 import { plane } from "./test/plane";
@@ -98,5 +98,78 @@ describe("a pilot whose answers are reviewed after the prediction flies ahead", 
     const whole = run.samples[0].propulsion.totalMass;
     const unburnt = run.samples.filter((s) => s.propulsion.totalMass === whole);
     expect(unburnt.at(-1)?.t).toBeCloseTo(lightAt, 6);
+  });
+});
+
+describe("a pilot whose link fails part way through a run", () => {
+  /* `twoStagePilot` flown three seconds at a time, with `fail` given each run to break as it is made. */
+  const failing = (
+    fail: (run: ReturnType<typeof remoteOf>["runs"][0]) => void,
+  ) => {
+    const remote = remoteOf(twoStagePilot, 3);
+    const pilot: Pilot = {
+      id: "failing",
+      begin(...given) {
+        const run = remote.pilot.begin(...given);
+        fail(remote.runs[remote.runs.length - 1]);
+        return run;
+      },
+    };
+    return { pilot, remote };
+  };
+
+  it("ends the run at the review that could not be had, with why, and flies nothing after it", async () => {
+    const reviewedAt: number[] = [];
+    let last = 0;
+    const { pilot, remote } = failing((run) => {
+      const step = run.step.bind(run);
+      const review = run.review.bind(run);
+      run.step = (state) => {
+        last = state.t;
+        return step(state);
+      };
+      run.review = () => {
+        reviewedAt.push(last);
+        if (reviewedAt.length === 3)
+          return Promise.reject(new Error("the pilot did not answer"));
+        return review();
+      };
+    });
+    const run = await simulate(input(), { aero: stockAero, pilot });
+    expect(reviewedAt).toHaveLength(3);
+    expect(remote.runs[0].reviews).toBe(2);
+    expect(run.error).toBe("the pilot did not answer");
+    expect(run.outcome.kind).toBe("flying");
+    const failedAt = reviewedAt[2];
+    /* The review is asked for at the step after the last the pilot answered. */
+    const end = failedAt + 0.02 + 1e-9;
+    expect(run.outcome.t).toBeLessThanOrEqual(end);
+    expect(Math.max(...run.samples.map((s) => s.t))).toBeLessThanOrEqual(end);
+    expect(Math.max(...run.track.map((p) => p.t))).toBeLessThanOrEqual(end);
+  });
+
+  it("ends the run at the answer that could not be had, with why, and flies nothing after it", async () => {
+    let asked = 0;
+    let failedAt = 0;
+    const { pilot } = failing((run) => {
+      const step = run.step.bind(run);
+      run.step = (state) => {
+        if (++asked !== 200) return step(state);
+        failedAt = state.t;
+        return Promise.reject<PilotCommand>(
+          new Error("the pilot did not answer"),
+        );
+      };
+    });
+    const run = await simulate(input(), { aero: stockAero, pilot });
+    expect(asked).toBe(200);
+    expect(run.error).toBe("the pilot did not answer");
+    expect(run.outcome).toEqual({ kind: "flying", t: failedAt });
+    expect(Math.max(...run.samples.map((s) => s.t))).toBeLessThanOrEqual(
+      failedAt,
+    );
+    expect(Math.max(...run.track.map((p) => p.t))).toBeLessThanOrEqual(
+      failedAt,
+    );
   });
 });

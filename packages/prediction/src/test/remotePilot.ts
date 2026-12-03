@@ -57,7 +57,7 @@ class RemoteRun implements PilotRun {
     return this.settled ? this.engine.error : undefined;
   }
 
-  step(s: PilotState): PilotCommand {
+  step(s: PilotState): PilotCommand | Promise<PilotCommand> {
     if (this.replay > 0) {
       this.replay--;
       return carried(this.held);

@@ -1202,8 +1202,24 @@ async function flyOnce(
   let flownAhead = 0;
   /* The answer a pilot reviewed later gave part way through a coast step, which the step ends at: the next look is its answer, already given. */
   let midCoast: PilotCommand | undefined;
-  /* True once a review could not be had. The flight ends there: flown on, it would ask for a review at every window with none to wait for. */
+  /* True once a review or an answer could not be had. The flight ends there: flown on, it would hold a command the pilot may have left, and ask for a review at every window with none to wait for. */
   let unreviewed = false;
+  /* The pilot's answer to a step, or nothing when it could not be had, which ends the flight at that step with why. */
+  const answered = async (
+    answer: PilotCommand | Promise<PilotCommand>,
+  ): Promise<PilotCommand | undefined> => {
+    try {
+      return answer instanceof Promise ? await answer : answer;
+    } catch (e) {
+      /* A cancelled prediction stops by throwing, and what stopped its pilot's wait is that. */
+      if (options.cancelled?.()) throw e;
+      error = e instanceof Error ? e.message : String(e);
+      outcome = { kind: "flying", t };
+      unreviewed = true;
+      window = undefined;
+      return undefined;
+    }
+  };
   /* Asks the pilot whether the window's answers stand, and goes back if they do not. True when the run went back. */
   const rewound = async (): Promise<boolean> => {
     const open = window;
@@ -1677,8 +1693,12 @@ async function flyOnce(
       for (;;) {
         const given = midCoast;
         midCoast = undefined;
-        const answer = given ?? run.step(state);
-        command = answer instanceof Promise ? await answer : answer;
+        const answer = await answered(given ?? run.step(state));
+        if (!answer) {
+          flightStopped = true;
+          break;
+        }
+        command = answer;
         noteReached();
         const stopped = run.cannotFollow ?? refusal;
         if (stopped !== undefined) {
@@ -2579,10 +2599,12 @@ async function flyOnce(
       let place = { pos, vel };
       for (let tick = 1; tick * dtFlight < dt - PATH_END_SLACK; tick++) {
         place = fallFor(place.pos, place.vel, body.mu, dtFlight);
-        const answer = run.step(
-          coastTick(looked, place, tick * dtFlight, t + tick * dtFlight),
+        const next = await answered(
+          run.step(
+            coastTick(looked, place, tick * dtFlight, t + tick * dtFlight),
+          ),
         );
-        const next = answer instanceof Promise ? await answer : answer;
+        if (!next) break;
         if (window) window.asks++;
         if (
           !asksForMore(next, command) &&
@@ -2596,6 +2618,7 @@ async function flyOnce(
         break;
       }
     }
+    if (unreviewed) break;
     /* A burn in vacuum is gathered into windows for a provider to fly, and rides the path it flew when one was supplied. */
     const burningInVacuum = burns.length > 0 && !inAir && !!system;
     if (!burningInVacuum && burnFlown && !(await endBurn(t))) {
