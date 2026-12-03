@@ -1,7 +1,6 @@
 import {
   burnMomentOf,
   CORE_STEPS,
-  PATH_REFUSED,
   registerAugment,
   setPlanningSteps,
   usePlanningActive,
@@ -270,14 +269,10 @@ function FlightPlanSectionBody({
   const predicting = usePlanningActive();
   /* Planning says every gap of its models, in flight as in the editor: a gap left out would read as a figure that is known. */
   const gapsOfModels = usePlanningModelGaps();
-  /* A provider's refusal is said once, by the Flight Plan widget where the step to fix is, and not again here. */
   const relays = relayNotice(usePlanningContacts());
   const modelGaps =
     planning || predicting
-      ? [
-          ...gapsOfModels.filter((g) => !g.id.startsWith(PATH_REFUSED)),
-          ...(relays ? [relays] : []),
-        ]
+      ? [...gapsOfModels, ...(relays ? [relays] : [])]
       : [];
   const burns = usePlanningSettleBurns();
   const loss = usePlanningControlLoss();

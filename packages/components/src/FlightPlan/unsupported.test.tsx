@@ -530,7 +530,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       };
     };
 
-  it("says No prediction in both badges and the words once, in the widget, when the main run is refused", async () => {
+  it("says No prediction in both badges and the words in the widget and in the pane when the main run is refused", async () => {
     const reports: unknown[] = [];
     await openInFlight(
       twoSteps,
@@ -538,7 +538,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       ((status: unknown) => reports.push(status)) as never,
     );
     await waitFor(() =>
-      expect(screen.getAllByText(refusedWords)).toHaveLength(1),
+      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
     );
     expect(screen.getAllByText("No prediction").length).toBeGreaterThan(0);
     expect(screen.queryByText("On plan")).toBeNull();
@@ -546,7 +546,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await act(async () => resetScreenModeForTests());
   });
 
-  it("keeps the verdict and prints the words once when only a drawn run is refused", async () => {
+  it("keeps the verdict and prints the words in the widget and in the pane when only a drawn run is refused", async () => {
     const reports: unknown[] = [];
     await openInFlight(
       twoSteps,
@@ -554,16 +554,16 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       ((status: unknown) => reports.push(status)) as never,
     );
     await waitFor(() =>
-      expect(screen.getAllByText(refusedWords)).toHaveLength(1),
+      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
     );
     /* A round flown for the craft before its last reading stays on show until the craft has stood for the settle. */
     await waitFor(() => expect(screen.queryByText("No prediction")).toBeNull());
-    expect(screen.getAllByText(refusedWords)).toHaveLength(1);
+    expect(screen.getAllByText(refusedWords)).toHaveLength(2);
     expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
     await act(async () => resetScreenModeForTests());
   });
 
-  it("keeps the verdict and prints the words once when the main run is refused after its last step", async () => {
+  it("keeps the verdict and prints the words in the widget and in the pane when the main run is refused after its last step", async () => {
     const reports: unknown[] = [];
     await openInFlight(
       twoSteps,
@@ -575,11 +575,11 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       ((status: unknown) => reports.push(status)) as never,
     );
     await waitFor(() =>
-      expect(screen.getAllByText(refusedWords)).toHaveLength(1),
+      expect(screen.getAllByText(refusedWords)).toHaveLength(2),
     );
     /* A round flown for the craft before its last reading stays on show until the craft has stood for the settle. */
     await waitFor(() => expect(screen.queryByText("No prediction")).toBeNull());
-    expect(screen.getAllByText(refusedWords)).toHaveLength(1);
+    expect(screen.getAllByText(refusedWords)).toHaveLength(2);
     expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
     await act(async () => resetScreenModeForTests());
   });
