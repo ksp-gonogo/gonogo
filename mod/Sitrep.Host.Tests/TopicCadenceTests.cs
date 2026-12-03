@@ -176,6 +176,31 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void AClockThatStopsPartWayThroughAnIntervalIsDueFromTheSecondSampleAtThatUt()
+        {
+            var cadence = new TopicCadence();
+            cadence.TrySetRateHz("vessel.landing", 5, out _);
+
+            Assert.True(cadence.IsDue("spaceCenter.scene", 700.0));
+            Assert.False(cadence.IsDue("spaceCenter.scene", 700.4));
+            Assert.True(cadence.IsDue("spaceCenter.scene", 700.4));
+            Assert.True(cadence.IsDue("spaceCenter.scene", 700.4));
+        }
+
+        [Fact]
+        public void AClockThatMovesOnAfterStoppingIsPacedFromTheLastSampleOfTheStop()
+        {
+            var cadence = new TopicCadence();
+            cadence.TrySetRateHz("vessel.landing", 5, out _);
+
+            Assert.True(cadence.IsDue("spaceCenter.scene", 700.0));
+            Assert.False(cadence.IsDue("spaceCenter.scene", 700.4));
+            Assert.True(cadence.IsDue("spaceCenter.scene", 700.4));
+            Assert.False(cadence.IsDue("spaceCenter.scene", 700.9));
+            Assert.True(cadence.IsDue("spaceCenter.scene", 701.4));
+        }
+
+        [Fact]
         public void ARateOutsideTheSupportedRangeIsRefusedAndChangesNothing()
         {
             var cadence = new TopicCadence();

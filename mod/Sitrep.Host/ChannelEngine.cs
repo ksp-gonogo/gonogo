@@ -1390,12 +1390,17 @@ namespace Sitrep.Host
         /// <summary>Courier-thread-only: the UT each unsubscribed Delayed topic was last built at.</summary>
         private readonly Dictionary<string, double> _lastWarmUt = new Dictionary<string, double>(StringComparer.Ordinal);
 
+        /// <summary>Courier-thread-only: the UT each unsubscribed Delayed topic was last asked about, built or not.</summary>
+        private readonly Dictionary<string, double> _lastWarmAskedUt = new Dictionary<string, double>(StringComparer.Ordinal);
+
         /// <summary>
         /// Courier-thread-only: whether a topic nobody reads is built this tick so its
         /// newest arrived sample is current when someone does. Only Delayed topics
         /// qualify, since a topic that reaches the centre at once is built for its
         /// first subscriber the moment it subscribes. A UT that has not advanced
-        /// past the last build, a stopped clock or a rewind, is due.
+        /// past the last build, a stopped clock or a rewind, is due, and so is a UT
+        /// equal to the one the topic was last asked at, since the clock can stop
+        /// less than one interval past the last build.
         /// </summary>
         private bool WarmSampleDue(string topic, double ut)
         {
@@ -1404,7 +1409,9 @@ namespace Sitrep.Host
                 return false;
             }
             var hasLast = _lastWarmUt.TryGetValue(topic, out var last);
-            if (hasLast && ut > last && ut - last < WarmIntervalUt)
+            var clockStopped = _lastWarmAskedUt.TryGetValue(topic, out var asked) && ut == asked;
+            _lastWarmAskedUt[topic] = ut;
+            if (!clockStopped && hasLast && ut > last && ut - last < WarmIntervalUt)
             {
                 return false;
             }
@@ -11853,6 +11860,7 @@ namespace Sitrep.Host
                 _emitter.Reset(tick.Ut);
                 Cadence.ResetTimeline();
                 _lastWarmUt.Clear();
+                _lastWarmAskedUt.Clear();
                 ResetLensDelivery();
                 // Drop every un-revealed buffered sample: they belong to the
                 // abandoned pre-rewind timeline and must never surface on the

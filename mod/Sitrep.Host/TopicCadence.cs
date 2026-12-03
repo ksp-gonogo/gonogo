@@ -35,6 +35,9 @@ namespace Sitrep.Host
 
         private readonly object _writeGate = new object();
         private readonly Dictionary<string, double> _lastEvaluatedUt = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        /// <summary>Courier-thread-only: the UT each topic was last asked about, due or not.</summary>
+        private readonly Dictionary<string, double> _lastAskedUt = new Dictionary<string, double>(StringComparer.Ordinal);
         private static readonly IReadOnlyDictionary<string, string> NoDemand =
             new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -292,7 +295,9 @@ namespace Sitrep.Host
         /// stopped-clock editors where UT does not move between samples. With one in
         /// force a UT that has not advanced past the topic's last evaluation (a
         /// stopped clock, or a quickload that rewound UT) is due at once, since the
-        /// forward comparison could never open again.</para>
+        /// forward comparison could never open again. So is a UT equal to the one the
+        /// topic was last asked at: the clock can stop less than one interval past the
+        /// last evaluation, where that comparison would also wait forever.</para>
         /// </summary>
         public bool IsDue(string topic, double ut)
         {
@@ -303,8 +308,11 @@ namespace Sitrep.Host
                 return true;
             }
 
+            var clockStopped = _lastAskedUt.TryGetValue(topic, out var asked) && ut == asked;
+            _lastAskedUt[topic] = ut;
             var interval = IntervalUtFor(topic, overrides, demand);
-            if (_lastEvaluatedUt.TryGetValue(topic, out var last)
+            if (!clockStopped
+                && _lastEvaluatedUt.TryGetValue(topic, out var last)
                 && ut > last
                 && ut - last < interval - ToleranceUt)
             {
@@ -334,7 +342,11 @@ namespace Sitrep.Host
         }
 
         /// <summary>Courier-thread-only: forget every last evaluation, as a timeline reset does.</summary>
-        public void ResetTimeline() => _lastEvaluatedUt.Clear();
+        public void ResetTimeline()
+        {
+            _lastEvaluatedUt.Clear();
+            _lastAskedUt.Clear();
+        }
 
         private void Publish(Dictionary<string, double> next) => _overrides = next;
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Sitrep.Contract;
 using Sitrep.Contract.Serialization;
@@ -52,6 +53,66 @@ namespace Sitrep.Host.IntegrationTests
                     Assert.Equal("Editor", editorFrames[0].Payload?.ToString());
                     Assert.Equal(EditorUt, editorFrames[0].Meta.ValidAt);
                 }
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task EnteringTheEditorPublishesItsStateWhileAnotherTopicIsAskedForFaster()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new StoppedClockTestUplink());
+            engine.Cadence.SetDemand("vessel.flight", DataRateTierNames.Fast);
+            engine.Start();
+            try
+            {
+                await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                foreach (var topic in StoppedClockTestUplink.Topics)
+                {
+                    await SubscribeAsync(client, topic, Timeout);
+                }
+
+                var game = new PhysicsLoop(engine);
+                game.Run(1.0, realSec => SpaceCenterUt + realSec, "SpaceCenter");
+                await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+
+                game.Run(4.0, _ => EditorUt, "Editor");
+                var frames = await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+
+                foreach (var topic in StoppedClockTestUplink.Topics)
+                {
+                    var editorFrames = frames.Where(f => f.Topic == topic).ToList();
+                    Assert.True(editorFrames.Count == 1, topic + " sent " + editorFrames.Count + " frames in the editor, not the one change");
+                    Assert.Equal("Editor", editorFrames[0].Payload?.ToString());
+                    Assert.Equal(EditorUt, editorFrames[0].Meta.ValidAt);
+                }
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public void ATopicNobodyReadsIsStillBuiltInTheEditor()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var uplink = new StoppedClockTestUplink();
+            engine.RegisterUplink(uplink);
+            engine.Start();
+            try
+            {
+                var game = new PhysicsLoop(engine);
+                game.Run(1.0, realSec => SpaceCenterUt + realSec, "SpaceCenter");
+                var builtInTheSpaceCentre = uplink.DelayedBuilds;
+                Assert.True(builtInTheSpaceCentre > 0);
+
+                game.Run(4.0, _ => EditorUt, "Editor");
+
+                Assert.True(uplink.DelayedBuilds > builtInTheSpaceCentre, "the unread topic was not built once in the editor");
             }
             finally
             {
@@ -313,6 +374,9 @@ namespace Sitrep.Host.IntegrationTests
 
             public int Executed;
 
+            /// <summary>How many times <see cref="DelayedTopic"/> has been built.</summary>
+            public int DelayedBuilds;
+
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
             public UplinkManifest Manifest { get; } = new UplinkManifest
@@ -346,7 +410,14 @@ namespace Sitrep.Host.IntegrationTests
             {
                 foreach (var topic in Topics)
                 {
-                    host.AddChannelSource(topic, snapshot => snapshot?.Values["scene"]);
+                    host.AddChannelSource(topic, snapshot =>
+                    {
+                        if (topic == DelayedTopic)
+                        {
+                            Interlocked.Increment(ref DelayedBuilds);
+                        }
+                        return snapshot?.Values["scene"];
+                    });
                 }
                 host.AddCommandHandler<string, string>(Command, args =>
                 {
