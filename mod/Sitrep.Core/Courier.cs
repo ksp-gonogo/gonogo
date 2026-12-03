@@ -919,10 +919,11 @@ namespace Sitrep.Core
             // Bound the archives as time moves, so a long session does not make
             // every later subscribe walk the whole session to find the few samples
             // still in flight.
-            if (validAtUt >= _nextPruneUt)
+            if (validAtUt >= _nextPruneUt || ++_recordsSincePrune >= PruneEveryRecords)
             {
                 PruneArchives();
                 _nextPruneUt = validAtUt + PruneIntervalUt;
+                _recordsSincePrune = 0;
             }
 
             if (isKeyframe)
@@ -977,8 +978,12 @@ namespace Sitrep.Core
                     // wholesale (ManualClock.Reset), exactly as the re-read lane
                     // would have returned nothing for an abandoned sample.
                     var forwarded = new ArchiveSample(value, validAtUt, epoch, stamp, sampleId);
+                    // Owed until it lands, so a prune keeps the archive's copy
+                    // of a sample a delayed vantage has not yet received.
+                    NoteOwedScene(node, topic, validAtUt);
                     ScheduleDelivery(fireUt, fireAt =>
                     {
+                        ClearOwedScene(node, topic, validAtUt);
                         if (!subs.Contains(subscriber))
                         {
                             return;
@@ -1799,6 +1804,16 @@ namespace Sitrep.Core
         private double _nextPruneUt = double.NegativeInfinity;
 
         /// <summary>
+        /// How many records at most go by between prunes, whatever the clock
+        /// says. In the VAB and SPH the game's clock stands still, so every sample
+        /// there is recorded at one instant and a prune driven by UT alone would
+        /// run once and never again.
+        /// </summary>
+        private const int PruneEveryRecords = 256;
+
+        private int _recordsSincePrune;
+
+        /// <summary>
         /// Per (node, topic), the scene instant of every scheduled-but-unfired
         /// stamped delivery, as a multiset. The smallest key is the oldest sample
         /// this Courier still owes somebody on that topic, and retention is held at
@@ -2505,7 +2520,7 @@ namespace Sitrep.Core
         {
             public long Seq;
             public double FireUt;
-            public Action<double> Fire = null!;
+            public Action<double>? Fire;
             public Action? Cancel;
             public bool Fired;
         }
@@ -2569,7 +2584,11 @@ namespace Sitrep.Core
                 _deliveries.RemoveAll(d => d.Fired);
                 _deliveriesFired = 0;
             }
-            delivery.Fire(delivery.FireUt);
+            // A fired delivery stays listed until the next sweep, so it lets go of its closure, and the sample that carries, now.
+            var fire = delivery.Fire;
+            delivery.Fire = null;
+            delivery.Cancel = null;
+            fire?.Invoke(delivery.FireUt);
         }
 
         /// <summary>

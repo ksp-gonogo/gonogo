@@ -120,6 +120,9 @@ namespace Sitrep.Core
          */
         private readonly Dictionary<string, double> _wholeFrom = new Dictionary<string, double>();
 
+        // topic -> the newest instant whose run of samples sharing it a prune has already settled.
+        private readonly Dictionary<string, double> _settledThrough = new Dictionary<string, double>();
+
         // topic -> vantage -> last clamped sceneUt used for that cursor.
         private readonly Dictionary<string, Dictionary<string, double>> _cursors =
             new Dictionary<string, Dictionary<string, double>>();
@@ -138,6 +141,7 @@ namespace Sitrep.Core
         {
             _samplesByTopic.Remove(topic);
             _wholeFrom.Remove(topic);
+            _settledThrough.Remove(topic);
             _cursors.Remove(topic);
             _readSincePrune.RemoveWhere(read => read.Topic == topic);
         }
@@ -505,15 +509,7 @@ namespace Sitrep.Core
                 return;
             }
 
-            var keepFrom = -1;
-            for (var i = 0; i < list.Count; i++)
-            {
-                if (list[i].ValidAt > cutoffUt)
-                {
-                    break;
-                }
-                keepFrom = i;
-            }
+            var keepFrom = IndexAtOrBefore(list, cutoffUt);
 
             /*
              * The instant can be archived more than once, each copy stamped for a
@@ -600,16 +596,18 @@ namespace Sitrep.Core
                     continue;
                 }
 
-                var oldest = owedFloorByTopic != null && owedFloorByTopic.TryGetValue(entry.Key, out var owed)
+                var owedFrom = owedFloorByTopic != null && owedFloorByTopic.TryGetValue(entry.Key, out var owed)
                     ? owed
                     : double.MaxValue;
+                var passed = double.MaxValue;
                 foreach (var scene in byVantage.Values)
                 {
-                    if (scene < oldest)
+                    if (scene < passed)
                     {
-                        oldest = scene;
+                        passed = scene;
                     }
                 }
+                var oldest = Math.Min(owedFrom, passed);
                 /*
                  * A save the game can still load rewinds the timeline to its UT, and
                  * the sample current there is older than any cursor by then.
@@ -625,6 +623,79 @@ namespace Sitrep.Core
                 }
 
                 RetainFrom(entry.Key, entry.Value, oldest);
+                SettleSharedInstants(entry.Key, entry.Value, passed, Math.Min(owedFrom, keptFrom));
+            }
+        }
+
+        /// <summary>
+        /// Drops, from each run of samples sharing one instant, those no read can
+        /// answer with any more, for every instant at or before
+        /// <paramref name="passedUt"/> and before <paramref name="beforeUt"/>.
+        ///
+        /// <para>A read answers with the newest sample at or before its instant,
+        /// passing over only a copy stamped for another command centre that has
+        /// not reached the reader. So once a run holds a sample every vantage may
+        /// read, nothing recorded before that sample at the same instant is ever
+        /// the answer. The topic's first sample is kept, as a prune keeps it.</para>
+        ///
+        /// <para>The caller passes the oldest instant every vantage reading the
+        /// topic has been told of, and the oldest instant something is still owed
+        /// or kept from, so no sample still to be delivered shares an instant
+        /// that is settled here.</para>
+        /// </summary>
+        private void SettleSharedInstants(string topic, List<Sample> list, double passedUt, double beforeUt)
+        {
+            /*
+             * A clock that stands still records every sample at one instant, where a
+             * prune to a cutoff drops nothing. Each prune settles only what was
+             * recorded since the last, so the work follows the records and not the
+             * length of the history a save or a lane holds back.
+             */
+            var from = 1;
+            if (_settledThrough.TryGetValue(topic, out var settledThrough))
+            {
+                from = Math.Max(1, IndexAtOrBefore(list, settledThrough) + 1);
+                while (from > 1 && list[from - 1].ValidAt == settledThrough)
+                {
+                    from--;
+                }
+            }
+
+            var write = from;
+            var read = from;
+            while (read < list.Count)
+            {
+                var instant = list[read].ValidAt;
+                if (!(instant <= passedUt) || !(instant < beforeUt))
+                {
+                    break;
+                }
+                var end = read;
+                while (end + 1 < list.Count && list[end + 1].ValidAt == instant)
+                {
+                    end++;
+                }
+                var keep = read;
+                for (var i = end; i > read; i--)
+                {
+                    var stamp = list[i].Stamp;
+                    if (stamp == null || !stamp.IsDeliveryIndexed)
+                    {
+                        keep = i;
+                        break;
+                    }
+                }
+                for (var i = keep; i <= end; i++)
+                {
+                    list[write++] = list[i];
+                }
+                _settledThrough[topic] = instant;
+                read = end + 1;
+            }
+
+            if (write < read)
+            {
+                list.RemoveRange(write, read - write);
             }
         }
 
@@ -701,6 +772,7 @@ namespace Sitrep.Core
 
             _cursors.Clear();
             _readSincePrune.Clear();
+            _settledThrough.Clear();
         }
 
         /// <summary>
