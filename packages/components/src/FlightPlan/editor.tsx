@@ -269,7 +269,7 @@ export function PlanEditor({
   /* Each change is made to the plan as it stands when it is saved, so a write made while a dialog was open is kept. */
   const replace = (change: (steps: readonly PlanStep[]) => PlanStep[]) =>
     updatePlan(plan.id, (p) => ({ ...p, steps: change(p.steps) }));
-  const phases = usePlanPhases(plan.steps);
+  const phases = usePlanPhases(plan.steps, { unmet: true });
   const checks = useObjectiveChecks(plan);
   const objectives = offeredObjectives(useContractObjectives(), plan.steps);
   const groups = useIntentGroups();

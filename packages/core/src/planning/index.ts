@@ -108,6 +108,7 @@ export {
   stepMisses,
   subscribePathSource,
   type TerrainSource,
+  usePlanningApexAltitude,
   usePlanningBalance,
   usePlanningCentre,
   usePlanningContacts,

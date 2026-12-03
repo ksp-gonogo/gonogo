@@ -1,6 +1,7 @@
 import {
   actionGroupOf,
   unknownBodyOf,
+  usePlanningApexAltitude,
   usePlanningCentre,
   usePlanningEngineRefusals,
   usePlanningPilotFacts,
@@ -37,6 +38,7 @@ import {
   likelyToFailTip,
   missionClock,
   NOT_KNOWN_BADGE,
+  progressToward,
   stepBadge,
   stepName,
   stepTarget,
@@ -170,6 +172,7 @@ export function StepCard({
   const unknownNow = usePlanningStepUnknown(step.id);
   const misses = usePlanningStepMisses();
   const centre = usePlanningCentre();
+  const apex = usePlanningApexAltitude();
   const bodies = useBodyNames();
   const targetChoices = useTargetChoices();
   const unknownBody = planning ? unknownBodyOf(step, bodies) : undefined;
@@ -241,7 +244,11 @@ export function StepCard({
     >
       <Stack gap="related-dense">
         {/* The state and its figure drop under the name where the card has no room beside it, so neither is ever cut off. */}
-        <Grid cols="auto minmax(0, 1fr)" gap="related-compact" align="baseline">
+        <Grid
+          cols="auto minmax(0, 1fr)"
+          align="baseline"
+          style={{ columnGap: 0 }}
+        >
           {/* In the plan editor a remove control is drawn over the card's left edge on hover, so the first control starts clear of it. */}
           <Inline inset>
             <Inline inset={planning}>
@@ -268,8 +275,12 @@ export function StepCard({
               </Inline>
             </Inline>
           </Inline>
-          <Cluster wrap gap="related-compact">
-            <Inline wrap gap="related-compact">
+          <Cluster wrap align="baseline" style={{ columnGap: 0 }}>
+            <Inline
+              wrap
+              gap="related-dense"
+              style={{ alignItems: "baseline", flex: "1 1 0%" }}
+            >
               {onEdit ? (
                 <Button variant="text" onClick={onEdit}>
                   {stepName(step)}
@@ -279,7 +290,7 @@ export function StepCard({
               )}
               {long ? null : hint ? (
                 <Tooltip text={hint} announce={false}>
-                  <span>
+                  <span style={{ whiteSpace: "nowrap" }}>
                     {waitUntil(step) === "time elapsed" ? (
                       <SpokenAs words={hint}>{target}</SpokenAs>
                     ) : (
@@ -291,20 +302,19 @@ export function StepCard({
                   </span>
                 </Tooltip>
               ) : target !== undefined ? (
-                <span>{target}</span>
+                <span style={{ whiteSpace: "nowrap" }}>{target}</span>
               ) : null}
               {current && step.script ? (
                 <Tag label={step.script.name} name />
               ) : null}
             </Inline>
-            {trail || badge || armed ? (
+            {badge || armed ? (
               <Cluster
-                wrap
                 justify="end"
+                align="baseline"
                 gap="related-compact"
-                style={{ marginLeft: "auto" }}
+                style={{ marginLeft: "auto", flexShrink: 0 }}
               >
-                {trail}
                 {armed}
                 {badge?.figure !== undefined ? (
                   <span>{badge.figure}</span>
@@ -314,7 +324,18 @@ export function StepCard({
                     text={
                       status.kind === "likely-to-fail" &&
                       badge.label === "Likely to fail"
-                        ? likelyToFailTip(status, misses.get(step.id), centre)
+                        ? likelyToFailTip(
+                            status,
+                            misses.get(step.id),
+                            centre,
+                            progressToward(
+                              step,
+                              apex,
+                              status.drawn === true ||
+                                status.of !== 1 ||
+                                centre !== 0,
+                            ),
+                          )
                         : undefined
                     }
                     focusable
@@ -324,6 +345,11 @@ export function StepCard({
                     </Badge>
                   </Tooltip>
                 ) : null}
+              </Cluster>
+            ) : null}
+            {trail ? (
+              <Cluster justify="end" style={{ flexBasis: "100%" }}>
+                {trail}
               </Cluster>
             ) : null}
           </Cluster>

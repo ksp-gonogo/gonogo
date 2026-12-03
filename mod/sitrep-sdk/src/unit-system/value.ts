@@ -453,6 +453,14 @@ export interface Value<Unit extends string = string> {
    */
   isFinite(): boolean;
 
+  /**
+   * Returns whether the value has no fractional part in its own unit, such as
+   * 10 km but not 10.5 km. Useful for writing a figure with no decimals when
+   * it has none to show, as "10 km" rather than "10.0 km". Used by the Flight
+   * Plan to write a Launch step's target.
+   */
+  isWhole(): boolean;
+
   /** Returns the value without its sign, in the same unit. */
   abs(): Value<Unit>;
 
@@ -730,6 +738,9 @@ const prototype = {
   },
   isFinite(this: Value): boolean {
     return Number.isFinite(this.magnitude);
+  },
+  isWhole(this: Value): boolean {
+    return Number.isInteger(this.magnitude);
   },
   toWire(this: Value): number {
     return this.magnitude;

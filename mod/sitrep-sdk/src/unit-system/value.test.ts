@@ -327,6 +327,25 @@ describe("sign", () => {
   });
 });
 
+describe("whole figures", () => {
+  it("is whole when the value has no fractional part in its own unit", () => {
+    expect(value("km", 10).isWhole()).toBe(true);
+    expect(value("m", -3).isWhole()).toBe(true);
+    expect(value("m", 0).isWhole()).toBe(true);
+  });
+
+  it("is not whole with a fractional part, a NaN or an infinity", () => {
+    expect(value("km", 10.5).isWhole()).toBe(false);
+    expect(value("m", Number.NaN).isWhole()).toBe(false);
+    expect(value("m", Number.POSITIVE_INFINITY).isWhole()).toBe(false);
+  });
+
+  it("asks in the unit the value is written in", () => {
+    expect(value("m", 10000).in("km").isWhole()).toBe(true);
+    expect(value("m", 10500).in("km").isWhole()).toBe(false);
+  });
+});
+
 describe("validity", () => {
   it("accepts an ordinary quantity whatever its sign", () => {
     expect(value("m", 5).isFinite()).toBe(true);

@@ -999,6 +999,13 @@ export function usePlanningStepMisses(): ReadonlyMap<string, StepMiss> {
 
 const NO_MISSES: ReadonlyMap<string, StepMiss> = new Map();
 
+/** The highest point, in metres above sea level, of the prediction's main run, the one flown with no variation. `undefined` without a ready prediction. */
+export function usePlanningApexAltitude(): number | undefined {
+  const { run } = usePlanningState();
+  if (run.status !== "ready") return undefined;
+  return run.prediction.runs.find((r) => r.run === 0)?.apex.altitude;
+}
+
 /** The orbit a plan step began on, with `ut` its time on the game's clock. */
 export type PlanningStepOrbit = Pick<StepOrbit, "body" | "orbit"> & {
   ut: number;

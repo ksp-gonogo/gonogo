@@ -122,6 +122,11 @@ describe("a step opened to what is contributed to it", () => {
     expect(screen.getByText("Oxygen left")).not.toBeNull();
   });
 
+  it("says a step the run ended in without meeting was not reached, though the run drew a stretch for it", () => {
+    render(<StepDetail kind="launch" phase={{ ...phase, unmet: true }} />);
+    expect(screen.getByText("Not reached in the prediction")).not.toBeNull();
+  });
+
   it("gives a step kind with nothing of its own the readings addressed to every step", () => {
     render(<StepDetail kind="nothing.here" phase={phase} />);
     expect(screen.getByText("Reserve")).not.toBeNull();

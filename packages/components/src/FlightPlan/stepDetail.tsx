@@ -1,4 +1,5 @@
 import {
+  usePlanningApexAltitude,
   usePlanningDevices,
   usePlanningStartUt,
   usePlanningStepReasons,
@@ -24,6 +25,7 @@ import {
   mergeFigures,
   useFigureFeed,
 } from "./figures";
+import { progressToward } from "./format";
 import type { PlanPhase } from "./phases";
 import type { PlanStep } from "./plan";
 
@@ -111,9 +113,13 @@ export function StepDetail({
   const meters = useStepMeters(kind);
   const startUt = usePlanningStartUt();
   const devices = usePlanningDevices();
-  const stretch = phase ? { ...phase, devices } : undefined;
+  /* The meters and the line saying a step was not reached rest on the step being met; the figures draw whatever the craft did while it was flown. */
+  const met = phase?.unmet ? undefined : phase;
+  const stretch = met ? { ...met, devices } : undefined;
   const reasons = usePlanningStepReasons();
   const reason = step ? reasons.get(step.id) : undefined;
+  const apex = usePlanningApexAltitude();
+  const progress = step ? progressToward(step, apex, false) : undefined;
   const groups = useMemo(
     () => groupBySource(figures, meters),
     [figures, meters],
@@ -129,11 +135,16 @@ export function StepDetail({
   return (
     <Stack gap="related">
       {lead}
-      {phase ? null : (
+      {met ? null : (
         <>
           <Text size="sm" level="muted">
             Not reached in the prediction
           </Text>
+          {progress ? (
+            <Text size="sm" level="muted">
+              {progress}
+            </Text>
+          ) : null}
           {reason ? (
             <Text size="sm" tone="caution">
               {reason}
@@ -170,8 +181,8 @@ export function StepDetail({
                       ? m.valueForStep(step, stretch)
                       : undefined
                     : m.valueFor
-                      ? phase
-                        ? m.valueFor(phase)
+                      ? met
+                        ? m.valueFor(met)
                         : undefined
                       : m.value;
                 const hint =

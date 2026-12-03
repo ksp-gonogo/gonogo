@@ -18,8 +18,10 @@ export interface PlanPhase {
   label: string;
   /** The game time the step began. */
   from: number;
-  /** The game time the step was met. */
+  /** The game time the step was met, or where the run ended when it never was. */
   to: number;
+  /** True when the run ended while flying this step, without meeting it. */
+  unmet?: true;
 }
 
 /**
@@ -27,17 +29,36 @@ export interface PlanPhase {
  * is when the step before it was met, and the time it was met. An Action group
  * step carries on, so it never counts as the step before another. A step met
  * the moment the step before it was, such as a Stage step, has a stretch of no
- * length. A step the run did not reach has no stretch and is left out.
+ * length. A step the run did not reach has no stretch and is left out, except
+ * where `runEnd` is given: the first such step is the one the run was flying
+ * when it ended, so it takes the stretch from when it began to `runEnd`, marked
+ * `unmet`, and the figures of what the craft did in it have somewhere to read.
  */
 export function planPhases(
   steps: readonly PlanStep[],
   reachedAt: ReadonlyMap<string, number | undefined>,
   startUt: number,
+  runEnd?: number,
 ): PlanPhase[] {
   const phases: PlanPhase[] = [];
   let began = 0;
+  let flying = false;
   for (const step of steps) {
     const at = reachedAt.get(step.id);
+    if (at === undefined && !flying && step.kind !== ACTION_GROUP_KIND) {
+      flying = true;
+      if (runEnd !== undefined && runEnd > startUt + began) {
+        phases.push({
+          stepId: step.id,
+          kind: step.kind,
+          label: stepName(step),
+          from: startUt + began,
+          to: runEnd,
+          unmet: true,
+        });
+      }
+      continue;
+    }
     if (at === undefined || at < began) continue;
     phases.push({
       stepId: step.id,
@@ -93,8 +114,16 @@ export function runEndUt(
   return ends.length > 0 ? startUt + Math.max(...ends) : undefined;
 }
 
-/** The plan's steps as stretches of the prediction's centre run. Empty without a ready prediction. */
-export function usePlanPhases(steps: readonly PlanStep[]): PlanPhase[] {
+/**
+ * The plan's steps as stretches of the prediction's centre run. Empty without
+ * a ready prediction. With `unmet`, the step the run ended in without meeting
+ * it is included, running to the run's end.
+ */
+export function usePlanPhases(
+  steps: readonly PlanStep[],
+  options?: { unmet?: boolean },
+): PlanPhase[] {
+  const unmet = options?.unmet === true;
   const run = usePlanningRun();
   const centre = usePlanningCentre();
   const startUt = usePlanningStartUt();
@@ -106,6 +135,7 @@ export function usePlanPhases(steps: readonly PlanStep[]): PlanPhase[] {
       steps,
       new Map(main.steps.map((s) => [s.stepId, s.reachedAt])),
       startUt,
+      unmet ? runEndUt(main, startUt) : undefined,
     );
-  }, [run, centre, steps, startUt]);
+  }, [run, centre, steps, startUt, unmet]);
 }

@@ -105,6 +105,12 @@ export function stepTargetHint(step: PlanStep): string | undefined {
   return duration === undefined ? undefined : speakFullDuration(duration);
 }
 
+/** Whole-number formatting for a step's quantity that is a whole number in the unit it is written in, else the default decimals. */
+function wholeWhenWhole(step: PlanStep, key: string): typeof WHOLE | undefined {
+  const v = quantityOf(step, key);
+  return v?.isWhole() ? WHOLE : undefined;
+}
+
 /** The step's own target, drawn beside its name. `burned` is the time a settling step's source burns in the prediction, which stands in for the time the step was given. */
 export function stepTarget(
   step: PlanStep,
@@ -115,8 +121,16 @@ export function stepTarget(
     return v === undefined ? undefined : writeQuantity(v, options);
   };
   switch (step.kind) {
-    case "launch":
-      return quantity("heading", WHOLE);
+    case "launch": {
+      const heading = quantity("heading", WHOLE);
+      const height = quantity(
+        "clearAltitude",
+        wholeWhenWhole(step, "clearAltitude"),
+      );
+      return heading !== undefined && height !== undefined
+        ? `${heading} to ${height}`
+        : (heading ?? height);
+    }
     case "take-off":
       return quantity("until", WHOLE);
     case "reach-orbit":
@@ -365,26 +379,56 @@ function endedAs(outcome: Extract<StepMiss, { outcome: unknown }>["outcome"]) {
 }
 
 /**
- * Why a step is likely to fail, as a badge's tip: how many runs met it, then
- * why the run the tiles read did not reach it, where it did not. `run` is that
- * run's number, 0 for the main run. The count names its runs: the drawn runs,
- * which leave out the main run, or the main run where it is the only run flown.
+ * How far the prediction's main run got toward the altitude a Launch step asks
+ * for, as "Reached 1.7 km of 10 km". `apex` is the main run's highest point in
+ * metres above sea level. With `named` the run's name leads, for a prediction
+ * of several runs. `undefined` for a step with no altitude to reach, or one the
+ * run did reach.
+ */
+export function progressToward(
+  step: PlanStep,
+  apex: number | undefined,
+  named: boolean,
+): string | undefined {
+  if (step.kind !== "launch" || apex === undefined) return undefined;
+  const asked = quantityOf(step, "clearAltitude");
+  if (asked === undefined || value("m", apex).greaterThanOrEqual(asked.in("m")))
+    return undefined;
+  const got = writeQuantity(value("m", apex).in("km"));
+  const askedKm = asked.in("km");
+  const of = writeQuantity(askedKm, askedKm.isWhole() ? WHOLE : undefined);
+  if (!named) return `Reached ${got} of ${of}`;
+  return `Main run reached ${got} of ${of}`;
+}
+
+/**
+ * Why a step is likely to fail, as a badge's tip: how many runs met it, or
+ * `progress` toward the step's target where there is one, then why the run the
+ * tiles read did not reach it, where that run is the main run: a tip with
+ * `progress` says nothing of another run. `run` is that run's number, 0 for
+ * the main run. The count names its runs: the drawn runs, which leave out
+ * the main run, or the main run where it is the only run flown.
  */
 export function likelyToFailTip(
   status: { met: number; of: number; drawn?: true },
   miss: StepMiss | undefined,
   run: number,
+  progress?: string,
 ): string {
+  if (progress !== undefined && run !== 0) return progress;
   const name = run === 0 ? "Main run" : `Run ${run}`;
   if (!status.drawn && status.of === 1 && run === 0) {
-    const share = `${status.met === 1 ? "Met" : "Not met"} in the main run`;
+    const share =
+      progress ?? `${status.met === 1 ? "Met" : "Not met"} in the main run`;
     if (!miss) return share;
     return "reason" in miss
       ? `${share}: ${miss.reason}`
       : `${share}, which ${endedAs(miss.outcome)}`;
   }
   const runs = status.of === 1 ? "run" : "runs";
-  const share = `Met in ${status.met} of ${status.of} ${status.drawn ? `drawn ${runs}` : runs}`;
+  const share =
+    progress ??
+    `Met in ${status.met} of ${status.of} ${status.drawn ? `drawn ${runs}` : runs}`;
   if (!miss) return share;
   return "reason" in miss
     ? `${share}. ${name}: ${miss.reason}`

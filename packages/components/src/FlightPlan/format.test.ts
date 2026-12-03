@@ -4,8 +4,10 @@ import "./coreSteps";
 import {
   controlLossLabel,
   forecastDvDetail,
+  likelyToFailTip,
   needsAnyDv,
   planVerdict,
+  progressToward,
   stepBadge,
   stepName,
   stepTarget,
@@ -210,5 +212,69 @@ describe("the line a step gives for having no verdict", () => {
         { resource: "Ore" },
       ]),
     ).toBe("Electric Charge, Temperature Scan data, Ore not known");
+  });
+});
+
+describe("a Launch step's target", () => {
+  const launch = (heading: number, km: number) => ({
+    id: "l",
+    kind: "launch",
+    inputs: { heading: value("°", heading), clearAltitude: value("km", km) },
+  });
+
+  it("names its heading and the altitude it is met at, and follows both", () => {
+    expect(stepTarget(launch(90, 10))).toMatch(/^90\s?° to 10\s?km$/);
+    expect(stepTarget(launch(45, 12.5))).toMatch(/^45\s?° to 12\.5\s?km$/);
+  });
+});
+
+describe("how far a run got toward a Launch step's altitude", () => {
+  const launch = {
+    id: "l",
+    kind: "launch",
+    inputs: { heading: value("°", 90), clearAltitude: value("km", 10) },
+  };
+
+  it("gives the height the run reached against the height asked for", () => {
+    expect(progressToward(launch, 1_700, false)).toMatch(
+      /^Reached 1\.7\s?km of 10\s?km$/,
+    );
+  });
+
+  it("names the run where the prediction has several", () => {
+    expect(progressToward(launch, 1_700, true)).toMatch(
+      /^Main run reached 1\.7\s?km of 10\s?km$/,
+    );
+  });
+
+  it("says nothing for a run that got there, no run, or a step with no altitude", () => {
+    expect(progressToward(launch, 10_500, false)).toBeUndefined();
+    expect(progressToward(launch, undefined, false)).toBeUndefined();
+    expect(
+      progressToward({ id: "w", kind: "wait", inputs: {} }, 100, false),
+    ).toBeUndefined();
+  });
+});
+
+describe("the tip of a Launch step with a target", () => {
+  const status = { met: 0, of: 96, drawn: true as const };
+
+  it("says nothing of a run other than the main run", () => {
+    expect(
+      likelyToFailTip(
+        status,
+        {
+          outcome: {
+            kind: "impact",
+            t: 40,
+            latitude: 0,
+            longitude: 0,
+            speed: 11,
+          },
+        },
+        23,
+        "Main run reached 1.7 km of 10 km",
+      ),
+    ).toBe("Main run reached 1.7 km of 10 km");
   });
 });

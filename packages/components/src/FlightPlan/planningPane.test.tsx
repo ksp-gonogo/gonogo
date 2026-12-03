@@ -1004,7 +1004,7 @@ describe("the Flight Plan's planning pane", () => {
     it("says on its badge how many runs met it and how the main run ended", async () => {
       const badge = await flownOnce();
       expect(spaced(badge.getAttribute("aria-description"))).toBe(
-        "Met in 0 of 96 drawn runs. Main run came down at 212 m/s",
+        "Main run reached 9.0 km of 10 km. Main run came down at 212 m/s",
       );
       fireEvent.focus(badge);
       /* The tip drawn is hidden from assistive technology, which reads the badge's description. */
@@ -1013,7 +1013,9 @@ describe("the Flight Plan's planning pane", () => {
           spaced(
             document.querySelector("[data-tooltip-tip]")?.textContent ?? null,
           ),
-        ).toBe("Met in 0 of 96 drawn runs. Main run came down at 212 m/s"),
+        ).toBe(
+          "Main run reached 9.0 km of 10 km. Main run came down at 212 m/s",
+        ),
       );
     });
 
@@ -1026,7 +1028,7 @@ describe("the Flight Plan's planning pane", () => {
       });
       const badge = await within(step(1)).findByText("Likely to fail");
       expect(spaced(badge.getAttribute("aria-description"))).toBe(
-        "Not met in the main run, which came down at 212 m/s",
+        "Reached 9.0 km of 10 km, which came down at 212 m/s",
       );
     });
 
@@ -1040,7 +1042,7 @@ describe("the Flight Plan's planning pane", () => {
       const badge = await within(step(1)).findByText("Likely to fail");
       expect(screen.getAllByText(/^Simulating 34%$/).length).toBeGreaterThan(0);
       expect(spaced(badge.getAttribute("aria-description"))).toBe(
-        "Met in 0 of 32 drawn runs. Main run came down at 212 m/s",
+        "Main run reached 9.0 km of 10 km. Main run came down at 212 m/s",
       );
     });
 
@@ -1048,8 +1050,8 @@ describe("the Flight Plan's planning pane", () => {
       const badge = await flownOnce([
         { t: 10, kind: "note", step: "go", text: "Engine would not light" },
       ]);
-      expect(badge.getAttribute("aria-description")).toBe(
-        "Met in 0 of 96 drawn runs. Main run: Engine would not light",
+      expect(spaced(badge.getAttribute("aria-description"))).toBe(
+        "Main run reached 9.0 km of 10 km. Main run: Engine would not light",
       );
     });
   });

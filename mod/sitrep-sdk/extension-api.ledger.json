@@ -41139,6 +41139,10 @@
         "note": "Gains the Hz key for frequency; counted as a break because the type of the table changes, but nothing reads the table exhaustively"
       },
       {
+        "key": "sitrep-sdk . Value#isWhole",
+        "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
+      },
+      {
         "key": "sitrep-sdk . advanceByVelocity",
         "note": "removed: the straight-line advance only the retired target and dock models used"
       },
@@ -41179,6 +41183,10 @@
         "note": "no longer reachable from the surface: only the removed functions named it"
       },
       {
+        "key": "sitrep-sdk ./frames ~Value#isWhole",
+        "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
+      },
+      {
         "key": "sitrep-sdk ./testing ~BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
@@ -41205,6 +41213,10 @@
       {
         "key": "sitrep-sdk ./testing ~TelemetryClient@mod/sitrep-sdk/src/spine/client#onConnectionChange",
         "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~Value#isWhole",
+        "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
       {
         "key": "ui-kit . Disclosure",
@@ -46179,6 +46191,10 @@
       {
         "key": "sitrep-sdk ./maths ~Value#isPositive",
         "note": "Carried by the new ./maths entry through a type it exports"
+      },
+      {
+        "key": "sitrep-sdk ./maths ~Value#isWhole",
+        "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
       {
         "key": "sitrep-sdk ./maths ~Value#isZero",
@@ -53459,6 +53475,10 @@
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
       },
       {
+        "key": "sitrep-sdk ./registry ~Value#isWhole",
+        "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
+      },
+      {
         "key": "sitrep-sdk ./spine BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
@@ -53657,6 +53677,10 @@
       {
         "key": "sitrep-sdk ./spine ~MissionMeta#vesselName",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~Value#isWhole",
+        "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       }
     ]
   }
