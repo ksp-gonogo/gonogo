@@ -34,6 +34,7 @@ import {
   IconButton,
   Inline,
   NULL_DISPLAY,
+  PencilIcon,
   Select,
   Stack,
   SuggestField,
@@ -308,9 +309,96 @@ export function PlanEditor({
             replace((steps) => steps.filter((x) => x.id !== s.step.id));
           /* A row that can move is named "Step N: ...", so its number is not read a second time. */
           const named = s.step.pinned === undefined && movable > 1;
+          const edit =
+            def && s.step.pinned !== undefined
+              ? () => {
+                  open(
+                    <PinnedStep
+                      def={def}
+                      step={s.step}
+                      reason={s.step.pinned ?? ""}
+                    />,
+                    { title: def.name },
+                  );
+                }
+              : s.step.kind === MANEUVER
+                ? () => {
+                    const id = openStep(
+                      s.step.id,
+                      stepName(s.step),
+                      <EditManeuver
+                        plan={plan}
+                        step={s.step}
+                        onDone={() => close(id)}
+                        onRemove={() => {
+                          remove();
+                          close(id);
+                        }}
+                      />,
+                    );
+                  }
+                : def
+                  ? () => {
+                      const id = openStep(
+                        s.step.id,
+                        def.name,
+                        def.id === ACTION_GROUP_KIND ? (
+                          <EditActionGroup
+                            groups={groups}
+                            step={s.step}
+                            blind={blind.get(s.step.id)}
+                            onSave={(step) => {
+                              replace((steps) =>
+                                steps.map((x) => (x.id === step.id ? step : x)),
+                              );
+                              close(id);
+                            }}
+                            onRemove={() => {
+                              remove();
+                              close(id);
+                            }}
+                            onCancel={() => close(id)}
+                          />
+                        ) : (
+                          <EditStep
+                            def={def}
+                            step={s.step}
+                            targets={targets}
+                            bodies={bodies}
+                            steps={plan.steps}
+                            onSave={(step) => {
+                              replace((steps) =>
+                                steps.map((x) => (x.id === step.id ? step : x)),
+                              );
+                              close(id);
+                            }}
+                            onRemove={() => {
+                              remove();
+                              close(id);
+                            }}
+                            onCancel={() => close(id)}
+                          />
+                        ),
+                      );
+                    }
+                  : s.step.pinned === undefined && movable > 1
+                    ? () => {
+                        openStep(s.step.id, stepName(s.step));
+                      }
+                    : undefined;
           return (
             <HoverAction
               resting={<span aria-hidden={named || undefined}>{i + 1}</span>}
+              below={
+                edit ? (
+                  <IconButton
+                    aria-label={`Edit ${stepName(s.step)}`}
+                    onClick={edit}
+                  >
+                    <PencilIcon />
+                  </IconButton>
+                ) : undefined
+              }
               action={
                 s.step.pinned === undefined ? (
                   <IconButton
@@ -331,88 +419,7 @@ export function PlanEditor({
                 planning
                 gutterNumber={{ named }}
                 objective={checks.rows.get(s.step.id)}
-                onEdit={
-                  def && s.step.pinned !== undefined
-                    ? () => {
-                        open(
-                          <PinnedStep
-                            def={def}
-                            step={s.step}
-                            reason={s.step.pinned ?? ""}
-                          />,
-                          { title: def.name },
-                        );
-                      }
-                    : s.step.kind === MANEUVER
-                      ? () => {
-                          const id = openStep(
-                            s.step.id,
-                            stepName(s.step),
-                            <EditManeuver
-                              plan={plan}
-                              step={s.step}
-                              onDone={() => close(id)}
-                              onRemove={() => {
-                                remove();
-                                close(id);
-                              }}
-                            />,
-                          );
-                        }
-                      : def
-                        ? () => {
-                            const id = openStep(
-                              s.step.id,
-                              def.name,
-                              def.id === ACTION_GROUP_KIND ? (
-                                <EditActionGroup
-                                  groups={groups}
-                                  step={s.step}
-                                  blind={blind.get(s.step.id)}
-                                  onSave={(step) => {
-                                    replace((steps) =>
-                                      steps.map((x) =>
-                                        x.id === step.id ? step : x,
-                                      ),
-                                    );
-                                    close(id);
-                                  }}
-                                  onRemove={() => {
-                                    remove();
-                                    close(id);
-                                  }}
-                                  onCancel={() => close(id)}
-                                />
-                              ) : (
-                                <EditStep
-                                  def={def}
-                                  step={s.step}
-                                  targets={targets}
-                                  bodies={bodies}
-                                  steps={plan.steps}
-                                  onSave={(step) => {
-                                    replace((steps) =>
-                                      steps.map((x) =>
-                                        x.id === step.id ? step : x,
-                                      ),
-                                    );
-                                    close(id);
-                                  }}
-                                  onRemove={() => {
-                                    remove();
-                                    close(id);
-                                  }}
-                                  onCancel={() => close(id)}
-                                />
-                              ),
-                            );
-                          }
-                        : s.step.pinned === undefined && movable > 1
-                          ? () => {
-                              openStep(s.step.id, stepName(s.step));
-                            }
-                          : undefined
-                }
+                onEdit={edit}
               />
             </HoverAction>
           );

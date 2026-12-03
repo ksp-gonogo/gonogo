@@ -250,31 +250,37 @@ export function StepCard({
           style={{ columnGap: 0 }}
         >
           {/* In the plan editor a remove control is drawn over the card's left edge on hover, so the first control starts clear of it. */}
-          <Inline inset>
-            <Inline inset={planning}>
+          <div>
+            <Inline inset>
               <Inline inset={planning}>
-                <Grid cols="auto auto" gap="related-packed" align="center">
-                  {detail ? (
-                    <IconButton
-                      aria-label={`${open ? "Close" : "Open"} step ${index + 1} figures`}
-                      aria-expanded={open}
-                      aria-controls={detailId}
-                      onClick={() => setOpen(!open)}
-                    >
-                      {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
-                    </IconButton>
-                  ) : null}
-                  {gutterNumber ? (
-                    <NoHoverOnly aria-hidden={gutterNumber.named || undefined}>
-                      {index + 1}
-                    </NoHoverOnly>
-                  ) : (
-                    <span>{index + 1}</span>
-                  )}
-                </Grid>
+                <Inline inset={planning}>
+                  <Grid cols="auto auto" gap="related-packed" align="center">
+                    {detail ? (
+                      <IconButton
+                        aria-label={`${open ? "Close" : "Open"} step ${index + 1} figures`}
+                        aria-expanded={open}
+                        aria-controls={detailId}
+                        onClick={() => setOpen(!open)}
+                      >
+                        {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                      </IconButton>
+                    ) : null}
+                    {gutterNumber ? (
+                      <NoHoverOnly
+                        aria-hidden={gutterNumber.named || undefined}
+                      >
+                        {index + 1}
+                      </NoHoverOnly>
+                    ) : (
+                      <span>{index + 1}</span>
+                    )}
+                  </Grid>
+                </Inline>
               </Inline>
             </Inline>
-          </Inline>
+            {/* The edit button the row draws under its number takes no room of its own, so the gutter keeps it here. */}
+            {onEdit ? <div aria-hidden style={{ height: "1.5rem" }} /> : null}
+          </div>
           <Cluster wrap align="baseline" style={{ columnGap: 0 }}>
             <Inline
               wrap

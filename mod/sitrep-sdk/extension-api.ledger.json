@@ -52525,6 +52525,10 @@
         "note": "The control drawn in the row's left gutter"
       },
       {
+        "key": "ui-kit . HoverActionProps#below?",
+        "note": "A second control drawn under the hover action, shown and hidden with it, such as an edit button under a remove button"
+      },
+      {
         "key": "ui-kit . HoverActionProps#children?",
         "note": "The row's content"
       },

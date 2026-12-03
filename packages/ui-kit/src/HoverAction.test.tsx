@@ -37,6 +37,24 @@ describe("HoverAction", () => {
     expect(rest.hasAttribute("data-gives-way")).toBe(true);
   });
 
+  it("draws a second control under the action, hidden until the action is", () => {
+    render(
+      <HoverAction
+        action={<button type="button">Remove</button>}
+        below={<button type="button">Edit</button>}
+      >
+        <span>Card</span>
+      </HoverAction>,
+    );
+    const edit = screen.getByRole("button", { name: "Edit" });
+    const gutter = screen.getByRole("button", { name: "Remove" }).parentElement
+      ?.parentElement as HTMLElement;
+    expect(edit.parentElement?.parentElement).toBe(gutter);
+    expect(getComputedStyle(edit.parentElement as HTMLElement).opacity).toBe(
+      "0",
+    );
+  });
+
   it("keeps what rests there in a row with no action", () => {
     render(
       <HoverAction action={null} resting={<span>1</span>} data-testid="row">

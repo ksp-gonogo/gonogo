@@ -12,6 +12,13 @@ export interface HoverActionProps extends ComponentPropsWithoutRef<"div"> {
   /** The control, drawn over the row's left edge, centred 0.8rem in and in line with the row's first line. Give it its own accessible name. */
   action: ReactNode;
   /**
+   * A second control, drawn directly under {@link HoverAction.action} on the
+   * same centre line and shown and hidden with it, such as an edit button under
+   * a remove button. It takes no room of its own, so the row must leave the
+   * room under its first line. Give it its own accessible name.
+   */
+  below?: ReactNode;
+  /**
    * What stands in the control's place while the control is hidden, such as the
    * row's number in a list. It gives way to the control when the control is
    * drawn, and a row with no action keeps it. Where there is no pointer to hover
@@ -36,6 +43,7 @@ export interface HoverActionProps extends ComponentPropsWithoutRef<"div"> {
  */
 export function HoverAction({
   action,
+  below,
   resting,
   children,
   ...row
@@ -48,6 +56,9 @@ export function HoverAction({
           <Resting data-gives-way={acts || undefined}>{resting}</Resting>
         )}
         {acts ? <Control>{action}</Control> : null}
+        {below === undefined || below === null || below === false ? null : (
+          <Below>{below}</Below>
+        )}
       </Gutter>
       {children}
     </HoverRow>
@@ -87,10 +98,23 @@ const Control = styled.div`
   }
 `;
 
+const Below = styled.div`
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity var(--duration-instant);
+  @media (hover: none) {
+    opacity: 1;
+  }
+`;
+
 const HoverRow = styled.div`
   position: relative;
   isolation: isolate;
-  &:hover ${Control}, &:focus-within ${Control} {
+  &:hover ${Control}, &:focus-within ${Control},
+  &:hover ${Below}, &:focus-within ${Below} {
     opacity: 1;
   }
   &:hover ${Resting}[data-gives-way],
