@@ -574,7 +574,7 @@ registerComponent<GroundTrackConfig>({
   description: "Your vessel's ground track on a map of the current body.",
   tags: ["telemetry"],
   defaultSize: { w: 12, h: 18 },
-  minSize: { w: 4, h: 4 },
+  minSize: { w: 3, h: 4 },
   component: GroundTrackComponent,
   configComponent: GroundTrackConfigComponent,
   // `vessel.orbit` is read by `OrbitalEventChips` inside this widget, so it is declared here.

@@ -29,7 +29,7 @@ registerComponent<LaunchDirectorConfig>({
   description: "Launch, recover and revert vessels, and switch between them.",
   tags: ["career", "launch"],
   defaultSize: { w: 7, h: 10 },
-  minSize: { w: 5, h: 6 },
+  minSize: { w: 4, h: 6 },
   component: LaunchDirectorComponent,
   augmentSlots: ["launch-director.pad", "launch-director.preflight"],
   channels: [],
