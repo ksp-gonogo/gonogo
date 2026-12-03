@@ -1662,7 +1662,7 @@ function addClient(flags: ReturnType<typeof parseFlags>, cwd: string): number {
   const owner = repoMatch?.[1] ?? PLACEHOLDER_OWNER;
   const repoName = repoMatch?.[2] ?? id;
   const releasesPath = uplinksDir ? "uplinks/releases" : "releases";
-  const clientUrl = `https://cdn.jsdelivr.net/gh/${owner}/${repoName}@releases/${releasesPath}/${id}/${PLACEHOLDER_VERSION}/${id}.client.js`;
+  const clientUrl = `https://cdn.jsdelivr.net/gh/${owner}/${repoName}@${id}-client-v${PLACEHOLDER_VERSION}/${releasesPath}/${id}/${PLACEHOLDER_VERSION}/${id}.client.js`;
   const seed = renderSeed({
     id,
     name: text("name") || pascal(id),
@@ -1888,7 +1888,6 @@ bin/
 obj/
 *.g.cs
 ksp.local.props
-.releases/
 `;
 
 /**
@@ -2121,8 +2120,8 @@ jobs:
         working-directory: client
         run: npx uplink-tools release --tag "$GITHUB_REF_NAME"
 
-      # Puts the client where uplink.json's client.url is served from, on the
-      # releases branch, and refuses to change a version already there.
+      # Puts the client where uplink.json's client.url is served from, under a
+      # tag of its own, and refuses to change a version already there.
       - name: Publish the client
         working-directory: client
         run: npx uplink-tools publish --push --purge --tag "$GITHUB_REF_NAME"
@@ -2314,9 +2313,9 @@ export async function newUplink(
   const named = answers.repo;
   const owner = named?.owner ?? PLACEHOLDER_OWNER;
   const repoName = named?.name ?? (uplinksDir ? "your-uplinks" : id);
-  // A repo of several Uplinks publishes each under its own folder of the releases branch.
+  // Each release is published under its own tag, in a folder of that tag named for the Uplink and the version.
   const releasesPath = uplinksDir ? "uplinks/releases" : "releases";
-  const derivedUrl = `https://cdn.jsdelivr.net/gh/${owner}/${repoName}@releases/${releasesPath}/${id}/${PLACEHOLDER_VERSION}/${id}.client.js`;
+  const derivedUrl = `https://cdn.jsdelivr.net/gh/${owner}/${repoName}@${id}-client-v${PLACEHOLDER_VERSION}/${releasesPath}/${id}/${PLACEHOLDER_VERSION}/${id}.client.js`;
   // A sibling's URL with this Uplink's id in its place: the same repository and layout, which is where this one will be published too.
   // The sibling's version is not this Uplink's: a new one carries the placeholder, which is what its package.json says.
   const inheritedUrl = sibling?.clientUrl

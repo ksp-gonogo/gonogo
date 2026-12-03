@@ -635,7 +635,7 @@ function passesProcessChecks(clientDir, widgetFile) {
 
 /**
  * `publish` puts the released client where the plugin says it is served from:
- * a releases branch, pushed to a remote that is a folder here. A published
+ * a tag of the release's own, pushed to a remote that is a folder here. A published
  * version is shown to be untouchable, and a tag for another version is shown to
  * be refused before anything is built.
  */
@@ -679,14 +679,14 @@ function publishesToReleases() {
     },
   );
   const onRemote = must(
-    "the releases branch holds the bundle",
+    "the release's tag holds the bundle",
     "git",
-    ["-C", remote, "ls-tree", "-r", "--name-only", "releases"],
+    ["-C", remote, "ls-tree", "-r", "--name-only", `${ID}-client-v0.0.1`],
     { env: noHooks },
   );
   if (!onRemote.includes(`${ID}/0.0.1/${ID}.client.js`)) {
     fail(
-      `the releases branch does not hold ${ID}/0.0.1/${ID}.client.js:\n${onRemote}`,
+      `the tag ${ID}-client-v0.0.1 does not hold ${ID}/0.0.1/${ID}.client.js:\n${onRemote}`,
     );
   }
   const bundleFile = join(client, "dist", ID, `${ID}.client.js`);

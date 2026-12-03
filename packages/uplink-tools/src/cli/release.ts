@@ -129,7 +129,9 @@ export function placeholderUrlFault(url: string): string | undefined {
  * The versions written in a URL's path, such as the `0.0.1` folder a release
  * is published under or the `v0.0.1` of a tag. The host is not read, so an
  * address of four numbers is never taken for a version. Useful for comparing
- * a client URL with the Uplink's version. Used by `urlVersionFault`.
+ * a client URL with the Uplink's version. A version written twice, such as
+ * in a release's own tag and in its folder, is listed once. Used by
+ * `urlVersionFault`.
  */
 export function versionsInUrlPath(url: string): string[] {
   let path = url;
@@ -138,9 +140,9 @@ export function versionsInUrlPath(url: string): string[] {
   } catch {
     // Not a URL the platform parses: read it whole.
   }
-  return (
-    path.match(/(?<![\d.])\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?(?![\d.]*\d)/g) ?? []
-  );
+  const found =
+    path.match(/(?<![\d.])\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?(?![\d.]*\d)/g) ?? [];
+  return [...new Set(found)];
 }
 
 /**

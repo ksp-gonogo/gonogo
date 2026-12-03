@@ -346,7 +346,9 @@ describe("uplink-tools new", () => {
     const declared = JSON.parse(
       readFileSync(join(repo, "uplink.json"), "utf8"),
     );
-    expect(declared.client.url).toContain("/gh/you/example@releases/");
+    expect(declared.client.url).toContain(
+      "/gh/you/example@solo-client-v0.0.0-development/",
+    );
     expect(placeholderUrlFault(declared.client.url)).toBeUndefined();
   });
 
@@ -412,7 +414,7 @@ describe("uplink-tools new", () => {
     );
     expect(declared.repo).toBe("https://github.com/kerbal/solo-uplink");
     expect(declared.client.url).toBe(
-      "https://cdn.jsdelivr.net/gh/kerbal/solo-uplink@releases/releases/solo/0.0.0-development/solo.client.js",
+      "https://cdn.jsdelivr.net/gh/kerbal/solo-uplink@solo-client-v0.0.0-development/releases/solo/0.0.0-development/solo.client.js",
     );
     await expect(
       newUplink(["other", "--repo", "not a repo", ...BARE], workdir()),
@@ -662,7 +664,7 @@ describe("uplink-tools new", () => {
     expect(releaseWorkflow).toContain(
       'npx uplink-tools publish --push --purge --tag "$GITHUB_REF_NAME"',
     );
-    expect(readFileSync(join(own, ".gitignore"), "utf8")).toContain(
+    expect(readFileSync(join(own, ".gitignore"), "utf8")).not.toContain(
       ".releases/",
     );
     // Off unless asked for.

@@ -510,6 +510,10 @@ describe("the version in a client URL", () => {
       "https://cdn.jsdelivr.net/gh/o/r@x-v1.2.3-rc.4/uplinks/x/release/x.client.js",
       ["1.2.3-rc.4"],
     ],
+    [
+      "https://cdn.jsdelivr.net/gh/o/r@x-client-v1.2.3/uplinks/releases/x/1.2.3/x.client.js",
+      ["1.2.3"],
+    ],
     ["https://cdn.example.test/x/x.client.js", []],
     ["http://127.0.0.1:5173/x.client.js", []],
     ["http://192.0.2.12/builds/2.0.0/x.client.js", ["2.0.0"]],

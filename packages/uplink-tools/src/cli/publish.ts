@@ -12,6 +12,12 @@
  * one. The file lands at `<path>` inside a checkout of that ref. A URL with no
  * `@<ref>` is served from the default branch, the one tree release bytes must
  * stay out of, so it is refused.
+ *
+ * A ref named `<id>-client-v<version>` is a tag instead, and publishing it makes
+ * that tag: one commit with no parent that holds only this release's folder.
+ * jsDelivr counts a whole ref's tree against one size limit, so a branch that
+ * keeps every release eventually refuses files it has not cached, and a tag per
+ * release never grows.
  */
 
 import { spawnSync } from "node:child_process";
@@ -20,9 +26,12 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
+  rmSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { findUplinkDir } from "./bake";
 import { parseFlags } from "./flags";
@@ -40,8 +49,16 @@ export const PUBLISH_USAGE = `uplink-tools publish [options]
   Uplink, a worktree of <ref> that publish creates, from the remote's branch or
   as a new orphan branch when there is none.
 
+  When <ref> is <id>-client-v<version>, it is a tag and not a branch. The files
+  go into a fresh folder, --push commits them as a commit with no parent that
+  holds only this release, tags it <ref> and pushes the tag. A tag already on
+  origin is never moved: publishing the same bytes again succeeds, different
+  bytes fail.
+
   --to <dir>        the root of a checkout of the ref the URL names, or, for
-                    any other URL, the folder that is served at its root
+                    any other URL, the folder that is served at its root. For
+                    a tag ref, the folder the release is staged in (default:
+                    a new temporary folder)
   --from <dir>      the built client (default: client/dist/<id>/ in the Uplink)
   --push            commit what changed and push it to the ref, then check the
                     remote holds the commit. Needs a git remote named origin
@@ -180,6 +197,29 @@ function bakedClientHash(uplinkDir: string): string | undefined {
   const file = join(uplinkDir, "mod", "ExpectedClientHash.g.cs");
   if (!existsSync(file)) return undefined;
   return /Value = "([^"]*)"/.exec(readFileSync(file, "utf8"))?.[1];
+}
+
+/** The tag a client release is published under, `<id>-client-v<version>`. */
+export function clientTagFor(id: string, version: string): string {
+  return `${id}-client-v${version}`;
+}
+
+const CLIENT_TAG = /^(.+)-client-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+
+/** Whether a URL's ref is a per-release client tag rather than a branch. */
+export function isClientTagRef(ref: string | undefined): boolean {
+  return ref !== undefined && CLIENT_TAG.test(ref);
+}
+
+/** Why a client tag ref is not the one for this Uplink at this version, or nothing. */
+export function clientTagRefFault(
+  ref: string,
+  id: string,
+  version: string,
+): string | undefined {
+  const expected = clientTagFor(id, version);
+  if (ref === expected) return undefined;
+  return `${id}: client.url names the tag ${ref}, and this client is version ${version}, so its tag is ${expected}. A release's URL names its own tag.`;
 }
 
 export interface PublishPlan {
@@ -390,6 +430,99 @@ export function pushRelease(root: string, ref: string, message: string): void {
   console.log(`pushed ${local.slice(0, 10)} to ${ref}`);
 }
 
+/**
+ * Makes `root` a git repository holding what is already published under
+ * `tag` on `remote`, so the overwrite check sees it. Returns whether the tag
+ * exists there. A repository that already exists is used as it is.
+ */
+function stageClientTag(root: string, remote: string, tag: string): boolean {
+  mkdirSync(root, { recursive: true });
+  if (!existsSync(join(root, ".git"))) {
+    const init = git(root, "init", "-q");
+    if (!init.ok) throw new Error(`could not stage ${root}: ${init.out}`);
+  }
+  const listed = git(root, "ls-remote", "--tags", remote, `refs/tags/${tag}`);
+  if (!listed.ok) {
+    throw new Error(
+      `could not reach ${remote} to look for ${tag}: ${listed.out}`,
+    );
+  }
+  if (!listed.out) return false;
+  const fetched = git(
+    root,
+    "fetch",
+    "--no-tags",
+    "--force",
+    remote,
+    `refs/tags/${tag}:refs/tags/${tag}`,
+  );
+  if (!fetched.ok) throw new Error(`could not fetch ${tag}: ${fetched.out}`);
+  const out = git(root, "checkout", "-q", "--force", `refs/tags/${tag}`);
+  if (!out.ok) throw new Error(`could not check out ${tag}: ${out.out}`);
+  return true;
+}
+
+/**
+ * Commits the staged release as a commit with no parent, tags it `tag` and
+ * pushes the tag to `remote`, then checks the remote names the commit. A tag
+ * already there is never moved: the same content is reported as published and
+ * anything else is refused.
+ */
+export function pushClientTag(
+  root: string,
+  remote: string,
+  tag: string,
+  existed: boolean,
+  message: string,
+): void {
+  git(root, "add", "-A");
+  const unchanged = git(root, "diff", "--cached", "--quiet").ok;
+  if (existed) {
+    if (!unchanged) {
+      throw new Error(
+        `${tag} is already on origin with different content. A published tag is never moved: an app running that release fetches it. Cut a new client version, which has its own tag.`,
+      );
+    }
+    console.log(`${message}: already on ${tag}, byte for byte.`);
+    return;
+  }
+  if (unchanged)
+    throw new Error(`nothing was staged in ${root} to publish as ${tag}.`);
+  const identity = git(root, "config", "user.email").out
+    ? []
+    : [
+        "-c",
+        "user.name=uplink-tools",
+        "-c",
+        "user.email=uplink-tools@users.noreply.github.com",
+      ];
+  if (git(root, "rev-parse", "--verify", "-q", "HEAD").ok) {
+    const orphan = git(root, "checkout", "-q", "--orphan", `stage-${tag}`);
+    if (!orphan.ok) throw new Error(`could not start ${tag}: ${orphan.out}`);
+    git(root, "add", "-A");
+  }
+  const committed = git(root, ...identity, "commit", "-q", "-m", message);
+  if (!committed.ok) {
+    throw new Error(`could not commit the release: ${committed.out}`);
+  }
+  const tagged = git(root, "tag", tag);
+  if (!tagged.ok) throw new Error(`could not tag ${tag}: ${tagged.out}`);
+  const pushed = git(root, "push", remote, `refs/tags/${tag}`);
+  if (!pushed.ok) {
+    throw new Error(
+      `could not push ${tag}: ${pushed.out}\nThe release is committed and tagged in ${root}; run the same command again once the remote is reachable.`,
+    );
+  }
+  const local = git(root, "rev-parse", "HEAD").out;
+  const onRemote = git(root, "ls-remote", remote, `refs/tags/${tag}`).out.split(
+    "\t",
+  )[0];
+  if (local !== onRemote) {
+    throw new Error(`pushed ${local}, but ${tag} on the remote is ${onRemote}`);
+  }
+  console.log(`pushed ${local.slice(0, 10)} as the tag ${tag}`);
+}
+
 /** Asks jsDelivr to drop its cached copy of each URL. A failure is reported, not fatal: it expires by itself. */
 export async function purgeJsdelivr(
   urls: readonly string[],
@@ -451,53 +584,97 @@ export async function publish(
       `${id}: ${plan.url} is not a jsDelivr URL, so there is no branch to publish into. Name the folder it is served from with --to <dir>.`,
     );
   }
-  const root = to
-    ? resolve(cwd, to)
-    : releasesCheckout(uplinkDir, plan.ref as string);
-  const fault = to && plan.ref ? checkoutFault(root, plan.ref) : undefined;
-  if (fault) throw new Error(`${id}: ${fault}`);
-
-  const baked = bakedClientHash(uplinkDir);
-  if (baked === undefined) {
-    throw new Error(
-      `${id}: mod/ExpectedClientHash.g.cs does not exist, so there is no hash to check the bundle against. Run uplink-tools release first.`,
-    );
+  const asTag = isClientTagRef(plan.ref);
+  if (asTag) {
+    const wrongRef = clientTagRefFault(plan.ref as string, id, version);
+    if (wrongRef) throw new Error(wrongRef);
   }
-  const result = copyRelease(
-    plan,
-    from,
-    root,
-    join(clientDir, "docs", "spec.json"),
-    baked,
-  );
-  console.log(`${id}: published to ${result.target}`);
-  console.log(`  bundle   ${result.bundleUrl}`);
-  console.log(`  sidecar  ${result.sidecarUrl}`);
-  if (result.specUrl) console.log(`  spec     ${result.specUrl}`);
-  if (plan.owner) {
-    console.log(
-      `  every published version  https://cdn.jsdelivr.net/gh/${plan.owner}/${plan.repo}@${plan.ref}/${dirname(dirname(plan.treePath))}/`,
-    );
-  }
-  if (switches.has("--push")) {
-    if (!plan.ref) {
+  let tagRemote = "";
+  let tagExisted = false;
+  let root: string;
+  if (asTag) {
+    const origin = git(uplinkDir, "remote", "get-url", "origin");
+    if (!origin.ok && switches.has("--push")) {
       throw new Error(
-        "--push needs a jsDelivr URL, which names the branch to push.",
+        `${id}: --push needs a git remote named origin to push the tag ${plan.ref} to.`,
       );
     }
-    pushRelease(root, plan.ref, `release: ${tag ?? `${id}-v${version}`}`);
+    tagRemote = origin.ok ? origin.out : "";
+    root = to
+      ? resolve(cwd, to)
+      : mkdtempSync(join(tmpdir(), `uplink-${id}-client-`));
+    if (tagRemote) {
+      tagExisted = stageClientTag(root, tagRemote, plan.ref as string);
+    }
+  } else {
+    root = to
+      ? resolve(cwd, to)
+      : releasesCheckout(uplinkDir, plan.ref as string);
   }
-  if (!switches.has("--push") && plan.ref) {
-    console.log(
-      `\nCommit and push ${root} to ${plan.ref} (publish --push does both), then purge both URLs (--purge).`,
+  /* A tag release is staged in a folder of its own that nothing else needs once the tag is pushed. It stays when the run only stages, and when the push failed, since the error says to run again from what is committed there. */
+  const temporary = asTag && !to ? root : undefined;
+  let keep = !switches.has("--push");
+  try {
+    const fault =
+      !asTag && to && plan.ref ? checkoutFault(root, plan.ref) : undefined;
+    if (fault) throw new Error(`${id}: ${fault}`);
+
+    const baked = bakedClientHash(uplinkDir);
+    if (baked === undefined) {
+      throw new Error(
+        `${id}: mod/ExpectedClientHash.g.cs does not exist, so there is no hash to check the bundle against. Run uplink-tools release first.`,
+      );
+    }
+    const result = copyRelease(
+      plan,
+      from,
+      root,
+      join(clientDir, "docs", "spec.json"),
+      baked,
     );
-  }
-  if (switches.has("--purge")) {
-    await purgeJsdelivr(
-      [result.bundleUrl, result.sidecarUrl, result.specUrl].filter(
-        (url): url is string => url !== undefined,
-      ),
-    );
+    console.log(`${id}: published to ${result.target}`);
+    console.log(`  bundle   ${result.bundleUrl}`);
+    console.log(`  sidecar  ${result.sidecarUrl}`);
+    if (result.specUrl) console.log(`  spec     ${result.specUrl}`);
+    if (plan.owner && !asTag) {
+      console.log(
+        `  every published version  https://cdn.jsdelivr.net/gh/${plan.owner}/${plan.repo}@${plan.ref}/${dirname(dirname(plan.treePath))}/`,
+      );
+    }
+    if (switches.has("--push")) {
+      if (!plan.ref) {
+        throw new Error(
+          "--push needs a jsDelivr URL, which names the branch to push.",
+        );
+      }
+      const message = `release: ${tag ?? `${id}-v${version}`}`;
+      if (asTag) {
+        keep = true;
+        pushClientTag(root, tagRemote, plan.ref, tagExisted, message);
+        keep = false;
+      } else {
+        pushRelease(root, plan.ref, message);
+      }
+    }
+    if (!switches.has("--push") && plan.ref) {
+      if (asTag) {
+        console.log(
+          `\nStaged in ${root}. publish --push commits it with no parent, tags it ${plan.ref} and pushes the tag, then purge both URLs (--purge).`,
+        );
+      } else
+        console.log(
+          `\nCommit and push ${root} to ${plan.ref} (publish --push does both), then purge both URLs (--purge).`,
+        );
+    }
+    if (switches.has("--purge")) {
+      await purgeJsdelivr(
+        [result.bundleUrl, result.sidecarUrl, result.specUrl].filter(
+          (url): url is string => url !== undefined,
+        ),
+      );
+    }
+  } finally {
+    if (temporary && !keep) rmSync(temporary, { recursive: true, force: true });
   }
   return 0;
 }

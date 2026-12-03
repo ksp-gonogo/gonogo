@@ -78,6 +78,23 @@ describe("stamping a version", () => {
     );
   });
 
+  it("stamps the version in a client tag as well as in the folder", () => {
+    const dir = fixture();
+    const file = join(dir, "uplink.json");
+    const placeholder = PLACEHOLDER_VERSION;
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        /"url": "[^"]*"/,
+        `"url": "https://cdn.jsdelivr.net/gh/o/r@demo-client-v${placeholder}/releases/demo/${placeholder}/demo.client.js"`,
+      ),
+    );
+    move(dir, { explicit: "1.2.0", rc: false });
+    expect(readFileSync(file, "utf8")).toContain(
+      "@demo-client-v1.2.0/releases/demo/1.2.0/demo.client.js",
+    );
+  });
+
   it("stamps a copy and leaves the committed Uplink as it was", () => {
     const committed = fixture();
     const release = fixture();

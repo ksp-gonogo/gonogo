@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -13,7 +14,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  clientTagRefFault,
   copyRelease,
+  isClientTagRef,
   planPublish,
   publish,
   pushRelease,
@@ -359,5 +362,135 @@ describe("publish", () => {
   it("needs --to for a URL that names no branch", async () => {
     const { root } = uplink("https://example.com/demo/0.0.1/demo.client.js");
     await expect(publish([], root)).rejects.toThrow(/--to <dir>/);
+  });
+});
+
+describe("a client published under its own tag", () => {
+  const TAG_URL =
+    "https://cdn.jsdelivr.net/gh/someone/demo@demo-client-v0.0.1/releases/demo/0.0.1/demo.client.js";
+
+  it("tells a client tag from a branch", () => {
+    expect(isClientTagRef("demo-client-v0.0.1")).toBe(true);
+    expect(isClientTagRef("demo-client-v1.2.3-rc.4")).toBe(true);
+    expect(isClientTagRef("releases")).toBe(false);
+    expect(isClientTagRef("demo-v0.0.1")).toBe(false);
+    expect(isClientTagRef(undefined)).toBe(false);
+  });
+
+  it("refuses a tag for another version", () => {
+    expect(clientTagRefFault("demo-client-v0.0.1", "demo", "0.0.1")).toBe(
+      undefined,
+    );
+    expect(clientTagRefFault("demo-client-v0.0.2", "demo", "0.0.1")).toContain(
+      "its tag is demo-client-v0.0.1",
+    );
+  });
+
+  it("pushes one parentless commit that holds only this release", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { root, origin } = uplink(TAG_URL);
+    expect(await publish(["--push", "--tag", "demo-v0.0.1"], root)).toBe(0);
+    expect(git(origin, "rev-list", "--count", "demo-client-v0.0.1")).toBe("1");
+    expect(
+      git(origin, "ls-tree", "-r", "--name-only", "demo-client-v0.0.1")
+        .split("\n")
+        .sort(),
+    ).toEqual([
+      "releases/demo/0.0.1/demo.client.js",
+      "releases/demo/0.0.1/gonogo-uplink.json",
+    ]);
+    expect(git(origin, "branch", "--list")).toBe("");
+    expect(existsSync(join(root, ".releases"))).toBe(false);
+  });
+
+  it("leaves no staging folder behind once the tag is pushed", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const staging = () =>
+      readdirSync(tmpdir()).filter((name) =>
+        name.startsWith("uplink-demo-client-"),
+      );
+    const before = staging();
+    const { root } = uplink(TAG_URL);
+    await publish(["--push"], root);
+    expect(staging()).toEqual(before);
+  });
+
+  it("is harmless to repeat, and names the same commit", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { root, origin } = uplink(TAG_URL);
+    await publish(["--push"], root);
+    const first = git(origin, "rev-parse", "demo-client-v0.0.1");
+    expect(await publish(["--push"], root)).toBe(0);
+    expect(git(origin, "rev-parse", "demo-client-v0.0.1")).toBe(first);
+  });
+
+  it("never moves a tag that is on origin with other bytes", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { root, origin } = uplink(TAG_URL);
+    await publish(["--push"], root);
+    const first = git(origin, "rev-parse", "demo-client-v0.0.1");
+    writeFileSync(
+      join(root, "client/dist/demo/demo.client.js"),
+      "export const b = 2;\n",
+    );
+    bakeHash(root, hashOf("export const b = 2;\n"));
+    await expect(publish(["--push"], root)).rejects.toThrow(
+      /already published with different bytes/,
+    );
+    expect(git(origin, "rev-parse", "demo-client-v0.0.1")).toBe(first);
+  });
+
+  it("refuses to move a tag whose release gained a file", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { root, origin } = uplink(TAG_URL);
+    await publish(["--push"], root);
+    const first = git(origin, "rev-parse", "demo-client-v0.0.1");
+    mkdirSync(join(root, "client/docs"), { recursive: true });
+    writeFileSync(join(root, "client/docs/spec.json"), "{}");
+    await expect(publish(["--push"], root)).rejects.toThrow(
+      /already on origin with different content/,
+    );
+    expect(git(origin, "rev-parse", "demo-client-v0.0.1")).toBe(first);
+  });
+
+  it("publishes a later version as its own tag and leaves the first alone", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { root, origin } = uplink(TAG_URL);
+    await publish(["--push"], root);
+    writeFileSync(join(root, "client/package.json"), '{"version":"0.0.2"}');
+    writeFileSync(
+      join(root, "uplink.json"),
+      JSON.stringify({
+        id: "demo",
+        client: { url: TAG_URL.replace(/0\.0\.1/g, "0.0.2") },
+      }),
+    );
+    await publish(["--push"], root);
+    expect(git(origin, "tag", "--list").split("\n").sort()).toEqual([
+      "demo-client-v0.0.1",
+      "demo-client-v0.0.2",
+    ]);
+    expect(git(origin, "rev-list", "--count", "demo-client-v0.0.2")).toBe("1");
+  });
+
+  it("refuses a URL whose tag is for another version before staging anything", async () => {
+    const { root, origin } = uplink(
+      TAG_URL.replace("client-v0.0.1", "client-v0.0.9"),
+    );
+    await expect(publish(["--push"], root)).rejects.toThrow(
+      /its tag is demo-client-v0.0.1/,
+    );
+    expect(git(origin, "tag", "--list")).toBe("");
+  });
+
+  it("without --push stages the release and pushes nothing", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { root, origin } = uplink(TAG_URL);
+    const stage = tmp();
+    expect(await publish(["--to", stage], root)).toBe(0);
+    expect(
+      readFileSync(join(stage, "releases/demo/0.0.1/demo.client.js"), "utf8"),
+    ).toBe("export const a = 1;\n");
+    expect(git(origin, "tag", "--list")).toBe("");
   });
 });

@@ -30,7 +30,8 @@ export const VERSION_USAGE = `uplink-tools version [<version> | --bump <kind> --
 
   Stamp the Uplink with its release version everywhere it is written:
   client/package.json, client/package-lock.json, the UPLINK_VERSION constant in
-  client/src/uplink.ts and the version folder of client.url in uplink.json. Then
+  client/src/uplink.ts and the version folder of client.url in uplink.json, and
+  the version in its <id>-client-v<version> tag when it names one. Then
   write the page, which carries the version into README.md, gonogo-uplink.json
   and docs/spec.json. The committed files hold ${PLACEHOLDER_VERSION}; run this in a
   checkout that is not committed back. Nothing is committed. When any step
@@ -388,7 +389,12 @@ export function moveVersion(
     if (url) {
       writeFileSync(
         declarationFile,
-        declarationText.replace(url, url.replace(`/${committed}/`, `/${to}/`)),
+        declarationText.replace(
+          url,
+          url
+            .replace(`-client-v${committed}/`, `-client-v${to}/`)
+            .replace(`/${committed}/`, `/${to}/`),
+        ),
       );
     }
 
