@@ -1242,7 +1242,13 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
       { t: 50, kind: "action", text: "", source: "a.ks", waits: "target" },
       { t: 90, kind: "note", text: "", source: "a.ks", holds: [], ends: true },
     ]);
-    expect(found).toEqual({ flies: [], gives: [], stalls: [], errors: [] });
+    expect(found).toEqual({
+      flies: [],
+      gives: [],
+      waits: [],
+      stalls: [],
+      errors: [],
+    });
   });
 
   it("puts what a script waits for on the step that gives it, once", () => {

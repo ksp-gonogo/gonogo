@@ -332,6 +332,17 @@ class Scheduled implements PilotRun, LeftToScript {
   }
 }
 
+/* A run with the events of a pilot that covers none of the plan, which say why its steps have no answer, added to its own. */
+function withEvents(run: PilotRun, extra: readonly PilotEvent[]): PilotRun {
+  return new Proxy(run, {
+    get(target, prop) {
+      if (prop === "events") return [...target.events, ...extra];
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 /**
  * A pilot that flies the plan steps `first` covers, wherever they fall in the
  * plan, and leaves the rest to `second`, which flies each stretch between
@@ -346,7 +357,10 @@ export function handOver(first: Pilot, second: Pilot): Pilot {
     flownByHand: second.flownByHand,
     begin(plan, hand, flying, settings, link?: PilotLink) {
       const lead = first.begin(plan, hand, flying, settings, link);
-      if (lead.covers.size === 0) return second.begin(plan, hand, flying);
+      if (lead.covers.size === 0) {
+        const run = second.begin(plan, hand, flying);
+        return lead.events.length === 0 ? run : withEvents(run, lead.events);
+      }
       return new Scheduled(
         lead,
         first.alongside === true,

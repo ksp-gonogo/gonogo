@@ -90,6 +90,26 @@ describe("handOver", () => {
     expect(log).toEqual(["rest@0"]);
   });
 
+  it("keeps the events of a lead that covers nothing, beside the second pilot's own", () => {
+    const lead: Pilot = {
+      id: "lead",
+      begin: () => ({
+        reached: new Map(),
+        covers: new Set(),
+        events: [{ t: 0, kind: "note", text: "why", step: "b" }],
+        error: undefined,
+        finished: true,
+        step: () => ({ throttle: 0 }),
+      }),
+    };
+    const rest = scripted("rest", ["transfer"], 1, []);
+    const run = handOver(lead, rest).begin([step("b", "transfer")]);
+    expect(run.events).toEqual([
+      { t: 0, kind: "note", text: "why", step: "b" },
+    ]);
+    expect(run.covers.has("b")).toBe(true);
+  });
+
   it("ends the run with the lead's error and never asks the second", () => {
     const log: string[] = [];
     const failing: Pilot = {

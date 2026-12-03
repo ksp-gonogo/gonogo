@@ -683,6 +683,14 @@ export interface PilotGives {
   what: string;
 }
 
+/** What a script waits for, on the step of the plan that started it. */
+export interface PilotWaits {
+  stepId: string;
+  source: string;
+  /** The wait as the pilot words it after the script's name, such as "waits for action group 1". */
+  text: string;
+}
+
 /** A step of the plan a pilot can never finish, such as a wait for a script that waits for what no step before it gives. */
 export interface PilotStall {
   stepId: string;
@@ -727,6 +735,7 @@ export function pilotFacts(
 ): {
   flies: PilotFlies[];
   gives: PilotGives[];
+  waits: PilotWaits[];
   stalls: PilotStall[];
   errors: PilotError[];
 } {
@@ -737,8 +746,19 @@ export function pilotFacts(
   );
   const failed = new Set(failures.map((e) => e.source));
   const gives = new Map<string, PilotGives>();
+  const waits = new Map<string, PilotWaits>();
   const stalls = new Map<string, PilotStall>();
   for (const e of run.events) {
+    if (e.startedBy !== undefined && e.waits !== undefined && e.source) {
+      const lead = `${e.source} `;
+      waits.set(`${e.startedBy}\n${e.source}\n${e.waits}`, {
+        stepId: e.startedBy,
+        source: e.source,
+        text: e.text.startsWith(lead)
+          ? e.text.slice(lead.length)
+          : `waits for ${e.waits}`,
+      });
+    }
     if (e.givenBy !== undefined && e.waits !== undefined && e.source)
       gives.set(`${e.givenBy}\n${e.source}\n${e.waits}`, {
         stepId: e.givenBy,
@@ -840,6 +860,7 @@ export function pilotFacts(
   return {
     flies,
     gives: [...gives.values()],
+    waits: [...waits.values()],
     stalls: [...stalls.values()],
     errors: [...errors.values()],
   };
@@ -1058,6 +1079,7 @@ export function usePlanningSettles(): boolean {
 export function usePlanningPilotFacts(): {
   flies: readonly PilotFlies[];
   gives: readonly PilotGives[];
+  waits: readonly PilotWaits[];
   stalls: readonly PilotStall[];
   errors: readonly PilotError[];
 } {
@@ -1073,7 +1095,13 @@ export function usePlanningPilotFacts(): {
   }, [run, centre, steps]);
 }
 
-const NO_FACTS = { flies: [], gives: [], stalls: [], errors: [] } as const;
+const NO_FACTS = {
+  flies: [],
+  gives: [],
+  waits: [],
+  stalls: [],
+  errors: [],
+} as const;
 
 /** Where, when and how fast the run the planning tiles read comes down, with the spread across the drawn runs. `undefined` without a ready prediction. */
 export function usePlanningLanding(): PlanningLanding | undefined {

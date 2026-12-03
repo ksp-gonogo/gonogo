@@ -42617,6 +42617,10 @@
         "note": "Marks a plan step the pilot can never finish"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#startedBy?",
+        "note": "For a wait: the id of the plan step that started the script, so the Flight Plan can write the wait on that step"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#step?",
         "note": "The plan step a mark is for, so the Flight Plan can show a settling step's own burn"
       },
@@ -46699,6 +46703,10 @@
       {
         "key": "sitrep-sdk ./registry ~PilotEvent#stalls?",
         "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotEvent#startedBy?",
+        "note": "For a wait: the id of the plan step that started the script, so the Flight Plan can write the wait on that step"
       },
       {
         "key": "sitrep-sdk ./registry ~PilotEvent#step?",

@@ -6,6 +6,7 @@ import {
   usePlanningPilotFacts,
   usePlanningSettleBurns,
   usePlanningStepMisses,
+  usePlanningStepReasons,
   usePlanningStepUnknown,
   waitUntil,
 } from "@ksp-gonogo/core";
@@ -165,6 +166,7 @@ export function StepCard({
   const facts = usePlanningPilotFacts();
   const refusals = usePlanningEngineRefusals();
   const burns = usePlanningSettleBurns();
+  const reasons = usePlanningStepReasons();
   const unknownNow = usePlanningStepUnknown(step.id);
   const misses = usePlanningStepMisses();
   const centre = usePlanningCentre();
@@ -178,13 +180,14 @@ export function StepCard({
     planning || predicted ? all.filter((f) => f.stepId === step.id) : [];
   const errors = touching(facts.errors);
   /* A script's error on a step speaks for it there, in place of what it flew the step with until then. */
-  /* What a script gives and flies is said in rows, which only the planning card has. */
+  /* What a script flies is said in rows, which only the planning card has. What it gives and waits for, and why a step stalls, the dashboard tile reading a prediction says too. */
   const flies = planning
     ? touching(facts.flies).filter(
         (f) => !errors.some((e) => e.source === f.source),
       )
     : [];
-  const gives = planning ? touching(facts.gives) : [];
+  const gives = touching(facts.gives);
+  const waits = touching(facts.waits);
   const stall = touching(facts.stalls)[0];
   const refused = planning
     ? [
@@ -345,6 +348,11 @@ export function StepCard({
             {`No body or craft named "${unknownTarget}"`}
           </Text>
         ) : null}
+        {(scored.notFlown || scored.endNotKnown) && reasons.has(step.id) ? (
+          <Text size="xs" level="muted">
+            {reasons.get(step.id)}
+          </Text>
+        ) : null}
         {scored.behindUnknown !== undefined ? (
           <Text size="xs" level="muted">
             {`Follows step ${scored.behindUnknown}, which is not known`}
@@ -355,9 +363,16 @@ export function StepCard({
             {text}
           </Text>
         ))}
-        {planning && stall && !stall.failed ? (
+        {(planning || predicted) && stall && !stall.failed ? (
           <ScriptRow text={stall.on} source={stall.source} />
         ) : null}
+        {waits.map((w) => (
+          <ScriptRow
+            key={`waits-${w.source}-${w.text}`}
+            text={w.text}
+            source={w.source}
+          />
+        ))}
         {(planning ? errors : []).map((e) => (
           <ErrorRow
             key={`error-${e.source}-${e.line}`}

@@ -884,7 +884,7 @@ describe("the Flight Plan's planning pane", () => {
       expect(row.queryByText("Stalls")).toBeNull();
     });
 
-    it("reads Stalls on the tile too, in place of the step's verdict and with no row", async () => {
+    it("reads Stalls on the tile too, in place of the step's verdict and with the reason row", async () => {
       await flown([
         {
           t: 3,
@@ -897,9 +897,25 @@ describe("the Flight Plan's planning pane", () => {
         },
       ]);
       await tile().findByText("Stalls");
-      expect(tile().queryByText("action group 1")).toBeNull();
-      expect(tile().queryByText("boot/agwait.ks")).toBeNull();
+      expect(tile().getByText("action group 1")).toBeTruthy();
+      expect(tile().getByText("boot/agwait.ks")).toBeTruthy();
       expect(tile().queryByText("Likely to fail")).toBeNull();
+    });
+
+    it("says on the tile what a step gives and what the script started by a step waits for", async () => {
+      await flown([
+        {
+          t: 3,
+          kind: "action",
+          text: "boot/agwait.ks waits for action group 1",
+          source: "boot/agwait.ks",
+          waits: "action group 1",
+          givenBy: "go",
+          startedBy: "go",
+        },
+      ]);
+      await tile().findByText("gives action group 1");
+      expect(tile().getByText("waits for action group 1")).toBeTruthy();
     });
 
     it("reads Error on the tile for the step a script stops in, with no file or line", async () => {

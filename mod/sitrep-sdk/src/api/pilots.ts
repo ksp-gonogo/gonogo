@@ -131,6 +131,8 @@ export interface PilotEvent {
   waits?: string;
   /** For a wait: the id of the plan step that gives what is waited for. Absent when no step the plan has still to fly gives it. */
   givenBy?: string;
+  /** For a wait: the id of the plan step that started `source`. The Flight Plan writes the wait on that step. */
+  startedBy?: string;
   /**
    * True on a note for a plan step the pilot can never finish, such as a wait
    * for a script that itself waits for something no step before it gives. The
