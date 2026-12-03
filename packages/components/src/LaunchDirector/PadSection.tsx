@@ -26,7 +26,12 @@ import {
   padKindLabel,
 } from "./pads";
 import { ShipPicker } from "./ShipPicker";
-import { launchFacilityArg, type SavedShip } from "./ships";
+import {
+  EDITOR_CRAFT_KEY,
+  type LiveEditorCraft,
+  launchFacilityArg,
+  type SavedShip,
+} from "./ships";
 import type { LaunchDirectorSlotContext } from "./slots";
 import {
   CraftMapLayout,
@@ -68,6 +73,9 @@ interface PadSectionProps {
   /** Too narrow for a pad's name and its occupancy on one line, so the occupancy sits beneath. */
   narrow: boolean;
   launchCmd: CommandButtonHandle & Pick<UseCommandResult, "check">;
+  launchEditorCmd: CommandButtonHandle & Pick<UseCommandResult, "check">;
+  /** The craft open in the editor, listed first; null outside an editor. */
+  liveCraft: LiveEditorCraft | null;
   /** Recovers the vessel on a pad by id, which the pad's occupant is not the active craft for. */
   recoverVesselCmd: CommandButtonHandle;
   revertEditorCmd: CommandButtonHandle;
@@ -156,16 +164,15 @@ export function PadSection(props: PadSectionProps) {
                     }}
                   />
                 </PadAside>
+                {expanded && (
+                  <PadDetail>
+                    <OpenPad {...props} site={site} />
+                  </PadDetail>
+                )}
               </PadCard>
             );
           })}
         </PadList>
-      )}
-      {/* One area under the list, so opening another pad moves no pad row. */}
-      {activePad && (
-        <PadDetail>
-          <OpenPad {...props} site={activePad} />
-        </PadDetail>
       )}
       {/* Pre-launch checklist augments. */}
       <AugmentSlot name="launch-director.preflight" props={slotContext} />
@@ -187,6 +194,8 @@ function OpenPad({
   rows,
   split,
   launchCmd,
+  launchEditorCmd,
+  liveCraft,
   recoverVesselCmd,
   revertEditorCmd,
   flyable,
@@ -227,7 +236,7 @@ function OpenPad({
       </PadActions>
     );
   }
-  if (!craftKnown) {
+  if (!craftKnown && liveCraft === null) {
     return (
       <>
         <EmptyNote>Awaiting saved-craft telemetry</EmptyNote>
@@ -237,7 +246,7 @@ function OpenPad({
       </>
     );
   }
-  if (padCraft.length === 0) {
+  if (padCraft.length === 0 && liveCraft === null) {
     return (
       <>
         <EmptyNote>
@@ -249,9 +258,11 @@ function OpenPad({
       </>
     );
   }
-  const ship = selectedShip
-    ? padCraft.find((s) => s.file === selectedShip)
-    : undefined;
+  const liveSelected = liveCraft !== null && selectedShip === EDITOR_CRAFT_KEY;
+  const ship =
+    selectedShip && !liveSelected
+      ? padCraft.find((s) => s.file === selectedShip)
+      : undefined;
   /**
    * The selection minus anyone the roster no longer calls available: the mod
    * skips a name it cannot seat without refusing, so "(3 crew)" could fly two.
@@ -292,6 +303,7 @@ function OpenPad({
           : crew.filter((k) => crewReading(k) === "available").length
       }
       showLaunched={split}
+      liveCraft={liveCraft}
       gateReason={(craft) => {
         const gate = launchCmd.gateFor?.({
           shipName: craft.file,
@@ -302,47 +314,60 @@ function OpenPad({
         return gate?.blocked ? commandGateSentence(gate) : null;
       }}
       detail={
-        ship && (
+        liveSelected && liveCraft ? (
           <PadColumn>
-            <CrewPicker
-              crew={crew}
-              selectedCrew={selectedCrew}
-              manifestSize={manifest.length}
-              seats={ship.crewSeats}
-              onToggleCrew={onToggleCrew}
-              rows={rows}
-            />
             <LaunchControls>
-              <LaunchAction
-                handle={launchCmd}
-                args={{
-                  shipName: ship.file,
-                  facility: launchFacilityArg(ship),
-                  site: site.name,
-                  crew: manifest,
-                }}
-                shipName={ship.name}
-                crewCount={manifest.length}
-                blockedReason={launchBlocked}
+              <LaunchEditorAction
+                handle={launchEditorCmd}
+                site={site.name}
+                craftName={liveCraft.name}
               />
             </LaunchControls>
-            {!split && (
-              <SavedCraftStages
-                key={`${launchFacilityArg(ship)}/${ship.file}`}
-                facility={launchFacilityArg(ship)}
-                file={ship.file}
-              />
-            )}
           </PadColumn>
+        ) : (
+          ship && (
+            <PadColumn>
+              <CrewPicker
+                crew={crew}
+                selectedCrew={selectedCrew}
+                manifestSize={manifest.length}
+                seats={ship.crewSeats}
+                onToggleCrew={onToggleCrew}
+                rows={rows}
+              />
+              <LaunchControls>
+                <LaunchAction
+                  handle={launchCmd}
+                  args={{
+                    shipName: ship.file,
+                    facility: launchFacilityArg(ship),
+                    site: site.name,
+                    crew: manifest,
+                  }}
+                  shipName={ship.name}
+                  crewCount={manifest.length}
+                  blockedReason={launchBlocked}
+                />
+              </LaunchControls>
+              {!split && (
+                <SavedCraftStages
+                  key={`${launchFacilityArg(ship)}/${ship.file}`}
+                  facility={launchFacilityArg(ship)}
+                  file={ship.file}
+                />
+              )}
+            </PadColumn>
+          )
         )
       }
     />
   );
-  const pickPrompt = ship ? null : (
-    <LaunchControls>
-      <BlockedLaunch reason="Pick a craft to launch" />
-    </LaunchControls>
-  );
+  const pickPrompt =
+    ship || liveSelected ? null : (
+      <LaunchControls>
+        <BlockedLaunch reason="Pick a craft to launch" />
+      </LaunchControls>
+    );
   if (!split) {
     return (
       <>
@@ -446,6 +471,39 @@ function LaunchAction({
           ? `Launch ${shipName} (${crewCount} crew)`
           : `Launch ${shipName} unmanned`
       }
+      confirmLabel="Confirm launch"
+    />
+  );
+}
+
+/**
+ * The launch control for the craft open in the editor. It asks the mod
+ * whether this launch would be refused whenever the pad changes, and the game
+ * itself judges the craft's parts, funds and crew once it is sent.
+ */
+function LaunchEditorAction({
+  handle,
+  site,
+  craftName,
+}: {
+  handle: PadSectionProps["launchEditorCmd"];
+  site: string;
+  craftName: string;
+}) {
+  const { check } = handle;
+  const args = { site };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the site is the trigger
+  useEffect(() => {
+    void check?.(args);
+  }, [check, site]);
+  return (
+    <ArmedButton
+      bindAs="launch"
+      kind="launch"
+      handle={handle}
+      args={args}
+      commandLabel={`Launch ${craftName}`}
+      label={`Launch ${craftName}`}
       confirmLabel="Confirm launch"
     />
   );

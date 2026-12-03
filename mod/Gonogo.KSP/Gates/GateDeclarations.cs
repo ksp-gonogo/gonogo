@@ -270,6 +270,14 @@ namespace Gonogo.KSP.Gates
                     KspGateEvaluators.Quantities.LaunchSiteClear),
             };
 
+            // The editor's own Launch button runs KSP's checks itself, so only
+            // where it exists and whether the sending centre may reach the site are asked here.
+            table[FlightOpsCommandProvider.LaunchEditorCraftCommand] = new[]
+            {
+                CareerGates.Scene(GameScenes.EDITOR),
+                LaunchAuthorityGate.Requirement(),
+            };
+
             // Writing a node plans, and planning is two buildings: the Tracking
             // Station attaches the solver a node lives on, Mission Control lets a
             // node be placed on it. Removing one is never gated, since the undo is

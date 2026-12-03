@@ -727,6 +727,40 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// Launches what the editor holds through <c>EditorLogic.launchVessel</c>,
+        /// the method the editor's Launch button calls, so KSP's own pre-flight
+        /// tests (part count, size, mass, experimental parts, funds, facility,
+        /// crew) run and refuse or ask in the game exactly as for a player.
+        ///
+        /// <para>A success means the launch was started: a test that needs the
+        /// player's answer (experimental parts) opens KSP's own dialog.</para>
+        /// </summary>
+        public CommandResult LaunchEditorCraft(string site)
+        {
+            if (HighLogic.LoadedScene != GameScenes.EDITOR)
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.WrongScene, $"the game is in the {GameWords.Phrase(HighLogic.LoadedScene)} scene");
+            }
+
+            var editor = EditorLogic.fetch;
+            if (editor == null || editor.ship == null || editor.ship.parts.Count == 0)
+            {
+                return CommandResult.Fail(CommandErrorCode.NoVessel, "the editor holds no craft");
+            }
+
+            if (FlightGlobals.ActiveVessel != null)
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.NotClearToProceed,
+                    "a vessel from the last flight is still in the world");
+            }
+
+            editor.launchVessel(site);
+            return CommandResult.Ok();
+        }
+
+        /// <summary>
         /// Both ends of a launch and the planetary system each sits in: the
         /// centre's body as its source reported it (a crewed vessel's is its
         /// current sphere of influence, landed or not), and the site's host body.

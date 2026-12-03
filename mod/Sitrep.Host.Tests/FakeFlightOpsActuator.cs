@@ -34,6 +34,8 @@ namespace Sitrep.Host.Tests
         public CommandResult RecoverResult = CommandResult.Ok();
         public CommandResult RecoverVesselResult = CommandResult.Ok();
         public CommandResult LaunchResult = CommandResult.Ok();
+        public CommandResult LaunchEditorCraftResult = CommandResult.Ok();
+        public string? LastLaunchEditorCraftSite;
 
         public bool LoadScheduled { get; set; }
         public int QuicksaveCallCount;
@@ -95,6 +97,12 @@ namespace Sitrep.Host.Tests
         {
             LastRecoverVesselId = vesselId;
             return RecoverVesselResult;
+        }
+
+        public CommandResult LaunchEditorCraft(string site)
+        {
+            LastLaunchEditorCraftSite = site;
+            return LaunchEditorCraftResult;
         }
 
         public CommandResult Launch(string shipName, EditorFacilityKind facility, string site, IReadOnlyList<string> crew)

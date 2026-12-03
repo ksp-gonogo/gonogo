@@ -78,6 +78,7 @@ import type {
   LastKnownPathReply,
   LastKnownPathRequest,
   LaunchArgs,
+  LaunchEditorCraftArgs,
   LoadScheduled,
   ModeDeclaration,
   ModeInputArgs,
@@ -193,6 +194,8 @@ export interface GeneratedCommandArgsMap {
   "host.station.revoke": HostRevokeStationArgs;
   /** Load a saved craft onto a launch site. */
   "ksp.launch": LaunchArgs;
+  /** Launch the craft the editor currently holds, the way the editor's own Launch button does: KSP runs its own part, size, mass, funds and facility checks on it and refuses or asks the player itself. */
+  "ksp.launchEditorCraft": LaunchEditorCraftArgs;
   /** Load the quicksave, or the save it replaced. */
   "ksp.quickload": QuickloadArgs;
   /** Save the flight to the quicksave slot. */
@@ -398,6 +401,8 @@ export interface GeneratedCommandReplyMap {
   "host.station.revoke": CommandResult;
   /** Load a saved craft onto a launch site. */
   "ksp.launch": CommandResult;
+  /** Launch the craft the editor currently holds, the way the editor's own Launch button does: KSP runs its own part, size, mass, funds and facility checks on it and refuses or asks the player itself. */
+  "ksp.launchEditorCraft": CommandResult;
   /** Load the quicksave, or the save it replaced. */
   "ksp.quickload": CommandResultOf<LoadScheduled>;
   /** Save the flight to the quicksave slot. */
@@ -586,6 +591,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "host.station.check": "HostStationCheckReply",
   "host.station.revoke": "CommandResult",
   "ksp.launch": "CommandResult",
+  "ksp.launchEditorCraft": "CommandResult",
   "ksp.quickload": "CommandResultOf<LoadScheduled>",
   "ksp.quicksave": "CommandResultOf<SaveWritten>",
   "ksp.recover": "CommandResult",
@@ -735,6 +741,7 @@ export const GENERATED_COMMAND_RAIL = {
   "host.station.check": { replies: true, delayed: false },
   "host.station.revoke": { replies: true, delayed: false },
   "ksp.launch": { replies: true, delayed: false },
+  "ksp.launchEditorCraft": { replies: true, delayed: false },
   "ksp.quickload": { replies: true, delayed: false, meta: true },
   "ksp.quicksave": { replies: true, delayed: false, meta: true },
   "ksp.recover": { replies: true, delayed: false, meta: true },
@@ -839,6 +846,7 @@ export const GENERATED_COMMAND_IDS = [
   "host.station.check",
   "host.station.revoke",
   "ksp.launch",
+  "ksp.launchEditorCraft",
   "ksp.quickload",
   "ksp.quicksave",
   "ksp.recover",
