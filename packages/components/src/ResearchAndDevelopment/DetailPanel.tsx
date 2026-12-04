@@ -14,9 +14,6 @@ import { UnlockControl } from "./UnlockControl";
 import type { UnlockHandlers } from "./unlock";
 import type { TechNode } from "./wire";
 
-/** The most parts the pane lists before collapsing the rest into a count. */
-const PARTS_LISTED = 6;
-
 interface DetailPanelProps {
   node: TechNode;
   onClose: () => void;
@@ -74,7 +71,7 @@ export function DetailPanel({
           chargesScience={chargesScience}
         />
       )}
-      <NodeParts node={node} limit={PARTS_LISTED} />
+      <NodeParts node={node} />
     </Stack>
   );
 }

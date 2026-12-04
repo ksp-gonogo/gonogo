@@ -14,7 +14,7 @@ import {
   useRowFilter,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 import { DetailPanel } from "./DetailPanel";
 import {
   computeResearchable,
@@ -39,6 +39,9 @@ export interface ResearchAndDevelopmentViewProps {
   unlockCmd: CommandButtonHandle;
   unlockBlocked: boolean;
 }
+
+/** The frame takes the section's height, so the graph scrolls inside it instead of the frame stopping at the graph's own height. */
+const GRAPH_FRAME: CSSProperties = { flex: 1, minHeight: 0 };
 
 type ListFilter = "all" | "researchable" | "unlocked";
 
@@ -188,7 +191,7 @@ export function ResearchAndDevelopmentView({
         sections={[
           stats,
           <Section key="graph" fill>
-            <FramedDisplay>
+            <FramedDisplay style={GRAPH_FRAME}>
               <TechGraph
                 nodes={allNodes}
                 tiers={tiers}

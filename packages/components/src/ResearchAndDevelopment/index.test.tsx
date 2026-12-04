@@ -291,6 +291,39 @@ describe("ResearchAndDevelopmentComponent", () => {
     expect(within(pane).queryByText("start")).toBeNull();
   });
 
+  it("lists every part of a selected node, with no truncated count", async () => {
+    const user = userEvent.setup();
+    const fixture = setupStreamFixture({
+      pinnedUt: 10,
+      suspendFrames: true,
+    });
+    const parts = Array.from({ length: 9 }, (_, i) => ({
+      name: `part${i}`,
+      title: `Test Part ${i}`,
+      manufacturer: "Test Works",
+      category: "Utility",
+      entryCost: 0,
+      purchased: false,
+    }));
+    const nodes = [{ ...SAMPLE_NODES[0], parts }, ...SAMPLE_NODES.slice(1)];
+    render(
+      <fixture.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "tt" }}>
+          <ResearchAndDevelopmentComponent config={{}} id="tt" w={16} h={12} />
+        </DashboardItemContext.Provider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("career.status", careerStatusFrom(nodes, 100));
+    });
+    await user.click(await screen.findByRole("button", { name: /^Start/ }));
+    const pane = screen.getByRole("region", { name: "Start details" });
+    for (const p of parts) {
+      expect(within(pane).getByText(p.title)).toBeInTheDocument();
+    }
+    expect(within(pane).queryByText(/more\.\.\./)).toBeNull();
+  });
+
   it("darkens Unlock on a short balance only once the node's gate refuses it", async () => {
     const user = userEvent.setup();
     const fixture = setupStreamFixture({

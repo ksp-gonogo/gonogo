@@ -4,7 +4,6 @@ import {
   Cluster,
   ExpandableText,
   Row,
-  RowName,
   Stack,
   Tag,
   Text,
@@ -47,27 +46,22 @@ export function NodeRequires({
 
 interface NodePartsProps {
   node: TechNode;
-  /** Parts drawn before a "+N more" line; every part when absent. */
-  limit?: number;
   /** Whether an unbought part shows its funds entry cost. */
   showEntryCost?: boolean;
 }
 
 export function NodeParts({
   node,
-  limit,
   showEntryCost = false,
 }: Readonly<NodePartsProps>) {
   if (node.parts.length === 0) return null;
-  const shown = limit === undefined ? node.parts : node.parts.slice(0, limit);
-  const hidden = node.parts.length - shown.length;
   return (
     <Stack gap="related-packed">
       <Text level="faint" size="xs">
         Parts ({node.parts.length})
       </Text>
       <Stack as="ul" gap="related-dense">
-        {shown.map((p) => (
+        {node.parts.map((p) => (
           <Row key={p.name} wrap>
             <Tooltip text={p.manufacturer || undefined} focusable>
               <PartName>
@@ -94,13 +88,6 @@ export function NodeParts({
             </Cluster>
           </Row>
         ))}
-        {hidden > 0 && (
-          <Row>
-            <RowName>
-              <Text level="faint">+{hidden} more...</Text>
-            </RowName>
-          </Row>
-        )}
       </Stack>
     </Stack>
   );
