@@ -100,7 +100,7 @@ export const GridItemContent = memo(function GridItemContent({
     onRemove,
     updateItemConfig,
   };
-  return def.expandable === true ? (
+  return def.expandable !== false ? (
     <ExpandableTile {...tileProps} />
   ) : (
     <TileContent {...tileProps} />
@@ -119,7 +119,7 @@ interface TileProps {
 }
 
 /**
- * A tile of a widget registered with `expandable`: the same tile with an Expand
+ * A tile of a widget not registered with `expandable: false`: the same tile with an Expand
  * button, its widget drawn through a host node that moves into the dialog. Kept
  * apart from {@link TileContent} so the dialog hook is only called for a widget
  * that can be expanded.

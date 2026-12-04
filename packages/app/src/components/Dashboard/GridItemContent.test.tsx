@@ -18,11 +18,17 @@ import {
   useContributions,
   useWidgetMeta,
 } from "@ksp-gonogo/core";
-import { render, screen } from "@ksp-gonogo/test-utils";
-import { Panel } from "@ksp-gonogo/ui-kit";
+import { render as renderWithRail, screen } from "@ksp-gonogo/test-utils";
+import { ModalProvider, Panel } from "@ksp-gonogo/ui-kit";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GridItemContent } from "./GridItemContent";
 import type { DashboardItem } from "./index";
+
+/** Every tile reaches the dashboard's dialog host, so a tile renders inside one. */
+function render(ui: ReactElement) {
+  return renderWithRail(<ModalProvider>{ui}</ModalProvider>);
+}
 
 declare module "@ksp-gonogo/core" {
   interface ContributionRegistry {

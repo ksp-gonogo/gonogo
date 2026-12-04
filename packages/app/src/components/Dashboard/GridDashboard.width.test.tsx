@@ -4,7 +4,9 @@ import {
   clearRegistry,
   registerComponent,
 } from "@ksp-gonogo/core";
-import { render } from "@ksp-gonogo/test-utils";
+import { render as renderWithRail } from "@ksp-gonogo/test-utils";
+import { ModalProvider } from "@ksp-gonogo/ui-kit";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const gridWidths: number[] = [];
@@ -33,6 +35,11 @@ vi.mock("../../pushToMain/PushClientContext", () => ({
 }));
 
 import { GridDashboard } from "./GridDashboard";
+
+/** Every tile reaches the dashboard's dialog host, so a tile renders inside one. */
+function render(ui: ReactElement) {
+  return renderWithRail(<ModalProvider>{ui}</ModalProvider>);
+}
 
 function StubWidget(_: ComponentProps) {
   return <div />;

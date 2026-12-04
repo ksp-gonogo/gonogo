@@ -350,7 +350,7 @@ export interface ComponentDefinition<Config = Record<string, unknown>> {
    */
   pushable?: boolean;
   /**
-   * Adds an Expand button to the widget's tile on the desktop grid, which opens the widget in a dialog that fills the window. The widget is the same instance in the tile and in the dialog, so its typed text, scroll position and selection carry over, and it is given the dialog's size as its `w` and `h`. Useful for a widget that needs more room than a tile gives it. Not shown on the phone and touch list dashboard.
+   * Whether the widget's tile on the desktop grid has an Expand button, which opens the widget in a dialog that fills the window. On unless set to `false`. The widget is the same instance in the tile and in the dialog, so its typed text, scroll position and selection carry over, and it is given the dialog's size as its `w` and `h`. Useful for giving an operator more room than a tile does; set `false` on a widget that shows one figure or is a single control, where more room adds nothing. Not shown on the phone and touch list dashboard.
    */
   expandable?: boolean;
   /**

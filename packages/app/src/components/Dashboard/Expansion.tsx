@@ -143,8 +143,8 @@ export interface Expansion {
  * Holds the state of one expandable tile. The widget is rendered once, into a
  * node of its own through a portal, and that node is moved between the tile and
  * the dialog, so React never unmounts the widget and it keeps every piece of
- * state it holds. Used by the grid tile of a widget registered with
- * `expandable`.
+ * state it holds. Used by the grid tile of every widget not registered with
+ * `expandable: false`.
  */
 export function useExpansion({ name }: Readonly<{ name: string }>): Expansion {
   const { open: openModal, close } = useModal();

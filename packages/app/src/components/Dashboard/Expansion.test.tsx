@@ -92,7 +92,7 @@ describe("an expandable widget's tile", () => {
     );
   });
 
-  it("has no Expand button unless the widget opted in", () => {
+  it("has no Expand button when the widget opted out", () => {
     mount({ expandable: false });
     expect(screen.queryByRole("button", { name: /^Expand / })).toBeNull();
   });

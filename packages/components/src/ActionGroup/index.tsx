@@ -77,6 +77,7 @@ registerComponent<ActionGroupConfig>({
   description: "Toggle one action group or system.",
   tags: ["control", "telemetry"],
   defaultSize: { w: 6, h: 6 },
+  expandable: false,
   minSize: { w: 5, h: 4 },
   mobileWidth: "half",
   component: ActionGroupComponent,

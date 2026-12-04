@@ -9,9 +9,16 @@ import {
   clearRegistry,
   registerComponent,
 } from "@ksp-gonogo/core";
-import { render, screen } from "@ksp-gonogo/test-utils";
+import { render as renderWithRail, screen } from "@ksp-gonogo/test-utils";
+import { ModalProvider } from "@ksp-gonogo/ui-kit";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GridDashboard, rowHeightFor } from "./GridDashboard";
+
+/** Every tile reaches the dashboard's dialog host, so a tile renders inside one. */
+function render(ui: ReactElement) {
+  return renderWithRail(<ModalProvider>{ui}</ModalProvider>);
+}
 
 vi.mock("@ksp-gonogo/components", () => ({
   SeatGuard: (props: { children: React.ReactNode }) => <>{props.children}</>,

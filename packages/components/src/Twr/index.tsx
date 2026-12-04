@@ -353,6 +353,7 @@ registerComponent<TwrConfig>({
   description: "Your vessel's current thrust-to-weight ratio.",
   tags: ["telemetry", "stages"],
   defaultSize: { w: 4, h: 5 },
+  expandable: false,
   // Below four columns or four rows the frame, caption and trend strip give way to the kit's tiny arc.
   minSize: { w: 4, h: 4 },
   component: TwrComponent,

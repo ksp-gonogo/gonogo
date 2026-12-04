@@ -187,6 +187,7 @@ registerComponent<SemiMajorAxisConfig>({
   description: "The semi-major axis of your current orbit.",
   tags: ["telemetry", "orbit"],
   defaultSize: { w: 4, h: 4 },
+  expandable: false,
   // Below four columns or four rows the figure shares the tile with a heading it has no room for, and the tile draws the figure alone.
   minSize: { w: 4, h: 4 },
   component: SemiMajorAxisComponent,
