@@ -16,11 +16,6 @@ import { parseCrew } from "./crew";
 import { InFlightPanel } from "./InFlightPanel";
 import { LastRecovery } from "./LastRecovery";
 import { PadSection } from "./PadSection";
-import {
-  type PlanMismatchAsk,
-  PlanMismatchAskContext,
-  PlanMismatchWarning,
-} from "./PlanMismatch";
 import { awayBodyNames, orderPads, padSummary, parseLaunchSites } from "./pads";
 import {
   craftForPad,
@@ -134,7 +129,6 @@ export function LaunchDirectorComponent({
   // In the order the operator should read them: something on it first.
   const pads = useMemo(() => orderPads(launchSites ?? []), [launchSites]);
 
-  const [planAsk, setPlanAsk] = useState<PlanMismatchAsk | null>(null);
   const [selectedShip, setSelectedShip] = useState<string | null>(null);
   // Which pad row is open; null means the first pad in prioritised order stands in. Derived, so a pad that leaves cannot leave a dead selection.
   const [pickedPad, setPickedPad] = useState<string | null>(null);
@@ -187,10 +181,6 @@ export function LaunchDirectorComponent({
 
   const inFlight = scene === "Flight";
   const inTrackingStation = scene === "TrackingStation";
-  const awayFromPad = inFlight || inTrackingStation;
-  useEffect(() => {
-    if (awayFromPad) setPlanAsk(null);
-  }, [awayFromPad]);
 
   // The pads are the subject, so their absence is what empties the panel.
   if (launchSites === null && !inFlight && !inTrackingStation) {
@@ -216,146 +206,121 @@ export function LaunchDirectorComponent({
 
   return (
     <BoundPresses.Provider value={boundPresses}>
-      <PlanMismatchAskContext.Provider value={setPlanAsk}>
-        <Panel
-          panelTitle="LAUNCH & RECOVERY"
-          compactTitle={["LAUNCH & REC", "LAUNCH"]}
-          sections={
-            planAsk && !awayFromPad
-              ? [
-                  <Section key="plan-ask" full>
-                    <PlanMismatchWarning
-                      ask={planAsk}
-                      onClose={() => setPlanAsk(null)}
-                      dense={cols <= NARROW_MAX_COLS}
-                    />
-                  </Section>,
-                ]
-              : [
-                  showSubtitle ? (
-                    <Section key="summary" full>
-                      <div
-                        role="status"
-                        aria-live="polite"
-                        style={SUBTITLE_STYLE}
-                      >
-                        {inTrackingStation
-                          ? "In the Tracking Station"
-                          : inFlight && flight.noActiveVessel
-                            ? "No active vessel"
-                            : inFlight
-                              ? `In flight: ${activeName}${launchSite && cols >= 6 ? ` · from ${launchSite}` : ""}`
-                              : padSummary({
-                                  pads: pads.length,
-                                  occupied: pads.filter(
-                                    (p) => p.occupied === true,
-                                  ).length,
-                                  unreported: pads.filter(
-                                    (p) => p.occupied === null,
-                                  ).length,
-                                })}
-                        {hasFunds && (
-                          <Tooltip
-                            text={
-                              fundsHeld
-                                ? "Last balance received"
-                                : "Available funds"
-                            }
-                            focusable
-                          >
-                            <FundsReadout>
-                              · <Unit value={fundsReading} />
-                            </FundsReadout>
-                          </Tooltip>
-                        )}
-                        {/* The balance is required beside a spend control. */}
-                        {!hasFunds && chargesFunds && (
-                          <Tooltip
-                            text="No funds balance has arrived"
-                            focusable
-                          >
-                            <FundsReadout>· funds unknown</FundsReadout>
-                          </Tooltip>
-                        )}
-                      </div>
-                    </Section>
-                  ) : null,
-                  !inFlight && !inTrackingStation && lastRecovery ? (
-                    <Section key="recovery" full>
-                      <LastRecovery report={lastRecovery} />
-                    </Section>
-                  ) : null,
-                  <Section key="pads">
-                    {inTrackingStation ? (
-                      <TrackingStationPanel
-                        toSpaceCenterCmd={toSpaceCenterCmd}
-                        switchCmd={switchCmd}
-                      />
-                    ) : inFlight ? (
-                      <InFlightPanel
-                        missionTime={flight.missionTime}
-                        altitude={flight.altitude}
-                        crashInProgress={flight.crashInProgress}
-                        noActiveVessel={flight.noActiveVessel}
-                        crewOutside={flight.crewOutside}
-                        availableVessels={flight.availableVessels}
-                        distanceOf={flight.distanceOf}
-                        recoverCmd={recoverCmd}
-                        revertLaunchCmd={revertLaunchCmd}
-                        revertEditorCmd={revertEditorCmd}
-                        toTrackingCmd={toTrackingCmd}
-                        toSpaceCenterCmd={toSpaceCenterCmd}
-                        switchCmd={switchCmd}
-                        quicksaveCmd={quicksaveCmd}
-                        quickloadCmd={quickloadCmd}
-                      />
-                    ) : (
-                      <PadSection
-                        pads={pads}
-                        awayBodies={awayBodies}
-                        activePad={activePad}
-                        onPickPad={(name) => {
-                          setPickedPad(name);
-                          setSelectedShip(null);
-                          setSelectedCrew(new Set());
-                        }}
-                        padCraft={padCraft}
-                        craftKnown={ships !== null}
-                        crew={crew}
-                        selectedShip={selectedShip}
-                        onSelectShip={(name) => {
-                          setSelectedShip(name);
-                          setSelectedCrew(new Set());
-                        }}
-                        selectedCrew={selectedCrew}
-                        onToggleCrew={(name) =>
-                          setSelectedCrew((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(name)) next.delete(name);
-                            else next.add(name);
-                            return next;
-                          })
-                        }
-                        fundsAvailable={fundsAvailable}
-                        funds={careerFunds ?? undefined}
-                        rows={rows}
-                        split={showCraftMap}
-                        narrow={cols <= NARROW_MAX_COLS}
-                        launchCmd={launchCmd}
-                        launchEditorCmd={launchEditorCmd}
-                        liveCraft={liveCraft}
-                        recoverVesselCmd={recoverVesselCmd}
-                        revertEditorCmd={revertEditorCmd}
-                        switchCmd={switchCmd}
-                        flyable={flyable}
-                        slotContext={slotContext}
-                      />
-                    )}
-                  </Section>,
-                ]
-          }
-        />
-      </PlanMismatchAskContext.Provider>
+      <Panel
+        panelTitle="LAUNCH & RECOVERY"
+        compactTitle={["LAUNCH & REC", "LAUNCH"]}
+        sections={[
+          showSubtitle ? (
+            <Section key="summary" full>
+              <div role="status" aria-live="polite" style={SUBTITLE_STYLE}>
+                {inTrackingStation
+                  ? "In the Tracking Station"
+                  : inFlight && flight.noActiveVessel
+                    ? "No active vessel"
+                    : inFlight
+                      ? `In flight: ${activeName}${launchSite && cols >= 6 ? ` · from ${launchSite}` : ""}`
+                      : padSummary({
+                          pads: pads.length,
+                          occupied: pads.filter((p) => p.occupied === true)
+                            .length,
+                          unreported: pads.filter((p) => p.occupied === null)
+                            .length,
+                        })}
+                {hasFunds && (
+                  <Tooltip
+                    text={
+                      fundsHeld ? "Last balance received" : "Available funds"
+                    }
+                    focusable
+                  >
+                    <FundsReadout>
+                      · <Unit value={fundsReading} />
+                    </FundsReadout>
+                  </Tooltip>
+                )}
+                {/* The balance is required beside a spend control. */}
+                {!hasFunds && chargesFunds && (
+                  <Tooltip text="No funds balance has arrived" focusable>
+                    <FundsReadout>· funds unknown</FundsReadout>
+                  </Tooltip>
+                )}
+              </div>
+            </Section>
+          ) : null,
+          !inFlight && !inTrackingStation && lastRecovery ? (
+            <Section key="recovery" full>
+              <LastRecovery report={lastRecovery} />
+            </Section>
+          ) : null,
+          <Section key="pads">
+            {inTrackingStation ? (
+              <TrackingStationPanel
+                toSpaceCenterCmd={toSpaceCenterCmd}
+                switchCmd={switchCmd}
+              />
+            ) : inFlight ? (
+              <InFlightPanel
+                missionTime={flight.missionTime}
+                altitude={flight.altitude}
+                crashInProgress={flight.crashInProgress}
+                noActiveVessel={flight.noActiveVessel}
+                crewOutside={flight.crewOutside}
+                availableVessels={flight.availableVessels}
+                distanceOf={flight.distanceOf}
+                recoverCmd={recoverCmd}
+                revertLaunchCmd={revertLaunchCmd}
+                revertEditorCmd={revertEditorCmd}
+                toTrackingCmd={toTrackingCmd}
+                toSpaceCenterCmd={toSpaceCenterCmd}
+                switchCmd={switchCmd}
+                quicksaveCmd={quicksaveCmd}
+                quickloadCmd={quickloadCmd}
+              />
+            ) : (
+              <PadSection
+                pads={pads}
+                awayBodies={awayBodies}
+                activePad={activePad}
+                onPickPad={(name) => {
+                  setPickedPad(name);
+                  setSelectedShip(null);
+                  setSelectedCrew(new Set());
+                }}
+                padCraft={padCraft}
+                craftKnown={ships !== null}
+                crew={crew}
+                selectedShip={selectedShip}
+                onSelectShip={(name) => {
+                  setSelectedShip(name);
+                  setSelectedCrew(new Set());
+                }}
+                selectedCrew={selectedCrew}
+                onToggleCrew={(name) =>
+                  setSelectedCrew((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(name)) next.delete(name);
+                    else next.add(name);
+                    return next;
+                  })
+                }
+                fundsAvailable={fundsAvailable}
+                funds={careerFunds ?? undefined}
+                rows={rows}
+                split={showCraftMap}
+                narrow={cols <= NARROW_MAX_COLS}
+                launchCmd={launchCmd}
+                launchEditorCmd={launchEditorCmd}
+                liveCraft={liveCraft}
+                recoverVesselCmd={recoverVesselCmd}
+                revertEditorCmd={revertEditorCmd}
+                switchCmd={switchCmd}
+                flyable={flyable}
+                slotContext={slotContext}
+              />
+            )}
+          </Section>,
+        ]}
+      />
     </BoundPresses.Provider>
   );
 }

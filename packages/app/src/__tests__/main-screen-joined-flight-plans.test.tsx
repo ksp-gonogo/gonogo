@@ -24,7 +24,6 @@ function hostLink() {
     sendFlightPlanRemove: vi.fn(),
     sendFlightPlanApply: vi.fn(),
     sendFlightPlanCarry: vi.fn(),
-    sendFlightPlanLaunch: vi.fn(),
   };
   const idle = () => () => {};
   const client = asClientService({
@@ -99,7 +98,11 @@ describe("a screen at `/` joined to a pilot that hosts", () => {
       applyPlan(TARGET, PLAN.id);
     });
     expect(sends.sendFlightPlanSave).toHaveBeenCalledWith(PLAN);
-    expect(sends.sendFlightPlanApply).toHaveBeenCalledWith(TARGET, PLAN.id);
+    expect(sends.sendFlightPlanApply).toHaveBeenCalledWith(
+      TARGET,
+      PLAN.id,
+      undefined,
+    );
     expect(localStorage.getItem("gonogo.flightPlans")).toBeNull();
     view.unmount();
   });

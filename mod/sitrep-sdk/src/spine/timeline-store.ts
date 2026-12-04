@@ -98,8 +98,6 @@ import {
   getReckonerConflicts,
 } from "./reckoners";
 import { shareEqual } from "./share-equal";
-import { getSpanModel } from "./span-models";
-import { spanPathsVersion } from "./span-paths";
 import type { StreamStatusValue } from "./stream-status";
 import { worstStatus } from "./stream-status";
 import type { Certainty, ViewClock } from "./view-clock";
@@ -1860,24 +1858,17 @@ export class TimelineStore {
     const out = new Set<string>(
       this.vesselInputTopics(parsed?.rawTopic ?? topic),
     );
-    /*
-     * The model that carries a span between two past samples can be a different
-     * one from the elected reckoner (`getSpanModel`), with inputs of its own.
-     * They are held up here for the same reason: a chart drawn alone must join
-     * its warp-spaced samples exactly as one drawn beside a widget that happens
-     * to read the orbit.
-     */
-    const spanModel =
-      getSpanModel(topic) ??
-      (parsed ? getSpanModel(parsed.rawTopic) : undefined);
-    for (const model of [elected, spanModel]) {
-      if (!model) continue;
-      for (const dep of model.definition.deps as readonly Dep[]) {
-        const depTopic = TimelineStore.depTopic(dep);
-        if (depTopic === undefined) continue;
-        for (const wireTopic of this.resolveSubscriptionTopics(depTopic)) {
-          out.add(wireTopic);
-        }
+    if (!elected) return [...out];
+    for (const dep of elected.definition.deps as readonly Dep[]) {
+      const depTopic =
+        typeof dep === "string"
+          ? dep
+          : "reading" in dep
+            ? dep.reading
+            : undefined;
+      if (depTopic === undefined) continue;
+      for (const wireTopic of this.resolveSubscriptionTopics(depTopic)) {
+        out.add(wireTopic);
       }
     }
     return [...out];
@@ -2452,17 +2443,8 @@ export class TimelineStore {
     const parsed = this.resolveRawFieldSubtopic(topic);
     const rawTopic = parsed?.rawTopic ?? topic;
     const token = this.currentToken;
-    /* A span is answered by the Topic's span model, which works from the sample that opens it. */
-    const spanModel = getSpanModel(rawTopic);
-    if (!spanModel) return unclaimed;
-    const depTopics = [...this.vesselInputTopics(rawTopic)];
-    for (const dep of spanModel.definition.deps as readonly Dep[]) {
-      const depTopic = TimelineStore.depTopic(dep);
-      if (depTopic === undefined) continue;
-      for (const wireTopic of this.resolveSubscriptionTopics(depTopic)) {
-        if (!depTopics.includes(wireTopic)) depTopics.push(wireTopic);
-      }
-    }
+    if (!getReckoner(rawTopic)) return unclaimed;
+    const depTopics = this.reckonerDepTopics(rawTopic);
     /*
      * The model reads the newest inputs, so it can only speak for a span those
      * inputs already described. An input published after the span opened (the
@@ -2480,7 +2462,7 @@ export class TimelineStore {
         (dep) => `${dep}@${this.sample<unknown>(dep, token)?.validAt ?? "-"}`,
       )
       .join(",");
-    const key = `${before.validAt}\0${span}\0${unclaimed !== undefined}\0${inputs}\0${this.clock.getEpoch()}\0${spanPathsVersion()}`;
+    const key = `${before.validAt}\0${span}\0${unclaimed !== undefined}\0${inputs}\0${this.clock.getEpoch()}`;
     /*
      * Keyed on the RECORD's point, not the one handed in: a field read's range
      * is minted fresh on every call, so a judgement keyed on it would never be
@@ -2514,22 +2496,11 @@ export class TimelineStore {
     const parsed = this.resolveRawFieldSubtopic(topic);
     const rawTopic = parsed?.rawTopic ?? topic;
     const fieldPath = parsed?.fieldPath ?? [];
-    const spanModel = getSpanModel(rawTopic);
-    if (!spanModel) return undefined;
-    const token = this.currentToken;
-    const reckoner: ReckonerFor<unknown> = (point, grade, reckonUt) => {
-      const answer = this.registeredReckoning<unknown>(
-        rawTopic,
-        token,
-        point,
-        grade,
-        reckonUt,
-        true,
-      );
-      return answer && "model" in answer
-        ? (answer.model as TopicModel<unknown>)
-        : undefined;
-    };
+    const reckoner = this.registeredReckonerFn<unknown>(
+      rawTopic,
+      this.currentToken,
+    );
+    if (!reckoner) return undefined;
     const held = parsed
       ? this.sampleRange<unknown>(
           rawTopic,
@@ -2551,22 +2522,19 @@ export class TimelineStore {
         value: walkFieldPath(model.reckon(at), fieldPath),
       };
     };
-    /* Every instant is asked before any is judged, so a model that has to send for its answers sends for the whole span at once. */
-    const inside = Array.from(
-      { length: GAP_MODEL_SAMPLES },
-      (_, k) => from + (span * (k + 1)) / (GAP_MODEL_SAMPLES + 1),
-    );
     const opening = answerAt(from);
-    const answers = inside.map(answerAt);
-    const closing = answerAt(after.validAt);
     if (!opening) return undefined;
+    const t: number[] = [];
     const v: unknown[] = [];
-    for (const answer of answers) {
+    for (let k = 1; k <= GAP_MODEL_SAMPLES; k++) {
+      const at = from + (span * k) / (GAP_MODEL_SAMPLES + 1);
+      const answer = answerAt(at);
       if (!answer) return { carried: false };
+      t.push(at);
       v.push(answer.value);
     }
-    if (!closing) return { carried: false };
-    return { carried: true, basis: opening.basis, t: inside, v };
+    if (!answerAt(after.validAt)) return { carried: false };
+    return { carried: true, basis: opening.basis, t, v };
   }
 
   /**
@@ -3270,17 +3238,11 @@ export class TimelineStore {
     point: TimelinePoint<Payload> | undefined,
     grade: HeldGrade | undefined,
     reckonUt: number,
-    forPastSpan = false,
   ):
     | { readonly owner: string; readonly model: TopicModel<Payload, unknown> }
     | { readonly declined: ReckoningDecline }
     | undefined {
-    /*
-     * A span between two past samples is answered by the span model, which can
-     * differ from the elected reckoner: core's live run reads only the current
-     * run and cannot speak for an earlier instant.
-     */
-    const elected = forPastSpan ? getSpanModel(topic) : getReckoner(topic);
+    const elected = getReckoner(topic);
     if (!elected) return undefined;
     if (!point || point.payload === null) return undefined;
     // Registration refuses an Event channel core declares; one only the mod's roster names is caught here.

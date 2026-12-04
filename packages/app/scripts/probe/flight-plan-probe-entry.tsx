@@ -1,6 +1,5 @@
 import {
   applyPlan,
-  craftId,
   savePlan,
   setFlightPlanWriter,
   setRemoteFlightPlans,
@@ -322,23 +321,6 @@ function emitWorld(f: StreamFixture, s: Scene): void {
   f.emit("spaceCenter.scene", {
     scene: s.game === "editor" ? "Editor" : "Flight",
   });
-  if (s.game === "editor") {
-    f.emit("editor.craft", {
-      revision: 1,
-      facility: 1,
-      name: "Mun Hopper Mk2",
-      mass: 10,
-      dryMass: 8,
-      centreOfMass: null,
-      dvReady: true,
-      dvBody: "Kerbin",
-      dvAltitude: 0,
-      stages: [],
-      deltaV: null,
-      actionGroups: [],
-      customGroups: [],
-    });
-  }
   f.emit("trackingStation.bodies", {
     bodies: [
       {
@@ -639,7 +621,6 @@ async function render(scene: Scene): Promise<void> {
       save: () => {},
       remove: () => {},
       carry: () => {},
-      launch: () => {},
       send: () => {},
       blocked: () => scene.blocked,
       onBlockedChange: () => () => {},
@@ -652,11 +633,7 @@ async function render(scene: Scene): Promise<void> {
         setRemoteFlightPlans(held);
       },
     });
-    if (scene.applyHere)
-      applyPlan(
-        { save: "Probe", craft: craftId("VAB", "Mun Hopper Mk2") },
-        PLAN.id,
-      );
+    if (scene.applyHere) applyPlan({ save: "Probe", craft: "editor" }, PLAN.id);
   }
   if (!(scene.peer === "station") && scene.peer) {
     localStorage.removeItem("gonogo.flightPlans");

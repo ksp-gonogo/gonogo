@@ -4,9 +4,7 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { FlightPlan } from "./plan";
 import {
   applyPlan,
-  carryLaunchPlan,
-  craftId,
-  noteEditorCraft,
+  carryEditorPlan,
   readFlightPlanSet,
   resetPlanStoreCache,
   savePlan,
@@ -95,6 +93,7 @@ describe("the saved plans of each game save", () => {
       "gonogo.flightPlans.applied",
       JSON.stringify({ editor: "old", v1: "old", v2: "gone" }),
     );
+    localStorage.setItem("gonogo.flightPlans.editorAppliedAt", "500");
 
     setLoadedSave("Apollo");
 
@@ -102,13 +101,20 @@ describe("the saved plans of each game save", () => {
       "Apollo/editor": "old",
       "Apollo/v1": "old",
     });
+    expect(
+      carryEditorPlan({
+        save: "Apollo",
+        vesselId: "v3",
+        name: "Hopper",
+        onPad: false,
+        launchUt: 600,
+      }),
+    ).toBe(true);
   });
 
-  it("gives a launched craft the plan of the craft open in its own save's editor and no other", () => {
+  it("gives a craft the plan applied in its own save's editor and no other", () => {
     savePlan(plan("a", "Apollo"));
-    const open = craftId("VAB", "Hopper");
-    applyPlan({ save: "Apollo", craft: open }, "a");
-    noteEditorCraft("Apollo", open, 100);
+    applyPlan({ save: "Apollo", craft: "editor" }, "a", 100);
     const pad = {
       vesselId: "pad",
       name: "Hopper",
@@ -116,8 +122,8 @@ describe("the saved plans of each game save", () => {
       launchUt: undefined,
     };
 
-    expect(carryLaunchPlan({ ...pad, save: "Gemini" })).toBe(false);
-    expect(carryLaunchPlan({ ...pad, save: "Apollo" })).toBe(true);
+    expect(carryEditorPlan({ ...pad, save: "Gemini" })).toBe(false);
+    expect(carryEditorPlan({ ...pad, save: "Apollo" })).toBe(true);
   });
 
   it("leaves adoption to the main screen on a joined screen", () => {
@@ -139,7 +145,6 @@ describe("the saved plans of each game save", () => {
       apply: () => {},
       send: () => {},
       carry: () => {},
-      launch: () => {},
       blocked: () => undefined,
       onBlockedChange: () => () => {},
     });

@@ -175,7 +175,7 @@ export default defineConfig({
       },
     },
     {
-      command: "pnpm exec tsx ./tests/playwright/wire-replay-server.mjs",
+      command: "node ./tests/playwright/wire-replay-server.mjs",
       url: `http://localhost:${WIRE_REPLAY_PORT}/health`,
       reuseExistingServer: !process.env.CI,
       stdout: "pipe",

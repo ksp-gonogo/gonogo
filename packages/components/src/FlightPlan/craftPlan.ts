@@ -1,8 +1,8 @@
 import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
-import { KSP_EDITOR_FACILITY_NAMES, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import { useRef } from "react";
 import {
-  craftId,
+  EDITOR,
   type PlanCraft,
   useAppliedPlanId,
   useFlightPlan,
@@ -10,8 +10,8 @@ import {
 } from "./planStore";
 
 /**
- * The craft a plan is applied to: the craft in the editor, by its facility and
- * name, or the active vessel in flight, in the loaded save. `undefined` while either is not known.
+ * The craft a plan is applied to: the craft in the editor, or the active vessel
+ * in flight, in the loaded save. `undefined` while either is not known.
  */
 export function useCraftKey(): PlanCraft | undefined {
   const save = useLoadedSave();
@@ -26,21 +26,11 @@ export function useCraftKey(): PlanCraft | undefined {
   if (!identity?.vesselId && scene !== "Flight") lastHeard.current = undefined;
   if (identity?.vesselId) lastHeard.current = identity.vesselId;
   const built = stillTrue(useTelemetry("editor.craft"), undefined);
-  if (save === undefined) return undefined;
-  if (scene === "Editor") {
-    const facility =
-      built === undefined
-        ? undefined
-        : KSP_EDITOR_FACILITY_NAMES.get(built.facility);
-    /* A craft with no name or no editor has no identity a plan could be recorded against. */
-    if (!built?.name || (facility !== "VAB" && facility !== "SPH")) {
-      return undefined;
-    }
-    return { save, craft: craftId(facility, built.name) };
-  }
-  return lastHeard.current === undefined
-    ? undefined
-    : { save, craft: lastHeard.current };
+  const craft = scene === "Editor" ? EDITOR : lastHeard.current;
+  if (save === undefined || craft === undefined) return undefined;
+  return craft === EDITOR && built !== undefined
+    ? { save, craft, name: built.name }
+    : { save, craft };
 }
 
 /** The id of the plan applied to the craft, or `undefined` where none is, or where the applied one is not among the saved plans. */

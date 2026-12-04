@@ -4,7 +4,7 @@ import { ModalProvider, NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 CORE_UPLINK_CLIENT.registerContribution({
@@ -41,7 +41,7 @@ describe("a step input the operator may leave empty, picked from names", () => {
       reserve: 0.1,
       steps: [{ id: "p1", kind: "demo.pick", inputs: {} }],
     });
-    applyHere(EDITOR_CRAFT, "optional");
+    applyHere("editor", "optional");
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     render(
       <fixture.Provider>

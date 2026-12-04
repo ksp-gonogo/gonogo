@@ -180,7 +180,6 @@ namespace Sitrep.Host.IntegrationTests
                 public double Clock => _clock += 1.0;
                 public bool PartHeld => false;
                 public bool DvReady => true;
-                public string ShipName => "";
                 public string LaunchSite => "LaunchPad";
                 public bool TakeCraftReplaced() => false;
                 public EditorRead Read(int revision, bool dvReady) => new EditorRead();
