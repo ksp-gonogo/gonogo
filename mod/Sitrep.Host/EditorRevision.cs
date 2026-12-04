@@ -52,6 +52,13 @@ namespace Sitrep.Host
             Dirty = true;
         }
 
+        /// <summary>The craft's name was changed, which the game raises no event for: it is published again at the same revision.</summary>
+        public void Renamed(double now)
+        {
+            _lastActivityAt = now;
+            Republish = true;
+        }
+
         /// <summary>The editor opened: the craft on the floor is new to every reader.</summary>
         public void Entered(double now)
         {

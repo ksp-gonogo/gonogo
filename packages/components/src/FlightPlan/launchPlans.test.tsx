@@ -56,11 +56,12 @@ function stage() {
         customGroups: [],
       });
     });
-  const vessel = (vesselId: string, name: string) =>
+  const vessel = (vesselId: string, name: string, flightId?: string) =>
     act(() => {
       fixture.emit("spaceCenter.scene", { scene: "Flight" });
       fixture.emit("vessel.identity", {
         vesselId,
+        ...(flightId === undefined ? {} : { flightId }),
         name,
         vesselType: 0,
         situation: Situation.PreLaunch,
@@ -141,6 +142,20 @@ describe("a plan follows its craft to every launch", () => {
     world.vessel("v1", "Hopper");
     world.scene("SpaceCenter");
     world.vessel("v1", "Hopper");
+    expect(applied()[`${SAVE}/v1`]).toBe("p");
+    expect(Object.keys(applied()).filter((k) => k.includes("/v"))).toEqual([
+      `${SAVE}/v1`,
+    ]);
+    await act(async () => {});
+  });
+
+  it("is kept by the vessel when only its flight id changes on a revert to launch", async () => {
+    applyPlan({ save: SAVE, craft: HOPPER }, "p");
+    const world = stage();
+    planLaunch({ save: SAVE, craft: HOPPER });
+    world.vessel("v1", "Hopper", "flight-1");
+    world.scene("SpaceCenter");
+    world.vessel("v1", "Hopper", "flight-2");
     expect(applied()[`${SAVE}/v1`]).toBe("p");
     expect(Object.keys(applied()).filter((k) => k.includes("/v"))).toEqual([
       `${SAVE}/v1`,
@@ -289,6 +304,22 @@ describe("a craft saved under a new name", () => {
     expect(copy).not.toBe("p");
     expect(applied()[`${SAVE}/${HOPPER}`]).toBe("p");
     expect(readFlightPlanSet().plans.map((p) => p.id)).toContain(copy);
+    await act(async () => {});
+  });
+
+  it("asks at the launch when the craft is launched under the new name before it is saved", async () => {
+    const world = stage();
+    world.listed([["Hopper", VAB]]);
+    world.editor("Hopper");
+    applyPlan({ save: SAVE, craft: HOPPER }, "p");
+    world.editor("Hopper Two");
+    expect(screen.queryByText(/was saved as/)).toBeNull();
+    world.vessel("v1", "Hopper Two");
+    await screen.findByText(/Hopper was saved as Hopper Two/);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Use Hop plan for both craft" }),
+    );
+    expect(two()).toBe("p");
     await act(async () => {});
   });
 

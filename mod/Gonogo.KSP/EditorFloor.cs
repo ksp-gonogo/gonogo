@@ -46,6 +46,8 @@ namespace Gonogo.KSP
             }
         }
 
+        public string ShipName => EditorLogic.fetch.ship.shipName ?? "";
+
         public string LaunchSite => EditorLogic.fetch.launchSiteName ?? "";
 
         public IDictionary<string, object?>? ReadLaunch() => EditorPhysicsRead.Launch(LaunchSite);

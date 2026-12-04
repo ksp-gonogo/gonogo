@@ -14,6 +14,7 @@ import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import {
   carryLaunchPlan,
   craftId,
+  craftNameOf,
   noteEditorCraft,
   readFlightPlanSet,
   renameCraftPlan,
@@ -60,11 +61,47 @@ function useEditorCraftNote(): void {
   }, [scene, save, open, clock]);
 }
 
+interface PendingRename {
+  from: string;
+  to: string;
+}
+
+/**
+ * The rename waiting to be asked about after this render: dropped when the
+ * editor is left for anywhere but a flight, opened or carried on when the
+ * craft in the editor changes to a name the saved list did not hold.
+ */
+function nextPending({
+  pending,
+  prev,
+  current,
+  scene,
+  launched,
+}: {
+  pending: PendingRename | undefined;
+  prev: { craft?: string; listed: ReadonlySet<string> };
+  current: string | undefined;
+  scene: string | undefined;
+  launched: string | undefined;
+}): PendingRename | undefined {
+  if (current === undefined) {
+    const wasLaunched =
+      scene === "Flight" &&
+      pending !== undefined &&
+      launched === craftNameOf(pending.to);
+    return !wasLaunched && scene !== "Flight" ? undefined : pending;
+  }
+  if (prev.craft === undefined || prev.craft === current) return pending;
+  if (prev.listed.has(current)) return undefined;
+  return { from: pending?.from ?? prev.craft, to: current };
+}
+
 /**
  * Asks, on this screen, what becomes of a craft's plan when the editor saves
  * the craft under a new name. A name that was not in the saved list when the
  * editor took it is a new one; the question waits until the list shows it,
- * which is the save.
+ * which is the save. A craft launched under the new name before it was saved
+ * asks at the launch instead, since the list will not show it.
  */
 function RenameWatcher() {
   const { scene } = useGameContext();
@@ -73,6 +110,7 @@ function RenameWatcher() {
   const { open, close } = useModal();
   const current = scene === "Editor" ? key?.craft : undefined;
   const listed = useSavedCraftIds();
+  const launched = stillTrue(useTelemetry("vessel.identity"), undefined)?.name;
   const before = useRef<{ craft?: string; listed: ReadonlySet<string> }>({
     listed,
   });
@@ -81,15 +119,20 @@ function RenameWatcher() {
   useEffect(() => {
     if (save === undefined) return;
     const prev = before.current;
-    if (current === undefined) {
-      pending.current = undefined;
-    } else if (prev.craft !== undefined && prev.craft !== current) {
-      pending.current = prev.listed.has(current)
-        ? undefined
-        : { from: pending.current?.from ?? prev.craft, to: current };
-    }
+    pending.current = nextPending({
+      pending: pending.current,
+      prev,
+      current,
+      scene,
+      launched,
+    });
     const ask = pending.current;
-    if (ask && ask.to === current && listed.has(ask.to)) {
+    const asksNow =
+      ask !== undefined &&
+      (ask.to === current
+        ? listed.has(ask.to)
+        : scene === "Flight" && launched === craftNameOf(ask.to));
+    if (ask && asksNow) {
       pending.current = undefined;
       const planId = readFlightPlanSet().applied[`${save}/${ask.from}`];
       const hasOwn = readFlightPlanSet().applied[`${save}/${ask.to}`];
@@ -110,7 +153,7 @@ function RenameWatcher() {
       }
     }
     before.current = { craft: current, listed };
-  }, [save, current, listed, fromPlan, open, close]);
+  }, [save, scene, current, launched, listed, fromPlan, open, close]);
   return null;
 }
 
