@@ -32,8 +32,9 @@
  *                                      and rewinds to before the first frame
  *   POST /replay/advance  { toMs }     sends every frame up to `toMs` after
  *                                      the recording's first frame
- *   GET  /replay/state                 { fixture, cursorMs, durationMs, clients, subscribed }
- *                                      (subscribed: every topic some connection holds)
+ *   GET  /replay/state                 { fixture, cursorMs, durationMs, clients, subscribed, answered }
+ *                                      (subscribed: every topic some connection holds;
+ *                                      answered: command id -> times a handler answered it)
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -43,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { createHostRecord } from "./fake-host-record.mjs";
 import { deliveredAt, readWireFixture } from "./wire-fixture.mjs";
+import { commandHandlers, Refusal } from "./wire-replay-commands.mts";
 
 const PORT = Number.parseInt(process.env.WIRE_REPLAY_PORT ?? "18098", 10);
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "../../..");
@@ -148,6 +150,8 @@ export function startWireReplayServer({ port = PORT } = {}) {
   const acks = new Map();
   /** socket -> its subscribed topics. */
   const clients = new Map();
+  /** command id -> how many times a handler has answered it since the recording was loaded. */
+  const answered = new Map();
 
   function send(ws, frame) {
     if (ws.readyState === ws.OPEN) {
@@ -164,6 +168,7 @@ export function startWireReplayServer({ port = PORT } = {}) {
     cursorMs = -1;
     latest.clear();
     acks.clear();
+    answered.clear();
     hello = rows.find((row) => row.frame.type === "hello")?.frame ?? null;
     gameState = null;
     nowUt = 0;
@@ -205,6 +210,7 @@ export function startWireReplayServer({ port = PORT } = {}) {
       durationMs,
       clients: clients.size,
       subscribed: [...subscribed].sort(),
+      answered: Object.fromEntries(answered),
     };
   }
 
@@ -258,20 +264,43 @@ export function startWireReplayServer({ port = PORT } = {}) {
 
   // The mod accepts the socket at its root, as WebSocketTransport expects.
   const wss = new WebSocketServer({ server: http });
-  const hostRecord = createHostRecord({
-    send,
-    meta: () => ({
-      source: "wire-replay",
-      validAt: nowUt,
-      seq: 0,
-      deliveredAt: nowUt,
-      vantage: "",
-      quality: 0,
-      active: true,
-      staleness: 0,
-      timelineEpoch: 0,
-    }),
+  const frameMeta = () => ({
+    source: "wire-replay",
+    validAt: nowUt,
+    seq: 0,
+    deliveredAt: nowUt,
+    vantage: "",
+    quality: 0,
+    active: true,
+    staleness: 0,
+    timelineEpoch: 0,
   });
+  const hostRecord = createHostRecord({ send, meta: frameMeta });
+  /** Answers a command from the handler table, as the mod does. */
+  async function answerCommand(ws, message) {
+    answered.set(message.command, (answered.get(message.command) ?? 0) + 1);
+    let result;
+    try {
+      const fields = await commandHandlers[message.command](message.args ?? {});
+      result = { success: true, ...fields };
+    } catch (error) {
+      result =
+        error instanceof Refusal
+          ? {
+              success: false,
+              errorCode: error.errorCode,
+              reason: error.message,
+            }
+          : { success: false, errorCode: "internal", reason: String(error) };
+    }
+    send(ws, {
+      type: "command-response",
+      requestId: message.requestId,
+      result,
+      meta: frameMeta(),
+    });
+  }
+
   wss.on("connection", (ws) => {
     const topics = new Set();
     clients.set(ws, topics);
@@ -286,6 +315,13 @@ export function startWireReplayServer({ port = PORT } = {}) {
         return;
       }
       if (hostRecord.handle(ws, message)) return;
+      if (
+        message?.type === "command-request" &&
+        Object.hasOwn(commandHandlers, message.command)
+      ) {
+        answerCommand(ws, message);
+        return;
+      }
       if (message?.type === "ping") {
         send(ws, { type: "pong", nonce: message.nonce ?? "" });
       }

@@ -34,6 +34,8 @@ export interface ReplayState {
   clients: number;
   /** Every topic some connection to the replay holds a subscription on. */
   subscribed: string[];
+  /** How many times the replay answered each command since the recording was loaded. */
+  answered: Record<string, number>;
 }
 
 /** Steps the recording the main screen reads. */
@@ -63,6 +65,8 @@ export interface MissionControl {
   screens: Screen[];
   main: Page;
   stations: Page[];
+  /** Joins one more station by the main screen's code, as one arriving after the others. */
+  addStation(): Promise<Page>;
   close(): Promise<void>;
 }
 
@@ -160,6 +164,8 @@ export async function bootMissionControl(
     widgets: readonly ReplayWidget[];
     stations?: number;
     startMs?: number;
+    /** localStorage entries written on the main screen before it loads. */
+    mainStorage?: Record<string, string>;
   },
 ): Promise<MissionControl> {
   await postReplay("/replay/load", { fixture: opts.fixture });
@@ -170,27 +176,42 @@ export async function bootMissionControl(
 
   const mainContext = await browser.newContext();
   await seedScreen(mainContext, "main", dashboard);
+  if (opts.mainStorage) {
+    await mainContext.addInitScript((entries) => {
+      try {
+        for (const [key, value] of Object.entries(entries))
+          localStorage.setItem(key, value);
+      } catch {
+        /* private mode / quota: the seed just won't apply */
+      }
+    }, opts.mainStorage);
+  }
   const main = await mainContext.newPage();
   screens.push({ name: "main", context: mainContext, page: main });
   await main.goto("/?uplinkLoaderIds=");
   await waitForWidgets(main, opts.widgets);
   const shareCode = await getHostPeerId(main);
 
-  for (let n = 1; n <= (opts.stations ?? 2); n++) {
+  const addStation = async (): Promise<Page> => {
     const context = await browser.newContext();
     await seedScreen(context, "station", dashboard);
     const page = await context.newPage();
-    screens.push({ name: `station ${n}`, context, page });
+    screens.push({ name: `station ${screens.length}`, context, page });
     await joinAs(page, shareCode, "station");
     await page.goto(`/join?${shareCode}&uplinkLoaderIds=`);
     await waitForWidgets(page, opts.widgets);
-  }
+    return page;
+  };
+  for (let n = 1; n <= (opts.stations ?? 2); n++) await addStation();
 
   return {
     replay,
+    addStation,
     screens,
     main,
-    stations: screens.slice(1).map((screen) => screen.page),
+    get stations() {
+      return screens.slice(1).map((screen) => screen.page);
+    },
     close: async () => {
       for (const screen of screens) await screen.context.close();
     },
