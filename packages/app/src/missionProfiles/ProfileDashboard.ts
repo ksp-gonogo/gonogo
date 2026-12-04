@@ -1,3 +1,8 @@
+import {
+  type PlanEdit,
+  restorePlan,
+  subscribePlanEdits,
+} from "@ksp-gonogo/components";
 import type { Layout } from "react-grid-layout";
 import type { DashboardItem } from "../components/Dashboard";
 import { type LayoutTemplate, snapshotOf } from "./layoutTemplates";
@@ -37,13 +42,15 @@ type HistoryEntry =
       from: string | null;
       to: string;
       fromState: DashboardSnapshot;
-    };
+    }
+  | { kind: "plan"; edit: PlanEdit; at: number };
 
-/** What an undo or redo step covers: edits to the widgets, or a change of layout. */
-export type HistoryStep = "change" | "switch";
+/** What an undo or redo step covers: edits to the widgets, a change of layout, or an edit to a Flight Plan. */
+export type HistoryStep = "change" | "switch" | "plan";
 
 function stepOf(entry: HistoryEntry | undefined): HistoryStep | null {
   if (!entry) return null;
+  if (entry.kind === "plan") return "plan";
   return entry.kind === "edit" ? "change" : "switch";
 }
 
@@ -105,8 +112,10 @@ export class ProfileDashboard {
   /** Starts following the service; the returned function flushes and stops. */
   attach(): () => void {
     const stop = this.service.subscribe(() => this.prune());
+    const stopPlans = subscribePlanEdits(this.recordPlanEdit);
     return () => {
       stop();
+      stopPlans();
       this.flush();
     };
   }
@@ -174,6 +183,29 @@ export class ProfileDashboard {
     this.shown = next;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), AUTOSAVE_DELAY_MS);
+    this.emit();
+  };
+
+  /**
+   * A Flight Plan was edited: one undo step, joined to the one before it when
+   * that was an edit to the same plan within the autosave delay, so typing in
+   * an input is one step.
+   */
+  private recordPlanEdit = (edit: PlanEdit): void => {
+    this.flush();
+    const now = Date.now();
+    const top = this.undoStack[this.undoStack.length - 1];
+    if (
+      top?.kind === "plan" &&
+      top.edit.id === edit.id &&
+      now - top.at < AUTOSAVE_DELAY_MS
+    ) {
+      top.edit = { ...top.edit, after: edit.after };
+      top.at = now;
+    } else {
+      this.pushUndo({ kind: "plan", edit, at: now });
+    }
+    this.redoStack = [];
     this.emit();
   };
 
@@ -304,22 +336,7 @@ export class ProfileDashboard {
     this.flush();
     const entry = this.undoStack.pop();
     if (!entry) return;
-    if (entry.kind === "edit") {
-      this.service.setCurrent(entry.profileId);
-      this.service.writeContent(
-        entry.profileId,
-        entry.before.items,
-        entry.before.layout,
-      );
-      this.show(entry.before);
-    } else {
-      const from = entry.from ? this.service.get(entry.from) : undefined;
-      this.service.setCurrent(from?.id ?? null);
-      this.show(
-        from ? { items: from.items, layout: from.layout } : entry.fromState,
-      );
-      if (from) this.emitSwitch({ profile: from, cause: { kind: "undo" } });
-    }
+    this.revert(entry);
     this.redoStack.push(entry);
     this.emit();
   }
@@ -328,6 +345,39 @@ export class ProfileDashboard {
     this.flush();
     const entry = this.redoStack.pop();
     if (!entry) return;
+    this.reapply(entry);
+    this.undoStack.push(entry);
+    this.emit();
+  }
+
+  private revert(entry: HistoryEntry): void {
+    if (entry.kind === "plan") {
+      restorePlan(entry.edit.before);
+      return;
+    }
+    if (entry.kind === "edit") {
+      this.service.setCurrent(entry.profileId);
+      this.service.writeContent(
+        entry.profileId,
+        entry.before.items,
+        entry.before.layout,
+      );
+      this.show(entry.before);
+      return;
+    }
+    const from = entry.from ? this.service.get(entry.from) : undefined;
+    this.service.setCurrent(from?.id ?? null);
+    this.show(
+      from ? { items: from.items, layout: from.layout } : entry.fromState,
+    );
+    if (from) this.emitSwitch({ profile: from, cause: { kind: "undo" } });
+  }
+
+  private reapply(entry: HistoryEntry): void {
+    if (entry.kind === "plan") {
+      restorePlan(entry.edit.after);
+      return;
+    }
     if (entry.kind === "edit") {
       this.service.setCurrent(entry.profileId);
       this.service.writeContent(
@@ -336,16 +386,13 @@ export class ProfileDashboard {
         entry.after.layout,
       );
       this.show(entry.after);
-    } else {
-      const to = this.service.get(entry.to);
-      if (to) {
-        this.service.setCurrent(to.id);
-        this.show({ items: to.items, layout: to.layout });
-        this.emitSwitch({ profile: to, cause: { kind: "redo" } });
-      }
+      return;
     }
-    this.undoStack.push(entry);
-    this.emit();
+    const to = this.service.get(entry.to);
+    if (!to) return;
+    this.service.setCurrent(to.id);
+    this.show({ items: to.items, layout: to.layout });
+    this.emitSwitch({ profile: to, cause: { kind: "redo" } });
   }
 
   private show(snapshot: DashboardSnapshot): void {
@@ -368,8 +415,12 @@ export class ProfileDashboard {
   /** Forgets history that names a profile that has been deleted. */
   private prune(): void {
     const alive = (id: string | null) => id === null || !!this.service.get(id);
-    const keep = (e: HistoryEntry) =>
-      e.kind === "edit" ? alive(e.profileId) : alive(e.from) && alive(e.to);
+    const keep = (e: HistoryEntry) => {
+      if (e.kind === "plan") return true;
+      return e.kind === "edit"
+        ? alive(e.profileId)
+        : alive(e.from) && alive(e.to);
+    };
     const before = this.undoStack.length + this.redoStack.length;
     this.undoStack = this.undoStack.filter(keep);
     this.redoStack = this.redoStack.filter(keep);

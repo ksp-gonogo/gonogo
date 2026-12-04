@@ -37,6 +37,8 @@ export interface PredictionRequest {
   pilotSettings?: unknown;
   /** The relay that answers what the runs of the pilot and of the wait-end rules send. */
   relay?: (message: unknown) => Promise<unknown>;
+  /** What `relay` answers, summed up: a prediction asked again with the same `relayKey` and everything else the same is the same prediction. Absent with a `relay` means each prediction is flown anew. */
+  relayKey?: string;
   /** The wait-end rules of the plan's steps. */
   waitEnds?: readonly WaitEndRef[];
   /** The flight sources Uplinks add. */
@@ -279,6 +281,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     pilot,
     pilotSettings,
     relay,
+    relayKey: _relayKey,
     waitEnds,
     flightSources,
     paths,

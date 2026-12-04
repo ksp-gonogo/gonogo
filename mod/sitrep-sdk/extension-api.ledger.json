@@ -41921,6 +41921,10 @@
         "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
       },
       {
+        "key": "sitrep-sdk . FlightSourceDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
+      },
+      {
         "key": "sitrep-sdk . FlightSourceDefinition#requires?",
         "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
       },
@@ -42547,6 +42551,10 @@
       {
         "key": "sitrep-sdk . PilotDefinition#relay?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
       },
       {
         "key": "sitrep-sdk . PilotDefinition#requires?",
@@ -45205,6 +45213,10 @@
         "note": "New: relay on WaitEndDefinition"
       },
       {
+        "key": "sitrep-sdk . WaitEndDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
+      },
+      {
         "key": "sitrep-sdk . WaitEndDefinition#requires?",
         "note": "New: requires on WaitEndDefinition"
       },
@@ -46569,6 +46581,10 @@
         "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
       },
       {
+        "key": "sitrep-sdk ./registry ~FlightSourceDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
+      },
+      {
         "key": "sitrep-sdk ./registry ~FlightSourceDefinition#requires?",
         "note": "The registration of a flight source: its worker module, the Topics its settings read and its relay on the page"
       },
@@ -46639,6 +46655,10 @@
       {
         "key": "sitrep-sdk ./registry ~PilotDefinition#relay?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PilotDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
       },
       {
         "key": "sitrep-sdk ./registry ~PilotDefinition#requires?",
@@ -48755,6 +48775,10 @@
       {
         "key": "sitrep-sdk ./registry ~WaitEndDefinition#relay?",
         "note": "New: relay on the registry copy of WaitEndDefinition"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~WaitEndDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
       },
       {
         "key": "sitrep-sdk ./registry ~WaitEndDefinition#requires?",
@@ -51089,6 +51113,10 @@
         "note": "Type of the registrations a test reads through ./testing"
       },
       {
+        "key": "sitrep-sdk ./testing ~FlightSourceDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
+      },
+      {
         "key": "sitrep-sdk ./testing ~FlightSourceDefinition#requires?",
         "note": "Type of the registrations a test reads through ./testing"
       },
@@ -51415,6 +51443,10 @@
       {
         "key": "sitrep-sdk ./testing ~PilotDefinition#relay?",
         "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PilotDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
       },
       {
         "key": "sitrep-sdk ./testing ~PilotDefinition#requires?",
@@ -52235,6 +52267,10 @@
       {
         "key": "sitrep-sdk ./testing ~WaitEndDefinition#relay?",
         "note": "Type of the registrations a test reads through ./testing"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~WaitEndDefinition#relayKey?",
+        "note": "Optional key for what the registration's relay will answer, so a prediction using the relay can be shown again from the one already flown"
       },
       {
         "key": "sitrep-sdk ./testing ~WaitEndDefinition#requires?",

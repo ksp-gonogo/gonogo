@@ -1,3 +1,4 @@
+import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
 import { bytesAsDigest, bytesOf } from "./bytesDigest";
 import type {
   FramedRequest,
@@ -7,12 +8,12 @@ import type {
 import type { FramedRun, Prediction, PredictionRun } from "./types";
 
 /**
- * The most finished predictions kept, the oldest let go first: two plan
+ * The most finished predictions kept, the oldest let go first: three plan
  * states, each as up to three predictions, its first flight, its flight again
  * down to the ground where the runs came down, and its flight again at the
  * link's rate.
  */
-export const MOST_PREDICTIONS_KEPT = 6;
+export const MOST_PREDICTIONS_KEPT = 9;
 
 type AnyRequest = PredictionRequest | FramedRequest;
 type AnyPrediction = Prediction<PredictionRun | FramedRun>;
@@ -34,18 +35,26 @@ function sourceId(source: object | undefined): number {
 /**
  * What a request is kept under, or `undefined` for one that is never kept:
  * a request whose pilot or rules send to the game through `relay` may be
- * answered differently the next time it is asked.
+ * answered differently the next time it is asked, unless the registrations
+ * behind the relay each gave a `relayKey` that sums its answers up. The key holds everything
+ * the request carries (the plan's steps and inputs, the craft, the pilot's,
+ * rules' and sources' modules and settings, the aero data), the path source,
+ * and which propagation provider is elected, since the same source answers
+ * by whichever is.
  */
 export function keyOf(
   request: AnyRequest,
 ): { key: string; bytes: Uint8Array[] } | undefined {
-  if (request.relay) return undefined;
+  if (request.relay && request.relayKey === undefined) return undefined;
   const { onPartial, onProgress, onFlown, relay, paths, ...asked } = request;
   const bytes: Uint8Array[] = [];
-  const key = JSON.stringify([sourceId(paths), asked], (_k, value) => {
-    if (ArrayBuffer.isView(value)) bytes.push(bytesOf(value));
-    return bytesAsDigest(value);
-  });
+  const key = JSON.stringify(
+    [sourceId(paths), orbitsBy(), asked],
+    (_k, value) => {
+      if (ArrayBuffer.isView(value)) bytes.push(bytesOf(value));
+      return bytesAsDigest(value);
+    },
+  );
   return { key, bytes };
 }
 
