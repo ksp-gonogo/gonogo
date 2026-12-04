@@ -9,6 +9,7 @@ import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GRID_GAP } from "../Dashboard/gridMetrics";
 import { ModePane } from "./ModePane";
 
 /** The work under way the test plan section reports beside its verdict, or none. */
@@ -91,6 +92,25 @@ function renderPane(mode: ModeDefinition) {
 }
 
 describe("ModePane", () => {
+  it("starts level with the first tile row: the grid's own top inset under the grid, none under the list", () => {
+    mockWidth(false);
+    const wide = renderPane(DESIGN);
+    expect(
+      wide.container.querySelector<HTMLElement>("[data-mode]")?.style.cssText,
+    ).toContain(`--mode-tiles-inset: ${GRID_GAP}px`);
+    wide.unmount();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("pointer: coarse"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const list = renderPane(DESIGN);
+    expect(
+      list.container.querySelector<HTMLElement>("[data-mode]")?.style.cssText,
+    ).toContain("--mode-tiles-inset: 0px");
+  });
+
   it("docks every section of the mode at the side on a wide screen, under one title row", async () => {
     mockWidth(false);
     const { container } = renderPane(DESIGN);

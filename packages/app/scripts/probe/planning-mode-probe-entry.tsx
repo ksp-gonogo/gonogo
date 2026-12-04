@@ -66,8 +66,13 @@ import {
   ScrollArea,
   setQuantityLocale,
 } from "@ksp-gonogo/ui-kit";
-import type { ReactNode } from "react";
+import { type ReactNode, type RefObject, useMemo } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import ReactGridLayout, {
+  useContainerWidth,
+  verticalCompactor,
+} from "react-grid-layout";
+import gridStyles from "react-grid-layout/css/styles.css";
 import armRoverEditor from "../../../core/src/planning/__fixtures__/editor-bg-arm-rover.json";
 import heliElectricEditor from "../../../core/src/planning/__fixtures__/editor-bg-heli-electric.json";
 import heliEngineEditor from "../../../core/src/planning/__fixtures__/editor-bg-heli-engine.json";
@@ -76,6 +81,12 @@ import planeWire from "../../../core/src/planning/__fixtures__/editor-plane.json
 import rigS from "../../../core/src/planning/__fixtures__/editor-rig-rf-s.json";
 import chuteEditor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import editor from "../../../core/src/planning/__fixtures__/editor-two-stage.json";
+import { dashboardGridConfig } from "../../src/components/Dashboard/gridConfig";
+import {
+  GRID_GAP,
+  gridUnitsForBox,
+} from "../../src/components/Dashboard/gridMetrics";
+import { COLS } from "../../src/components/Dashboard/layoutNormalization";
 import { WidgetShell } from "../../src/components/Dashboard/TileWidget";
 import { MissionBanner } from "../../src/components/MissionBanner";
 import { ModeFrame } from "../../src/components/ModePane/ModeFrame";
@@ -123,6 +134,57 @@ function OverlayAs({
     >
       {children}
     </TelemetryOverlayProvider>
+  );
+}
+
+/**
+ * The tiles inside the dashboard's own grid, with its own configuration, so
+ * they stand where the app puts them, the top inset included. Each cell spans
+ * the units its tile's box covers and the tiles run left to right, wrapping at
+ * the grid's width.
+ */
+function HarnessGrid({
+  cells,
+}: {
+  cells: { key: string; w: number; h: number; node: ReactNode }[];
+}) {
+  const { width, containerRef, mounted } = useContainerWidth({
+    measureBeforeMount: true,
+  });
+  const layout = useMemo(() => {
+    let x = 0;
+    let y = 0;
+    let rowH = 0;
+    return cells.map((cell) => {
+      const { w, h } = gridUnitsForBox(cell.w, cell.h, width, COLS);
+      if (x + w > COLS) {
+        x = 0;
+        y += rowH;
+        rowH = 0;
+      }
+      const item = { i: cell.key, x, y, w, h, static: true };
+      x += w;
+      rowH = Math.max(rowH, h);
+      return item;
+    });
+  }, [cells, width]);
+  return (
+    <div ref={containerRef as RefObject<HTMLDivElement>} data-grid="">
+      <style>{gridStyles as unknown as string}</style>
+      {mounted ? (
+        <ReactGridLayout
+          className="dashboard-grid"
+          width={width}
+          layout={layout}
+          gridConfig={dashboardGridConfig(width)}
+          compactor={verticalCompactor}
+        >
+          {cells.map((cell) => (
+            <div key={cell.key}>{cell.node}</div>
+          ))}
+        </ReactGridLayout>
+      ) : null}
+    </div>
   );
 }
 
@@ -2156,18 +2218,22 @@ async function render(scene: Scene): Promise<void> {
                         </PlannerLinkProvider>
                       ) : null}
                       <ClearOfPane>
-                        <div
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: 8,
-                            alignContent: "flex-start",
-                          }}
-                        >
-                          <OverlayAs mode={scene.overlayMode}>
-                            {layouts ?? tiles}
-                          </OverlayAs>
-                        </div>
+                        <OverlayAs mode={scene.overlayMode}>
+                          {layouts ? (
+                            <div style={{ paddingTop: GRID_GAP }}>
+                              {layouts}
+                            </div>
+                          ) : (
+                            <HarnessGrid
+                              cells={tiles.map((tile, i) => ({
+                                key: scene.tiles[i].id,
+                                w: scene.tiles[i].w,
+                                h: scene.tiles[i].h,
+                                node: tile,
+                              }))}
+                            />
+                          )}
+                        </OverlayAs>
                       </ClearOfPane>
                     </ModeFrame>
                   </div>

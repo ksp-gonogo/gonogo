@@ -367,6 +367,35 @@ const readmeSteps = [
 ];
 
 const SCENES: Record<string, Record<string, unknown>> = {
+  /* The pane's top against the first tile row's top, at the sizes the screen is checked at. */
+  "pane-top-1440": {
+    ...base,
+    plan: "none",
+    steps: readmeSteps,
+    timelineWait: 30,
+    title: "Pad Trial",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    screenOnly: true,
+    screen: { w: 1440, h: 900 },
+    tiles: [
+      { id: "ground-track", w: 600, h: 360 },
+      { id: "atmosphere-profile", w: 320, h: 296 },
+    ],
+  },
+  "pane-top-1280": {
+    ...base,
+    plan: "none",
+    steps: readmeSteps,
+    timelineWait: 30,
+    title: "Pad Trial",
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    screenOnly: true,
+    screen: { w: 1280, h: 560 },
+    tiles: [
+      { id: "ground-track", w: 500, h: 300 },
+      { id: "atmosphere-profile", w: 320, h: 296 },
+    ],
+  },
   /* The README's picture: five ordinary steps, the Timeline near the end of the flight. The Flight Plan tile is kept but hidden, because the prediction runs from it. */
   "readme-planning": {
     ...base,

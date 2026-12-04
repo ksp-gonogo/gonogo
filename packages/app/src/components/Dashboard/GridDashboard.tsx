@@ -10,10 +10,10 @@ import styled from "styled-components";
 import "react-grid-layout/css/styles.css";
 import "../../styles/react-resizable.css";
 import { GridItemContent } from "./GridItemContent";
-import { GRID_GAP, rowHeightFor } from "./gridMetrics";
+import { dashboardGridConfig } from "./gridConfig";
 import { useGridReports } from "./gridReports";
 import type { DashboardProps } from "./index";
-import { applyMinSizes, COLS } from "./layoutNormalization";
+import { applyMinSizes } from "./layoutNormalization";
 import { highlightStyle } from "./shared";
 import { useScrollIntoViewOnAdd } from "./useScrollIntoViewOnAdd";
 
@@ -97,16 +97,8 @@ export function GridDashboard({
           className="dashboard-grid"
           width={width}
           layout={sizedLayout}
-          gridConfig={{
-            cols: COLS,
-            rowHeight: rowHeightFor(width),
-            /* The desktop dashboard gutter, written as a react-grid-layout JS
-             prop so no CSS token pass can reach it. The mobile branch has no
-             grab bar and keeps the narrower --gutter-dashboard. The top
-             padding is room for the first row's grab bar. */
-            margin: [GRID_GAP, GRID_GAP],
-            containerPadding: [0, GRID_GAP],
-          }}
+          /* The desktop gutter is a react-grid-layout JS prop so no CSS token pass can reach it. */
+          gridConfig={dashboardGridConfig(width)}
           dragConfig={{
             handle: ".drag-handle",
             /* Exclude interactive chrome so touch drag-start doesn't swallow button taps. */

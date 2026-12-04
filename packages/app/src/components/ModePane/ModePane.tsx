@@ -33,6 +33,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import styled from "styled-components";
+import { GRID_GAP } from "../Dashboard/gridMetrics";
+import { useListDashboard } from "../Dashboard/useListDashboard";
 import { TIMELINE_COMPACT_PX, TIMELINE_HEIGHT_PX, Timeline } from "./Timeline";
 
 type Detent = "peek" | "half" | "full";
@@ -134,9 +136,14 @@ export function ModePane({
   lead?: string;
 }) {
   // The one place the mode's colour is turned into a colour: every piece of the pane, the Timeline and the arrow read it from here.
+  const list = useListDashboard();
   const rule = useMemo(
-    () => ({ "--mode-rule": TONE_MARK[mode.tone ?? "info"] }) as CSSProperties,
-    [mode.tone],
+    () =>
+      ({
+        "--mode-rule": TONE_MARK[mode.tone ?? "info"],
+        "--mode-tiles-inset": `${list ? 0 : GRID_GAP}px`,
+      }) as CSSProperties,
+    [mode.tone, list],
   );
   const sections = useSections(`mode-sections.${mode.id}`);
   const categories = usePlanFigureCategories();
@@ -620,8 +627,13 @@ const ModePane__ModeBar = styled.div`
 
 const SIDE_WIDTH = "clamp(320px, 28vw, 400px)";
 
-/** Where the docked pane starts: under the app header while it is in view, at the screen's top once it has scrolled away. */
-const PANE_TOP = "calc(var(--mode-top, 0px) + var(--gap-mission-bar))";
+/**
+ * Where the docked pane starts: under the app header while it is in view, at
+ * the screen's top once it has scrolled away, then the space the tile grid
+ * keeps above its first row, so the pane's top is level with the first tiles'.
+ */
+const PANE_TOP =
+  "calc(var(--mode-top, 0px) + var(--gap-mission-bar) + var(--mode-tiles-inset, 0px))";
 
 /** The pane's distance from the screen's left edge while open: the safe-area inset alone, so it stands flush at the edge on a screen with none. */
 const PANE_INSET = "env(safe-area-inset-left, 0px)";
