@@ -30,7 +30,7 @@ import "../FlightPlan";
 import type { FlightPlan } from "./plan";
 import { PlanAxisSteps, usePlanAxis } from "./planFigures";
 import { resetPlanStoreCache, savePlan } from "./planStore";
-import { applyHere, loadSave } from "./saveScene";
+import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const PAD_UT = 50_000;
@@ -225,7 +225,7 @@ describe("a pinned step the prediction met", () => {
     };
     setPredictionClient(client);
     savePlan(launch);
-    applyHere("editor", launch.id);
+    applyHere(EDITOR_CRAFT, launch.id);
     render(
       <stream.Provider>
         <ModalProvider>

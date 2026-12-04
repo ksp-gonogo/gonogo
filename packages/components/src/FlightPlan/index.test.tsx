@@ -13,7 +13,7 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
 import { savePlan } from "./planStore";
-import { applyHere, loadSave } from "./saveScene";
+import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
 
 const plan: FlightPlan = {
   id: "mun-east",
@@ -285,7 +285,7 @@ describe("FlightPlanComponent", () => {
         { id: "w1", kind: "wait", inputs: { duration: value("s", 60) } },
       ],
     };
-    const craft = scene === "Editor" ? "editor" : "v1";
+    const craft = scene === "Editor" ? EDITOR_CRAFT : "v1";
     savePlan(unflown);
     applyHere(craft, unflown.id);
     const live = setupStreamFixture({ pinnedUt: cursor, suspendFrames: true });

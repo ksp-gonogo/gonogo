@@ -21,7 +21,7 @@ import {
   setRemoteFlightPlans,
 } from "./planStore";
 import { moveStep, StepList } from "./reorder";
-import { applyHere, loadSave, SAVE } from "./saveScene";
+import { applyHere, EDITOR_CRAFT, loadSave, SAVE } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const plan: FlightPlan = {
@@ -55,7 +55,7 @@ const flown = () => planningStepsNow()?.map((s) => s.id);
 
 async function open(scene: "Editor" | "Flight" = "Editor") {
   savePlan({ ...plan, save: SAVE });
-  applyHere(scene === "Editor" ? "editor" : "v1", plan.id);
+  applyHere(scene === "Editor" ? EDITOR_CRAFT : "v1", plan.id);
   return show(scene);
 }
 
@@ -429,7 +429,7 @@ describe("reordering the Flight Plan's steps", () => {
     "Editor",
     "Flight",
   ] as const)("offers no way to move a step on a screen with no writer, in the %s", async (scene) => {
-    setRemoteFlightPlans(shownOnly(scene === "Editor" ? "editor" : "v1"));
+    setRemoteFlightPlans(shownOnly(scene === "Editor" ? EDITOR_CRAFT : "v1"));
     const { container } = await show(scene);
     expect(screen.queryByRole("group", { name: /^Step \d+: / })).toBeNull();
     expect(container.querySelector("[data-grabbable]")).toBeNull();
@@ -452,7 +452,7 @@ describe("reordering the Flight Plan's steps", () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
     expect(screen.getByRole("button", { name: "Move up" })).toBeInTheDocument();
-    act(() => setRemoteFlightPlans(shownOnly("editor")));
+    act(() => setRemoteFlightPlans(shownOnly(EDITOR_CRAFT)));
     expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
     expect(screen.queryByRole("group", { name: /^Step \d+: / })).toBeNull();
     await act(async () => {});

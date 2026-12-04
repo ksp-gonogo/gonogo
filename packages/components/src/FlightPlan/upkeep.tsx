@@ -1,27 +1,36 @@
 import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
+import { useViewClockOptional } from "@ksp-gonogo/sitrep-client";
 import { Situation, stillTrue } from "@ksp-gonogo/sitrep-sdk";
-import { ContributionsProvider } from "@ksp-gonogo/ui-kit";
-import { useEffect } from "react";
-import { useCraftPlanId } from "./craftPlan";
+import {
+  ContributionsProvider,
+  ModalProvider,
+  useModal,
+} from "@ksp-gonogo/ui-kit";
+import { useEffect, useMemo, useRef } from "react";
+import { launchFacilityArg, parseSavedShips } from "../LaunchDirector/ships";
+import { useCraftKey, useCraftPlanId } from "./craftPlan";
 import { useManeuversFollowNodes } from "./maneuver";
 import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import {
-  carryEditorPlan,
-  reopenEditorPlan,
+  carryLaunchPlan,
+  craftId,
+  noteEditorCraft,
+  readFlightPlanSet,
+  renameCraftPlan,
   useFlightPlan,
+  useFlightPlans,
   useLoadedSave,
 } from "./planStore";
+import { RenamePlanQuestion } from "./renameQuestion";
 import { usePlanLive } from "./usePlanLive";
 
 /*
- * Interim: the editor's craft has no id the vessel keeps, so a plan applied in
- * the editor is moved to the craft launched from it, the first vessel in
- * flight that is on the pad or left it after the plan was applied. The launch
- * time covers a craft whose pad frame never reached this screen, such as a
- * script that stages the moment the craft is loaded. Once the plan is copied
- * into the save this goes.
+ * A vessel launched from a craft takes that craft's plan: the one the last
+ * launch sent, or the craft open in the editor for the game's own Launch
+ * button. The launch time covers a craft whose pad frame never reached this
+ * screen, such as a script that stages the moment the craft is loaded.
  */
-function useEditorPlanCarry(): void {
+function useLaunchPlanCarry(): void {
   const { scene } = useGameContext();
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   const vesselId = identity?.vesselId ?? undefined;
@@ -31,13 +40,94 @@ function useEditorPlanCarry(): void {
     identity?.launchUt == null ? undefined : Number(identity.launchUt);
   const save = useLoadedSave();
   useEffect(() => {
-    if (scene === "Editor" && save !== undefined) reopenEditorPlan(save);
-  }, [scene, save]);
-  useEffect(() => {
     if (scene === "Flight" && vesselId && save !== undefined) {
-      carryEditorPlan({ save, vesselId, name, onPad, launchUt });
+      carryLaunchPlan({ save, vesselId, name, onPad, launchUt });
     }
   }, [scene, save, onPad, vesselId, name, launchUt]);
+}
+
+/** Keeps the store told which craft is open in the editor, which a launch from the game's own button takes the plan of. */
+function useEditorCraftNote(): void {
+  const { scene } = useGameContext();
+  const save = useLoadedSave();
+  const clock = useViewClockOptional();
+  const key = useCraftKey();
+  const open = scene === "Editor" ? key?.craft : undefined;
+  useEffect(() => {
+    if (scene === "Editor" && save !== undefined) {
+      noteEditorCraft(save, open, clock?.confirmedEdgeUt());
+    }
+  }, [scene, save, open, clock]);
+}
+
+/**
+ * Asks, on this screen, what becomes of a craft's plan when the editor saves
+ * the craft under a new name. A name that was not in the saved list when the
+ * editor took it is a new one; the question waits until the list shows it,
+ * which is the save.
+ */
+function RenameWatcher() {
+  const { scene } = useGameContext();
+  const save = useLoadedSave();
+  const key = useCraftKey();
+  const { open, close } = useModal();
+  const current = scene === "Editor" ? key?.craft : undefined;
+  const listed = useSavedCraftIds();
+  const before = useRef<{ craft?: string; listed: ReadonlySet<string> }>({
+    listed,
+  });
+  const pending = useRef<{ from: string; to: string } | undefined>(undefined);
+  const fromPlan = useFlightPlans();
+  useEffect(() => {
+    if (save === undefined) return;
+    const prev = before.current;
+    if (current === undefined) {
+      pending.current = undefined;
+    } else if (prev.craft !== undefined && prev.craft !== current) {
+      pending.current = prev.listed.has(current)
+        ? undefined
+        : { from: pending.current?.from ?? prev.craft, to: current };
+    }
+    const ask = pending.current;
+    if (ask && ask.to === current && listed.has(ask.to)) {
+      pending.current = undefined;
+      const planId = readFlightPlanSet().applied[`${save}/${ask.from}`];
+      const hasOwn = readFlightPlanSet().applied[`${save}/${ask.to}`];
+      const plan = fromPlan.find((p) => p.id === planId);
+      if (plan && hasOwn === undefined) {
+        const id = open(
+          <RenamePlanQuestion
+            from={ask.from}
+            to={ask.to}
+            planName={plan.name}
+            onChoose={(choice) => {
+              renameCraftPlan(save, ask.from, ask.to, choice);
+              close(id);
+            }}
+          />,
+          { title: "Plan for the new craft" },
+        );
+      }
+    }
+    before.current = { craft: current, listed };
+  }, [save, current, listed, fromPlan, open, close]);
+  return null;
+}
+
+/** The craft ids of the saved list, by facility and name, empty while the list is not read. */
+function useSavedCraftIds(): ReadonlySet<string> {
+  const raw = stillTrue(useTelemetry("spaceCenter.savedShips"), undefined);
+  return useMemo(() => {
+    const ships = parseSavedShips(raw) ?? [];
+    const ids = new Set<string>();
+    for (const ship of ships) {
+      const facility = launchFacilityArg(ship);
+      if (facility === "VAB" || facility === "SPH") {
+        ids.add(craftId(facility, ship.name));
+      }
+    }
+    return ids;
+  }, [raw]);
 }
 
 /** Latches the applied plan against the live flight, with the steps pinned to its head, as the Flight Plan widget does. */
@@ -57,11 +147,15 @@ function PlanLatch() {
  * newer ones. Draws nothing.
  */
 export function FlightPlanUpkeep() {
-  useEditorPlanCarry();
+  useLaunchPlanCarry();
+  useEditorCraftNote();
   useManeuversFollowNodes(useFlightPlan(useCraftPlanId()));
   return (
-    <ContributionsProvider slots={[PINNED_SLOT]}>
-      <PlanLatch />
-    </ContributionsProvider>
+    <ModalProvider>
+      <RenameWatcher />
+      <ContributionsProvider slots={[PINNED_SLOT]}>
+        <PlanLatch />
+      </ContributionsProvider>
+    </ModalProvider>
   );
 }
