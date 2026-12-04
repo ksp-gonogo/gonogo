@@ -26,7 +26,7 @@ import {
 import { useRef } from "react";
 import { dataColor } from "../shared/dataPalette";
 import { FigureLegend, StepStrip, stepBands, usePlotInsets } from "./figures";
-import { PlanFiguresTab, usePlanAxis } from "./planFigures";
+import { PlanAxisSteps, PlanFigures, usePlanAxis } from "./planFigures";
 import { chartMarksAt, usePlanStepMarks } from "./stepMarks";
 
 /**
@@ -243,6 +243,14 @@ function ContactCharts({
  * pane beside the Flight Plan section.
  */
 function CommsSection() {
+  return (
+    <PlanAxisSteps>
+      <CommsSectionBody />
+    </PlanAxisSteps>
+  );
+}
+
+function CommsSectionBody() {
   const contacts = usePlanningContacts();
   const { origin } = usePlanAxis();
   const reason = contactsReason(contacts, usePlanningRun().status === "ready");
@@ -283,7 +291,7 @@ function CommsSection() {
         </DataLine>
       </DataLineGroup>
       {delay !== undefined && delay > DELAY_SHOWN_ABOVE_SECONDS ? (
-        <PlanFiguresTab category={CATEGORY} yGutter={gutter} />
+        <PlanFigures category={CATEGORY} yGutter={gutter} />
       ) : null}
     </Stack>
   );
