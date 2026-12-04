@@ -26,9 +26,6 @@ const input = (): PredictionInput => ({
   },
 });
 
-/** Seconds of flight each run is flown for in a test of how runs are asked for and answered, where how a flight ends proves nothing. */
-const BRIEF = 12;
-
 describe("choosing the aero model", () => {
   it("flies no model for aerodynamics no model is registered for, rather than the stock one", async () => {
     const base = input();
@@ -52,7 +49,7 @@ describe("choosing the aero model", () => {
     const base = input();
     const prediction = await predict(
       { ...base, craft: { ...base.craft, aerodynamics: "other" } },
-      { aero: other, batches: 1, maxTime: BRIEF },
+      { aero: other, batches: 1 },
     );
     expect(prediction?.aeroModel).toBe("other");
     expect(configured).toBeGreaterThanOrEqual(9);
@@ -74,9 +71,9 @@ describe("choosing the aero model", () => {
     );
     expect(prediction?.gaps).toContain("parts-without-drag");
     expect(prediction?.runs[0].outcome.kind).toBe("impact");
-    expect(
-      (await predict(base, { batches: 0, maxTime: BRIEF }))?.gaps,
-    ).not.toContain("parts-without-drag");
+    expect((await predict(base, { batches: 0 }))?.gaps).not.toContain(
+      "parts-without-drag",
+    );
   });
 
   it("ends a run where the aero model has no answer", async () => {
@@ -107,7 +104,7 @@ describe("the worker", () => {
         },
         { batches: 2 },
       );
-      handle({ type: "predict", id: 7, input: input(), maxTime: BRIEF });
+      handle({ type: "predict", id: 7, input: input() });
     });
     await done;
     expect(answers.filter((a) => a.type === "progress")).toHaveLength(17);
@@ -142,8 +139,8 @@ describe("the worker", () => {
         },
         { batches: 1 },
       );
-      handle({ type: "predict", id: 1, input: input(), maxTime: BRIEF });
-      handle({ type: "predict", id: 2, input: input(), maxTime: BRIEF });
+      handle({ type: "predict", id: 1, input: input() });
+      handle({ type: "predict", id: 2, input: input() });
     });
     await settled;
     const first = answers.filter((a) => a.id === 1);
@@ -175,14 +172,13 @@ describe("the worker", () => {
         type: "predict",
         id: 1,
         input: input(),
-        maxTime: BRIEF,
         pilot: {
           url: `data:text/javascript,${encodeURIComponent(linked)}`,
           export: "pilot",
         },
         relayed: true,
       });
-      handle({ type: "predict", id: 2, input: input(), maxTime: BRIEF });
+      handle({ type: "predict", id: 2, input: input() });
     });
     await settled;
     expect(answers.filter((a) => a.id === 1).map((a) => a.type)).toEqual([
@@ -201,9 +197,9 @@ describe("the worker", () => {
         },
         { batches: 0 },
       );
-      handle({ type: "predict", id: 1, input: input(), maxTime: BRIEF });
+      handle({ type: "predict", id: 1, input: input() });
       handle({ type: "cancel", id: 1 });
-      handle({ type: "predict", id: 2, input: input(), maxTime: BRIEF });
+      handle({ type: "predict", id: 2, input: input() });
     });
     await settled;
     expect(answers.filter((a) => a.id === 1).map((a) => a.type)).toEqual([
@@ -259,7 +255,6 @@ describe("the client", () => {
     const mains = new Set<unknown>();
     const prediction = await client.predict({
       input: input(),
-      maxTime: BRIEF,
       onProgress: (done) => progress.push(done),
       onPartial: (p) => {
         grown.push(p.runs.length);
@@ -282,7 +277,6 @@ describe("the client", () => {
     const flown: [number, number, boolean][] = [];
     const prediction = await client.predict({
       input: input(),
-      maxTime: BRIEF,
       onFlown: (run, seconds, ended) => flown.push([run, seconds, ended]),
     });
     const ends = flown.filter(([, , ended]) => ended);
@@ -576,7 +570,6 @@ describe("the client", () => {
     let early: Promise<unknown> | undefined;
     const prediction = await client.predict({
       input: input(),
-      maxTime: BRIEF,
       onPartial: (p) => {
         if (p.runs.length === 1) early = client.full(5);
       },
@@ -594,7 +587,7 @@ describe("the client", () => {
     expect(await client.full(9)).toBeUndefined();
     /* A newer prediction answers what the older one still owed with nothing. */
     const owed = client.full(6);
-    const newer = client.predict({ input: input(), maxTime: BRIEF });
+    const newer = client.predict({ input: input() });
     expect(await owed).toBeUndefined();
     client.cancel();
     expect(await newer).toBeUndefined();
@@ -603,15 +596,15 @@ describe("the client", () => {
 
   it("answers a cancelled request with nothing", async () => {
     const client = createPredictionClient(fakeWorker());
-    const pending = client.predict({ input: input(), maxTime: BRIEF });
+    const pending = client.predict({ input: input() });
     client.cancel();
     expect(await pending).toBeUndefined();
   });
 
   it("answers an older request with nothing once a newer one is made", async () => {
     const client = createPredictionClient(fakeWorker());
-    const older = client.predict({ input: input(), maxTime: BRIEF });
-    const newer = client.predict({ input: input(), maxTime: BRIEF });
+    const older = client.predict({ input: input() });
+    const newer = client.predict({ input: input() });
     expect(await older).toBeUndefined();
     expect((await newer)?.runs).toHaveLength(9);
   });
