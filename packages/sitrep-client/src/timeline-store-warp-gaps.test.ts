@@ -1,7 +1,7 @@
 import { isValue, Quality, value } from "@ksp-gonogo/sitrep-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registerLegacyCoreReckoners } from "./legacy-reckoners";
-import { clearReckoners } from "./reckoners";
+import { clearReckoners, registerCoreReckoners } from "./reckoners";
 import { makeMeta } from "./stub-transport";
 import { ClientTimeline, type TimelinePoint } from "./timeline";
 import { type GapModel, TimelineStore } from "./timeline-store";
@@ -385,5 +385,36 @@ describe("TimelineStore.gapModel where no model claims the value", () => {
     s.ingest("vessel.resources", point(AT_100000X, charge(150)));
 
     expect(gapAt(s, topic)).toBeUndefined();
+  });
+});
+
+describe("TimelineStore.gapModel with core's own models and no live run", () => {
+  beforeEach(() => {
+    clearReckoners();
+    registerCoreReckoners();
+  });
+
+  it("carries a docking distance across the one second between samples", () => {
+    const s = store();
+    s.ingest("time.warp", point(0, warp(1)));
+    s.ingest("vessel.dock", point(0, dock(100)));
+    s.ingest("vessel.dock", point(1, dock(100.5)));
+
+    expect(gapAt(s, "vessel.dock.distance")).toMatchObject({
+      carried: true,
+      basis: "linear-dead-reckoning",
+    });
+  });
+
+  it("carries a target's relative position across the one second between samples", () => {
+    const s = store();
+    s.ingest("time.warp", point(0, warp(1)));
+    s.ingest("vessel.target", point(0, dock(100)));
+    s.ingest("vessel.target", point(1, dock(100.5)));
+
+    expect(gapAt(s, "vessel.target.relativePosition")).toMatchObject({
+      carried: true,
+      basis: "linear-dead-reckoning",
+    });
   });
 });
