@@ -1,4 +1,9 @@
 import {
+  applyPlanningShareDelta,
+  type PlanningInput,
+  type PlanningShared,
+  planningShareDeltaFromWire,
+  planningToWire,
   type RelayedRun,
   runFromRelay,
   safeRandomUuid,
@@ -215,6 +220,7 @@ function isLayerMessage(
  * `hostUnavailable`, ...) aren't wire messages.
  */
 type ClientEventMap = {
+  planningShare: [share: PlanningShared | undefined];
   gameFacts: [facts: GameFacts];
   hostSeat: [seat: HostSeat];
   data: [sourceId: string, key: string, value: unknown];
@@ -1082,6 +1088,12 @@ export class PeerClientService {
   }
 
   private emitConnStatus(status: ConnStatus) {
+    /* A share is made against what the host sent on this link, and a new link starts with the whole. */
+    if (status !== "connected" && this.heldShare) {
+      this.heldShare = undefined;
+      this.heldShareSeq = -1;
+      this.events.emit("planningShare", undefined);
+    }
     this.connStatus = status;
     this.events.emit("connStatus", status);
   }
@@ -2349,6 +2361,34 @@ export class PeerClientService {
     "live-run-patch": (msg) => {
       this.runQueue = this.runQueue.then(() => this.takeRunPatch(msg.patch));
     },
+    "planning-share": (msg) => {
+      this.shareQueue = this.shareQueue.then(() => this.takeShare(msg));
+    },
+    "planning-share-packed": (msg) => {
+      this.shareQueue = this.shareQueue.then(async () => {
+        /* A share sent in pieces is unpacked once the last has arrived. Until then the screen shows the share it held. */
+        if (msg.part) {
+          if (msg.part.index === 0) this.sharePieces = [];
+          if (msg.part.index !== this.sharePieces.length) return;
+          this.sharePieces.push(msg.gz);
+          if (msg.part.index < msg.part.of - 1) return;
+        }
+        const gz = msg.part ? joined(this.sharePieces) : msg.gz;
+        this.sharePieces = [];
+        try {
+          const whole = asPeerMessage(await unpack(gz));
+          if (whole?.type !== "planning-share") {
+            logger.warn("The host's packed planning run held something else");
+            return;
+          }
+          this.takeShare(whole);
+        } catch (error) {
+          logger.warn("The host's planning run could not be unpacked", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      });
+    },
     "live-run-packed": (msg) => {
       this.runQueue = this.runQueue.then(async () => {
         /* A run sent in pieces is unpacked once the last has arrived. Until then the station reads the run it held. */
@@ -2451,6 +2491,57 @@ export class PeerClientService {
   /* Layers are taken in the order they arrived, since unpacking one takes a moment and a later layer must not overtake it. */
   private layerQueue: Promise<void> = Promise.resolve();
   private layerPieces: (ArrayBuffer | Uint8Array)[] = [];
+
+  /* Shares are taken in the order they arrived, since unpacking one takes a moment and a later share must not overtake it. */
+  private shareQueue: Promise<void> = Promise.resolve();
+  private sharePieces: (ArrayBuffer | Uint8Array)[] = [];
+  /* The host's planning run as this screen holds it, and the number of the share it is. */
+  private heldShare: PlanningShared | undefined;
+  private heldShareSeq = -1;
+
+  private takeShare(
+    msg: Extract<PeerMessage, { type: "planning-share" }>,
+  ): void {
+    if (msg.delta === null) {
+      this.heldShare = undefined;
+      this.heldShareSeq = msg.seq;
+      this.events.emit("planningShare", undefined);
+      return;
+    }
+    const delta = planningShareDeltaFromWire(msg.delta);
+    const next = !delta
+      ? undefined
+      : delta.whole || msg.base === this.heldShareSeq
+        ? applyPlanningShareDelta(this.heldShare, delta)
+        : undefined;
+    if (!next) {
+      /* A change to a share this screen does not hold: the whole is asked for, unless it is already on its way to a screen that has just joined. */
+      if (this.heldShareSeq !== -1 || this.heldShare)
+        this.conn?.send({ type: "planning-share-ask" } satisfies PeerMessage);
+      return;
+    }
+    this.heldShare = next;
+    this.heldShareSeq = msg.seq;
+    this.events.emit("planningShare", next);
+  }
+
+  /** The planning run the host flies as this screen holds it, or `undefined` while it holds none. */
+  getPlanningShare(): PlanningShared | undefined {
+    return this.heldShare;
+  }
+
+  /** Notified with the host's planning run each time it changes, and with `undefined` once this screen holds none. */
+  onPlanningShare(cb: (share: PlanningShared | undefined) => void): () => void {
+    return this.events.on("planningShare", cb);
+  }
+
+  /** Sends the host a change to the planning run it flies. */
+  sendPlanningInput(input: PlanningInput): void {
+    this.conn?.send({
+      type: "planning-input",
+      input: planningToWire(input),
+    } satisfies PeerMessage);
+  }
 
   /* Runs are taken in the order they arrived, since unpacking one takes a moment and a later run must not overtake it. */
   private runQueue: Promise<void> = Promise.resolve();

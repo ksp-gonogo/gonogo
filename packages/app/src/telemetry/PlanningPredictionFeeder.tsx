@@ -7,7 +7,6 @@ import {
   setPredictionClient,
   setTerrainSource,
   type TerrainSource,
-  usePlanningActive,
 } from "@ksp-gonogo/core";
 import { logger } from "@ksp-gonogo/logger";
 import {
@@ -300,7 +299,13 @@ function useGamePaths(): void {
   }, [store]);
 }
 
-function Predicting() {
+/**
+ * Gives planning mode the workers its predictions fly in, the game's ground
+ * heights, and the move to a landing a drawn run comes down at, for as long
+ * as it is mounted. Renders nothing. Mounted by the screen that flies the
+ * prediction for every screen, inside the telemetry provider.
+ */
+export function PlanningPredicting() {
   usePlanningCentreOnLandings();
   useGameTerrain();
   useEffect(() => {
@@ -336,12 +341,11 @@ function Predicting() {
 
 /**
  * Gives core the elected propagation provider's paths and body places for as
- * long as it is mounted, and planning mode's source the workers its
- * predictions fly in for as long as planning mode is on at mission control. Renders
- * nothing. Mount it inside the telemetry provider.
+ * long as it is mounted. They serve the flight widgets as well as planning,
+ * so every screen has them. Renders nothing. Mount it inside the telemetry
+ * provider.
  */
 export function PlanningPredictionFeeder() {
-  /* The provider's paths serve the flight widgets as well as Planning, so they are given whether or not a plan is predicted. */
   useGamePaths();
-  return usePlanningActive() ? <Predicting /> : null;
+  return null;
 }

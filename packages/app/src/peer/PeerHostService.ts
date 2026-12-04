@@ -3,6 +3,11 @@ import {
   getModes,
   modeOnSeat,
   PerfBudget,
+  type PlanningInput,
+  type PlanningShared,
+  planningInputFromWire,
+  planningShareDelta,
+  planningToWire,
   safeRandomUuid,
 } from "@ksp-gonogo/core";
 import type {
@@ -64,6 +69,7 @@ import {
   LAYER_PIECE_BYTES,
   LIVE_RUN_CEILING_BYTES,
   PACING_LOOK_MS,
+  PLANNING_CEILING_BYTES,
   pack,
   pieces,
   SentWindow,
@@ -259,6 +265,19 @@ const PEER_BROADCAST_BYTES_BUDGET = new PerfBudget({
 const LIVE_RUN_BYTES_BUDGET = new PerfBudget({
   name: "PeerHostService.liveRun bytes/sec",
   threshold: 60_000,
+  windowMs: 1000,
+  unit: "bytes",
+});
+
+/**
+ * What the host sends its stations of the planning run it flies, per second,
+ * summed across stations. A prediction is sent whole to a station as it joins
+ * and only its changed parts after, a batch of runs at a time, paced under
+ * {@link PLANNING_CEILING_BYTES}.
+ */
+const PLANNING_BYTES_BUDGET = new PerfBudget({
+  name: "PeerHostService.planning bytes/sec",
+  threshold: 120_000,
   windowMs: 1000,
   unit: "bytes",
 });
@@ -558,6 +577,7 @@ type HostEventMap = {
   widgetRecall: Parameters<WidgetRecallListener>;
   alarmAdd: Parameters<AlarmAddListener>;
   flightPlanWrite: Parameters<FlightPlanWriteListener>;
+  planningInput: [peerId: string, input: PlanningInput];
   alarmUpdate: Parameters<AlarmUpdateListener>;
   alarmDelete: Parameters<AlarmDeleteListener>;
   alarmAcknowledge: Parameters<AlarmAcknowledgeListener>;
@@ -1407,6 +1427,7 @@ export class PeerHostService {
       } satisfies PeerMessage);
     }
     this.sendHeldRun(conn);
+    this.sendHeldShare(conn);
     // Missions have no live "currently recording" concept: a mission only
     // exists once StreamRecorder finishes and saveMission is called, so
     // there is never an in-progress flight to report. Send a
@@ -2141,6 +2162,127 @@ export class PeerHostService {
     }
   }
 
+  private planningShare: PlanningShared | null = null;
+  /* The share every station holds, or is being sent ahead of anything sent after it, and its number. */
+  private sentShare: PlanningShared | null = null;
+  private shareSeq = 0;
+  private shareDue = false;
+  private shareQueue: Promise<void> = Promise.resolve();
+  private readonly sharesSentLately = new SentWindow();
+
+  /**
+   * Record the planning run this screen flies for every screen and send every
+   * station what of it they do not hold yet. Called with `null` when it flies
+   * none.
+   */
+  setPlanningShare(share: PlanningShared | null): void {
+    this.planningShare = share;
+    /* One send waits at a time and takes whatever is latest when its turn comes, so changes made faster than they can go out are merged. */
+    if (this.shareDue) return;
+    this.shareDue = true;
+    this.shareQueue = this.shareQueue.then(() => this.sendLatestShare());
+  }
+
+  /** Notified with each change a station asks of the planning run, from a seat planning is on for. */
+  onPlanningInput(
+    cb: (peerId: string, input: PlanningInput) => void,
+  ): () => void {
+    return this.events.on("planningInput", cb);
+  }
+
+  private async sendLatestShare(): Promise<void> {
+    this.shareDue = false;
+    const held = this.sentShare;
+    const share = this.planningShare;
+    if (held === share) return;
+    const delta = share ? planningShareDelta(held ?? undefined, share) : null;
+    this.sentShare = share;
+    if (share && !delta) return;
+    const base = this.shareSeq;
+    this.shareSeq += 1;
+    if (this.connections.size === 0) return;
+    await this.sendShareMessage(
+      {
+        type: "planning-share",
+        seq: this.shareSeq,
+        base,
+        delta: delta && planningToWire(delta),
+      },
+      (msg) => this.broadcast(msg),
+      () => this.connections.size,
+      true,
+    );
+  }
+
+  /** The whole share, to a station that has just joined or asked, in its turn among the shares going out. */
+  private sendHeldShare(conn: StationLink): void {
+    this.shareQueue = this.shareQueue.then(async () => {
+      const share = this.sentShare;
+      if (!share || !this.connections.has(conn)) return;
+      await this.sendShareMessage(
+        {
+          type: "planning-share",
+          seq: this.shareSeq,
+          delta: planningToWire(planningShareDelta(undefined, share)),
+        },
+        (msg) => conn.send(msg),
+        () => 1,
+        false,
+      );
+    });
+  }
+
+  /** Sends `plain` packed where this browser can, as itself where it cannot, each piece once the planning run's own budget has room for it. */
+  private async sendShareMessage(
+    plain: Extract<PeerMessage, { type: "planning-share" }>,
+    send: (msg: PeerMessage) => void,
+    recipients: () => number,
+    /** True when `send` is the broadcast, which counts what it sends itself. */
+    counted: boolean,
+  ): Promise<void> {
+    let gz: Uint8Array | undefined;
+    if (plain.delta !== null && canPack()) {
+      try {
+        gz = await pack(plain);
+      } catch {
+        gz = undefined;
+      }
+    }
+    const to = recipients();
+    if (to === 0) return;
+    if (!gz) {
+      PLANNING_BYTES_BUDGET.record(JSON.stringify(plain).length * to);
+      send(plain);
+      return;
+    }
+    const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
+    for (const [index, piece] of cut.entries()) {
+      const bytes = piece.byteLength * to;
+      let waited = 0;
+      while (
+        this.sharesSentLately.total(this.layerNow()) + bytes >
+          PLANNING_CEILING_BYTES ||
+        (this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
+          waited < LAYER_LONGEST_WAIT_MS)
+      ) {
+        await this.layerPause(PACING_LOOK_MS);
+        waited += PACING_LOOK_MS;
+      }
+      PLANNING_BYTES_BUDGET.record(bytes);
+      this.sharesSentLately.note(bytes, this.layerNow());
+      send(
+        cut.length === 1
+          ? { type: "planning-share-packed", gz: piece }
+          : {
+              type: "planning-share-packed",
+              gz: piece,
+              part: { index, of: cut.length },
+            },
+      );
+      if (!counted) this.noteSent(bytes);
+    }
+  }
+
   /**
    * Record what the dashboard's mode shows and send every station what of it they do not hold yet.
    * Called by the main screen whenever its mode's source supplies it again,
@@ -2577,7 +2719,9 @@ export class PeerHostService {
       try {
         // A packed layer is counted by the bytes it is sent as.
         bytes =
-          msg.type === "mode-layer-packed" || msg.type === "live-run-packed"
+          msg.type === "mode-layer-packed" ||
+          msg.type === "live-run-packed" ||
+          msg.type === "planning-share-packed"
             ? msg.gz.byteLength
             : JSON.stringify(msg).length;
       } catch {
@@ -2787,6 +2931,30 @@ export class PeerHostService {
         seat: msg.seat,
         centre: msg.centre,
       });
+    },
+    "planning-share-ask": (_msg, conn) => this.sendHeldShare(conn),
+    "planning-input": (msg, conn) => {
+      const seat: Seat = this.connSeat.get(conn) ?? "mission-control";
+      if (
+        !modeOnSeat(
+          getModes().find((m) => m.id === "planning"),
+          seat,
+        )
+      ) {
+        logger.warn(
+          "[PeerHost] a planning change from a seat planning opts out of is refused",
+          { peer: conn.peer },
+        );
+        return;
+      }
+      const input = planningInputFromWire(msg.input);
+      if (!input) {
+        logger.warn("[PeerHost] a planning change that is not one is refused", {
+          peer: conn.peer,
+        });
+        return;
+      }
+      this.events.emit("planningInput", conn.peer, input);
     },
     "station-planning": (msg, conn) => {
       const id = this.peerIdToStationKey.get(conn.peer) ?? conn.peer;
