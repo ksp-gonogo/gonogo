@@ -153,6 +153,7 @@
       "stillWorking": "flag"
     },
     "BodyStatesRequest": {
+      "alsoAccurate": "flag",
       "bodyIndex": "id",
       "centreBodyIndex": "id",
       "certification": "enum",
@@ -3343,6 +3344,7 @@
       "thermal": "BodyThermal"
     },
     "BodyStatesReply": {
+      "accurate": "BodyStatesReply",
       "states": "BodyState[]"
     },
     "BodyThermal": {

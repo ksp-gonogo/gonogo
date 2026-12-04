@@ -52,6 +52,7 @@ const ARGS = {
   centreBodyIndex: 1,
   uts: [],
   certification: PropagationCertification.CertifiedOnly,
+  alsoAccurate: false,
 };
 
 describe("a read the game answers after the client gave up on it", () => {

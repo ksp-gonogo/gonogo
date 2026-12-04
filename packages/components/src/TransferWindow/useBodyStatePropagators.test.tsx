@@ -97,12 +97,14 @@ describe("useBodyStatePropagators: the porkchop asks the game where the bodies a
         centreBodyIndex: 0,
         uts: [0, 100, 200],
         certification: PropagationCertification.Unbounded,
+        alsoAccurate: false,
       },
       {
         bodyIndex: 2,
         centreBodyIndex: 0,
         uts: [1000, 1100, 1200],
         certification: PropagationCertification.Unbounded,
+        alsoAccurate: false,
       },
     ]);
   });

@@ -19,7 +19,7 @@ import {
   useTelemetryStoreOptional,
 } from "@ksp-gonogo/sitrep-client";
 import {
-  orbitsBySentence,
+  type BodyAsk,
   PropagationCertification,
   type SystemUplinkHealth,
   setOrbitsBy,
@@ -29,6 +29,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import { answeredRead, bodyStatesReply, statePathsReply } from "./answeredRead";
 import { askPacer } from "./askPacer";
+import { pairBodyAsks } from "./pairBodyAsks";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
 
 type Store = ReturnType<typeof useTelemetryStoreOptional>;
@@ -39,7 +40,7 @@ const warn = (message: string, context: Record<string, unknown>) =>
 /**
  * The most asks this file sends the game in one second, of every kind
  * together. Where every body of the stock system will be is one ask for each of
- * 16 bodies, accurate and analytic, so one whole load goes at once, and the
+ * 16 bodies, carrying the accurate and the analytic answer, so one whole load goes at once, and the
  * command client's budget of 60 a second keeps room for everything else.
  */
 export const GAME_ASKS_PER_SECOND = 32;
@@ -222,6 +223,27 @@ function useGamePaths(): void {
         };
       });
     };
+    const readBodies = (
+      ask: Pick<BodyAsk, "bodyIndex" | "centreBodyIndex" | "uts">,
+      certification: PropagationCertification,
+      alsoAccurate: boolean,
+    ) =>
+      answeredRead(
+        (args) =>
+          inTurn(store, () =>
+            bodiesNow.current.dangerouslySendWithoutInput(args),
+          ),
+        () => bodiesNow.current,
+        bodyStatesReply,
+        {
+          bodyIndex: ask.bodyIndex,
+          centreBodyIndex: ask.centreBodyIndex,
+          uts: ask.uts.map((ut) => value("ut", ut)),
+          certification,
+          alsoAccurate,
+        },
+      );
+    const pairedBodies = pairBodyAsks(readBodies);
     setPathSource({
       paths: async (asks) => {
         const analytic = asks.filter((ask) => ask.analytic);
@@ -241,59 +263,8 @@ function useGamePaths(): void {
           ask.analytic ? fromAnalytic[a++] : fromAccurate[b++],
         );
       },
-      bodies: async ({ bodyIndex, centreBodyIndex, uts, answer }) => {
-        const reply = await answeredRead(
-          (args) =>
-            inTurn(store, () =>
-              bodiesNow.current.dangerouslySendWithoutInput(args),
-            ),
-          () => bodiesNow.current,
-          bodyStatesReply,
-          {
-            bodyIndex,
-            centreBodyIndex,
-            uts: uts.map((ut) => value("ut", ut)),
-            certification:
-              answer === "analytic"
-                ? PropagationCertification.Unbounded
-                : PropagationCertification.CertifiedOnly,
-          },
-        );
-        if (!reply)
-          return {
-            kind: "refused",
-            refusal: "The game did not answer where the bodies are.",
-            /* A lost send says nothing of the bodies, so it is worth asking again. */
-            stillWorking: true,
-          };
-        if (!reply.solved)
-          return {
-            kind: "refused",
-            refusal:
-              reply.refusal ?? `${orbitsBySentence()} could not place a body.`,
-            stillWorking: reply.stillWorking,
-            ...(reply.knownFromUt == null
-              ? {}
-              : { knownFromUt: Number(reply.knownFromUt) }),
-          };
-        return {
-          kind: "states",
-          states: reply.states.map((s) => ({
-            ut: Number(s.ut),
-            pos: [Number(s.x), Number(s.y), Number(s.z)],
-            vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
-            orientation:
-              s.orientation?.length === 4
-                ? ([
-                    Number(s.orientation[0]),
-                    Number(s.orientation[1]),
-                    Number(s.orientation[2]),
-                    Number(s.orientation[3]),
-                  ] as const)
-                : null,
-          })),
-        };
-      },
+      bodies: ({ bodyIndex, centreBodyIndex, uts, answer }) =>
+        pairedBodies.ask({ bodyIndex, centreBodyIndex, uts }, answer),
     });
     return () => setPathSource(undefined);
   }, [store]);

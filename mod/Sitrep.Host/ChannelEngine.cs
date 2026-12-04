@@ -7326,16 +7326,35 @@ namespace Sitrep.Host
                 // refusal rather than a throw: a search asking about a pair it
                 // cannot have gets told so, and draws nothing rather than an error
                 // card over a dashboard.
-                return ToWire(BodyStatesReply.Refused(ex.Message));
+                return ToWire(CarryingAccurate(provider, bound, BodyStatesReply.Refused(ex.Message), UpdateWords(provider), PropagationAuthor(provider)));
             }
 
             WithOrientation(provider, bound.BodyIndex, states);
-            return ToWire(new BodyStatesReply
+            return ToWire(CarryingAccurate(provider, bound, new BodyStatesReply
             {
                 Solved = true,
                 States = states,
                 ProviderId = provider.ProviderId,
-            });
+            }, UpdateWords(provider), PropagationAuthor(provider)));
+        }
+
+        /// <summary>
+        /// <paramref name="analytic"/> with the provider's accurate answer for the same
+        /// instants beside it when the request asked for both, so a caller that wants both
+        /// sends its instants once.
+        /// </summary>
+        internal static BodyStatesReply CarryingAccurate(
+            IPropagationProvider provider,
+            BodyStatesRequest request,
+            BodyStatesReply analytic,
+            string? updateWords = null,
+            string author = TheGame)
+        {
+            if (request.AlsoAccurate)
+            {
+                analytic.Accurate = AccurateBodyStates(provider, request, updateWords, author);
+            }
+            return analytic;
         }
 
         /// <summary>
@@ -7814,8 +7833,9 @@ namespace Sitrep.Host
         /// flatten inside an <c>object?</c>-returning handler is
         /// indistinguishable from no flatten at all.
         /// </summary>
-        internal static Dictionary<string, object?> ToWire(BodyStatesReply reply) =>
-            new Dictionary<string, object?>
+        internal static Dictionary<string, object?> ToWire(BodyStatesReply reply)
+        {
+            var wire = new Dictionary<string, object?>
             {
                 ["solved"] = reply.Solved,
                 ["states"] = reply.States.Select(ToWire).ToList<object?>(),
@@ -7824,6 +7844,12 @@ namespace Sitrep.Host
                 ["refusal"] = reply.Refusal,
                 ["knownFromUt"] = reply.KnownFromUt,
             };
+            if (reply.Accurate != null)
+            {
+                wire["accurate"] = ToWire(reply.Accurate);
+            }
+            return wire;
+        }
 
         private static Dictionary<string, object?> ToWire(BodyState state)
         {

@@ -191,5 +191,49 @@ namespace Sitrep.Host.Tests
             Assert.False(reply.Solved);
             Assert.Empty(reply.States);
         }
+
+        private static BodyStatesReply Analytic() => new BodyStatesReply { Solved = true, States = TwoStates().States };
+
+        [Fact]
+        public void AnAnalyticAskForBothCarriesTheAccurateAnswerBesideIt()
+        {
+            var ask = Ask();
+            ask.Certification = PropagationCertification.Unbounded;
+            ask.AlsoAccurate = true;
+
+            var reply = ChannelEngine.CarryingAccurate(new Answering(TwoStates), ask, Analytic());
+
+            Assert.True(reply.Solved);
+            Assert.NotNull(reply.Accurate);
+            Assert.True(reply.Accurate!.Solved);
+            Assert.Equal(2, reply.Accurate.States.Count);
+            var wire = ChannelEngine.ToWire(reply);
+            Assert.True(wire.ContainsKey("accurate"));
+        }
+
+        [Fact]
+        public void AnAccurateRefusalRidesBesideASolvedAnalyticAnswer()
+        {
+            var ask = Ask();
+            ask.Certification = PropagationCertification.Unbounded;
+            ask.AlsoAccurate = true;
+
+            var reply = ChannelEngine.CarryingAccurate(new OnlyConics(), ask, Analytic(), "Update it.");
+
+            Assert.True(reply.Solved);
+            Assert.False(reply.Accurate!.Solved);
+            Assert.Equal("Update it.", reply.Accurate.Refusal);
+        }
+
+        [Fact]
+        public void AnAskThatDoesNotWantBothCarriesNoAccurateAnswer()
+        {
+            var ask = Ask();
+            ask.Certification = PropagationCertification.Unbounded;
+
+            var reply = ChannelEngine.CarryingAccurate(new Answering(TwoStates), ask, Analytic());
+
+            Assert.Null(reply.Accurate);
+        }
     }
 }

@@ -155,12 +155,14 @@ export function useBodyStatePropagators(
             centreBodyIndex: centreIndex,
             uts: asUts(departureUts),
             certification: PropagationCertification.Unbounded,
+            alsoAccurate: false,
           }),
           solve({
             bodyIndex: destIndex,
             centreBodyIndex: centreIndex,
             uts: asUts(arrivalUts),
             certification: PropagationCertification.Unbounded,
+            alsoAccurate: false,
           }),
         ]);
         if (!live) {

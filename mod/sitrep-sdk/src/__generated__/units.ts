@@ -193,6 +193,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     stillWorking: "flag",
   },
   "BodyStatesRequest": {
+    alsoAccurate: "flag",
     bodyIndex: "id",
     centreBodyIndex: "id",
     certification: "enum",
@@ -3417,6 +3418,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     thermal: "BodyThermal",
   },
   "BodyStatesReply": {
+    accurate: "BodyStatesReply",
     states: "BodyState[]",
   },
   "BodyThermal": {

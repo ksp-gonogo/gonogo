@@ -77,6 +77,15 @@ namespace Sitrep.Contract
         /// </summary>
         [SitrepUnit(Units.Enumeration)]
         public PropagationCertification Certification { get; set; }
+
+        /// <summary>
+        /// True to have the provider's accurate answer for the same instants carried in
+        /// <see cref="BodyStatesReply.Accurate"/> beside the answer <see cref="Certification"/>
+        /// names, so a caller that wants both sends the instants once. Read only when
+        /// <see cref="Certification"/> is <see cref="PropagationCertification.Unbounded"/>.
+        /// </summary>
+        [SitrepUnit(Units.Flag)]
+        public bool AlsoAccurate { get; set; }
     }
 
     /// <summary>
@@ -127,6 +136,14 @@ namespace Sitrep.Contract
         /// and on a solved reply.</summary>
         [SitrepUnit(Units.UniversalTime)]
         public double? KnownFromUt { get; set; }
+
+        /// <summary>
+        /// The provider's accurate answer for the same instants, as a request with
+        /// <see cref="BodyStatesRequest.AlsoAccurate"/> set asked for it: solved, or refused
+        /// with its own words. Null on a request that did not ask, and on a reply that is
+        /// itself the accurate answer.
+        /// </summary>
+        public BodyStatesReply? Accurate { get; set; }
 
         /// <summary>
         /// A refusal carrying <paramref name="why"/>, with <see cref="States"/>

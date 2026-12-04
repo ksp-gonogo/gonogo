@@ -66,6 +66,7 @@ describe("a typed command's args reach the wire as bare numbers", () => {
       centreBodyIndex: 0,
       uts: [value("ut", 100), value("ut", 200)],
       certification: PropagationCertification.Unbounded,
+      alsoAccurate: false,
     };
 
     await client.dispatch("trackingStation.bodies.statesAt", request).result;
@@ -86,6 +87,7 @@ describe("a typed command's args reach the wire as bare numbers", () => {
       centreBodyIndex: 0,
       uts: [value("ut", 100)],
       certification: PropagationCertification.Unbounded,
+      alsoAccurate: false,
     };
 
     client.dispatch("trackingStation.bodies.statesAt", request);
@@ -108,6 +110,7 @@ describe("a command reply's declared quantities arrive as Values", () => {
       centreBodyIndex: 0,
       uts: [],
       certification: PropagationCertification.Unbounded,
+      alsoAccurate: false,
     }).result;
 
     const states = fieldOf(reply, "states");

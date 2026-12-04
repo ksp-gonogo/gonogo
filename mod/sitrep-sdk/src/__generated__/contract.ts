@@ -114,6 +114,14 @@ export interface BodyStatesRequest
 	* `PropagationCertification.Unspecified` is refused rather than defaulted.
 	*/
 	certification: PropagationCertification;
+	/**
+	* True to have the provider's accurate answer for the same instants carried in
+	* `BodyStatesReply.accurate` beside the answer
+	* `BodyStatesRequest.certification` names, so a caller that wants both sends
+	* the instants once. Read only when `BodyStatesRequest.certification` is
+	* `PropagationCertification.Unbounded`.
+	*/
+	alsoAccurate: boolean;
 }
 /**
 * The reply to `trackingStation.bodies.statesAt`: the solved states, or why
@@ -160,6 +168,13 @@ export interface BodyStatesReply
 	* and on a solved reply.
 	*/
 	knownFromUt?: Value<"ut"> | null;
+	/**
+	* The provider's accurate answer for the same instants, as a request with
+	* `BodyStatesRequest.alsoAccurate` set asked for it: solved, or refused with
+	* its own words. Null on a request that did not ask, and on a reply that is
+	* itself the accurate answer.
+	*/
+	accurate?: BodyStatesReply | null;
 	/**
 	* A refusal carrying `why`, with `BodyStatesReply.states` empty: there is no
 	* partial reply.

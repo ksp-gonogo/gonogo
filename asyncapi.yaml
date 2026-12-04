@@ -12971,6 +12971,15 @@ components:
             provider holds for this body, that earliest instant: a request whose
             instants all fall at or after it is answered. Null on every other refusal
             and on a solved reply.
+        accurate:
+          description: |-
+            The provider's accurate answer for the same instants, as a request with
+            `BodyStatesRequest.alsoAccurate` set asked for it: solved, or refused with
+            its own words. Null on a request that did not ask, and on a reply that is
+            itself the accurate answer.
+          anyOf:
+            - $ref: "#/components/schemas/BodyStatesReply"
+            - type: "null"
     BodyStatesRequest:
       type: object
       description: |-
@@ -12998,6 +13007,7 @@ components:
         - centreBodyIndex
         - uts
         - certification
+        - alsoAccurate
       properties:
         bodyIndex:
           type: number
@@ -13029,6 +13039,15 @@ components:
           allOf:
             - $ref: "#/components/schemas/PropagationCertification"
               x-sitrep-unit: enum
+        alsoAccurate:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            True to have the provider's accurate answer for the same instants carried in
+            `BodyStatesReply.accurate` beside the answer
+            `BodyStatesRequest.certification` names, so a caller that wants both sends
+            the instants once. Read only when `BodyStatesRequest.certification` is
+            `PropagationCertification.Unbounded`.
     BodyThermal:
       type: object
       description: |-
