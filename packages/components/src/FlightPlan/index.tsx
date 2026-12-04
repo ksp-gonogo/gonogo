@@ -422,17 +422,13 @@ export {
 } from "./planFired";
 export {
   applyPlan,
-  carryLaunchPlan,
-  craftId,
+  carryEditorPlan,
   type FlightPlanSet,
   type LaunchedCraft,
-  noteEditorCraft,
   type PlanCraft,
   type PlanEdit,
-  planLaunch,
   readFlightPlanSet,
   removePlan,
-  renameCraftPlan,
   resetPlanStoreCache,
   restorePlan,
   savePlan,
@@ -445,7 +441,6 @@ export {
   useApplyCount,
   useFlightPlanChangeBlock,
   useLoadedSave,
-  useOpenEditorPlan,
   useSentPlan,
 } from "./planStore";
 export { FlightPlanUpkeep } from "./upkeep";

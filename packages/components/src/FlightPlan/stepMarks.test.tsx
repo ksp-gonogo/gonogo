@@ -11,7 +11,7 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import { FigureChart, type MergedFigure } from "./figures";
 import type { FlightPlan } from "./plan";
 import { resetPlanStoreCache, savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { planStepMarks } from "./stepMarks";
 
 const START = 1_000;
@@ -81,7 +81,7 @@ function editorWithPlan() {
     suspendFrames: true,
   });
   savePlan(plan);
-  applyHere(EDITOR_CRAFT, plan.id);
+  applyHere("editor", plan.id);
   return fixture;
 }
 

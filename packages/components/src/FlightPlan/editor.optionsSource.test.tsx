@@ -5,7 +5,7 @@ import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 /** A source the test sets, as an Uplink's own reading of the game would change. */
@@ -58,7 +58,7 @@ function show(cpu: string) {
     reserve: 0.1,
     steps: [{ id: "s1", kind: "demo.sourced", inputs: { cpu } }],
   });
-  applyHere(EDITOR_CRAFT, "sourced");
+  applyHere("editor", "sourced");
   const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
   render(
     <fixture.Provider>

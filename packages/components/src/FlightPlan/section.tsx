@@ -15,6 +15,7 @@ import {
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { useManeuverNodes } from "@ksp-gonogo/data";
+import { useViewClockOptional } from "@ksp-gonogo/sitrep-client";
 import {
   KspEditorFacility,
   type ModeSectionProps,
@@ -93,6 +94,12 @@ import { usePlanScore } from "./usePlanScore";
 
 /** Why Send to craft does nothing: the craft is already flying the plan as it stands. */
 export const CRAFT_HAS_THIS_PLAN = "The craft has this plan";
+
+/** The game time to stamp a plan applied now with, so it can pass to a craft launched after it. */
+function useApplyUt(): () => number | undefined {
+  const clock = useViewClockOptional();
+  return () => clock?.confirmedEdgeUt();
+}
 
 /**
  * A step as the prediction flies it. A Maneuver step is a burn of its
@@ -255,6 +262,7 @@ function FlightPlanSectionBody({
   const changeBlock = useFlightPlanChangeBlock();
   const { plan, scored, planning, live } = useAppliedPlan();
   const pinnedSteps = usePinnedSteps();
+  const applyUt = useApplyUt();
   const hangar =
     stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
     KspEditorFacility.SPH;
@@ -310,7 +318,7 @@ function FlightPlanSectionBody({
             onClick={() => {
               const p = starterPlan(unusedPlanId(plans.length + 1), hangar);
               savePlan(p);
-              if (craft) applyPlan(craft, p.id);
+              if (craft) applyPlan(craft, p.id, applyUt());
             }}
           >
             New plan
@@ -587,6 +595,7 @@ export function ApplySheet({
   onDone: () => void;
 }) {
   const plans = useFlightPlans();
+  const applyUt = useApplyUt();
   const [chosen, setChosen] = useState<string | undefined>(plans[0]?.id);
   const plan = withPinned(
     plans.find((p) => p.id === chosen),
@@ -647,7 +656,7 @@ export function ApplySheet({
           disabled={!plan || craft === undefined}
           disabledReason={!plan ? "Choose a plan" : "No craft to apply it to"}
           onClick={() => {
-            if (plan && craft) applyPlan(craft, plan.id);
+            if (plan && craft) applyPlan(craft, plan.id, applyUt());
             onDone();
           }}
         >

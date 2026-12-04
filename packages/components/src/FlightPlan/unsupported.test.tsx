@@ -32,8 +32,8 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
-import { craftId, resetPlanStoreCache, savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { resetPlanStoreCache, savePlan } from "./planStore";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 import { UNSUPPORTED } from "./unsupported";
 
@@ -127,7 +127,7 @@ const hangar = (edit: (w: Wire) => void = () => undefined): Wire => {
 
 const sayEditor = (say: Say, w: Wire) => {
   say("trackingStation.bodies", kerbin(w.body));
-  say("editor.craft", { ...w.craft, name: "Test craft" });
+  say("editor.craft", w.craft);
   say("editor.parts", w.parts);
   say("editor.launch", w.launch);
   say("editor.physics", w.physics);
@@ -165,11 +165,11 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     plan: FlightPlan,
     scene: "Editor" | "Flight",
     feed: (say: Say) => void,
-    keys: string | string[] = [EDITOR_CRAFT, craftId("SPH", "Test craft")],
+    key = "editor",
     report?: () => void,
   ) => {
     savePlan(plan);
-    for (const key of [keys].flat()) applyHere(key, plan.id);
+    applyHere(key, plan.id);
     const { container } = render(
       <stream.Provider>
         <ModalProvider>
@@ -275,7 +275,7 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       plan,
       "Editor",
       (say) => sayEditor(say, hangar(edit)),
-      undefined,
+      "editor",
       report as never,
     );
     await waitFor(() =>

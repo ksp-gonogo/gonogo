@@ -388,7 +388,6 @@ type FlightPlanWriteListener = (
         | "flight-plan-save"
         | "flight-plan-remove"
         | "flight-plan-apply"
-        | "flight-plan-launch"
         | "flight-plan-send"
         | "flight-plan-carry";
     }
@@ -505,7 +504,6 @@ const STATION_WRITES: ReadonlySet<PeerMessage["type"]> = new Set([
   "flight-plan-save",
   "flight-plan-remove",
   "flight-plan-apply",
-  "flight-plan-launch",
   "flight-plan-send",
   "flight-plan-carry",
   "alarm-update",
@@ -3001,7 +2999,6 @@ export class PeerHostService {
     "flight-plan-save": (msg, conn) => this.flightPlanWrite(msg, conn),
     "flight-plan-remove": (msg, conn) => this.flightPlanWrite(msg, conn),
     "flight-plan-apply": (msg, conn) => this.flightPlanWrite(msg, conn),
-    "flight-plan-launch": (msg, conn) => this.flightPlanWrite(msg, conn),
     "flight-plan-send": (msg, conn) => this.flightPlanWrite(msg, conn),
     "flight-plan-carry": (msg, conn) => this.flightPlanWrite(msg, conn),
     "alarm-update": (msg, conn) => {

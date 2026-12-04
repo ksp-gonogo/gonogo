@@ -74,22 +74,6 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
-        public void ARenameIsPublishedAgainAtTheSameRevision()
-        {
-            var revision = Opened();
-            revision.Built();
-            var before = revision.Revision;
-
-            revision.Renamed(20);
-
-            Assert.False(revision.ShouldBuild(20.1, false, false));
-            Assert.True(revision.ShouldBuild(20.4, false, false));
-            Assert.Equal(before, revision.Pending);
-            revision.Built();
-            Assert.Equal(before, revision.Revision);
-        }
-
-        [Fact]
         public void ACraftReplacedWithNoRecentEventIsAnEditOfItsOwn()
         {
             var revision = Opened();

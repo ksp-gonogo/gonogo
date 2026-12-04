@@ -16,7 +16,6 @@ export function ArmedButton({
   confirmLabel,
   kind,
   bindAs,
-  onSend,
 }: {
   handle: CommandButtonHandle;
   args?: unknown;
@@ -26,8 +25,6 @@ export function ArmedButton({
   kind: "launch" | "recover" | "revert";
   /** The action that presses this control from a bound input. */
   bindAs?: LaunchDirectorActionId;
-  /** Called as the command is sent. */
-  onSend?: () => void;
 }) {
   const onPressReady = useBoundPress(bindAs);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -39,10 +36,7 @@ export function ArmedButton({
       <Button
         command={handle.with(args, {
           label: commandLabel,
-          before: () => {
-            setRefusal(null);
-            onSend?.();
-          },
+          before: () => setRefusal(null),
           onRefused: setRefusal,
         })}
         confirmLabel={confirmLabel}

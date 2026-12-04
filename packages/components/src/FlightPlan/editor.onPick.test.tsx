@@ -5,7 +5,7 @@ import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 /* What the Uplink's reading says each CPU carries, which the test changes as the game would. */
@@ -64,7 +64,7 @@ function show(file: string) {
     reserve: 0.1,
     steps: [{ id: "s1", kind: "demo.picked", inputs: { cpu: "flight", file } }],
   });
-  applyHere(EDITOR_CRAFT, "picked");
+  applyHere("editor", "picked");
   const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
   render(
     <fixture.Provider>

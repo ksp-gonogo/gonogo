@@ -1213,24 +1213,15 @@ export class PeerClientService {
   sendFlightPlanApply(
     target: import("@ksp-gonogo/components").PlanCraft,
     planId: string | undefined,
+    atUt?: number,
   ) {
     this.conn?.send({
       type: "flight-plan-apply",
       save: target.save,
       craft: target.craft,
+      ...(target.name === undefined ? {} : { name: target.name }),
       ...(planId === undefined ? {} : { planId }),
-    } satisfies PeerMessage);
-  }
-
-  sendFlightPlanLaunch(launch: {
-    save: string;
-    craft: string;
-    planId?: string;
-    ut?: number;
-  }) {
-    this.conn?.send({
-      type: "flight-plan-launch",
-      ...launch,
+      ...(atUt === undefined ? {} : { atUt }),
     } satisfies PeerMessage);
   }
 

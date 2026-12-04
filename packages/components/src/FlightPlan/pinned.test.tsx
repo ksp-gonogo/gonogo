@@ -15,7 +15,7 @@ import { emitAt, KERBIN } from "../test/bodyEmits";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { FlightPlan } from "./plan";
 import { savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const plan: FlightPlan = {
@@ -77,7 +77,7 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
 
   it("heads the plan, is not offered under Add step, cannot be removed and is never saved", async () => {
     savePlan(plan);
-    applyHere(EDITOR_CRAFT, plan.id);
+    applyHere("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     render(
       <fixture.Provider>
@@ -117,7 +117,7 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
 
   it("is listed at the head of the Save and Apply sheets, with no tag of its group, and never saved", async () => {
     savePlan(plan);
-    applyHere(EDITOR_CRAFT, plan.id);
+    applyHere("editor", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     render(
       <fixture.Provider>

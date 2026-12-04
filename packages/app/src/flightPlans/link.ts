@@ -1,7 +1,6 @@
 import {
   applyPlan,
-  carryLaunchPlan,
-  planLaunch,
+  carryEditorPlan,
   readFlightPlanSet,
   removePlan,
   savePlan,
@@ -42,21 +41,21 @@ export function acceptFlightPlanWrites(
         removePlan(msg.id);
         break;
       case "flight-plan-apply":
-        applyPlan({ save: msg.save, craft: msg.craft }, msg.planId);
-        break;
-      case "flight-plan-launch":
-        planLaunch({
-          save: msg.save,
-          craft: msg.craft,
-          ...(msg.planId === undefined ? {} : { planId: msg.planId }),
-          ...(msg.ut === undefined ? {} : { ut: msg.ut }),
-        });
+        applyPlan(
+          {
+            save: msg.save,
+            craft: msg.craft,
+            ...(msg.name === undefined ? {} : { name: msg.name }),
+          },
+          msg.planId,
+          msg.atUt,
+        );
         break;
       case "flight-plan-send":
         sendPlan({ save: msg.save, craft: msg.craft });
         break;
       case "flight-plan-carry":
-        carryLaunchPlan({ ...msg.craft, launchUt: msg.craft.launchUt });
+        carryEditorPlan({ ...msg.craft, launchUt: msg.craft.launchUt });
         break;
     }
   });
@@ -92,7 +91,6 @@ export function followFlightPlans(
     | "sendFlightPlanApply"
     | "sendFlightPlanSend"
     | "sendFlightPlanCarry"
-    | "sendFlightPlanLaunch"
     | "getConnStatus"
     | "onConnectionStatus"
     | "getApproval"
@@ -105,8 +103,8 @@ export function followFlightPlans(
       ? {
           save: (plan) => client.sendFlightPlanSave(plan),
           remove: (id) => client.sendFlightPlanRemove(id),
-          apply: (target, planId) => client.sendFlightPlanApply(target, planId),
-          launch: (launch) => client.sendFlightPlanLaunch(launch),
+          apply: (target, planId, atUt) =>
+            client.sendFlightPlanApply(target, planId, atUt),
           send: (target) => client.sendFlightPlanSend(target),
           carry: (craft) => client.sendFlightPlanCarry(craft),
           blocked: () => linkBlock(client),

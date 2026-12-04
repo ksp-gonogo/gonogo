@@ -1,6 +1,5 @@
 import {
   applyPlan,
-  carryLaunchPlan,
   type FlightPlan,
   readFlightPlanSet,
   recordPlanStepFired,
@@ -281,28 +280,6 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
 
     expect(told(waiting.end)).toEqual([]);
     expect(told(approved.end).length).toBeGreaterThan(0);
-  });
-
-  it("takes a launch from a station through the main screen, whose store gives the plan to the vessel that appears", async () => {
-    await start();
-    const station = join(undefined);
-    station.pump();
-    savePlan(PLAN);
-    const craft = "craft:VAB/Mun landing craft";
-    applyPlan({ save: "Apollo", craft }, "p1");
-
-    station.peer.sendFlightPlanLaunch({ save: "Apollo", craft, planId: "p1" });
-
-    expect(
-      carryLaunchPlan({
-        save: "Apollo",
-        vesselId: "v1",
-        name: "Mun landing craft",
-        onPad: true,
-        launchUt: undefined,
-      }),
-    ).toBe(true);
-    expect(readFlightPlanSet().applied["Apollo/v1"]).toBe("p1");
   });
 
   it("saves and applies from a station through the main screen, which stores it and tells every screen", async () => {

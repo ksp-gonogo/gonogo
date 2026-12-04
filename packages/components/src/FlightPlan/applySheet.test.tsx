@@ -6,7 +6,7 @@ import { emitAt, KERBIN } from "../test/bodyEmits";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { FlightPlan } from "./plan";
 import { savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const planNamed = (id: string, name: string): FlightPlan => ({
@@ -20,7 +20,7 @@ describe("the Apply plan sheet", () => {
   it("lists the saved plans as buttons a keyboard reaches, the chosen one pressed", async () => {
     savePlan(planNamed("orbit", "Orbit"));
     savePlan(planNamed("hop", "Hop"));
-    applyHere(EDITOR_CRAFT, "orbit");
+    applyHere("editor", "orbit");
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     render(
       <fixture.Provider>

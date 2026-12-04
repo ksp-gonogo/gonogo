@@ -116,7 +116,6 @@ describe("the plan a joined screen is told of", () => {
       apply: (target, id) => calls.push(["apply", target, id]),
       send: () => {},
       carry: (c) => calls.push(["carry", c.vesselId]),
-      launch: () => {},
       blocked: () => undefined,
       onBlockedChange: () => () => {},
     });

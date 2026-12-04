@@ -250,16 +250,10 @@ export type PeerMessage =
       /** The game save the craft is in, by its folder name. */
       save: string;
       craft: string;
+      /** For the craft in the editor, its name as the editor shows it, once known. */
+      name?: string;
       planId?: string;
-    }
-  | {
-      type: "flight-plan-launch";
-      save: string;
-      /** The craft id being launched. */
-      craft: string;
-      /** A plan to launch it with and record against it, or `"none"` to launch it with none; absent takes the craft's own. */
-      planId?: string;
-      ut?: number;
+      atUt?: number;
     }
   | {
       type: "flight-plan-send";

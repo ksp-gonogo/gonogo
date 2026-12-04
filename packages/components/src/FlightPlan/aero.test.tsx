@@ -24,7 +24,7 @@ import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
 import type { FlightPlan } from "./plan";
 import { resetPlanStoreCache, savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 type Predict = NonNullable<
@@ -157,7 +157,7 @@ describe("the Flight Plan section for a craft the game flies with a mod's aerody
 
   const open = async (w: Wire, report?: () => void) => {
     savePlan(takeOff);
-    applyHere(EDITOR_CRAFT, takeOff.id);
+    applyHere("editor", takeOff.id);
     const { container } = render(
       <stream.Provider>
         <ModalProvider>

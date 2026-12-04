@@ -3,7 +3,7 @@ import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const storedInputs = () => {
@@ -27,7 +27,7 @@ describe("a Wait step's editor", () => {
         },
       ],
     });
-    applyHere(EDITOR_CRAFT, "waits");
+    applyHere("editor", "waits");
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     render(
       <fixture.Provider>
