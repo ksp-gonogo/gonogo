@@ -19,7 +19,6 @@ interface LayoutHistoryControlProps {
 const STEP_WORDS: Record<HistoryStep, string> = {
   change: "layout change",
   switch: "layout switch",
-  plan: "plan edit",
 };
 
 function stepLabel(verb: string, step: HistoryStep | null): string {
@@ -29,7 +28,7 @@ function stepLabel(verb: string, step: HistoryStep | null): string {
 /**
  * The name of the layout the dashboard is saving into, with Undo and Redo
  * beside it, as actions in the screen header. Both step through widget
- * changes, layout switches and edits to a Flight Plan's steps and stay disabled while there is nothing to
+ * changes and layout switches and stay disabled while there is nothing to
  * step through.
  */
 export function LayoutHistoryControl({

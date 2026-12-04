@@ -652,16 +652,6 @@ export interface PilotDefinition<
    * the answers can overlap.
    */
   relay?: (message: unknown) => Promise<unknown>;
-  /**
-   * A key for what {@link PilotDefinition.relay} will answer for this prediction, built
-   * from the same Topics as `settings`: it must change whenever any answer
-   * would. Return `null` when the answers cannot be summed up in a key. With a
-   * key, a prediction asked again with everything else the same, as when an
-   * edit is undone, is shown from the one already flown instead of flown
-   * again. Without one, or with `null`, every prediction that uses the relay is
-   * flown anew. Must return directly, not through a promise.
-   */
-  relayKey?: (topics: PilotSettingsTopics<Deps>) => string | null;
 }
 
 const PILOTS_KEY = "__GONOGO_PILOTS__" as const;
@@ -740,9 +730,6 @@ export function registerPilot<const Deps extends readonly TopicId[]>(
       deps: def.deps,
       settings: (topics) => def.settings(topics),
       ...(def.relay ? { relay: def.relay } : {}),
-      ...(def.relayKey
-        ? { relayKey: (topics) => def.relayKey?.(topics) ?? null }
-        : {}),
     },
   });
   changed();

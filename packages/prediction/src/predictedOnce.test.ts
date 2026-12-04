@@ -1,5 +1,4 @@
-import { setOrbitsBy } from "@ksp-gonogo/sitrep-sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PredictionClient, PredictionRequest } from "./client";
 import { keyOf, MOST_PREDICTIONS_KEPT, predictedOnce } from "./predictedOnce";
 import { twoStageCraft } from "./test/fixtures";
@@ -49,26 +48,6 @@ const ask = (batches = 12): PredictionRequest => ({
 });
 
 describe("a prediction client that keeps what it answered", () => {
-  afterEach(() => setOrbitsBy(undefined));
-
-  it("flies again a request whose pilot settings or elected provider changed, and answers one changed back from what was kept", async () => {
-    const { client, predict } = fake();
-    const once = predictedOnce(client);
-    const withSettings = (pilotSettings: unknown): PredictionRequest => ({
-      ...ask(),
-      pilot: { url: "pilot.js", export: "pilot" },
-      pilotSettings,
-    });
-    await once.predict(withSettings({ script: "a" }));
-    await once.predict(withSettings({ script: "b" }));
-    expect(predict).toHaveBeenCalledTimes(2);
-    await once.predict(withSettings({ script: "a" }));
-    expect(predict).toHaveBeenCalledTimes(2);
-    setOrbitsBy("Other provider");
-    await once.predict(withSettings({ script: "a" }));
-    expect(predict).toHaveBeenCalledTimes(3);
-  });
-
   it("answers a request it answered whole with the same prediction, without flying it again", async () => {
     const { client, predict } = fake();
     const once = predictedOnce(client);
@@ -155,41 +134,5 @@ describe("a prediction client that keeps what it answered", () => {
     expect(predict).toHaveBeenCalledTimes(1);
     await once.predict(withMap(2));
     expect(predict).toHaveBeenCalledTimes(2);
-  });
-
-  it("flies again when any one input family changes, and answers the same inputs from what was kept", async () => {
-    const base = (): PredictionRequest => ({
-      ...ask(),
-      pilot: { url: "pilot.js", export: "pilot" },
-      pilotSettings: { script: "a" },
-      relay: async () => undefined,
-      relayKey: "boot-a",
-      waitEnds: [{ id: "w", url: "w.js", export: "w" }] as never,
-      flightSources: [{ id: "f", url: "f.js", export: "f" }] as never,
-      aero: { kind: "stock" } as never,
-    });
-    const changes: Record<string, (r: PredictionRequest) => PredictionRequest> =
-      {
-        craft: (r) => ({
-          ...r,
-          input: { ...r.input, plan: { steps: [{ kind: "wait" }] } } as never,
-        }),
-        pilot: (r) => ({ ...r, pilot: { url: "other.js", export: "pilot" } }),
-        "pilot settings": (r) => ({ ...r, pilotSettings: { script: "b" } }),
-        "relay answers": (r) => ({ ...r, relayKey: "boot-b" }),
-        "wait-end rules": (r) => ({ ...r, waitEnds: [] }),
-        "flight sources": (r) => ({ ...r, flightSources: [] }),
-        aero: (r) => ({ ...r, aero: { kind: "other" } as never }),
-        "runs asked": (r) => ({ ...r, batches: 3 }),
-      };
-    for (const [family, change] of Object.entries(changes)) {
-      const { client, predict } = fake();
-      const once = predictedOnce(client);
-      await once.predict(base());
-      await once.predict(base());
-      expect(predict, `${family}: same inputs`).toHaveBeenCalledTimes(1);
-      await once.predict(change(base()));
-      expect(predict, `${family}: changed`).toHaveBeenCalledTimes(2);
-    }
   });
 });

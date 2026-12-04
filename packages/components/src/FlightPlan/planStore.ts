@@ -287,43 +287,13 @@ export function savePlan(plan: FlightPlan): void {
   ]);
 }
 
-/** One edit an operator made to a plan, with the plan as it stood before and as it was left. */
-export interface PlanEdit {
-  id: string;
-  before: FlightPlan;
-  after: FlightPlan;
-}
-
-const editListeners = new Set<(edit: PlanEdit) => void>();
-
-/**
- * Tells `cb` about each edit {@link updatePlan} makes, which is every change an
- * operator makes to a plan's steps or their inputs on this screen. A plan the
- * host stores for a station, and a plan put back by {@link restorePlan}, are not
- * edits. Used by the screen's header history, so Undo and Redo step plan edits
- * with the layout's.
- */
-export function subscribePlanEdits(cb: (edit: PlanEdit) => void): () => void {
-  editListeners.add(cb);
-  return () => editListeners.delete(cb);
-}
-
 /** Saves the plan with this id as `change` makes it from the plan as it stands now, or does nothing when there is none. */
 export function updatePlan(
   id: string,
   change: (plan: FlightPlan) => FlightPlan,
 ): void {
   const plan = read().find((p) => p.id === id);
-  if (!plan) return;
-  const after = change(plan);
-  savePlan(after);
-  if (JSON.stringify(after) === JSON.stringify(plan)) return;
-  for (const l of editListeners) l({ id, before: plan, after });
-}
-
-/** Puts a plan back as it was, without counting that as an edit. Used by Undo and Redo. */
-export function restorePlan(plan: FlightPlan): void {
-  savePlan(plan);
+  if (plan) savePlan(change(plan));
 }
 
 export function removePlan(id: string): void {
