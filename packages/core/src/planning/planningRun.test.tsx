@@ -2630,6 +2630,63 @@ describe("the ground a planned flight comes down on", () => {
     );
   });
 
+  describe("with a pilot that asks the game while it flies", () => {
+    let bootFile = "a";
+    const turned: PlanStep[] = [
+      {
+        ...launchOnly[0],
+        inputs: { ...launchOnly[0].inputs, heading: value("°", 90) },
+      },
+    ];
+    const withPilot = (relayKey?: () => string | null) => {
+      clearPilots();
+      registerPilot({
+        id: "test.boot",
+        steps: ["launch"],
+        module: { url: "blob:test-boot", export: "boot" },
+        deps: [],
+        settings: () => ({}),
+        relay: async () => ({ bootFile }),
+        ...(relayKey ? { relayKey } : {}),
+      });
+    };
+    afterEach(() => clearPilots());
+
+    it("shows a plan changed and changed back from what it flew when the pilot gives a key, and flies again once what it reads changed", async () => {
+      bootFile = "a";
+      withPilot(() => bootFile);
+      host = started();
+      const client = inThread();
+      setPredictionClient(client);
+      setPathSource(keplerSource);
+      setPlanningSteps(launchOnly);
+      render(<Ground />);
+      await flownToGround(client, () => editorOpen(host as never));
+      expect(client.asked).toBe(1);
+      await flownToGround(client, () => setPlanningSteps(turned));
+      expect(client.asked).toBe(2);
+      await flownToGround(client, () => setPlanningSteps(launchOnly));
+      expect(client.asked).toBe(2);
+      bootFile = "b";
+      await flownToGround(client, () => setPlanningSteps(turned));
+      expect(client.asked).toBe(3);
+    });
+
+    it("flies a plan changed and changed back again when the pilot gives no key", async () => {
+      withPilot();
+      host = started();
+      const client = inThread();
+      setPredictionClient(client);
+      setPathSource(keplerSource);
+      setPlanningSteps(launchOnly);
+      render(<Ground />);
+      await flownToGround(client, () => editorOpen(host as never));
+      await flownToGround(client, () => setPlanningSteps(turned));
+      await flownToGround(client, () => setPlanningSteps(launchOnly));
+      expect(client.asked).toBe(3);
+    });
+  });
+
   it("is sea level, and the runs are flown once, when every landing place is at sea", async () => {
     host = started();
     const client = inThread();

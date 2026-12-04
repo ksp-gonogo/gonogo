@@ -2777,10 +2777,33 @@ function newRound(of: RoundOf) {
   return { say, fly };
 }
 
+/**
+ * The key a registration with a relay gives for what the relay will answer,
+ * `null` when it gives none or its hook fails.
+ */
+function relayKeyOf(
+  def: {
+    relayKey?: (topics: never) => string | null;
+    deps: readonly string[];
+  },
+  topics: ReadonlyMap<string, unknown>,
+): string | null {
+  if (!def.relayKey) return null;
+  try {
+    return def.relayKey(
+      Object.fromEntries(def.deps.map((t) => [t, topics.get(t)])) as never,
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** The pilot a prediction flies its Flight Plan with, and what it begins its runs from. */
 interface ChosenPilot {
   pilot?: ProviderModule;
   pilotSettings?: unknown;
+  /** What `relay` answers, summed up from the keys of every registration with a relay. Absent when one of them gives none. */
+  relayKey?: string;
   /** Answers what the pilot's runs and the wait-end rules' runs send, each by the registration it is for. */
   relay?: (message: unknown) => Promise<unknown>;
   /** The end rules of the plan's wait steps, which core's own pilot asks. */
@@ -2892,7 +2915,7 @@ export function watchModels(
   const pilotFailed = new Set<string>();
   const lead = (
     steps: readonly PlanStep[] | undefined,
-  ): ChosenPilot | undefined => {
+  ): (ChosenPilot & { ownKey?: string | null }) | undefined => {
     for (const def of getPilots()) {
       if (!steps?.some((s) => def.steps.includes(s.kind))) continue;
       if (def.requires && topics.get(`${def.requires}.available`) !== true)
@@ -2908,6 +2931,7 @@ export function watchModels(
             pilot: def.module,
             pilotSettings: settings,
             ...(def.relay ? { relay: def.relay } : {}),
+            ...(def.relay ? { ownKey: relayKeyOf(def, topics) } : {}),
           };
       } catch (e) {
         if (!pilotFailed.has(def.id))
@@ -2926,9 +2950,11 @@ export function watchModels(
   ): {
     refs: WaitEndRef[];
     relays: Map<string, (m: unknown) => Promise<unknown>>;
+    keys: (string | null)[];
   } => {
     const refs: WaitEndRef[] = [];
     const relays = new Map<string, (m: unknown) => Promise<unknown>>();
+    const keys: (string | null)[] = [];
     for (const def of getWaitEnds()) {
       const kinds = def.steps.filter((k) => steps?.some((s) => s.kind === k));
       if (kinds.length === 0) continue;
@@ -2948,7 +2974,10 @@ export function watchModels(
           settings,
           ...(def.relay ? { relayed: true } : {}),
         });
-        if (def.relay) relays.set(def.id, def.relay);
+        if (def.relay) {
+          relays.set(def.id, def.relay);
+          keys.push(relayKeyOf(def, topics));
+        }
       } catch (e) {
         if (!pilotFailed.has(def.id))
           warn?.("A wait end could not be set up", {
@@ -2959,15 +2988,17 @@ export function watchModels(
         pilotFailed.add(def.id);
       }
     }
-    return { refs, relays };
+    return { refs, relays, keys };
   };
   /* A flight source whose settings cannot be read is left out and said once. */
   const sourced = (): {
     refs: FlightSourceRef[];
     relays: Map<string, (m: unknown) => Promise<unknown>>;
+    keys: (string | null)[];
   } => {
     const refs: FlightSourceRef[] = [];
     const relays = new Map<string, (m: unknown) => Promise<unknown>>();
+    const keys: (string | null)[] = [];
     for (const def of getFlightSources()) {
       if (def.requires && topics.get(`${def.requires}.available`) !== true)
         continue;
@@ -2984,7 +3015,10 @@ export function watchModels(
           settings,
           ...(def.relay ? { relayed: true } : {}),
         });
-        if (def.relay) relays.set(def.id, def.relay);
+        if (def.relay) {
+          relays.set(def.id, def.relay);
+          keys.push(relayKeyOf(def, topics));
+        }
       } catch (e) {
         if (!pilotFailed.has(def.id))
           warn?.("A flight source could not be set up", {
@@ -2995,13 +3029,13 @@ export function watchModels(
         pilotFailed.add(def.id);
       }
     }
-    return { refs, relays };
+    return { refs, relays, keys };
   };
   const pilot = (
     steps: readonly PlanStep[] | undefined,
   ): ChosenPilot | undefined => {
     const first = lead(steps);
-    const { refs, relays } = ruled(steps);
+    const { refs, relays, keys: ruleKeys } = ruled(steps);
     const sources = sourced();
     if (!first && refs.length === 0 && sources.refs.length === 0)
       return undefined;
@@ -3036,11 +3070,19 @@ export function watchModels(
               : Promise.reject(new Error("the pilot has no relay"));
           }
         : undefined;
+    const keys = [
+      ...(own ? [first?.ownKey ?? null] : []),
+      ...ruleKeys,
+      ...sources.keys,
+    ];
     return {
       ...(first
         ? { pilot: first.pilot, pilotSettings: first.pilotSettings }
         : {}),
       ...(relay ? { relay } : {}),
+      ...(relay && keys.every((k) => k !== null)
+        ? { relayKey: JSON.stringify(keys) }
+        : {}),
       ...(refs.length > 0 ? { waitEnds: refs } : {}),
       ...(sources.refs.length > 0 ? { flightSources: sources.refs } : {}),
     };

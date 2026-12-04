@@ -202,6 +202,16 @@ export interface WaitEndDefinition<
   settings: (topics: WaitEndSettingsTopics<Deps>) => unknown | null;
   /** Answers, on the page, what the rule's runs send through their {@link PilotLink}, such as a read of a Topic the module cannot reach. */
   relay?: (message: unknown) => Promise<unknown>;
+  /**
+   * A key for what {@link WaitEndDefinition.relay} will answer for this prediction, built
+   * from the same Topics as `settings`: it must change whenever any answer
+   * would. Return `null` when the answers cannot be summed up in a key. With a
+   * key, a prediction asked again with everything else the same, as when an
+   * edit is undone, is shown from the one already flown instead of flown
+   * again. Without one, or with `null`, every prediction that uses the relay is
+   * flown anew. Must return directly, not through a promise.
+   */
+  relayKey?: (topics: WaitEndSettingsTopics<Deps>) => string | null;
 }
 
 type RegisteredWaitEnd = Omit<WaitEndDefinition, "module"> & {
@@ -261,6 +271,9 @@ export function registerWaitEnd<const Deps extends readonly TopicId[]>(
       deps: def.deps,
       settings: (topics) => def.settings(topics),
       ...(def.relay ? { relay: def.relay } : {}),
+      ...(def.relayKey
+        ? { relayKey: (topics) => def.relayKey?.(topics) ?? null }
+        : {}),
     },
   });
   changed();

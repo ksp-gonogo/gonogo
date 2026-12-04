@@ -1,5 +1,12 @@
-import "@ksp-gonogo/components";
+import {
+  type FlightPlan,
+  readFlightPlanSet,
+  resetPlanStoreCache,
+  savePlan,
+  updatePlan,
+} from "@ksp-gonogo/components";
 import { getComponent } from "@ksp-gonogo/core";
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import type { Layout } from "react-grid-layout";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardItem } from "../components/Dashboard";
@@ -406,5 +413,108 @@ describe("ProfileDashboard new layouts", () => {
     const tile = layout.find((l) => l.i === navball?.i);
     expect(tile?.w).toBeGreaterThanOrEqual(7);
     expect(tile?.h).toBeGreaterThanOrEqual(13);
+  });
+});
+
+describe("ProfileDashboard history of Flight Plan edits", () => {
+  const plan = (steps: FlightPlan["steps"]): FlightPlan => ({
+    id: "plan-1",
+    name: "Ascent",
+    reserve: 0.1,
+    steps,
+  });
+  const launch = (heading: number) => ({
+    id: "s1",
+    kind: "launch",
+    inputs: { heading: value("°", heading) },
+  });
+  const stored = () => readFlightPlanSet().plans.find((p) => p.id === "plan-1");
+  const ids = () => stored()?.steps.map((s) => s.id);
+  const heading = (): number =>
+    JSON.parse(JSON.stringify(stored()?.steps[0].inputs.heading)).magnitude;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_700_000_000_000);
+    vi.advanceTimersByTime(1000);
+    globalThis.localStorage?.clear();
+    resetPlanStoreCache();
+    savePlan(plan([launch(90)]));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    globalThis.localStorage?.clear();
+    resetPlanStoreCache();
+  });
+
+  it("undoes and redoes an added step, restoring the plan exactly", () => {
+    const { dashboard, stop } = setup();
+    const before = JSON.stringify(stored());
+    updatePlan("plan-1", (p) => ({
+      ...p,
+      steps: [...p.steps, { id: "s2", kind: "wait", inputs: {} }],
+    }));
+    expect(ids()).toEqual(["s1", "s2"]);
+    expect(dashboard.undoStep()).toBe("plan");
+
+    dashboard.undo();
+    expect(JSON.stringify(stored())).toBe(before);
+    expect(dashboard.redoStep()).toBe("plan");
+
+    dashboard.redo();
+    expect(ids()).toEqual(["s1", "s2"]);
+    stop();
+  });
+
+  it("undoes an edited input, a removed step and a reordered plan one step at a time", () => {
+    const { dashboard, stop } = setup();
+    updatePlan("plan-1", (p) => ({ ...p, steps: [launch(45)] }));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    updatePlan("plan-1", (p) => ({
+      ...p,
+      steps: [...p.steps, { id: "s2", kind: "wait", inputs: {} }],
+    }));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    updatePlan("plan-1", (p) => ({ ...p, steps: [...p.steps].reverse() }));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    updatePlan("plan-1", (p) => ({ ...p, steps: p.steps.slice(1) }));
+
+    dashboard.undo();
+    expect(ids()).toEqual(["s2", "s1"]);
+    dashboard.undo();
+    expect(ids()).toEqual(["s1", "s2"]);
+    dashboard.undo();
+    expect(ids()).toEqual(["s1"]);
+    expect(heading()).toBe(45);
+    dashboard.undo();
+    expect(heading()).toBe(90);
+    expect(dashboard.canUndo()).toBe(false);
+    stop();
+  });
+
+  it("takes the edits of one burst of typing as one step, and drops redo on a new edit", () => {
+    const { dashboard, stop } = setup();
+    for (const h of [1, 12, 123 % 360])
+      updatePlan("plan-1", (p) => ({ ...p, steps: [launch(h)] }));
+    dashboard.undo();
+    expect(heading()).toBe(90);
+    expect(dashboard.canUndo()).toBe(false);
+    expect(dashboard.canRedo()).toBe(true);
+
+    updatePlan("plan-1", (p) => ({ ...p, steps: [launch(10)] }));
+    expect(dashboard.canRedo()).toBe(false);
+    stop();
+  });
+
+  it("keeps layout steps and plan steps in the order they were made", () => {
+    const { dashboard, edit, svc, stop } = setup();
+    edit(snap("a"));
+    dashboard.flush();
+    updatePlan("plan-1", (p) => ({ ...p, steps: [launch(10)] }));
+    dashboard.undo();
+    expect(heading()).toBe(90);
+    expect(svc.list()).toHaveLength(1);
+    expect(dashboard.undoStep()).toBe("change");
+    stop();
   });
 });
