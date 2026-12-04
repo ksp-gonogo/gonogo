@@ -209,23 +209,6 @@ export type PeerMessage =
       gz: Uint8Array | ArrayBuffer;
       part?: { index: number; of: number };
     }
-  /*
-   * Host -> peer: the planning run the hosting screen flies, as what changed
-   * since share `base`, numbered `seq`. `delta` is in the form planningToWire
-   * gives, whole (with no `base`) on connect and when asked, and `null` once
-   * the host flies none.
-   */
-  | { type: "planning-share"; seq: number; base?: number; delta: unknown }
-  /* The message above, gzipped as a layer is, in pieces when it is too large to send at once. */
-  | {
-      type: "planning-share-packed";
-      gz: Uint8Array | ArrayBuffer;
-      part?: { index: number; of: number };
-    }
-  /* Peer -> host: send the planning run whole, since a change came for a share this screen does not hold. */
-  | { type: "planning-share-ask" }
-  /* Peer -> host: a change to the planning run the host flies, in the form planningToWire gives. */
-  | { type: "planning-input"; input: unknown }
   // Host -> peer: the Uplinks the main screen runs, sent on connect and
   // whenever the set changes. A station loads exactly this set. `null` until
   // the main screen's loader has settled.

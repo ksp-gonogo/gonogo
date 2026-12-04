@@ -56,7 +56,6 @@ import { StationSupersededNotice } from "../components/StationSupersededNotice";
 import { SustainedFailureBanner } from "../components/SustainedFailureBanner";
 import { followFlightPlans } from "../flightPlans/link";
 import { StationPollControl, voteInputSource } from "../goNoGo";
-import { followHostPlanning } from "../hosting/planningShare";
 import { downloadLogs } from "../logs/downloadLogs";
 import { ManeuverTriggerClientService } from "../maneuverTriggers";
 import {
@@ -180,8 +179,6 @@ export function StationScreen({ code }: { code: string }) {
   const [alarmClient] = useState(() => new AlarmClientService(client));
   /* The plan on a station is the host's: changes go to it and come back. */
   useEffect(() => followFlightPlans(client, { writable: true }), [client]);
-  /* The prediction is the host's: it flies it, and a change asked here goes to it. */
-  useEffect(() => followHostPlanning(client), [client]);
   const [maneuverTriggerClient] = useState(
     () => new ManeuverTriggerClientService(client),
   );

@@ -53,9 +53,7 @@ import {
   type ModeSourceContext,
   type ModeSourceOutput,
   type PlanDevice,
-  type PlanningPilotEvent,
   type PlanningResourceMark,
-  type PlanningResources,
   type PredictionControlRule,
   type PredictionGap,
   type PredictionModel,
@@ -87,8 +85,8 @@ import {
   onPilotsChange,
   onPredictionModelsChange,
   onWaitEndsChange,
-  setPlanningPilotEvents as setPagePilotEvents,
-  setPlanningResources as setPageResources,
+  setPlanningPilotEvents,
+  setPlanningResources,
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo, useSyncExternalStore } from "react";
@@ -142,7 +140,6 @@ import {
   type PlanningLanding,
   summariseLanding,
 } from "./planningLanding";
-import { type PlanningShare, planningFromWire } from "./planningShare";
 import { type PlanningTakeoff, summariseTakeoff } from "./planningTakeoff";
 import {
   type ManeuverNodeWire,
@@ -429,224 +426,11 @@ let resay: (() => void) | undefined;
 function set(next: Partial<State>): void {
   state = { ...state, ...next };
   for (const l of listeners) l();
-  noteShared();
 }
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
   return () => listeners.delete(cb);
 };
-
-/**
- * A change one screen asks of the prediction another screen flies: the plan's
- * steps, the game time the plan starts from, or the run the tiles read. Sent by
- * a screen following another's planning, and given to
- * {@link applyPlanningInput} on the screen that flies it.
- */
-/** Everything this page shows of planning mode, for another screen to show the same; see {@link getPlanningShared}. */
-export type PlanningShared = PlanningShare<State>;
-
-export type PlanningInput =
-  | {
-      kind: "steps";
-      steps: readonly PlanStep[] | null;
-      firstStep: number;
-    }
-  | { kind: "from"; ut: number | null }
-  | { kind: "centre"; run: number };
-
-/*
- * Who flies this page's prediction. Alone, the planning source flies its own
- * while it runs. Hosting, the page flies it with startPlanningRunner for every
- * screen, its own included, and the source only shows it. Following, the
- * page flies none: the source shows what another page sends, and a change
- * asked here is sent to that page.
- */
-type Role =
-  | { kind: "alone" }
-  | { kind: "host" }
-  | { kind: "follow"; send: (input: PlanningInput) => void };
-let role: Role = { kind: "alone" };
-const roleListeners = new Set<() => void>();
-
-function setRole(next: Role): void {
-  role = next;
-  for (const l of roleListeners) l();
-}
-
-let resources: PlanningResources | undefined;
-let pilotEvents: readonly PlanningPilotEvent[] | undefined;
-/* What the prediction's flier last published, which every source on this page shows. */
-let shownOutput: ModeSourceOutput | undefined;
-let shared: PlanningShared | undefined;
-const sharedListeners = new Set<() => void>();
-const outputListeners = new Set<() => void>();
-
-function setPlanningResources(next: PlanningResources | undefined): void {
-  resources = next;
-  setPageResources(next);
-  noteShared();
-}
-
-function setPlanningPilotEvents(
-  next: readonly PlanningPilotEvent[] | undefined,
-): void {
-  pilotEvents = next;
-  setPagePilotEvents(next);
-  noteShared();
-}
-
-function showOutput(next: ModeSourceOutput | undefined): void {
-  shownOutput = next;
-  for (const l of outputListeners) l();
-  noteShared();
-}
-
-function noteShared(): void {
-  shared = undefined;
-  for (const l of sharedListeners) l();
-}
-
-/**
- * Everything this page shows of planning mode, for another screen to show the
- * same. A new object each time any of it changes, with every part that did not
- * change kept as it was.
- */
-export function getPlanningShared(): PlanningShared {
-  shared ??= {
-    state,
-    output: shownOutput,
-    resources,
-    pilotEvents,
-  };
-  return shared;
-}
-
-/** Calls `cb` each time what {@link getPlanningShared} gives changes, until the returned function is called. */
-export function subscribePlanningShared(cb: () => void): () => void {
-  sharedListeners.add(cb);
-  return () => sharedListeners.delete(cb);
-}
-
-/**
- * Makes this page the one that flies planning's prediction for every screen,
- * its own included, with {@link startPlanningRunner}. Its planning source then
- * only shows what the runner publishes. The returned function puts the page
- * back to flying its own while its source runs.
- */
-export function hostPlanning(): () => void {
-  const mine: Role = { kind: "host" };
-  setRole(mine);
-  return () => {
-    if (role === mine) setRole({ kind: "alone" });
-  };
-}
-
-/* The latest change of each kind this page asked, so a page that follows another again asks them again. */
-const asked = new Map<PlanningInput["kind"], PlanningInput>();
-/* The state the page held when it last asked a change of each kind. */
-const askedWith = new Map<PlanningInput["kind"], State>();
-
-/**
- * Makes this page show the prediction another screen flies, which it is given
- * with {@link takePlanningShared}, and sends that screen with `send` each
- * change asked here of the plan's steps, its start or the run the tiles read.
- * The latest change of each kind is sent at once, so calling it again on a
- * new link to that screen asks them again. Until the returned function is
- * called, the page flies no prediction of its own.
- */
-export function followPlanning(
-  send: (input: PlanningInput) => void,
-): () => void {
-  const mine: Role = { kind: "follow", send };
-  setRole(mine);
-  for (const input of asked.values()) send(input);
-  return () => {
-    if (role !== mine) return;
-    setRole({ kind: "alone" });
-    takePlanningShared(undefined);
-  };
-}
-
-function ask(input: PlanningInput): boolean {
-  if (role.kind !== "follow") return false;
-  /* Asked already, and nothing has come back since. */
-  const again =
-    askedWith.get(input.kind) === state &&
-    JSON.stringify(asked.get(input.kind)) === JSON.stringify(input);
-  asked.set(input.kind, input);
-  askedWith.set(input.kind, state);
-  if (again) return true;
-  /* What the flier has now is held here, so a change it already has is not asked again. */
-  const held =
-    input.kind === "steps"
-      ? JSON.stringify(input.steps ?? undefined) ===
-          JSON.stringify(state.steps) &&
-        input.firstStep === (state.firstStep ?? 1)
-      : input.kind === "from"
-        ? (input.ut ?? undefined) === state.from
-        : input.run === state.centre;
-  if (!held) role.send(input);
-  return true;
-}
-
-/**
- * Shows what the screen flying the prediction has, on a page following it, or
- * nothing with `undefined`, which a page with no prediction to come shows.
- */
-export function takePlanningShared(next: PlanningShared | undefined): void {
-  state = next ? { ...START, ...next.state } : START;
-  resources = next?.resources;
-  pilotEvents = next?.pilotEvents;
-  setPageResources(resources);
-  setPagePilotEvents(pilotEvents);
-  for (const l of listeners) l();
-  showOutput(next?.output);
-}
-
-/** Makes a change another screen asked of the prediction this page flies. */
-export function applyPlanningInput(input: PlanningInput): void {
-  if (role.kind === "follow") return;
-  switch (input.kind) {
-    case "steps":
-      setPlanningSteps(input.steps ?? undefined, input.firstStep);
-      return;
-    case "from":
-      setPlanningFrom(input.ut ?? undefined);
-      return;
-    case "centre":
-      setPlanningCentre(input.run);
-  }
-}
-
-/** The {@link PlanningInput} a screen was sent, from what JSON gave back of it, or `undefined` when it is not one. */
-export function planningInputFromWire(
-  value: unknown,
-): PlanningInput | undefined {
-  const input = planningFromWire(value);
-  if (typeof input !== "object" || input === null || !("kind" in input))
-    return undefined;
-  if (
-    input.kind === "steps" &&
-    "steps" in input &&
-    (input.steps === null || Array.isArray(input.steps)) &&
-    "firstStep" in input &&
-    typeof input.firstStep === "number"
-  )
-    return { kind: "steps", steps: input.steps, firstStep: input.firstStep };
-  if (
-    input.kind === "from" &&
-    "ut" in input &&
-    (input.ut === null || typeof input.ut === "number")
-  )
-    return { kind: "from", ut: input.ut };
-  if (
-    input.kind === "centre" &&
-    "run" in input &&
-    typeof input.run === "number"
-  )
-    return { kind: "centre", run: input.run };
-  return undefined;
-}
 const usePlanningState = (): State =>
   useSyncExternalStore(
     subscribe,
@@ -729,7 +513,6 @@ export function setPlanningSteps(
   steps: readonly PlanStep[] | undefined,
   firstStep = 1,
 ): void {
-  if (ask({ kind: "steps", steps: steps ?? null, firstStep })) return;
   if (
     JSON.stringify(steps) === JSON.stringify(state.steps) &&
     firstStep === (state.firstStep ?? 1)
@@ -745,7 +528,6 @@ export function setPlanningSteps(
  * maneuver nodes keep their own times. `undefined` plans from now.
  */
 export function setPlanningFrom(ut: number | undefined): void {
-  if (ask({ kind: "from", ut: ut ?? null })) return;
   if (ut === state.from) return;
   set({ from: ut });
   refresh?.();
@@ -765,7 +547,6 @@ export function usePlanningFrom(): number | undefined {
  * does nothing.
  */
 export function setPlanningCentre(run: number): void {
-  if (ask({ kind: "centre", run })) return;
   choose?.(run);
 }
 
@@ -4071,89 +3852,43 @@ function wireNodeId(wire: unknown): string {
 }
 
 /**
- * Flies planning's prediction for the craft: the editor's craft on the pad
- * while the vehicle editor is open, and the craft already flying in flight,
- * reading the game through `watch`. What it publishes is what every planning
- * source on the page shows. A page that {@link hostPlanning hosts} planning
- * runs it for as long as any screen plans; the returned function stops it.
+ * The planning mode's source: the editor's craft on the pad while the vehicle
+ * editor is open, and the craft already flying in flight.
  */
-export function startPlanningRunner({
-  watch,
-  inputs = {},
-}: Pick<ModeSourceContext, "watch"> &
-  Partial<Pick<ModeSourceContext, "inputs">>): () => void {
+function start(context: ModeSourceContext): () => void {
   let scene: "editor" | "flight" | undefined;
   let stop: (() => void) | undefined;
   onShow = undefined;
   const shown: ModeSourceContext = {
-    inputs,
-    watch,
+    ...context,
     publish: (output) => {
       onShow = output;
-      showOutput(output);
-      return undefined;
+      return context.publish(output);
     },
   };
-  const release = watch("spaceCenter.scene", (payload, _validAt, current) => {
-    if (!current) return;
-    const named =
-      payload && typeof payload === "object" && "scene" in payload
-        ? payload.scene
-        : undefined;
-    const next =
-      named === "Flight" ? "flight" : named === "Editor" ? "editor" : undefined;
-    if (next === scene) return;
-    scene = next;
-    stop?.();
-    stop = undefined;
-    if (next) stop = (next === "flight" ? startFlight : startEditor)(shown);
-  });
-  return () => {
-    release();
-    stop?.();
-    onShow = undefined;
-    showOutput(undefined);
-  };
-}
-
-/**
- * The planning mode's source. It shows what the page's prediction flier
- * publishes, and on a page that neither hosts nor follows another's planning
- * it flies that prediction itself while it runs.
- */
-function start(context: ModeSourceContext): () => void {
-  let showing = false;
-  const show = () => {
-    const was = showing;
-    showing = shownOutput !== undefined;
-    if (shownOutput) {
-      context.publish(shownOutput);
-      return;
-    }
-    if (!was) return;
-    context.publish({
-      startUt: 0,
-      endUt: 0,
-      samples: NO_SAMPLES,
-      noTimeline: "No simulated run",
-    });
-  };
-  let stop: (() => void) | undefined;
-  /* Flies its own only while the page neither hosts nor follows, which can change while it runs. */
-  const fly = () => {
-    if (role.kind === "alone") stop ??= startPlanningRunner(context);
-    else {
+  const release = context.watch(
+    "spaceCenter.scene",
+    (payload, _validAt, current) => {
+      if (!current) return;
+      const named =
+        payload && typeof payload === "object" && "scene" in payload
+          ? payload.scene
+          : undefined;
+      const next =
+        named === "Flight"
+          ? "flight"
+          : named === "Editor"
+            ? "editor"
+            : undefined;
+      if (next === scene) return;
+      scene = next;
       stop?.();
       stop = undefined;
-    }
-  };
-  outputListeners.add(show);
-  roleListeners.add(fly);
-  fly();
-  show();
+      if (next) stop = (next === "flight" ? startFlight : startEditor)(shown);
+    },
+  );
   return () => {
-    outputListeners.delete(show);
-    roleListeners.delete(fly);
+    release();
     stop?.();
   };
 }
@@ -4172,10 +3907,6 @@ export function resetPlanningRun(): void {
   setPlanningResources(undefined);
   setPlanningPilotEvents(undefined);
   onShow = undefined;
-  setRole({ kind: "alone" });
-  asked.clear();
-  askedWith.clear();
-  showOutput(undefined);
   set(START);
 }
 

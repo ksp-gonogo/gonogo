@@ -116,9 +116,3 @@ export function joined(
   }
   return out;
 }
-
-/**
- * The most of the planning run the host lets itself have sent in any one
- * second, across every station. Its budget for a second is 120,000 bytes.
- */
-export const PLANNING_CEILING_BYTES = 100_000;
