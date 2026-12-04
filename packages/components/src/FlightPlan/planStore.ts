@@ -53,10 +53,10 @@ function unreadableEntry(raw: unknown): UnreadablePlan {
 function hydratePlan(plan: FlightPlan): FlightPlan {
   return {
     ...plan,
-    steps: plan.steps.map((s) => ({
+    steps: plan.steps.map(({ needsDv, ...s }) => ({
       ...s,
       inputs: hydrateInputs(s.inputs),
-      ...(s.needsDv ? { needsDv: hydrateDv(s.needsDv) } : {}),
+      ...(needsDv ? { needsDv: hydrateDv(needsDv) } : {}),
     })),
   };
 }

@@ -356,7 +356,7 @@ export function scorePlan(
       status.kind === "unscored" &&
       !progress.notKnown?.has(step.id) &&
       carry !== undefined &&
-      step.needsDv !== undefined
+      step.needsDv != null
     ) {
       const stepNeed = planning
         ? step.needsDv

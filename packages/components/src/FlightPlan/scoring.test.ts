@@ -539,4 +539,15 @@ describe("stepReached", () => {
       false,
     );
   });
+
+  it("leaves a step unscored whose Δv need arrived as null instead of throwing", () => {
+    const withNull: FlightPlan = {
+      ...plan,
+      steps: plan.steps.map((s, i) =>
+        i === 2 ? Object.assign({}, s, { needsDv: null }) : s,
+      ),
+    };
+    const scored = scorePlan(withNull, live(), progress, undefined, true);
+    expect(scored.steps[2]?.status.kind).toBe("unscored");
+  });
 });
