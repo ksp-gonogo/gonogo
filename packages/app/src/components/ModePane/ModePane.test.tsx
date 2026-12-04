@@ -276,7 +276,7 @@ describe("a pane led by one section", () => {
     await act(async () => {});
   });
 
-  it("lets only the lead give way, so a lead taller than the pane leaves the tab group its height", async () => {
+  it("lets only the lead give way, so a lead taller than the pane leaves the tab group its height and the group fills the rest", async () => {
     mockWidth(false);
     const { container } = render(
       <ModalProvider>
@@ -295,6 +295,8 @@ describe("a pane led by one section", () => {
     const leading = boxes.find((box) => box.contains(lead));
     if (!group || !leading) throw new Error("the pane has no lead and group");
     expect(getComputedStyle(group).flexShrink).toBe("0");
+    expect(getComputedStyle(group).flexGrow).toBe("1");
+    expect(getComputedStyle(group).minHeight).toBe("40%");
     expect(getComputedStyle(leading).flexShrink).toBe("1");
     await act(async () => {});
   });

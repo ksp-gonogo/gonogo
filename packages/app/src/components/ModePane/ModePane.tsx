@@ -205,7 +205,11 @@ export function ModePane({
         ? TIMELINE_HEIGHT_PX
         : 0;
   const side =
-    pane && !sheet ? (minimised ? `${RULE_PX}px` : SIDE_WIDTH) : "0px";
+    pane && !sheet
+      ? minimised
+        ? `${RULE_PX}px`
+        : `calc(${PANE_INSET} + ${SIDE_WIDTH})`
+      : "0px";
   useHeaderClearance(pane && !sheet);
   useEffect(() => {
     const root = globalThis.document?.documentElement;
@@ -366,8 +370,9 @@ function SectionAvailability({
 /**
  * The leading section first, and every other section in one tab group straight
  * under it, a tab each, in the order they registered. The lead takes the room
- * its content needs and scrolls past what the group leaves; the group keeps at
- * most 40% of the pane.
+ * its content needs and scrolls past what the group leaves; the group takes the
+ * rest of the pane down to its foot, at least 40% of it, and each tab's body
+ * scrolls inside it, so switching tabs moves nothing outside the body.
  */
 function LedSections({
   leading,
@@ -392,7 +397,11 @@ function LedSections({
     ...shown.map((s) => ({
       id: s.id,
       label: s.label ?? s.id,
-      content: <PaneSection augment={s} report={report} tabbed />,
+      content: (
+        <ModePane__TabBody>
+          <PaneSection augment={s} report={report} tabbed />
+        </ModePane__TabBody>
+      ),
     })),
     ...categories
       .filter((category) => !shown.some((s) => s.label === category))
@@ -400,9 +409,11 @@ function LedSections({
         id: `plan-figures:${category}`,
         label: category,
         content: (
-          <ModePane__Figures>
-            <PlanFiguresTab category={category} />
-          </ModePane__Figures>
+          <ModePane__TabBody>
+            <ModePane__Figures>
+              <PlanFiguresTab category={category} />
+            </ModePane__Figures>
+          </ModePane__TabBody>
         ),
       })),
   ];
@@ -415,7 +426,7 @@ function LedSections({
         <PaneSection augment={leading} report={report} lead />
       </ModePane__Lead>
       {tabs.length > 0 ? (
-        <ModePane__Group>
+        <ModePane__Group data-pane-tabs="">
           <Tabs aria-label="More sections" tabs={tabs} />
         </ModePane__Group>
       ) : null}
@@ -610,7 +621,10 @@ const ModePane__ModeBar = styled.div`
 const SIDE_WIDTH = "clamp(320px, 28vw, 400px)";
 
 /** Where the docked pane starts: under the app header while it is in view, at the screen's top once it has scrolled away. */
-const PANE_TOP = "var(--mode-top, 0px)";
+const PANE_TOP = "calc(var(--mode-top, 0px) + var(--gap-mission-bar))";
+
+/** The pane's distance from the screen's left edge while open: the safe-area inset alone, so it stands flush at the edge on a screen with none. */
+const PANE_INSET = "env(safe-area-inset-left, 0px)";
 
 /**
  * Publishes the app header's lower edge as `--mode-top`, so the docked pane
@@ -661,9 +675,12 @@ const BEND_PX = 10;
 const ModePane__Frame = styled.div`
   display: contents;
   --mode-pane-open-width: ${SIDE_WIDTH};
-  --mode-pane-width: var(--mode-pane-open-width);
+  --mode-pane-inset: ${PANE_INSET};
+  /* Where the pane's inner rule stands, from the screen's left edge. */
+  --mode-pane-width: calc(var(--mode-pane-inset) + var(--mode-pane-open-width));
   /* Slid out, the pane leaves only its rule, standing at the screen's left edge. */
   &[data-collapsed="true"] {
+    --mode-pane-inset: 0px;
     --mode-pane-width: ${RULE_PX}px;
   }
 `;
@@ -672,7 +689,7 @@ const ModePane__Side = styled.aside`
   position: fixed;
   top: ${PANE_TOP};
   bottom: 0;
-  left: 0;
+  left: var(--mode-pane-inset);
   z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
@@ -749,8 +766,11 @@ const ModePane__Arrow = styled.button`
 
 const ModePane__RuleTop = styled(RulePiece)`
   top: ${PANE_TOP};
-  left: 0;
-  width: max(0px, calc(var(--mode-pane-width) - ${BEND_PX}px));
+  left: var(--mode-pane-inset);
+  width: max(
+    0px,
+    calc(var(--mode-pane-width) - var(--mode-pane-inset) - ${BEND_PX}px)
+  );
   height: ${RULE_PX}px;
   background: var(--mode-rule);
 `;
@@ -897,8 +917,8 @@ const ModePane__Led = styled.div`
 
 /*
  * The lead takes the room its content needs, scrolling past its share; the
- * group sits straight under it and keeps at most 40% of the pane. Only the
- * lead gives way: flex shrinking is shared out by content height, so a group
+ * group sits straight under it and fills the rest of the pane, never under 40%
+ * of it. Only the lead gives way: flex shrinking is shared out by content height, so a group
  * that could shrink beside a lead many times its height is left a few pixels,
  * and its tabs are drawn past the pane's foot.
  */
@@ -907,11 +927,18 @@ const ModePane__Lead = styled(ScrollArea)`
   flex: 0 1 auto;
 `;
 
-const ModePane__Group = styled(ScrollArea)`
-  --bleed-inline: 0px;
-  flex: 0 0 auto;
-  max-height: 40%;
+const ModePane__Group = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 0px;
+  min-height: 40%;
   border-top: 1px solid var(--color-border-subtle);
+`;
+
+const ModePane__TabBody = styled(ScrollArea)`
+  --bleed-inline: 0px;
+  flex: 1 1 auto;
+  min-height: 0;
 `;
 
 /* A category's charts take the same inset as a section's content. */

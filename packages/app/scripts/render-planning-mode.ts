@@ -1712,9 +1712,37 @@ try {
     if (scene.relabel)
       await relabel(tab, scene.relabel as Record<string, string>);
     /* Opens a step's editor by its name on the card, as a press does. */
-    for (const name of (scene.clickTabs as string[] | undefined) ?? []) {
-      await tab.getByRole("tab", { name }).first().click();
+    /* RENDER_BOXES: `label=selector` pairs, separated by "|", whose first match has its box printed in pixels before the tabs are pressed and after each one, with the window's size, for checking that a press moves nothing outside the tab body. */
+    const boxes = async (when: string) => {
+      if (!process.env.RENDER_BOXES) return;
+      const found = await tab.evaluate((spec) => {
+        const out: Record<string, string> = {
+          window: `${innerWidth}x${innerHeight}`,
+        };
+        for (const pair of spec.split("|")) {
+          const at = pair.indexOf("=");
+          const label = pair.slice(0, at);
+          const selector = pair.slice(at + 1);
+          const r = document.querySelector(selector)?.getBoundingClientRect();
+          out[label] = r
+            ? `left=${r.left.toFixed(1)} top=${r.top.toFixed(1)} right=${r.right.toFixed(1)} bottom=${r.bottom.toFixed(1)}`
+            : "absent";
+        }
+        return out;
+      }, process.env.RENDER_BOXES);
+      console.log(name, when, JSON.stringify(found));
+    };
+    await boxes("start");
+    let frame = 0;
+    for (const tabName of (scene.clickTabs as string[] | undefined) ?? []) {
+      await tab.getByRole("tab", { name: tabName }).first().click();
       await tab.waitForTimeout(300);
+      await boxes(`after ${tabName}`);
+      /* RENDER_FRAMES: a picture of the screen after each press, numbered, for a clip of the tabs being switched. */
+      if (process.env.RENDER_FRAMES)
+        await tab
+          .locator("[data-screen]")
+          .screenshot({ path: join(OUT, `${name}--frame-${frame++}.png`) });
     }
     for (const name of (scene.clickButtons as string[] | undefined) ?? []) {
       await tab.getByRole("button", { name }).first().click();

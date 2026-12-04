@@ -603,7 +603,7 @@ const modeTitle = (mode: ModeDefinition) => mode.name;
 
 const Layout = styled.div`
   padding: var(--gutter-screen);
-  padding-top: calc(var(--gutter-screen) + env(safe-area-inset-top, 0px));
+  padding-top: calc(var(--gap-mission-bar) + env(safe-area-inset-top, 0px));
   padding-bottom: calc(
     var(--gutter-screen) + var(--fab-size) + var(--fab-edge) +
       var(--mode-foot-height, 0px) + env(safe-area-inset-bottom, 0px)

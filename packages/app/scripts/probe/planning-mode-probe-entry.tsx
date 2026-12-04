@@ -2127,7 +2127,7 @@ async function render(scene: Scene): Promise<void> {
                       transform: "translateZ(0)",
                       overflow: "hidden",
                       // The screen's own layout keeps clear of the Timeline, and its tiles of the docked pane, as the main screen's do.
-                      padding: `8px 8px calc(8px + var(--mode-foot-height, 0px)) 8px`,
+                      padding: `var(--gap-mission-bar) var(--gutter-screen) calc(var(--gap-mission-bar) + var(--mode-foot-height, 0px)) var(--gutter-screen)`,
                       boxSizing: "border-box",
                     }}
                   >
