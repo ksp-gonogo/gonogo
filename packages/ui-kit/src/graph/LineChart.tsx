@@ -468,6 +468,8 @@ const PX_PER_Y_TICK = 35;
 
 /** How near zero, as a share of the span, the lowest value may start and still be drawn from zero. */
 const ZERO_FLOOR_SHARE = 0.02;
+// The share of the ticks a linear y axis's height suits below which a finer step is tried.
+const FILLED_AXIS_SHARE = 0.6;
 const SCATTER_RADIUS = 2;
 /** What a card's figure line is sized for: a figure of this many characters and a currency word after it. */
 const CARD_FIGURE_CHARS = 14;
@@ -802,12 +804,19 @@ export function LineChart({
     2,
     Math.min(7, Math.round(plotH / PX_PER_Y_TICK)),
   );
-  // Nice rounding can land every tick outside a narrow domain, so keep in-domain ticks and retry finer before falling back to the endpoints.
+  /*
+   * Nice rounding can land every tick outside a narrow domain, or leave an axis
+   * that starts at zero with only its floor and one rung, so this keeps the
+   * in-domain ticks and retries finer, before falling back to the endpoints.
+   * A linear y axis asks to be filled: it retries until there are about as many
+   * ticks as its height suits. The x axis does not, since its labels are wide.
+   */
   const axisTicks = (
     d0: number,
     d1: number,
     count: number,
     kind: "linear" | "log",
+    fill = false,
   ): number[] => {
     const lo = Math.min(d0, d1);
     const hi = Math.max(d0, d1);
@@ -815,12 +824,24 @@ export function LineChart({
     const inDomain = (t: number) => t >= lo - eps && t <= hi + eps;
     const gen = (n: number) =>
       kind === "log" ? niceLogTicks(lo, hi, n) : niceTicks(lo, hi, n);
+    // A filled axis wants most of the count its height suits, and may run one over it.
+    const least = fill ? Math.max(2, Math.ceil(count * FILLED_AXIS_SHARE)) : 2;
+    const most = fill ? count + 1 : count;
+    let sparse: number[] | undefined;
     for (let n = count; n <= 64; n *= 2) {
       const inView = gen(n).filter(inDomain);
       // A single tick is not a scale.
       if (inView.length < 2) continue;
-      // Thin a finer retry back to about `count` evenly spaced ticks.
-      if (inView.length <= count) return inView;
+      if (inView.length < least) {
+        sparse ??= inView;
+        continue;
+      }
+      if (inView.length <= most) return inView;
+      if (fill) {
+        // Thinned at an even stride from the floor, so the step stays even.
+        const stride = Math.ceil((inView.length - 1) / count);
+        return inView.filter((_, i) => i % stride === 0);
+      }
       const stepIdx = (inView.length - 1) / (count - 1);
       const picked = Array.from(
         { length: count },
@@ -828,7 +849,7 @@ export function LineChart({
       );
       return Array.from(new Set(picked));
     }
-    return [lo, hi];
+    return sparse ?? [lo, hi];
   };
   const yTicksPrimary = yTickValues
     ? [...yTickValues]
@@ -837,6 +858,7 @@ export function LineChart({
         primaryDomain[1],
         yTickCount,
         yScalePrimary === "log" ? "log" : "linear",
+        yScalePrimary !== "log",
       );
   const yTicksSecondary = !hasSecondary
     ? []
@@ -845,6 +867,7 @@ export function LineChart({
         secondaryDomain[1],
         yTickCount,
         yScaleSecondary === "log" ? "log" : "linear",
+        yScaleSecondary !== "log",
       );
 
   // A gutter is never narrower than the longest label it carries, so a small plot does not clip "500 m" to "00 m"; it still leaves most of the width to the plot.
