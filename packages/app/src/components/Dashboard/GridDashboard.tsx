@@ -11,6 +11,7 @@ import "react-grid-layout/css/styles.css";
 import "../../styles/react-resizable.css";
 import { GridItemContent } from "./GridItemContent";
 import { GRID_GAP, rowHeightFor } from "./gridMetrics";
+import { useGridReports } from "./gridReports";
 import type { DashboardProps } from "./index";
 import { applyMinSizes, COLS } from "./layoutNormalization";
 import { highlightStyle } from "./shared";
@@ -39,6 +40,7 @@ export function GridDashboard({
     () => applyMinSizes(layout, items, sizeDeltaFor),
     [layout, items, sizeDeltaFor],
   );
+  const reportLayout = useGridReports(sizedLayout, onLayoutChange);
 
   /*
    * Held until the container is measured: drawn at the hook's default width
@@ -117,7 +119,7 @@ export function GridDashboard({
            dropped at the bottom (see `addItem`) and floats up into the first
            free slot. */
           compactor={verticalCompactor}
-          onLayoutChange={onLayoutChange}
+          onLayoutChange={reportLayout}
           onDrag={followPointer}
         >
           {items.map((item) => {
