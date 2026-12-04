@@ -1,5 +1,6 @@
 import {
   applyPlan,
+  craftId,
   type FlightPlan,
   resetPlanStoreCache,
   savePlan,
@@ -13,7 +14,7 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { PlanFlightButton } from "./PlanFlightButton";
 
-const CRAFT = { save: "Apollo", craft: "editor" };
+const CRAFT = { save: "Apollo", craft: craftId("VAB", "Hopper") };
 const PLAN: FlightPlan = { id: "p1", name: "Mun", reserve: 0.1, steps: [] };
 const APPLIED = "A Flight Plan is applied to this craft";
 
@@ -26,6 +27,21 @@ async function inEditor() {
   );
   await act(async () => {
     fixture.emit("spaceCenter.scene", { scene: "Editor" });
+    fixture.emit("editor.craft", {
+      revision: 1,
+      facility: 1,
+      name: "Hopper",
+      mass: 10,
+      dryMass: 8,
+      centreOfMass: null,
+      dvReady: true,
+      dvBody: "Kerbin",
+      dvAltitude: 0,
+      stages: [],
+      deltaV: null,
+      actionGroups: [],
+      customGroups: [],
+    });
     fixture.emit("ksp.saves", {
       save: "Apollo",
       quicksave: null,

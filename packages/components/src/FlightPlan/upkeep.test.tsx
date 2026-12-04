@@ -4,13 +4,7 @@ import { act, render } from "@ksp-gonogo/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { FlightPlan } from "./plan";
-import {
-  applyPlan,
-  EDITOR,
-  readFlightPlanSet,
-  resetPlanStoreCache,
-  savePlan,
-} from "./planStore";
+import { resetPlanStoreCache, savePlan } from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanUpkeep } from "./upkeep";
 
@@ -49,40 +43,6 @@ function fly() {
     });
   });
 }
-
-describe("the craft launched from the editor", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetPlanStoreCache();
-  });
-
-  it.each([
-    ["Pad Trial", "p"],
-    ["Pad Trial Two", undefined],
-  ])("named %s has the plan applied to Pad Trial only if that is its name", async (name, applied) => {
-    savePlan(plan);
-    applyPlan({ save: "Apollo", craft: EDITOR, name: "Pad Trial" }, plan.id);
-    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
-    render(
-      <fixture.Provider>
-        <FlightPlanUpkeep />
-      </fixture.Provider>,
-    );
-    act(() => {
-      loadSave(fixture.emit);
-      fixture.emit("spaceCenter.scene", { scene: "Flight" });
-      fixture.emit("vessel.identity", {
-        vesselId: "v1",
-        name,
-        vesselType: 0,
-        situation: Situation.PreLaunch,
-        parentBodyIndex: 1,
-      });
-    });
-    expect(readFlightPlanSet().applied["Apollo/v1"]).toBe(applied);
-    await act(async () => {});
-  });
-});
 
 describe("the plan's latch on the screen that holds the plans", () => {
   beforeEach(() => {

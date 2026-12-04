@@ -29,6 +29,9 @@ namespace Gonogo.KSP
         /// <summary>True once after the craft object or its root part was replaced.</summary>
         bool TakeCraftReplaced();
 
+        /// <summary>The craft's name as the editor shows it, which the operator can change without any edit event being raised.</summary>
+        string ShipName { get; }
+
         /// <summary>The name of the launch site the editor has selected.</summary>
         string LaunchSite { get; }
 
@@ -84,6 +87,7 @@ namespace Gonogo.KSP
         private int _session;
         private bool _builtDvReady;
         private string? _builtSite;
+        private string? _builtName;
         private EditorSample? _held;
         private IDictionary<string, object?>? _heldLaunch;
         private readonly ConcurrentDictionary<string, byte> _owed = new ConcurrentDictionary<string, byte>();
@@ -151,6 +155,14 @@ namespace Gonogo.KSP
                 _revision.CraftReplaced(now);
             }
 
+            /* A renamed craft raises no edit event, and the vessel the game launches takes the name typed, so the name is watched and the craft is told again at the same revision. */
+            var name = _floor.ShipName;
+            if (_builtName != null && name != _builtName)
+            {
+                _revision.Renamed(now);
+                _builtName = name;
+            }
+
             var dvReady = _floor.DvReady;
             var site = _floor.LaunchSite;
             var siteChanged = site != _builtSite;
@@ -173,6 +185,7 @@ namespace Gonogo.KSP
 
             _revision.Built();
             _builtDvReady = dvReady;
+            _builtName = name;
             var sample = new EditorSample { Ut = ut, Open = true, Craft = read.Craft, Parts = read.Parts, Physics = read.Physics };
             if (siteChanged)
             {
@@ -188,6 +201,7 @@ namespace Gonogo.KSP
         {
             _wasOpen = false;
             _builtSite = null;
+            _builtName = null;
             _held = null;
             _heldLaunch = null;
             _told.Clear();

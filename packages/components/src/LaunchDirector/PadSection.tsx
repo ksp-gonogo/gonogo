@@ -1,5 +1,8 @@
 import { AugmentSlot } from "@ksp-gonogo/core";
-import type { UseCommandResult } from "@ksp-gonogo/sitrep-client";
+import {
+  type UseCommandResult,
+  useViewClockOptional,
+} from "@ksp-gonogo/sitrep-client";
 import type { CatalogEntry } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
@@ -10,6 +13,14 @@ import {
   Unit,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useId, useRef, useState } from "react";
+import {
+  craftId,
+  planLaunch,
+  useAppliedPlanId,
+  useFlightPlan,
+  useLoadedSave,
+  useOpenEditorPlan,
+} from "../FlightPlan/planStore";
 import { ArmedButton } from "./ArmedButton";
 import {
   CraftDiagram,
@@ -19,6 +30,7 @@ import {
 import { CrewPicker } from "./CrewPicker";
 import { type CrewMember, crewReading } from "./crew";
 import { FlyVesselMenu } from "./FlyVesselMenu";
+import { PlanMismatchLaunch } from "./PlanMismatch";
 import {
   type LaunchSiteEntry,
   occupancyText,
@@ -480,6 +492,30 @@ function LaunchAction({
 }) {
   const { check } = handle;
   const choice = JSON.stringify(args);
+  const save = useLoadedSave();
+  const clock = useViewClockOptional();
+  const craft = craftId(args.facility === "SPH" ? "SPH" : "VAB", shipName);
+  const open = useOpenEditorPlan(save);
+  const own = useAppliedPlanId(
+    save === undefined ? undefined : { save, craft },
+  );
+  const openPlan = useFlightPlan(open?.planId);
+  const launching = (plan: "none" | "open" | undefined) => {
+    if (save === undefined) return;
+    planLaunch({
+      save,
+      craft,
+      ...(plan === undefined
+        ? {}
+        : { planId: plan === "none" ? "none" : open?.planId }),
+      ut: clock?.confirmedEdgeUt(),
+    });
+  };
+  const mismatch =
+    open !== undefined &&
+    open.craft !== craft &&
+    own === undefined &&
+    openPlan !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the choice, serialised, is the trigger
   useEffect(() => {
     if (blockedReason === null) void check?.(args);
@@ -489,6 +525,26 @@ function LaunchAction({
       <BlockedLaunch label={`Launch ${shipName}`} reason={blockedReason} />
     );
   }
+  const label =
+    crewCount > 0
+      ? `Launch ${shipName} (${crewCount} crew)`
+      : `Launch ${shipName} unmanned`;
+  if (mismatch) {
+    return (
+      <PlanMismatchLaunch
+        key={choice}
+        label={label}
+        ask={{
+          handle,
+          args,
+          shipName,
+          planName: openPlan.name,
+          madeFor: open.craft,
+          onSend: launching,
+        }}
+      />
+    );
+  }
   return (
     <ArmedButton
       bindAs="launch"
@@ -496,12 +552,9 @@ function LaunchAction({
       handle={handle}
       args={args}
       commandLabel={`Launch ${shipName}`}
-      label={
-        crewCount > 0
-          ? `Launch ${shipName} (${crewCount} crew)`
-          : `Launch ${shipName} unmanned`
-      }
+      label={label}
       confirmLabel="Confirm launch"
+      onSend={() => launching(undefined)}
     />
   );
 }
