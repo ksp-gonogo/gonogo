@@ -28,7 +28,7 @@ import {
   setFlightPlanWriter,
   setRemoteFlightPlans,
 } from "./planStore";
-import { applyHere, loadSave } from "./saveScene";
+import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
 import { asFlown, FlightPlanSection } from "./section";
 import { FlightPlanUpkeep } from "./upkeep";
 
@@ -160,7 +160,7 @@ describe("a Maneuver step", () => {
   it("is offered under Add step in the editor and edited with the planner's presets", async () => {
     const plan = withManeuver({ at: 0, prograde: 0, normal: 0, radial: 0 });
     savePlan({ ...plan, steps: plan.steps.slice(0, 1) });
-    applyHere("editor", plan.id);
+    applyHere(EDITOR_CRAFT, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
     mount(fixture);
     act(() => fixture.emit("spaceCenter.scene", { scene: "Editor" }));
@@ -407,6 +407,7 @@ describe("a Maneuver step", () => {
       apply: () => {},
       send: () => {},
       carry: () => {},
+      launch: () => {},
       blocked: () => undefined,
       onBlockedChange: () => () => {},
     });

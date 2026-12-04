@@ -42,7 +42,7 @@ import {
   savePlan,
   updatePlan,
 } from "./planStore";
-import { applyHere, loadSave } from "./saveScene";
+import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const PAD_UT = 50_000;
@@ -317,7 +317,7 @@ describe("the Flight Plan's planning pane", () => {
   ) => {
     setPredictionClient(client);
     savePlan(plan);
-    applyHere("editor", plan.id);
+    applyHere(EDITOR_CRAFT, plan.id);
     const view = render(
       <stream.Provider>
         <ModalProvider>

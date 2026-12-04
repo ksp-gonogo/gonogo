@@ -24,6 +24,7 @@ namespace Gonogo.KSP.Tests
             public int Reads;
             public int LaunchReads;
             public string Site = "LaunchPad";
+            public string Name = "Hopper";
             public int Session = 1;
             public bool LaunchFails;
 
@@ -33,6 +34,7 @@ namespace Gonogo.KSP.Tests
             bool IEditorFloor.PartHeld => PartHeld;
             bool IEditorFloor.DvReady => DvReady;
             string IEditorFloor.LaunchSite => Site;
+            string IEditorFloor.ShipName => Name;
 
             public IDictionary<string, object?>? ReadLaunch()
             {
@@ -62,7 +64,7 @@ namespace Gonogo.KSP.Tests
 
                 return new EditorRead
                 {
-                    Craft = new Dictionary<string, object?> { ["revision"] = revision, ["dvReady"] = dvReady },
+                    Craft = new Dictionary<string, object?> { ["revision"] = revision, ["dvReady"] = dvReady, ["name"] = Name },
                     Parts = new Dictionary<string, object?> { ["revision"] = revision, ["parts"] = new List<object?>() },
                     Physics = new Dictionary<string, object?> { ["revision"] = revision },
                 };
@@ -165,6 +167,43 @@ namespace Gonogo.KSP.Tests
             Assert.Equal(false, first!.Craft!["dvReady"]);
             Assert.Equal(true, second!.Craft!["dvReady"]);
             Assert.Equal(first.Craft["revision"], second.Craft["revision"]);
+        }
+
+        [Fact]
+        public void RenamingTheCraftPublishesItAgainAtTheSameRevisionWithTheNewName()
+        {
+            var (floor, sampler) = Opened();
+            var first = Settle(floor, sampler, 1);
+
+            floor.Name = "Hopper Two";
+            floor.Clock = 3;
+            Assert.Null(sampler.Capture(3));
+            floor.Clock = 3.5;
+            var second = sampler.Capture(3);
+
+            Assert.Equal("Hopper", first!.Craft!["name"]);
+            Assert.Equal("Hopper Two", second!.Craft!["name"]);
+            Assert.Equal(first.Craft["revision"], second.Craft["revision"]);
+            floor.Clock = 4;
+            Assert.Null(sampler.Capture(4));
+        }
+
+        [Fact]
+        public void ANameStillBeingTypedIsReadOnceItHasStopped()
+        {
+            var (floor, sampler) = Opened();
+            Settle(floor, sampler, 1);
+
+            floor.Name = "H";
+            floor.Clock = 3;
+            Assert.Null(sampler.Capture(3));
+            floor.Name = "Ho";
+            floor.Clock = 3.2;
+            Assert.Null(sampler.Capture(3.2));
+            floor.Clock = 3.6;
+            var read = sampler.Capture(3.6);
+
+            Assert.Equal("Ho", read!.Craft!["name"]);
         }
 
         [Fact]

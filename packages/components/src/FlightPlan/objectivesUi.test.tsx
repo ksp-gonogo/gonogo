@@ -16,7 +16,7 @@ import { setupStreamFixture } from "../test/setupStreamFixture";
 import { AddStep, addObjectiveStep } from "./editor";
 import type { PlanObjective } from "./objectives";
 import { savePlan } from "./planStore";
-import { applyHere, loadSave } from "./saveScene";
+import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
 import type { PlanLive, ScoredStep } from "./scoring";
 import { FlightPlanSection } from "./section";
 import { StepCard } from "./steps";
@@ -249,7 +249,7 @@ describe("the editor's Add step with a contract active", () => {
       reserve: 0.1,
       steps: [{ id: "s1", kind: "launch", inputs: { heading: 90 } }],
     });
-    applyHere("editor", "objectives-plan");
+    applyHere(EDITOR_CRAFT, "objectives-plan");
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     render(
       <fixture.Provider>
