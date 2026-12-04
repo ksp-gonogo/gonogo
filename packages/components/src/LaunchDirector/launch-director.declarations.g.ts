@@ -5,6 +5,7 @@ export default {
     "career.status",
     "crash.hasRecent",
     "crash.lastCrash",
+    "editor.craft",
     "eva.crew",
     "ksp.activeVessel",
     "ksp.saves",
@@ -28,6 +29,7 @@ export default {
   ],
   commands: [
     "ksp.launch",
+    "ksp.launchEditorCraft",
     "ksp.quickload",
     "ksp.quicksave",
     "ksp.recover",

@@ -1,0 +1,157 @@
+{
+  "_meta": {
+    "shows": "The editor open on Mun Hopper I in the VAB: its saved file is tagged 'In VAB' and selected, so launching it needs no search.",
+    "scenario": "editor-craft-open",
+    "notes": "SYNTHETIC. The scene is Editor and editor.craft names the open craft and its editor, matched to the saved file on both."
+  },
+  "_stream": {
+    "pinnedUt": 10,
+    "emits": [
+      {
+        "channel": "spaceCenter.scene",
+        "value": {
+          "scene": "Editor",
+          "launchSite": "LaunchPad"
+        }
+      },
+      {
+        "channel": "spaceCenter.launchSites",
+        "value": [
+          {
+            "name": "LaunchPad",
+            "displayName": "KSC Launch Pad",
+            "editorFacility": "VAB",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": false,
+            "padVesselTitle": null
+          },
+          {
+            "name": "Runway",
+            "displayName": "KSC Runway",
+            "editorFacility": "SPH",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": null,
+            "padVesselTitle": null
+          },
+          {
+            "name": "Woomerang_Launch_Site",
+            "displayName": "Woomerang",
+            "editorFacility": "VAB",
+            "bodyIndex": 1,
+            "isStock": false,
+            "padOccupied": null,
+            "padVesselTitle": null
+          }
+        ]
+      },
+      {
+        "channel": "career.status",
+        "value": {
+          "balances": {
+            "funds": 42500,
+            "reputation": null,
+            "science": null
+          },
+          "contracts": null,
+          "strategies": null,
+          "tech": null
+        }
+      },
+      {
+        "channel": "spaceCenter.savedShips",
+        "value": [
+          {
+            "name": "Mun Hopper I",
+            "file": "Mun Hopper I",
+            "partCount": 18,
+            "totalMass": 8.4,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 12000,
+            "crewSeats": 1,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "Duna Transfer Stage",
+            "file": "Duna Transfer Stage",
+            "partCount": 42,
+            "totalMass": 35.2,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 180000,
+            "crewSeats": 3,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "SSTO Spaceplane",
+            "file": "SSTO Spaceplane",
+            "partCount": 24,
+            "totalMass": 11.6,
+            "facility": "SPH",
+            "facilityOrdinal": 2,
+            "requiresFunds": 8500,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": ["rapierEngine", "precooler"]
+          },
+          {
+            "name": "Orbital Tug (subassembly)",
+            "file": "Orbital Tug (subassembly)",
+            "partCount": 9,
+            "totalMass": 3.1,
+            "facility": "None",
+            "facilityOrdinal": 0,
+            "requiresFunds": 4200,
+            "crewSeats": 2,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          }
+        ]
+      },
+      {
+        "channel": "spaceCenter.crewRoster",
+        "value": [
+          {
+            "name": "Jebediah Kerman",
+            "trait": "Pilot",
+            "experienceLevel": 5,
+            "available": true,
+            "unavailableReason": ""
+          },
+          {
+            "name": "Bill Kerman",
+            "trait": "Engineer",
+            "experienceLevel": 3,
+            "available": true,
+            "unavailableReason": ""
+          },
+          {
+            "name": "Valentina Kerman",
+            "trait": "Pilot",
+            "experienceLevel": 4,
+            "available": false,
+            "unavailableReason": "On EVA"
+          }
+        ]
+      },
+      {
+        "channel": "editor.craft",
+        "value": {
+          "revision": 1,
+          "name": "Mun Hopper I",
+          "facility": 1,
+          "mass": 8.4
+        }
+      }
+    ],
+    "profiles": ["stock-career", "planted-space-centre"]
+  }
+}

@@ -214,6 +214,41 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void HandleLaunchEditorCraftThreadsTheSiteToTheActuator()
+        {
+            var actuator = new FakeFlightOpsActuator();
+
+            var result = FlightOpsCommandProvider.HandleLaunchEditorCraft(actuator, new LaunchEditorCraftArgs { Site = "Runway" });
+
+            Assert.True(result.Success);
+            Assert.Equal("Runway", actuator.LastLaunchEditorCraftSite);
+        }
+
+        [Fact]
+        public void HandleLaunchEditorCraftDefaultsAMissingSiteToTheLaunchPad()
+        {
+            var actuator = new FakeFlightOpsActuator();
+
+            FlightOpsCommandProvider.HandleLaunchEditorCraft(actuator, new LaunchEditorCraftArgs { Site = "" });
+
+            Assert.Equal("LaunchPad", actuator.LastLaunchEditorCraftSite);
+        }
+
+        [Fact]
+        public void HandleLaunchEditorCraftReturnsTheActuatorsRefusal()
+        {
+            var actuator = new FakeFlightOpsActuator
+            {
+                LaunchEditorCraftResult = CommandResult.Fail(CommandErrorCode.NoVessel, "the editor holds no craft"),
+            };
+
+            var result = FlightOpsCommandProvider.HandleLaunchEditorCraft(actuator, new LaunchEditorCraftArgs());
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.NoVessel, result.ErrorCode);
+        }
+
+        [Fact]
         public void HandleLaunchThreadsTheParsedArgsToTheActuator()
         {
             var actuator = new FakeFlightOpsActuator();

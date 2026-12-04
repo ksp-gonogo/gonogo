@@ -11,6 +11,7 @@ import type {
 export function useLaunchCommands() {
   // LAUNCH is a delayed command to the pad; the other scene ops are KSC-desk actions.
   const launchCmd = useCommand("ksp.launch");
+  const launchEditorCmd = useCommand("ksp.launchEditorCraft");
   const recoverCmd = useCommand("ksp.recover");
   const recoverVesselCmd = useCommand("ksp.recoverVessel");
   const revertLaunchCmd = useCommand("ksp.revertToLaunch");
@@ -43,6 +44,7 @@ export function useLaunchCommands() {
   return {
     boundPresses,
     launchCmd,
+    launchEditorCmd,
     recoverCmd,
     recoverVesselCmd,
     revertLaunchCmd,

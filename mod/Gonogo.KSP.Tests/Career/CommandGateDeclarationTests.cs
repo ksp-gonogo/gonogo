@@ -140,6 +140,19 @@ namespace Gonogo.KSP.Tests.Career
         }
 
         [Fact]
+        public void ALaunchFromTheEditorIsHeldToTheEditorAndTheSendingCentreOnly()
+        {
+            var launch = GateDeclarations.All().ToDictionary(e => e.Key, e => e.Value)["ksp.launchEditorCraft"];
+
+            Assert.Contains(
+                launch,
+                r => r.Kind == KspGateEvaluators.Kinds.Scene && r.Quantity == "EDITOR");
+            Assert.Contains(launch, r => r.Kind == Sitrep.Host.LaunchAuthorityGate.GateKind && r.NeedsVantage);
+            // KSP's own launch tests run on the editor's craft, so none is copied here.
+            Assert.DoesNotContain(launch, r => r.Kind == KspGateEvaluators.Kinds.PreFlight);
+        }
+
+        [Fact]
         public void ALaunchIsJudgedFromTheCentreSendingIt()
         {
             var launch = GateDeclarations.All().ToDictionary(e => e.Key, e => e.Value)["ksp.launch"];

@@ -546,6 +546,25 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// The refusal for a launch while KSP still holds a vessel from an
+        /// un-recovered prior flight, which wedges the game when a second craft
+        /// is launched over it, or null when the world is clear.
+        ///
+        /// <para>Deliberately not <see cref="ActiveVesselScope"/>: the question is
+        /// whether KSP has any vessel left in the world, not which one gonogo
+        /// reports. This also runs in the space centre and editor, where there is
+        /// no flight to have a scope for.</para>
+        /// </summary>
+        private static CommandResult? RefuseLeftoverVessel()
+        {
+            return FlightGlobals.ActiveVessel != null
+                ? CommandResult.Fail(
+                    CommandErrorCode.NotClearToProceed,
+                    "a vessel from the last flight is still in the world")
+                : null;
+        }
+
+        /// <summary>
         /// Loads a saved craft onto a launch site via
         /// <c>FlightDriver.StartWithNewLaunch(craftPath, flagUrl, site, manifest)</c>
         /// (decompile-confirmed signature), the same call KSP's own launch path
@@ -597,17 +616,10 @@ namespace Gonogo.KSP
                     CommandErrorCode.WrongScene, $"the game is in the {GameWords.Phrase(HighLogic.LoadedScene)} scene");
             }
 
-            // A leftover ActiveVessel from an un-recovered prior flight wedges
-            // KSP when a second craft is launched over it, refuse so the
-            // operator recovers/reverts the existing vessel first.
-            // Deliberately NOT ActiveVesselScope: the question is whether KSP has ANY
-            // vessel left in the world, not which one gonogo reports. This also runs in
-            // the space centre and editor, where there is no flight to have a scope for.
-            if (FlightGlobals.ActiveVessel != null)
+            var leftover = RefuseLeftoverVessel();
+            if (leftover != null)
             {
-                return CommandResult.Fail(
-                    CommandErrorCode.NotClearToProceed,
-                    "a vessel from the last flight is still in the world");
+                return leftover;
             }
 
             string facilityFolder;
@@ -724,6 +736,39 @@ namespace Gonogo.KSP
                 LaunchWatchdog.Begin();
             }
             return placed;
+        }
+
+        /// <summary>
+        /// Launches what the editor holds through <c>EditorLogic.launchVessel</c>,
+        /// the method the editor's Launch button calls, so KSP's own pre-flight
+        /// tests (part count, size, mass, experimental parts, funds, facility,
+        /// crew) run and refuse or ask in the game exactly as for a player.
+        ///
+        /// <para>A success means the launch was started: a test that needs the
+        /// player's answer (experimental parts) opens KSP's own dialog.</para>
+        /// </summary>
+        public CommandResult LaunchEditorCraft(string site)
+        {
+            if (HighLogic.LoadedScene != GameScenes.EDITOR)
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.WrongScene, $"the game is in the {GameWords.Phrase(HighLogic.LoadedScene)} scene");
+            }
+
+            var editor = EditorLogic.fetch;
+            if (editor == null || editor.ship == null || editor.ship.parts.Count == 0)
+            {
+                return CommandResult.Fail(CommandErrorCode.NoVessel, "the editor holds no craft");
+            }
+
+            var leftover = RefuseLeftoverVessel();
+            if (leftover != null)
+            {
+                return leftover;
+            }
+
+            editor.launchVessel(site);
+            return CommandResult.Ok();
         }
 
         /// <summary>

@@ -285,6 +285,7 @@ public static class RtConfig
                 typeof(RecoverVesselArgs),
                 typeof(QuickloadArgs),
                 typeof(LaunchArgs),
+                typeof(LaunchEditorCraftArgs),
                 typeof(ServoSetAngleArgs),
                 typeof(ServoSetExtensionArgs),
                 typeof(ServoSetEnabledArgs),

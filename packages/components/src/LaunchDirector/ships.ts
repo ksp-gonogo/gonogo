@@ -172,3 +172,31 @@ export function shipBlocked(
 ): boolean {
   return shipBlockedReason(ship, fundsAvailable, freeCrew) !== null;
 }
+
+/** The selection key of the craft open in the editor, which no saved file can carry. */
+export const EDITOR_CRAFT_KEY = "\u0000editor";
+
+/** The craft open in the editor, as the first row of the craft list. */
+export interface LiveEditorCraft {
+  name: string;
+  /** The tag the row carries, such as "In VAB". */
+  label: string;
+  /** The craft's total mass, null where the wire did not carry it. */
+  mass: Value<"t"> | null;
+}
+
+/**
+ * The craft the editor holds now, named as the editor names it. Null outside
+ * the VAB and the SPH, where there is nothing to launch from an editor.
+ */
+export function liveEditorCraft(
+  craft: { name: string; facility: string; mass: Value<"t"> | null } | null,
+): LiveEditorCraft | null {
+  if (craft === null) return null;
+  if (craft.facility !== "VAB" && craft.facility !== "SPH") return null;
+  return {
+    name: craft.name || "Unnamed craft",
+    label: `In ${craft.facility}`,
+    mass: craft.mass,
+  };
+}

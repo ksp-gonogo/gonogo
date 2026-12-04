@@ -4,11 +4,17 @@ import {
   NULL_DISPLAY,
   SearchBox,
   SelectableRow,
+  Tag,
   Tooltip,
   Unit,
 } from "@ksp-gonogo/ui-kit";
 import { Fragment, type ReactNode, useRef, useState } from "react";
-import { type SavedShip, shipBlockedReason } from "./ships";
+import {
+  EDITOR_CRAFT_KEY,
+  type LiveEditorCraft,
+  type SavedShip,
+  shipBlockedReason,
+} from "./ships";
 import {
   BlockedTag,
   CostTag,
@@ -39,6 +45,7 @@ export function ShipPicker({
   detail,
   showLaunched = false,
   gateReason,
+  liveCraft = null,
 }: {
   padCraft: readonly SavedShip[];
   selectedShip: string | null;
@@ -52,6 +59,8 @@ export function ShipPicker({
   showLaunched?: boolean;
   /** What the launch command's gate already says about a craft, in the game's own words, or null when it holds nothing against it. A craft it refuses is not ready. */
   gateReason?: (ship: SavedShip) => string | null;
+  /** The craft open in the editor, listed first as it stands now, saved or not. */
+  liveCraft?: LiveEditorCraft | null;
 }) {
   const [query, setQuery] = useState("");
   const detailRef = useRef<HTMLDivElement | null>(null);
@@ -64,6 +73,9 @@ export function ShipPicker({
   const shown = needle
     ? padCraft.filter((s) => s.name.toLowerCase().includes(needle))
     : padCraft;
+  const liveShown =
+    liveCraft !== null &&
+    (!needle || liveCraft.name.toLowerCase().includes(needle));
   const blockedReason = (s: SavedShip) => {
     const causes = [
       shipBlockedReason(s, fundsAvailable, freeCrew),
@@ -93,7 +105,43 @@ export function ShipPicker({
           }
         }}
       >
-        {shown.length === 0 && <EmptyNote>No craft match "{query}"</EmptyNote>}
+        {liveShown && liveCraft && (
+          <Fragment>
+            <SelectableRow
+              layout="split"
+              gap="related"
+              selectedLook="outline"
+              data-ship-row
+              data-live-craft
+              selected={selectedShip === EDITOR_CRAFT_KEY}
+              onClick={() =>
+                onSelectShip(
+                  selectedShip === EDITOR_CRAFT_KEY ? null : EDITOR_CRAFT_KEY,
+                )
+              }
+            >
+              <ShipMeta>
+                <ShipName>{liveCraft.name}</ShipName>
+                <ShipDetails>
+                  {liveCraft.mass === null ? (
+                    NULL_DISPLAY
+                  ) : (
+                    <Unit value={liveCraft.mass} decimals={1} />
+                  )}
+                </ShipDetails>
+              </ShipMeta>
+              <ShipCost>
+                <Tag label={liveCraft.label} />
+              </ShipCost>
+            </SelectableRow>
+            {selectedShip === EDITOR_CRAFT_KEY && (
+              <div ref={detailRef}>{detail}</div>
+            )}
+          </Fragment>
+        )}
+        {shown.length === 0 && !liveShown && (
+          <EmptyNote>No craft match "{query}"</EmptyNote>
+        )}
         {shown.map((s, index) => {
           const reason = blockedReason(s);
           const blocked = reason !== null;
