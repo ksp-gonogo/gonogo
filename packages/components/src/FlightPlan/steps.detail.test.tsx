@@ -121,3 +121,36 @@ describe("a step that only reminds the operator to switch a device", () => {
     expect(screen.queryByText("Advisory")).toBeNull();
   });
 });
+
+describe("the current step's progress toward its goal", () => {
+  it("shows a Launch step's altitude against the height it clears", () => {
+    card({
+      current: true,
+      planning: false,
+      live: { altitude: value("m", 4_000) } as PlanLive,
+    });
+    expect(screen.getByText("Altitude")).not.toBeNull();
+    expect(screen.getByText(/of 10 km/)).not.toBeNull();
+  });
+
+  it("shows a Land step's body and whether it is landed", () => {
+    render(
+      <StepCard
+        index={0}
+        scored={{
+          ...scored,
+          step: { id: "l", kind: "land", inputs: { on: "Mun" } },
+        }}
+        current
+        live={{ body: "Kerbin", landed: false } as PlanLive}
+      />,
+    );
+    expect(screen.getByText("Kerbin of Mun")).not.toBeNull();
+    expect(screen.getByText("No")).not.toBeNull();
+  });
+
+  it("shows nothing on a step that is not the current one", () => {
+    card({ live: { altitude: value("m", 4_000) } as PlanLive });
+    expect(screen.queryByText("Altitude")).toBeNull();
+  });
+});

@@ -61,6 +61,33 @@ CORE_UPLINK_CLIENT.registerContribution({
   ],
 });
 
+CORE_UPLINK_CLIENT.registerContribution({
+  id: "test-empty-group-meters",
+  contributes: "flight-plan.step-meters",
+  compute: () => [
+    {
+      step: "silent",
+      source: "Silent mod",
+      label: "Nothing",
+      value: "",
+      valueForStep: () => undefined,
+    },
+  ],
+});
+
+describe("a group with nothing to draw", () => {
+  it("leaves out its heading", () => {
+    render(
+      <StepDetail
+        kind="silent"
+        step={{ id: "q", kind: "silent", inputs: {} }}
+        phase={{ ...phase, kind: "silent" }}
+      />,
+    );
+    expect(screen.queryByText("Silent mod")).toBeNull();
+  });
+});
+
 describe("a reading with a hint", () => {
   it("has a screen reader read the hint after the reading, with no tab stop", () => {
     const { container } = render(

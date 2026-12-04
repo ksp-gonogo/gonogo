@@ -152,17 +152,39 @@ export function StepDetail({
           ) : null}
         </>
       )}
-      {groups.map((group) => (
-        <Stack key={group.source ?? "core"} gap="related-compact">
-          {group.source ? (
-            <Text size="xs" level="muted">
-              {group.source}
-            </Text>
-          ) : null}
-          {phase
-            ? group.figures
-                .filter((figure) => !figure.row?.only)
-                .map((figure) => (
+      {groups.map((group) => {
+        const charts = phase
+          ? group.figures.filter((figure) => !figure.row?.only)
+          : [];
+        const lines = group.meters.flatMap((m) => {
+          const text =
+            m.valueForStep && step
+              ? stretch
+                ? m.valueForStep(step, stretch)
+                : undefined
+              : m.valueFor
+                ? met
+                  ? m.valueFor(met)
+                  : undefined
+                : m.value;
+          if (text === undefined) return [];
+          const hint =
+            m.hintForStep && step && stretch
+              ? m.hintForStep(step, stretch)
+              : undefined;
+          return [{ m, text, hint }];
+        });
+        /* A group with nothing to draw leaves out its heading too. */
+        if (charts.length === 0 && lines.length === 0) return null;
+        return (
+          <Stack key={group.source ?? "core"} gap="related-compact">
+            {group.source ? (
+              <Text size="xs" level="muted">
+                {group.source}
+              </Text>
+            ) : null}
+            {phase
+              ? charts.map((figure) => (
                   <FigureChart
                     key={figure.subject}
                     figure={figure}
@@ -171,25 +193,10 @@ export function StepDetail({
                     startUt={startUt}
                   />
                 ))
-            : null}
-          {group.meters.length > 0 ? (
-            <DataLineGroup>
-              {group.meters.map((m) => {
-                const text =
-                  m.valueForStep && step
-                    ? stretch
-                      ? m.valueForStep(step, stretch)
-                      : undefined
-                    : m.valueFor
-                      ? met
-                        ? m.valueFor(met)
-                        : undefined
-                      : m.value;
-                const hint =
-                  m.hintForStep && step && stretch
-                    ? m.hintForStep(step, stretch)
-                    : undefined;
-                return text === undefined ? null : (
+              : null}
+            {lines.length > 0 ? (
+              <DataLineGroup>
+                {lines.map(({ m, text, hint }) => (
                   <DataLine key={m.label} label={m.label} tone={m.tone}>
                     {hint === undefined ? (
                       text
@@ -202,12 +209,12 @@ export function StepDetail({
                       </Tooltip>
                     )}
                   </DataLine>
-                );
-              })}
-            </DataLineGroup>
-          ) : null}
-        </Stack>
-      ))}
+                ))}
+              </DataLineGroup>
+            ) : null}
+          </Stack>
+        );
+      })}
     </Stack>
   );
 }

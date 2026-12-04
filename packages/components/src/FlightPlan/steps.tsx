@@ -1,5 +1,6 @@
 import {
   actionGroupOf,
+  CORE_STEPS,
   unknownBodyOf,
   usePlanningApexAltitude,
   usePlanningCentre,
@@ -11,6 +12,7 @@ import {
   usePlanningStepUnknown,
   waitUntil,
 } from "@ksp-gonogo/core";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
   Button,
@@ -18,11 +20,14 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   Cluster,
+  DataLine,
+  DataLineGroup,
   Grid,
   IconButton,
   Inline,
   Meter,
   NoHoverOnly,
+  NULL_DISPLAY,
   ObjectiveRow,
   SpokenAs,
   Stack,
@@ -46,7 +51,7 @@ import {
   unknownReason,
   wholeFigure,
 } from "./format";
-import { quantityOf } from "./inputs";
+import { quantityOf, textOf } from "./inputs";
 import { MANUAL_KIND } from "./manualStep";
 import type { ObjectiveRow as CheckedObjective } from "./objectiveChecks";
 import type { PlanStep } from "./plan";
@@ -244,17 +249,13 @@ export function StepCard({
     >
       <Stack gap="related-dense">
         {/* The state and its figure drop under the name where the card has no room beside it, so neither is ever cut off. */}
-        <Grid
-          cols="auto minmax(0, 1fr)"
-          align="baseline"
-          style={{ columnGap: 0 }}
-        >
+        <Grid cols="auto minmax(0, 1fr)" align="baseline" gap="related-dense">
           {/* In the plan editor a remove control is drawn over the card's left edge on hover, so the first control starts clear of it. */}
           <div>
             <Inline inset>
               <Inline inset={planning}>
                 <Inline inset={planning}>
-                  <Grid cols="auto auto" gap="related-packed" align="center">
+                  <Grid cols="auto auto" gap="related-dense" align="center">
                     {detail ? (
                       <IconButton
                         aria-label={`${open ? "Close" : "Open"} step ${index + 1} figures`}
@@ -272,7 +273,10 @@ export function StepCard({
                         {index + 1}
                       </NoHoverOnly>
                     ) : (
-                      <span>{index + 1}</span>
+                      /* Centred beside the open control, the figure sits above the name's baseline; the offset puts both on one baseline. */
+                      <span style={{ position: "relative", top: "0.19em" }}>
+                        {index + 1}
+                      </span>
                     )}
                   </Grid>
                 </Inline>
@@ -470,6 +474,7 @@ export function StepCard({
   );
 }
 
+/** The live reading of a step's goal against the goal, drawn on the current step: a meter where the goal is a height, a label and value row where it is a body or a landing. */
 function StepProgress({
   step,
   live,
@@ -477,7 +482,98 @@ function StepProgress({
   step: ScoredStep["step"];
   live: PlanLive;
 }) {
-  if (step.kind !== "reach-orbit") return null;
+  switch (step.kind) {
+    case "launch":
+      return (
+        <HeightMeter
+          label="Altitude"
+          reached={live.altitude}
+          goal={
+            quantityOf(step, "clearAltitude")?.in("m") ?? value("m", 10_000)
+          }
+        />
+      );
+    case CORE_STEPS.takeOff.id: {
+      const asked = quantityOf(step, "until");
+      return (
+        <HeightMeter
+          label="Height"
+          reached={
+            live.altitude && live.padAltitude
+              ? live.altitude.minus(live.padAltitude)
+              : undefined
+          }
+          goal={
+            asked?.isPositive()
+              ? asked.in("m")
+              : CORE_STEPS.takeOff.inputs.until
+          }
+        />
+      );
+    }
+    case "transfer": {
+      const to = textOf(step, "to");
+      if (to === undefined) return null;
+      return (
+        <DataLineGroup>
+          <DataLine label="Body">{`${live.body ?? NULL_DISPLAY} of ${to}`}</DataLine>
+        </DataLineGroup>
+      );
+    }
+    case "land": {
+      const on = textOf(step, "on");
+      if (on === undefined) return null;
+      return (
+        <DataLineGroup>
+          <DataLine label="Body">{`${live.body ?? NULL_DISPLAY} of ${on}`}</DataLine>
+          <DataLine label="Landed">
+            {live.landed === undefined
+              ? NULL_DISPLAY
+              : live.landed
+                ? "Yes"
+                : "No"}
+          </DataLine>
+        </DataLineGroup>
+      );
+    }
+    case "reach-orbit":
+      return <OrbitMeters step={step} live={live} />;
+    default:
+      return null;
+  }
+}
+
+function HeightMeter({
+  label,
+  reached,
+  goal,
+}: {
+  label: string;
+  reached: Value<"m"> | undefined;
+  goal: Value<"m">;
+}) {
+  return (
+    <Meter
+      label={label}
+      layout="row"
+      value={reached === undefined ? null : reached.max(0)}
+      capacity={goal}
+      valueLabel={
+        reached === undefined
+          ? undefined
+          : `${wholeFigure(reached.max(0))} of ${wholeFigure(goal)}`
+      }
+    />
+  );
+}
+
+function OrbitMeters({
+  step,
+  live,
+}: {
+  step: ScoredStep["step"];
+  live: PlanLive;
+}) {
   const capacity = quantityOf(step, "periapsis");
   if (capacity === undefined) return null;
   return (
