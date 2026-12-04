@@ -4,7 +4,7 @@ import { ContributionsProvider, WidgetMetaContext } from "@ksp-gonogo/core";
 import { TrajectoryFrameKindLike } from "@ksp-gonogo/sitrep-client";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   type StreamFixture,
   setupStreamFixture,
@@ -55,6 +55,12 @@ function WithContributions({ children }: { children: ReactNode }) {
 }
 
 let unmountLast: (() => void) | undefined;
+
+/* The widget redraws as the path source settles, a few frames after a test body returns, so each test takes its own widget down with its body rather than leaving it mounted for the settle to land on. */
+afterEach(() => {
+  unmountLast?.();
+  unmountLast = undefined;
+});
 
 /** Mounts the widget in place of any this file mounted before, and replays one fixture's emits exactly as the probe entry does; `omitChannel` drops one emit for the starve control. */
 async function mountFixture(
