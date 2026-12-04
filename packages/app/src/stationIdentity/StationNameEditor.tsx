@@ -119,7 +119,9 @@ export function StationNameEditor({
   }, [editing, name]);
 
   const commit = () => {
-    service.setName(draft);
+    // Leaving the chip untouched must not turn the centre it shows into the name this device keeps.
+    if (shownAs === undefined || draft.trim() !== shownAs)
+      service.setName(draft);
     setEditing(false);
   };
 
