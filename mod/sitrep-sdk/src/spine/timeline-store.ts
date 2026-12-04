@@ -99,6 +99,7 @@ import {
 } from "./reckoners";
 import { shareEqual } from "./share-equal";
 import { getSpanModel } from "./span-models";
+import { spanPathsVersion } from "./span-paths";
 import type { StreamStatusValue } from "./stream-status";
 import { worstStatus } from "./stream-status";
 import type { Certainty, ViewClock } from "./view-clock";
@@ -2479,7 +2480,7 @@ export class TimelineStore {
         (dep) => `${dep}@${this.sample<unknown>(dep, token)?.validAt ?? "-"}`,
       )
       .join(",");
-    const key = `${before.validAt}\0${span}\0${unclaimed !== undefined}\0${inputs}\0${this.clock.getEpoch()}`;
+    const key = `${before.validAt}\0${span}\0${unclaimed !== undefined}\0${inputs}\0${this.clock.getEpoch()}\0${spanPathsVersion()}`;
     /*
      * Keyed on the RECORD's point, not the one handed in: a field read's range
      * is minted fresh on every call, so a judgement keyed on it would never be
@@ -2550,19 +2551,22 @@ export class TimelineStore {
         value: walkFieldPath(model.reckon(at), fieldPath),
       };
     };
+    /* Every instant is asked before any is judged, so a model that has to send for its answers sends for the whole span at once. */
+    const inside = Array.from(
+      { length: GAP_MODEL_SAMPLES },
+      (_, k) => from + (span * (k + 1)) / (GAP_MODEL_SAMPLES + 1),
+    );
     const opening = answerAt(from);
+    const answers = inside.map(answerAt);
+    const closing = answerAt(after.validAt);
     if (!opening) return undefined;
-    const t: number[] = [];
     const v: unknown[] = [];
-    for (let k = 1; k <= GAP_MODEL_SAMPLES; k++) {
-      const at = from + (span * k) / (GAP_MODEL_SAMPLES + 1);
-      const answer = answerAt(at);
+    for (const answer of answers) {
       if (!answer) return { carried: false };
-      t.push(at);
       v.push(answer.value);
     }
-    if (!answerAt(after.validAt)) return { carried: false };
-    return { carried: true, basis: opening.basis, t, v };
+    if (!closing) return { carried: false };
+    return { carried: true, basis: opening.basis, t: inside, v };
   }
 
   /**

@@ -20,7 +20,11 @@ import {
   fitCommsDelay,
 } from "../spine/comms-delay-reckoning";
 import { firstHopPeer, locateCommsPeer } from "../spine/comms-path-geometry";
-import { linearDockModel, linearTargetModel } from "../spine/core-span-models";
+import {
+  linearDockModel,
+  linearTargetModel,
+  seaLevelRadius,
+} from "../spine/core-span-models";
 import { departureAt, meanAnomalySpread } from "../spine/departure-reckoning";
 import {
   buildElements,
@@ -192,11 +196,7 @@ export function registerLegacyFlightReckoner(): void {
         return { declined: { reason: "input-absent", input: "@vessel.orbit" } };
       }
       const orbit = orbitPoint.payload;
-      const seaLevel = magnitudeOr(
-        bodies?.bodies.find((b) => b.index === orbit.referenceBodyIndex)
-          ?.radius,
-        Number.NaN,
-      );
+      const seaLevel = seaLevelRadius(bodies, orbit.referenceBodyIndex);
       const observed = point.payload;
       /*
        * Solved ONCE, here, and handed to both halves of the handover and to the

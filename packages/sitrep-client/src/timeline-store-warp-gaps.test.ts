@@ -1,5 +1,6 @@
-import { isValue, Quality, value } from "@ksp-gonogo/sitrep-sdk";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { isValue, Quality, setPathSource, value } from "@ksp-gonogo/sitrep-sdk";
+import { pathSourceStandIn } from "@ksp-gonogo/sitrep-sdk/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerLegacyCoreReckoners } from "./legacy-reckoners";
 import { clearReckoners, registerCoreReckoners } from "./reckoners";
 import { makeMeta } from "./stub-transport";
@@ -98,9 +99,17 @@ function gapAt(s: TimelineStore, topic: string): GapModel | undefined {
 const magnitudes = (gap: GapModel | undefined) =>
   gap?.carried ? gap.v.map((v) => (isValue(v) ? v.magnitude : Number.NaN)) : [];
 
+/** Lets the propagation provider answer what the last read of a span asked it. */
+const providerAnswers = () => new Promise<void>((done) => setTimeout(done, 0));
+
 beforeEach(() => {
   clearReckoners();
   registerLegacyCoreReckoners();
+  setPathSource(pathSourceStandIn);
+});
+
+afterEach(() => {
+  setPathSource(undefined);
 });
 
 describe("TimelineStore.gapModel", () => {
@@ -254,7 +263,7 @@ describe("TimelineStore.gapModel", () => {
    * unclaimed, and a judgement kept from then would say so for as long as the
    * sample stays in the window.
    */
-  it("asks again once a declared input arrives", () => {
+  it("asks again once a declared input arrives", async () => {
     const s = store();
     const flight = (altitude: number) => ({
       altitudeAsl: value("m", altitude),
@@ -273,6 +282,9 @@ describe("TimelineStore.gapModel", () => {
       "trackingStation.bodies",
       point(0, { bodies: [{ index: 1, radius: 600_000 }] }),
     );
+    // The craft's place across the span is the provider's to say, and it has not answered yet.
+    expect(gapAt(s, "vessel.flight.altitudeAsl")).toEqual({ carried: false });
+    await providerAnswers();
     expect(gapAt(s, "vessel.flight.altitudeAsl")).toMatchObject({
       carried: true,
     });
@@ -389,9 +401,94 @@ describe("TimelineStore.gapModel where no model claims the value", () => {
 });
 
 describe("TimelineStore.gapModel with core's own models and no live run", () => {
+  const AT_1000X = 100;
+  const RADIUS = 600_000;
+  const flight = (altitudeAsl: number) => ({
+    altitudeAsl: value("m", altitudeAsl),
+    orbitalSpeed: value("m/s", 1300),
+  });
+
   beforeEach(() => {
     clearReckoners();
     registerCoreReckoners();
+  });
+
+  /**
+   * The model that carries a span declines with any input missing, and a chart
+   * drawn alone subscribes nothing but what the store names for its Topic.
+   */
+  it("names the span model's inputs among the Topics a read subscribes", () => {
+    const topics = store().reckonerDepTopics("vessel.flight.altitudeAsl");
+    expect(topics).toContain("vessel.orbit");
+    expect(topics).toContain("trackingStation.bodies");
+  });
+
+  /**
+   * A chart of altitude over an orbit at 1000x holds one sample every hundred
+   * seconds. Each pair has to come back carried, or the chart breaks its line
+   * at every sample and draws them as separate points.
+   */
+  it("carries on-rails altitude along the orbit across every warp-thinned span", async () => {
+    const s = store();
+    const elements = orbit({ ecc: value("1", 0.05) });
+    s.ingest("time.warp", point(0, warp(AT_1000X)));
+    s.ingest(
+      "trackingStation.bodies",
+      point(0, { bodies: [{ index: 1, radius: RADIUS }] }),
+    );
+    s.ingest("vessel.orbit", point(0, elements));
+    for (let ut = 0; ut <= 2000; ut += AT_1000X) {
+      s.ingest("vessel.flight", point(ut, flight(1_300_000)));
+    }
+    s.beginFrame();
+    const samples =
+      s.sampleRange<unknown>("vessel.flight.altitudeAsl", 0, 2000) ?? [];
+    expect(samples).toHaveLength(21);
+
+    const judge = () =>
+      samples
+        .slice(1)
+        .map((after, i) =>
+          s.gapModel("vessel.flight.altitudeAsl", samples[i], after),
+        );
+    /*
+     * The first read asks the provider where the craft was and joins nothing,
+     * so the chart draws the samples as dots. The answer moves the store's
+     * revision, which is what makes a chart read again, and that read joins.
+     */
+    const generation = s.dataRevision();
+    for (const gap of judge()) expect(gap?.carried).toBe(false);
+    await providerAnswers();
+    expect(s.dataRevision()).not.toBe(generation);
+    const gaps = judge();
+    for (const gap of gaps) {
+      expect(gap).toMatchObject({
+        carried: true,
+        basis: "kepler-propagation",
+      });
+    }
+    // The path is the orbit's own: periapsis is at UT 0 and the craft climbs from it.
+    const [first, last] = [magnitudes(gaps[0]), magnitudes(gaps[9])];
+    expect(first[0]).toBeGreaterThan(2_000_000 * 0.95 - RADIUS - 1);
+    expect(last[0]).toBeGreaterThan(first[0]);
+  });
+
+  /** With no propagation provider elected, nothing says where the craft was, and the app does not work it out itself. */
+  it("carries no on-rails altitude with no propagation provider to ask", async () => {
+    setPathSource(undefined);
+    const s = store();
+    s.ingest("time.warp", point(0, warp(AT_1000X)));
+    s.ingest(
+      "trackingStation.bodies",
+      point(0, { bodies: [{ index: 1, radius: RADIUS }] }),
+    );
+    s.ingest("vessel.orbit", point(0, orbit()));
+    s.ingest("vessel.flight", point(0, flight(1_300_000)));
+    s.ingest("vessel.flight", point(AT_1000X, flight(1_300_000)));
+
+    expect(gapAt(s, "vessel.flight.altitudeAsl")).toEqual({ carried: false });
+    await providerAnswers();
+    expect(gapAt(s, "vessel.flight.altitudeAsl")).toEqual({ carried: false });
   });
 
   it("carries a docking distance across the one second between samples", () => {
