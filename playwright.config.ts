@@ -175,7 +175,8 @@ export default defineConfig({
       },
     },
     {
-      command: "node ./tests/playwright/wire-replay-server.mjs",
+      command:
+        "pnpm --filter @ksp-gonogo/app exec tsx ../../tests/playwright/wire-replay-server.mjs",
       url: `http://localhost:${WIRE_REPLAY_PORT}/health`,
       reuseExistingServer: !process.env.CI,
       stdout: "pipe",
