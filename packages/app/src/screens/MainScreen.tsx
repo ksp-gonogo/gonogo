@@ -95,6 +95,7 @@ import {
 } from "../hosting/HostingProvider";
 import type { HostJobs } from "../hosting/HostJobs";
 import { useHostRole } from "../hosting/HostRoleContext";
+import { followHostPlanning } from "../hosting/planningShare";
 import {
   LayoutHistoryControl,
   MissionProfilesFab,
@@ -111,7 +112,11 @@ import {
 import { ProfileMode } from "../missionProfiles/ProfileMode";
 import { ModeHost } from "../modes/ModeHost";
 import { ModeShortcuts } from "../modes/ModeShortcuts";
-import { hostPlannerLink, PlannerLinkProvider } from "../modes/planners";
+import {
+  hostPlannerLink,
+  PlannerLinkProvider,
+  stationPlannerLink,
+} from "../modes/planners";
 import { NotesHostProvider } from "../notes/NotesHostContext";
 import { useHostCentre } from "../peer/HostCommandCentreAnnouncer";
 import type { PeerClientService } from "../peer/PeerClientService";
@@ -417,6 +422,11 @@ function MainScreenDisplay({
         : undefined,
     [joinedHost, writesPlans],
   );
+  /* The prediction is the host's too, so a joined screen flies none of its own. */
+  useEffect(
+    () => (joinedHost ? followHostPlanning(joinedHost) : undefined),
+    [joinedHost],
+  );
 
   if (!hosts) return null;
   const { goNoGoHost, pushHost, notesHost, maneuverTriggerHost } = hosts;
@@ -496,6 +506,7 @@ function MainScreenDisplay({
                                       <MainDashboard
                                         screen={screen}
                                         hosting={hostsThePeerMesh}
+                                        joinedHost={joinedHost}
                                         serialService={serialService}
                                         inviteCode={inviteCode}
                                       />
@@ -568,11 +579,14 @@ function LoadingMenu({ inviteCode }: { inviteCode?: string }) {
 function MainDashboard({
   screen,
   hosting,
+  joinedHost,
   serialService,
   inviteCode,
 }: {
   screen: Screen;
   hosting: boolean;
+  /** The host this screen joined, which it tells when it plans so the host flies the prediction. */
+  joinedHost?: PeerClientService;
   serialService: SerialDeviceService;
   inviteCode?: string;
 }) {
@@ -590,8 +604,13 @@ function MainDashboard({
           : "Editor"
         : mode.name;
   const plannerLink = useMemo(
-    () => (hosting ? hostPlannerLink(peerHostService) : null),
-    [hosting],
+    () =>
+      hosting
+        ? hostPlannerLink(peerHostService)
+        : joinedHost
+          ? stationPlannerLink(joinedHost)
+          : null,
+    [hosting, joinedHost],
   );
   const profiles = useMissionProfilesService();
   const { dashboard, controller } = useProfileDashboard(

@@ -37,6 +37,12 @@ function hostLink() {
     onAlarmSnapshot: idle,
     onAlarmFired: idle,
     sendStationInfo: () => {},
+    sendPlanningInput: () => {},
+    getPlanningShare: () => undefined,
+    onPlanningShare: idle,
+    setPlanning: () => {},
+    getOtherPlanners: () => [],
+    onPlannersChange: idle,
   });
   return { client, sends };
 }
