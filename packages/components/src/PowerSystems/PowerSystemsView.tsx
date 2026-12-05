@@ -18,9 +18,8 @@ import { magnitudeOf } from "../shared/magnitude";
 import { ChargeTrendBox, chargeTrendBadges } from "./ChargeTrendBox";
 import { ContributionSection } from "./ContributionSection";
 import { netRate, netUnit } from "./chargeRate";
-import { useSmoothedRate } from "./chargeTrend";
 import type { PowerSystemsConfig } from "./config";
-import { formatUnits, type NetTone, netToneWithUnrated } from "./flow";
+import { formatUnits, type NetTone, netToneOf } from "./flow";
 import { HeldLine } from "./HeldLine";
 import { OtherDrawRow } from "./OtherDrawRow";
 import { PowerTotals } from "./PowerTotals";
@@ -138,23 +137,15 @@ export function PowerSystemsComponent({
   // A craft with only batteries has no part flow, but its stored charge still gives a net rate.
   const netKnown =
     !drawUnknown && (flowMeasured || (isCharge && measuredNet !== undefined));
-  const smoothedNet = useSmoothedRate(
-    isCharge && netKnown ? shownNet : undefined,
-  );
   const {
     trend,
-    projection,
+    modelledStored,
+    runsOut,
     heldSinceUt,
     heldFor,
     heldCaption,
     modelledCaption,
-  } = useChargeOutlook({
-    isCharge,
-    netKnown,
-    net: shownNet,
-    smoothedNet,
-    storage,
-  });
+  } = useChargeOutlook({ isCharge, storage });
 
   const seriesKey = `vessel.resources.resources.${resource}.current`;
   const series = useDataSeries(seriesKey, SPARKLINE_WINDOW_SEC);
@@ -220,10 +211,15 @@ export function PowerSystemsComponent({
     trend?.direction === "draining" && trend.atLimit && !trend.modelled;
   const netTone = drawUnknown
     ? "neutral"
-    : netToneWithUnrated(
-        shownNet,
-        measuredNet === undefined ? unratedCount : 0,
-      );
+    : netToneOf(runsOut, measuredNet === undefined ? unratedCount : 0);
+  /* The words read out for NET name the rate's own sign, which the tone no longer follows. */
+  const netWord: NetTone = drawUnknown
+    ? "neutral"
+    : shownNet > 1e-6
+      ? "go"
+      : shownNet < -1e-6
+        ? "warn"
+        : "neutral";
 
   if (!showFullList) {
     return (
@@ -296,7 +292,7 @@ export function PowerSystemsComponent({
           <Section key="summary" full>
             {/* Announces the state word only, so the ticking NET value does not flood a screen reader. */}
             <VisuallyHidden role="status" aria-live="polite">
-              {NET_ANNOUNCEMENT[netTone]}
+              {NET_ANNOUNCEMENT[netWord]}
             </VisuallyHidden>
 
             {contributions.length === 0 && !netKnown && (
@@ -326,7 +322,7 @@ export function PowerSystemsComponent({
               measuredTotalProduced={measuredTotalProduced}
               measuredDisagrees={measuredDisagrees}
               storage={storage}
-              modelledStored={projection?.stored}
+              modelledStored={modelledStored}
               modelledCaption={modelledCaption}
             />
 
@@ -341,8 +337,8 @@ export function PowerSystemsComponent({
                 domain={sparkDomain}
                 netTone={netTone}
                 projection={
-                  projection && heldFor
-                    ? { stored: projection.stored, elapsed: heldFor }
+                  modelledStored !== undefined && heldFor
+                    ? { stored: modelledStored, elapsed: heldFor }
                     : undefined
                 }
               />

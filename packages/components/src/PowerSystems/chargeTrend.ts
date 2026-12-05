@@ -1,23 +1,22 @@
-import type { Value } from "@ksp-gonogo/sitrep-sdk";
-import { useEffect, useRef, useState } from "react";
-import type { ChargeProjection } from "./powerPrediction";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 
-/** Time constant of the smoothing, in seconds: a step in the rate is about two thirds shown after this long. */
-const SMOOTHING_SECONDS = 8;
+/** The resource a craft's batteries hold, as the prediction names it. */
+const ELECTRIC_CHARGE = "ElectricCharge";
 
-/** How often the smoothed rate steps toward the latest one, in seconds. */
-const TICK_SECONDS = 1;
+/** The condition the prediction states when the craft's charge is gone. */
+const OUT_OF_POWER = "out-of-power";
 
-/** A smoothed net rate (EC/s) whose size is under this reads as steady, so rounding noise never flips the direction. */
-const STEADY_BELOW = 0.01;
+/** Two amounts of charge closer than this share of the capacity read as the same amount. */
+const LEVEL_WITHIN = 1e-6;
 
 export type ChargeTrendDirection = "charging" | "draining" | "steady";
 
 export interface ChargeTrend {
   direction: ChargeTrendDirection;
-  /** Seconds until the stored charge is empty at the smoothed drain; present only while draining with charge left. */
+  /** Seconds until the prediction has the stored charge run out; present only while that is ahead. */
   secondsToEmpty: number | undefined;
-  /** Seconds until the stored charge is full at the smoothed charge rate; present only while charging with room left. */
+  /** Seconds until the prediction has the store full; present only while that is ahead and the charge does not run out first. */
   secondsToFull: number | undefined;
   /** The store is already at capacity (charging) or already empty (draining), so there is no time to give. */
   atLimit: boolean;
@@ -25,87 +24,106 @@ export interface ChargeTrend {
   modelled?: boolean;
   /** What the modelled mark means in words, naming the held grade and when the report came. */
   modelledCaption?: string;
-  /** The UT a modelled drain crossed zero at, once that is behind now. */
+  /** The UT the prediction has the charge running out at, once that is behind now. */
   emptySinceUt?: Value<"ut">;
 }
 
-/**
- * Whether the stored charge is rising, falling or level, and how long until it
- * is full or empty at that rate. Undefined while there is no smoothed rate or
- * no known stored amount and capacity, so an absent figure is never drawn as
- * zero or infinity.
- */
-export function chargeTrend(
-  smoothedRate: number | undefined,
-  stored: number | undefined,
-  capacity: number | undefined,
-): ChargeTrend | undefined {
-  if (smoothedRate === undefined || !Number.isFinite(smoothedRate)) {
-    return undefined;
-  }
-  if (stored === undefined || !Number.isFinite(stored)) return undefined;
-  if (capacity === undefined || !Number.isFinite(capacity)) return undefined;
-  const none = { secondsToEmpty: undefined, secondsToFull: undefined };
-  if (Math.abs(smoothedRate) < STEADY_BELOW) {
-    return { direction: "steady", ...none, atLimit: false };
-  }
-  if (smoothedRate > 0) {
-    const room = capacity - stored;
-    return room > 0
-      ? {
-          direction: "charging",
-          ...none,
-          secondsToFull: room / smoothedRate,
-          atLimit: false,
-        }
-      : { direction: "charging", ...none, atLimit: true };
-  }
-  return stored > 0
-    ? {
-        direction: "draining",
-        ...none,
-        secondsToEmpty: stored / -smoothedRate,
-        atLimit: false,
-      }
-    : { direction: "draining", ...none, atLimit: true };
+/** What the live run predicts of the craft's stored charge, read at one instant. */
+export interface ChargeOutlook {
+  trend: ChargeTrend;
+  /** The stored charge the run has at that instant. */
+  stored: number;
+  /** Whether the run has the charge gone at that instant or running out before the run ends. */
+  runsOut: boolean;
 }
 
 /**
- * The trend a held report carries forward: the direction of its rate, the time
- * left from now, and, once the model has crossed zero, the UT it did.
+ * What the live run predicts of the stored charge at `nowUt`: when it next
+ * runs out or fills, or which way it moves by the end of the run when it does
+ * neither. Undefined while there is no run, the run does not cover that
+ * instant, or no model in it keeps the craft's charge, so an absent prediction
+ * is never drawn as a level store.
  */
-export function trendFromProjection(
-  rate: number,
-  projection: ChargeProjection,
-  modelledCaption: string,
-): ChargeTrend {
+export function chargeOutlook(
+  run: LiveRun | undefined,
+  nowUt: number | undefined,
+  capacity: number,
+  held?: { caption: string },
+): ChargeOutlook | undefined {
+  if (!run || run.notKnown !== undefined || nowUt === undefined) {
+    return undefined;
+  }
+  const stored = run.storeAt?.(nowUt, ELECTRIC_CHARGE);
+  if (stored === undefined || !Number.isFinite(stored)) return undefined;
+  const mark = held ? { modelled: true, modelledCaption: held.caption } : {};
   const none = { secondsToEmpty: undefined, secondsToFull: undefined };
-  if (Math.abs(rate) < STEADY_BELOW) {
+  const events = run.events ?? [];
+  const outs = events.filter((e) => e.condition === OUT_OF_POWER);
+  const level = capacity * LEVEL_WITHIN;
+  if (stored <= level) {
+    const since = outs.filter((e) => e.ut <= nowUt).at(-1);
     return {
-      direction: "steady",
-      ...none,
-      atLimit: false,
-      modelled: true,
-      modelledCaption,
+      stored,
+      runsOut: true,
+      trend: {
+        direction: "draining",
+        ...none,
+        atLimit: true,
+        ...mark,
+        ...(since ? { emptySinceUt: value("ut", since.ut) } : {}),
+      },
     };
   }
-  if (rate > 0) {
+  const now = value("ut", nowUt);
+  const out = outs.find((e) => e.ut > nowUt);
+  if (out) {
     return {
-      direction: "charging",
-      ...none,
-      atLimit: false,
-      modelled: true,
-      modelledCaption,
+      stored,
+      runsOut: true,
+      trend: {
+        direction: "draining",
+        ...none,
+        secondsToEmpty: Number(value("ut", out.ut).minus(now)),
+        atLimit: false,
+        ...mark,
+      },
     };
   }
+  const full = events.find(
+    (e) =>
+      e.kind === "resource-full" &&
+      e.resource === ELECTRIC_CHARGE &&
+      e.ut > nowUt,
+  );
+  if (full) {
+    return {
+      stored,
+      runsOut: false,
+      trend: {
+        direction: "charging",
+        ...none,
+        secondsToFull: Number(value("ut", full.ut).minus(now)),
+        atLimit: false,
+        ...mark,
+      },
+    };
+  }
+  const atEnd = run.storeAt?.(run.endUt, ELECTRIC_CHARGE) ?? stored;
+  const direction: ChargeTrendDirection =
+    atEnd < stored - level
+      ? "draining"
+      : atEnd > stored + level || capacity - stored <= level
+        ? "charging"
+        : "steady";
   return {
-    direction: "draining",
-    ...none,
-    secondsToEmpty: projection.secondsToEmpty,
-    atLimit: projection.secondsToEmpty === undefined,
-    modelled: true,
-    modelledCaption,
-    emptySinceUt: projection.emptySinceUt,
+    stored,
+    runsOut: false,
+    trend: {
+      direction,
+      ...none,
+      atLimit: direction === "charging" && capacity - stored <= level,
+      ...mark,
+    },
   };
 }
 
@@ -116,47 +134,3 @@ export const EMPTY_TREND: ChargeTrend = {
   secondsToFull: undefined,
   atLimit: true,
 };
-
-/** One exponential smoothing step from `previous` toward `next` over `elapsedSeconds`. */
-export function smoothStep(
-  previous: number,
-  next: number,
-  elapsedSeconds: number,
-): number {
-  const weight = 1 - Math.exp(-Math.max(0, elapsedSeconds) / SMOOTHING_SECONDS);
-  return previous + (next - previous) * weight;
-}
-
-/**
- * The rate smoothed over a short window so a draw that flickers does not make
- * the time to empty jump. Seeded with the first rate it sees and dropped when
- * the rate goes absent, so a later figure starts fresh instead of blending
- * with a stale one.
- */
-export function useSmoothedRate(rate: number | undefined): number | undefined {
-  const [smoothed, setSmoothed] = useState(rate);
-  const latest = useRef(rate);
-  latest.current = rate;
-
-  useEffect(() => {
-    setSmoothed((prev) => {
-      if (rate === undefined) return undefined;
-      return prev === undefined ? rate : prev;
-    });
-  }, [rate]);
-
-  const present = rate !== undefined;
-  useEffect(() => {
-    if (!present) return;
-    const id = setInterval(() => {
-      const target = latest.current;
-      if (target === undefined) return;
-      setSmoothed((prev) =>
-        prev === undefined ? target : smoothStep(prev, target, TICK_SECONDS),
-      );
-    }, TICK_SECONDS * 1000);
-    return () => clearInterval(id);
-  }, [present]);
-
-  return present ? smoothed : undefined;
-}

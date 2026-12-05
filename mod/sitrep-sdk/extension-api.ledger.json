@@ -49137,10 +49137,6 @@
         "note": "FIGURES: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
-        "key": "sitrep-sdk ./spine PredictionFieldRow",
-        "note": "New: a row of the prediction field table"
-      },
-      {
         "key": "sitrep-sdk ./spine Figure",
         "note": "Figure: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
@@ -49269,6 +49265,10 @@
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
       },
       {
+        "key": "sitrep-sdk ./spine LiveRunEvent#condition?",
+        "note": "New: the id of the condition a model states, on an event of the run that a condition begins"
+      },
+      {
         "key": "sitrep-sdk ./spine LiveRunEvent#kind",
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
       },
@@ -49279,6 +49279,10 @@
       {
         "key": "sitrep-sdk ./spine LiveRunEvent#stage?",
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#text?",
+        "note": "New: the words a model gives a condition beginning or ending, on that event of the run"
       },
       {
         "key": "sitrep-sdk ./spine LiveRunEvent#ut",
@@ -49527,6 +49531,10 @@
       {
         "key": "sitrep-sdk ./spine PredictedTopic",
         "note": "New: a Topic a prediction run answers fields of"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictionFieldRow",
+        "note": "New: a row of the prediction field table"
       },
       {
         "key": "sitrep-sdk ./spine PressureProfile",
@@ -51725,6 +51733,10 @@
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
       },
       {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#condition?",
+        "note": "New: the id of the condition a model states, on an event of the run that a condition begins"
+      },
+      {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#kind",
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
       },
@@ -51735,6 +51747,10 @@
       {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#stage?",
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#text?",
+        "note": "New: the words a model gives a condition beginning or ending, on that event of the run"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#ut",

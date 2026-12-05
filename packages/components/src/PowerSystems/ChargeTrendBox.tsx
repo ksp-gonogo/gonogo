@@ -22,8 +22,14 @@ const TONE = {
   steady: "neutral",
 } as const;
 
-/** A modelled time to empty is a claim about minutes, so it is rounded to the minute from two minutes up. */
-function roughSeconds(seconds: number): number {
+/**
+ * The seconds both the header badge and the charge box write for a time to
+ * empty or to full, so the two never disagree: whole seconds, rounded down,
+ * and a modelled time rounded to the minute from two minutes up, since it is a
+ * claim about minutes.
+ */
+export function shownSeconds(trend: ChargeTrend, seconds: number): number {
+  if (!trend.modelled) return Math.floor(seconds);
   return seconds >= 120 ? Math.round(seconds / 60) * 60 : Math.round(seconds);
 }
 
@@ -31,9 +37,10 @@ function roughSeconds(seconds: number): number {
 function badgeLabel(trend: ChargeTrend): string {
   if (trend.direction !== "draining") return WORD[trend.direction];
   if (trend.secondsToEmpty !== undefined) {
-    return trend.modelled
-      ? `Empty in ~${writeQuantity(value("s", roughSeconds(trend.secondsToEmpty)))}`
-      : `Empty in ${writeQuantity(value("s", Math.round(trend.secondsToEmpty)))}`;
+    const shown = writeQuantity(
+      value("s", shownSeconds(trend, trend.secondsToEmpty)),
+    );
+    return `Empty in ${trend.modelled ? "~" : ""}${shown}`;
   }
   if (trend.atLimit) return trend.modelled ? "Likely empty" : "Empty";
   return WORD.draining;
@@ -105,14 +112,7 @@ function TrendWords({ trend }: Readonly<{ trend: ChargeTrend }>) {
     return (
       <>
         empty in {lead}
-        <Unit
-          value={value(
-            "s",
-            trend.modelled
-              ? roughSeconds(trend.secondsToEmpty)
-              : trend.secondsToEmpty,
-          )}
-        />
+        <Unit value={value("s", shownSeconds(trend, trend.secondsToEmpty))} />
       </>
     );
   }
@@ -126,7 +126,8 @@ function TrendWords({ trend }: Readonly<{ trend: ChargeTrend }>) {
   if (trend.secondsToFull !== undefined) {
     return (
       <>
-        full in <Unit value={value("s", trend.secondsToFull)} />
+        full in{" "}
+        <Unit value={value("s", shownSeconds(trend, trend.secondsToFull))} />
       </>
     );
   }

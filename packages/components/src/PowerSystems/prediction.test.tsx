@@ -1,9 +1,11 @@
 import "./chargeRate";
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
+import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
+import { chargeRun } from "./__fixtures__/chargeRun";
 import { PowerSystemsComponent } from "./index";
 
 /** A crewed pod with nothing but its battery: no part reports a flow. */
@@ -37,6 +39,7 @@ const unmounts: Array<() => void> = [];
 afterEach(() => {
   for (const unmount of unmounts) unmount();
   unmounts.length = 0;
+  setLiveRun(undefined);
   clearActionHandlers();
 });
 
@@ -71,8 +74,23 @@ function cut(fixture: ReturnType<typeof setupStreamFixture>) {
   });
 }
 
-describe("PowerSystems predicts the end of the charge", () => {
-  it("gives a battery-only craft its net rate and a time to empty from the stored charge alone", async () => {
+/** A run from the pinned UT in which the charge falls in a straight line from `amount` and is gone `seconds` later. */
+function drainsIn(amount: number, seconds: number) {
+  setLiveRun(
+    chargeRun(
+      [
+        [1000, amount],
+        [1000 + seconds, 0],
+        [1000 + seconds + 5000, 0],
+      ],
+      { emptyAt: [1000 + seconds] },
+    ),
+  );
+}
+
+describe("PowerSystems reads the end of the charge from the live run", () => {
+  it("gives a battery-only craft its net rate and the run's time to empty", async () => {
+    drainsIn(18, 450);
     const { fixture, container } = mount();
     act(() => {
       fixture.emit("vessel.parts", batteryOnly(18), AT_1000);
@@ -82,7 +100,42 @@ describe("PowerSystems predicts the end of the charge", () => {
     expect(visibleText(container)).toContain("-0.04");
   });
 
+  it("says the charge runs out in the shadow ahead while the measured net rate is a surplus", async () => {
+    setLiveRun(
+      chargeRun(
+        [
+          [1000, 140],
+          [1600, 140],
+          [1635, 0],
+          [3000, 0],
+        ],
+        { emptyAt: [1635] },
+      ),
+    );
+    const { fixture, container } = mount();
+    act(() => {
+      fixture.emit("vessel.parts", batteryOnly(140), AT_1000);
+      fixture.emit("parts.power", { netChargeRateEc: 1 }, AT_1000);
+    });
+    await waitFor(() =>
+      expect(visibleText(container)).toMatch(/Empty in 10 ?m/i),
+    );
+    expect(visibleText(container)).toContain("+1");
+    expect(visibleText(container)).not.toMatch(/Charging/);
+  });
+
+  it("states no time to empty with no live run, whatever the measured rate", async () => {
+    const { fixture, container } = mount();
+    act(() => {
+      fixture.emit("vessel.parts", batteryOnly(18), AT_1000);
+      fixture.emit("parts.power", { netChargeRateEc: -0.04 }, AT_1000);
+    });
+    await waitFor(() => expect(visibleText(container)).toContain("-0.04"));
+    expect(visibleText(container)).not.toMatch(/Empty in/i);
+  });
+
   it("draws no no-flow line and no empty producer or consumer list when only the net is measured", async () => {
+    drainsIn(80, 800);
     const { fixture, container } = mount();
     act(() => {
       fixture.emit("vessel.parts", batteryOnly(80), AT_1000);
@@ -103,7 +156,8 @@ describe("PowerSystems predicts the end of the charge", () => {
     expect(visibleText(container)).not.toMatch(/Empty in/i);
   });
 
-  it("carries a held report forward and marks the figures held and modelled", async () => {
+  it("carries a held report forward on the run and marks the figures held and modelled", async () => {
+    drainsIn(31.2, 780);
     const { fixture, container } = mount();
     act(() => {
       fixture.emit("vessel.parts", batteryOnly(31.2), AT_1000);
@@ -115,14 +169,15 @@ describe("PowerSystems predicts the end of the charge", () => {
     await waitFor(() =>
       expect(visibleText(container)).toMatch(/Held · last report/i),
     );
-    expect(visibleText(container)).toMatch(/Empty in ~/i);
+    expect(visibleText(container)).toMatch(/Empty in ~12/i);
     expect(
       container.querySelector('[data-reckoning-mark="modelled"]'),
     ).not.toBeNull();
     expect(container.querySelector("[data-held]")).not.toBeNull();
   });
 
-  it("says likely empty once the held report's drain has run past zero", async () => {
+  it("says likely empty once the run has the charge gone behind a held report", async () => {
+    drainsIn(2, 50);
     const { fixture, container } = mount();
     act(() => {
       fixture.emit("vessel.parts", batteryOnly(2), AT_1000);
@@ -137,6 +192,7 @@ describe("PowerSystems predicts the end of the charge", () => {
   });
 
   it("shows only the net rate and the time to empty at the smallest size", async () => {
+    drainsIn(18, 450);
     const { fixture, container } = mount({ w: 4, h: 3 });
     act(() => {
       fixture.emit("vessel.parts", batteryOnly(18), AT_1000);

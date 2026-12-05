@@ -2,7 +2,7 @@ import "./chargeRate";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { render, screen } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
-import { countUnratedProcesses, netToneWithUnrated } from "./flow";
+import { countUnratedProcesses, netToneOf } from "./flow";
 import { PowerTotals } from "./PowerTotals";
 
 /** A process that draws a resource with no published rate leaves its draw out of NET, so a surplus is not claimed while one runs; a part that only stores never counts. */
@@ -54,14 +54,15 @@ describe("countUnratedProcesses", () => {
   });
 });
 
-describe("netToneWithUnrated", () => {
-  it("keeps the surplus beside a battery and withholds it beside an unrated process", () => {
-    expect(netToneWithUnrated(5, 0)).toBe("go");
-    expect(netToneWithUnrated(5, 1)).toBe("neutral");
+describe("netToneOf", () => {
+  it("reads as fine only when a prediction says the store lasts and every process is rated", () => {
+    expect(netToneOf(false, 0)).toBe("go");
+    expect(netToneOf(false, 1)).toBe("neutral");
+    expect(netToneOf(undefined, 0)).toBe("neutral");
   });
 
-  it("still shows a deficit while a process is unrated", () => {
-    expect(netToneWithUnrated(-2, 1)).toBe("warn");
+  it("still warns of a predicted loss while a process is unrated", () => {
+    expect(netToneOf(true, 1)).toBe("warn");
   });
 });
 

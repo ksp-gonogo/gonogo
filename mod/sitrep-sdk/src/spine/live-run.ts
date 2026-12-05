@@ -189,15 +189,25 @@ export type LiveRunOutcome =
  * @category Reckoners
  */
 export interface LiveRunEvent {
-  kind: "stage" | "parachute" | "apex" | "resource-unknown";
+  kind:
+    | "stage"
+    | "parachute"
+    | "apex"
+    | "resource-unknown"
+    | "resource-full"
+    | "condition";
   /** Game time, in seconds. */
   ut: number;
   /** The stage fired, for a stage. */
   stage?: number;
   /** Metres above sea level, for the highest point. */
   altitude?: number;
-  /** The resource's name, for a resource whose amount stops being known. */
+  /** The resource's name, for a resource whose amount stops being known or reaches all the craft can hold. */
   resource?: string;
+  /** What the craft gains or loses, in the words a prediction model gave it, such as "Out of power", for a condition. */
+  text?: string;
+  /** The id a prediction model gave the condition that begins, such as `out-of-power`. Absent for a condition that ends. */
+  condition?: string;
 }
 
 /**

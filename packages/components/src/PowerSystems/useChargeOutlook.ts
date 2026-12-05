@@ -1,37 +1,29 @@
 import { useTelemetry } from "@ksp-gonogo/core";
 import { useUtNow } from "@ksp-gonogo/sitrep-client";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { liveRunForReading } from "@ksp-gonogo/sitrep-sdk/spine";
 import { derivedMarking } from "@ksp-gonogo/ui-kit";
-import {
-  type ChargeTrend,
-  chargeTrend,
-  EMPTY_TREND,
-  trendFromProjection,
-} from "./chargeTrend";
-import { type ChargeProjection, projectCharge } from "./powerPrediction";
+import { type ChargeTrend, chargeOutlook, EMPTY_TREND } from "./chargeTrend";
 
 /**
- * Where the stored charge is heading, from whichever report is the newest.
- * While the read behind the figures is current it is the trend of the smoothed
- * net rate, or empty at a measured zero. While that read is held it is the
- * last report carried forward at its own net rate, and `held` says since when.
+ * Where the stored charge is heading, as the live run predicts it from the
+ * craft's own draws, generators and the light on its panels. While the read
+ * behind the figures is held, the charge the run has now stands in for the
+ * last report, and `heldSinceUt` says since when. With no run that keeps the
+ * craft's charge there is no trend, except a store measured empty.
  */
 export function useChargeOutlook({
   isCharge,
-  netKnown,
-  net,
-  smoothedNet,
   storage,
 }: Readonly<{
   isCharge: boolean;
-  /** The net rate is known: measured, or summed from the itemised parts. */
-  netKnown: boolean;
-  net: number;
-  smoothedNet: number | undefined;
   storage: { amount: number; maxAmount: number } | null;
 }>): {
   trend: ChargeTrend | undefined;
-  projection: ChargeProjection | undefined;
+  /** The stored charge the run has now, while the read behind the figures is held. */
+  modelledStored: number | undefined;
+  /** Whether the run has the charge gone or running out before it ends; undefined with no run to say. */
+  runsOut: boolean | undefined;
   /** The UT of the last report received, while the read behind the figures is held. */
   heldSinceUt: Value<"ut"> | undefined;
   /** What the held mark on the report time says in words. */
@@ -51,44 +43,28 @@ export function useChargeOutlook({
   const modelledCaption = derivedMarking(partsReading, true)?.caption;
   const heldFor =
     heldSinceUt && nowUt ? nowUt.minus(heldSinceUt).max(0) : undefined;
+  const marks = { heldSinceUt, heldFor, heldCaption, modelledCaption };
   if (!isCharge || !storage || storage.maxAmount <= 0) {
     return {
       trend: undefined,
-      projection: undefined,
-      heldSinceUt,
-      heldFor,
-      heldCaption,
-      modelledCaption,
+      modelledStored: undefined,
+      runsOut: undefined,
+      ...marks,
     };
   }
-  if (heldSinceUt !== undefined) {
-    const projection = netKnown
-      ? projectCharge({
-          stored: storage.amount,
-          capacity: storage.maxAmount,
-          rate: net,
-          asOfUt: heldSinceUt,
-          nowUt,
-        })
-      : undefined;
-    return {
-      trend: projection
-        ? trendFromProjection(net, projection, modelledCaption ?? "")
-        : undefined,
-      projection,
-      heldSinceUt,
-      heldFor,
-      heldCaption,
-      modelledCaption,
-    };
-  }
-  const live = chargeTrend(smoothedNet, storage.amount, storage.maxAmount);
+  const held = heldSinceUt !== undefined;
+  const outlook = chargeOutlook(
+    liveRunForReading(),
+    nowSeconds,
+    storage.maxAmount,
+    held ? { caption: modelledCaption ?? "" } : undefined,
+  );
+  /* A store measured empty is a fact of the reading, whatever the run has. */
+  const measuredEmpty = !held && storage.amount <= 0;
   return {
-    trend: live ?? (storage.amount <= 0 ? EMPTY_TREND : undefined),
-    projection: undefined,
-    heldSinceUt,
-    heldFor,
-    heldCaption,
-    modelledCaption,
+    trend: measuredEmpty ? EMPTY_TREND : outlook?.trend,
+    modelledStored: held ? outlook?.stored : undefined,
+    runsOut: measuredEmpty ? true : outlook?.runsOut,
+    ...marks,
   };
 }

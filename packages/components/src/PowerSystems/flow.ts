@@ -12,16 +12,17 @@ export interface Contribution {
 
 export type NetTone = "go" | "warn" | "neutral";
 
-/** Surplus, deficit, or balanced within a micro-unit per second. */
-function netToneOf(net: number): NetTone {
-  if (net > 1e-6) return "go";
-  if (net < -1e-6) return "warn";
-  return "neutral";
-}
-
-/** The tone of NET, a surplus withheld while a process with no published rate runs, since its draw is missing from the figure. */
-export function netToneWithUnrated(net: number, unratedCount: number): NetTone {
-  return unratedCount > 0 && net > 0 ? "neutral" : netToneOf(net);
+/**
+ * The tone of NET, from whether the prediction has the store running out
+ * before it ends. Neutral with no prediction to say, and while a process with
+ * no published rate runs, since its draw is missing from what was predicted.
+ */
+export function netToneOf(
+  runsOut: boolean | undefined,
+  unratedCount: number,
+): NetTone {
+  if (runsOut) return "warn";
+  return runsOut === undefined || unratedCount > 0 ? "neutral" : "go";
 }
 
 /** Spaces a camelCase resource id so its word breaks survive the uppercase transform. */

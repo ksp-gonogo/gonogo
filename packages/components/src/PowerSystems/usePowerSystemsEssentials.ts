@@ -5,9 +5,8 @@ import type { TinyEssential } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { netRate } from "./chargeRate";
-import { useSmoothedRate } from "./chargeTrend";
 import type { PowerSystemsConfig } from "./config";
-import { netToneWithUnrated, splitCamel } from "./flow";
+import { netToneOf, splitCamel } from "./flow";
 import { useChargeOutlook } from "./useChargeOutlook";
 import {
   useCycleResourceAction,
@@ -43,18 +42,8 @@ export function usePowerSystemsEssentials({
   const breakdown = useResourceBreakdown(topology, liveByFlightId, resource);
   const measured = useMeasuredCharge(resource);
   const net = measured.net ?? breakdown.net;
-  const netKnown =
-    !measured.unknown &&
-    (breakdown.flowMeasured ||
-      (resource === "ElectricCharge" && measured.net !== undefined));
-  const smoothedNet = useSmoothedRate(
-    resource === "ElectricCharge" && netKnown ? net : undefined,
-  );
-  const { trend } = useChargeOutlook({
+  const { trend, runsOut } = useChargeOutlook({
     isCharge: resource === "ElectricCharge",
-    netKnown,
-    net,
-    smoothedNet,
     storage: breakdown.storage,
   });
   const unratedCount = measured.net === undefined ? breakdown.unratedCount : 0;
@@ -91,7 +80,7 @@ export function usePowerSystemsEssentials({
       // A 3-column tile has no room for a decimal beside the unit once the figure is a unit or more, held mark included. Under a tenth, a second decimal keeps a small draw from reading as zero.
       decimals:
         Math.abs(net) >= 1 ? 0 : net !== 0 && Math.abs(net) < 0.1 ? 2 : 1,
-      tone: netToneWithUnrated(net, unratedCount),
+      tone: netToneOf(runsOut, unratedCount),
     },
     ...emptyIn,
   ];

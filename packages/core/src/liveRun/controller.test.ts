@@ -172,8 +172,62 @@ const craft = () =>
     node: false,
   });
 
-function hear(over: Record<string, unknown> = {}, at = UT) {
+/** One module of a part that draws or makes charge, as `vessel.flightModel` lists it. */
+const powerRow = (kind: string, rate: number, panel: boolean) => ({
+  module: kind,
+  kind,
+  rate,
+  onByDefault: true,
+  demand: "constant",
+  panel: panel
+    ? {
+        shape: "flat",
+        tracking: true,
+        normal: { x: 0, y: 0, z: 1 },
+        sunCurve: [],
+      }
+    : null,
+});
+
+/**
+ * The craft with the given power rows on its probe core, which holds 10 units
+ * of charge, and none on any other part.
+ */
+function poweredCraft(rows: ReturnType<typeof powerRow>[], charge = 10) {
   const wire = craft();
+  const copy: {
+    "vessel.parts": {
+      parts: {
+        id: string;
+        resources?: Record<
+          string,
+          { amount: number; maxAmount: number } | null
+        >;
+      }[];
+    };
+    "vessel.flightModel": { parts: { id: string; power?: unknown[] }[] };
+  } = JSON.parse(JSON.stringify(wire));
+  const core = copy["vessel.parts"].parts[0].id;
+  for (const part of copy["vessel.parts"].parts) {
+    const held = part.resources?.ElectricCharge;
+    if (!held) continue;
+    held.amount = part.id === core ? charge : 0;
+    held.maxAmount = part.id === core ? 10 : 0;
+  }
+  for (const part of copy["vessel.flightModel"].parts)
+    part.power = part.id === core ? rows : [];
+  return {
+    ...wire,
+    "vessel.parts": copy["vessel.parts"],
+    "vessel.flightModel": copy["vessel.flightModel"],
+  };
+}
+
+function hear(
+  over: Record<string, unknown> & { craft?: ReturnType<typeof craft> } = {},
+  at = UT,
+) {
+  const wire = over.craft ?? craft();
   if (!over.bodiesLast)
     h.say("trackingStation.bodies", over.bodies ?? bodies(), at);
   h.say("vessel.parts", wire["vessel.parts"], at);
@@ -1737,6 +1791,75 @@ describe("the live run's controller", () => {
       await new Promise((r) => setTimeout(r, 5));
     }
     expect(asks - flown).toBe(0);
+  });
+
+  it("predicts the charge running out in the body's shadow for a craft whose panels make more than it draws in sunlight", async () => {
+    mount();
+    hear({
+      craft: poweredCraft([
+        powerRow("light", -4, false),
+        powerRow("solarPanel", 5, true),
+      ]),
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const run = liveRunNow();
+    expect(run?.notKnown).toBeUndefined();
+    const out = run?.events?.find((e) => e.condition === "out-of-power");
+    expect(out).toMatchObject({ kind: "condition", text: "Out of power" });
+    if (!out) throw new Error("no out-of-power event");
+    /* In sunlight the store stays full, since the panels make more than the light draws. */
+    expect(run?.storeAt?.(UT + 1, "ElectricCharge")).toBe(10);
+    expect(run?.storeAt?.(out.ut - 30, "ElectricCharge")).toBe(10);
+    /* It empties two and a half seconds into the shadow, at four units a second from ten, on a series kept to the second. */
+    const falling = run?.storeAt?.(out.ut - 1.25, "ElectricCharge");
+    expect(falling).toBeGreaterThan(0);
+    expect(falling).toBeLessThan(10);
+    expect(run?.storeAt?.(out.ut + 5, "ElectricCharge")).toBe(0);
+    expect(out.ut).toBeGreaterThan(UT + 60);
+    expect(out.ut).toBeLessThan(run?.endUt ?? 0);
+    /* The light comes back before the orbit is round, and the event says so. */
+    const back = run?.events?.find(
+      (e) => e.kind === "condition" && e.ut > out.ut,
+    );
+    expect(back).toMatchObject({ text: "Power restored" });
+    expect(back?.condition).toBeUndefined();
+  });
+
+  it("says when a store that is filling holds all it can", async () => {
+    mount();
+    hear({
+      craft: poweredCraft(
+        [powerRow("light", -4, false), powerRow("solarPanel", 5, true)],
+        4,
+      ),
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const full = liveRunNow()?.events?.find((e) => e.kind === "resource-full");
+    expect(full?.resource).toBe("ElectricCharge");
+    if (!full) throw new Error("no resource-full event");
+    const held = (ut: number) => liveRunNow()?.storeAt?.(ut, "ElectricCharge");
+    expect(held(UT)).toBe(4);
+    expect(held(full.ut)).toBe(10);
+    expect(held(full.ut - 2)).toBeLessThan(10);
+    /* Six units short at no more than one unit a second, the panel's five less the light's four. */
+    expect(full.ut).toBeGreaterThanOrEqual(UT + 6);
+    expect(full.ut).toBeLessThan(UT + 30);
+  });
+
+  it("holds no attitude and takes no steering once the charge is gone", async () => {
+    mount();
+    hear({
+      craft: poweredCraft([powerRow("command", -4, false)]),
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const out = liveRunNow()?.events?.find(
+      (e) => e.condition === "out-of-power",
+    );
+    expect(out?.ut).toBeCloseTo(UT + 2.5, 0);
+    const refused = lastInput?.models?.flatMap((m) => m.conditions ?? []);
+    expect(refused?.flatMap((c) => c.effects)).toEqual(
+      expect.arrayContaining(["no-sas", "no-control"]),
+    );
   });
 
   it("gives the store nothing when it is stopped", async () => {

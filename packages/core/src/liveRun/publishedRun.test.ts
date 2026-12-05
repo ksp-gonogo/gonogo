@@ -121,9 +121,7 @@ const RUN: Record<keyof PredictionRun, Published> = {
   apex: { part: "events" },
   outcome: { part: "outcome" },
   steps: { not: "the live run flies no plan, so it has no steps of one" },
-  events: {
-    not: "the pilot's own log of a plan's steps, and the live run flies no plan",
-  },
+  events: { part: "events" },
   departedAt: {
     not: "a finding about a pilot holding an attitude, which no Topic field reads",
   },

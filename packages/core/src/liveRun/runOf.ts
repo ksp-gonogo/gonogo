@@ -163,6 +163,35 @@ function outcomeOf(made: RunMade, span: number): LiveRunOutcome | undefined {
   return undefined;
 }
 
+/** A store counts as full within this share of what it holds. */
+const FULL_WITHIN = 1e-9;
+
+/**
+ * When each resource the models change that starts the run short of full first
+ * holds all the craft can carry, in seconds from the run's start. Read off the
+ * series the engine keeps of those resources, which has an entry within a
+ * second of every change of rate, the store filling among them.
+ */
+function filledAt(run: PredictionRun): [resource: string, t: number][] {
+  const series = run.resources ?? [];
+  const lost = new Map(
+    (run.unknown ?? []).map((gone) => [gone.resource, gone.from]),
+  );
+  const short = ({ current, max }: { current: number; max: number }) =>
+    max - current > max * FULL_WITHIN;
+  const filled: [string, number][] = [];
+  for (const [name, first] of Object.entries(series[0]?.amounts ?? {})) {
+    if (first.max <= 0 || !short(first)) continue;
+    const until = lost.get(name) ?? Number.POSITIVE_INFINITY;
+    const at = series.find((entry) => {
+      const held = entry.amounts[name];
+      return held !== undefined && held.max > 0 && !short(held);
+    });
+    if (at && at.t < until) filled.push([name, at.t]);
+  }
+  return filled;
+}
+
 /** What the run predicts happens to the craft inside the span it is known over, in the order it happens. */
 function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
   const { run, baseUt } = made;
@@ -191,6 +220,25 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
         kind: "resource-unknown",
         ut: baseUt + lost.from,
         resource: lost.resource,
+      }),
+    ),
+    ...run.events.flatMap((event): LiveRunEvent[] =>
+      event.kind === "condition"
+        ? [
+            {
+              kind: "condition",
+              ut: baseUt + event.t,
+              text: event.text,
+              ...(event.condition ? { condition: event.condition } : {}),
+            },
+          ]
+        : [],
+    ),
+    ...filledAt(run).map(
+      ([resource, t]): LiveRunEvent => ({
+        kind: "resource-full",
+        ut: baseUt + t,
+        resource,
       }),
     ),
   ];

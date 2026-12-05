@@ -46,6 +46,7 @@ import { num } from "../planning/editorAdapter";
 import { flightPredictionInput } from "../planning/flightAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { stockCommsBuiltin } from "../planning/stockComms";
+import { stockPowerModel } from "../planning/stockPower";
 import { bodyPlacesKey, heldBodyPlaces } from "./bodyPlaces";
 import { followCommsModel, type ModuleLoader } from "./commsModel";
 import {
@@ -690,7 +691,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ...(resting ? { resting: true } : {}),
       },
     };
-    const flying = models.build();
+    /* The craft's own charge is flown with whatever models are registered, as Planning flies it. */
+    const stock = stockPowerModel(
+      { parts: parts.parts },
+      { parts: model.parts },
+      true,
+    );
+    const flying = [...(stock ? [stock] : []), ...models.build()];
     if (flying.length > 0) input = { ...input, models: flying };
     /* The target is asked of the provider with the bodies, and a target the provider refuses costs the run its target figures and nothing else. */
     const asked = targetAsked(heard.target, bodies);
@@ -815,10 +822,14 @@ export function startLiveRun(context: LiveRunContext): () => void {
     };
     /** The amounts of the stores the models gave the run, at each of its resource samples. */
     const storesFor = (r: Flown) => {
-      const kept = storesOf(
-        r.resources,
-        flying.flatMap((m) => m.stores?.map((x) => x.resource) ?? []),
-      );
+      const kept = storesOf(r.resources, [
+        ...new Set(
+          flying.flatMap((m) => [
+            ...(m.stores?.map((x) => x.resource) ?? []),
+            ...(m.conditions?.map((c) => c.resource) ?? []),
+          ]),
+        ),
+      ]);
       return kept ? { stores: kept } : {};
     };
     const give = async (run: Flown, cut?: { t: number; reason: string }) => {

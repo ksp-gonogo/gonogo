@@ -2,55 +2,100 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import "./chargeRate";
 import { render, screen } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
+import { chargeRun } from "./__fixtures__/chargeRun";
 import { ChargeTrendBox, chargeTrendBadges } from "./ChargeTrendBox";
-import { chargeTrend, smoothStep } from "./chargeTrend";
+import { chargeOutlook } from "./chargeTrend";
 
-describe("chargeTrend", () => {
-  it("is absent while there is no rate, stored amount or capacity", () => {
-    expect(chargeTrend(undefined, 100, 200)).toBeUndefined();
-    expect(chargeTrend(-1, undefined, 200)).toBeUndefined();
-    expect(chargeTrend(-1, 100, undefined)).toBeUndefined();
-    expect(chargeTrend(Number.NaN, 100, 200)).toBeUndefined();
+describe("chargeOutlook", () => {
+  it("is absent with no run, no instant, or a run that keeps no charge", () => {
+    const run = chargeRun([
+      [1000, 100],
+      [2000, 100],
+    ]);
+    expect(chargeOutlook(undefined, 1000, 200)).toBeUndefined();
+    expect(chargeOutlook(run, undefined, 200)).toBeUndefined();
+    expect(chargeOutlook(run, 3000, 200)).toBeUndefined();
+    expect(
+      chargeOutlook({ ...run, storeAt: () => undefined }, 1000, 200),
+    ).toBeUndefined();
   });
 
-  it("gives the time to empty while draining and the time to full while charging", () => {
-    expect(chargeTrend(-2, 100, 200)).toMatchObject({
+  it("gives the time to the predicted loss of power, however the charge is moving now", () => {
+    /* Full and holding in sunlight, then four units a second in shadow from 1600. */
+    const run = chargeRun(
+      [
+        [1000, 200],
+        [1600, 200],
+        [1650, 0],
+        [2000, 0],
+      ],
+      { emptyAt: [1650] },
+    );
+    expect(chargeOutlook(run, 1000, 200)).toMatchObject({
+      stored: 200,
+      runsOut: true,
+      trend: { direction: "draining", secondsToEmpty: 650, atLimit: false },
+    });
+  });
+
+  it("says since when the charge has been gone once the loss is behind now", () => {
+    const run = chargeRun(
+      [
+        [1000, 100],
+        [1050, 0],
+        [2000, 0],
+      ],
+      { emptyAt: [1050] },
+    );
+    const held = chargeOutlook(run, 1200, 200, { caption: "held" });
+    expect(held?.trend).toMatchObject({
       direction: "draining",
-      secondsToEmpty: 50,
-      secondsToFull: undefined,
+      atLimit: true,
+      modelled: true,
+      modelledCaption: "held",
     });
-    expect(chargeTrend(4, 100, 200)).toMatchObject({
-      direction: "charging",
-      secondsToFull: 25,
-      secondsToEmpty: undefined,
-    });
+    expect(Number(held?.trend.emptySinceUt)).toBe(1050);
+    expect(held?.stored).toBe(0);
   });
 
-  it("gives no time when level or already at the limit", () => {
-    expect(chargeTrend(0.004, 100, 200)).toMatchObject({
-      direction: "steady",
-      secondsToEmpty: undefined,
-      secondsToFull: undefined,
+  it("gives the time to full while the store fills and no loss is ahead", () => {
+    const run = chargeRun(
+      [
+        [1000, 100],
+        [1025, 200],
+        [2000, 200],
+      ],
+      { fullAt: [1025] },
+    );
+    expect(chargeOutlook(run, 1000, 200)).toMatchObject({
+      runsOut: false,
+      trend: { direction: "charging", secondsToFull: 25 },
     });
-    expect(chargeTrend(3, 200, 200)).toMatchObject({
+    expect(chargeOutlook(run, 1500, 200)?.trend).toMatchObject({
       direction: "charging",
       secondsToFull: undefined,
       atLimit: true,
     });
-    expect(chargeTrend(-2, 0, 200)).toMatchObject({
-      direction: "draining",
-      secondsToEmpty: undefined,
-      atLimit: true,
-    });
   });
-});
 
-describe("smoothStep", () => {
-  it("holds with no time passed and approaches the target as time passes", () => {
-    expect(smoothStep(-1, -5, 0)).toBe(-1);
-    const later = smoothStep(-1, -5, 8);
-    expect(later).toBeLessThan(-2);
-    expect(later).toBeGreaterThan(-5);
+  it("gives a direction and no time when the charge neither runs out nor fills in the run", () => {
+    const falling = chargeRun([
+      [1000, 150],
+      [2000, 50],
+    ]);
+    expect(chargeOutlook(falling, 1000, 200)).toMatchObject({
+      runsOut: false,
+      trend: {
+        direction: "draining",
+        secondsToEmpty: undefined,
+        atLimit: false,
+      },
+    });
+    const level = chargeRun([
+      [1000, 150],
+      [2000, 150],
+    ]);
+    expect(chargeOutlook(level, 1000, 200)?.trend.direction).toBe("steady");
   });
 });
 
@@ -126,6 +171,20 @@ describe("chargeTrendBadges", () => {
     ).toMatchObject([
       { label: expect.stringMatching(/^Empty in 7/), tone: "warn" },
     ]);
+  });
+
+  it("writes a fractional time to empty the same on the badge and in the charge box", () => {
+    const trend = {
+      ...none,
+      direction: "draining" as const,
+      secondsToEmpty: 187.5,
+      atLimit: false,
+    };
+    render(<ChargeTrendBox trend={trend} />);
+    const box = screen.getByText(/empty in/).textContent ?? "";
+    const badge = chargeTrendBadges(trend)?.[0].label ?? "";
+    expect(box.replace(/^empty in /, "")).toBe("3min 7s");
+    expect(badge.replace(/^Empty in /, "")).toBe("3min 7s");
   });
 
   it("reads a measured zero as empty, in the red tone", () => {
