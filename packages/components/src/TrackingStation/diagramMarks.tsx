@@ -1,6 +1,7 @@
 import { getBody } from "@ksp-gonogo/core";
 import type { OrbitTrajectory, PatchChainArc } from "@ksp-gonogo/sitrep-client";
 import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
+import { RECKONING_MARK } from "@ksp-gonogo/ui-kit";
 import { useId, useMemo } from "react";
 import { activateOnKey } from "./activateOnKey";
 import {
@@ -290,6 +291,38 @@ export function PredictedPatchArc({
         <HeldHitPath d={d} zoom={zoom} reason={heldReason} />
       )}
     </>
+  );
+}
+
+/**
+ * One stretch of the Planning run's path about one body, in the colour a
+ * modelled value is drawn in and unbroken, so it reads apart from the game's
+ * own predicted patches, which are dashed. Useful for showing the operator where
+ * the planned flight goes. Used by the system view's diagram.
+ */
+export function PlannedRunArc({
+  body,
+  points,
+  plotScale,
+  zoom,
+}: Readonly<{
+  body: string;
+  points: readonly (readonly [number, number, number])[];
+  plotScale: number;
+  zoom: number;
+}>) {
+  if (points.length < 2) return null;
+  return (
+    <path
+      data-planned-run={body}
+      d={openPath(points, plotScale)}
+      fill="none"
+      stroke={RECKONING_MARK.modelled.color}
+      strokeWidth={2 / zoom}
+      strokeLinejoin="round"
+      opacity={0.9}
+      pointerEvents="none"
+    />
   );
 }
 

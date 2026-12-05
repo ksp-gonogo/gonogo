@@ -1086,6 +1086,32 @@ const SCENES: Record<string, Record<string, unknown>> = {
       ],
     ]),
   ),
+  /* System View beside Ground Track over the same prediction: a launch to orbit, then a transfer to the Mun. */
+  "system-view-launch-to-orbit": {
+    ...base,
+    plan: "to-orbit",
+    cursor: 10_000,
+    timelineWait: 60,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [
+      { id: "tracking-station", w: 600, h: 440 },
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
+  "system-view-transfer-to-mun": {
+    ...base,
+    plan: "to-mun",
+    cursor: 100_000,
+    timelineWait: 60,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    tiles: [
+      { id: "tracking-station", w: 600, h: 440 },
+      { id: "ground-track", w: 520, h: 400 },
+      { id: "flight-plan", w: 380, h: 400 },
+    ],
+  },
   /* A mock of "Wait until a place on the orbit", not yet built: in Add step, and in a plan before its transfer. */
   "mock-wait-place": {
     ...base,
