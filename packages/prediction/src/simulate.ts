@@ -27,6 +27,7 @@ import {
   PathReader,
   PathRefused,
   type PathStart,
+  type PointWindow,
   rememberedPaths,
 } from "./flightPaths";
 import { type RollGeometry, rollGeometry } from "./ground";
@@ -983,10 +984,11 @@ async function flyOnce(
   const askPath = async (
     from: PathStart,
     until: number,
+    points?: PointWindow,
   ): Promise<FlownPath> => {
     if (refusal !== undefined) return { kind: "refused", refusal };
     const answer = flightPaths
-      ? await flightPaths.coast(from, until)
+      ? await flightPaths.coast(from, until, false, points)
       : ({ kind: "refused", refusal: NO_PROVIDER } as const);
     if (answer.kind === "refused") refusal ??= answer.refusal;
     return answer;
@@ -994,10 +996,11 @@ async function flyOnce(
   const askAnalytic = async (
     from: PathStart,
     until: number,
+    points?: PointWindow,
   ): Promise<FlownPath> => {
     if (refusal !== undefined) return { kind: "refused", refusal };
     const answer = flightPaths
-      ? await flightPaths.coast(from, until, true)
+      ? await flightPaths.coast(from, until, true, points)
       : ({ kind: "refused", refusal: NO_PROVIDER } as const);
     if (answer.kind === "refused") refusal ??= answer.refusal;
     return answer;

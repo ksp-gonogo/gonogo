@@ -57,6 +57,10 @@ export interface CoastAsk {
   vel: Vec3Tuple;
   /** The most points to return. */
   maxPoints: number;
+  /** The first of the path's points to return, counted from zero among the ones the provider spreads the whole path over. Absent returns them from the first. */
+  firstPoint?: number;
+  /** The last of the path's points to return, counted as `firstPoint` is. Absent returns them to the path's end; a path that ends sooner returns fewer. */
+  lastPoint?: number;
   /** The body the returned points are relative to, by its index. Absent is the state's own body. */
   centreBodyIndex?: number;
   /** True when the asker wants the provider's analytic answer. */

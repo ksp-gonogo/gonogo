@@ -314,5 +314,36 @@ namespace Sitrep.Host.Tests
             Assert.True(reply.Paths[2].Solved, reply.Paths[2].Refusal);
             Assert.Equal(TrajectoryKind.Analytic, reply.Paths[2].Kind);
         }
+        [Fact]
+        public void APathReadAStretchAtATimeIsTheWholePathsOwnPoints()
+        {
+            var whole = ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
+            {
+                Seeds = new List<StateSeed> { Seed(100.0, 9_100.0) },
+                MaxPoints = 50,
+            }).Paths.Single().States;
+
+            StateSeed Stretch(int? first, int? last)
+            {
+                var seed = Seed(100.0, 9_100.0);
+                seed.FirstPoint = first;
+                seed.LastPoint = last;
+                return seed;
+            }
+            var stretches = ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
+            {
+                Seeds = new List<StateSeed> { Stretch(null, 9), Stretch(10, 29), Stretch(30, 99), Stretch(60, null) },
+                MaxPoints = 50,
+            }).Paths;
+
+            Assert.Equal(50, whole.Count);
+            var joined = stretches.Take(3).SelectMany(p => p.States).ToList();
+            Assert.Equal(whole.Select(Point), joined.Select(Point));
+            Assert.Equal(new[] { 10, 20, 20, 0 }, stretches.Select(p => p.States.Count));
+            Assert.All(stretches, p => Assert.Equal(9_100.0, p.ReachedUt));
+        }
+
+        private static (double, double, double, double, double, double, double) Point(BodyState s) =>
+            (s.Ut, s.X, s.Y, s.Z, s.Vx, s.Vy, s.Vz);
     }
 }

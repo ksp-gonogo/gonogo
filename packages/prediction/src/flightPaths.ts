@@ -52,11 +52,25 @@ export interface PathStart {
   vel: Vec3;
 }
 
+/** Which of a path's points to ask for, counted from zero among the ones the provider spreads the whole path over. */
+export interface PointWindow {
+  first: number;
+  last: number;
+}
+
 /** A pilot's state with the way to ask the provider where the craft goes from a given state. */
 export type PathedState = PilotState & {
-  askPath?: (from: PathStart, until: number) => Promise<FlownPath>;
+  askPath?: (
+    from: PathStart,
+    until: number,
+    points?: PointWindow,
+  ) => Promise<FlownPath>;
   /** The same, accepting the provider's analytic answer. */
-  askAnalytic?: (from: PathStart, until: number) => Promise<FlownPath>;
+  askAnalytic?: (
+    from: PathStart,
+    until: number,
+    points?: PointWindow,
+  ) => Promise<FlownPath>;
 };
 
 /** Thrown out of a search along a path the provider refused, with its words. */
@@ -118,6 +132,78 @@ export class PathReader {
       if (answer.kind === "refused") throw new PathRefused(answer.refusal);
       this.stretches.push(answer.path);
       if ((answer.path.states.at(-1)?.t ?? from.t) < until - 1e-6)
+        this.ended = true;
+    }
+  }
+}
+
+/** Thrown by a read of a {@link SteppedPath} past the points it holds, with the run time read. */
+export class Unread extends Error {
+  override name = "Unread";
+  constructor(readonly t: number) {
+    super(`The path is not read as far as run time ${t}.`);
+  }
+}
+
+/** The points a {@link SteppedPath} asks for first. */
+const FIRST_STRETCH = 192;
+/** How many times as many points as it holds a {@link SteppedPath} holds after each ask. */
+const STRETCH_GROWTH = 3;
+
+/**
+ * A coast to a given run time, on the same points the provider spreads the
+ * whole of it over, asked for a stretch of points at a time and only as far as
+ * it is read. A read between two points held is the read the whole path gives,
+ * so a search that stops early reads what it would have read and costs the
+ * game only the points it read through.
+ */
+export class SteppedPath {
+  private readonly states: { t: number; pos: Vec3; vel: Vec3 }[] = [];
+  private ended = false;
+  private readonly until: number;
+  private readonly points: number;
+
+  constructor(
+    private readonly start: PathStart,
+    until: number,
+    private readonly state: PathedState,
+    /** True to ask for the provider's analytic answer. */
+    private readonly analytic = false,
+  ) {
+    /* The span and the points are those PathReader asks the whole coast with, so the points are the same. */
+    this.until = Math.max(until, start.t + READ_AHEAD);
+    this.points = spaced(this.until - start.t);
+  }
+
+  /** The state at run time `t`. Throws {@link Unread} where it needs points not asked for yet. */
+  at(t: number): State {
+    if (t <= this.start.t) return { pos: this.start.pos, vel: this.start.vel };
+    const last = this.states.at(-1);
+    if (!this.ended && (!last || t >= last.t)) throw new Unread(t);
+    const at = stateOnCoast(
+      { t: this.start.t, body: this.start.body, states: this.states },
+      t,
+    );
+    if (at) return at;
+    return last
+      ? { pos: last.pos, vel: last.vel }
+      : { pos: this.start.pos, vel: this.start.vel };
+  }
+
+  /** Asks for points until the path is held past run time `t` or to its end. Throws {@link PathRefused} on a refusal. */
+  async readTo(t: number): Promise<void> {
+    while (!this.ended && !((this.states.at(-1)?.t ?? -Infinity) > t)) {
+      const ask = this.analytic ? this.state.askAnalytic : this.state.askPath;
+      if (!ask) throw new PathRefused(NO_PROVIDER);
+      const first = this.states.length;
+      const last = Math.max(FIRST_STRETCH, first * STRETCH_GROWTH) - 1;
+      const answer = await ask(this.start, this.until, { first, last });
+      if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+      const given = answer.path.states;
+      const held = this.states.at(-1)?.t ?? -Infinity;
+      this.states.push(...given.filter((p) => p.t > held));
+      /* Fewer points than asked is the path's end, and more is a provider that sent the whole path. */
+      if (given.length !== last - first + 1 || last >= this.points - 1)
         this.ended = true;
     }
   }
@@ -193,8 +279,13 @@ export class FlightPaths {
       new Promise((done) => setTimeout(done, ms)),
   ) {}
 
-  /** The path from `from` to run time `until`, about `from.body`. `analytic` accepts the provider's analytic answer. */
-  coast(from: PathStart, until: number, analytic = false): Promise<FlownPath> {
+  /** The path from `from` to run time `until`, about `from.body`. `analytic` accepts the provider's analytic answer, and `points` names which of the path's points to ask for. */
+  coast(
+    from: PathStart,
+    until: number,
+    analytic = false,
+    points?: PointWindow,
+  ): Promise<FlownPath> {
     return this.ask(
       from,
       until,
@@ -202,6 +293,7 @@ export class FlightPaths {
       spaced(until - from.t),
       undefined,
       analytic,
+      points,
     );
   }
 
@@ -236,6 +328,7 @@ export class FlightPaths {
       toGame: (v: Vec3) => Vec3,
     ) => NonNullable<CoastAsk["burn"]>[number][],
     analytic = false,
+    points?: PointWindow,
   ): Promise<FlownPath> {
     const { system } = this;
     const body = system.body(from.body);
@@ -254,6 +347,7 @@ export class FlightPaths {
       maxPoints,
       ...(about.index !== body.index ? { centreBodyIndex: about.index } : {}),
       ...(analytic ? { analytic: true } : {}),
+      ...(points ? { firstPoint: points.first, lastPoint: points.last } : {}),
       ...(burn
         ? {
             burn: burn((v) => system.toGame({ pos: v, vel: [0, 0, 0] }).pos),

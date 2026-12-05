@@ -8927,6 +8927,20 @@ export interface StateSeed
 	/** The most points to return for this path. Zero takes the request's. */
 	maxPoints: Value<"count">;
 	/**
+	* The first of the path's points to return, counted from zero, the points
+	* being the ones the provider spreads the whole path over. Null returns them
+	* from the first. Useful for reading a long path a stretch at a time on the
+	* same points, asking each stretch only once the one before it has been read
+	* through.
+	*/
+	firstPoint?: Value<"count"> | null;
+	/**
+	* The last of the path's points to return, counted as `StateSeed.firstPoint`
+	* is. Null returns them to the path's end. A path that ends sooner returns
+	* fewer.
+	*/
+	lastPoint?: Value<"count"> | null;
+	/**
 	* The engines' force over the path, one window after another, each held
 	* constant from its own start. Null, or empty, is a coast. The path ends where
 	* `StateSeed.toUt` says, which for a burn is where its last window ends.

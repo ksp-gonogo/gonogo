@@ -41585,8 +41585,16 @@
         "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
       },
       {
+        "key": "sitrep-sdk . CoastAsk#firstPoint?",
+        "note": "Member of CoastAsk: which of the path's points to ask for, so a long path is read a stretch at a time"
+      },
+      {
         "key": "sitrep-sdk . CoastAsk#fromUt?",
         "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk . CoastAsk#lastPoint?",
+        "note": "Member of CoastAsk: which of the path's points to ask for, so a long path is read a stretch at a time"
       },
       {
         "key": "sitrep-sdk . CoastAsk#maxPoints",
@@ -48941,8 +48949,16 @@
         "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
       },
       {
+        "key": "sitrep-sdk ./spine CoastAsk#firstPoint?",
+        "note": "Member of CoastAsk: which of the path's points to ask for, so a long path is read a stretch at a time"
+      },
+      {
         "key": "sitrep-sdk ./spine CoastAsk#fromUt?",
         "note": "Member of CoastAsk: a craft path to ask of the provider from a given state"
+      },
+      {
+        "key": "sitrep-sdk ./spine CoastAsk#lastPoint?",
+        "note": "Member of CoastAsk: which of the path's points to ask for, so a long path is read a stretch at a time"
       },
       {
         "key": "sitrep-sdk ./spine CoastAsk#maxPoints",
@@ -50949,8 +50965,16 @@
         "note": "Now reached from the testing subpath through the provider path additions"
       },
       {
+        "key": "sitrep-sdk ./testing ~CoastAsk#firstPoint?",
+        "note": "Member of CoastAsk: which of the path's points to ask for, so a long path is read a stretch at a time"
+      },
+      {
         "key": "sitrep-sdk ./testing ~CoastAsk#fromUt?",
         "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~CoastAsk#lastPoint?",
+        "note": "Member of CoastAsk: which of the path's points to ask for, so a long path is read a stretch at a time"
       },
       {
         "key": "sitrep-sdk ./testing ~CoastAsk#maxPoints",

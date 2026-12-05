@@ -2179,7 +2179,9 @@
     "StateSeed": {
       "bodyIndex": "id",
       "centreBodyIndex": "id",
+      "firstPoint": "count",
       "fromUt": "ut",
+      "lastPoint": "count",
       "maxPoints": "count",
       "mu": "m³/s²",
       "spacing": "enum",

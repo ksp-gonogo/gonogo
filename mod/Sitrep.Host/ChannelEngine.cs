@@ -7580,20 +7580,40 @@ namespace Sitrep.Host
                 var points = seed.MaxPoints > 0 ? seed.MaxPoints : request.MaxPoints;
                 if (seed.Burn is { Count: > 0 } burn)
                 {
-                    reply.Paths.Add(provider is IPropagationUnderThrust thrust
+                    reply.Paths.Add(Windowed(provider is IPropagationUnderThrust thrust
                         ? thrust.PropagateUnderThrust(from, centre, burn, seed.ToUt, points)
-                        : PropagatedPath.Refused(Sentence(author) + " cannot fly a burn."));
+                        : PropagatedPath.Refused(Sentence(author) + " cannot fly a burn."), seed));
                     continue;
                 }
 
                 var spaced = seed.FromUt != null
                     || (seed.Spacing ?? PathSpacing.Unspecified) != PathSpacing.Unspecified;
-                reply.Paths.Add(spaced
+                reply.Paths.Add(Windowed(spaced
                     ? SpacedPath(provider, from, seed, centre, points, request.Certification, author)
-                    : ProvidersPath(provider, from, centre, seed.ToUt, points, request.Certification, author));
+                    : ProvidersPath(provider, from, centre, seed.ToUt, points, request.Certification, author), seed));
             }
 
             return reply;
+        }
+
+        /// <summary>
+        /// <paramref name="path"/> with only the points from <see cref="StateSeed.FirstPoint"/>
+        /// to <see cref="StateSeed.LastPoint"/>, or whole when the seed names neither.
+        /// The points kept are the very ones of the whole path, so a path read a stretch
+        /// at a time is the same path.
+        /// </summary>
+        internal static PropagatedPath Windowed(PropagatedPath path, StateSeed seed)
+        {
+            if (!path.Solved || (seed.FirstPoint == null && seed.LastPoint == null))
+            {
+                return path;
+            }
+            var first = Math.Max(0, seed.FirstPoint ?? 0);
+            var last = Math.Min(path.States.Count - 1, seed.LastPoint ?? int.MaxValue);
+            path.States = first > last
+                ? new List<BodyState>()
+                : path.States.GetRange(first, last - first + 1);
+            return path;
         }
 
         /// <summary>

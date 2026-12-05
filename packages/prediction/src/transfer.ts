@@ -18,6 +18,7 @@ import {
   encounterOn,
   signedPeriapsis,
 } from "./encounter";
+import { Unread } from "./flightPaths";
 import {
   add,
   cross,
@@ -32,13 +33,41 @@ import {
 /**
  * How a search reads a candidate coast from the propagation provider: the
  * craft's state at any time from `t` to `until`, from state `s` about `body`.
+ * With `stepped`, the answer may hold only the start of the coast, throwing
+ * {@link Unread} past it, and read on through `readTo`: read it with
+ * {@link readThrough}.
  */
 export type CoastReader = (
   body: string,
   s: State,
   t: number,
   until: number,
-) => Promise<(at: number) => State>;
+  stepped?: boolean,
+) => Promise<CoastAt>;
+
+/** A coast's state at a run time, and for one held a stretch at a time, the way to read it further. */
+export type CoastAt = ((at: number) => State) & {
+  readTo?: (t: number) => Promise<void>;
+};
+
+/**
+ * `use` run on `along`, reading `along` further each time `use` reads past
+ * what it holds and running `use` again, so `use` must read nothing else that
+ * changes between runs.
+ */
+export async function readThrough<T>(
+  along: CoastAt,
+  use: (along: CoastAt) => T,
+): Promise<T> {
+  for (;;) {
+    try {
+      return use(along);
+    } catch (e) {
+      if (!(e instanceof Unread) || !along.readTo) throw e;
+      await along.readTo(e.t);
+    }
+  }
+}
 
 /**
  * When a craft coasting about `from` from state `s` at run time `t` first
@@ -57,12 +86,14 @@ export async function findEncounter(
   const soi = system.body(target)?.soi;
   const mu = system.body(from)?.mu;
   if (!soi || !mu) return undefined;
-  const craftAt = await coast(from, s, t, t + within);
-  return encounterOn(
-    { soi, state: (at) => system.stateAbout(target, at) },
-    craftAt,
-    t,
-    within,
+  const craftAt = await coast(from, s, t, t + within, true);
+  return readThrough(craftAt, (along) =>
+    encounterOn(
+      { soi, state: (at) => system.stateAbout(target, at) },
+      along,
+      t,
+      within,
+    ),
   );
 }
 
@@ -117,11 +148,9 @@ export async function planTransfer(
   const along = await coast(from, s, t, earliest + period + 3 * craftPeriod);
   const craft = (at: number) => asState(along(at));
   const encounter = async (ask: EncounterAsk) =>
-    encounterOn(
-      ask.body,
-      await coast(from, ask.from, ask.t, ask.t + ask.within),
-      ask.t,
-      ask.within,
+    readThrough(
+      await coast(from, ask.from, ask.t, ask.t + ask.within, true),
+      (along) => encounterOn(ask.body, along, ask.t, ask.within),
     );
   const moonInput: MoonTransferInput = {
     mu,

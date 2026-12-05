@@ -40,7 +40,14 @@ function coastAnswer(ask: CoastAsk): CoastAnswer {
     const { position, velocity } = solve(elements, ut);
     return { ut, pos: position, vel: velocity };
   });
-  return { kind: "analytic", centreBodyIndex: ask.bodyIndex, states };
+  return {
+    kind: "analytic",
+    centreBodyIndex: ask.bodyIndex,
+    states: states.slice(
+      ask.firstPoint ?? 0,
+      ask.lastPoint === undefined ? undefined : ask.lastPoint + 1,
+    ),
+  };
 }
 
 /** The turn about the pole the game gives a body at `ut`, as stock's provider answers it. */

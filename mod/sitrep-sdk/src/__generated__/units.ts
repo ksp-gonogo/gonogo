@@ -2219,7 +2219,9 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "StateSeed": {
     bodyIndex: "id",
     centreBodyIndex: "id",
+    firstPoint: "count",
     fromUt: "ut",
+    lastPoint: "count",
     maxPoints: "count",
     mu: "m³/s²",
     spacing: "enum",

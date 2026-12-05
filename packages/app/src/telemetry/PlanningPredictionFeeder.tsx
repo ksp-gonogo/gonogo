@@ -218,6 +218,12 @@ function useGamePaths(): void {
                 vy: value("m/s", ask.vel[1]),
                 vz: value("m/s", ask.vel[2]),
                 maxPoints: value("count", ask.maxPoints),
+                ...(ask.firstPoint !== undefined
+                  ? { firstPoint: value("count", ask.firstPoint) }
+                  : {}),
+                ...(ask.lastPoint !== undefined
+                  ? { lastPoint: value("count", ask.lastPoint) }
+                  : {}),
                 ...(ask.centreBodyIndex !== undefined
                   ? { centreBodyIndex: ask.centreBodyIndex }
                   : {}),

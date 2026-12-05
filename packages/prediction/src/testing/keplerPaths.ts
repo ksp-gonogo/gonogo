@@ -132,9 +132,22 @@ function answer(ask: CoastAsk): CoastAnswer {
   };
 }
 
+/* Only the points the ask names, as the game sends them. */
+function windowed(ask: CoastAsk): CoastAnswer {
+  const whole = answer(ask);
+  if (whole.kind === "refused") return whole;
+  return {
+    ...whole,
+    states: whole.states.slice(
+      ask.firstPoint ?? 0,
+      ask.lastPoint === undefined ? undefined : ask.lastPoint + 1,
+    ),
+  };
+}
+
 /** A stand-in for the stock Kepler provider, for tests that fly without the game. */
 export const keplerPaths: CoastSource = {
-  paths: (asks) => Promise.resolve(asks.map(answer)),
+  paths: (asks) => Promise.resolve(asks.map(windowed)),
 };
 
 /** The stand-in's answer for a search's candidate coast about a body of `mu`, by body name. */

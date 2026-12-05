@@ -11,6 +11,7 @@ import {
   type PathedState,
   PathReader,
   PathRefused,
+  SteppedPath,
 } from "../flightPaths";
 import {
   add,
@@ -1371,11 +1372,16 @@ class PlanRun implements PilotRun {
   }
 
   private coastReader(s: PilotState, analytic: boolean): CoastReader {
-    return async (body, from, t, until) => {
-      const reader = new PathReader(
-        { t, body, pos: from.pos, vel: from.vel },
-        analytic,
-      );
+    return async (body, from, t, until, stepped) => {
+      const start = { t, body, pos: from.pos, vel: from.vel };
+      if (stepped) {
+        const path = new SteppedPath(start, until, s as PathedState, analytic);
+        await path.readTo(t);
+        return Object.assign((at: number) => path.at(at), {
+          readTo: (to: number) => path.readTo(to),
+        });
+      }
+      const reader = new PathReader(start, analytic);
       await reader.at(s as PathedState, until);
       return (at) => reader.heldAt(at);
     };

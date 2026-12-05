@@ -277,6 +277,24 @@ namespace Sitrep.Contract
         public int MaxPoints { get; set; }
 
         /// <summary>
+        /// The first of the path's points to return, counted from zero, the points
+        /// being the ones the provider spreads the whole path over. Null returns
+        /// them from the first. Useful for reading a long path a stretch at a time
+        /// on the same points, asking each stretch only once the one before it has
+        /// been read through.
+        /// </summary>
+        [SitrepUnit(Units.Count)]
+        public int? FirstPoint { get; set; }
+
+        /// <summary>
+        /// The last of the path's points to return, counted as
+        /// <see cref="FirstPoint"/> is. Null returns them to the path's end. A path
+        /// that ends sooner returns fewer.
+        /// </summary>
+        [SitrepUnit(Units.Count)]
+        public int? LastPoint { get; set; }
+
+        /// <summary>
         /// The engines' force over the path, one window after another, each held
         /// constant from its own start. Null, or empty, is a coast. The path ends where
         /// <see cref="ToUt"/> says, which for a burn is where its last window ends.
