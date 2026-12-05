@@ -1614,6 +1614,7 @@ async function flyOnce(
       { t, orbit, depth, mu: body.mu },
     );
     let looked: PathedState | undefined;
+    let stagedNow = false;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
       if (
         burnSteps.length > 0 &&
@@ -1769,6 +1770,7 @@ async function flyOnce(
       for (let i = 0; i < staging; i++) {
         const fired = live.fireStage();
         if (fired) stages.push(live.mark(t, here, fired));
+        stagedNow ||= !!fired;
       }
       if (command.parachutes) live.armParachutes();
     }
@@ -2079,6 +2081,13 @@ async function flyOnce(
     }
     /* The run ends on this pass once it is in orbit with nothing left to burn or fly, and its last moment is sampled whenever it falls. */
     const waiting = nextAsk > t && !run.finished && !run.error;
+    /*
+     * A stage that held only a decoupler leaves no engine lit for the moments
+     * until the pilot presses again, with the plan still under way. The thrust
+     * read on this pass was measured before a stage pressed on it, so an
+     * engine that press lit is counted from the next pass.
+     */
+    const engineToCome = controlled && (live.enginesAhead || stagedNow);
     const inOrbit =
       !inAir &&
       here.altitude > depth &&
@@ -2086,7 +2095,7 @@ async function flyOnce(
       (orbit.ecc < 1 || run.finished || run.error !== undefined) &&
       (run.finished ||
         run.error !== undefined ||
-        (available <= 0 && !waiting) ||
+        (available <= 0 && !waiting && !engineToCome) ||
         (lastOrbitTo !== undefined && t >= lastOrbitTo));
     if (full && (t >= nextSample || inOrbit)) {
       nextSample = longCoast

@@ -3,8 +3,8 @@ import { stockAero } from "./aero/stock";
 import { createPredictionClient, type WorkerLike } from "./client";
 import { flyRun, predict } from "./predict";
 import type { AeroModel } from "./providers";
-import { munCraft, recordedCraft } from "./test/fixtures";
-import { stockSystem } from "./test/system";
+import { recordedCraft } from "./test/fixtures";
+import { inOrbit } from "./test/inOrbit";
 import { keplerSource } from "./testing/keplerPaths";
 import type { PlanStep, PredictionInput } from "./types";
 import {
@@ -627,25 +627,18 @@ describe("the client", () => {
 });
 
 describe("a drawn run's track", () => {
-  const toOrbit: PlanStep[] = [
-    {
-      id: "up",
-      kind: "launch",
-      inputs: { heading: value("°", 90), clearAltitude: value("m", 10_000) },
-    },
-    {
-      id: "orbit",
-      kind: "reach-orbit",
-      inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
-    },
-  ];
+  /*
+   * Each flight here begins in orbit. How the track is cut and where a coast
+   * ends are decided on the coast, so no flight flies the climb to orbit.
+   */
+  const coast = (seconds: number): PlanStep => ({
+    id: "wait",
+    kind: "wait",
+    inputs: { duration: value("s", seconds) },
+  });
+  const options = { paths: keplerSource, batches: 1 };
   const flown = async (steps: PlanStep[]) => {
-    const i: PredictionInput = {
-      ...munCraft(),
-      system: stockSystem(77_560),
-      plan: { steps },
-    };
-    const options = { paths: keplerSource, batches: 1 };
+    const i = inOrbit(steps);
     /* One drawn run is the one compared. */
     const prediction = await predict(i, {
       ...options,
@@ -659,14 +652,7 @@ describe("a drawn run's track", () => {
   };
 
   it("is cut to at most 4,000 points, evenly in time from its first point to its last, on a flight that coasts for days", async () => {
-    const { prediction, whole } = await flown([
-      ...toOrbit,
-      {
-        id: "wait",
-        kind: "wait",
-        inputs: { duration: value("s", 43_200) },
-      },
-    ]);
+    const { prediction, whole } = await flown([coast(43_200)]);
     const [main, drawn] = prediction.runs;
     expect(main.track.length).toBeGreaterThan(4_000);
     expect(whole.track.length).toBeGreaterThan(4_000);
@@ -685,21 +671,20 @@ describe("a drawn run's track", () => {
   });
 
   it("ends a days-long coast where the same run flown again in full does, for every drawn run, whatever moment each begins its coast at", async () => {
-    const i: PredictionInput = {
-      ...munCraft(),
-      system: stockSystem(77_560),
-      plan: {
-        steps: [
-          ...toOrbit,
-          {
-            id: "wait",
-            kind: "wait",
-            inputs: { duration: value("s", 43_200) },
-          },
-        ],
+    /* A short burn first, which each drawn run ends at a moment of its own. */
+    const i = inOrbit([
+      {
+        id: "node-1",
+        kind: "burn",
+        inputs: {
+          at: value("s", 60),
+          prograde: value("m/s", 35),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+        },
       },
-    };
-    const options = { paths: keplerSource, batches: 1 };
+      coast(64_800),
+    ]);
     /* Of drawn runs 1 and 3, one begins its coast in the first half of a second and the other does not. */
     const prediction = await predict(i, {
       ...options,
@@ -712,7 +697,8 @@ describe("a drawn run's track", () => {
     const outOfStep = new Set<boolean>();
     for (const run of drawn) {
       const whole = await flyRun(i, run.run, options);
-      const begins = whole?.coasts?.[0].t ?? 0;
+      expect(whole?.track.length).toBeGreaterThan(4_000);
+      const begins = whole?.coasts?.at(-1)?.t ?? 0;
       const into = begins - Math.floor(begins);
       outOfStep.add(into > 0.01 && into < 0.5);
       const flownAt = new Map(whole?.track.map((p) => [p.t, p]));
@@ -723,7 +709,7 @@ describe("a drawn run's track", () => {
   });
 
   it("is the whole track the run flew on a flight short enough", async () => {
-    const { prediction, whole } = await flown(toOrbit);
+    const { prediction, whole } = await flown([coast(3_000)]);
     expect(whole.track.length).toBeLessThan(4_000);
     expect(prediction.runs[1].track).toEqual(whole.track);
   });
